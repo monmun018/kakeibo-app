@@ -1,0 +1,715 @@
+"use client";
+
+import { Dialog, Transition } from "@headlessui/react";
+import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Banknote, GripVertical, Receipt } from "lucide-react";
+import { Button } from "../../components/button";
+import { ProtectedShell } from "../../components/protected-shell";
+import { Skeleton } from "../../components/skeleton";
+import { useIsPhone } from "../../hooks/use-is-phone";
+import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
+
+type CategoryType = "income" | "expense";
+type Category = { id: string; name: string; type: CategoryType; parentId?: string; sortOrder?: number; icon?: string; color?: string; createdAt?: string };
+type ApiListResponse<T> = { items?: T[] };
+type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
+
+const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
+const API_BASE_URL = sanitizeBaseUrl(DEFAULT_API_BASE_URL);
+
+function sanitizeBaseUrl(url: string) {
+  return url.trim().replace(/\/+$/, "");
+}
+
+function extractErrorMessage(payload: unknown): string {
+  if (!payload) return "Request failed. The server did not return a response.";
+  if (typeof payload === "string") return payload;
+  if (typeof payload === "object") {
+    const err = payload as ApiError;
+    if (err.error) return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
+    return [err.code, err.message].filter(Boolean).join(" — ") || "Request failed.";
+  }
+  return "Request failed. Check API base URL and token.";
+}
+
+export default function CategoriesPage() {
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [activeType, setActiveType] = useState<CategoryType>("expense");
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [showModal, setShowModal] = useState(false);
+  const [showIconPicker, setShowIconPicker] = useState(false);
+  const [editing, setEditing] = useState<Category | null>(null);
+  const [sortMode, setSortMode] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [draggingCategoryId, setDraggingCategoryId] = useState<string | null>(null);
+  const [dragOverCategoryId, setDragOverCategoryId] = useState<string | null>(null);
+  const [form, setForm] = useState<{ name: string; type: CategoryType; parentId: string; icon: string; color: string }>({
+    name: "",
+    type: "expense",
+    parentId: "",
+    icon: "dots",
+    color: "#9ca3af",
+  });
+
+  const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
+  const isPhone = useIsPhone();
+
+  const request = useCallback(async <T,>(path: string, options?: RequestInit): Promise<T> => {
+    const endpoint = API_BASE_URL;
+    const res = await fetch(`${endpoint}${path}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...(options?.headers || {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    const text = await res.text();
+    let payload: any = null;
+    try {
+      payload = text ? JSON.parse(text) : null;
+    } catch {
+      payload = text;
+    }
+    if (!res.ok) {
+      throw new Error(extractErrorMessage(payload));
+    }
+    return payload;
+  }, [token]);
+
+  const loadCategories = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await request<ApiListResponse<Category> | Category[]>("/categories");
+      const items = Array.isArray(res) ? res : res.items || [];
+      setCategories(items);
+    } catch (err: any) {
+      setError(err?.message || "Failed to load categories.");
+    } finally {
+      setLoading(false);
+    }
+  }, [request]);
+
+  useEffect(() => {
+    loadCategories();
+  }, [loadCategories]);
+
+  const openCreate = () => {
+    setEditing(null);
+    setForm({ name: "", type: activeType, parentId: "", icon: "dots", color: "#9ca3af" });
+    setStatus(null);
+    setError(null);
+    setShowIconPicker(false);
+    setShowModal(true);
+  };
+
+  const openEdit = (category: Category) => {
+    setEditing(category);
+    setForm({
+      name: category.name || "",
+      type: category.type || "expense",
+      parentId: category.parentId || "",
+      icon: category.icon || "dots",
+      color: category.color || "#9ca3af",
+    });
+    setStatus(null);
+    setError(null);
+    setShowIconPicker(false);
+    setShowModal(true);
+  };
+
+  const closeModal = () => {
+    setShowModal(false);
+    setEditing(null);
+    setShowIconPicker(false);
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setStatus(null);
+    setError(null);
+    try {
+      const body = {
+        name: form.name.trim(),
+        type: form.type,
+        parentId: form.parentId || null,
+        icon: form.icon.trim() || "dots",
+        color: form.color.trim() || "#9ca3af",
+      };
+      if (!body.name) {
+        setError("Name is required.");
+        setSubmitting(false);
+        return;
+      }
+      if (editing) {
+        await request(`/categories/${editing.id}`, { method: "PATCH", body: JSON.stringify(body) });
+        setStatus("Category updated.");
+      } else {
+        await request("/categories", { method: "POST", body: JSON.stringify(body) });
+        setStatus("Category created.");
+      }
+      await loadCategories();
+      closeModal();
+    } catch (err: any) {
+      setError(err?.message || "Save failed.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (category: Category) => {
+    if (!confirm(`Delete category "${category.name}"? This cannot be undone.`)) return;
+    setStatus(null);
+    setError(null);
+    try {
+      await request(`/categories/${category.id}/delete`, { method: "POST" });
+      setStatus("Category deleted.");
+      await loadCategories();
+    } catch (err: any) {
+      setError(err?.message || "Delete failed.");
+    }
+  };
+
+  const toSortOrder = useCallback((category: Category) => {
+    return typeof category.sortOrder === "number" ? category.sortOrder : Number.MAX_SAFE_INTEGER;
+  }, []);
+
+  const visibleCategories = useMemo(
+    () =>
+      categories
+        .filter((category) => category.type === activeType)
+        .sort((a, b) => toSortOrder(a) - toSortOrder(b) || a.name.localeCompare(b.name)),
+    [activeType, categories, toSortOrder],
+  );
+
+  const reorderCategories = useCallback(
+    (sourceId: string, targetId: string) => {
+      if (!sourceId || !targetId || sourceId === targetId) return;
+      setCategories((prev) => {
+        const ordered = prev
+          .filter((category) => category.type === activeType)
+          .sort((a, b) => toSortOrder(a) - toSortOrder(b) || a.name.localeCompare(b.name));
+
+        const sourceIndex = ordered.findIndex((category) => category.id === sourceId);
+        const targetIndex = ordered.findIndex((category) => category.id === targetId);
+        if (sourceIndex < 0 || targetIndex < 0) return prev;
+
+        const moved = [...ordered];
+        const [picked] = moved.splice(sourceIndex, 1);
+        moved.splice(targetIndex, 0, picked);
+
+        const sortOrderMap = new Map(moved.map((category, index) => [category.id, index]));
+        return prev.map((category) =>
+          category.type === activeType
+            ? {
+                ...category,
+                sortOrder: sortOrderMap.get(category.id) ?? category.sortOrder,
+              }
+            : category,
+        );
+      });
+    },
+    [activeType, toSortOrder],
+  );
+
+  const handleSaveOrder = useCallback(async () => {
+    setSavingOrder(true);
+    setStatus(null);
+    setError(null);
+    try {
+      const ordered = categories
+        .filter((category) => category.type === activeType)
+        .sort((a, b) => toSortOrder(a) - toSortOrder(b) || a.name.localeCompare(b.name));
+      const updates = ordered
+        .map((category, index) => ({ id: category.id, sortOrder: index, changed: category.sortOrder !== index }))
+        .filter((item) => item.changed);
+
+      await Promise.all(
+        updates.map((item) =>
+          request(`/categories/${item.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ sortOrder: item.sortOrder }),
+          }),
+        ),
+      );
+      setStatus("Category order updated.");
+      setSortMode(false);
+      setDraggingCategoryId(null);
+      setDragOverCategoryId(null);
+      await loadCategories();
+    } catch (err: any) {
+      setError(err?.message || "Failed to save category order.");
+    } finally {
+      setSavingOrder(false);
+    }
+  }, [activeType, categories, loadCategories, request, toSortOrder]);
+
+  const handleCancelSortMode = useCallback(async () => {
+    setSortMode(false);
+    setDraggingCategoryId(null);
+    setDragOverCategoryId(null);
+    await loadCategories();
+  }, [loadCategories]);
+
+  return (
+    <ProtectedShell
+      title="Categories"
+      description="Create income/expense categories and manage their hierarchy."
+    >
+      {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+      {status && !error && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{status}</div>}
+
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-slate-700">Categories</span>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+              {(["expense", "income"] as CategoryType[]).map((type) => (
+                (() => {
+                  const active = activeType === type;
+                  const tone =
+                    type === "expense"
+                      ? active
+                        ? "bg-rose-50 text-rose-700 shadow-sm"
+                        : "text-rose-600 hover:bg-rose-50"
+                      : active
+                        ? "bg-emerald-50 text-emerald-700 shadow-sm"
+                        : "text-emerald-700 hover:bg-emerald-50";
+                  return (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setActiveType(type)}
+                  disabled={sortMode || savingOrder}
+                  className={`rounded-md px-3 py-1.5 text-sm font-semibold capitalize transition-[background-color,transform,filter] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 active:translate-y-px active:scale-[0.985] active:duration-100 ${tone}`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    {type === "expense" ? <Receipt className="h-4 w-4" /> : <Banknote className="h-4 w-4" />}
+                    <span>{type}</span>
+                  </span>
+                </button>
+                  );
+                })()
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {!sortMode ? (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setStatus(null);
+                    setError(null);
+                    setSortMode(true);
+                  }}
+                  disabled={loading || submitting}
+                >
+                  Sort order
+                </Button>
+                <Button type="button" variant="primary" onClick={openCreate}>
+                  New category
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button type="button" variant="secondary" onClick={() => void handleCancelSortMode()} disabled={savingOrder}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => void handleSaveOrder()}
+                  loading={savingOrder}
+                  loadingLabel="Saving…"
+                  disabled={savingOrder}
+                >
+                  Save order
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+        {sortMode ? (
+          <div className="space-y-3 px-4 py-4">
+            <p className="text-sm text-slate-600">
+              Drag and drop categories to change display order for <span className="font-semibold capitalize">{activeType}</span>.
+            </p>
+
+            {loading && visibleCategories.length === 0 && (
+              <>
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div key={idx} className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+                    <Skeleton className="h-6 w-full" />
+                  </div>
+                ))}
+              </>
+            )}
+
+            {!loading && visibleCategories.length === 0 && (
+              <p className="rounded-lg border border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+                No {activeType} categories to sort.
+              </p>
+            )}
+
+            {!loading &&
+              visibleCategories.map((category, index) => {
+                const isDragging = draggingCategoryId === category.id;
+                const isDragOver = dragOverCategoryId === category.id && draggingCategoryId !== category.id;
+                return (
+                  <div
+                    key={category.id}
+                    draggable
+                    onDragStart={(event) => {
+                      setDraggingCategoryId(category.id);
+                      event.dataTransfer.setData("text/category-id", category.id);
+                      event.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = "move";
+                      if (dragOverCategoryId !== category.id) setDragOverCategoryId(category.id);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverCategoryId === category.id) setDragOverCategoryId(null);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const sourceId = event.dataTransfer.getData("text/category-id") || draggingCategoryId || "";
+                      reorderCategories(sourceId, category.id);
+                      setDragOverCategoryId(null);
+                      setDraggingCategoryId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragOverCategoryId(null);
+                      setDraggingCategoryId(null);
+                    }}
+                    className={`rounded-xl border bg-white px-3 py-2 shadow-sm transition ${
+                      isDragging
+                        ? "border-blue-300 opacity-60"
+                        : isDragOver
+                          ? "border-blue-400 ring-2 ring-blue-100"
+                          : "border-slate-200"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500">
+                        <GripVertical className="h-4 w-4" />
+                      </span>
+                      <span className="w-6 text-center text-xs font-semibold text-slate-500">{index + 1}</span>
+                      <span
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200"
+                        style={{ backgroundColor: category.color ? `${category.color}1A` : "#f8fafc" }}
+                      >
+                        {(() => {
+                          const Icon = getCategoryIcon(category.icon || "dots");
+                          return <Icon className="h-4 w-4" style={{ color: category.color || "#64748b" }} />;
+                        })()}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-900">{category.name}</p>
+                        <p className="truncate text-xs text-slate-500">
+                          {category.parentId ? categories.find((c) => c.id === category.parentId)?.name || category.parentId : "No parent"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        ) : (
+          <>
+            {!isPhone && (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200 text-sm">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">Name</th>
+                      <th className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">Parent</th>
+                      <th className="px-4 py-3"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {loading && visibleCategories.length === 0 && (
+                      <>
+                        {Array.from({ length: 3 }).map((_, idx) => (
+                          <tr key={idx}>
+                            <td className="px-4 py-3">
+                              <Skeleton className="h-4 w-40" />
+                            </td>
+                            <td className="px-4 py-3">
+                              <Skeleton className="h-4 w-32" />
+                            </td>
+                            <td className="px-4 py-3">
+                              <Skeleton className="ml-auto h-8 w-24" />
+                            </td>
+                          </tr>
+                        ))}
+                      </>
+                    )}
+
+                    {!loading && visibleCategories.length === 0 && (
+                      <tr>
+                        <td colSpan={3} className="px-4 py-6 text-center text-slate-500">
+                          No {activeType} categories yet. Create your first one.
+                        </td>
+                      </tr>
+                    )}
+
+                    {visibleCategories.map((category) => (
+                      <tr key={category.id} className="hover:bg-slate-50/60">
+                        <td className="px-4 py-3 text-slate-900">
+                          <span className="inline-flex items-center gap-2">
+                            <span
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200"
+                              style={{ backgroundColor: category.color ? `${category.color}1A` : "#f8fafc" }}
+                            >
+                              {(() => {
+                                const Icon = getCategoryIcon(category.icon || "dots");
+                                return <Icon className="h-4 w-4" style={{ color: category.color || "#64748b" }} />;
+                              })()}
+                            </span>
+                            <span className="font-medium">{category.name}</span>
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-700">
+                          {category.parentId ? categories.find((c) => c.id === category.parentId)?.name || category.parentId : "—"}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex justify-end gap-2">
+                            <Button type="button" variant="secondary" size="sm" onClick={() => openEdit(category)}>
+                              Edit
+                            </Button>
+                            <Button type="button" variant="danger" size="sm" onClick={() => handleDelete(category)}>
+                              Delete
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {isPhone && (
+              <div className="grid gap-3 px-4 py-4">
+                {loading && visibleCategories.length === 0 && (
+                  <>
+                    {Array.from({ length: 3 }).map((_, idx) => (
+                      <div key={idx} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+                        <Skeleton className="h-5 w-36" />
+                        <div className="mt-3 flex items-center justify-between gap-3">
+                          <Skeleton className="h-6 w-16" />
+                          <Skeleton className="h-5 w-24" />
+                        </div>
+                        <Skeleton className="mt-3 h-4 w-32" />
+                      </div>
+                    ))}
+                  </>
+                )}
+
+                {!loading && visibleCategories.length === 0 && (
+                  <p className="text-sm text-slate-600">No {activeType} categories yet. Create your first one.</p>
+                )}
+
+                {visibleCategories.map((category) => (
+                  <div key={category.id} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+                    <div className="flex items-start gap-3">
+                      <span
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200"
+                        style={{ backgroundColor: category.color ? `${category.color}1A` : "#f8fafc" }}
+                      >
+                        {(() => {
+                          const Icon = getCategoryIcon(category.icon || "dots");
+                          return <Icon className="h-4 w-4" style={{ color: category.color || "#64748b" }} />;
+                        })()}
+                      </span>
+                      <div>
+                        <p className="text-base font-semibold text-slate-900">{category.name}</p>
+                        <p className="text-sm text-slate-600">
+                          {category.parentId ? categories.find((c) => c.id === category.parentId)?.name || category.parentId : "No parent"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button type="button" variant="secondary" size="md" className="flex-1" onClick={() => openEdit(category)}>
+                        Edit
+                      </Button>
+                      <Button type="button" variant="danger" size="md" className="flex-1" onClick={() => handleDelete(category)}>
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      <Transition show={showModal} as={Fragment}>
+        <Dialog onClose={closeModal} className="relative z-50">
+          <Transition.Child
+            as={Fragment}
+            enter="transition-opacity ease-out duration-200"
+            enterFrom="opacity-0"
+            enterTo="opacity-100"
+            leave="transition-opacity ease-in duration-150"
+            leaveFrom="opacity-100"
+            leaveTo="opacity-0"
+          >
+            <div className="fixed inset-0 bg-slate-900/40" aria-hidden="true" />
+          </Transition.Child>
+
+          <div className="fixed inset-0 overflow-y-auto">
+            <div className="flex min-h-full items-center justify-center p-4">
+              <Transition.Child
+                as={Fragment}
+                enter="transition ease-out duration-200 transform"
+                enterFrom="opacity-0 scale-95"
+                enterTo="opacity-100 scale-100"
+                leave="transition ease-in duration-150 transform"
+                leaveFrom="opacity-100 scale-100"
+                leaveTo="opacity-0 scale-95"
+              >
+                <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+                  <Dialog.Title className="text-xl font-bold text-slate-900">{editing ? "Edit category" : "New category"}</Dialog.Title>
+                  <Dialog.Description className="text-sm text-slate-600">
+                    {editing ? "Update this category." : "Create a category to classify your transactions."}
+                  </Dialog.Description>
+
+                  <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-700">Name</span>
+                      <input
+                        value={form.name}
+                        onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                        required
+                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                      />
+                    </label>
+
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-700">Type</span>
+                      <select
+                        value={form.type}
+                        onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as CategoryType }))}
+                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                      >
+                        <option value="expense">Expense</option>
+                        <option value="income">Income</option>
+                      </select>
+                    </label>
+
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-700">Parent (optional)</span>
+                      <select
+                        value={form.parentId}
+                        onChange={(e) => setForm((f) => ({ ...f, parentId: e.target.value }))}
+                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                      >
+                        <option value="">None</option>
+                        {categories
+                          .filter((c) => c.type === form.type && (!editing || c.id !== editing.id))
+                          .map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <div className="relative space-y-2">
+                      <span className="text-sm font-semibold text-slate-700">Icon</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowIconPicker((open) => !open)}
+                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          {(() => {
+                            const Icon = getCategoryIcon(form.icon);
+                            return <Icon className="h-4 w-4" style={{ color: form.color || "#64748b" }} />;
+                          })()}
+                          <span>{form.icon}</span>
+                        </span>
+                      </button>
+                      {showIconPicker && (
+                        <div className="absolute z-20 mt-1 grid w-full grid-cols-5 gap-1 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+                          {ICON_OPTIONS.map((icon) => (
+                            <button
+                              key={icon}
+                              type="button"
+                              onClick={() => {
+                                setForm((f) => ({ ...f, icon }));
+                                setShowIconPicker(false);
+                              }}
+                              className={`inline-flex h-10 items-center justify-center rounded-md border text-base transition ${
+                                form.icon === icon
+                                  ? "border-blue-300 bg-blue-50 text-blue-700"
+                                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                              }`}
+                              title={icon}
+                            >
+                              {(() => {
+                                const Icon = getCategoryIcon(icon);
+                                return <Icon className="h-4 w-4" style={{ color: form.icon === icon ? form.color || "#1d4ed8" : "#475569" }} />;
+                              })()}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-700">Color</span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={form.color}
+                          onChange={(e) => setForm((f) => ({ ...f, color: e.target.value }))}
+                          className="h-10 w-12 cursor-pointer rounded border border-slate-200 bg-white p-1"
+                        />
+                        <input
+                          value={form.color}
+                          onChange={(e) => setForm((f) => ({ ...f, color: e.target.value }))}
+                          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        />
+                      </div>
+                    </label>
+
+                    {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
+                    {status && !error && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{status}</div>}
+
+                    <div className="flex justify-end gap-3">
+                      <Button type="button" variant="secondary" onClick={closeModal}>
+                        Cancel
+                      </Button>
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        loading={submitting}
+                        loadingLabel={editing ? "Saving…" : "Creating…"}
+                        disabled={submitting}
+                      >
+                        {editing ? "Save changes" : "Create category"}
+                      </Button>
+                    </div>
+                  </form>
+                </Dialog.Panel>
+              </Transition.Child>
+            </div>
+          </div>
+        </Dialog>
+      </Transition>
+    </ProtectedShell>
+  );
+}

@@ -1,0 +1,31 @@
+services:
+  receipt-ocr:
+    image: ${RECEIPT_OCR_IMAGE:-kakeibo/receipt-ocr:prod}
+    container_name: kakeibo-receipt-ocr
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      OCR_SERVICE_WORKERS: ${OCR_SERVICE_WORKERS:-1}
+      PADDLEOCR_LANG: ${PADDLEOCR_LANG:-japan}
+      PADDLEOCR_USE_TEXTLINE_ORIENTATION: ${PADDLEOCR_USE_TEXTLINE_ORIENTATION:-false}
+      PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: ${PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK:-True}
+      PADDLE_OCR_BASE_DIR: ${PADDLE_OCR_BASE_DIR:-/root/.paddlex/official_models}
+      OCR_MAX_INPUT_BYTES: ${OCR_MAX_INPUT_BYTES:-8388608}
+      OCR_MAX_CONCURRENT_REQUESTS: ${OCR_MAX_CONCURRENT_REQUESTS:-2}
+      OCR_REQUEST_QUEUE_TIMEOUT_SECONDS: ${OCR_REQUEST_QUEUE_TIMEOUT_SECONDS:-10}
+      OCR_THREADPOOL_WORKERS: ${OCR_THREADPOOL_WORKERS:-2}
+      OCR_IMAGE_MAX_DIMENSION: ${OCR_IMAGE_MAX_DIMENSION:-1800}
+      OCR_IMAGE_JPEG_QUALITY: ${OCR_IMAGE_JPEG_QUALITY:-85}
+      OCR_IMAGE_SAVE_OPTIMIZE: ${OCR_IMAGE_SAVE_OPTIMIZE:-false}
+    volumes:
+      - receipt_ocr_models:/root/.paddlex/official_models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  receipt_ocr_models:

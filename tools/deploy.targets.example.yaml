@@ -1,0 +1,26 @@
+# Copy this file to deploy.targets.yaml and replace with your real VM settings.
+
+oci:
+  registry: asia-docker.pkg.dev
+  namespace: your-gcp-project
+  repository_prefix: kakeibo
+  target_platform: linux/amd64
+  service_account_key_file: ~/.ssh/your-oci-service-account-key.json
+
+main:
+  host: 1.2.3.4
+  user: ubuntu
+  ssh_key: ~/.ssh/your_main_vm_key
+  remote_dir: /opt/kakeibo
+  sudo: true
+  env_file_name: prod.env
+  secrets_env_name: .env.prod
+
+ocr:
+  host: 5.6.7.8
+  user: ubuntu
+  ssh_key: ~/.ssh/your_ocr_vm_key
+  remote_dir: /opt/kakeibo-ocr
+  sudo: true
+  env_file_name: ocr.release.env
+  secrets_env_name: ocr.env

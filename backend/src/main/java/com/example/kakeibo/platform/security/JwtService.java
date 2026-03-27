@@ -1,0 +1,95 @@
+package com.example.kakeibo.platform.security;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.Date;
+import java.util.UUID;
+import javax.crypto.SecretKey;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+@Component
+public class JwtService {
+
+    private final SecretKey secretKey;
+    private final long accessExpirationSeconds;
+    private final long refreshExpirationSeconds;
+
+    public JwtService(
+            @Value("${app.security.jwt.secret}") String secret,
+            @Value("${app.security.jwt.access-expiration-seconds}") long accessExpirationSeconds,
+            @Value("${app.security.jwt.refresh-expiration-seconds}") long refreshExpirationSeconds) {
+        byte[] keyBytes = sha256(secret);
+        this.secretKey = Keys.hmacShaKeyFor(keyBytes);
+        this.accessExpirationSeconds = accessExpirationSeconds;
+        this.refreshExpirationSeconds = refreshExpirationSeconds;
+    }
+
+    public String generateAccessToken(UUID userId, String email) {
+        return generateAccessToken(userId, email, "USER");
+    }
+
+    public String generateAccessToken(UUID userId, String email, String role) {
+        return createToken(userId, email, role, accessExpirationSeconds, "access", null);
+    }
+
+    public String generateRefreshToken(UUID userId, String email, UUID jti) {
+        return generateRefreshToken(userId, email, "USER", jti);
+    }
+
+    public String generateRefreshToken(UUID userId, String email, String role, UUID jti) {
+        return createToken(userId, email, role, refreshExpirationSeconds, "refresh", jti);
+    }
+
+    public Claims parseAccessClaims(String token) {
+        Claims claims = parse(token);
+        if (!"access".equals(claims.get("typ", String.class))) {
+            throw new IllegalArgumentException("Invalid token type");
+        }
+        return claims;
+    }
+
+    public Claims parseRefreshClaims(String token) {
+        Claims claims = parse(token);
+        if (!"refresh".equals(claims.get("typ", String.class))) {
+            throw new IllegalArgumentException("Invalid token type");
+        }
+        return claims;
+    }
+
+    private Claims parse(String token) {
+        return Jwts.parserBuilder()
+                .setSigningKey(secretKey)
+                .build()
+                .parseClaimsJws(token)
+                .getBody();
+    }
+
+    private byte[] sha256(String value) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
+    }
+
+    private String createToken(UUID userId, String email, String role, long expSeconds, String type, UUID jti) {
+        Instant now = Instant.now();
+        Instant expiry = now.plusSeconds(expSeconds);
+        return Jwts.builder()
+                .setSubject(userId.toString())
+                .claim("email", email)
+                .claim("role", role)
+                .claim("typ", type)
+                .claim("jti", jti != null ? jti.toString() : null)
+                .setIssuedAt(Date.from(now))
+                .setExpiration(Date.from(expiry))
+                .signWith(secretKey)
+                .compact();
+    }
+}

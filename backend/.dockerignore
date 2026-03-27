@@ -1,0 +1,12 @@
+.gradle
+build
+**/build
+bin
+src/test
+.git
+.gitignore
+.idea
+.vscode
+.DS_Store
+gradlew.bat
+*.log

@@ -1,0 +1,47 @@
+package com.example.kakeibo.contexts.identity.application;
+
+import org.springframework.stereotype.Service;
+
+@Service
+public class AuthApplicationService {
+
+    private final AuthService authService;
+
+    public AuthApplicationService(AuthService authService) {
+        this.authService = authService;
+    }
+
+    public AuthResult register(RegisterCommand command) {
+        return authService.register(command);
+    }
+
+    public AuthResult login(LoginCommand command) {
+        return authService.login(command);
+    }
+
+    public AuthResult refresh(RefreshCommand command) {
+        return authService.refresh(command);
+    }
+
+    public ForgotPasswordResult forgotPassword(ForgotPasswordCommand command) {
+        return authService.forgotPassword(command);
+    }
+
+    public void resetPassword(ResetPasswordCommand command) {
+        authService.resetPassword(command);
+    }
+
+    public record RegisterCommand(String email, String password, String name, String locale) {}
+
+    public record LoginCommand(String email, String password) {}
+
+    public record RefreshCommand(String refreshToken) {}
+
+    public record ForgotPasswordCommand(String email) {}
+
+    public record ResetPasswordCommand(String token, String newPassword) {}
+
+    public record AuthResult(String accessToken, String refreshToken, String tokenType) {}
+
+    public record ForgotPasswordResult(String resetToken) {}
+}

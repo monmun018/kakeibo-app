@@ -1,0 +1,86 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: kakeibo-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kakeibo}
+      POSTGRES_USER: ${DB_USER:-kakeibo}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-kakeibo}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-kakeibo} -d ${POSTGRES_DB:-kakeibo}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: kakeibo-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-kakeibo}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-kakeibo}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    image: ${BACKEND_IMAGE:-kakeibo/backend:prod}
+    container_name: kakeibo-backend
+    depends_on:
+      - db
+      - rabbitmq
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      HOST_IP: ${HOST_IP:-34.84.213.34}
+      DB_URL: ${DB_URL:-jdbc:postgresql://db:5432/${POSTGRES_DB:-kakeibo}}
+      DB_USER: ${DB_USER:-kakeibo}
+      DB_PASSWORD: ${DB_PASSWORD:-kakeibo}
+      RABBITMQ_HOST: ${RABBITMQ_HOST:-rabbitmq}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      RABBITMQ_USER: ${RABBITMQ_USER:-kakeibo}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-kakeibo}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://34.84.213.34:3000}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_EXP_SECONDS: ${JWT_EXP_SECONDS:-3600}
+      JWT_REFRESH_EXP_SECONDS: ${JWT_REFRESH_EXP_SECONDS:-604800}
+      JAVA_OPTS: ${JAVA_OPTS:-}
+      RECEIPT_OCR_IMAGE_ADAPTER: ${RECEIPT_OCR_IMAGE_ADAPTER:-remote}
+      RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:-http://10.148.0.4:8000/ocr/image}
+      RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS: ${RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS:-30}
+      RECEIPT_OCR_LLM_PROVIDER: ${RECEIPT_OCR_LLM_PROVIDER:-gemini}
+      RECEIPT_OCR_LLM_MAX_INPUT_CHARS: ${RECEIPT_OCR_LLM_MAX_INPUT_CHARS:-8000}
+      RECEIPT_OCR_GEMINI_API_KEY: ${RECEIPT_OCR_GEMINI_API_KEY:-}
+      RECEIPT_OCR_GEMINI_ENDPOINT: ${RECEIPT_OCR_GEMINI_ENDPOINT:-https://generativelanguage.googleapis.com/v1beta/models}
+      RECEIPT_OCR_GEMINI_TIMEOUT_SECONDS: ${RECEIPT_OCR_GEMINI_TIMEOUT_SECONDS:-45}
+      RECEIPT_OCR_MODEL_NAME: ${RECEIPT_OCR_MODEL_NAME:-gemini-2.5-flash}
+      RECEIPT_OCR_PROMPT_VERSION: ${RECEIPT_OCR_PROMPT_VERSION:-gemini-receipt-v1}
+    restart: unless-stopped
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-kakeibo/frontend:prod}
+    container_name: kakeibo-frontend
+    depends_on:
+      - backend
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-/api}
+      INTERNAL_API_BASE_URL: ${INTERNAL_API_BASE_URL:-http://backend:8080}
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  rabbitmq_data:

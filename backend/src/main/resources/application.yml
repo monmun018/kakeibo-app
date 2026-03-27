@@ -1,0 +1,79 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  application:
+    name: kakeibo-app
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/kakeibo}
+    username: ${DB_USER:kakeibo}
+    password: ${DB_PASSWORD:kakeibo}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    listener:
+      simple:
+        missing-queues-fatal: false
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  ledger:
+    events:
+      exchange: ${LEDGER_EVENTS_EXCHANGE:kakeibo.ledger.events}
+      transactions-queue: ${LEDGER_EVENTS_TX_QUEUE:kakeibo.ledger.projection.transactions}
+      balances-queue: ${LEDGER_EVENTS_BALANCE_QUEUE:kakeibo.ledger.projection.balances}
+      outbox-poll-ms: ${LEDGER_OUTBOX_POLL_MS:2000}
+      max-retries: ${LEDGER_OUTBOX_MAX_RETRIES:25}
+  security:
+    jwt:
+      secret: ${JWT_SECRET:change-me-dev-secret}
+      access-expiration-seconds: ${JWT_EXP_SECONDS:3600}
+      refresh-expiration-seconds: ${JWT_REFRESH_EXP_SECONDS:604800}
+    password-reset:
+      expose-token: ${PASSWORD_RESET_EXPOSE_TOKEN:false}
+
+receipt:
+  ocr:
+    max-files-per-receipt: ${RECEIPT_OCR_MAX_FILES_PER_RECEIPT:5}
+    max-file-size-bytes: ${RECEIPT_OCR_MAX_FILE_SIZE_BYTES:10485760}
+    allowed-content-types: ${RECEIPT_OCR_ALLOWED_CONTENT_TYPES:image/jpeg,image/png,application/pdf,text/plain}
+    storage-root: ${RECEIPT_OCR_STORAGE_ROOT:/tmp/kakeibo-receipts}
+    max-parse-retries: ${RECEIPT_OCR_MAX_PARSE_RETRIES:2}
+    retention-days: ${RECEIPT_OCR_RETENTION_DAYS:90}
+    cleanup-cron: ${RECEIPT_OCR_CLEANUP_CRON:0 30 2 * * *}
+    processing-timeout-minutes: ${RECEIPT_OCR_PROCESSING_TIMEOUT_MINUTES:10}
+    model-name: ${RECEIPT_OCR_MODEL_NAME:local-heuristic-parser}
+    prompt-version: ${RECEIPT_OCR_PROMPT_VERSION:v1}
+    llm-provider: ${RECEIPT_OCR_LLM_PROVIDER:heuristic}
+    llm-max-input-chars: ${RECEIPT_OCR_LLM_MAX_INPUT_CHARS:8000}
+    gemini-api-key: ${RECEIPT_OCR_GEMINI_API_KEY:}
+    gemini-endpoint: ${RECEIPT_OCR_GEMINI_ENDPOINT:https://generativelanguage.googleapis.com/v1beta/models}
+    gemini-timeout-seconds: ${RECEIPT_OCR_GEMINI_TIMEOUT_SECONDS:45}
+    image-adapter: ${RECEIPT_OCR_IMAGE_ADAPTER:noop}
+    image-adapter-url: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:http://receipt-ocr:8000/ocr/image}
+    image-adapter-timeout-seconds: ${RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS:30}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name}
