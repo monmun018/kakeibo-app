@@ -14,8 +14,8 @@ export function importPdfBreadcrumb(level: "overview" | "start" | "history" | "d
   return [...base, { label: "History", href: "/tools/import-pdf/history" }, { label: "File Detail" }];
 }
 
-export function receiptOcrBreadcrumb(level: "overview"): Crumb[] {
+export function receiptOcrBreadcrumb(level: "list" | "detail", receiptId?: string): Crumb[] {
   const base: Crumb[] = [{ label: "Tools", href: "/tools/receipt-ocr" }, { label: "Receipt OCR", href: "/tools/receipt-ocr" }];
-  if (level === "overview") return [...base, { label: "Capture" }];
-  return base;
+  if (level === "list") return [...base, { label: "Inbox" }];
+  return [...base, { label: "Inbox", href: "/tools/receipt-ocr" }, { label: receiptId ? `Receipt ${receiptId.slice(0, 8)}` : "Detail" }];
 }

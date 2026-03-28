@@ -1,17 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { formatJobProgress } from "../app/tools/receipt-ocr/status";
+import { canRetryReceipt, formatProcessingStage, formatReceiptStatus } from "../app/tools/receipt-ocr/status";
 
-describe("formatJobProgress", () => {
-  it("prefers stage over status", () => {
-    expect(formatJobProgress("LLM_REQUESTING", "RUNNING")).toBe("Calling Gemini");
+describe("receipt OCR status helpers", () => {
+  it("formats processing stage labels", () => {
+    expect(formatProcessingStage("AI_PARSING")).toBe("Parsing receipt");
   });
 
-  it("falls back to status when stage is missing", () => {
-    expect(formatJobProgress(undefined, "SUCCEEDED")).toBe("Completed");
+  it("formats receipt status labels", () => {
+    expect(formatReceiptStatus("READY_FOR_REVIEW")).toBe("Ready for review");
+  });
+
+  it("returns whether retry CTA should be shown", () => {
+    expect(canRetryReceipt("FAILED", true)).toBe(true);
+    expect(canRetryReceipt("FAILED", false)).toBe(false);
+    expect(canRetryReceipt("PROCESSING", true)).toBe(false);
   });
 
   it("returns unknown values as-is", () => {
-    expect(formatJobProgress("CUSTOM_STAGE", undefined)).toBe("CUSTOM_STAGE");
+    expect(formatProcessingStage("CUSTOM_STAGE")).toBe("CUSTOM_STAGE");
   });
 });

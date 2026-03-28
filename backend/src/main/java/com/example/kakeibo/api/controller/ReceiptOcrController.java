@@ -1,52 +1,54 @@
 package com.example.kakeibo.api.controller;
 
-import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.AcceptedResponse;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ConfirmDraftRequest;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ConfirmDraftResponse;
-import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.CreateReceiptRequest;
-import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.CreateReceiptResponse;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.DraftItem;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.DraftItemRequest;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.DraftSummary;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.DraftWarning;
-import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.JobSummary;
-import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ProcessReceiptRequest;
-import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ProcessReceiptResponse;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ErrorInfo;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.FileInfo;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.JobInfo;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.PreviewInfo;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptDetailResponse;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptDraftResponse;
-import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptFeedbackRequest;
-import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptFileRequest;
-import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptStatusResponse;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptListItem;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptListResponse;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.RegisterUploadRequest;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.RegisterUploadResponse;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.RetryReceiptResponse;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.UpdateDraftRequest;
-import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadTarget;
-import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadFileResponse;
-import com.example.kakeibo.platform.security.UserPrincipal;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ConfirmDraftCommand;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.CreateReceiptCommand;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.DraftItemInput;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.DraftItemResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.DraftWarningResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.FeedbackCommand;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.GetDraftQuery;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.GetReceiptQuery;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.JobSummaryResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ProcessReceiptCommand;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptBinaryUpload;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptConfirmResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptCreatedResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptDraftResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptFileSpec;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptFileUploadResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptProcessQueuedResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptStatusResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.UpdateDraftCommand;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.UploadFileCommand;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.UploadTargetResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.AcceptedResult;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadBinaryResponse;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadInstruction;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.ConfirmDraftCommand;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.DraftItemResult;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.GetDraftQuery;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.GetPreviewQuery;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.GetReceiptQuery;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.ListReceiptsQuery;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.PreviewContentResult;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.ReceiptConfirmResult;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.ReceiptDetailResult;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.ReceiptDraftResult;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.ReceiptListItemResult;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.RegisterUploadCommand;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.RegisterUploadResult;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.RetryReceiptCommand;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.RetryReceiptResult;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.UpdateDraftCommand;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.UploadBinaryCommand;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.UploadBinaryResult;
 import com.example.kakeibo.platform.observability.MutationAction;
+import com.example.kakeibo.platform.security.UserPrincipal;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.UUID;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -56,6 +58,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -70,51 +73,81 @@ public class ReceiptOcrController {
         this.receiptOcrApplicationService = receiptOcrApplicationService;
     }
 
-    @PostMapping("/receipts")
-    @MutationAction("receipt.create")
-    public ResponseEntity<CreateReceiptResponse> createReceipt(
-            @AuthenticationPrincipal UserPrincipal principal, @Valid @RequestBody CreateReceiptRequest request) {
-        return ResponseEntity.ok(toResponse(receiptOcrApplicationService.createReceipt(new CreateReceiptCommand(
-                principal.id(),
-                request.files().stream().map(this::toCommand).toList()))));
+    @PostMapping("/receipts/uploads/register")
+    @MutationAction("receipt.register_upload")
+    public ResponseEntity<RegisterUploadResponse> registerUpload(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody RegisterUploadRequest request) {
+        return ResponseEntity.status(201).body(toResponse(receiptOcrApplicationService.registerUpload(
+                new RegisterUploadCommand(principal.id(), request.fileName(), request.contentType(), request.sizeBytes()))));
     }
 
-    @PostMapping("/receipts/{receiptId}/files/{fileId}")
-    @MutationAction("receipt.upload_file")
-    public ResponseEntity<UploadFileResponse> uploadFile(
+    @PostMapping("/receipts/{receiptId}/binary")
+    @MutationAction("receipt.upload_binary")
+    public ResponseEntity<UploadBinaryResponse> uploadBinary(
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable("receiptId") UUID receiptId,
-            @PathVariable("fileId") String fileId,
             @RequestPart("file") MultipartFile file) {
-        return ResponseEntity.ok(toResponse(receiptOcrApplicationService.uploadFile(new UploadFileCommand(
+        return ResponseEntity.ok(toResponse(receiptOcrApplicationService.uploadBinary(new UploadBinaryCommand(
                 principal.id(),
                 receiptId,
-                fileId,
-                toCommand(file)))));
+                file.getOriginalFilename(),
+                file.getContentType(),
+                readBytes(file)))));
     }
 
-    @PostMapping("/receipts/{receiptId}/process")
-    @MutationAction("receipt.process")
-    public ResponseEntity<ProcessReceiptResponse> processReceipt(
+    @PostMapping("/receipts/{receiptId}/retry")
+    @MutationAction("receipt.retry")
+    public ResponseEntity<RetryReceiptResponse> retryReceipt(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable("receiptId") UUID receiptId,
-            @RequestBody(required = false) ProcessReceiptRequest request) {
-        return ResponseEntity.ok(toResponse(receiptOcrApplicationService.processReceipt(new ProcessReceiptCommand(
-                principal.id(),
-                receiptId,
-                request != null ? request.forceReprocess() : null))));
+            @PathVariable("receiptId") UUID receiptId) {
+        return ResponseEntity.accepted().body(toResponse(receiptOcrApplicationService.retryReceipt(new RetryReceiptCommand(principal.id(), receiptId))));
+    }
+
+    @GetMapping("/receipts")
+    public ResponseEntity<ReceiptListResponse> listReceipts(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "cursor", required = false) String cursor,
+            @RequestParam(name = "limit", required = false) Integer limit) {
+        return ResponseEntity.ok(toResponse(receiptOcrApplicationService.listReceipts(new ListReceiptsQuery(principal.id(), status, cursor, limit))));
     }
 
     @GetMapping("/receipts/{receiptId}")
-    public ResponseEntity<ReceiptStatusResponse> getReceipt(
-            @AuthenticationPrincipal UserPrincipal principal, @PathVariable("receiptId") UUID receiptId) {
+    public ResponseEntity<ReceiptDetailResponse> getReceipt(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("receiptId") UUID receiptId) {
         return ResponseEntity.ok(toResponse(receiptOcrApplicationService.getReceipt(new GetReceiptQuery(principal.id(), receiptId))));
     }
 
     @GetMapping("/receipts/{receiptId}/draft")
     public ResponseEntity<ReceiptDraftResponse> getDraft(
-            @AuthenticationPrincipal UserPrincipal principal, @PathVariable("receiptId") UUID receiptId) {
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("receiptId") UUID receiptId) {
         return ResponseEntity.ok(toResponse(receiptOcrApplicationService.getDraft(new GetDraftQuery(principal.id(), receiptId))));
+    }
+
+    @GetMapping("/receipts/{receiptId}/preview")
+    public ResponseEntity<PreviewInfo> getPreview(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("receiptId") UUID receiptId) {
+        return ResponseEntity.ok(toResponse(receiptOcrApplicationService.getPreview(new GetPreviewQuery(principal.id(), receiptId))));
+    }
+
+    @GetMapping("/receipts/{receiptId}/preview/content")
+    public ResponseEntity<ByteArrayResource> getPreviewContent(
+            @PathVariable("receiptId") UUID receiptId,
+            @RequestParam("token") String token) {
+        PreviewContentResult result = receiptOcrApplicationService.loadPreviewContent(receiptId, token);
+        MediaType mediaType = MediaType.APPLICATION_OCTET_STREAM;
+        try {
+            mediaType = MediaType.parseMediaType(result.contentType());
+        } catch (Exception ignored) {
+        }
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(result.fileName()).build().toString())
+                .body(new ByteArrayResource(result.bytes()));
     }
 
     @PatchMapping("/drafts/{draftId}")
@@ -126,6 +159,7 @@ public class ReceiptOcrController {
         return ResponseEntity.ok(toResponse(receiptOcrApplicationService.updateDraft(new UpdateDraftCommand(
                 principal.id(),
                 draftId,
+                request.expectedVersion(),
                 request.merchantName(),
                 request.purchasedAt(),
                 request.currency(),
@@ -147,84 +181,93 @@ public class ReceiptOcrController {
                 principal.id(),
                 draftId,
                 idempotencyKey,
+                request.expectedDraftVersion(),
                 request.accountId(),
                 request.categoryId(),
                 request.noteTemplate(),
                 request.txnDateOverride()))));
     }
 
-    @PostMapping("/receipts/{receiptId}/feedback")
-    @MutationAction("receipt.feedback")
-    public ResponseEntity<AcceptedResponse> feedback(
-            @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable("receiptId") UUID receiptId,
-            @Valid @RequestBody ReceiptFeedbackRequest request) {
-        return ResponseEntity.ok(toResponse(receiptOcrApplicationService.feedback(new FeedbackCommand(
-                principal.id(),
-                receiptId,
-                request.wrongField(),
-                request.correctedValue(),
-                request.note()))));
-    }
-
-    private ReceiptFileSpec toCommand(ReceiptFileRequest request) {
-        return new ReceiptFileSpec(request.fileName(), request.contentType(), request.sizeBytes());
-    }
-
-    private ReceiptBinaryUpload toCommand(MultipartFile file) {
+    private byte[] readBytes(MultipartFile file) {
         try {
-            return new ReceiptBinaryUpload(file.getOriginalFilename(), file.getContentType(), file.getBytes());
+            return file.getBytes();
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
     }
 
-    private DraftItemInput toCommand(DraftItemRequest request) {
-        return new DraftItemInput(request.name(), request.qty(), request.unitPrice(), request.amount());
+    private DraftItemResult toCommand(DraftItemRequest request) {
+        return new DraftItemResult(request.name(), request.qty(), request.unitPrice(), request.amount());
     }
 
-    private CreateReceiptResponse toResponse(ReceiptCreatedResult result) {
-        return new CreateReceiptResponse(
+    private RegisterUploadResponse toResponse(RegisterUploadResult result) {
+        return new RegisterUploadResponse(
                 result.receiptId(),
-                result.status(),
-                result.uploads().stream().map(this::toResponse).toList());
+                result.receiptStatus(),
+                new UploadInstruction(result.upload().method(), result.upload().url(), result.upload().contentType()),
+                result.expiresAt());
     }
 
-    private UploadTarget toResponse(UploadTargetResult result) {
-        return new UploadTarget(result.fileId(), result.fileName(), result.objectKey(), result.uploadUrl());
+    private UploadBinaryResponse toResponse(UploadBinaryResult result) {
+        return new UploadBinaryResponse(result.receiptId(), result.receiptStatus(), result.processingStage(), result.uploadedAt());
     }
 
-    private UploadFileResponse toResponse(ReceiptFileUploadResult result) {
-        return new UploadFileResponse(result.receiptId(), result.fileId(), result.status());
+    private RetryReceiptResponse toResponse(RetryReceiptResult result) {
+        return new RetryReceiptResponse(result.receiptId(), result.receiptStatus(), result.processingStage(), result.jobId(), result.attemptNo());
     }
 
-    private ProcessReceiptResponse toResponse(ReceiptProcessQueuedResult result) {
-        return new ProcessReceiptResponse(result.receiptId(), result.jobId(), result.status());
+    private ReceiptListResponse toResponse(ReceiptOcrApplicationService.ListReceiptsResult result) {
+        return new ReceiptListResponse(result.items().stream().map(this::toResponse).toList(), result.nextCursor());
     }
 
-    private ReceiptStatusResponse toResponse(ReceiptStatusResult result) {
-        return new ReceiptStatusResponse(
+    private ReceiptListItem toResponse(ReceiptListItemResult result) {
+        return new ReceiptListItem(
                 result.receiptId(),
-                result.status(),
-                result.ocrText(),
-                result.ocrEngine(),
-                result.ocrVersion(),
-                result.latestJob() != null ? toResponse(result.latestJob()) : null);
+                result.uploadedAt(),
+                result.receiptStatus(),
+                result.merchantPreview(),
+                result.totalPreview(),
+                result.currencyPreview(),
+                result.previewUrl(),
+                result.previewUrlExpiresAt(),
+                result.retryable());
     }
 
-    private JobSummary toResponse(JobSummaryResult result) {
-        return new JobSummary(
-                result.jobId(),
-                result.status(),
-                result.stage(),
-                result.stageLabel(),
-                result.confidenceScore(),
-                result.startedAt(),
-                result.finishedAt(),
-                result.parsedJson(),
-                result.rawLlmOutput(),
-                result.errorCode(),
-                result.errorMessage());
+    private ReceiptDetailResponse toResponse(ReceiptDetailResult result) {
+        return new ReceiptDetailResponse(
+                result.receiptId(),
+                result.receiptStatus(),
+                result.processingStage(),
+                result.uploadedAt(),
+                new FileInfo(result.file().fileName(), result.file().contentType(), result.file().sizeBytes()),
+                result.preview() != null ? toResponse(result.preview()) : null,
+                result.warnings().stream().map(this::toResponse).toList(),
+                result.error() != null ? new ErrorInfo(result.error().code(), result.error().message()) : null,
+                result.draftSummary() != null ? new DraftSummary(
+                        result.draftSummary().draftId(),
+                        result.draftSummary().merchantName(),
+                        result.draftSummary().total(),
+                        result.draftSummary().currency(),
+                        result.draftSummary().updatedAt()) : null,
+                result.confirmedTransactionId(),
+                result.retryable(),
+                result.latestJob() != null ? new JobInfo(
+                        result.latestJob().jobId(),
+                        result.latestJob().jobStatus(),
+                        result.latestJob().stage(),
+                        result.latestJob().attemptNo(),
+                        result.latestJob().errorCode(),
+                        result.latestJob().errorMessage(),
+                        result.latestJob().startedAt(),
+                        result.latestJob().finishedAt()) : null);
+    }
+
+    private PreviewInfo toResponse(ReceiptOcrApplicationService.PreviewResult result) {
+        return new PreviewInfo(result.url(), result.expiresAt(), result.contentType());
+    }
+
+    private DraftWarning toResponse(ReceiptOcrApplicationService.WarningResult result) {
+        return new DraftWarning(result.code(), result.message());
     }
 
     private ReceiptDraftResponse toResponse(ReceiptDraftResult result) {
@@ -237,26 +280,16 @@ public class ReceiptOcrController {
                 result.subtotal(),
                 result.tax(),
                 result.total(),
-                result.categorySuggestedId(),
-                result.items().stream().map(this::toResponse).toList(),
+                result.categoryId(),
+                result.items().stream().map(item -> new DraftItem(item.name(), item.qty(), item.unitPrice(), item.amount())).toList(),
                 result.warnings().stream().map(this::toResponse).toList(),
                 result.confidenceScore(),
-                result.confirmed());
-    }
-
-    private DraftItem toResponse(DraftItemResult result) {
-        return new DraftItem(result.name(), result.qty(), result.unitPrice(), result.amount());
-    }
-
-    private DraftWarning toResponse(DraftWarningResult result) {
-        return new DraftWarning(result.code(), result.message());
+                result.version(),
+                result.updatedAt(),
+                result.editable());
     }
 
     private ConfirmDraftResponse toResponse(ReceiptConfirmResult result) {
-        return new ConfirmDraftResponse(result.draftId(), result.transactionId(), result.status(), result.confirmedAt());
-    }
-
-    private AcceptedResponse toResponse(AcceptedResult result) {
-        return new AcceptedResponse(result.status());
+        return new ConfirmDraftResponse(result.transactionId(), result.draftId(), result.receiptId(), result.receiptStatus());
     }
 }

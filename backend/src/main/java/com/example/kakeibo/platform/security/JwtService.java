@@ -3,10 +3,13 @@ package com.example.kakeibo.platform.security;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Date;
 import java.util.UUID;
 import javax.crypto.SecretKey;
@@ -57,6 +60,29 @@ public class JwtService {
     public Claims parseRefreshClaims(String token) {
         Claims claims = parse(token);
         if (!"refresh".equals(claims.get("typ", String.class))) {
+            throw new IllegalArgumentException("Invalid token type");
+        }
+        return claims;
+    }
+
+    public String generateReceiptPreviewToken(UUID userId, UUID receiptId, Duration ttl) {
+        Instant now = Instant.now();
+        Instant expiry = now.plus(ttl);
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("rid", receiptId.toString());
+        return Jwts.builder()
+                .setSubject(userId.toString())
+                .claim("typ", "receipt_preview")
+                .addClaims(claims)
+                .setIssuedAt(Date.from(now))
+                .setExpiration(Date.from(expiry))
+                .signWith(secretKey)
+                .compact();
+    }
+
+    public Claims parseReceiptPreviewClaims(String token) {
+        Claims claims = parse(token);
+        if (!"receipt_preview".equals(claims.get("typ", String.class))) {
             throw new IllegalArgumentException("Invalid token type");
         }
         return claims;

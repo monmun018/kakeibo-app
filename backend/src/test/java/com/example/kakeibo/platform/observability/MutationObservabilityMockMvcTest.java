@@ -24,11 +24,13 @@ class MutationObservabilityMockMvcTest {
     private MockMvc mockMvc;
     private AuthApplicationService authApplicationService;
     private SimpleMeterRegistry meterRegistry;
+    private HttpObservabilityProperties observabilityProperties;
 
     @BeforeEach
     void setUp() {
         authApplicationService = org.mockito.Mockito.mock(AuthApplicationService.class);
         meterRegistry = new SimpleMeterRegistry();
+        observabilityProperties = new HttpObservabilityProperties();
 
         AuthController target = new AuthController(authApplicationService);
         AspectJProxyFactory factory = new AspectJProxyFactory(target);
@@ -37,7 +39,7 @@ class MutationObservabilityMockMvcTest {
 
         mockMvc = MockMvcBuilders.standaloneSetup(proxied)
                 .setControllerAdvice(new GlobalExceptionHandler())
-                .addFilter(new RequestCorrelationFilter())
+                .addFilter(new RequestCorrelationFilter(observabilityProperties))
                 .build();
     }
 

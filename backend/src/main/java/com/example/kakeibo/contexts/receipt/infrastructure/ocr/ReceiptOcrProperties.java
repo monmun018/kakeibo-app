@@ -17,6 +17,17 @@ public class ReceiptOcrProperties {
     private int retentionDays = 90;
     private String cleanupCron = "0 30 2 * * *";
     private int processingTimeoutMinutes = 10;
+    private int awaitingUploadTtlMinutes = 30;
+    private int queuedTimeoutMinutes = 5;
+    private int heartbeatIntervalSeconds = 30;
+    private int previewUrlTtlMinutes = 5;
+    private String exchange = "kakeibo.receipt.ocr";
+    private String queue = "kakeibo.receipt.ocr.jobs";
+    private String deadLetterExchange = "kakeibo.receipt.ocr.dlx";
+    private String deadLetterQueue = "kakeibo.receipt.ocr.jobs.dlq";
+    private String routingKey = "receipt.ocr.process";
+    private long outboxPollMs = 2000L;
+    private int outboxMaxRetries = 25;
     private String modelName = "local-heuristic-parser";
     private String promptVersion = "v1";
     private String llmProvider = "heuristic";
@@ -90,6 +101,94 @@ public class ReceiptOcrProperties {
 
     public void setProcessingTimeoutMinutes(int processingTimeoutMinutes) {
         this.processingTimeoutMinutes = processingTimeoutMinutes;
+    }
+
+    public int getAwaitingUploadTtlMinutes() {
+        return awaitingUploadTtlMinutes;
+    }
+
+    public void setAwaitingUploadTtlMinutes(int awaitingUploadTtlMinutes) {
+        this.awaitingUploadTtlMinutes = awaitingUploadTtlMinutes;
+    }
+
+    public int getQueuedTimeoutMinutes() {
+        return queuedTimeoutMinutes;
+    }
+
+    public void setQueuedTimeoutMinutes(int queuedTimeoutMinutes) {
+        this.queuedTimeoutMinutes = queuedTimeoutMinutes;
+    }
+
+    public int getHeartbeatIntervalSeconds() {
+        return heartbeatIntervalSeconds;
+    }
+
+    public void setHeartbeatIntervalSeconds(int heartbeatIntervalSeconds) {
+        this.heartbeatIntervalSeconds = heartbeatIntervalSeconds;
+    }
+
+    public int getPreviewUrlTtlMinutes() {
+        return previewUrlTtlMinutes;
+    }
+
+    public void setPreviewUrlTtlMinutes(int previewUrlTtlMinutes) {
+        this.previewUrlTtlMinutes = previewUrlTtlMinutes;
+    }
+
+    public String getExchange() {
+        return exchange;
+    }
+
+    public void setExchange(String exchange) {
+        this.exchange = exchange;
+    }
+
+    public String getQueue() {
+        return queue;
+    }
+
+    public void setQueue(String queue) {
+        this.queue = queue;
+    }
+
+    public String getDeadLetterExchange() {
+        return deadLetterExchange;
+    }
+
+    public void setDeadLetterExchange(String deadLetterExchange) {
+        this.deadLetterExchange = deadLetterExchange;
+    }
+
+    public String getDeadLetterQueue() {
+        return deadLetterQueue;
+    }
+
+    public void setDeadLetterQueue(String deadLetterQueue) {
+        this.deadLetterQueue = deadLetterQueue;
+    }
+
+    public String getRoutingKey() {
+        return routingKey;
+    }
+
+    public void setRoutingKey(String routingKey) {
+        this.routingKey = routingKey;
+    }
+
+    public long getOutboxPollMs() {
+        return outboxPollMs;
+    }
+
+    public void setOutboxPollMs(long outboxPollMs) {
+        this.outboxPollMs = outboxPollMs;
+    }
+
+    public int getOutboxMaxRetries() {
+        return outboxMaxRetries;
+    }
+
+    public void setOutboxMaxRetries(int outboxMaxRetries) {
+        this.outboxMaxRetries = outboxMaxRetries;
     }
 
     public String getModelName() {

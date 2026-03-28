@@ -1,6 +1,7 @@
 package com.example.kakeibo.contexts.receipt.infrastructure.ocr;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -19,6 +20,19 @@ public class ReceiptObjectStorage {
     public String buildObjectKey(UUID userId, UUID receiptId, String fileId, String fileName) {
         String safeName = sanitizeFileName(fileName);
         return "receipts/" + userId + "/" + receiptId + "/" + fileId + "-" + safeName;
+    }
+
+    public String buildOriginalObjectKey(UUID userId, UUID receiptId, String fileName) {
+        String safeName = sanitizeFileName(fileName);
+        return "receipts/" + userId + "/" + receiptId + "/original/" + safeName;
+    }
+
+    public String buildPreviewObjectKey(UUID userId, UUID receiptId) {
+        return "receipts/" + userId + "/" + receiptId + "/preview/thumb.jpg";
+    }
+
+    public String buildRawPayloadKey(UUID userId, UUID receiptId, String fileName) {
+        return "receipts/" + userId + "/" + receiptId + "/raw/" + sanitizeFileName(fileName);
     }
 
     public void write(String objectKey, byte[] data) {
@@ -42,6 +56,21 @@ public class ReceiptObjectStorage {
 
     public boolean exists(String objectKey) {
         return Files.exists(resolve(objectKey));
+    }
+
+    public void writeString(String objectKey, String content) {
+        write(objectKey, content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public void delete(String objectKey) {
+        if (objectKey == null || objectKey.isBlank()) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(resolve(objectKey));
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to delete stored receipt file", ex);
+        }
     }
 
     private Path resolve(String objectKey) {

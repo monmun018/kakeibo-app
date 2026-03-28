@@ -11,7 +11,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 class RequestCorrelationFilterTest {
 
-    private final RequestCorrelationFilter filter = new RequestCorrelationFilter();
+    private final RequestCorrelationFilter filter = new RequestCorrelationFilter(new HttpObservabilityProperties());
 
     @Test
     void keepsProvidedRequestIdAndCleansMdc() throws Exception {

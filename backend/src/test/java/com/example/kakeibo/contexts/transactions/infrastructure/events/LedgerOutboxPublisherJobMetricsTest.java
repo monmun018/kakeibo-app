@@ -49,7 +49,7 @@ class LedgerOutboxPublisherJobMetricsTest {
 
         OutboxEventEntity successEvent = outboxEvent(UUID.randomUUID(), "ledger.entry.recorded", "ledger.recorded");
         OutboxEventEntity failedEvent = outboxEvent(UUID.randomUUID(), "ledger.entry.updated", "ledger.updated");
-        when(outboxEventRepository.findPublishable(25, 100)).thenReturn(List.of(successEvent, failedEvent));
+        when(outboxEventRepository.findPublishableByRoutingKeyPrefix("ledger.", 25, 100)).thenReturn(List.of(successEvent, failedEvent));
         doAnswer(invocation -> {
             String routingKey = invocation.getArgument(1);
             if ("ledger.updated".equals(routingKey)) {
@@ -58,8 +58,8 @@ class LedgerOutboxPublisherJobMetricsTest {
             return null;
         }).when(rabbitTemplate).convertAndSend(anyString(), anyString(), anyString());
 
-        when(outboxEventRepository.countPublishable(25)).thenReturn(2L);
-        when(outboxEventRepository.findOldestPublishableCreatedAt(25))
+        when(outboxEventRepository.countPublishableByRoutingKeyPrefix("ledger.", 25)).thenReturn(2L);
+        when(outboxEventRepository.findOldestPublishableCreatedAtByRoutingKeyPrefix("ledger.", 25))
                 .thenReturn(java.util.Optional.of(OffsetDateTime.of(2026, 3, 8, 9, 59, 0, 0, ZoneOffset.UTC)));
 
         job.publishPendingEvents();

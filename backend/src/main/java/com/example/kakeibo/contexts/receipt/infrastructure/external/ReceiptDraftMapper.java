@@ -1,10 +1,10 @@
 package com.example.kakeibo.contexts.receipt.infrastructure.external;
 
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.DraftItemResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.DraftWarningResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.JobSummaryResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptDraftResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptStatusResult;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.DraftItemResult;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.DraftWarningResult;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.JobSummaryResult;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.ReceiptDraftResult;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.ReceiptStatusResult;
 import com.example.kakeibo.contexts.receipt.infrastructure.ReceiptProcessingProgress;
 import com.example.kakeibo.contexts.receipt.infrastructure.ocr.OcrProcessor.OcrProcessingResult;
 import com.example.kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEntity;

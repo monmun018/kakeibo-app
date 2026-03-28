@@ -1,6 +1,6 @@
 package com.example.kakeibo.contexts.receipt.infrastructure.maintenance;
 
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService;
+import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService;
 import com.example.kakeibo.contexts.receipt.infrastructure.ocr.ReceiptOcrProperties;
 import java.time.OffsetDateTime;
 import org.slf4j.Logger;
@@ -35,8 +35,7 @@ public class ReceiptOcrMaintenanceJob {
     @Transactional
     @Scheduled(cron = "0 */10 * * * *")
     public void watchdog() {
-        OffsetDateTime cutoff = OffsetDateTime.now().minusMinutes(properties.getProcessingTimeoutMinutes());
-        int timedOut = receiptOcrApplicationService.failTimedOutJobs(cutoff);
+        int timedOut = receiptOcrApplicationService.failTimedOutJobs();
         if (timedOut > 0) {
             log.warn("Receipt OCR watchdog marked {} jobs as failed due to timeout", timedOut);
         }

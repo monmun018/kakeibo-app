@@ -19,6 +19,19 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEventEntity, 
             """, nativeQuery = true)
     List<OutboxEventEntity> findPublishable(@Param("maxRetries") int maxRetries, @Param("limit") int limit);
 
+    @Query(value = """
+            select * from outbox_events
+            where (status = 'PENDING' or status = 'FAILED')
+              and retry_count < :maxRetries
+              and routing_key like concat(:prefix, '%')
+            order by created_at asc
+            limit :limit
+            """, nativeQuery = true)
+    List<OutboxEventEntity> findPublishableByRoutingKeyPrefix(
+            @Param("prefix") String prefix,
+            @Param("maxRetries") int maxRetries,
+            @Param("limit") int limit);
+
     @Query("""
             select count(e) from OutboxEventEntity e
             where (e.status = 'PENDING' or e.status = 'FAILED')
@@ -26,10 +39,28 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEventEntity, 
             """)
     long countPublishable(@Param("maxRetries") int maxRetries);
 
+    @Query("""
+            select count(e) from OutboxEventEntity e
+            where (e.status = 'PENDING' or e.status = 'FAILED')
+              and e.retryCount < :maxRetries
+              and e.routingKey like concat(:prefix, '%')
+            """)
+    long countPublishableByRoutingKeyPrefix(@Param("prefix") String prefix, @Param("maxRetries") int maxRetries);
+
     @Query(value = """
             select min(created_at) from outbox_events
             where (status = 'PENDING' or status = 'FAILED')
               and retry_count < :maxRetries
             """, nativeQuery = true)
     Optional<OffsetDateTime> findOldestPublishableCreatedAt(@Param("maxRetries") int maxRetries);
+
+    @Query(value = """
+            select min(created_at) from outbox_events
+            where (status = 'PENDING' or status = 'FAILED')
+              and retry_count < :maxRetries
+              and routing_key like concat(:prefix, '%')
+            """, nativeQuery = true)
+    Optional<OffsetDateTime> findOldestPublishableCreatedAtByRoutingKeyPrefix(
+            @Param("prefix") String prefix,
+            @Param("maxRetries") int maxRetries);
 }

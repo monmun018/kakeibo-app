@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class LedgerOutboxPublisherJob {
+    private static final String ROUTING_PREFIX = "ledger.";
 
     private final OutboxEventRepository outboxEventRepository;
     private final RabbitTemplate rabbitTemplate;
@@ -62,7 +63,7 @@ public class LedgerOutboxPublisherJob {
     @Scheduled(fixedDelayString = "${app.ledger.events.outbox-poll-ms:2000}")
     @Transactional
     public void publishPendingEvents() {
-        List<OutboxEventEntity> events = outboxEventRepository.findPublishable(properties.maxRetries(), 100);
+        List<OutboxEventEntity> events = outboxEventRepository.findPublishableByRoutingKeyPrefix(ROUTING_PREFIX, properties.maxRetries(), 100);
         for (OutboxEventEntity event : events) {
             try {
                 rabbitTemplate.convertAndSend(properties.exchange(), event.getRoutingKey(), event.getPayloadJson());
@@ -81,9 +82,9 @@ public class LedgerOutboxPublisherJob {
     }
 
     private void refreshBacklogGauges() {
-        long pending = outboxEventRepository.countPublishable(properties.maxRetries());
+        long pending = outboxEventRepository.countPublishableByRoutingKeyPrefix(ROUTING_PREFIX, properties.maxRetries());
         publishablePendingGauge.set(pending);
-        OffsetDateTime oldest = outboxEventRepository.findOldestPublishableCreatedAt(properties.maxRetries())
+        OffsetDateTime oldest = outboxEventRepository.findOldestPublishableCreatedAtByRoutingKeyPrefix(ROUTING_PREFIX, properties.maxRetries())
                 .orElse(null);
         if (pending == 0 || oldest == null) {
             oldestPendingSecondsGauge.set(0L);

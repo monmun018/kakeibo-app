@@ -2,7 +2,6 @@ package com.example.kakeibo.api.contract.receipt;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -14,43 +13,63 @@ import java.util.UUID;
 
 public class ReceiptOcrDtos {
 
-    public record CreateReceiptRequest(@NotEmpty List<@Valid ReceiptFileRequest> files) {}
-
-    public record ReceiptFileRequest(
+    public record RegisterUploadRequest(
             @NotBlank @Size(max = 200) String fileName,
             @NotBlank @Size(max = 100) String contentType,
             @NotNull @Positive Long sizeBytes) {}
 
-    public record CreateReceiptResponse(UUID receiptId, String status, List<UploadTarget> uploads) {}
+    public record RegisterUploadResponse(UUID receiptId, String receiptStatus, UploadInstruction upload, OffsetDateTime expiresAt) {}
 
-    public record UploadTarget(String fileId, String fileName, String objectKey, String uploadUrl) {}
+    public record UploadInstruction(String method, String url, String contentType) {}
 
-    public record UploadFileResponse(UUID receiptId, String fileId, String status) {}
+    public record UploadBinaryResponse(UUID receiptId, String receiptStatus, String processingStage, OffsetDateTime uploadedAt) {}
 
-    public record ProcessReceiptRequest(Boolean forceReprocess) {}
+    public record RetryReceiptResponse(UUID receiptId, String receiptStatus, String processingStage, UUID jobId, int attemptNo) {}
 
-    public record ProcessReceiptResponse(UUID receiptId, UUID jobId, String status) {}
+    public record ReceiptListResponse(List<ReceiptListItem> items, String nextCursor) {}
 
-    public record ReceiptStatusResponse(
+    public record ReceiptListItem(
             UUID receiptId,
-            String status,
-            String ocrText,
-            String ocrEngine,
-            String ocrVersion,
-            JobSummary latestJob) {}
+            OffsetDateTime uploadedAt,
+            String receiptStatus,
+            String merchantPreview,
+            BigDecimal totalPreview,
+            String currencyPreview,
+            String previewUrl,
+            OffsetDateTime previewUrlExpiresAt,
+            boolean retryable) {}
 
-    public record JobSummary(
+    public record ReceiptDetailResponse(
+            UUID receiptId,
+            String receiptStatus,
+            String processingStage,
+            OffsetDateTime uploadedAt,
+            FileInfo file,
+            PreviewInfo preview,
+            List<DraftWarning> warnings,
+            ErrorInfo error,
+            DraftSummary draftSummary,
+            UUID confirmedTransactionId,
+            boolean retryable,
+            JobInfo latestJob) {}
+
+    public record FileInfo(String fileName, String contentType, long sizeBytes) {}
+
+    public record PreviewInfo(String url, OffsetDateTime expiresAt, String contentType) {}
+
+    public record ErrorInfo(String code, String message) {}
+
+    public record DraftSummary(UUID draftId, String merchantName, BigDecimal total, String currency, OffsetDateTime updatedAt) {}
+
+    public record JobInfo(
             UUID jobId,
-            String status,
+            String jobStatus,
             String stage,
-            String stageLabel,
-            BigDecimal confidenceScore,
-            OffsetDateTime startedAt,
-            OffsetDateTime finishedAt,
-            String parsedJson,
-            String rawLlmOutput,
+            int attemptNo,
             String errorCode,
-            String errorMessage) {}
+            String errorMessage,
+            OffsetDateTime startedAt,
+            OffsetDateTime finishedAt) {}
 
     public record ReceiptDraftResponse(
             UUID draftId,
@@ -61,17 +80,20 @@ public class ReceiptOcrDtos {
             BigDecimal subtotal,
             BigDecimal tax,
             BigDecimal total,
-            UUID categorySuggestedId,
+            UUID categoryId,
             List<DraftItem> items,
             List<DraftWarning> warnings,
             BigDecimal confidenceScore,
-            boolean isConfirmed) {}
+            long version,
+            OffsetDateTime updatedAt,
+            boolean editable) {}
 
     public record DraftItem(String name, BigDecimal qty, BigDecimal unitPrice, BigDecimal amount) {}
 
     public record DraftWarning(String code, String message) {}
 
     public record UpdateDraftRequest(
+            @NotNull Long expectedVersion,
             @Size(max = 160) String merchantName,
             LocalDate purchasedAt,
             @Size(max = 10) String currency,
@@ -88,17 +110,11 @@ public class ReceiptOcrDtos {
             @NotNull BigDecimal amount) {}
 
     public record ConfirmDraftRequest(
+            @NotNull Long expectedDraftVersion,
             @NotNull UUID accountId,
             UUID categoryId,
             @Size(max = 300) String noteTemplate,
             LocalDate txnDateOverride) {}
 
-    public record ConfirmDraftResponse(UUID draftId, UUID transactionId, String status, OffsetDateTime confirmedAt) {}
-
-    public record ReceiptFeedbackRequest(
-            @NotBlank @Size(max = 80) String wrongField,
-            @Size(max = 500) String correctedValue,
-            @Size(max = 1000) String note) {}
-
-    public record AcceptedResponse(String status) {}
+    public record ConfirmDraftResponse(UUID transactionId, UUID draftId, UUID receiptId, String receiptStatus) {}
 }

@@ -1,0 +1,86 @@
+package com.example.kakeibo.contexts.receipt.infrastructure.persistence;
+
+import com.example.kakeibo.contexts.categories.infrastructure.persistence.CategoryEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Getter
+@Setter
+@NoArgsConstructor
+@Entity
+@Table(name = "receipt_drafts")
+public class ReceiptDraftEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.AUTO)
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "receipt_id", nullable = false)
+    private ReceiptSessionEntity receipt;
+
+    @Column(name = "merchant_name")
+    private String merchantName;
+
+    @Column(name = "purchased_at")
+    private LocalDate purchasedAt;
+
+    @Column(name = "currency")
+    private String currency;
+
+    @Column(name = "subtotal")
+    private BigDecimal subtotal;
+
+    @Column(name = "tax")
+    private BigDecimal tax;
+
+    @Column(name = "total")
+    private BigDecimal total;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
+    private CategoryEntity category;
+
+    @Column(name = "warnings_json", nullable = false, columnDefinition = "jsonb")
+    private String warningsJson;
+
+    @Column(name = "items_json", nullable = false, columnDefinition = "jsonb")
+    private String itemsJson;
+
+    @Column(name = "confidence_score")
+    private BigDecimal confidenceScore;
+
+    @Column(name = "raw_ocr_text_ref")
+    private String rawOcrTextRef;
+
+    @Column(name = "raw_ai_output_ref")
+    private String rawAiOutputRef;
+
+    @Column(name = "draft_status", nullable = false)
+    private String draftStatus;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private OffsetDateTime updatedAt;
+}

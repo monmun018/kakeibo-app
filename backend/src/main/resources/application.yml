@@ -28,6 +28,12 @@ spring:
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  observability:
+    http:
+      completion-log-enabled: ${APP_OBSERVABILITY_HTTP_COMPLETION_LOG_ENABLED:true}
+      include-resource-snapshot: ${APP_OBSERVABILITY_HTTP_INCLUDE_RESOURCE_SNAPSHOT:true}
+      slow-request-threshold-ms: ${APP_OBSERVABILITY_HTTP_SLOW_REQUEST_THRESHOLD_MS:1500}
+      skip-path-prefixes: ${APP_OBSERVABILITY_HTTP_SKIP_PATH_PREFIXES:/health,/actuator/health}
   ledger:
     events:
       exchange: ${LEDGER_EVENTS_EXCHANGE:kakeibo.ledger.events}
@@ -47,12 +53,23 @@ receipt:
   ocr:
     max-files-per-receipt: ${RECEIPT_OCR_MAX_FILES_PER_RECEIPT:5}
     max-file-size-bytes: ${RECEIPT_OCR_MAX_FILE_SIZE_BYTES:10485760}
-    allowed-content-types: ${RECEIPT_OCR_ALLOWED_CONTENT_TYPES:image/jpeg,image/png,application/pdf,text/plain}
+    allowed-content-types: ${RECEIPT_OCR_ALLOWED_CONTENT_TYPES:image/jpeg,image/png,application/pdf}
     storage-root: ${RECEIPT_OCR_STORAGE_ROOT:/tmp/kakeibo-receipts}
     max-parse-retries: ${RECEIPT_OCR_MAX_PARSE_RETRIES:2}
     retention-days: ${RECEIPT_OCR_RETENTION_DAYS:90}
     cleanup-cron: ${RECEIPT_OCR_CLEANUP_CRON:0 30 2 * * *}
     processing-timeout-minutes: ${RECEIPT_OCR_PROCESSING_TIMEOUT_MINUTES:10}
+    awaiting-upload-ttl-minutes: ${RECEIPT_OCR_AWAITING_UPLOAD_TTL_MINUTES:30}
+    queued-timeout-minutes: ${RECEIPT_OCR_QUEUED_TIMEOUT_MINUTES:5}
+    heartbeat-interval-seconds: ${RECEIPT_OCR_HEARTBEAT_INTERVAL_SECONDS:30}
+    preview-url-ttl-minutes: ${RECEIPT_OCR_PREVIEW_URL_TTL_MINUTES:5}
+    exchange: ${RECEIPT_OCR_EXCHANGE:kakeibo.receipt.ocr}
+    queue: ${RECEIPT_OCR_QUEUE:kakeibo.receipt.ocr.jobs}
+    dead-letter-exchange: ${RECEIPT_OCR_DLX:kakeibo.receipt.ocr.dlx}
+    dead-letter-queue: ${RECEIPT_OCR_DLQ:kakeibo.receipt.ocr.jobs.dlq}
+    routing-key: ${RECEIPT_OCR_ROUTING_KEY:receipt.ocr.process}
+    outbox-poll-ms: ${RECEIPT_OCR_OUTBOX_POLL_MS:2000}
+    outbox-max-retries: ${RECEIPT_OCR_OUTBOX_MAX_RETRIES:25}
     model-name: ${RECEIPT_OCR_MODEL_NAME:local-heuristic-parser}
     prompt-version: ${RECEIPT_OCR_PROMPT_VERSION:v1}
     llm-provider: ${RECEIPT_OCR_LLM_PROVIDER:heuristic}

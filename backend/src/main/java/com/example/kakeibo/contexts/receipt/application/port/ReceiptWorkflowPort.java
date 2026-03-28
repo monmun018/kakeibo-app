@@ -1,20 +1,20 @@
 package com.example.kakeibo.contexts.receipt.application.port;
 
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.AcceptedResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ConfirmDraftCommand;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.CreateReceiptCommand;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.FeedbackCommand;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.GetDraftQuery;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.GetReceiptQuery;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ProcessReceiptCommand;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptConfirmResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptCreatedResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptDraftResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptFileUploadResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptProcessQueuedResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptStatusResult;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.UpdateDraftCommand;
-import com.example.kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.UploadFileCommand;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.AcceptedResult;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.ConfirmDraftCommand;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.CreateReceiptCommand;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.FeedbackCommand;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.GetDraftQuery;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.GetReceiptQuery;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.ProcessReceiptCommand;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.ReceiptConfirmResult;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.ReceiptCreatedResult;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.ReceiptDraftResult;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.ReceiptFileUploadResult;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.ReceiptProcessQueuedResult;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.ReceiptStatusResult;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.UpdateDraftCommand;
+import com.example.kakeibo.contexts.receipt.application.LegacyReceiptOcrApplicationService.UploadFileCommand;
 import java.time.OffsetDateTime;
 
 public interface ReceiptWorkflowPort {
