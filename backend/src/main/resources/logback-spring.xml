@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <property name="DEV_LOG_PATTERN"
+              value="%clr(%d{HH:mm:ss.SSS}){faint} %clr(%-5level) [%thread] %clr(%logger{36}){cyan} %clr(req=%X{requestId:-none}){yellow} %clr(%X{httpMethod:-?} %X{httpPath:-?}){faint} %clr(auth=%X{authStatus:-anonymous}){magenta} %clr(user=%X{authUserId:--}){blue} %msg%n%wEx"/>
 
     <!-- Default/Local/Dev profile: Readable Color Logs -->
     <springProfile name="default,local,dev">
-        <include resource="org/springframework/boot/logging/logback/console-appender.xml" />
+        <appender name="CONSOLE_DEV" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>${DEV_LOG_PATTERN}</pattern>
+                <charset>utf8</charset>
+            </encoder>
+        </appender>
         <root level="INFO">
-            <appender-ref ref="CONSOLE" />
+            <appender-ref ref="CONSOLE_DEV" />
         </root>
     </springProfile>
 
@@ -25,7 +32,14 @@
                             "logger": "%logger",
                             "thread": "%thread",
                             "message": "%message",
-                            "contextMap": "%mdc",
+                            "requestId": "%mdc{requestId}",
+                            "httpMethod": "%mdc{httpMethod}",
+                            "httpPath": "%mdc{httpPath}",
+                            "authStatus": "%mdc{authStatus}",
+                            "authUserId": "%mdc{authUserId}",
+                            "authRole": "%mdc{authRole}",
+                            "authJwtType": "%mdc{authJwtType}",
+                            "authFailureReason": "%mdc{authFailureReason}",
                             "exception": "%ex{full}"
                             }
                         </pattern>
