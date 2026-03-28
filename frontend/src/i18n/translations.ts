@@ -39,8 +39,10 @@ export const translations: Record<Locale, Record<string, any>> = {
     shell: {
       workspace: "Workspace",
       capture: "Capture",
+      more: "More",
       history: "History",
       detail: "Detail",
+      toggleNavigation: "Toggle navigation",
       checkingSession: "Checking session...",
       redirectingToLogin: "Redirecting to login...",
       preparingWorkspace: "Preparing your workspace and restoring the last active context.",
@@ -521,8 +523,10 @@ export const translations: Record<Locale, Record<string, any>> = {
     shell: {
       workspace: "ワークスペース",
       capture: "記録",
+      more: "その他",
       history: "履歴",
       detail: "詳細",
+      toggleNavigation: "ナビゲーションを切り替え",
       checkingSession: "セッションを確認中...",
       redirectingToLogin: "ログイン画面へ移動しています...",
       preparingWorkspace: "ワークスペースを準備し、前回の状態を復元しています。",
@@ -1003,8 +1007,10 @@ export const translations: Record<Locale, Record<string, any>> = {
     shell: {
       workspace: "Không gian làm việc",
       capture: "Nhập liệu",
+      more: "Thêm",
       history: "Lịch sử",
       detail: "Chi tiết",
+      toggleNavigation: "Bật tắt điều hướng",
       checkingSession: "Đang kiểm tra phiên đăng nhập...",
       redirectingToLogin: "Đang chuyển về màn hình đăng nhập...",
       preparingWorkspace: "Đang chuẩn bị không gian làm việc và khôi phục ngữ cảnh gần nhất.",

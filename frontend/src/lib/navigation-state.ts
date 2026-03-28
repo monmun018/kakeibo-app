@@ -1,7 +1,5 @@
 const isBrowser = () => typeof window !== "undefined";
 
-const SIDEBAR_KEY = "nav:sidebar";
-
 function read<T>(key: string): T | null {
   if (!isBrowser()) return null;
   const raw = localStorage.getItem(key);
@@ -19,13 +17,6 @@ function write<T>(key: string, value: T) {
 }
 
 export const navigationState = {
-  getSidebarCollapsed() {
-    const value = read<boolean>(SIDEBAR_KEY);
-    return value === true;
-  },
-  setSidebarCollapsed(collapsed: boolean) {
-    write(SIDEBAR_KEY, collapsed);
-  },
   getLastRoute(module: string) {
     return read<string>(`nav:lastRoute:${module}`);
   },
