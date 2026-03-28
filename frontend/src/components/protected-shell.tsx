@@ -328,18 +328,21 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
                 <span className="block truncate text-xs font-medium text-slate-500">{t("shell.personalFinanceCockpit")}</span>
               </span>
             </Link>
-            {!sidebarCollapsed && (
-              <button
-                type="button"
-                onClick={toggleSidebarCollapse}
-                className="rounded-xl border border-slate-200/80 bg-white/90 p-2 text-slate-600 transition hover:bg-slate-100"
-                title={t("shell.collapseSidebar")}
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
+            <button
+              type="button"
+              onClick={toggleSidebarCollapse}
+              className="rounded-xl border border-slate-200/80 bg-white/90 p-2 text-slate-600 transition hover:bg-slate-100"
+              title={sidebarCollapsed ? t("shell.expandSidebar") : t("shell.collapseSidebar")}
+              aria-label={sidebarCollapsed ? t("shell.expandSidebar") : t("shell.collapseSidebar")}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
+                {sidebarCollapsed ? (
+                  <path d="M9 6l6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                ) : (
                   <path d="M15 6l-6 6 6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
-            )}
+                )}
+              </svg>
+            </button>
           </div>
 
           {!sidebarCollapsed && (
