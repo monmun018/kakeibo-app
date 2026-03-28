@@ -81,6 +81,33 @@ PYTHONPATH=tools/src python3 -m kakeibo_ops health check
 PYTHONPATH=tools/src python3 -m kakeibo_ops ocr ping
 ```
 
+Backend IDE debug mode:
+
+- Use [`docker-compose.backend-debug.yml`](/home/mun/dev/kakeibo-app/docker-compose.backend-debug.yml) when `frontend` should stay in Docker but `backend` should run from IntelliJ or another local IDE on `localhost:8080`.
+- Start the supporting services with:
+
+```bash
+docker compose -f docker-compose.backend-debug.yml up --build -d
+```
+
+- In the backend IDE run configuration, set these environment variables:
+
+```env
+DB_URL=jdbc:postgresql://localhost:5432/kakeibo
+DB_USER=kakeibo
+DB_PASSWORD=kakeibo
+RABBITMQ_HOST=localhost
+RABBITMQ_PORT=5672
+RABBITMQ_USER=kakeibo
+RABBITMQ_PASSWORD=kakeibo
+RABBITMQ_VHOST=/
+JWT_SECRET=change-me-dev-secret
+JWT_EXP_SECONDS=3600
+JWT_REFRESH_EXP_SECONDS=604800
+```
+
+- Be careful to use the exact key `RABBITMQ_PASSWORD`; a typo such as `RABBITMQ_PASSWOR` will cause RabbitMQ authentication to fail.
+
 ## Production Release
 The recommended production path is the one-shot release command.
 

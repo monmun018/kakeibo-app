@@ -82,6 +82,33 @@ PYTHONPATH=tools/src python3 -m kakeibo_ops health check
 PYTHONPATH=tools/src python3 -m kakeibo_ops ocr ping
 ```
 
+Chế độ debug backend bằng IDE:
+
+- Dùng [`docker-compose.backend-debug.yml`](/home/mun/dev/kakeibo-app/docker-compose.backend-debug.yml) khi muốn giữ `frontend` trong Docker nhưng chạy `backend` từ IntelliJ hoặc IDE local khác trên `localhost:8080`.
+- Khởi động các service phụ trợ bằng:
+
+```bash
+docker compose -f docker-compose.backend-debug.yml up --build -d
+```
+
+- Trong run configuration của backend trên IDE, set các biến môi trường sau:
+
+```env
+DB_URL=jdbc:postgresql://localhost:5432/kakeibo
+DB_USER=kakeibo
+DB_PASSWORD=kakeibo
+RABBITMQ_HOST=localhost
+RABBITMQ_PORT=5672
+RABBITMQ_USER=kakeibo
+RABBITMQ_PASSWORD=kakeibo
+RABBITMQ_VHOST=/
+JWT_SECRET=change-me-dev-secret
+JWT_EXP_SECONDS=3600
+JWT_REFRESH_EXP_SECONDS=604800
+```
+
+- Cần dùng đúng key `RABBITMQ_PASSWORD`; nếu gõ nhầm như `RABBITMQ_PASSWOR` thì RabbitMQ sẽ báo sai mật khẩu.
+
 ## Production Release
 Luồng production được khuyến nghị là one-shot release.
 

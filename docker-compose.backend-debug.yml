@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: kakeibo-db
+    environment:
+      POSTGRES_DB: kakeibo
+      POSTGRES_USER: kakeibo
+      POSTGRES_PASSWORD: kakeibo
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: kakeibo-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: kakeibo
+      RABBITMQ_DEFAULT_PASS: kakeibo
+      RABBITMQ_DEFAULT_VHOST: /
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: /api
+        # Route frontend proxy traffic to the backend running on the host machine.
+        INTERNAL_API_BASE_URL: http://host.docker.internal:8080
+    container_name: kakeibo-frontend
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: /api
+      INTERNAL_API_BASE_URL: http://host.docker.internal:8080
+      NODE_ENV: production
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  rabbitmq_data:
