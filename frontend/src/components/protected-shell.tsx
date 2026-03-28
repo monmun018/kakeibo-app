@@ -13,6 +13,7 @@ type Props = {
   description?: string;
   actions?: ReactNode;
   showRouteBreadcrumb?: boolean;
+  showContentHeader?: boolean;
   hideContentHeader?: boolean;
   children: ReactNode;
 };
@@ -144,13 +145,22 @@ function UserMenuIcon({ kind }: { kind: "profile" | "language" | "settings" | "l
   );
 }
 
-export function ProtectedShell({ title, description, actions, showRouteBreadcrumb = true, hideContentHeader = false, children }: Props) {
+export function ProtectedShell({
+  title,
+  description,
+  actions,
+  showRouteBreadcrumb = true,
+  showContentHeader = false,
+  hideContentHeader = false,
+  children,
+}: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [status, setStatus] = useState<"checking" | "ready" | "redirecting">("checking");
   const [navOpen, setNavOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [desktopToolsOpen, setDesktopToolsOpen] = useState(false);
+  const [desktopMoreOpen, setDesktopMoreOpen] = useState(false);
   const [userName, setUserName] = useState("User");
   const [planTier, setPlanTier] = useState<"free" | "paid">("free");
   const { t, lang, setLang, locales } = useI18n();
@@ -189,6 +199,21 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
     [],
   );
 
+  const desktopPrimaryItems = useMemo(
+    () =>
+      [
+        navigationGroups[0]?.items[0],
+        navigationGroups[1]?.items[0],
+        navigationGroups[1]?.items[1],
+        navigationGroups[1]?.items[2],
+        navigationGroups[1]?.items[3],
+      ].filter(Boolean),
+    [],
+  );
+
+  const desktopToolItems = useMemo(() => navigationGroups.find((group) => group.id === "tools")?.items ?? [], []);
+  const desktopMoreItems = useMemo(() => [navigationGroups[1]?.items[4], navigationGroups[1]?.items[5]].filter(Boolean), []);
+
   useEffect(() => {
     const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
     if (!token) {
@@ -202,23 +227,13 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
   useEffect(() => {
     setNavOpen(false);
     setUserMenuOpen(false);
+    setDesktopToolsOpen(false);
+    setDesktopMoreOpen(false);
   }, [pathname]);
-
-  useEffect(() => {
-    setSidebarCollapsed(navigationState.getSidebarCollapsed());
-  }, []);
 
   useEffect(() => {
     navigationState.setLastRoute(moduleFromPath(pathname), pathname);
   }, [pathname]);
-
-  const toggleSidebarCollapse = () => {
-    setSidebarCollapsed((prev) => {
-      const next = !prev;
-      navigationState.setSidebarCollapsed(next);
-      return next;
-    });
-  };
 
   const logout = () => {
     localStorage.removeItem("accessToken");
@@ -315,133 +330,18 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
   }
 
   return (
-    <div className="app-shell-bg min-h-screen lg:grid lg:grid-cols-[280px_minmax(0,1fr)]">
-      <aside className={`hidden px-4 py-4 transition-[width] duration-300 ease-in-out lg:flex lg:flex-col ${sidebarCollapsed ? "lg:w-[104px]" : "lg:w-[280px]"}`}>
-        <div className={`app-surface-strong flex h-full flex-col rounded-[32px] p-3 ${sidebarCollapsed ? "items-center" : ""}`}>
-          <div className={`flex items-center gap-3 rounded-2xl border border-white/60 bg-white/70 px-3 py-3 ${sidebarCollapsed ? "justify-center" : "justify-between"}`}>
-            <Link href="/dashboard" className={`inline-flex min-w-0 items-center ${sidebarCollapsed ? "justify-center" : "gap-3"} truncate`}>
-              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--brand-soft)] shadow-inner">
-                <Image src="/icon.png" alt="Kakeibo" width={22} height={22} className="h-6 w-6 rounded-md" />
-              </span>
-              <span className={`min-w-0 overflow-hidden transition-all duration-200 ${sidebarCollapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[150px] translate-x-0 opacity-100"}`}>
-                <span className="block truncate text-base font-bold text-slate-900">Kakeibo</span>
-                <span className="block truncate text-xs font-medium text-slate-500">{t("shell.personalFinanceCockpit")}</span>
-              </span>
-            </Link>
-            <button
-              type="button"
-              onClick={toggleSidebarCollapse}
-              className="rounded-xl border border-slate-200/80 bg-white/90 p-2 text-slate-600 transition hover:bg-slate-100"
-              title={sidebarCollapsed ? t("shell.expandSidebar") : t("shell.collapseSidebar")}
-              aria-label={sidebarCollapsed ? t("shell.expandSidebar") : t("shell.collapseSidebar")}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
-                {sidebarCollapsed ? (
-                  <path d="M9 6l6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                ) : (
-                  <path d="M15 6l-6 6 6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                )}
-              </svg>
-            </button>
-          </div>
-
-          {!sidebarCollapsed && (
-            <div className="mt-4 rounded-[24px] border border-white/60 bg-[linear-gradient(180deg,rgba(40,84,232,0.12),rgba(255,255,255,0.42))] px-3 py-4">
-              <p className="eyebrow-label">{t("shell.workspace")}</p>
-              <p className="mt-2 text-lg font-semibold text-slate-900">{title}</p>
-              <p className="mt-1 text-sm leading-6 text-slate-600">{description || t("shell.defaultDescription")}</p>
-            </div>
-          )}
-
-          <nav className="mt-5 flex-1 overflow-y-auto">
-            {navigationGroups.map((group) => (
-              <section key={group.id} className="mb-6">
-                <p
-                  className={`mb-2 overflow-hidden whitespace-nowrap px-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-400 transition-all duration-200 ${
-                    sidebarCollapsed ? "max-h-0 max-w-0 -translate-y-1 opacity-0" : "max-h-8 max-w-[220px] translate-y-0 opacity-100"
-                  }`}
-                >
-                  {t(group.labelKey)}
-                </p>
-                <div className="grid gap-1.5">
-                  {group.items.map((item) => {
-                    const active = isNavItemActive(pathname, item);
-                    const target = resolveItemTarget(item.href, item.startsWith);
-                    return (
-                      <Link
-                        key={item.href}
-                        href={target}
-                        className={`group rounded-2xl px-3 py-3 text-sm font-semibold transition ${
-                          active
-                            ? "bg-[linear-gradient(135deg,rgba(40,84,232,0.14),rgba(40,84,232,0.04))] text-[var(--brand-strong)] shadow-[0_12px_24px_rgba(37,99,235,0.08)]"
-                            : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
-                        } ${sidebarCollapsed ? "text-center" : ""}`}
-                        title={sidebarCollapsed ? t(item.labelKey) : undefined}
-                      >
-                        <span className={`inline-flex items-center ${sidebarCollapsed ? "justify-center" : "gap-3"}`}>
-                          <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition ${
-                            active ? "border-[color:var(--brand-soft)] bg-white/90" : "border-slate-200/80 bg-white/70 group-hover:border-slate-300"
-                          }`}>
-                            <NavIcon icon={item.icon} active={active} />
-                          </span>
-                          <span
-                            className={`overflow-hidden whitespace-nowrap transition-all duration-200 ${
-                              sidebarCollapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[160px] translate-x-0 opacity-100"
-                            }`}
-                          >
-                            {t(item.labelKey)}
-                          </span>
-                        </span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
-          </nav>
-
-          <div className="relative mt-auto pt-3">
-            <button
-              type="button"
-              onClick={() => setUserMenuOpen((open) => !open)}
-              className={`app-surface-subtle flex w-full items-center gap-2 rounded-2xl px-3 py-3 text-left transition hover:bg-white/90 ${sidebarCollapsed ? "justify-center" : ""}`}
-              aria-expanded={userMenuOpen}
-            >
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
-                {userName.slice(0, 1).toUpperCase()}
-              </span>
-              <span className={`min-w-0 flex-1 overflow-hidden transition-all duration-200 ${sidebarCollapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[170px] translate-x-0 opacity-100"}`}>
-                <span className="block truncate text-sm font-semibold text-slate-800">{userName}</span>
-                <span className={`mt-1 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                  planTier === "paid" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"
-                }`}>
-                  {planTier === "paid" ? t("shell.planPaid") : t("shell.planFree")}
-                </span>
-              </span>
-            </button>
-
-            {userMenuOpen && (
-              <div className={`absolute z-20 grid gap-1 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-[0_24px_64px_rgba(15,23,42,0.16)] backdrop-blur ${
-                sidebarCollapsed ? "bottom-3 left-24 w-56" : "bottom-16 left-3 right-3"
-              }`}>
-                {renderUserMenuItems()}
-              </div>
-            )}
-          </div>
-        </div>
-      </aside>
-
+    <div className="app-shell-bg min-h-screen">
       <div className="min-w-0 pb-24 lg:pb-0">
         <header className="sticky top-0 z-30 px-3 pt-3 md:px-5 lg:px-6">
           <div className="app-surface-strong flex min-h-[72px] items-center justify-between gap-3 rounded-[28px] px-4 py-3">
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 aria-expanded={navOpen}
                 onClick={() => setNavOpen((open) => !open)}
                 className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white/85 text-slate-700 transition hover:bg-slate-100 lg:hidden"
               >
-                <span className="sr-only">Toggle navigation</span>
+                <span className="sr-only">{t("shell.toggleNavigation")}</span>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
                   {navOpen ? (
                     <path d="M6 18L18 6M6 6l12 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -450,10 +350,119 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
                   )}
                 </svg>
               </button>
-              <div className="min-w-0">
+
+              <Link href="/dashboard" className="hidden min-w-0 items-center gap-3 truncate lg:inline-flex">
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--brand-soft)] shadow-inner">
+                  <Image src="/icon.png" alt="Kakeibo" width={22} height={22} className="h-6 w-6 rounded-md" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-base font-bold text-slate-900">Kakeibo</span>
+                  <span className="block truncate text-xs font-medium text-slate-500">{t("shell.personalFinanceCockpit")}</span>
+                </span>
+              </Link>
+
+              <nav className="hidden min-w-0 items-center gap-1 lg:flex">
+                {desktopPrimaryItems.map((item) => {
+                  const active = isNavItemActive(pathname, item);
+                  const target = resolveItemTarget(item.href, item.startsWith);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={target}
+                      className={`inline-flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-semibold transition ${
+                        active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
+                      }`}
+                    >
+                      <NavIcon icon={item.icon} active={active} />
+                      <span>{t(item.labelKey)}</span>
+                    </Link>
+                  );
+                })}
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDesktopToolsOpen((open) => !open);
+                      setDesktopMoreOpen(false);
+                      setUserMenuOpen(false);
+                    }}
+                    className={`inline-flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-semibold transition ${
+                      desktopToolItems.some((item) => isNavItemActive(pathname, item))
+                        ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                        : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
+                    }`}
+                    aria-expanded={desktopToolsOpen}
+                  >
+                    <NavIcon icon="import" active={desktopToolItems.some((item) => isNavItemActive(pathname, item))} />
+                    <span>{t("navGroups.tools")}</span>
+                  </button>
+                  {desktopToolsOpen ? (
+                    <div className="absolute left-0 top-[calc(100%+10px)] z-20 grid min-w-[220px] gap-1 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-[0_24px_64px_rgba(15,23,42,0.16)] backdrop-blur">
+                      {desktopToolItems.map((item) => {
+                        const active = isNavItemActive(pathname, item);
+                        const target = resolveItemTarget(item.href, item.startsWith);
+                        return (
+                          <Link
+                            key={item.href}
+                            href={target}
+                            className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${
+                              active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            <NavIcon icon={item.icon} active={active} />
+                            <span>{t(item.labelKey)}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDesktopMoreOpen((open) => !open);
+                      setDesktopToolsOpen(false);
+                      setUserMenuOpen(false);
+                    }}
+                    className={`inline-flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-semibold transition ${
+                      desktopMoreItems.some((item) => isNavItemActive(pathname, item))
+                        ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                        : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
+                    }`}
+                    aria-expanded={desktopMoreOpen}
+                  >
+                    <span>{t("shell.more")}</span>
+                  </button>
+                  {desktopMoreOpen ? (
+                    <div className="absolute left-0 top-[calc(100%+10px)] z-20 grid min-w-[220px] gap-1 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-[0_24px_64px_rgba(15,23,42,0.16)] backdrop-blur">
+                      {desktopMoreItems.map((item) => {
+                        const active = isNavItemActive(pathname, item);
+                        const target = resolveItemTarget(item.href, item.startsWith);
+                        return (
+                          <Link
+                            key={item.href}
+                            href={target}
+                            className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${
+                              active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            <NavIcon icon={item.icon} active={active} />
+                            <span>{t(item.labelKey)}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              </nav>
+
+              <div className="min-w-0 lg:hidden">
                 <p className="eyebrow-label truncate">{t("shell.workspace")}</p>
                 <p className="truncate text-base font-semibold text-slate-900">{title}</p>
-                {showRouteBreadcrumb && breadcrumbLabel && breadcrumbLabel !== title && <p className="truncate text-xs text-slate-500">{breadcrumbLabel}</p>}
+                {showRouteBreadcrumb && breadcrumbLabel && breadcrumbLabel !== title ? <p className="truncate text-xs text-slate-500">{breadcrumbLabel}</p> : null}
               </div>
             </div>
 
@@ -463,6 +472,35 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
                 <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/20 text-base leading-none">+</span>
                 {t("shell.capture")}
               </Link>
+              <div className="relative hidden lg:block">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserMenuOpen((open) => !open);
+                    setDesktopToolsOpen(false);
+                    setDesktopMoreOpen(false);
+                  }}
+                  className="app-surface-subtle flex items-center gap-2 rounded-2xl px-3 py-2.5 text-left transition hover:bg-white/90"
+                  aria-expanded={userMenuOpen}
+                >
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
+                    {userName.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="min-w-0 max-w-[140px]">
+                    <span className="block truncate text-sm font-semibold text-slate-800">{userName}</span>
+                    <span className={`mt-1 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                      planTier === "paid" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"
+                    }`}>
+                      {planTier === "paid" ? t("shell.planPaid") : t("shell.planFree")}
+                    </span>
+                  </span>
+                </button>
+                {userMenuOpen ? (
+                  <div className="absolute right-0 top-[calc(100%+10px)] z-20 grid min-w-[240px] gap-1 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-[0_24px_64px_rgba(15,23,42,0.16)] backdrop-blur">
+                    {renderUserMenuItems()}
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
 
@@ -520,7 +558,7 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
 
         <main className="px-3 py-5 md:px-5 lg:px-6 lg:py-6">
           <div className="space-y-6">
-            {!hideContentHeader && (
+            {showContentHeader && !hideContentHeader && (
               <div className="app-card flex min-h-[96px] flex-wrap items-center justify-between gap-4 px-5 py-5">
                 <div className="space-y-2">
                   <p className="eyebrow-label">{title}</p>

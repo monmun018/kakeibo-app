@@ -602,16 +602,6 @@ export default function CalendarPage() {
   return (
     <ProtectedShell
       title={t("calendar.title")}
-      actions={
-        <Button
-          type="button"
-          variant="primary"
-          size="md"
-          onClick={() => addWithDate(selectedDate)}
-        >
-          {addLabel}
-        </Button>
-      }
     >
       <div className="space-y-4">
         {showHint && (
@@ -683,6 +673,9 @@ export default function CalendarPage() {
                 </button>
               ))}
             </div>
+            <Button type="button" variant="primary" size="md" onClick={() => addWithDate(selectedDate)}>
+              {addLabel}
+            </Button>
           </div>
 
           <div className="mt-3 grid gap-2 md:grid-cols-3">
