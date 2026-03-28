@@ -302,11 +302,43 @@ export default function NewTransactionPage() {
 
   return (
     <ProtectedShell title={t("transactions.new")} showRouteBreadcrumb={false} hideContentHeader>
-      <div className="space-y-4">
-        <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
-          <div className="space-y-4 xl:sticky xl:top-4">
+      <div className="space-y-6">
+        <section className="app-card overflow-hidden px-5 py-5 md:px-6 md:py-6">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_360px]">
+            <div className="space-y-3">
+              <p className="eyebrow-label">{t("shell.capture")}</p>
+              <div className="space-y-2">
+                <h1 className="text-2xl font-bold tracking-tight text-slate-950 md:text-3xl">{t("transactions.rapid.heroTitle")}</h1>
+                <p className="max-w-2xl text-sm leading-6 text-slate-600 md:text-base">{t("transactions.rapid.heroDescription")}</p>
+              </div>
+            </div>
+            <div className="app-card-subtle px-4 py-4">
+              <p className="eyebrow-label">{t("transactions.rapid.habitsTitle")}</p>
+              <ul className="mt-3 space-y-3 text-sm text-slate-600">
+                <li className="rounded-2xl border border-white/70 bg-white/70 px-3 py-3">{t("transactions.rapid.habit1")}</li>
+                <li className="rounded-2xl border border-white/70 bg-white/70 px-3 py-3">{t("transactions.rapid.habit2")}</li>
+                <li className="rounded-2xl border border-white/70 bg-white/70 px-3 py-3">{t("transactions.rapid.habit3")}</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_380px] xl:items-start">
+          <div className="space-y-4 xl:sticky xl:top-28">
             <form onSubmit={handleRapidSubmit} className="space-y-4">
-              <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <section className="app-card px-5 py-5 md:px-6 md:py-6">
+                <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="eyebrow-label">{t("transactions.rapid.modeRapid")}</p>
+                    <h2 className="mt-2 text-xl font-semibold text-slate-950">{t("transactions.rapid.laneTitle")}</h2>
+                    <p className="mt-1 text-sm leading-6 text-slate-600">{t("transactions.rapid.subtitle")}</p>
+                  </div>
+                  <div className="rounded-2xl border border-[color:var(--border-soft)] bg-[var(--brand-soft)] px-3 py-2 text-right">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--brand-strong)]">{t("transactions.rapid.date")}</p>
+                    <p className="text-sm font-semibold text-slate-900">{rapidForm.txnDate}</p>
+                  </div>
+                </div>
+
                 <TransactionFormFields
                   form={rapidForm}
                   setForm={setRapidForm}
@@ -315,12 +347,12 @@ export default function NewTransactionPage() {
                   showManageCategories={false}
                 />
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-slate-500">{t("transactions.rapid.hintEnter")}</p>
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-4">
+                  <p className="text-xs font-medium text-slate-500">{t("transactions.rapid.hintEnter")}</p>
                   <Button
                     type="submit"
                     variant="primary"
-                    size="md"
+                    size="lg"
                     loading={rapidSaving}
                     loadingLabel={t("transactions.rapid.state.processing")}
                     disabled={rapidSaving || loadingRefs}
@@ -331,42 +363,62 @@ export default function NewTransactionPage() {
               </section>
             </form>
 
-            {loadingRefs && <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500">Loading references…</div>}
-            {rapidError && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{rapidError}</div>}
-            {rapidStatus && !rapidError && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{rapidStatus}</div>}
+            {loadingRefs && <div className="app-card-subtle px-4 py-3 text-sm text-slate-500">{t("common.loading")}</div>}
+            {rapidError && <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 shadow-sm">{rapidError}</div>}
+            {rapidStatus && !rapidError && <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 shadow-sm">{rapidStatus}</div>}
           </div>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-semibold text-slate-800">{t("transactions.rapid.recentTitle")}</p>
-              <p className="text-xs text-slate-500">{recentCaptures.length}</p>
+          <section className="app-card px-4 py-4 md:px-5 md:py-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="eyebrow-label">{t("transactions.rapid.recentTitle")}</p>
+                <h2 className="mt-2 text-lg font-semibold text-slate-950">{t("transactions.rapid.trailTitle")}</h2>
+                <p className="mt-1 text-sm text-slate-600">{t("transactions.rapid.trailDescription")}</p>
+              </div>
+              <p className="inline-flex min-w-[44px] items-center justify-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-500">
+                {recentCaptures.length}
+              </p>
             </div>
 
-            {recentCaptures.length === 0 && <p className="mt-3 text-sm text-slate-500">{t("transactions.rapid.recentEmpty")}</p>}
+            {recentCaptures.length === 0 && (
+              <div className="mt-5 rounded-[24px] border border-dashed border-slate-300 bg-[linear-gradient(180deg,rgba(255,255,255,0.9),rgba(248,250,252,0.92))] px-4 py-8 text-center">
+                <p className="text-sm font-semibold text-slate-800">{t("transactions.rapid.recentEmptyTitle")}</p>
+                <p className="mt-1 text-sm text-slate-500">{t("transactions.rapid.recentEmpty")}</p>
+              </div>
+            )}
 
-            <div className="mt-3 max-h-[70vh] space-y-2 overflow-y-auto pr-1">
+            <div className="mt-5 max-h-[70vh] space-y-3 overflow-y-auto pr-1">
               {recentCaptures.map((item) => {
                 const subtitle =
                   item.type === "transfer"
                     ? `${accountName(item.accountId)} -> ${accountName(item.toAccountId)}`
                     : `${categoryName(item.categoryId)} • ${accountName(item.accountId)}`;
                 return (
-                  <div key={item.id} className={`rounded-lg border px-3 py-2 ${item.saveState === "saved" ? "border-emerald-200 bg-emerald-50/30" : "border-slate-200 bg-white"}`}>
+                  <div
+                    key={item.id}
+                    className={`rounded-[24px] border px-4 py-3 shadow-sm ${
+                      item.saveState === "saved"
+                        ? "border-emerald-200 bg-[linear-gradient(180deg,rgba(236,253,245,0.98),rgba(255,255,255,0.96))]"
+                        : item.saveState === "error"
+                          ? "border-rose-200 bg-[linear-gradient(180deg,rgba(255,241,242,0.98),rgba(255,255,255,0.96))]"
+                          : "border-slate-200 bg-[linear-gradient(180deg,rgba(239,246,255,0.9),rgba(255,255,255,0.96))]"
+                    }`}
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-sm font-semibold text-slate-800">{typeLabel(item.type)}</p>
+                        <p className="text-sm font-semibold text-slate-900">{typeLabel(item.type)}</p>
                         <p className="text-xs text-slate-500">{subtitle}</p>
-                        {item.note ? <p className="mt-1 text-xs text-slate-500">{item.note}</p> : null}
+                        {item.note ? <p className="mt-2 rounded-xl bg-white/70 px-2.5 py-1.5 text-xs text-slate-500">{item.note}</p> : null}
                       </div>
                       <div className="text-right">
-                        <p className="text-sm font-semibold text-slate-900">
+                        <p className="text-sm font-semibold text-slate-950">
                           {item.currency ? `${item.currency} ` : ""}
                           {formatAmount(item.amount)}
                         </p>
-                        <div className="mt-1">{rapidStateBadge(item)}</div>
+                        <div className="mt-2">{rapidStateBadge(item)}</div>
                       </div>
                     </div>
-                    {item.error ? <p className="mt-2 rounded-md bg-rose-50 px-2 py-1 text-xs text-rose-700">{item.error}</p> : null}
+                    {item.error ? <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{item.error}</p> : null}
                   </div>
                 );
               })}

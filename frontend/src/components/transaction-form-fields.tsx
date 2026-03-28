@@ -89,10 +89,10 @@ export function TransactionFormFields({
   return (
     <>
       <div className="w-full">
-        <div className="relative grid h-12 w-full grid-cols-3 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-1">
+        <div className="relative grid h-14 w-full grid-cols-3 overflow-hidden rounded-2xl border border-[color:var(--border-soft)] bg-[rgba(255,255,255,0.7)] p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
           <span
             aria-hidden
-            className={`pointer-events-none absolute left-1 top-1 h-10 w-[calc((100%-0.5rem)/3)] rounded-lg border shadow-sm backdrop-blur-[1px] transition-[transform,background-color,border-color] duration-300 ease-out ${activeIndicatorTone}`}
+            className={`pointer-events-none absolute left-1.5 top-1.5 h-11 w-[calc((100%-0.75rem)/3)] rounded-[14px] border shadow-[0_10px_24px_rgba(15,23,42,0.08)] backdrop-blur-[1px] transition-[transform,background-color,border-color] duration-300 ease-out ${activeIndicatorTone}`}
             style={{ transform: `translateX(calc(${activeTypeIndex} * 100%))` }}
           />
           {typeOptions.map((option) => {
@@ -120,7 +120,7 @@ export function TransactionFormFields({
                     toAccountId: option === "transfer" ? prev.toAccountId : "",
                   }))
                 }
-                className={`relative z-10 h-10 rounded-lg px-3 text-sm font-semibold capitalize transition-[background-color,color,transform,filter] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 active:translate-y-px active:scale-[0.985] active:duration-100 ${tone}`}
+                className={`relative z-10 h-11 rounded-[14px] px-3 text-sm font-semibold capitalize transition-[background-color,color,transform,filter] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] active:translate-y-px active:scale-[0.985] active:duration-100 ${tone}`}
                 aria-label={t(`calendar.type.${option}`)}
               >
                 <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -137,19 +137,19 @@ export function TransactionFormFields({
 
       <div className={className}>
         <label className="block">
-          <span className="text-xs font-semibold text-slate-600">{t("transactions.modal.date")}</span>
+          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{t("transactions.modal.date")}</span>
           <input
             type="date"
             value={form.txnDate}
             onChange={(event) => setForm((prev) => ({ ...prev, txnDate: event.target.value }))}
             onClick={(event) => openNativeDatePicker(event.currentTarget)}
-            className="mt-1 w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500"
+            className="mt-2 w-full cursor-pointer rounded-2xl border border-[color:var(--border-soft)] bg-white/90 px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-[var(--brand)] focus:ring-4 focus:ring-[var(--brand-soft)]"
             required
           />
         </label>
 
         <label className="block">
-          <span className="text-xs font-semibold text-slate-600">
+          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
             {t("transactions.modal.amount")}
             {accountCurrency(form.accountId) ? ` (${accountCurrency(form.accountId).toUpperCase()})` : ""}
           </span>
@@ -159,15 +159,15 @@ export function TransactionFormFields({
             min="0"
             value={form.amount}
             onChange={(event) => setForm((prev) => ({ ...prev, amount: event.target.value }))}
-            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500"
+            className="mt-2 w-full rounded-2xl border border-[color:var(--border-soft)] bg-white/90 px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-[var(--brand)] focus:ring-4 focus:ring-[var(--brand-soft)]"
             required
           />
         </label>
 
-        <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50/40 p-3">
-          <span className="text-sm font-semibold text-slate-700">{t("transactions.modal.account")}</span>
+        <div className="md:col-span-2 rounded-[28px] border border-[color:var(--border-soft)] bg-[linear-gradient(180deg,rgba(255,255,255,0.8),rgba(248,250,252,0.96))] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.04)]">
+          <span className="text-sm font-semibold text-slate-800">{t("transactions.modal.account")}</span>
           {accounts.length > 0 ? (
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {accounts.map((account) => {
                 const selected = form.accountId === account.id;
                 return (
@@ -182,12 +182,14 @@ export function TransactionFormFields({
                         toAccountId: prev.toAccountId === account.id ? "" : prev.toAccountId,
                       }))
                     }
-                    className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-[background-color,transform,filter] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 active:translate-y-px active:scale-[0.985] active:duration-100 ${
-                      selected ? "border-blue-300 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    className={`flex items-center gap-3 rounded-2xl border px-3 py-3 text-left text-sm font-semibold transition-[background-color,transform,filter,box-shadow] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] active:translate-y-px active:scale-[0.985] active:duration-100 ${
+                      selected
+                        ? "border-[color:var(--brand-soft)] bg-[linear-gradient(135deg,rgba(40,84,232,0.12),rgba(255,255,255,0.98))] text-[var(--brand-strong)] shadow-[0_14px_28px_rgba(40,84,232,0.08)]"
+                        : "border-slate-200/80 bg-white/95 text-slate-700 hover:bg-slate-50"
                     }`}
                   >
                     <span
-                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200"
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white"
                       style={{ backgroundColor: account.color ? `${account.color}1A` : "#f8fafc" }}
                     >
                       {(() => {
@@ -196,21 +198,21 @@ export function TransactionFormFields({
                       })()}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{account.name}</span>
-                    <span className="shrink-0 text-[11px] font-semibold text-slate-500">{account.currency.toUpperCase()}</span>
+                    <span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-500">{account.currency.toUpperCase()}</span>
                   </button>
                 );
               })}
             </div>
           ) : (
-            <div className="mt-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">No account found.</div>
+            <div className="mt-3 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-600">No account found.</div>
           )}
         </div>
 
         {form.type === "transfer" ? (
-          <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50/40 p-3">
-            <span className="text-sm font-semibold text-slate-700">{t("transactions.modal.toAccount")}</span>
+          <div className="md:col-span-2 rounded-[28px] border border-[color:var(--border-soft)] bg-[linear-gradient(180deg,rgba(255,255,255,0.8),rgba(248,250,252,0.96))] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.04)]">
+            <span className="text-sm font-semibold text-slate-800">{t("transactions.modal.toAccount")}</span>
             {transferAccounts.length > 0 ? (
-              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {transferAccounts.map((account) => {
                   const selected = form.toAccountId === account.id;
                   return (
@@ -219,12 +221,14 @@ export function TransactionFormFields({
                       type="button"
                       aria-pressed={selected}
                       onClick={() => setForm((prev) => ({ ...prev, toAccountId: account.id }))}
-                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-[background-color,transform,filter] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 active:translate-y-px active:scale-[0.985] active:duration-100 ${
-                        selected ? "border-blue-300 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      className={`flex items-center gap-3 rounded-2xl border px-3 py-3 text-left text-sm font-semibold transition-[background-color,transform,filter,box-shadow] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] active:translate-y-px active:scale-[0.985] active:duration-100 ${
+                        selected
+                          ? "border-[color:var(--brand-soft)] bg-[linear-gradient(135deg,rgba(40,84,232,0.12),rgba(255,255,255,0.98))] text-[var(--brand-strong)] shadow-[0_14px_28px_rgba(40,84,232,0.08)]"
+                          : "border-slate-200/80 bg-white/95 text-slate-700 hover:bg-slate-50"
                       }`}
                     >
                       <span
-                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200"
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white"
                         style={{ backgroundColor: account.color ? `${account.color}1A` : "#f8fafc" }}
                       >
                         {(() => {
@@ -233,32 +237,32 @@ export function TransactionFormFields({
                         })()}
                       </span>
                       <span className="min-w-0 flex-1 truncate">{account.name}</span>
-                      <span className="shrink-0 text-[11px] font-semibold text-slate-500">{account.currency.toUpperCase()}</span>
+                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-500">{account.currency.toUpperCase()}</span>
                   </button>
                 );
               })}
             </div>
           ) : (
-            <div className="mt-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">
+            <div className="mt-3 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-600">
               No destination account available.
             </div>
           )}
           </div>
         ) : (
-          <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50/40 p-3">
+          <div className="md:col-span-2 rounded-[28px] border border-[color:var(--border-soft)] bg-[linear-gradient(180deg,rgba(255,255,255,0.8),rgba(248,250,252,0.96))] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.04)]">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-slate-700">{t("transactions.modal.category")}</span>
+              <span className="text-sm font-semibold text-slate-800">{t("transactions.modal.category")}</span>
               {showManageCategories && (
                 <Link
                   href="/categories"
-                  className="rounded-md border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Manage
                 </Link>
               )}
             </div>
             {availableCategories.length > 0 ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {availableCategories.map((category) => {
                   const selected = form.categoryId === category.id;
                   return (
@@ -267,12 +271,14 @@ export function TransactionFormFields({
                       type="button"
                       aria-pressed={selected}
                       onClick={() => setForm((prev) => ({ ...prev, categoryId: category.id }))}
-                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-[background-color,transform,filter] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 active:translate-y-px active:scale-[0.985] active:duration-100 ${
-                        selected ? "border-blue-300 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      className={`flex items-center gap-3 rounded-2xl border px-3 py-3 text-left text-sm font-semibold transition-[background-color,transform,filter,box-shadow] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] active:translate-y-px active:scale-[0.985] active:duration-100 ${
+                        selected
+                          ? "border-[color:var(--brand-soft)] bg-[linear-gradient(135deg,rgba(40,84,232,0.12),rgba(255,255,255,0.98))] text-[var(--brand-strong)] shadow-[0_14px_28px_rgba(40,84,232,0.08)]"
+                          : "border-slate-200/80 bg-white/95 text-slate-700 hover:bg-slate-50"
                       }`}
                     >
                       <span
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 text-base leading-none"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-base leading-none"
                         style={{ backgroundColor: category.color ? `${category.color}1A` : "#f8fafc" }}
                       >
                         {(() => {
@@ -286,7 +292,7 @@ export function TransactionFormFields({
                 })}
               </div>
             ) : (
-              <div className="rounded-lg border border-dashed border-slate-300 bg-white px-3 py-3 text-sm text-slate-600">
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-600">
                 No category found for this type. Use Edit to add one.
               </div>
             )}
@@ -294,12 +300,12 @@ export function TransactionFormFields({
         )}
 
         <label className="block md:col-span-2">
-          <span className="text-xs font-semibold text-slate-600">{t("transactions.modal.note")}</span>
+          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{t("transactions.modal.note")}</span>
           <textarea
             value={form.note}
             onChange={(event) => setForm((prev) => ({ ...prev, note: event.target.value }))}
             rows={3}
-            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500"
+            className="mt-2 w-full rounded-[24px] border border-[color:var(--border-soft)] bg-white/90 px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-[var(--brand)] focus:ring-4 focus:ring-[var(--brand-soft)]"
           />
         </label>
       </div>

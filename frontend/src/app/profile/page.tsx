@@ -1,6 +1,7 @@
 "use client";
 
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { useI18n } from "../../components/i18n-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
 
@@ -26,6 +27,7 @@ function extractErrorMessage(payload: unknown): string {
 }
 
 export default function ProfilePage() {
+  const { t } = useI18n();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -76,11 +78,11 @@ export default function ProfilePage() {
       setProfile(res);
       setNameInput(res.name || "");
     } catch (err: any) {
-      setLoadError(err?.message || "Failed to load profile.");
+      setLoadError(err?.message || t("profile.errors.load"));
     } finally {
       setLoadingProfile(false);
     }
-  }, [request]);
+  }, [request, t]);
 
   useEffect(() => {
     loadProfile();
@@ -95,9 +97,9 @@ export default function ProfilePage() {
       const body = { name: nameInput };
       const res = await request<Profile>("/users/me", { method: "PATCH", body: JSON.stringify(body) });
       setProfile(res);
-      setProfileStatus("Profile updated");
+      setProfileStatus(t("profile.status.profileUpdated"));
     } catch (err: any) {
-      setProfileError(err?.message || "Failed to update profile.");
+      setProfileError(err?.message || t("profile.errors.updateProfile"));
     } finally {
       setSavingProfile(false);
     }
@@ -113,59 +115,59 @@ export default function ProfilePage() {
         method: "POST",
         body: JSON.stringify({ currentPassword: pwdForm.currentPassword, newPassword: pwdForm.newPassword }),
       });
-      setPasswordStatus("Password updated");
+      setPasswordStatus(t("profile.status.passwordUpdated"));
       setPwdForm({ currentPassword: "", newPassword: "" });
     } catch (err: any) {
-      setPasswordError(err?.message || "Failed to update password.");
+      setPasswordError(err?.message || t("profile.errors.updatePassword"));
     } finally {
       setSavingPassword(false);
     }
   };
 
   return (
-    <ProtectedShell title="Profile" description="Xem và cập nhật thông tin tài khoản của bạn.">
+    <ProtectedShell title={t("profile.title")} description={t("profile.description")}>
       {loadError && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{loadError}</div>}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Thông tin</p>
-              <h2 className="text-xl font-bold text-slate-900">Hồ sơ người dùng</h2>
+              <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t("profile.info")}</p>
+              <h2 className="text-xl font-bold text-slate-900">{t("profile.userProfile")}</h2>
             </div>
             {profileStatus && !profileError && (
-              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Đã lưu</span>
+              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">{t("profile.saved")}</span>
             )}
           </div>
 
           <form className="mt-4 space-y-4" onSubmit={handleProfileSubmit}>
             <label className="block space-y-1">
-              <span className="text-sm font-semibold text-slate-700">Email</span>
+              <span className="text-sm font-semibold text-slate-700">{t("profile.email")}</span>
               <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
                 {loadingProfile ? <Skeleton className="h-4 w-40" /> : profile?.email || "—"}
               </div>
             </label>
 
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-700">Tên hiển thị</span>
+              <span className="text-sm font-semibold text-slate-700">{t("profile.displayName")}</span>
               <input
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                placeholder="Nhập tên của bạn"
+                placeholder={t("profile.displayNamePlaceholder")}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
               />
-              <p className="text-xs text-slate-500">Tên này sẽ xuất hiện trong các tính năng sắp ra mắt.</p>
+              <p className="text-xs text-slate-500">{t("profile.displayNameHint")}</p>
             </label>
 
             <div className="grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
               <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
-                <p className="text-xs uppercase tracking-wide text-slate-500">Tạo lúc</p>
+                <p className="text-xs uppercase tracking-wide text-slate-500">{t("profile.createdAt")}</p>
                 <div className="font-semibold text-slate-800">
                   {loadingProfile ? <Skeleton className="h-4 w-24" /> : profile?.createdAt ? new Date(profile.createdAt).toLocaleString() : "—"}
                 </div>
               </div>
               <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
-                <p className="text-xs uppercase tracking-wide text-slate-500">Cập nhật</p>
+                <p className="text-xs uppercase tracking-wide text-slate-500">{t("profile.updatedAt")}</p>
                 <div className="font-semibold text-slate-800">
                   {loadingProfile ? <Skeleton className="h-4 w-24" /> : profile?.updatedAt ? new Date(profile.updatedAt).toLocaleString() : "—"}
                 </div>
@@ -183,7 +185,7 @@ export default function ProfilePage() {
                 disabled={savingProfile}
                 className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-70"
               >
-                {savingProfile ? "Đang lưu..." : "Lưu thông tin"}
+                {savingProfile ? t("common.loading") : t("profile.saveProfile")}
               </button>
             </div>
           </form>
@@ -192,17 +194,17 @@ export default function ProfilePage() {
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Bảo mật</p>
-              <h2 className="text-xl font-bold text-slate-900">Đổi mật khẩu</h2>
+              <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t("profile.security")}</p>
+              <h2 className="text-xl font-bold text-slate-900">{t("profile.changePassword")}</h2>
             </div>
             {passwordStatus && !passwordError && (
-              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Đã đổi</span>
+              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">{t("profile.changed")}</span>
             )}
           </div>
 
           <form className="mt-4 space-y-4" onSubmit={handlePasswordSubmit}>
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-700">Mật khẩu hiện tại</span>
+              <span className="text-sm font-semibold text-slate-700">{t("profile.currentPassword")}</span>
               <input
                 type="password"
                 value={pwdForm.currentPassword}
@@ -214,7 +216,7 @@ export default function ProfilePage() {
             </label>
 
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-700">Mật khẩu mới</span>
+              <span className="text-sm font-semibold text-slate-700">{t("profile.newPassword")}</span>
               <input
                 type="password"
                 value={pwdForm.newPassword}
@@ -224,7 +226,7 @@ export default function ProfilePage() {
                 autoComplete="new-password"
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
               />
-              <p className="text-xs text-slate-500">Tối thiểu 6 ký tự.</p>
+              <p className="text-xs text-slate-500">{t("profile.passwordHint")}</p>
             </label>
 
             {passwordError && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{passwordError}</div>}
@@ -238,7 +240,7 @@ export default function ProfilePage() {
                 disabled={savingPassword}
                 className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-800 disabled:cursor-not-allowed disabled:opacity-70"
               >
-                {savingPassword ? "Đang đổi..." : "Đổi mật khẩu"}
+                {savingPassword ? t("common.loading") : t("profile.updatePassword")}
               </button>
             </div>
           </form>

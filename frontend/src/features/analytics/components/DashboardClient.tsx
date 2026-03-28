@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useI18n } from "../../../components/i18n-provider";
 import { ProtectedShell } from "../../../components/protected-shell";
 import { CurrencyCode, DashboardAnalyticsData, MonthPreset, TimeRange } from "../types";
 import { DashboardFilters } from "./DashboardFilters";
@@ -37,12 +38,7 @@ const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
 const API_BASE_URL = DEFAULT_API_BASE_URL.trim().replace(/\/+$/, "");
 
 const EMPTY_DATA: DashboardAnalyticsData = {
-  kpis: [
-    { key: "income", label: "Income", value: 0, deltaPct: 0 },
-    { key: "expense", label: "Expense", value: 0, deltaPct: 0 },
-    { key: "net", label: "Net", value: 0, deltaPct: 0 },
-    { key: "balance", label: "Balance", value: 0, deltaPct: 0 },
-  ],
+  kpis: [],
   cashflow: [],
   categories: [],
   accounts: [],
@@ -96,7 +92,11 @@ function normalizeNumber(value: number | string | null | undefined) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function buildKpis(current: MonthlySummaryResponse["summaries"][number] | undefined, previous: MonthlySummaryResponse["summaries"][number] | undefined) {
+function buildKpis(
+  current: MonthlySummaryResponse["summaries"][number] | undefined,
+  previous: MonthlySummaryResponse["summaries"][number] | undefined,
+  labels: { income: string; expense: string; net: string; balance: string },
+) {
   const currentIncome = normalizeNumber(current?.incomeTotal);
   const currentExpense = normalizeNumber(current?.expenseTotal);
   const currentBalance = normalizeNumber(current?.balance);
@@ -113,10 +113,10 @@ function buildKpis(current: MonthlySummaryResponse["summaries"][number] | undefi
   };
 
   return [
-    { key: "income", label: "Income", value: currentIncome, deltaPct: delta(currentIncome, previousIncome) },
-    { key: "expense", label: "Expense", value: currentExpense, deltaPct: delta(currentExpense, previousExpense) },
-    { key: "net", label: "Net", value: currentNet, deltaPct: delta(currentNet, previousNet) },
-    { key: "balance", label: "Balance", value: currentBalance, deltaPct: delta(currentBalance, previousBalance) },
+    { key: "income", label: labels.income, value: currentIncome, deltaPct: delta(currentIncome, previousIncome) },
+    { key: "expense", label: labels.expense, value: currentExpense, deltaPct: delta(currentExpense, previousExpense) },
+    { key: "net", label: labels.net, value: currentNet, deltaPct: delta(currentNet, previousNet) },
+    { key: "balance", label: labels.balance, value: currentBalance, deltaPct: delta(currentBalance, previousBalance) },
   ];
 }
 
@@ -183,6 +183,7 @@ function buildCashflow(responses: CalendarMonthResponse[]) {
 }
 
 export function DashboardClient() {
+  const { t } = useI18n();
   const [range, setRange] = useState<TimeRange>("month");
   const [monthPreset, setMonthPreset] = useState<MonthPreset>("this_month");
   const [currency, setCurrency] = useState<CurrencyCode>("JPY");
@@ -241,7 +242,12 @@ export function DashboardClient() {
             currency: account.currency,
           }));
         const result: DashboardAnalyticsData = {
-          kpis: buildKpis(currentSummary, previousSummary),
+          kpis: buildKpis(currentSummary, previousSummary, {
+            income: t("calendar.type.income"),
+            expense: t("calendar.type.expense"),
+            net: t("dashboard.cards.net"),
+            balance: t("dashboard.cards.balance"),
+          }),
           cashflow: buildCashflow(calendarResponses),
           categories,
           accounts: accountBalances,
@@ -254,8 +260,16 @@ export function DashboardClient() {
       })
       .catch((err: Error) => {
         if (!mounted) return;
-        setData(EMPTY_DATA);
-        setError(err.message || "Failed to load dashboard data.");
+        setData({
+          ...EMPTY_DATA,
+          kpis: buildKpis(undefined, undefined, {
+            income: t("calendar.type.income"),
+            expense: t("calendar.type.expense"),
+            net: t("dashboard.cards.net"),
+            balance: t("dashboard.cards.balance"),
+          }),
+        });
+        setError(err.message || t("dashboard.errors.loadDashboardData"));
       })
       .finally(() => {
         if (!mounted) return;
@@ -265,14 +279,34 @@ export function DashboardClient() {
     return () => {
       mounted = false;
     };
-  }, [range, monthPreset, currency, token]);
+  }, [range, monthPreset, currency, token, t]);
 
   const hasData = data.cashflow.length > 0 && data.categories.length > 0;
 
   return (
-    <ProtectedShell title="Dashboard" description="Chart-first analytics overview for your money flow.">
-      <div className="space-y-4">
-        {error ? <section className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</section> : null}
+    <ProtectedShell title={t("nav.dashboard")} description={t("dashboard.heroDescription")}>
+      <div className="space-y-6">
+        <section className="app-card overflow-hidden px-5 py-5 md:px-6 md:py-6">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_320px]">
+            <div className="space-y-3">
+              <p className="eyebrow-label">{t("navGroups.overview")}</p>
+              <div className="space-y-2">
+                <h1 className="text-2xl font-bold tracking-tight text-slate-950 md:text-3xl">{t("dashboard.heroTitle")}</h1>
+                <p className="max-w-2xl text-sm leading-6 text-slate-600 md:text-base">{t("dashboard.heroDescription")}</p>
+              </div>
+            </div>
+            <div className="app-card-subtle px-4 py-4">
+              <p className="eyebrow-label">{t("dashboard.signalsTitle")}</p>
+              <ul className="mt-3 space-y-3 text-sm text-slate-600">
+                <li className="rounded-2xl border border-white/70 bg-white/75 px-3 py-3">{t("dashboard.signal1")}</li>
+                <li className="rounded-2xl border border-white/70 bg-white/75 px-3 py-3">{t("dashboard.signal2")}</li>
+                <li className="rounded-2xl border border-white/70 bg-white/75 px-3 py-3">{t("dashboard.signal3")}</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        {error ? <section className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 shadow-sm">{error}</section> : null}
 
         <DashboardFilters
           monthPreset={monthPreset}
@@ -284,14 +318,15 @@ export function DashboardClient() {
         <KpiRow items={data.kpis} currency={currency} loading={loading} />
 
         {!loading && !hasData ? (
-          <section className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-900">No dashboard data yet</h2>
-            <p className="mt-2 text-sm text-slate-600">Add your first transactions to start seeing trends and charts.</p>
+          <section className="app-card px-8 py-10 text-center">
+            <p className="eyebrow-label">{t("dashboard.empty.noActivityEyebrow")}</p>
+            <h2 className="mt-3 text-2xl font-semibold text-slate-950">{t("dashboard.empty.noActivityTitle")}</h2>
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-600">{t("dashboard.empty.noActivityDescription")}</p>
             <Link
               href="/transactions/new"
-              className="mt-4 inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              className="mt-6 inline-flex items-center justify-center rounded-2xl bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-white shadow-[0_14px_28px_rgba(40,84,232,0.24)] transition hover:bg-[var(--brand-strong)]"
             >
-              Add transaction
+              {t("dashboard.empty.addTransaction")}
             </Link>
           </section>
         ) : (

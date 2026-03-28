@@ -22,13 +22,13 @@ function classes(...parts: Array<string | false | null | undefined>) {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "border-transparent bg-blue-600 text-white shadow-sm hover:bg-blue-700 hover:brightness-[1.02] active:translate-y-px active:scale-[0.985] active:duration-100",
+    "border-transparent bg-[var(--brand)] text-white shadow-[0_14px_28px_rgba(40,84,232,0.26)] hover:bg-[var(--brand-strong)] hover:brightness-[1.01] active:translate-y-px active:scale-[0.985] active:duration-100",
   secondary:
-    "border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-50 active:translate-y-px active:scale-[0.985] active:duration-100",
+    "border-[color:var(--border-soft)] bg-white/80 text-slate-700 shadow-sm hover:bg-white active:translate-y-px active:scale-[0.985] active:duration-100",
   danger:
     "border-transparent bg-rose-600 text-white shadow-sm hover:bg-rose-700 active:translate-y-px active:scale-[0.985] active:duration-100",
   ghost:
-    "border-transparent bg-transparent text-slate-700 hover:bg-slate-100 active:translate-y-px active:scale-[0.985] active:duration-100",
+    "border-transparent bg-transparent text-slate-700 hover:bg-slate-100/80 active:translate-y-px active:scale-[0.985] active:duration-100",
   success:
     "border-transparent bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 active:translate-y-px active:scale-[0.985] active:duration-100",
 };
@@ -86,8 +86,8 @@ export function Button({
       disabled={isDisabled}
       aria-busy={loading || undefined}
       className={classes(
-        "inline-flex items-center justify-center gap-1.5 rounded-lg border font-semibold transition-[background-color,box-shadow,transform,filter] duration-200 ease-out motion-reduce:transition-none",
-        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500",
+        "inline-flex items-center justify-center gap-1.5 rounded-xl border font-semibold transition-[background-color,box-shadow,transform,filter] duration-200 ease-out motion-reduce:transition-none",
+        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]",
         "disabled:pointer-events-none disabled:opacity-70",
         variantClasses[variant],
         sizeClasses[size],

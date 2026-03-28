@@ -2,6 +2,7 @@
 
 import React, { FormEvent, KeyboardEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useI18n } from "../components/i18n-provider";
 
 type AuthResponse = { accessToken: string; refreshToken?: string; tokenType?: string };
 type ErrorEnvelope = { error?: { code?: string; message?: string; details?: unknown }; code?: string; message?: string };
@@ -17,20 +18,20 @@ function sanitizeBaseUrl(url: string) {
   return url.trim().replace(/\/+$/, "");
 }
 
-function extractErrorMessage(payload: unknown): string {
-  if (!payload) return "Request failed. The server did not return a response.";
+function extractErrorMessage(payload: unknown, t: (key: string) => string): string {
+  if (!payload) return t("auth.requestFailedNoResponse");
   if (typeof payload === "string") return payload;
   if (typeof payload === "object") {
     const envelope = payload as ErrorEnvelope;
     if (envelope.error) {
       const { code, message } = envelope.error;
-      return [code, message].filter(Boolean).join(" — ") || "Request failed.";
+      return [code, message].filter(Boolean).join(" — ") || t("auth.requestFailed");
     }
     if (envelope.message || envelope.code) {
       return [envelope.code, envelope.message].filter(Boolean).join(" — ");
     }
   }
-  return "Request failed. Check the API URL and your credentials.";
+  return t("auth.requestFailedCredentials");
 }
 
 function resolveLocale(value?: string | null): Locale {
@@ -41,6 +42,7 @@ function resolveLocale(value?: string | null): Locale {
 }
 
 export default function LoginPage() {
+  const { t } = useI18n();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -101,7 +103,7 @@ export default function LoginPage() {
       }
 
       if (!response.ok) {
-        throw new Error(extractErrorMessage(payload));
+        throw new Error(extractErrorMessage(payload, t));
       }
 
       const auth = payload as AuthResponse;
@@ -115,11 +117,11 @@ export default function LoginPage() {
         localStorage.removeItem(EMAIL_KEY);
       }
       setHasToken(true);
-      setStatus(mode === "login" ? "Signed in. Access token saved locally for API calls." : "Account created and signed in.");
+      setStatus(mode === "login" ? t("auth.signedIn") : t("auth.accountCreated"));
       setPassword("");
       router.replace("/transactions/new");
     } catch (err: any) {
-      setError(err?.message || "Request failed.");
+      setError(err?.message || t("auth.requestFailed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -130,7 +132,7 @@ export default function LoginPage() {
     localStorage.removeItem("refreshToken");
     setHasToken(false);
     setError(null);
-    setStatus("Cleared saved tokens on this device.");
+    setStatus(t("auth.clearedTokens"));
   };
 
   const languageLabels: Record<Locale, string> = {
@@ -155,10 +157,10 @@ export default function LoginPage() {
         <section className="w-full max-w-md rounded-3xl border border-white/10 bg-white/5 p-6 shadow-2xl shadow-slate-900/50 backdrop-blur lg:p-8">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-200">{mode === "login" ? "Welcome back" : "Create account"}</p>
-              <h2 className="text-2xl font-bold">{mode === "login" ? "Log in" : "Register"}</h2>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-200">{mode === "login" ? t("auth.welcomeBack") : t("auth.createAccount")}</p>
+              <h2 className="text-2xl font-bold">{mode === "login" ? t("auth.logIn") : t("auth.register")}</h2>
             </div>
-            {status && <span className="rounded-full bg-emerald-200/20 px-3 py-1 text-xs font-semibold text-emerald-100 ring-1 ring-emerald-200/40">Ready</span>}
+            {status && <span className="rounded-full bg-emerald-200/20 px-3 py-1 text-xs font-semibold text-emerald-100 ring-1 ring-emerald-200/40">{t("auth.ready")}</span>}
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl border border-white/10 bg-white/5 p-1">
@@ -173,7 +175,7 @@ export default function LoginPage() {
                 setStatus(null);
               }}
             >
-              I have an account
+              {t("auth.haveAccount")}
             </button>
             <button
               type="button"
@@ -186,13 +188,13 @@ export default function LoginPage() {
                 setStatus(null);
               }}
             >
-              I need an account
+              {t("auth.needAccount")}
             </button>
           </div>
 
           <form onSubmit={handleAuth} onKeyDown={handleFormKeyDown} className="mt-6 space-y-4">
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-100">Email</span>
+              <span className="text-sm font-semibold text-slate-100">{t("auth.email")}</span>
               <input
                 type="email"
                 value={email}
@@ -205,7 +207,7 @@ export default function LoginPage() {
             </label>
 
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-100">Password</span>
+              <span className="text-sm font-semibold text-slate-100">{t("auth.password")}</span>
               <input
                 type="password"
                 value={password}
@@ -219,7 +221,7 @@ export default function LoginPage() {
 
             {mode === "register" && (
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-100">Language</span>
+                <span className="text-sm font-semibold text-slate-100">{t("common.language")}</span>
                 <select
                   value={preferredLang}
                   onChange={(e) => setPreferredLang(resolveLocale(e.target.value))}
@@ -231,7 +233,7 @@ export default function LoginPage() {
                     </option>
                   ))}
                 </select>
-                <p className="text-xs text-slate-300">Auto-selected from your region. You can change it later in settings.</p>
+                <p className="text-xs text-slate-300">{t("auth.languageHint")}</p>
               </label>
             )}
 
@@ -243,11 +245,11 @@ export default function LoginPage() {
                   onChange={(e) => setRememberEmail(e.target.checked)}
                   className="h-4 w-4 rounded border-white/50 bg-transparent text-emerald-400 focus:ring-emerald-300"
                 />
-                Remember email on this device
+                {t("auth.rememberEmail")}
               </label>
               {hasToken && (
                 <button type="button" className="text-sm font-semibold text-slate-200 hover:text-white" onClick={clearTokens}>
-                  Clear tokens
+                  {t("auth.clearTokens")}
                 </button>
               )}
             </div>
@@ -260,10 +262,10 @@ export default function LoginPage() {
               className="w-full rounded-xl bg-emerald-400 px-4 py-3 text-center text-slate-900 shadow-lg shadow-emerald-900/30 transition hover:bg-emerald-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-200 disabled:cursor-not-allowed disabled:opacity-70"
               disabled={isSubmitting}
             >
-              {isSubmitting ? (mode === "login" ? "Signing in…" : "Creating account…") : mode === "login" ? "Sign in" : "Register"}
+              {isSubmitting ? (mode === "login" ? t("auth.signingIn") : t("auth.creatingAccount")) : mode === "login" ? t("auth.logIn") : t("auth.register")}
             </button>
           </form>
-          <p className="mt-6 text-center text-xs font-medium tracking-wide text-slate-300">Developed by Monmun018</p>
+          <p className="mt-6 text-center text-xs font-medium tracking-wide text-slate-300">{t("auth.developedBy")}</p>
         </section>
       </div>
     </main>

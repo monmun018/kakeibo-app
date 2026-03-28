@@ -4,6 +4,7 @@ import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Banknote, GripVertical, Receipt } from "lucide-react";
 import { Button } from "../../components/button";
+import { useI18n } from "../../components/i18n-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
 import { useIsPhone } from "../../hooks/use-is-phone";
@@ -33,6 +34,7 @@ function extractErrorMessage(payload: unknown): string {
 }
 
 export default function CategoriesPage() {
+  const { t } = useI18n();
   const [categories, setCategories] = useState<Category[]>([]);
   const [activeType, setActiveType] = useState<CategoryType>("expense");
   const [loading, setLoading] = useState(false);
@@ -88,11 +90,11 @@ export default function CategoriesPage() {
       const items = Array.isArray(res) ? res : res.items || [];
       setCategories(items);
     } catch (err: any) {
-      setError(err?.message || "Failed to load categories.");
+      setError(err?.message || t("categoriesPage.errors.load"));
     } finally {
       setLoading(false);
     }
-  }, [request]);
+  }, [request, t]);
 
   useEffect(() => {
     loadCategories();
@@ -142,36 +144,36 @@ export default function CategoriesPage() {
         color: form.color.trim() || "#9ca3af",
       };
       if (!body.name) {
-        setError("Name is required.");
+        setError(t("categoriesPage.errors.nameRequired"));
         setSubmitting(false);
         return;
       }
       if (editing) {
         await request(`/categories/${editing.id}`, { method: "PATCH", body: JSON.stringify(body) });
-        setStatus("Category updated.");
+        setStatus(t("categoriesPage.status.updated"));
       } else {
         await request("/categories", { method: "POST", body: JSON.stringify(body) });
-        setStatus("Category created.");
+        setStatus(t("categoriesPage.status.created"));
       }
       await loadCategories();
       closeModal();
     } catch (err: any) {
-      setError(err?.message || "Save failed.");
+      setError(err?.message || t("categoriesPage.errors.save"));
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDelete = async (category: Category) => {
-    if (!confirm(`Delete category "${category.name}"? This cannot be undone.`)) return;
+    if (!confirm(t("categoriesPage.confirmDelete").replace("%s", category.name))) return;
     setStatus(null);
     setError(null);
     try {
       await request(`/categories/${category.id}/delete`, { method: "POST" });
-      setStatus("Category deleted.");
+      setStatus(t("categoriesPage.status.deleted"));
       await loadCategories();
     } catch (err: any) {
-      setError(err?.message || "Delete failed.");
+      setError(err?.message || t("categoriesPage.errors.delete"));
     }
   };
 
@@ -237,13 +239,13 @@ export default function CategoriesPage() {
           }),
         ),
       );
-      setStatus("Category order updated.");
+      setStatus(t("categoriesPage.status.orderUpdated"));
       setSortMode(false);
       setDraggingCategoryId(null);
       setDragOverCategoryId(null);
       await loadCategories();
     } catch (err: any) {
-      setError(err?.message || "Failed to save category order.");
+      setError(err?.message || t("categoriesPage.errors.saveOrder"));
     } finally {
       setSavingOrder(false);
     }
@@ -258,8 +260,8 @@ export default function CategoriesPage() {
 
   return (
     <ProtectedShell
-      title="Categories"
-      description="Create income/expense categories and manage their hierarchy."
+      title={t("categoriesPage.title")}
+      description={t("categoriesPage.description")}
     >
       {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
       {status && !error && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{status}</div>}
@@ -267,7 +269,7 @@ export default function CategoriesPage() {
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold text-slate-700">Categories</span>
+            <span className="text-sm font-semibold text-slate-700">{t("categoriesPage.title")}</span>
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
               {(["expense", "income"] as CategoryType[]).map((type) => (
                 (() => {
@@ -290,7 +292,7 @@ export default function CategoriesPage() {
                 >
                   <span className="inline-flex items-center gap-1.5">
                     {type === "expense" ? <Receipt className="h-4 w-4" /> : <Banknote className="h-4 w-4" />}
-                    <span>{type}</span>
+                    <span>{type === "expense" ? t("calendar.type.expense") : t("calendar.type.income")}</span>
                   </span>
                 </button>
                   );
@@ -311,26 +313,26 @@ export default function CategoriesPage() {
                   }}
                   disabled={loading || submitting}
                 >
-                  Sort order
+                  Save order
                 </Button>
                 <Button type="button" variant="primary" onClick={openCreate}>
-                  New category
+                  {t("categoriesPage.modal.newTitle")}
                 </Button>
               </>
             ) : (
               <>
                 <Button type="button" variant="secondary" onClick={() => void handleCancelSortMode()} disabled={savingOrder}>
-                  Cancel
+                  {t("common.cancel")}
                 </Button>
                 <Button
                   type="button"
                   variant="primary"
                   onClick={() => void handleSaveOrder()}
                   loading={savingOrder}
-                  loadingLabel="Saving…"
+                  loadingLabel={t("categoriesPage.modal.saving")}
                   disabled={savingOrder}
                 >
-                  Save order
+                  {t("common.save")}
                 </Button>
               </>
             )}
@@ -339,7 +341,7 @@ export default function CategoriesPage() {
         {sortMode ? (
           <div className="space-y-3 px-4 py-4">
             <p className="text-sm text-slate-600">
-              Drag and drop categories to change display order for <span className="font-semibold capitalize">{activeType}</span>.
+              Drag and drop categories to change display order for <span className="font-semibold capitalize">{activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")}</span>.
             </p>
 
             {loading && visibleCategories.length === 0 && (
@@ -354,7 +356,7 @@ export default function CategoriesPage() {
 
             {!loading && visibleCategories.length === 0 && (
               <p className="rounded-lg border border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
-                No {activeType} categories to sort.
+                No {activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")} categories to sort.
               </p>
             )}
 
@@ -415,7 +417,7 @@ export default function CategoriesPage() {
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-slate-900">{category.name}</p>
                         <p className="truncate text-xs text-slate-500">
-                          {category.parentId ? categories.find((c) => c.id === category.parentId)?.name || category.parentId : "No parent"}
+                          {category.parentId ? categories.find((c) => c.id === category.parentId)?.name || category.parentId : t("categoriesPage.noParent")}
                         </p>
                       </div>
                     </div>
@@ -430,7 +432,7 @@ export default function CategoriesPage() {
                 <table className="min-w-full divide-y divide-slate-200 text-sm">
                   <thead className="bg-slate-50">
                     <tr>
-                      <th className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">Name</th>
+                      <th className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">{t("accountsPage.table.name")}</th>
                       <th className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">Parent</th>
                       <th className="px-4 py-3"></th>
                     </tr>
@@ -457,7 +459,7 @@ export default function CategoriesPage() {
                     {!loading && visibleCategories.length === 0 && (
                       <tr>
                         <td colSpan={3} className="px-4 py-6 text-center text-slate-500">
-                          No {activeType} categories yet. Create your first one.
+                          No {activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")} categories yet. Create your first one.
                         </td>
                       </tr>
                     )}
@@ -484,10 +486,10 @@ export default function CategoriesPage() {
                         <td className="px-4 py-3 text-right">
                           <div className="flex justify-end gap-2">
                             <Button type="button" variant="secondary" size="sm" onClick={() => openEdit(category)}>
-                              Edit
+                              {t("transactions.buttons.edit")}
                             </Button>
                             <Button type="button" variant="danger" size="sm" onClick={() => handleDelete(category)}>
-                              Delete
+                              {t("transactions.buttons.delete")}
                             </Button>
                           </div>
                         </td>
@@ -516,7 +518,7 @@ export default function CategoriesPage() {
                 )}
 
                 {!loading && visibleCategories.length === 0 && (
-                  <p className="text-sm text-slate-600">No {activeType} categories yet. Create your first one.</p>
+                  <p className="text-sm text-slate-600">No {activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")} categories yet. Create your first one.</p>
                 )}
 
                 {visibleCategories.map((category) => (
@@ -534,17 +536,17 @@ export default function CategoriesPage() {
                       <div>
                         <p className="text-base font-semibold text-slate-900">{category.name}</p>
                         <p className="text-sm text-slate-600">
-                          {category.parentId ? categories.find((c) => c.id === category.parentId)?.name || category.parentId : "No parent"}
+                          {category.parentId ? categories.find((c) => c.id === category.parentId)?.name || category.parentId : t("categoriesPage.noParent")}
                         </p>
                       </div>
                     </div>
 
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Button type="button" variant="secondary" size="md" className="flex-1" onClick={() => openEdit(category)}>
-                        Edit
+                        {t("transactions.buttons.edit")}
                       </Button>
                       <Button type="button" variant="danger" size="md" className="flex-1" onClick={() => handleDelete(category)}>
-                        Delete
+                        {t("transactions.buttons.delete")}
                       </Button>
                     </div>
                   </div>
@@ -581,14 +583,14 @@ export default function CategoriesPage() {
                 leaveTo="opacity-0 scale-95"
               >
                 <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-                  <Dialog.Title className="text-xl font-bold text-slate-900">{editing ? "Edit category" : "New category"}</Dialog.Title>
+                  <Dialog.Title className="text-xl font-bold text-slate-900">{editing ? t("categoriesPage.modal.editTitle") : t("categoriesPage.modal.newTitle")}</Dialog.Title>
                   <Dialog.Description className="text-sm text-slate-600">
-                    {editing ? "Update this category." : "Create a category to classify your transactions."}
+                    {editing ? t("categoriesPage.modal.editDescription") : t("categoriesPage.modal.newDescription")}
                   </Dialog.Description>
 
                   <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">Name</span>
+                      <span className="text-sm font-semibold text-slate-700">{t("accountsPage.table.name")}</span>
                       <input
                         value={form.name}
                         onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -598,14 +600,14 @@ export default function CategoriesPage() {
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">Type</span>
+                      <span className="text-sm font-semibold text-slate-700">{t("accountsPage.table.type")}</span>
                       <select
                         value={form.type}
                         onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as CategoryType }))}
                         className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                       >
-                        <option value="expense">Expense</option>
-                        <option value="income">Income</option>
+                        <option value="expense">{t("calendar.type.expense")}</option>
+                        <option value="income">{t("calendar.type.income")}</option>
                       </select>
                     </label>
 
@@ -616,7 +618,7 @@ export default function CategoriesPage() {
                         onChange={(e) => setForm((f) => ({ ...f, parentId: e.target.value }))}
                         className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                       >
-                        <option value="">None</option>
+                        <option value="">{t("categoriesPage.noParent")}</option>
                         {categories
                           .filter((c) => c.type === form.type && (!editing || c.id !== editing.id))
                           .map((c) => (

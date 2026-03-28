@@ -2,6 +2,7 @@
 
 import { KPI } from "../types";
 import { Skeleton } from "../../../components/skeleton";
+import { useI18n } from "../../../components/i18n-provider";
 import { formatCurrencyAmount } from "../../../lib/money-format";
 
 type KpiRowProps = {
@@ -20,17 +21,18 @@ function deltaClass(deltaPct: number) {
   return "text-slate-700 bg-slate-100";
 }
 
-function formatDelta(deltaPct: number) {
+function formatDelta(deltaPct: number, suffix: string) {
   const sign = deltaPct > 0 ? "+" : "";
-  return `${sign}${deltaPct.toFixed(1)}% vs prev`;
+  return suffix.replace("%s", `${sign}${deltaPct.toFixed(1)}%`);
 }
 
 export function KpiRow({ items, currency, loading }: KpiRowProps) {
+  const { t } = useI18n();
   return (
-    <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="KPI summary">
+    <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label={t("dashboard.heroTitle")}>
       {items.map((item) => (
-        <article key={item.key} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{item.label}</p>
+        <article key={item.key} className="app-card px-4 py-4 md:px-5">
+          <p className="eyebrow-label">{item.label}</p>
           {loading ? (
             <>
               <Skeleton className="mt-3 h-8 w-32" />
@@ -38,10 +40,13 @@ export function KpiRow({ items, currency, loading }: KpiRowProps) {
             </>
           ) : (
             <>
-              <p className="mt-2 text-2xl font-bold text-slate-900">{formatMoney(item.value, currency)}</p>
-              <span className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${deltaClass(item.deltaPct)}`}>
-                {formatDelta(item.deltaPct)}
-              </span>
+              <p className="mt-3 text-3xl font-bold tracking-tight text-slate-950">{formatMoney(item.value, currency)}</p>
+              <div className="mt-4 flex items-center justify-between gap-3">
+                <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${deltaClass(item.deltaPct)}`}>
+                  {formatDelta(item.deltaPct, t("dashboard.cards.deltaVsPrev"))}
+                </span>
+                <span className="h-px flex-1 bg-slate-200" />
+              </div>
             </>
           )}
         </article>

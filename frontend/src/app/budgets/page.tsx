@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../components/button";
+import { useI18n } from "../../components/i18n-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { getCategoryIcon } from "../../lib/category-icons";
 import {
@@ -59,6 +60,7 @@ function fmt(value: number) {
 }
 
 export default function BudgetsPage() {
+  const { t } = useI18n();
   const [month, setMonth] = useState(currentMonth());
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -135,11 +137,11 @@ export default function BudgetsPage() {
         ),
       );
     } catch (err: any) {
-      setError(err?.message || "Failed to load budgets.");
+      setError(err?.message || t("budgetsPage.errors.load"));
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [fractionDigits, month, request]);
+  }, [fractionDigits, month, request, t]);
 
   useEffect(() => {
     loadData();
@@ -240,12 +242,12 @@ export default function BudgetsPage() {
     const draftValue = draftAmounts[categoryId] ?? "";
     const parsedAmount = Number(draftValue);
     if (!Number.isFinite(parsedAmount)) {
-      setError("Budget amount is invalid.");
+      setError(t("budgetsPage.errors.invalidAmount"));
       return;
     }
     const numericAmount = fractionDigits === 0 ? Math.round(parsedAmount) : parsedAmount;
     if (numericAmount <= 0) {
-      setError("Budget amount must be greater than 0.");
+      setError(t("budgetsPage.errors.amountMustBePositive"));
       return;
     }
     setRowActionState((prev) => ({ ...prev, [categoryId]: "saving" }));
@@ -255,7 +257,7 @@ export default function BudgetsPage() {
     const spent = Number(existingBudget?.spent ?? 0);
     const remaining = numericAmount - spent;
     const percentage = numericAmount > 0 ? (spent / numericAmount) * 100 : 0;
-    const categoryName = categories.find((category) => category.id === categoryId)?.name ?? existingBudget?.categoryName ?? "Category";
+    const categoryName = categories.find((category) => category.id === categoryId)?.name ?? existingBudget?.categoryName ?? t("budgetsPage.categoryFallback");
     const optimisticBudget: Budget = {
       id: existingBudget?.id ?? `tmp-${categoryId}-${monthToDate(month)}`,
       categoryId,
@@ -315,7 +317,7 @@ export default function BudgetsPage() {
         ...prev,
         [categoryId]: previousDraftValue,
       }));
-      setError(err?.message || "Failed to save budget.");
+      setError(err?.message || t("budgetsPage.errors.save"));
       setRowActionState((prev) => ({ ...prev, [categoryId]: "idle" }));
       setRowSuccessHighlight((prev) => ({ ...prev, [categoryId]: false }));
     }
@@ -323,11 +325,11 @@ export default function BudgetsPage() {
 
   return (
     <ProtectedShell
-      title="Budgets"
-      description="Set monthly budgets by expense category and track spending."
+      title={t("budgetsPage.title")}
+      description={t("budgetsPage.description")}
       actions={
         <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-          <span>Month</span>
+          <span>{t("dashboard.monthShort")}</span>
           <input
             type="month"
             value={month}
@@ -370,7 +372,7 @@ export default function BudgetsPage() {
 
       <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold text-slate-900">Category budgets</h2>
-        {loading && <p className="rounded-lg border border-slate-200 px-4 py-6 text-center text-sm text-slate-500">Loading budgets…</p>}
+        {loading && <p className="rounded-lg border border-slate-200 px-4 py-6 text-center text-sm text-slate-500">{t("common.loading")}</p>}
         {!loading && budgetRows.length === 0 && (
           <p className="rounded-lg border border-slate-200 px-4 py-6 text-center text-sm text-slate-500">No expense categories available.</p>
         )}
@@ -389,7 +391,7 @@ export default function BudgetsPage() {
                 : row.percentage > 70
                   ? "border-amber-200 bg-amber-50 text-amber-700"
                   : "border-emerald-200 bg-emerald-50 text-emerald-700";
-            const statusLabel = row.percentage > 100 ? "Over budget" : row.percentage > 70 ? "Warning zone" : "Healthy";
+            const statusLabel = row.percentage > 100 ? t("budgetsPage.status.overBudget") : row.percentage > 70 ? t("budgetsPage.status.warningZone") : t("budgetsPage.status.healthy");
             return (
               <form
                 key={row.categoryId}
@@ -466,8 +468,8 @@ export default function BudgetsPage() {
                         variant={isSuccess ? "success" : "primary"}
                         loading={isSaving}
                         success={isSuccess}
-                        loadingLabel="Processing…"
-                        successLabel="Saved"
+                        loadingLabel={t("budgetsPage.status.processing")}
+                        successLabel={t("budgetsPage.status.saved")}
                         className="w-full sm:w-[152px]"
                       >
                         Update

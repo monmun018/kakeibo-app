@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "../../../components/i18n-provider";
 import {
   Bar,
   CartesianGrid,
@@ -33,16 +34,18 @@ function formatDateLabel(raw: string) {
 }
 
 export function DailyCashflowChart({ data, currency, range, onRangeChange, loading }: DailyCashflowChartProps) {
+  const { t } = useI18n();
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" aria-label="Daily cashflow chart">
+    <article className="app-card px-4 py-4 md:px-5" aria-label={t("dashboard.dailyCashflow")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">Daily Cashflow</h2>
-          <p className="text-sm text-slate-500">Bars: income/expense, Line: cumulative net.</p>
+          <p className="eyebrow-label">{t("dashboard.sections.trend")}</p>
+          <h2 className="mt-2 text-xl font-semibold text-slate-950">{t("dashboard.dailyCashflow")}</h2>
+          <p className="mt-1 text-sm text-slate-500">{t("dashboard.dailyCashflowDescription")}</p>
         </div>
-        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1" role="tablist" aria-label="Time range">
+        <div className="inline-flex rounded-2xl border border-[color:var(--border-soft)] bg-white/80 p-1.5" role="tablist" aria-label={t("filters.time")}>
           {([
-            ["month", "Month"],
+            ["month", t("dashboard.monthShort")],
             ["3m", "3M"],
             ["6m", "6M"],
           ] as const).map(([key, label]) => {
@@ -54,8 +57,8 @@ export function DailyCashflowChart({ data, currency, range, onRangeChange, loadi
                 role="tab"
                 aria-selected={active}
                 onClick={() => onRangeChange(key)}
-                className={`rounded-md px-3 py-1.5 text-sm font-semibold transition-[background-color,transform,filter] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 active:translate-y-px active:scale-[0.985] active:duration-100 ${
-                  active ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                className={`rounded-xl px-3 py-2 text-sm font-semibold transition-[background-color,transform,filter] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] active:translate-y-px active:scale-[0.985] active:duration-100 ${
+                  active ? "bg-[var(--brand)] text-white shadow-[0_10px_24px_rgba(40,84,232,0.18)]" : "text-slate-600 hover:bg-slate-100"
                 }`}
               >
                 {label}
@@ -96,13 +99,13 @@ export function DailyCashflowChart({ data, currency, range, onRangeChange, loadi
                   formatMoney(Number(value || 0), currency),
                   name ?? "",
                 ]}
-                labelFormatter={(value) => `Date: ${value}`}
-                contentStyle={{ borderRadius: 12, borderColor: "#cbd5e1" }}
+                labelFormatter={(value) => `${t("dashboard.date")}: ${value}`}
+                contentStyle={{ borderRadius: 16, borderColor: "#dbe4f0", boxShadow: "0 16px 36px rgba(15,23,42,0.12)" }}
               />
               <Legend />
-              <Bar dataKey="income" name="Income" fill="#22c55e" radius={[4, 4, 0, 0]} barSize={8} />
-              <Bar dataKey="expense" name="Expense" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={8} />
-              <Line type="monotone" dataKey="cumulative" name="Cumulative" stroke="#2563eb" strokeWidth={2.5} dot={false} />
+              <Bar dataKey="income" name={t("calendar.type.income")} fill="#22c55e" radius={[4, 4, 0, 0]} barSize={8} />
+              <Bar dataKey="expense" name={t("calendar.type.expense")} fill="#ef4444" radius={[4, 4, 0, 0]} barSize={8} />
+              <Line type="monotone" dataKey="cumulative" name={t("dashboard.cumulative")} stroke="#2563eb" strokeWidth={2.5} dot={false} />
             </ComposedChart>
           </ResponsiveContainer>
         )}

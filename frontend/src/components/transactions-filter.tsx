@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useI18n } from "./i18n-provider";
 
 type FilterChoice = "all" | "1m" | "3m" | "custom";
 type TypeChoice = "" | "income" | "expense";
@@ -14,6 +15,7 @@ type Props = {
 };
 
 export function TransactionsFilter({ initialChoice, initialFrom, initialTo, initialType, onApply }: Props) {
+  const { t } = useI18n();
   const [choice, setChoice] = useState<FilterChoice>(initialChoice);
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState(initialTo);
@@ -29,13 +31,13 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-sm font-semibold text-slate-700">Time</p>
+        <p className="text-sm font-semibold text-slate-700">{t("filters.time")}</p>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
           {[
-            { value: "all", label: "All" },
-            { value: "1m", label: "Last 1 month" },
-            { value: "3m", label: "Last 3 months" },
-            { value: "custom", label: "Custom range" },
+            { value: "all", label: t("filters.all") },
+            { value: "1m", label: t("filters.last1Month") },
+            { value: "3m", label: t("filters.last3Months") },
+            { value: "custom", label: t("filters.customRange") },
           ].map((opt) => (
             <button
               key={opt.value}
@@ -52,7 +54,7 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
         {choice === "custom" && (
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm text-slate-700">
-              <span>From</span>
+              <span>{t("filters.from")}</span>
               <input
                 type="date"
                 value={from}
@@ -61,7 +63,7 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
               />
             </label>
             <label className="flex flex-col gap-1 text-sm text-slate-700">
-              <span>To</span>
+              <span>{t("filters.to")}</span>
               <input
                 type="date"
                 value={to}
@@ -74,11 +76,11 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
       </div>
 
       <div>
-        <p className="text-sm font-semibold text-slate-700">Type</p>
+        <p className="text-sm font-semibold text-slate-700">{t("filters.type")}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {[
-            { value: "income", label: "Income" },
-            { value: "expense", label: "Expense" },
+            { value: "income", label: t("calendar.type.income") },
+            { value: "expense", label: t("calendar.type.expense") },
           ].map((opt) => (
             <button
               key={opt.value}
@@ -92,7 +94,7 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
             </button>
           ))}
         </div>
-        <p className="mt-1 text-xs text-slate-500">Chỉ chọn một loại; nhấn lại để bỏ chọn.</p>
+        <p className="mt-1 text-xs text-slate-500">{t("filters.singleTypeHint")}</p>
       </div>
 
       <div className="flex justify-end gap-3">
@@ -106,14 +108,14 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
             setType("");
           }}
         >
-          Clear
+          {t("filters.clear")}
         </button>
         <button
           type="button"
           className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
           onClick={() => onApply({ choice, from, to, type })}
         >
-          Apply
+          {t("filters.apply")}
         </button>
       </div>
     </div>

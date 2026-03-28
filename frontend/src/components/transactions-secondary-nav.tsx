@@ -2,14 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useI18n } from "./i18n-provider";
 
-const tabs = [
-  { href: "/tools/import-pdf", label: "Overview", exact: true },
-  { href: "/tools/import-pdf/start", label: "Start", startsWith: "/tools/import-pdf/start" },
-  { href: "/tools/import-pdf/history", label: "History", startsWith: "/tools/import-pdf/history" },
-];
-
-function matchScore(pathname: string, tab: (typeof tabs)[number]) {
+function matchScore(pathname: string, tab: { href: string; label: string; exact?: boolean; startsWith?: string }) {
   if (tab.exact) {
     return pathname === tab.href ? 10_000 + tab.href.length : -1;
   }
@@ -27,7 +22,13 @@ function matchScore(pathname: string, tab: (typeof tabs)[number]) {
 }
 
 export function TransactionsSecondaryNav() {
+  const { t } = useI18n();
   const pathname = usePathname();
+  const tabs = [
+    { href: "/tools/import-pdf", label: t("navGroups.overview"), exact: true },
+    { href: "/tools/import-pdf/start", label: t("common.create"), startsWith: "/tools/import-pdf/start" },
+    { href: "/tools/import-pdf/history", label: t("shell.history"), startsWith: "/tools/import-pdf/history" },
+  ];
   const scores = tabs.map((tab) => matchScore(pathname, tab));
   const bestScore = Math.max(...scores);
   return (

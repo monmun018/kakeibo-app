@@ -2,6 +2,7 @@
 
 import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { useI18n } from "../../components/i18n-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
 import { useIsPhone } from "../../hooks/use-is-phone";
@@ -48,6 +49,7 @@ function formatAmount(value?: number) {
 }
 
 export default function AccountsPage() {
+  const { t } = useI18n();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [activeFilter, setActiveFilter] = useState<"all" | "cash" | "bank" | "card" | "ewallet">("all");
   const [loading, setLoading] = useState(false);
@@ -99,11 +101,11 @@ export default function AccountsPage() {
       const items = Array.isArray(res) ? res : res.items || [];
       setAccounts(items);
     } catch (err: any) {
-      setError(err?.message || "Failed to load accounts.");
+      setError(err?.message || t("accountsPage.errors.load"));
     } finally {
       setLoading(false);
     }
-  }, [request]);
+  }, [request, t]);
 
   useEffect(() => {
     loadAccounts();
@@ -152,41 +154,41 @@ export default function AccountsPage() {
         color: form.color.trim() || "#0ea5e9",
       };
       if (!body.name) {
-        setError("Name is required.");
+        setError(t("accountsPage.errors.nameRequired"));
         setSubmitting(false);
         return;
       }
       if (!body.currency) {
-        setError("Currency is required.");
+        setError(t("accountsPage.errors.currencyRequired"));
         setSubmitting(false);
         return;
       }
       if (editing) {
         await request(`/accounts/${editing.id}`, { method: "PATCH", body: JSON.stringify(body) });
-        setStatus("Account updated.");
+        setStatus(t("accountsPage.status.updated"));
       } else {
         await request("/accounts", { method: "POST", body: JSON.stringify(body) });
-        setStatus("Account created.");
+        setStatus(t("accountsPage.status.created"));
       }
       await loadAccounts();
       closeModal();
     } catch (err: any) {
-      setError(err?.message || "Save failed.");
+      setError(err?.message || t("accountsPage.errors.save"));
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDelete = async (account: Account) => {
-    if (!confirm(`Delete account "${account.name}"? This cannot be undone.`)) return;
+    if (!confirm(t("accountsPage.confirmDelete").replace("%s", account.name))) return;
     setStatus(null);
     setError(null);
     try {
       await request(`/accounts/${account.id}/delete`, { method: "POST" });
-      setStatus("Account deleted.");
+      setStatus(t("accountsPage.status.deleted"));
       await loadAccounts();
     } catch (err: any) {
-      setError(err?.message || "Delete failed.");
+      setError(err?.message || t("accountsPage.errors.delete"));
     }
   };
 
@@ -197,14 +199,14 @@ export default function AccountsPage() {
 
   return (
     <ProtectedShell
-      title="Accounts"
-      description="Create, update, or remove accounts before recording transactions."
+      title={t("accountsPage.title")}
+      description={t("accountsPage.description")}
       actions={
         <button
           className="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-2 text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:w-auto"
           onClick={openCreate}
         >
-          New account
+          {t("accountsPage.newAccount")}
         </button>
       }
     >
@@ -214,14 +216,14 @@ export default function AccountsPage() {
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold text-slate-700">Accounts</span>
+            <span className="text-sm font-semibold text-slate-700">{t("accountsPage.heading")}</span>
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
               {[
-                { key: "all", label: "All" },
-                { key: "cash", label: "Cash" },
-                { key: "bank", label: "Bank" },
-                { key: "card", label: "Card" },
-                { key: "ewallet", label: "E-wallet" },
+                { key: "all", label: t("accountsPage.filters.all") },
+                { key: "cash", label: t("accountsPage.filters.cash") },
+                { key: "bank", label: t("accountsPage.filters.bank") },
+                { key: "card", label: t("accountsPage.filters.card") },
+                { key: "ewallet", label: t("accountsPage.filters.ewallet") },
               ].map((item) => {
                 const active = activeFilter === (item.key as typeof activeFilter);
                 return (
@@ -246,22 +248,22 @@ export default function AccountsPage() {
               <thead className="bg-slate-50">
                 <tr>
                   <th scope="col" className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">
-                    Name
+                    {t("accountsPage.table.name")}
                   </th>
                   <th scope="col" className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">
-                    Type
+                    {t("accountsPage.table.type")}
                   </th>
                   <th scope="col" className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">
-                    Currency
+                    {t("accountsPage.table.currency")}
                   </th>
                   <th scope="col" className="px-4 py-3 text-right font-semibold uppercase tracking-wide text-slate-500">
-                    Initial balance
+                    {t("accountsPage.table.initialBalance")}
                   </th>
           <th scope="col" className="px-4 py-3 text-right font-semibold uppercase tracking-wide text-slate-500">
-            Created
+            {t("profile.createdAt")}
           </th>
           <th scope="col" className="px-4 py-3 text-right font-semibold uppercase tracking-wide text-slate-500">
-            Updated
+            {t("profile.updatedAt")}
           </th>
           <th scope="col" className="px-4 py-3"></th>
         </tr>
@@ -300,7 +302,7 @@ export default function AccountsPage() {
                 {!loading && filteredAccounts.length === 0 && (
                   <tr>
                     <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
-                      No accounts in this filter.
+                      {t("transactions.noData")}
                     </td>
                   </tr>
                 )}
@@ -340,13 +342,13 @@ export default function AccountsPage() {
                           className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                           onClick={() => openEdit(account)}
                         >
-                          Edit
+                          {t("transactions.buttons.edit")}
                         </button>
                         <button
                           className="rounded-lg border border-rose-200 px-3 py-1.5 text-sm font-semibold text-rose-700 hover:bg-rose-50"
                           onClick={() => handleDelete(account)}
                         >
-                          Delete
+                          {t("transactions.buttons.delete")}
                         </button>
                       </div>
                     </td>
@@ -378,7 +380,7 @@ export default function AccountsPage() {
             )}
 
             {!loading && filteredAccounts.length === 0 && (
-              <p className="text-sm text-slate-600">No accounts in this filter.</p>
+              <p className="text-sm text-slate-600">{t("transactions.noData")}</p>
             )}
 
             {filteredAccounts.map((account) => (
@@ -406,17 +408,17 @@ export default function AccountsPage() {
 
                 <dl className="mt-3 grid gap-2 text-sm text-slate-700">
                   <div className="flex items-center justify-between gap-3">
-                    <dt className="text-slate-500">Initial balance</dt>
+                    <dt className="text-slate-500">{t("accountsPage.table.initialBalance")}</dt>
                     <dd className="text-right font-semibold text-slate-900">{formatAmount(account.balanceSnapshot)}</dd>
                   </div>
                   <div className="flex items-center justify-between gap-3">
-                    <dt className="text-slate-500">Created</dt>
+                    <dt className="text-slate-500">{t("profile.createdAt")}</dt>
                     <dd className="text-right text-slate-700">
                       {account.createdAt ? new Date(account.createdAt).toLocaleDateString() : "—"}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-3">
-                    <dt className="text-slate-500">Updated</dt>
+                    <dt className="text-slate-500">{t("profile.updatedAt")}</dt>
                     <dd className="text-right text-slate-700">
                       {account.updatedAt ? new Date(account.updatedAt).toLocaleDateString() : "—"}
                     </dd>
@@ -428,13 +430,13 @@ export default function AccountsPage() {
                     className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                     onClick={() => openEdit(account)}
                   >
-                    Edit
+                    {t("transactions.buttons.edit")}
                   </button>
                   <button
                     className="flex-1 rounded-lg border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50"
                     onClick={() => handleDelete(account)}
                   >
-                    Delete
+                    {t("transactions.buttons.delete")}
                   </button>
                 </div>
               </div>
@@ -469,14 +471,14 @@ export default function AccountsPage() {
                 leaveTo="opacity-0 scale-95"
               >
                 <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-                  <Dialog.Title className="text-xl font-bold text-slate-900">{editing ? "Edit account" : "New account"}</Dialog.Title>
+                  <Dialog.Title className="text-xl font-bold text-slate-900">{editing ? t("accountsPage.modal.editTitle") : t("accountsPage.modal.newTitle")}</Dialog.Title>
                   <Dialog.Description className="text-sm text-slate-600">
-                    {editing ? "Update this account's details." : "Create an account before adding transactions."}
+                    {editing ? t("accountsPage.modal.editDescription") : t("accountsPage.modal.newDescription")}
                   </Dialog.Description>
 
                   <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">Name</span>
+                      <span className="text-sm font-semibold text-slate-700">{t("accountsPage.table.name")}</span>
                       <input
                         value={form.name}
                         onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -486,21 +488,21 @@ export default function AccountsPage() {
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">Type</span>
+                      <span className="text-sm font-semibold text-slate-700">{t("accountsPage.table.type")}</span>
                       <select
                         value={form.type}
                         onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as AccountType }))}
                         className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                       >
-                        <option value="cash">Cash</option>
-                        <option value="bank">Bank</option>
-                        <option value="card">Card</option>
-                        <option value="ewallet">E-wallet</option>
+                        <option value="cash">{t("accountsPage.filters.cash")}</option>
+                        <option value="bank">{t("accountsPage.filters.bank")}</option>
+                        <option value="card">{t("accountsPage.filters.card")}</option>
+                        <option value="ewallet">{t("accountsPage.filters.ewallet")}</option>
                       </select>
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">Currency</span>
+                      <span className="text-sm font-semibold text-slate-700">{t("accountsPage.table.currency")}</span>
                       <input
                         value={form.currency}
                         onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value }))}
@@ -510,7 +512,7 @@ export default function AccountsPage() {
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">Initial balance</span>
+                      <span className="text-sm font-semibold text-slate-700">{t("accountsPage.table.initialBalance")}</span>
                       <input
                         type="number"
                         step="0.01"
@@ -572,14 +574,14 @@ export default function AccountsPage() {
                         className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                         onClick={closeModal}
                       >
-                        Cancel
+                        {t("common.cancel")}
                       </button>
                       <button
                         type="submit"
                         disabled={submitting}
                         className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-70"
                       >
-                        {submitting ? (editing ? "Saving…" : "Creating…") : editing ? "Save changes" : "Create account"}
+                        {submitting ? (editing ? t("accountsPage.modal.saving") : t("accountsPage.modal.creating")) : editing ? t("accountsPage.modal.saveChanges") : t("accountsPage.modal.createAccount")}
                       </button>
                     </div>
                   </form>

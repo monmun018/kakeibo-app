@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import React, { ReactNode, useEffect, useState } from "react";
+import React, { ReactNode, useEffect, useMemo, useState } from "react";
 import { useI18n } from "./i18n-provider";
 import { isNavItemActive, navigationGroups } from "../lib/navigation";
 import { navigationState } from "../lib/navigation-state";
@@ -42,7 +42,7 @@ function NavIcon({
   icon: "dashboard" | "transactions" | "newTransaction" | "calendar" | "accounts" | "categories" | "budgets" | "import";
   active: boolean;
 }) {
-  const cls = active ? "text-blue-700" : "text-slate-500";
+  const cls = active ? "text-[var(--brand-strong)]" : "text-slate-500";
   if (icon === "dashboard") {
     return (
       <svg viewBox="0 0 24 24" className={`h-4 w-4 ${cls}`} fill="none" aria-hidden="true">
@@ -171,12 +171,23 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
       if (segment === "import") return t("nav.importPdf");
       if (segment === "import-pdf") return t("nav.importPdf");
       if (segment === "receipt-ocr") return t("nav.receiptOcr");
-      if (segment === "history") return "History";
-      if (index > 0 && segments[index - 1] === "history") return "Detail";
+      if (segment === "history") return t("shell.history");
+      if (index > 0 && segments[index - 1] === "history") return t("shell.detail");
       return segment.charAt(0).toUpperCase() + segment.slice(1);
     });
     return mapped.join(" / ");
   })();
+
+  const primaryMobileItems = useMemo(
+    () =>
+      [
+        navigationGroups[0]?.items[0],
+        navigationGroups[1]?.items[0],
+        navigationGroups[1]?.items[1],
+        navigationGroups[1]?.items[5],
+      ].filter(Boolean),
+    [],
+  );
 
   useEffect(() => {
     const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
@@ -245,11 +256,11 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
       }
     };
     loadUser();
-  }, [apiBaseUrl, status]);
+  }, [apiBaseUrl, status, router]);
 
   const renderUserMenuItems = () => (
     <>
-      <div className="rounded-lg border border-slate-200 px-3 py-2">
+      <div className="rounded-2xl border border-slate-200 px-3 py-2">
         <p className="mb-2 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
           <UserMenuIcon kind="language" />
           {t("common.language")}
@@ -259,9 +270,9 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
             <button
               key={loc}
               type="button"
-              onClick={() => setLang(loc as any)}
-              className={`rounded-md px-2 py-1 text-xs font-semibold transition ${
-                lang === loc ? "bg-blue-100 text-blue-700" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              onClick={() => setLang(loc as never)}
+              className={`rounded-xl px-2 py-1.5 text-xs font-semibold transition ${
+                lang === loc ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
               }`}
             >
               {loc.toUpperCase()}
@@ -269,24 +280,15 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
           ))}
         </div>
       </div>
-      <Link
-        href="/profile"
-        className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
-      >
+      <Link href="/profile" className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100">
         <UserMenuIcon kind="profile" />
         {t("nav.profile")}
       </Link>
-      <Link
-        href="/settings"
-        className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
-      >
+      <Link href="/settings" className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100">
         <UserMenuIcon kind="settings" />
         {t("nav.settings")}
       </Link>
-      <button
-        onClick={logout}
-        className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-rose-700 transition hover:bg-rose-50"
-      >
+      <button onClick={logout} className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-rose-700 transition hover:bg-rose-50">
         <UserMenuIcon kind="logout" />
         {t("common.logout")}
       </button>
@@ -295,137 +297,146 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
 
   if (status !== "ready") {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="flex flex-col items-center gap-3 text-slate-600">
-          <div className="h-10 w-10 animate-spin rounded-full border-2 border-slate-300 border-t-blue-500" />
-          <p className="text-sm">{status === "redirecting" ? "Redirecting to login..." : "Checking session..."}</p>
+      <div className="app-shell-bg flex min-h-screen items-center justify-center px-6">
+        <div className="app-panel flex w-full max-w-sm flex-col items-center gap-4 p-8 text-center">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--brand-soft)] text-[var(--brand)] shadow-[0_12px_30px_rgba(37,99,235,0.18)]">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-current/25 border-t-current" />
+          </div>
+          <div className="space-y-1">
+            <p className="eyebrow-label">Kakeibo</p>
+            <p className="text-base font-semibold text-slate-900">
+              {status === "redirecting" ? t("shell.redirectingToLogin") : t("shell.checkingSession")}
+            </p>
+            <p className="supporting-text">{t("shell.preparingWorkspace")}</p>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 lg:grid lg:grid-cols-[auto_1fr]">
-      <aside
-        className={`hidden overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-300 ease-in-out lg:flex lg:flex-col ${
-          sidebarCollapsed ? "lg:w-[88px]" : "lg:w-[260px]"
-        }`}
-      >
-        <div className="flex h-[59px] items-center justify-between border-b border-slate-200 px-4">
-          <Link href="/dashboard" className="inline-flex items-center gap-2 truncate text-base font-bold text-slate-900">
-            <Image src="/icon.png" alt="Kakeibo" width={20} height={20} className="h-5 w-5 rounded" />
-            <span
-              className={`overflow-hidden whitespace-nowrap transition-all duration-200 ${
-                sidebarCollapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[120px] translate-x-0 opacity-100"
-              }`}
-            >
-              Kakeibo
-            </span>
-          </Link>
-          <button
-            type="button"
-            onClick={toggleSidebarCollapse}
-            className="rounded-lg border border-slate-200 p-1 text-slate-600 transition hover:bg-slate-100"
-            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
-              {sidebarCollapsed ? (
-                <path d="M9 6l6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              ) : (
-                <path d="M15 6l-6 6 6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              )}
-            </svg>
-          </button>
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
-          {navigationGroups.map((group) => (
-            <section key={group.id} className="mb-6">
-              <p
-                className={`mb-2 overflow-hidden whitespace-nowrap px-2 text-xs font-semibold uppercase tracking-wide text-slate-400 transition-all duration-200 ${
-                  sidebarCollapsed ? "max-h-0 max-w-0 -translate-y-1 opacity-0" : "max-h-8 max-w-[220px] translate-y-0 opacity-100"
-                }`}
-              >
-                {t(group.labelKey)}
-              </p>
-              <div className="grid gap-1">
-                {group.items.map((item) => {
-                  const active = isNavItemActive(pathname, item);
-                  const target = resolveItemTarget(item.href, item.startsWith);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={target}
-                      className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                        active ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-100"
-                      } ${sidebarCollapsed ? "text-center" : ""}`}
-                      title={sidebarCollapsed ? t(item.labelKey) : undefined}
-                    >
-                      <span className={`inline-flex items-center ${sidebarCollapsed ? "justify-center" : "gap-2"}`}>
-                        <NavIcon icon={item.icon} active={active} />
-                        <span
-                          className={`overflow-hidden whitespace-nowrap transition-all duration-200 ${
-                            sidebarCollapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[160px] translate-x-0 opacity-100"
-                          }`}
-                        >
-                          {t(item.labelKey)}
-                        </span>
-                      </span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
-        </nav>
-
-        <div className="relative border-t border-slate-200 p-3">
-          <button
-            type="button"
-            onClick={() => setUserMenuOpen((open) => !open)}
-            className={`flex w-full items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-left transition hover:bg-slate-50 ${
-              sidebarCollapsed ? "justify-center" : ""
-            }`}
-            aria-expanded={userMenuOpen}
-          >
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
-              {userName.slice(0, 1).toUpperCase()}
-            </span>
-            <span
-              className={`min-w-0 flex-1 overflow-hidden transition-all duration-200 ${
-                sidebarCollapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[170px] translate-x-0 opacity-100"
-              }`}
-            >
-              <span className="block truncate text-sm font-semibold text-slate-800">{userName}</span>
-              <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                planTier === "paid" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"
-              }`}>
-                {planTier === "paid" ? "Paid" : "Free"}
+    <div className="app-shell-bg min-h-screen lg:grid lg:grid-cols-[280px_minmax(0,1fr)]">
+      <aside className={`hidden px-4 py-4 transition-[width] duration-300 ease-in-out lg:flex lg:flex-col ${sidebarCollapsed ? "lg:w-[104px]" : "lg:w-[280px]"}`}>
+        <div className={`app-surface-strong flex h-full flex-col rounded-[32px] p-3 ${sidebarCollapsed ? "items-center" : ""}`}>
+          <div className={`flex items-center gap-3 rounded-2xl border border-white/60 bg-white/70 px-3 py-3 ${sidebarCollapsed ? "justify-center" : "justify-between"}`}>
+            <Link href="/dashboard" className={`inline-flex min-w-0 items-center ${sidebarCollapsed ? "justify-center" : "gap-3"} truncate`}>
+              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--brand-soft)] shadow-inner">
+                <Image src="/icon.png" alt="Kakeibo" width={22} height={22} className="h-6 w-6 rounded-md" />
               </span>
-            </span>
-          </button>
+              <span className={`min-w-0 overflow-hidden transition-all duration-200 ${sidebarCollapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[150px] translate-x-0 opacity-100"}`}>
+                <span className="block truncate text-base font-bold text-slate-900">Kakeibo</span>
+                <span className="block truncate text-xs font-medium text-slate-500">{t("shell.personalFinanceCockpit")}</span>
+              </span>
+            </Link>
+            {!sidebarCollapsed && (
+              <button
+                type="button"
+                onClick={toggleSidebarCollapse}
+                className="rounded-xl border border-slate-200/80 bg-white/90 p-2 text-slate-600 transition hover:bg-slate-100"
+                title={t("shell.collapseSidebar")}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
+                  <path d="M15 6l-6 6 6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            )}
+          </div>
 
-          {userMenuOpen && (
-            <div
-              className={`absolute z-20 grid gap-1 rounded-lg border border-slate-200 bg-white p-2 shadow-lg ${
-                sidebarCollapsed ? "bottom-3 left-24 w-56" : "bottom-16 left-3 right-3"
-              }`}
-            >
-              {renderUserMenuItems()}
+          {!sidebarCollapsed && (
+            <div className="mt-4 rounded-[24px] border border-white/60 bg-[linear-gradient(180deg,rgba(40,84,232,0.12),rgba(255,255,255,0.42))] px-3 py-4">
+              <p className="eyebrow-label">{t("shell.workspace")}</p>
+              <p className="mt-2 text-lg font-semibold text-slate-900">{title}</p>
+              <p className="mt-1 text-sm leading-6 text-slate-600">{description || t("shell.defaultDescription")}</p>
             </div>
           )}
+
+          <nav className="mt-5 flex-1 overflow-y-auto">
+            {navigationGroups.map((group) => (
+              <section key={group.id} className="mb-6">
+                <p
+                  className={`mb-2 overflow-hidden whitespace-nowrap px-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-400 transition-all duration-200 ${
+                    sidebarCollapsed ? "max-h-0 max-w-0 -translate-y-1 opacity-0" : "max-h-8 max-w-[220px] translate-y-0 opacity-100"
+                  }`}
+                >
+                  {t(group.labelKey)}
+                </p>
+                <div className="grid gap-1.5">
+                  {group.items.map((item) => {
+                    const active = isNavItemActive(pathname, item);
+                    const target = resolveItemTarget(item.href, item.startsWith);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={target}
+                        className={`group rounded-2xl px-3 py-3 text-sm font-semibold transition ${
+                          active
+                            ? "bg-[linear-gradient(135deg,rgba(40,84,232,0.14),rgba(40,84,232,0.04))] text-[var(--brand-strong)] shadow-[0_12px_24px_rgba(37,99,235,0.08)]"
+                            : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
+                        } ${sidebarCollapsed ? "text-center" : ""}`}
+                        title={sidebarCollapsed ? t(item.labelKey) : undefined}
+                      >
+                        <span className={`inline-flex items-center ${sidebarCollapsed ? "justify-center" : "gap-3"}`}>
+                          <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition ${
+                            active ? "border-[color:var(--brand-soft)] bg-white/90" : "border-slate-200/80 bg-white/70 group-hover:border-slate-300"
+                          }`}>
+                            <NavIcon icon={item.icon} active={active} />
+                          </span>
+                          <span
+                            className={`overflow-hidden whitespace-nowrap transition-all duration-200 ${
+                              sidebarCollapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[160px] translate-x-0 opacity-100"
+                            }`}
+                          >
+                            {t(item.labelKey)}
+                          </span>
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </nav>
+
+          <div className="relative mt-auto pt-3">
+            <button
+              type="button"
+              onClick={() => setUserMenuOpen((open) => !open)}
+              className={`app-surface-subtle flex w-full items-center gap-2 rounded-2xl px-3 py-3 text-left transition hover:bg-white/90 ${sidebarCollapsed ? "justify-center" : ""}`}
+              aria-expanded={userMenuOpen}
+            >
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
+                {userName.slice(0, 1).toUpperCase()}
+              </span>
+              <span className={`min-w-0 flex-1 overflow-hidden transition-all duration-200 ${sidebarCollapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[170px] translate-x-0 opacity-100"}`}>
+                <span className="block truncate text-sm font-semibold text-slate-800">{userName}</span>
+                <span className={`mt-1 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                  planTier === "paid" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"
+                }`}>
+                  {planTier === "paid" ? t("shell.planPaid") : t("shell.planFree")}
+                </span>
+              </span>
+            </button>
+
+            {userMenuOpen && (
+              <div className={`absolute z-20 grid gap-1 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-[0_24px_64px_rgba(15,23,42,0.16)] backdrop-blur ${
+                sidebarCollapsed ? "bottom-3 left-24 w-56" : "bottom-16 left-3 right-3"
+              }`}>
+                {renderUserMenuItems()}
+              </div>
+            )}
+          </div>
         </div>
       </aside>
 
-      <div className="min-w-0">
-        <header className="border-b border-slate-200 bg-white/90 backdrop-blur">
-          <div className="flex h-[58px] items-center justify-between gap-3 px-4">
+      <div className="min-w-0 pb-24 lg:pb-0">
+        <header className="sticky top-0 z-30 px-3 pt-3 md:px-5 lg:px-6">
+          <div className="app-surface-strong flex min-h-[72px] items-center justify-between gap-3 rounded-[28px] px-4 py-3">
             <div className="flex min-w-0 items-center gap-2">
               <button
                 type="button"
                 aria-expanded={navOpen}
                 onClick={() => setNavOpen((open) => !open)}
-                className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-700 transition hover:bg-slate-100 lg:hidden"
+                className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white/85 text-slate-700 transition hover:bg-slate-100 lg:hidden"
               >
                 <span className="sr-only">Toggle navigation</span>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
@@ -437,24 +448,27 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
                 </svg>
               </button>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-slate-700">{title}</p>
-                {showRouteBreadcrumb && breadcrumbLabel && breadcrumbLabel !== title && (
-                  <p className="truncate text-xs text-slate-400">{breadcrumbLabel}</p>
-                )}
+                <p className="eyebrow-label truncate">{t("shell.workspace")}</p>
+                <p className="truncate text-base font-semibold text-slate-900">{title}</p>
+                {showRouteBreadcrumb && breadcrumbLabel && breadcrumbLabel !== title && <p className="truncate text-xs text-slate-500">{breadcrumbLabel}</p>}
               </div>
             </div>
 
-            <Link href="/dashboard" className="text-sm font-bold text-slate-900 lg:hidden">
-              Kakeibo
-            </Link>
+            <div className="hidden min-w-0 items-center gap-3 sm:flex">
+              {actions}
+              <Link href="/transactions/new" className="inline-flex items-center gap-2 rounded-2xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_28px_rgba(40,84,232,0.24)] transition hover:bg-[var(--brand-strong)]">
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/20 text-base leading-none">+</span>
+                {t("shell.capture")}
+              </Link>
+            </div>
           </div>
 
           {navOpen && (
-            <nav className="grid gap-2 border-t border-slate-200 px-4 py-3 lg:hidden">
+            <nav className="app-surface-strong mt-3 grid gap-3 rounded-[28px] border border-slate-200 px-4 py-4 lg:hidden">
               {navigationGroups.map((group) => (
                 <section key={group.id}>
-                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">{t(group.labelKey)}</p>
-                  <div className="grid gap-1">
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-400">{t(group.labelKey)}</p>
+                  <div className="grid gap-1.5">
                     {group.items.map((item) => {
                       const active = isNavItemActive(pathname, item);
                       const target = resolveItemTarget(item.href, item.startsWith);
@@ -462,8 +476,8 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
                         <Link
                           key={item.href}
                           href={target}
-                          className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                            active ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-100"
+                          className={`rounded-2xl px-3 py-3 text-sm font-semibold transition ${
+                            active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "text-slate-600 hover:bg-white/80"
                           }`}
                         >
                           <span className="inline-flex items-center gap-2">
@@ -480,7 +494,7 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
                 <button
                   type="button"
                   onClick={() => setUserMenuOpen((open) => !open)}
-                  className="flex w-full items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-left transition hover:bg-slate-50"
+                  className="app-surface-subtle flex w-full items-center gap-2 rounded-2xl px-3 py-3 text-left transition hover:bg-white/90"
                   aria-expanded={userMenuOpen}
                 >
                   <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
@@ -488,26 +502,29 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-slate-800">{userName}</span>
-                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                    <span className={`mt-1 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
                       planTier === "paid" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"
                     }`}>
-                      {planTier === "paid" ? "Paid" : "Free"}
+                      {planTier === "paid" ? t("shell.planPaid") : t("shell.planFree")}
                     </span>
                   </span>
                 </button>
-                {userMenuOpen && <div className="mt-2 grid gap-1">{renderUserMenuItems()}</div>}
+                {userMenuOpen && <div className="mt-2 grid gap-1 rounded-2xl border border-slate-200 bg-white/90 p-2">{renderUserMenuItems()}</div>}
               </section>
             </nav>
           )}
         </header>
 
-        <main className="px-4 py-8 md:px-6 lg:px-8">
+        <main className="px-3 py-5 md:px-5 lg:px-6 lg:py-6">
           <div className="space-y-6">
             {!hideContentHeader && (
-              <div className="flex min-h-[58px] flex-wrap items-center justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</p>
-                  {description && <p className="text-slate-600">{description}</p>}
+              <div className="app-card flex min-h-[96px] flex-wrap items-center justify-between gap-4 px-5 py-5">
+                <div className="space-y-2">
+                  <p className="eyebrow-label">{title}</p>
+                  <div>
+                    <p className="section-heading">{title}</p>
+                    {description && <p className="supporting-text mt-1">{description}</p>}
+                  </div>
                 </div>
                 {actions}
               </div>
@@ -515,6 +532,29 @@ export function ProtectedShell({ title, description, actions, showRouteBreadcrum
             {children}
           </div>
         </main>
+
+        <nav className="fixed inset-x-3 bottom-3 z-40 rounded-[26px] border border-white/70 bg-white/92 p-2 shadow-[0_18px_46px_rgba(15,23,42,0.16)] backdrop-blur lg:hidden">
+          <div className="grid grid-cols-4 gap-1">
+            {primaryMobileItems.map((item) => {
+              const active = isNavItemActive(pathname, item);
+              const target = resolveItemTarget(item.href, item.startsWith);
+              return (
+                <Link
+                  key={item.href}
+                  href={target}
+                  className={`rounded-2xl px-2 py-2 text-center text-[11px] font-semibold transition ${
+                    active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "text-slate-500"
+                  }`}
+                >
+                  <span className="mb-1 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white">
+                    <NavIcon icon={item.icon} active={active} />
+                  </span>
+                  <span className="block truncate">{t(item.labelKey)}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
       </div>
     </div>
   );
