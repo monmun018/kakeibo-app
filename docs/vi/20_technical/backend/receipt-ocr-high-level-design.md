@@ -20,6 +20,7 @@
 - `receipt` là aggregate root của toàn bộ lifecycle OCR.
 - `draft` là artifact review trước confirm.
 - transaction chỉ được tạo sau bước confirm.
+- flow receipt OCR legacy đã bị loại bỏ; tài liệu này mô tả implementation active duy nhất.
 - binary file lưu ở object storage.
 - metadata, lifecycle state, và audit pointers lưu trong DB.
 - `receiptStatus` là lifecycle persisted của session, bao gồm cả pre-upload state để tránh orphan session không có trạng thái hợp lệ.

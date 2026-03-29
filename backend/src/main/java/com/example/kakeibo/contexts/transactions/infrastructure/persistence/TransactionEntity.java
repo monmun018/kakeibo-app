@@ -61,12 +61,6 @@ public class TransactionEntity {
     @Column(name = "transfer_group_id")
     private UUID transferGroupId;
 
-    @Column(name = "receipt_id")
-    private UUID receiptId;
-
-    @Column(name = "source_draft_id")
-    private UUID sourceDraftId;
-
     @Column(name = "idempotency_key")
     private String idempotencyKey;
 

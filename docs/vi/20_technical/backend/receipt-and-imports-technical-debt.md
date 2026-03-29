@@ -14,10 +14,8 @@
 ## Debt của receipt
 
 ### Trạng thái hiện tại
-- `ReceiptOcrService` đang trộn:
+- `ReceiptOcrApplicationService` vẫn đang trộn:
   - HTTP DTOs từ `api.contract`
-  - `UserPrincipal`
-  - `MultipartFile`
   - tích hợp OCR và LLM
   - object storage
   - repository trực tiếp và JPA entities
@@ -30,13 +28,13 @@
 
 ### Hướng mục tiêu
 - Tách thành các use case nhỏ hơn:
-  - create receipt
-  - upload file
-  - queue process
-  - get status
+  - register upload
+  - upload binary
+  - queue/process job
+  - list/detail/preview
   - get/update draft
+  - retry receipt
   - confirm draft
-  - submit feedback
 - Chuyển web concerns và storage concerns xuống adapters.
 - Bổ sung ports và result riêng cho receipt.
 

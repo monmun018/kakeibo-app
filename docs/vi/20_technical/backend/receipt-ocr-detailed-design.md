@@ -18,7 +18,7 @@
 - preview mặc định dùng **signed URL ngắn hạn**
 - `Idempotency-Key` là bắt buộc cho `POST /drafts/{draftId}/confirm`
 - retry dùng cùng `receipt session` qua `POST /receipts/{receiptId}/retry`, không tạo session mới
-- v2 có thể coexist với flow v1 trong giai đoạn chuyển tiếp, nhưng tài liệu này không đi sâu migration playbook
+- v2 là flow receipt OCR active duy nhất; schema và code v1 đã bị loại bỏ
 
 ## Runtime Model và Boundaries
 
