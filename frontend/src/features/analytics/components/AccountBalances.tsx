@@ -22,7 +22,6 @@ export function AccountBalances({ accounts, loading }: AccountBalancesProps) {
     <article className="app-card px-4 py-4 md:px-5" aria-label={t("dashboard.accountBalances")}>
       <p className="eyebrow-label">{t("dashboard.sections.balancePosture")}</p>
       <h2 className="mt-2 text-xl font-semibold text-slate-950">{t("dashboard.accountBalances")}</h2>
-      <p className="mt-1 text-sm text-slate-500">{t("dashboard.currentDistribution")}</p>
 
       <div className="mt-4 grid gap-3 md:grid-cols-3">
         {loading

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Breadcrumb } from "../../../components/breadcrumb";
+import { useI18n } from "../../../components/i18n-provider";
 import { ProtectedShell } from "../../../components/protected-shell";
 import { useNotification } from "../../../components/notification-provider";
 import { receiptOcrBreadcrumb } from "../../../lib/route-context";
@@ -18,6 +19,7 @@ import { formatReceiptStatus, statusBadgeClass } from "./status";
 
 export default function ReceiptOcrInboxPage() {
   const router = useRouter();
+  const { lang, t } = useI18n();
   const notification = useNotification();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [items, setItems] = useState<ReceiptListItem[]>([]);
@@ -43,7 +45,7 @@ export default function ReceiptOcrInboxPage() {
     loadReceipts()
       .catch((err) => {
         if (!active) return;
-        setError((err as Error).message || "Failed to load receipts.");
+        setError((err as Error).message || t("receiptOcr.inbox.errors.load"));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -51,7 +53,7 @@ export default function ReceiptOcrInboxPage() {
     return () => {
       active = false;
     };
-  }, [loadReceipts]);
+  }, [loadReceipts, t]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -62,7 +64,7 @@ export default function ReceiptOcrInboxPage() {
 
   const handleUpload = async () => {
     if (!selectedFile) {
-      setError("Please select a receipt file.");
+      setError(t("receiptOcr.upload.errors.selectFile"));
       return;
     }
     setUploading(true);
@@ -84,11 +86,11 @@ export default function ReceiptOcrInboxPage() {
         body: formData,
       });
 
-      notification.success("Receipt uploaded. Redirecting to detail…");
+      notification.success(t("receiptOcr.upload.success"));
       setSelectedFile(null);
       router.push(`/tools/receipt-ocr/${register.receiptId}`);
     } catch (err) {
-      setError((err as Error).message || "Failed to upload receipt.");
+      setError((err as Error).message || t("receiptOcr.upload.errors.upload"));
     } finally {
       setUploading(false);
     }
@@ -100,7 +102,7 @@ export default function ReceiptOcrInboxPage() {
     try {
       await loadReceipts(nextCursor, true);
     } catch (err) {
-      setError((err as Error).message || "Failed to load more receipts.");
+      setError((err as Error).message || t("receiptOcr.inbox.errors.loadMore"));
     } finally {
       setLoadingMore(false);
     }
@@ -113,7 +115,7 @@ export default function ReceiptOcrInboxPage() {
 
   return (
     <ProtectedShell
-      title="Receipt OCR"
+      title={t("receiptOcr.title")}
       showRouteBreadcrumb={false}
       actions={
         <div className="flex flex-wrap items-center gap-2">
@@ -122,12 +124,20 @@ export default function ReceiptOcrInboxPage() {
             onClick={() => void loadReceipts()}
             className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
           >
-            Refresh Inbox
+            {t("receiptOcr.inbox.refresh")}
           </button>
         </div>
       }
     >
-      <Breadcrumb items={receiptOcrBreadcrumb("list")} />
+      <Breadcrumb
+        items={receiptOcrBreadcrumb("list", {
+          tools: t("navGroups.tools"),
+          receiptOcr: t("nav.receiptOcr"),
+          inbox: t("receiptOcr.breadcrumb.inbox"),
+          detail: t("shell.detail"),
+          receiptPrefix: t("receiptOcr.breadcrumb.receiptPrefix"),
+        })}
+      />
 
       {error && <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
 
@@ -135,12 +145,12 @@ export default function ReceiptOcrInboxPage() {
         <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Receipt OCR V2</p>
-              <h1 className="mt-2 text-2xl font-semibold text-slate-900">Upload a receipt</h1>
-              <p className="mt-2 text-sm text-slate-500">One receipt session corresponds to one file. After upload we jump straight into the review flow.</p>
+              <p className="text-xs uppercase tracking-[0.28em] text-slate-400">{t("receiptOcr.title")}</p>
+              <h1 className="mt-2 text-2xl font-semibold text-slate-900">{t("receiptOcr.upload.title")}</h1>
+              <p className="mt-2 text-sm text-slate-500">{t("receiptOcr.upload.description")}</p>
             </div>
             <div className="rounded-2xl bg-slate-50 px-4 py-3 text-right text-xs text-slate-500">
-              Supported types
+              {t("receiptOcr.upload.supportedTypes")}
               <div className="mt-1 font-semibold text-slate-700">JPEG, PNG, PDF</div>
             </div>
           </div>
@@ -160,7 +170,7 @@ export default function ReceiptOcrInboxPage() {
                 disabled={uploading || !selectedFile}
                 className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {uploading ? "Uploading…" : "Start Receipt OCR"}
+                {uploading ? t("receiptOcr.upload.uploading") : t("receiptOcr.upload.submit")}
               </button>
             </div>
           </div>
@@ -169,17 +179,19 @@ export default function ReceiptOcrInboxPage() {
         <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <h2 className="text-lg font-semibold text-slate-900">Receipt Inbox</h2>
-              <p className="mt-1 text-sm text-slate-500">Sessions poll in the background so the inbox reflects processing progress without manual refresh.</p>
+              <h2 className="text-lg font-semibold text-slate-900">{t("receiptOcr.inbox.title")}</h2>
+              <p className="mt-1 text-sm text-slate-500">{t("receiptOcr.inbox.description")}</p>
             </div>
-            <div className="text-xs uppercase tracking-[0.24em] text-slate-400">{items.length} session(s)</div>
+            <div className="text-xs uppercase tracking-[0.24em] text-slate-400">
+              {items.length} {t("receiptOcr.inbox.sessionCountSuffix")}
+            </div>
           </div>
 
-          {loading && <div className="mt-6 text-sm text-slate-500">Loading receipts…</div>}
+          {loading && <div className="mt-6 text-sm text-slate-500">{t("receiptOcr.inbox.loading")}</div>}
 
           {!loading && items.length === 0 && (
             <div className="mt-6 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
-              No receipt sessions yet.
+              {t("receiptOcr.inbox.empty")}
             </div>
           )}
 
@@ -191,27 +203,27 @@ export default function ReceiptOcrInboxPage() {
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={`rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(item.receiptStatus, item.retryable)}`}>
-                          {formatReceiptStatus(item.receiptStatus)}
+                          {formatReceiptStatus(item.receiptStatus, t)}
                         </span>
-                        {item.retryable && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">Retry available</span>}
+                        {item.retryable && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">{t("receiptOcr.inbox.retryAvailable")}</span>}
                       </div>
                       <p className="font-mono text-xs text-slate-500">{item.receiptId}</p>
                       <div className="text-sm text-slate-700">
-                        <div className="font-semibold">{item.merchantPreview || "Merchant pending"}</div>
-                        <div>{item.totalPreview != null ? `${item.totalPreview} ${item.currencyPreview || ""}`.trim() : "Total pending"}</div>
-                        <div className="text-xs text-slate-500">{item.uploadedAt ? new Date(item.uploadedAt).toLocaleString() : "Waiting for upload"}</div>
+                        <div className="font-semibold">{item.merchantPreview || t("receiptOcr.inbox.merchantPending")}</div>
+                        <div>{item.totalPreview != null ? `${item.totalPreview} ${item.currencyPreview || ""}`.trim() : t("receiptOcr.inbox.totalPending")}</div>
+                        <div className="text-xs text-slate-500">{item.uploadedAt ? new Date(item.uploadedAt).toLocaleString(lang) : t("receiptOcr.inbox.waitingForUpload")}</div>
                       </div>
                     </div>
 
                     <div className="flex flex-col items-end gap-3">
                       <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">
-                        {item.previewUrl ? "Preview ready" : "Preview pending"}
+                        {item.previewUrl ? t("receiptOcr.inbox.previewReady") : t("receiptOcr.inbox.previewPending")}
                       </div>
                       <Link
                         href={`/tools/receipt-ocr/${item.receiptId}`}
                         className="inline-flex rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
                       >
-                        Open detail
+                        {t("receiptOcr.inbox.openDetail")}
                       </Link>
                       {item.previewUrl && (
                         <a
@@ -220,7 +232,7 @@ export default function ReceiptOcrInboxPage() {
                           rel="noreferrer"
                           className="text-xs font-semibold text-sky-700 hover:text-sky-800"
                         >
-                          Open preview
+                          {t("receiptOcr.inbox.openPreview")}
                         </a>
                       )}
                     </div>
@@ -238,7 +250,7 @@ export default function ReceiptOcrInboxPage() {
                 disabled={loadingMore}
                 className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {loadingMore ? "Loading…" : "Load more"}
+                {loadingMore ? t("common.loading") : t("receiptOcr.inbox.loadMore")}
               </button>
             </div>
           )}

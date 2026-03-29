@@ -18,6 +18,8 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Getter
 @Setter
@@ -56,9 +58,11 @@ public class ReceiptDraftEntity {
     @JoinColumn(name = "category_id")
     private CategoryEntity category;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "warnings_json", nullable = false, columnDefinition = "jsonb")
     private String warningsJson;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "items_json", nullable = false, columnDefinition = "jsonb")
     private String itemsJson;
 

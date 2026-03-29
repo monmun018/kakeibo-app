@@ -31,6 +31,34 @@ services:
       retries: 10
     restart: unless-stopped
 
+  receipt-ocr:
+    build:
+      context: ./ocr-service
+    container_name: kakeibo-receipt-ocr
+    environment:
+      OCR_SERVICE_HOST: 0.0.0.0
+      OCR_SERVICE_PORT: 8000
+      OCR_SERVICE_WORKERS: 1
+      PADDLEOCR_LANG: japan
+      PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: "true"
+      PADDLE_OCR_BASE_DIR: /root/.paddlex/official_models
+      OCR_MAX_INPUT_BYTES: 8388608
+      OCR_MAX_CONCURRENT_REQUESTS: 2
+      OCR_REQUEST_QUEUE_TIMEOUT_SECONDS: 10
+      OCR_THREADPOOL_WORKERS: 2
+      OCR_IMAGE_MAX_DIMENSION: 1800
+      OCR_IMAGE_JPEG_QUALITY: 85
+      OCR_IMAGE_SAVE_OPTIMIZE: "false"
+    command:
+      - sh
+      - -c
+      - uvicorn app.main:app --reload --reload-dir /app/app --host ${OCR_SERVICE_HOST:-0.0.0.0} --port ${OCR_SERVICE_PORT:-8000}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ocr-service/app:/app/app
+    restart: unless-stopped
+
   frontend:
     build:
       context: ./frontend
@@ -48,6 +76,12 @@ services:
     ports:
       - "3000:3000"
     restart: unless-stopped
+
+# Backend debug mode:
+# - Run backend from IntelliJ/IDE on the host machine.
+# - Point the backend OCR client to the OCR service started above:
+#   RECEIPT_OCR_IMAGE_ADAPTER=remote
+#   RECEIPT_OCR_IMAGE_ADAPTER_URL=http://localhost:8000/ocr/image
 
 volumes:
   db_data:

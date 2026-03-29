@@ -1,5 +1,6 @@
 "use client";
 
+import { AlertCircle, CheckCircle2, Info } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 type NotificationTone = "success" | "error" | "info";
@@ -46,12 +47,33 @@ function generateId() {
 
 function toneClass(tone: NotificationTone) {
   if (tone === "success") {
-    return "border-emerald-200 bg-emerald-50 text-emerald-800";
+    return {
+      shell: "border-emerald-200/90 bg-emerald-50/95 text-emerald-950 shadow-[0_18px_40px_rgba(5,150,105,0.18)]",
+      rail: "bg-emerald-500",
+      iconWrap: "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200",
+      action:
+        "border-emerald-300/70 bg-white/80 text-emerald-900 hover:bg-emerald-100/80",
+      Icon: CheckCircle2,
+    };
   }
   if (tone === "error") {
-    return "border-rose-200 bg-rose-50 text-rose-800";
+    return {
+      shell: "border-rose-200/90 bg-rose-50/95 text-rose-950 shadow-[0_18px_40px_rgba(225,29,72,0.18)]",
+      rail: "bg-rose-500",
+      iconWrap: "bg-rose-100 text-rose-700 ring-1 ring-rose-200",
+      action:
+        "border-rose-300/70 bg-white/80 text-rose-900 hover:bg-rose-100/80",
+      Icon: AlertCircle,
+    };
   }
-  return "border-slate-200 bg-white text-slate-800";
+  return {
+    shell: "border-sky-200/90 bg-sky-50/95 text-sky-950 shadow-[0_18px_40px_rgba(2,132,199,0.18)]",
+    rail: "bg-sky-500",
+    iconWrap: "bg-sky-100 text-sky-700 ring-1 ring-sky-200",
+    action:
+      "border-sky-300/70 bg-white/80 text-sky-900 hover:bg-sky-100/80",
+    Icon: Info,
+  };
 }
 
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
@@ -150,30 +172,40 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     <NotificationContext.Provider value={value}>
       {children}
       {items.length > 0 && (
-        <div className="pointer-events-none fixed inset-x-0 top-4 z-[120] flex flex-col items-center gap-2 px-4">
-          {items.map((item) => (
-            <div
-              key={item.id}
-              aria-live="polite"
-              className={`pointer-events-auto w-full max-w-xl rounded-lg border px-4 py-3 text-sm shadow-lg transition-all duration-200 ease-out ${toneClass(item.tone)} ${
-                item.entered && !item.leaving ? "translate-y-0 opacity-100" : "-translate-y-4 opacity-0"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <p>{item.message}</p>
-                {item.actionLabel && (
-                  <button
-                    type="button"
-                    disabled={item.actionLoading}
-                    onClick={() => void onAction(item.id)}
-                    className="rounded-md border border-current/30 bg-white px-2.5 py-1 text-xs font-semibold text-current hover:bg-white/80 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {item.actionLoading ? "..." : item.actionLabel}
-                  </button>
-                )}
+        <div className="pointer-events-none fixed inset-x-0 top-3 z-[120] flex flex-col items-center gap-2 px-4 sm:top-4">
+          {items.map((item, index) => {
+            const tone = toneClass(item.tone);
+            const Icon = tone.Icon;
+            return (
+              <div
+                key={item.id}
+                aria-live={item.tone === "error" ? "assertive" : "polite"}
+                className={`pointer-events-auto relative w-full max-w-xl overflow-hidden rounded-2xl border backdrop-blur transition-all duration-200 ease-out ${tone.shell} ${
+                  item.entered && !item.leaving ? "translate-y-0 opacity-100" : "-translate-y-5 opacity-0"
+                } ${index === 0 ? "scale-100" : "scale-[0.99]"}`}
+              >
+                <div className={`absolute inset-y-0 left-0 w-1 ${tone.rail}`} />
+                <div className="flex items-start justify-between gap-3 px-4 py-3.5 pl-5">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${tone.iconWrap}`}>
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <p className="min-w-0 text-sm font-medium leading-5">{item.message}</p>
+                  </div>
+                  {item.actionLabel && (
+                    <button
+                      type="button"
+                      disabled={item.actionLoading}
+                      onClick={() => void onAction(item.id)}
+                      className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${tone.action}`}
+                    >
+                      {item.actionLoading ? "..." : item.actionLabel}
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </NotificationContext.Provider>

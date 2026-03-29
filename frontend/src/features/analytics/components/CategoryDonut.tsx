@@ -110,7 +110,6 @@ export function CategoryDonut({ categories, currency, activeCategoryId, onSelect
           <h2 className="mt-2 text-xl font-semibold text-slate-950">
             {selected ? `${t("dashboard.spendingByCategory")} - ${selected.name}` : t("dashboard.spendingByCategory")}
           </h2>
-          <p className="mt-1 text-sm text-slate-500">{t("dashboard.spendingByCategoryDescription")}</p>
           <p className="mt-2 text-xs font-medium text-slate-500">
             {t("dashboard.totalPrefix")}: {formatMoney(total, currency)}
           </p>

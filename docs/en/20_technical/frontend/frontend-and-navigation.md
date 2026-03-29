@@ -26,6 +26,8 @@
 ## UX Guideline Notes
 - Button interactions should include at least default, hover, pressed, disabled, loading, and success feedback where relevant.
 - Motion and feedback should support certainty in financial actions rather than add noise.
+- Notifications follow a toast-first policy: use `NotificationProvider` / `useNotification()` for transient success and informational feedback.
+- Inline alerts should be reserved for validation errors, section-local load/save failures, and persistent recovery states such as undo actions that must remain attached to the current surface.
 
 ## Need Confirmation
 - Whether the rapid mode plan is still the active direction for the current frontend branch.

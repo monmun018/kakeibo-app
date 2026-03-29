@@ -284,28 +284,8 @@ export function DashboardClient() {
   const hasData = data.cashflow.length > 0 && data.categories.length > 0;
 
   return (
-    <ProtectedShell title={t("nav.dashboard")} description={t("dashboard.heroDescription")}>
+    <ProtectedShell title={t("nav.dashboard")}>
       <div className="space-y-6">
-        <section className="app-card overflow-hidden px-5 py-5 md:px-6 md:py-6">
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_320px]">
-            <div className="space-y-3">
-              <p className="eyebrow-label">{t("navGroups.overview")}</p>
-              <div className="space-y-2">
-                <h1 className="text-2xl font-bold tracking-tight text-slate-950 md:text-3xl">{t("dashboard.heroTitle")}</h1>
-                <p className="max-w-2xl text-sm leading-6 text-slate-600 md:text-base">{t("dashboard.heroDescription")}</p>
-              </div>
-            </div>
-            <div className="app-card-subtle px-4 py-4">
-              <p className="eyebrow-label">{t("dashboard.signalsTitle")}</p>
-              <ul className="mt-3 space-y-3 text-sm text-slate-600">
-                <li className="rounded-2xl border border-white/70 bg-white/75 px-3 py-3">{t("dashboard.signal1")}</li>
-                <li className="rounded-2xl border border-white/70 bg-white/75 px-3 py-3">{t("dashboard.signal2")}</li>
-                <li className="rounded-2xl border border-white/70 bg-white/75 px-3 py-3">{t("dashboard.signal3")}</li>
-              </ul>
-            </div>
-          </div>
-        </section>
-
         {error ? <section className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 shadow-sm">{error}</section> : null}
 
         <DashboardFilters

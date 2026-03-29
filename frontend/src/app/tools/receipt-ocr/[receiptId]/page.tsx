@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Breadcrumb } from "../../../../components/breadcrumb";
+import { useI18n } from "../../../../components/i18n-provider";
 import { ProtectedShell } from "../../../../components/protected-shell";
 import { useNotification } from "../../../../components/notification-provider";
 import { receiptOcrBreadcrumb } from "../../../../lib/route-context";
@@ -21,19 +22,19 @@ import {
 } from "../api";
 import { canRetryReceipt, formatProcessingStage, formatReceiptStatus, statusBadgeClass } from "../status";
 
-function parseNumberOrUndefined(value: string): number | undefined {
+function parseNumberOrUndefined(value: string, invalidMessage: string): number | undefined {
   const raw = value.trim();
   if (!raw) return undefined;
   const parsed = Number(raw);
   if (!Number.isFinite(parsed)) {
-    throw new Error(`Invalid numeric value: ${value}`);
+    throw new Error(invalidMessage);
   }
   return parsed;
 }
 
 export default function ReceiptOcrDetailPage() {
   const params = useParams<{ receiptId: string }>();
-  const router = useRouter();
+  const { lang, t } = useI18n();
   const notification = useNotification();
   const receiptId = typeof params.receiptId === "string" ? params.receiptId : "";
 
@@ -59,6 +60,7 @@ export default function ReceiptOcrDetailPage() {
   const [confirming, setConfirming] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState("");
+  const localizedDefaultNoteTemplate = t("receiptOcr.detail.confirm.defaultNoteTemplate");
 
   const loadReferences = useCallback(async () => {
     const [accountsRes, categoriesRes] = await Promise.all([
@@ -105,7 +107,7 @@ export default function ReceiptOcrDetailPage() {
     Promise.all([loadReferences(), loadReceipt()])
       .catch((err) => {
         if (!active) return;
-        setError((err as Error).message || "Failed to load receipt.");
+        setError((err as Error).message || t("receiptOcr.detail.errors.loadReceipt"));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -113,7 +115,22 @@ export default function ReceiptOcrDetailPage() {
     return () => {
       active = false;
     };
-  }, [loadReceipt, loadReferences, receiptId]);
+  }, [loadReceipt, loadReferences, receiptId, t]);
+
+  useEffect(() => {
+    setConfirmNoteTemplate((current) => {
+      if (
+        !current ||
+        current === "{merchant} / receipt OCR" ||
+        current === "{merchant} / レシートOCR" ||
+        current === "{merchant} / OCR hoa don" ||
+        current === "{merchant} / OCR hóa đơn"
+      ) {
+        return localizedDefaultNoteTemplate;
+      }
+      return current;
+    });
+  }, [localizedDefaultNoteTemplate]);
 
   useEffect(() => {
     setConfirmIdempotencyKey("");
@@ -124,10 +141,10 @@ export default function ReceiptOcrDetailPage() {
     const isPolling = receipt?.receiptStatus === "PROCESSING";
     if (!isPolling) return;
     const timer = window.setInterval(() => {
-      void loadReceipt().catch((err) => setError((err as Error).message || "Failed to refresh receipt."));
+      void loadReceipt().catch((err) => setError((err as Error).message || t("receiptOcr.detail.errors.refreshReceipt")));
     }, 2500);
     return () => window.clearInterval(timer);
-  }, [loadReceipt, receipt?.receiptStatus, receiptId]);
+  }, [loadReceipt, receipt?.receiptStatus, receiptId, t]);
 
   const handleSaveDraft = async () => {
     if (!draft) return;
@@ -148,9 +165,9 @@ export default function ReceiptOcrDetailPage() {
       if (merchantName.trim()) payload.merchantName = merchantName.trim();
       if (purchasedAt.trim()) payload.purchasedAt = purchasedAt.trim();
       if (currency.trim()) payload.currency = currency.trim().toUpperCase();
-      const subtotalValue = parseNumberOrUndefined(subtotal);
-      const taxValue = parseNumberOrUndefined(tax);
-      const totalValue = parseNumberOrUndefined(total);
+      const subtotalValue = parseNumberOrUndefined(subtotal, t("receiptOcr.detail.errors.invalidNumber"));
+      const taxValue = parseNumberOrUndefined(tax, t("receiptOcr.detail.errors.invalidNumber"));
+      const totalValue = parseNumberOrUndefined(total, t("receiptOcr.detail.errors.invalidNumber"));
       if (subtotalValue !== undefined) payload.subtotal = subtotalValue;
       if (taxValue !== undefined) payload.tax = taxValue;
       if (totalValue !== undefined) payload.total = totalValue;
@@ -169,10 +186,10 @@ export default function ReceiptOcrDetailPage() {
         body: JSON.stringify(payload),
       });
       setDraft(updated);
-      notification.success("Draft updated.");
+      notification.success(t("receiptOcr.detail.draft.updated"));
       await loadReceipt();
     } catch (err) {
-      setError((err as Error).message || "Failed to update draft.");
+      setError((err as Error).message || t("receiptOcr.detail.errors.updateDraft"));
     } finally {
       setSaving(false);
     }
@@ -181,7 +198,7 @@ export default function ReceiptOcrDetailPage() {
   const handleConfirm = async () => {
     if (!draft) return;
     if (!confirmAccountId) {
-      setError("Please select an account before confirming.");
+      setError(t("receiptOcr.detail.errors.selectAccount"));
       return;
     }
     setConfirming(true);
@@ -210,11 +227,11 @@ export default function ReceiptOcrDetailPage() {
       });
       setConfirmResult(res);
       setConfirmIdempotencyKey("");
-      notification.success(`Draft confirmed. Transaction ID: ${res.transactionId}`);
+      notification.success(`${t("receiptOcr.detail.confirm.confirmed")} ${res.transactionId}`);
       await loadReceipt();
       await loadDraft();
     } catch (err) {
-      setError((err as Error).message || "Failed to confirm draft.");
+      setError((err as Error).message || t("receiptOcr.detail.errors.confirmDraft"));
     } finally {
       setConfirming(false);
     }
@@ -226,10 +243,10 @@ export default function ReceiptOcrDetailPage() {
     setError("");
     try {
       await requestJson(`/receipts/${receiptId}/retry`, { method: "POST" });
-      notification.info("Receipt OCR retry queued.");
+      notification.info(t("receiptOcr.detail.retry.queued"));
       await loadReceipt();
     } catch (err) {
-      setError((err as Error).message || "Failed to retry receipt.");
+      setError((err as Error).message || t("receiptOcr.detail.errors.retryReceipt"));
     } finally {
       setRetrying(false);
     }
@@ -241,7 +258,7 @@ export default function ReceiptOcrDetailPage() {
 
   return (
     <ProtectedShell
-      title="Receipt OCR Detail"
+      title={t("receiptOcr.detail.title")}
       showRouteBreadcrumb={false}
       actions={
         <div className="flex flex-wrap items-center gap-2">
@@ -249,53 +266,65 @@ export default function ReceiptOcrDetailPage() {
             href="/tools/receipt-ocr"
             className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
           >
-            Back to Inbox
+            {t("receiptOcr.detail.backToInbox")}
           </Link>
           <button
             type="button"
             onClick={() => void loadReceipt()}
             className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
           >
-            Refresh
+            {t("common.refresh")}
           </button>
         </div>
       }
     >
-      <Breadcrumb items={receiptOcrBreadcrumb("detail", receiptId)} />
+      <Breadcrumb
+        items={receiptOcrBreadcrumb(
+          "detail",
+          {
+            tools: t("navGroups.tools"),
+            receiptOcr: t("nav.receiptOcr"),
+            inbox: t("receiptOcr.breadcrumb.inbox"),
+            detail: t("receiptOcr.breadcrumb.detail"),
+            receiptPrefix: t("receiptOcr.breadcrumb.receiptPrefix"),
+          },
+          receiptId,
+        )}
+      />
 
       {error && <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
 
-      {loading && <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 shadow-sm">Loading receipt…</div>}
+      {loading && <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 shadow-sm">{t("receiptOcr.detail.loading")}</div>}
 
       {!loading && receipt && (
         <div className="space-y-4">
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Receipt Session</p>
+                <p className="text-xs uppercase tracking-[0.28em] text-slate-400">{t("receiptOcr.detail.session.eyebrow")}</p>
                 <h1 className="mt-2 text-2xl font-semibold text-slate-900">{receipt.file.fileName}</h1>
                 <p className="mt-2 font-mono text-xs text-slate-500">{receipt.receiptId}</p>
               </div>
               <div className={`rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(receipt.receiptStatus, receipt.retryable)}`}>
-                {formatReceiptStatus(receipt.receiptStatus)}
+                {formatReceiptStatus(receipt.receiptStatus, t)}
               </div>
             </div>
 
             <dl className="mt-6 grid gap-3 text-sm text-slate-700 md:grid-cols-2 xl:grid-cols-4">
               <div>
-                <dt className="text-slate-500">Processing Stage</dt>
-                <dd className="font-semibold">{formatProcessingStage(receipt.processingStage)}</dd>
+                <dt className="text-slate-500">{t("receiptOcr.detail.meta.processingStage")}</dt>
+                <dd className="font-semibold">{formatProcessingStage(receipt.processingStage, t)}</dd>
               </div>
               <div>
-                <dt className="text-slate-500">Uploaded At</dt>
-                <dd className="font-semibold">{receipt.uploadedAt ? new Date(receipt.uploadedAt).toLocaleString() : "—"}</dd>
+                <dt className="text-slate-500">{t("receiptOcr.detail.meta.uploadedAt")}</dt>
+                <dd className="font-semibold">{receipt.uploadedAt ? new Date(receipt.uploadedAt).toLocaleString(lang) : "—"}</dd>
               </div>
               <div>
-                <dt className="text-slate-500">Latest Job</dt>
+                <dt className="text-slate-500">{t("receiptOcr.detail.meta.latestJob")}</dt>
                 <dd className="font-semibold">{receipt.latestJob ? `${receipt.latestJob.jobStatus} / #${receipt.latestJob.attemptNo}` : "—"}</dd>
               </div>
               <div>
-                <dt className="text-slate-500">Transaction</dt>
+                <dt className="text-slate-500">{t("receiptOcr.detail.meta.transaction")}</dt>
                 <dd className="font-semibold">{receipt.confirmedTransactionId || "—"}</dd>
               </div>
             </dl>
@@ -314,24 +343,24 @@ export default function ReceiptOcrDetailPage() {
                   disabled={retrying}
                   className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {retrying ? "Retrying…" : "Retry OCR"}
+                  {retrying ? t("receiptOcr.detail.retry.retrying") : t("receiptOcr.detail.retry.submit")}
                 </button>
               </div>
             )}
           </section>
 
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-900">Receipt Preview</h2>
-            <p className="mt-1 text-sm text-slate-500">Preview URLs are short-lived and refreshed through the detail API.</p>
+            <h2 className="text-lg font-semibold text-slate-900">{t("receiptOcr.detail.preview.title")}</h2>
+            <p className="mt-1 text-sm text-slate-500">{t("receiptOcr.detail.preview.description")}</p>
             <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4">
-              {!previewUrl && <div className="text-sm text-slate-500">Preview not available yet.</div>}
+              {!previewUrl && <div className="text-sm text-slate-500">{t("receiptOcr.detail.preview.unavailable")}</div>}
               {previewUrl && isImagePreview && (
                 <img src={previewUrl} alt={receipt.file.fileName} className="max-h-[32rem] w-full rounded-xl border border-slate-200 bg-white object-contain" />
               )}
               {previewUrl && isPdfPreview && <iframe src={previewUrl} title={receipt.file.fileName} className="h-[42rem] w-full rounded-xl border border-slate-200 bg-white" />}
               {previewUrl && !isImagePreview && !isPdfPreview && (
                 <a href={previewUrl} target="_blank" rel="noreferrer" className="inline-flex rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">
-                  Open preview
+                  {t("receiptOcr.detail.preview.open")}
                 </a>
               )}
             </div>
@@ -340,8 +369,8 @@ export default function ReceiptOcrDetailPage() {
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold text-slate-900">Draft Review</h2>
-                <p className="mt-1 text-sm text-slate-500">Review and edit the parsed receipt before confirming.</p>
+                <h2 className="text-lg font-semibold text-slate-900">{t("receiptOcr.detail.draft.title")}</h2>
+                <p className="mt-1 text-sm text-slate-500">{t("receiptOcr.detail.draft.description")}</p>
               </div>
               {draft && (
                 <button
@@ -349,32 +378,32 @@ export default function ReceiptOcrDetailPage() {
                   onClick={() => void loadDraft()}
                   className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  Reload Draft
+                  {t("receiptOcr.detail.draft.reload")}
                 </button>
               )}
             </div>
 
-            {!draft && <p className="mt-4 text-sm text-slate-500">Draft is not ready yet.</p>}
+            {!draft && <p className="mt-4 text-sm text-slate-500">{t("receiptOcr.detail.draft.notReady")}</p>}
 
             {draft && (
               <div className="mt-4 space-y-4">
                 <div className="grid gap-3 md:grid-cols-2">
                   <label className="space-y-1 text-sm text-slate-700">
-                    <span className="font-semibold">Merchant</span>
+                    <span className="font-semibold">{t("receiptOcr.detail.fields.merchant")}</span>
                     <input value={merchantName} onChange={(event) => setMerchantName(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
                   </label>
                   <label className="space-y-1 text-sm text-slate-700">
-                    <span className="font-semibold">Date</span>
+                    <span className="font-semibold">{t("receiptOcr.detail.fields.date")}</span>
                     <input type="date" value={purchasedAt} onChange={(event) => setPurchasedAt(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
                   </label>
                   <label className="space-y-1 text-sm text-slate-700">
-                    <span className="font-semibold">Currency</span>
+                    <span className="font-semibold">{t("receiptOcr.detail.fields.currency")}</span>
                     <input value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
                   </label>
                   <label className="space-y-1 text-sm text-slate-700">
-                    <span className="font-semibold">Category</span>
+                    <span className="font-semibold">{t("receiptOcr.detail.fields.category")}</span>
                     <select value={draftCategoryId} onChange={(event) => setDraftCategoryId(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2">
-                      <option value="">Unassigned</option>
+                      <option value="">{t("receiptOcr.detail.fields.unassigned")}</option>
                       {categories.map((category) => (
                         <option key={category.id} value={category.id}>
                           {category.name} ({category.type})
@@ -383,22 +412,22 @@ export default function ReceiptOcrDetailPage() {
                     </select>
                   </label>
                   <label className="space-y-1 text-sm text-slate-700">
-                    <span className="font-semibold">Subtotal</span>
+                    <span className="font-semibold">{t("receiptOcr.detail.fields.subtotal")}</span>
                     <input value={subtotal} onChange={(event) => setSubtotal(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
                   </label>
                   <label className="space-y-1 text-sm text-slate-700">
-                    <span className="font-semibold">Tax</span>
+                    <span className="font-semibold">{t("receiptOcr.detail.fields.tax")}</span>
                     <input value={tax} onChange={(event) => setTax(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
                   </label>
                   <label className="space-y-1 text-sm text-slate-700 md:col-span-2">
-                    <span className="font-semibold">Total</span>
+                    <span className="font-semibold">{t("receiptOcr.detail.fields.total")}</span>
                     <input value={total} onChange={(event) => setTotal(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
                   </label>
                 </div>
 
                 {draft.warnings.length > 0 && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                    <p className="text-sm font-semibold text-amber-800">Warnings</p>
+                    <p className="text-sm font-semibold text-amber-800">{t("receiptOcr.detail.draft.warnings")}</p>
                     <ul className="mt-2 space-y-1 text-sm text-amber-700">
                       {draft.warnings.map((warning) => (
                         <li key={`${warning.code}-${warning.message}`}>{warning.code}: {warning.message}</li>
@@ -414,9 +443,9 @@ export default function ReceiptOcrDetailPage() {
                     disabled={saving || !draft.editable}
                     className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {saving ? "Saving…" : "Save Draft"}
+                    {saving ? t("receiptOcr.detail.draft.saving") : t("receiptOcr.detail.draft.save")}
                   </button>
-                  <span className="text-xs text-slate-500">Version {draft.version}</span>
+                  <span className="text-xs text-slate-500">{t("receiptOcr.detail.draft.version")} {draft.version}</span>
                 </div>
               </div>
             )}
@@ -424,13 +453,13 @@ export default function ReceiptOcrDetailPage() {
 
           {draft && receipt.receiptStatus === "READY_FOR_REVIEW" && (
             <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-900">Confirm Transaction</h2>
-              <p className="mt-1 text-sm text-slate-500">Create the final transaction exactly once with the reviewed draft.</p>
+              <h2 className="text-lg font-semibold text-slate-900">{t("receiptOcr.detail.confirm.title")}</h2>
+              <p className="mt-1 text-sm text-slate-500">{t("receiptOcr.detail.confirm.description")}</p>
               <div className="mt-4 grid gap-3 md:grid-cols-2">
                 <label className="space-y-1 text-sm text-slate-700">
-                  <span className="font-semibold">Account</span>
+                  <span className="font-semibold">{t("receiptOcr.detail.confirm.account")}</span>
                   <select value={confirmAccountId} onChange={(event) => setConfirmAccountId(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2">
-                    <option value="">Select account</option>
+                    <option value="">{t("receiptOcr.detail.confirm.selectAccount")}</option>
                     {accounts.map((account) => (
                       <option key={account.id} value={account.id}>
                         {account.name} ({account.currency})
@@ -439,9 +468,9 @@ export default function ReceiptOcrDetailPage() {
                   </select>
                 </label>
                 <label className="space-y-1 text-sm text-slate-700">
-                  <span className="font-semibold">Category Override</span>
+                  <span className="font-semibold">{t("receiptOcr.detail.confirm.categoryOverride")}</span>
                   <select value={confirmCategoryId} onChange={(event) => setConfirmCategoryId(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2">
-                    <option value="">Use draft category</option>
+                    <option value="">{t("receiptOcr.detail.confirm.useDraftCategory")}</option>
                     {categories.map((category) => (
                       <option key={category.id} value={category.id}>
                         {category.name} ({category.type})
@@ -450,11 +479,11 @@ export default function ReceiptOcrDetailPage() {
                   </select>
                 </label>
                 <label className="space-y-1 text-sm text-slate-700 md:col-span-2">
-                  <span className="font-semibold">Note Template</span>
+                  <span className="font-semibold">{t("receiptOcr.detail.confirm.noteTemplate")}</span>
                   <input value={confirmNoteTemplate} onChange={(event) => setConfirmNoteTemplate(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
                 </label>
                 <label className="space-y-1 text-sm text-slate-700 md:col-span-2">
-                  <span className="font-semibold">Transaction Date Override</span>
+                  <span className="font-semibold">{t("receiptOcr.detail.confirm.transactionDateOverride")}</span>
                   <input type="date" value={confirmTxnDateOverride} onChange={(event) => setConfirmTxnDateOverride(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
                 </label>
               </div>
@@ -465,20 +494,20 @@ export default function ReceiptOcrDetailPage() {
                   disabled={confirming || !confirmAccountId}
                   className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {confirming ? "Confirming…" : "Confirm Draft"}
+                  {confirming ? t("receiptOcr.detail.confirm.confirming") : t("receiptOcr.detail.confirm.submit")}
                 </button>
-                {confirmResult && <span className="text-sm text-emerald-700">Confirmed transaction: {confirmResult.transactionId}</span>}
+                {confirmResult && <span className="text-sm text-emerald-700">{t("receiptOcr.detail.confirm.confirmedTransaction")} {confirmResult.transactionId}</span>}
               </div>
             </section>
           )}
 
           {receipt.confirmedTransactionId && (
             <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 shadow-sm">
-              <p className="text-sm font-semibold text-emerald-800">Receipt confirmed</p>
-              <p className="mt-2 text-sm text-emerald-700">Transaction ID: {receipt.confirmedTransactionId}</p>
+              <p className="text-sm font-semibold text-emerald-800">{t("receiptOcr.detail.confirm.receiptConfirmed")}</p>
+              <p className="mt-2 text-sm text-emerald-700">{t("receiptOcr.detail.confirm.transactionId")} {receipt.confirmedTransactionId}</p>
               <div className="mt-4">
                 <Link href="/transactions" className="inline-flex rounded-xl bg-white px-4 py-2 text-sm font-semibold text-emerald-700 shadow-sm hover:bg-emerald-100">
-                  Open Transactions
+                  {t("receiptOcr.detail.confirm.openTransactions")}
                 </Link>
               </div>
             </section>

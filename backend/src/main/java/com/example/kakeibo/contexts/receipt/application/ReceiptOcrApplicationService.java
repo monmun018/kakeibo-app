@@ -998,7 +998,7 @@ public class ReceiptOcrApplicationService {
 
     private void markFailed(ReceiptSessionEntity session, ReceiptProcessingJobEntity job, String failedStage, String errorCode, String message) {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        log.warn("Receipt OCR v2 failed receiptId={} jobId={} stage={} errorCode={} message={}",
+        log.warn("Receipt OCR failed receiptId={} jobId={} stage={} errorCode={} message={}",
                 session.getId(), job.getId(), failedStage, errorCode, message);
         session.setReceiptStatus(STATUS_FAILED);
         session.setProcessingStage(STAGE_ERROR);

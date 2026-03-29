@@ -41,7 +41,6 @@ export function DailyCashflowChart({ data, currency, range, onRangeChange, loadi
         <div>
           <p className="eyebrow-label">{t("dashboard.sections.trend")}</p>
           <h2 className="mt-2 text-xl font-semibold text-slate-950">{t("dashboard.dailyCashflow")}</h2>
-          <p className="mt-1 text-sm text-slate-500">{t("dashboard.dailyCashflowDescription")}</p>
         </div>
         <div className="inline-flex rounded-2xl border border-[color:var(--border-soft)] bg-white/80 p-1.5" role="tablist" aria-label={t("filters.time")}>
           {([

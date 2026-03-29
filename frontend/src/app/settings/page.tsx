@@ -31,11 +31,10 @@ export default function SettingsPage() {
   };
 
   return (
-    <ProtectedShell title="Settings" description="System-level preferences and app behavior controls.">
+    <ProtectedShell title="Settings">
       <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Money display format</h2>
-          <p className="mt-2 text-sm text-slate-600">Choose how many digits are shown after the decimal point across the app.</p>
         </div>
 
         <div className="grid gap-3 md:grid-cols-2">

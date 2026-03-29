@@ -3,6 +3,7 @@
 import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useI18n } from "../../components/i18n-provider";
+import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
 import { useIsPhone } from "../../hooks/use-is-phone";
@@ -55,7 +56,6 @@ export default function AccountsPage() {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
   const [form, setForm] = useState<{ name: string; type: AccountType; currency: string; balanceSnapshot: string; icon: string; color: string }>({
@@ -69,6 +69,7 @@ export default function AccountsPage() {
 
   const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
   const isPhone = useIsPhone();
+  const notification = useNotification();
 
   const request = useCallback(async <T,>(path: string, options?: RequestInit): Promise<T> => {
     const endpoint = API_BASE_URL;
@@ -114,7 +115,6 @@ export default function AccountsPage() {
   const openCreate = () => {
     setEditing(null);
     setForm({ name: "", type: "cash", currency: "USD", balanceSnapshot: "0", icon: "wallet", color: "#0ea5e9" });
-    setStatus(null);
     setError(null);
     setShowModal(true);
   };
@@ -129,7 +129,6 @@ export default function AccountsPage() {
       icon: account.icon || "wallet",
       color: account.color || "#0ea5e9",
     });
-    setStatus(null);
     setError(null);
     setShowModal(true);
   };
@@ -142,7 +141,6 @@ export default function AccountsPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    setStatus(null);
     setError(null);
     try {
       const body = {
@@ -165,13 +163,12 @@ export default function AccountsPage() {
       }
       if (editing) {
         await request(`/accounts/${editing.id}`, { method: "PATCH", body: JSON.stringify(body) });
-        setStatus(t("accountsPage.status.updated"));
       } else {
         await request("/accounts", { method: "POST", body: JSON.stringify(body) });
-        setStatus(t("accountsPage.status.created"));
       }
       await loadAccounts();
       closeModal();
+      notification.success(editing ? t("accountsPage.status.updated") : t("accountsPage.status.created"));
     } catch (err: any) {
       setError(err?.message || t("accountsPage.errors.save"));
     } finally {
@@ -181,12 +178,11 @@ export default function AccountsPage() {
 
   const handleDelete = async (account: Account) => {
     if (!confirm(t("accountsPage.confirmDelete").replace("%s", account.name))) return;
-    setStatus(null);
     setError(null);
     try {
       await request(`/accounts/${account.id}/delete`, { method: "POST" });
-      setStatus(t("accountsPage.status.deleted"));
       await loadAccounts();
+      notification.success(t("accountsPage.status.deleted"));
     } catch (err: any) {
       setError(err?.message || t("accountsPage.errors.delete"));
     }
@@ -200,8 +196,7 @@ export default function AccountsPage() {
   return (
     <ProtectedShell
       title={t("accountsPage.title")}
-      description={t("accountsPage.description")}
-      actions={
+    actions={
         <button
           className="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-2 text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:w-auto"
           onClick={openCreate}
@@ -211,7 +206,6 @@ export default function AccountsPage() {
       }
     >
       {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-      {status && !error && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{status}</div>}
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -566,7 +560,6 @@ export default function AccountsPage() {
                     </label>
 
                     {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
-                    {status && !error && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{status}</div>}
 
                     <div className="flex justify-end gap-3">
                       <button

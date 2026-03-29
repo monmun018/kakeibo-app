@@ -130,7 +130,6 @@ export default function TransactionsPage() {
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -145,7 +144,6 @@ export default function TransactionsPage() {
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [committingImport, setCommittingImport] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
-  const [importStatus, setImportStatus] = useState<string | null>(null);
   const [showWarningsPanel, setShowWarningsPanel] = useState(false);
   const [historyQuery, setHistoryQuery] = useState("");
   const [pendingDeleteTxn, setPendingDeleteTxn] = useState<Transaction | null>(null);
@@ -355,7 +353,6 @@ export default function TransactionsPage() {
       occurredAt: toInputDate(txn.txnDate),
       note: txn.note || "",
     });
-    setStatus(null);
     setError(null);
     setShowModal(true);
   };
@@ -368,12 +365,10 @@ export default function TransactionsPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    setStatus(null);
     setError(null);
     try {
       const derivedCurrency = accountCurrency(form.accountId);
       if (!derivedCurrency) {
-        setError("Account currency not found. Please pick a valid account.");
         setError(t("transactions.errors.accountCurrencyMissing"));
         setSubmitting(false);
         return;
@@ -418,7 +413,6 @@ export default function TransactionsPage() {
               note: form.note || null,
             }),
           });
-          setStatus(t("transactions.updated"));
         } else {
           await request("/transactions/transfers", {
             method: "POST",
@@ -431,7 +425,6 @@ export default function TransactionsPage() {
               note: form.note || null,
             }),
           });
-          setStatus(t("transactions.created"));
         }
       } else {
         const body = {
@@ -447,14 +440,13 @@ export default function TransactionsPage() {
         };
         if (editing) {
           await request(`/transactions/${editing.entryId}`, { method: "PATCH", body: JSON.stringify(body) });
-          setStatus(t("transactions.updated"));
         } else {
           await request("/transactions", { method: "POST", body: JSON.stringify(body) });
-          setStatus(t("transactions.created"));
         }
       }
       await loadTransactions();
       closeModal();
+      notification.success(editing ? t("transactions.updated") : t("transactions.created"));
     } catch (err: any) {
       setError(err?.message || t("transactions.errors.saveFailed"));
     } finally {
@@ -466,7 +458,6 @@ export default function TransactionsPage() {
     const deletingTxn = pendingDeleteTxn;
     if (!deletingTxn) return;
     setPendingDeleteTxn(null);
-    setStatus(null);
     setError(null);
     try {
       await request(`/transactions/${deletingTxn.entryId}/delete`, {
@@ -494,7 +485,6 @@ export default function TransactionsPage() {
     const nextFile = e.target.files?.[0] ?? null;
     setImportFile(nextFile);
     setImportPreview(null);
-    setImportStatus(null);
     setImportError(null);
   };
 
@@ -509,7 +499,6 @@ export default function TransactionsPage() {
     }
     setLoadingPreview(true);
     setImportError(null);
-    setImportStatus(null);
     try {
       const formData = new FormData();
       formData.append("file", importFile);
@@ -523,7 +512,7 @@ export default function TransactionsPage() {
         body: formData,
       });
       setImportPreview(res);
-      setImportStatus("Đã parse xong, kiểm tra và chọn dòng cần nhập.");
+      notification.success("Đã parse xong, kiểm tra và chọn dòng cần nhập.");
     } catch (err: any) {
       setImportError(err?.message || "Không parse được PDF.");
     } finally {
@@ -558,7 +547,6 @@ export default function TransactionsPage() {
     }
     setCommittingImport(true);
     setImportError(null);
-    setImportStatus(null);
     try {
       const payload = {
         previewId: importPreview.previewId,
@@ -572,14 +560,7 @@ export default function TransactionsPage() {
         method: "POST",
         body: JSON.stringify(payload),
       });
-      setImportStatus(`Đã nhập ${res.created} dòng, bỏ qua ${res.skipped}.`);
-      if (res.skippedReasons?.length) {
-        setImportStatus(
-          `Đã nhập ${res.created} dòng, bỏ qua ${res.skipped}. Lý do: ${res.skippedReasons
-            .map((s) => `${s.rowId}: ${s.reason}`)
-            .join("; ")}`
-        );
-      }
+      notification.success(`Đã nhập ${res.created} dòng, bỏ qua ${res.skipped}.`);
       await loadTransactions();
     } catch (err: any) {
       setImportError(err?.message || "Không thể import.");
@@ -641,7 +622,6 @@ export default function TransactionsPage() {
   return (
     <ProtectedShell title={t("transactions.title")} hideContentHeader>
       {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-      {status && !error && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{status}</div>}
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
@@ -848,11 +828,6 @@ export default function TransactionsPage() {
 
                   {importError && (
                     <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{importError}</div>
-                  )}
-                  {importStatus && !importError && (
-                    <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-                      {importStatus}
-                    </div>
                   )}
 
                   <div className={`mt-4 grid grid-cols-1 gap-4 ${importGridCols}`}>
@@ -1376,9 +1351,6 @@ export default function TransactionsPage() {
 
                     {error && (
                       <div className="md:col-span-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>
-                    )}
-                    {status && !error && (
-                      <div className="md:col-span-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{status}</div>
                     )}
 
                     <div className="md:col-span-2 flex justify-end gap-3">

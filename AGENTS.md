@@ -12,11 +12,12 @@
 - Frontend: `cd frontend && npm install` once, then `npm run dev`, `npm run build`, `npm run start`, `npm run lint` (TypeScript type-check), `npm test` (Vitest).
 - OCR service: `cd ocr-service && python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && uvicorn app.main:app --host 0.0.0.0 --port 8000`.
 - Ops tooling: `python3 -m pip install -e tools` then `kakeiboctl --help` (or `PYTHONPATH=tools/src python3 -m kakeibo_ops --help`).
-- Run backend and frontend in separate terminals; point UI to API with `NEXT_PUBLIC_API_BASE_URL`. For local OCR integration, ensure `RECEIPT_OCR_IMAGE_ADAPTER_URL` (backend) matches OCR service endpoint.
+- Run backend and frontend in separate terminals; point UI to API with `NEXT_PUBLIC_API_BASE_URL`. For local OCR integration, set `RECEIPT_OCR_IMAGE_ADAPTER=remote` and ensure `RECEIPT_OCR_IMAGE_ADAPTER_URL` (backend) matches the OCR service endpoint.
 
 ## Coding Style & Naming Conventions
 - Java: 4-space indent, package `com.example.kakeibo.*`, prefer constructor injection and Spring stereotypes. Keep bounded-context and layer boundaries clear under `contexts/*` and shared cross-cutting concerns under `platform`/`sharedkernel`.
 - TypeScript/React: 2-space indent, PascalCase components/types, camelCase state/handlers. Mark client components with `"use client"`. Favor typed helpers and Tailwind utilities.
+- Frontend notification rule: use `NotificationProvider` / `useNotification()` for transient success and informational feedback. Keep inline alerts only for field/form validation, section-scoped load/save failures, or persistent recovery states that must stay attached to the current screen region.
 - Python (`ocr-service`, `tools`): PEP 8, typed functions where practical, small focused modules.
 - Config: Environment variables in UPPER_SNAKE_CASE; never hardcode secrets.
 

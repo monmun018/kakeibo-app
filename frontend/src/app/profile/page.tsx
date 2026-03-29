@@ -2,6 +2,7 @@
 
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useI18n } from "../../components/i18n-provider";
+import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
 
@@ -34,15 +35,14 @@ export default function ProfilePage() {
 
   const [nameInput, setNameInput] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
-  const [profileStatus, setProfileStatus] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
   const [pwdForm, setPwdForm] = useState({ currentPassword: "", newPassword: "" });
   const [savingPassword, setSavingPassword] = useState(false);
-  const [passwordStatus, setPasswordStatus] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
+  const notification = useNotification();
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
@@ -91,13 +91,12 @@ export default function ProfilePage() {
   const handleProfileSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSavingProfile(true);
-    setProfileStatus(null);
     setProfileError(null);
     try {
       const body = { name: nameInput };
       const res = await request<Profile>("/users/me", { method: "PATCH", body: JSON.stringify(body) });
       setProfile(res);
-      setProfileStatus(t("profile.status.profileUpdated"));
+      notification.success(t("profile.status.profileUpdated"));
     } catch (err: any) {
       setProfileError(err?.message || t("profile.errors.updateProfile"));
     } finally {
@@ -108,14 +107,13 @@ export default function ProfilePage() {
   const handlePasswordSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSavingPassword(true);
-    setPasswordStatus(null);
     setPasswordError(null);
     try {
       await request<void>("/users/me/password", {
         method: "POST",
         body: JSON.stringify({ currentPassword: pwdForm.currentPassword, newPassword: pwdForm.newPassword }),
       });
-      setPasswordStatus(t("profile.status.passwordUpdated"));
+      notification.success(t("profile.status.passwordUpdated"));
       setPwdForm({ currentPassword: "", newPassword: "" });
     } catch (err: any) {
       setPasswordError(err?.message || t("profile.errors.updatePassword"));
@@ -125,7 +123,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <ProtectedShell title={t("profile.title")} description={t("profile.description")}>
+    <ProtectedShell title={t("profile.title")}>
       {loadError && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{loadError}</div>}
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -135,9 +133,6 @@ export default function ProfilePage() {
               <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t("profile.info")}</p>
               <h2 className="text-xl font-bold text-slate-900">{t("profile.userProfile")}</h2>
             </div>
-            {profileStatus && !profileError && (
-              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">{t("profile.saved")}</span>
-            )}
           </div>
 
           <form className="mt-4 space-y-4" onSubmit={handleProfileSubmit}>
@@ -175,9 +170,6 @@ export default function ProfilePage() {
             </div>
 
             {profileError && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{profileError}</div>}
-            {profileStatus && !profileError && (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{profileStatus}</div>
-            )}
 
             <div className="flex justify-end">
               <button
@@ -197,9 +189,6 @@ export default function ProfilePage() {
               <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t("profile.security")}</p>
               <h2 className="text-xl font-bold text-slate-900">{t("profile.changePassword")}</h2>
             </div>
-            {passwordStatus && !passwordError && (
-              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">{t("profile.changed")}</span>
-            )}
           </div>
 
           <form className="mt-4 space-y-4" onSubmit={handlePasswordSubmit}>
@@ -230,9 +219,6 @@ export default function ProfilePage() {
             </label>
 
             {passwordError && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{passwordError}</div>}
-            {passwordStatus && !passwordError && (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{passwordStatus}</div>
-            )}
 
             <div className="flex justify-end">
               <button

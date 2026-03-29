@@ -83,7 +83,6 @@ export default function ImportPdfHistoryDetailPage() {
   return (
     <ProtectedShell
       title="Import Detail"
-      description="Detail for a PDF import session."
       showRouteBreadcrumb={false}
       actions={
         <Link

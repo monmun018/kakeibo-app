@@ -10,7 +10,6 @@ export default function ImportPdfStartPage() {
   return (
     <ProtectedShell
       title="Start Import"
-      description="Begin PDF import and review parsed transaction rows."
       showRouteBreadcrumb={false}
       actions={
         <Link
@@ -26,9 +25,6 @@ export default function ImportPdfStartPage() {
 
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Ready to import</h2>
-        <p className="mt-2 text-sm text-slate-700">
-          Continue to the importer to upload your PDF, review parsed rows, and commit selected transactions to the ledger.
-        </p>
       </div>
     </ProtectedShell>
   );

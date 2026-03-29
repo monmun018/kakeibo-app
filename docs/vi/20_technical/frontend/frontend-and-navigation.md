@@ -26,6 +26,8 @@
 ## Ghi chú guideline UX
 - Tương tác nút nên có ít nhất các trạng thái default, hover, pressed, disabled, loading, và success khi phù hợp.
 - Motion và feedback nên tăng cảm giác chắc chắn trong hành động tài chính thay vì tạo nhiễu.
+- Notification theo policy `toast-first`: dùng `NotificationProvider` / `useNotification()` cho các thông báo success và info có tính chất tạm thời.
+- Chỉ giữ alert inline cho lỗi validation, lỗi load/save gắn với một vùng cụ thể, hoặc trạng thái recovery/persistent như undo cần bám vào đúng surface hiện tại.
 
 ## Cần xác nhận
 - Kế hoạch rapid mode có còn là định hướng đang áp dụng cho branch frontend hiện tại hay không.

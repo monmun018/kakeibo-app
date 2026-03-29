@@ -303,26 +303,6 @@ export default function NewTransactionPage() {
   return (
     <ProtectedShell title={t("transactions.new")} showRouteBreadcrumb={false} hideContentHeader>
       <div className="space-y-6">
-        <section className="app-card overflow-hidden px-5 py-5 md:px-6 md:py-6">
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_360px]">
-            <div className="space-y-3">
-              <p className="eyebrow-label">{t("shell.capture")}</p>
-              <div className="space-y-2">
-                <h1 className="text-2xl font-bold tracking-tight text-slate-950 md:text-3xl">{t("transactions.rapid.heroTitle")}</h1>
-                <p className="max-w-2xl text-sm leading-6 text-slate-600 md:text-base">{t("transactions.rapid.heroDescription")}</p>
-              </div>
-            </div>
-            <div className="app-card-subtle px-4 py-4">
-              <p className="eyebrow-label">{t("transactions.rapid.habitsTitle")}</p>
-              <ul className="mt-3 space-y-3 text-sm text-slate-600">
-                <li className="rounded-2xl border border-white/70 bg-white/70 px-3 py-3">{t("transactions.rapid.habit1")}</li>
-                <li className="rounded-2xl border border-white/70 bg-white/70 px-3 py-3">{t("transactions.rapid.habit2")}</li>
-                <li className="rounded-2xl border border-white/70 bg-white/70 px-3 py-3">{t("transactions.rapid.habit3")}</li>
-              </ul>
-            </div>
-          </div>
-        </section>
-
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_380px] xl:items-start">
           <div className="space-y-4 xl:sticky xl:top-28">
             <form onSubmit={handleRapidSubmit} className="space-y-4">
@@ -331,7 +311,6 @@ export default function NewTransactionPage() {
                   <div>
                     <p className="eyebrow-label">{t("transactions.rapid.modeRapid")}</p>
                     <h2 className="mt-2 text-xl font-semibold text-slate-950">{t("transactions.rapid.laneTitle")}</h2>
-                    <p className="mt-1 text-sm leading-6 text-slate-600">{t("transactions.rapid.subtitle")}</p>
                   </div>
                   <div className="rounded-2xl border border-[color:var(--border-soft)] bg-[var(--brand-soft)] px-3 py-2 text-right">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--brand-strong)]">{t("transactions.rapid.date")}</p>
@@ -373,7 +352,6 @@ export default function NewTransactionPage() {
               <div>
                 <p className="eyebrow-label">{t("transactions.rapid.recentTitle")}</p>
                 <h2 className="mt-2 text-lg font-semibold text-slate-950">{t("transactions.rapid.trailTitle")}</h2>
-                <p className="mt-1 text-sm text-slate-600">{t("transactions.rapid.trailDescription")}</p>
               </div>
               <p className="inline-flex min-w-[44px] items-center justify-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-500">
                 {recentCaptures.length}

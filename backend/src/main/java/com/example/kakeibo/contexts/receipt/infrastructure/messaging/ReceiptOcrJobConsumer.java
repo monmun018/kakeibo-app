@@ -30,7 +30,9 @@ public class ReceiptOcrJobConsumer {
                 .register(meterRegistry);
     }
 
-    @RabbitListener(queues = "${receipt.ocr.queue:kakeibo.receipt.ocr.jobs}")
+    @RabbitListener(
+            queues = "${receipt.ocr.queue:kakeibo.receipt.ocr.jobs}",
+            containerFactory = "receiptOcrRabbitListenerContainerFactory")
     @Transactional
     public void onMessage(String payloadJson) {
         try {

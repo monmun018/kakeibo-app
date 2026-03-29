@@ -22,7 +22,6 @@ export function DashboardFilters({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="eyebrow-label">{t("dashboard.controls.filtersTitle")}</p>
-          <p className="mt-1 text-sm font-semibold text-slate-900">{t("dashboard.controls.filtersDescription")}</p>
         </div>
       </div>
       <div className="grid gap-3 md:grid-cols-2">

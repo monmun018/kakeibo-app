@@ -185,7 +185,6 @@ export default function CalendarPage() {
   const [monthLoading, setMonthLoading] = useState(false);
   const [dayLoading, setDayLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const [undoMove, setUndoMove] = useState<{ txnId: string; fromDate: string; toDate: string } | null>(null);
   const [pendingDeleteTxn, setPendingDeleteTxn] = useState<CalendarDayItem | null>(null);
@@ -324,7 +323,6 @@ export default function CalendarPage() {
   }, [loadDay]);
 
   const addWithDate = (dateKey: string) => {
-    setStatus(null);
     setError(null);
     setCreateForm((prev) => {
       const nextAccountId = prev.accountId || accounts[0]?.id || "";
@@ -418,7 +416,6 @@ export default function CalendarPage() {
     if (creating) return;
     setCreating(true);
     setError(null);
-    setStatus(null);
     try {
       const amount = Number(createForm.amount || 0);
       const currency = accountCurrency(createForm.accountId).trim().toUpperCase();
@@ -458,12 +455,12 @@ export default function CalendarPage() {
 
       const createdDate = createForm.txnDate || selectedDate;
       const createdMonth = monthStart(parseDateKey(createdDate));
-      setStatus(t("transactions.created"));
       setCreateForm((prev) => ({ ...prev, amount: "", note: "" }));
       setShowCreateDialog(false);
       setSelectedDate(createdDate);
       setCurrentMonth(createdMonth);
       await Promise.all([loadMonthForDate(createdMonth), loadDayForDate(createdDate)]);
+      notification.success(t("transactions.created"));
     } catch (err: any) {
       setError(err?.message || t("transactions.errors.saveFailed"));
     } finally {
@@ -488,7 +485,6 @@ export default function CalendarPage() {
   const saveEdit = async (event: FormEvent) => {
     event.preventDefault();
     if (!editing) return;
-    setStatus(null);
     setError(null);
     try {
       if (editing.type === "transfer") {
@@ -511,9 +507,9 @@ export default function CalendarPage() {
           note: editNote || null,
         }),
       });
-      setStatus(t("calendar.status.updated"));
       closeEdit();
       await Promise.all([loadDay(), loadMonth()]);
+      notification.success(t("calendar.status.updated"));
     } catch (err: any) {
       setError(err?.message || t("calendar.errors.update"));
     }
@@ -523,7 +519,6 @@ export default function CalendarPage() {
     const deletingTxn = pendingDeleteTxn;
     if (!deletingTxn) return;
     setPendingDeleteTxn(null);
-    setStatus(null);
     setError(null);
     try {
       await request(`/transactions/${deletingTxn.id}/delete`, {
@@ -562,7 +557,6 @@ export default function CalendarPage() {
   };
 
   const moveTxnDate = async (txnId: string, toDate: string, fromDate: string, withUndo = true) => {
-    setStatus(null);
     setError(null);
     try {
       const sourceItem = dayData?.items.find((item) => item.id === txnId);
@@ -581,22 +575,27 @@ export default function CalendarPage() {
           note: sourceItem.note || null,
         }),
       });
-      setStatus(`${t("calendar.status.movedTo")} ${toDate}.`);
       if (withUndo) {
         setUndoMove({ txnId, fromDate, toDate });
+        notification.info(`${t("calendar.status.movedTo")} ${toDate}.`);
       } else {
         setUndoMove(null);
       }
       await Promise.all([loadDay(), loadMonth()]);
+      return true;
     } catch (err: any) {
       setError(err?.message || t("calendar.errors.move"));
+      return false;
     }
   };
 
   const undoLastMove = async () => {
     if (!undoMove) return;
-    await moveTxnDate(undoMove.txnId, undoMove.fromDate, undoMove.toDate, false);
-    setStatus(`${t("calendar.status.undo")} ${undoMove.fromDate}.`);
+    const restoredTo = undoMove.fromDate;
+    const movedBack = await moveTxnDate(undoMove.txnId, restoredTo, undoMove.toDate, false);
+    if (movedBack) {
+      notification.info(`${t("calendar.status.undo")} ${restoredTo}.`);
+    }
   };
 
   return (
@@ -616,7 +615,6 @@ export default function CalendarPage() {
         )}
 
         {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-        {status && !error && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{status}</div>}
         {undoMove && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
             <div className="flex items-center justify-between gap-3">

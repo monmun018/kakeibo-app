@@ -10,7 +10,6 @@ export default function ImportPdfPage() {
   return (
     <ProtectedShell
       title="Import PDF"
-      description="Import transaction rows from PDF with preview and commit."
       showRouteBreadcrumb={false}
       actions={
         <div className="flex flex-wrap items-center gap-2">
@@ -34,11 +33,6 @@ export default function ImportPdfPage() {
 
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Import workflow</h2>
-        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
-          <li>Upload PDF and preview parsed rows.</li>
-          <li>Review warnings and row selection.</li>
-          <li>Commit selected rows to ledger transactions.</li>
-        </ol>
       </div>
     </ProtectedShell>
   );

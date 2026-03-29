@@ -122,7 +122,7 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
                 ? "https://generativelanguage.googleapis.com/v1beta/models"
                 : properties.getGeminiEndpoint().trim().replaceAll("/+$", "");
         String model = properties.getModelName() == null || properties.getModelName().isBlank()
-                ? "gemini-2.0-flash"
+                ? "gemini-2.5-flash"
                 : properties.getModelName().trim();
         String encodedKey = URLEncoder.encode(apiKey, StandardCharsets.UTF_8);
         return URI.create(base + "/" + model + ":generateContent?key=" + encodedKey);

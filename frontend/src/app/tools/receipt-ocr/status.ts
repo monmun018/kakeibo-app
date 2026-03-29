@@ -1,32 +1,34 @@
-export const PROCESSING_STAGE_LABELS: Record<string, string> = {
-  QUEUED: "Queued",
-  FILE_ACCEPTED: "File accepted",
-  NORMALIZING: "Normalizing",
-  OCR_RUNNING: "Running OCR",
-  OCR_DONE: "OCR complete",
-  AI_PARSING: "Parsing receipt",
-  AI_DONE: "AI parse complete",
-  DRAFT_SAVING: "Saving draft",
-  DRAFT_READY: "Draft ready",
-  ERROR: "Failed",
+type Translator = (key: string) => string;
+
+export const PROCESSING_STAGE_KEYS: Record<string, string> = {
+  QUEUED: "receiptOcr.status.processingStage.QUEUED",
+  FILE_ACCEPTED: "receiptOcr.status.processingStage.FILE_ACCEPTED",
+  NORMALIZING: "receiptOcr.status.processingStage.NORMALIZING",
+  OCR_RUNNING: "receiptOcr.status.processingStage.OCR_RUNNING",
+  OCR_DONE: "receiptOcr.status.processingStage.OCR_DONE",
+  AI_PARSING: "receiptOcr.status.processingStage.AI_PARSING",
+  AI_DONE: "receiptOcr.status.processingStage.AI_DONE",
+  DRAFT_SAVING: "receiptOcr.status.processingStage.DRAFT_SAVING",
+  DRAFT_READY: "receiptOcr.status.processingStage.DRAFT_READY",
+  ERROR: "receiptOcr.status.processingStage.ERROR",
 };
 
-export const RECEIPT_STATUS_LABELS: Record<string, string> = {
-  AWAITING_UPLOAD: "Awaiting upload",
-  PROCESSING: "Processing",
-  READY_FOR_REVIEW: "Ready for review",
-  CONFIRMED: "Confirmed",
-  FAILED: "Failed",
+export const RECEIPT_STATUS_KEYS: Record<string, string> = {
+  AWAITING_UPLOAD: "receiptOcr.status.receiptStatus.AWAITING_UPLOAD",
+  PROCESSING: "receiptOcr.status.receiptStatus.PROCESSING",
+  READY_FOR_REVIEW: "receiptOcr.status.receiptStatus.READY_FOR_REVIEW",
+  CONFIRMED: "receiptOcr.status.receiptStatus.CONFIRMED",
+  FAILED: "receiptOcr.status.receiptStatus.FAILED",
 };
 
-export function formatProcessingStage(stage?: string | null): string {
+export function formatProcessingStage(stage: string | null | undefined, t: Translator): string {
   if (!stage) return "—";
-  return PROCESSING_STAGE_LABELS[stage] ?? stage;
+  return PROCESSING_STAGE_KEYS[stage] ? t(PROCESSING_STAGE_KEYS[stage]) : stage;
 }
 
-export function formatReceiptStatus(status?: string | null): string {
+export function formatReceiptStatus(status: string | null | undefined, t: Translator): string {
   if (!status) return "—";
-  return RECEIPT_STATUS_LABELS[status] ?? status;
+  return RECEIPT_STATUS_KEYS[status] ? t(RECEIPT_STATUS_KEYS[status]) : status;
 }
 
 export function canRetryReceipt(status?: string | null, retryable?: boolean): boolean {

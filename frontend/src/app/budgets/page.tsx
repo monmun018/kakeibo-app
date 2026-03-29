@@ -326,7 +326,6 @@ export default function BudgetsPage() {
   return (
     <ProtectedShell
       title={t("budgetsPage.title")}
-      description={t("budgetsPage.description")}
       actions={
         <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
           <span>{t("dashboard.monthShort")}</span>

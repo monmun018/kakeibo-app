@@ -70,7 +70,7 @@ receipt:
     routing-key: ${RECEIPT_OCR_ROUTING_KEY:receipt.ocr.process}
     outbox-poll-ms: ${RECEIPT_OCR_OUTBOX_POLL_MS:2000}
     outbox-max-retries: ${RECEIPT_OCR_OUTBOX_MAX_RETRIES:25}
-    model-name: ${RECEIPT_OCR_MODEL_NAME:local-heuristic-parser}
+    model-name: ${RECEIPT_OCR_MODEL_NAME:gemini-2.5-flash}
     prompt-version: ${RECEIPT_OCR_PROMPT_VERSION:v1}
     llm-provider: ${RECEIPT_OCR_LLM_PROVIDER:heuristic}
     llm-max-input-chars: ${RECEIPT_OCR_LLM_MAX_INPUT_CHARS:8000}

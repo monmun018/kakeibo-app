@@ -94,7 +94,7 @@ export default function ImportPdfHistoryPage() {
   const maxPage = Math.max(0, Math.ceil(total / size) - 1);
 
   return (
-    <ProtectedShell title="Import History" description="Review previously created import sessions." showRouteBreadcrumb={false}>
+    <ProtectedShell title="Import History" showRouteBreadcrumb={false}>
       <Breadcrumb items={importPdfBreadcrumb("history")} />
       <TransactionsSecondaryNav />
 

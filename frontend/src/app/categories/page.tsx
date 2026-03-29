@@ -5,6 +5,7 @@ import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "
 import { Banknote, GripVertical, Receipt } from "lucide-react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
+import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
 import { useIsPhone } from "../../hooks/use-is-phone";
@@ -40,7 +41,6 @@ export default function CategoriesPage() {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
@@ -58,6 +58,7 @@ export default function CategoriesPage() {
 
   const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
   const isPhone = useIsPhone();
+  const notification = useNotification();
 
   const request = useCallback(async <T,>(path: string, options?: RequestInit): Promise<T> => {
     const endpoint = API_BASE_URL;
@@ -103,7 +104,6 @@ export default function CategoriesPage() {
   const openCreate = () => {
     setEditing(null);
     setForm({ name: "", type: activeType, parentId: "", icon: "dots", color: "#9ca3af" });
-    setStatus(null);
     setError(null);
     setShowIconPicker(false);
     setShowModal(true);
@@ -118,7 +118,6 @@ export default function CategoriesPage() {
       icon: category.icon || "dots",
       color: category.color || "#9ca3af",
     });
-    setStatus(null);
     setError(null);
     setShowIconPicker(false);
     setShowModal(true);
@@ -133,7 +132,6 @@ export default function CategoriesPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    setStatus(null);
     setError(null);
     try {
       const body = {
@@ -150,13 +148,12 @@ export default function CategoriesPage() {
       }
       if (editing) {
         await request(`/categories/${editing.id}`, { method: "PATCH", body: JSON.stringify(body) });
-        setStatus(t("categoriesPage.status.updated"));
       } else {
         await request("/categories", { method: "POST", body: JSON.stringify(body) });
-        setStatus(t("categoriesPage.status.created"));
       }
       await loadCategories();
       closeModal();
+      notification.success(editing ? t("categoriesPage.status.updated") : t("categoriesPage.status.created"));
     } catch (err: any) {
       setError(err?.message || t("categoriesPage.errors.save"));
     } finally {
@@ -166,12 +163,11 @@ export default function CategoriesPage() {
 
   const handleDelete = async (category: Category) => {
     if (!confirm(t("categoriesPage.confirmDelete").replace("%s", category.name))) return;
-    setStatus(null);
     setError(null);
     try {
       await request(`/categories/${category.id}/delete`, { method: "POST" });
-      setStatus(t("categoriesPage.status.deleted"));
       await loadCategories();
+      notification.success(t("categoriesPage.status.deleted"));
     } catch (err: any) {
       setError(err?.message || t("categoriesPage.errors.delete"));
     }
@@ -221,7 +217,6 @@ export default function CategoriesPage() {
 
   const handleSaveOrder = useCallback(async () => {
     setSavingOrder(true);
-    setStatus(null);
     setError(null);
     try {
       const ordered = categories
@@ -239,11 +234,11 @@ export default function CategoriesPage() {
           }),
         ),
       );
-      setStatus(t("categoriesPage.status.orderUpdated"));
       setSortMode(false);
       setDraggingCategoryId(null);
       setDragOverCategoryId(null);
       await loadCategories();
+      notification.success(t("categoriesPage.status.orderUpdated"));
     } catch (err: any) {
       setError(err?.message || t("categoriesPage.errors.saveOrder"));
     } finally {
@@ -261,10 +256,8 @@ export default function CategoriesPage() {
   return (
     <ProtectedShell
       title={t("categoriesPage.title")}
-      description={t("categoriesPage.description")}
     >
       {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-      {status && !error && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{status}</div>}
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -307,7 +300,6 @@ export default function CategoriesPage() {
                   type="button"
                   variant="secondary"
                   onClick={() => {
-                    setStatus(null);
                     setError(null);
                     setSortMode(true);
                   }}
@@ -689,7 +681,6 @@ export default function CategoriesPage() {
                     </label>
 
                     {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
-                    {status && !error && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{status}</div>}
 
                     <div className="flex justify-end gap-3">
                       <Button type="button" variant="secondary" onClick={closeModal}>
