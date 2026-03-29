@@ -3,6 +3,7 @@ package com.example.kakeibo.contexts.receipt.infrastructure.maintenance;
 import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService;
 import com.example.kakeibo.contexts.receipt.infrastructure.ocr.ReceiptOcrProperties;
 import java.time.OffsetDateTime;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -10,17 +11,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+@RequiredArgsConstructor
 public class ReceiptOcrMaintenanceJob {
 
     private static final Logger log = LoggerFactory.getLogger(ReceiptOcrMaintenanceJob.class);
 
     private final ReceiptOcrApplicationService receiptOcrApplicationService;
     private final ReceiptOcrProperties properties;
-
-    public ReceiptOcrMaintenanceJob(ReceiptOcrApplicationService receiptOcrApplicationService, ReceiptOcrProperties properties) {
-        this.receiptOcrApplicationService = receiptOcrApplicationService;
-        this.properties = properties;
-    }
 
     @Transactional
     @Scheduled(cron = "${receipt.ocr.cleanup-cron:0 30 2 * * *}")

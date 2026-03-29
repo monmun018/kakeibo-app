@@ -117,6 +117,14 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
         }
     }
 
+    @Override
+    public ParserAuditMetadata auditMetadata() {
+        return new ParserAuditMetadata(
+                "gemini",
+                properties.getModelName(),
+                properties.getPromptVersion());
+    }
+
     private URI buildUri(String apiKey) {
         String base = properties.getGeminiEndpoint() == null
                 ? "https://generativelanguage.googleapis.com/v1beta/models"

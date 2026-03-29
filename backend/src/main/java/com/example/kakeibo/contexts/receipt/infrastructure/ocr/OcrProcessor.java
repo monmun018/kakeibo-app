@@ -8,11 +8,17 @@ public interface OcrProcessor {
 
     OcrProcessingResult process(List<StoredReceiptFile> files);
 
+    default OcrAuditMetadata auditMetadata(List<StoredReceiptFile> files) {
+        return new OcrAuditMetadata("unknown", "unknown");
+    }
+
     record StoredReceiptFile(String fileName, String contentType, String objectKey) {}
 
     record DraftItemResult(String name, BigDecimal qty, BigDecimal unitPrice, BigDecimal amount) {}
 
     record WarningResult(String code, String message) {}
+
+    record OcrAuditMetadata(String provider, String engine) {}
 
     record OcrProcessingResult(
             String rawText,

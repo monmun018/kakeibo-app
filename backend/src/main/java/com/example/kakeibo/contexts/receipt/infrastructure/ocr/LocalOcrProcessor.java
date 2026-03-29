@@ -3,6 +3,7 @@ package com.example.kakeibo.contexts.receipt.infrastructure.ocr;
 import com.example.kakeibo.api.error.UnprocessableException;
 import com.example.kakeibo.contexts.receipt.infrastructure.ReceiptProcessingException;
 import com.example.kakeibo.contexts.receipt.infrastructure.ReceiptProcessingProgress;
+import com.example.kakeibo.contexts.receipt.infrastructure.ocr.ImageOcrAdapter.ImageOcrAuditMetadata;
 import com.example.kakeibo.contexts.receipt.infrastructure.ocr.ImageOcrAdapter.ImageOcrResult;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -114,6 +115,30 @@ public class LocalOcrProcessor implements OcrProcessor {
                 List.of(),
                 warnings,
                 confidence);
+    }
+
+    @Override
+    public OcrAuditMetadata auditMetadata(List<StoredReceiptFile> files) {
+        boolean hasPdf = files.stream().anyMatch(file -> {
+            String contentType = file.contentType() == null ? "" : file.contentType().toLowerCase(Locale.ROOT);
+            String fileName = file.fileName() == null ? "" : file.fileName().toLowerCase(Locale.ROOT);
+            return contentType.contains("pdf") || fileName.endsWith(".pdf");
+        });
+        if (hasPdf) {
+            return new OcrAuditMetadata("local", "pdfbox-text-extraction");
+        }
+
+        boolean hasImage = files.stream().anyMatch(file -> {
+            String contentType = file.contentType() == null ? "" : file.contentType().toLowerCase(Locale.ROOT);
+            String fileName = file.fileName() == null ? "" : file.fileName().toLowerCase(Locale.ROOT);
+            return contentType.startsWith("image/") || isImageByName(fileName);
+        });
+        if (hasImage) {
+            ImageOcrAuditMetadata metadata = imageOcrAdapter.auditMetadata();
+            return new OcrAuditMetadata(metadata.provider(), metadata.engine());
+        }
+
+        return new OcrAuditMetadata("local", "plain-text-pass-through");
     }
 
     private String extractText(StoredReceiptFile file, List<WarningResult> warnings) {

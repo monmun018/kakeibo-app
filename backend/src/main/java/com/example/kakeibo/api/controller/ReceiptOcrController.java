@@ -10,6 +10,7 @@ import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ErrorInfo;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.FileInfo;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.JobInfo;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.PreviewInfo;
+import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ProcessingAuditInfo;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptDetailResponse;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptDraftResponse;
 import com.example.kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptListItem;
@@ -249,6 +250,7 @@ public class ReceiptOcrController {
                         result.draftSummary().total(),
                         result.draftSummary().currency(),
                         result.draftSummary().updatedAt()) : null,
+                result.audit() != null ? toResponse(result.audit()) : null,
                 result.confirmedTransactionId(),
                 result.retryable(),
                 result.latestJob() != null ? new JobInfo(
@@ -258,6 +260,7 @@ public class ReceiptOcrController {
                         result.latestJob().attemptNo(),
                         result.latestJob().errorCode(),
                         result.latestJob().errorMessage(),
+                        result.latestJob().audit() != null ? toResponse(result.latestJob().audit()) : null,
                         result.latestJob().startedAt(),
                         result.latestJob().finishedAt()) : null);
     }
@@ -268,6 +271,15 @@ public class ReceiptOcrController {
 
     private DraftWarning toResponse(ReceiptOcrApplicationService.WarningResult result) {
         return new DraftWarning(result.code(), result.message());
+    }
+
+    private ProcessingAuditInfo toResponse(ReceiptOcrApplicationService.ProcessingAuditResult result) {
+        return new ProcessingAuditInfo(
+                result.ocrProvider(),
+                result.ocrEngine(),
+                result.parserProvider(),
+                result.parserModel(),
+                result.parserPromptVersion());
     }
 
     private ReceiptDraftResponse toResponse(ReceiptDraftResult result) {
@@ -284,6 +296,7 @@ public class ReceiptOcrController {
                 result.items().stream().map(item -> new DraftItem(item.name(), item.qty(), item.unitPrice(), item.amount())).toList(),
                 result.warnings().stream().map(this::toResponse).toList(),
                 result.confidenceScore(),
+                result.audit() != null ? toResponse(result.audit()) : null,
                 result.version(),
                 result.updatedAt(),
                 result.editable());

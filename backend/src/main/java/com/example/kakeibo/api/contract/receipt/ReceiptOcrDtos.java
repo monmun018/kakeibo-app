@@ -49,6 +49,7 @@ public class ReceiptOcrDtos {
             List<DraftWarning> warnings,
             ErrorInfo error,
             DraftSummary draftSummary,
+            ProcessingAuditInfo audit,
             UUID confirmedTransactionId,
             boolean retryable,
             JobInfo latestJob) {}
@@ -68,8 +69,16 @@ public class ReceiptOcrDtos {
             int attemptNo,
             String errorCode,
             String errorMessage,
+            ProcessingAuditInfo audit,
             OffsetDateTime startedAt,
             OffsetDateTime finishedAt) {}
+
+    public record ProcessingAuditInfo(
+            String ocrProvider,
+            String ocrEngine,
+            String parserProvider,
+            String parserModel,
+            String parserPromptVersion) {}
 
     public record ReceiptDraftResponse(
             UUID draftId,
@@ -84,6 +93,7 @@ public class ReceiptOcrDtos {
             List<DraftItem> items,
             List<DraftWarning> warnings,
             BigDecimal confidenceScore,
+            ProcessingAuditInfo audit,
             long version,
             OffsetDateTime updatedAt,
             boolean editable) {}

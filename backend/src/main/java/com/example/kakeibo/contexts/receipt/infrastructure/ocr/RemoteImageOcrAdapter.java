@@ -40,6 +40,11 @@ public class RemoteImageOcrAdapter implements ImageOcrAdapter {
     }
 
     @Override
+    public ImageOcrAuditMetadata auditMetadata() {
+        return new ImageOcrAuditMetadata("remote", "remote-http-image-ocr");
+    }
+
+    @Override
     public ImageOcrResult recognize(byte[] imageBytes, String fileName, String contentType) {
         String boundary = "----KakeiboOcrBoundary" + UUID.randomUUID();
         byte[] requestBody = buildMultipartBody(boundary, imageBytes, fileName, contentType);

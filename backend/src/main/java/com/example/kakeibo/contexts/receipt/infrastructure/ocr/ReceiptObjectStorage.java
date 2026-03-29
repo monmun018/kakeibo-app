@@ -6,16 +6,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class ReceiptObjectStorage {
 
     private final ReceiptOcrProperties properties;
-
-    public ReceiptObjectStorage(ReceiptOcrProperties properties) {
-        this.properties = properties;
-    }
 
     public String buildObjectKey(UUID userId, UUID receiptId, String fileId, String fileName) {
         String safeName = sanitizeFileName(fileName);

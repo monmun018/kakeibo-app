@@ -10,6 +10,12 @@ public interface ReceiptTextParser {
 
     ParsedReceiptResult parse(String rawText, BigDecimal ocrConfidenceScore);
 
+    default ParserAuditMetadata auditMetadata() {
+        return new ParserAuditMetadata("unknown", null, null);
+    }
+
+    record ParserAuditMetadata(String provider, String modelName, String promptVersion) {}
+
     record ParsedReceiptResult(
             String rawLlmOutput,
             String parsedJson,

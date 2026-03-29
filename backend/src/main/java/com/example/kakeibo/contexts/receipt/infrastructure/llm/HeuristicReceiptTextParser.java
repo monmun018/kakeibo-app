@@ -15,9 +15,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class HeuristicReceiptTextParser implements ReceiptTextParser {
 
     private static final Pattern DATE_ISO = Pattern.compile("\\b(20\\d{2})[-/](\\d{1,2})[-/](\\d{1,2})\\b");
@@ -25,10 +27,6 @@ public class HeuristicReceiptTextParser implements ReceiptTextParser {
             Pattern.compile("([¥￥$₫])?\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.\\d{1,2})?|[0-9]+(?:\\.\\d{1,2})?)");
 
     private final ObjectMapper objectMapper;
-
-    public HeuristicReceiptTextParser(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
-    }
 
     @Override
     public ParsedReceiptResult parse(String rawText, BigDecimal ocrConfidenceScore) {
@@ -79,6 +77,11 @@ public class HeuristicReceiptTextParser implements ReceiptTextParser {
                 List.of(),
                 warnings,
                 confidence);
+    }
+
+    @Override
+    public ParserAuditMetadata auditMetadata() {
+        return new ParserAuditMetadata("heuristic", "heuristic-rules", "rules-v1");
     }
 
     private String detectMerchant(String text) {

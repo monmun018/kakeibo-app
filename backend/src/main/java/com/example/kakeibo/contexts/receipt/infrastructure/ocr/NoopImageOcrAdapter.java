@@ -8,6 +8,11 @@ import org.springframework.stereotype.Component;
 public class NoopImageOcrAdapter implements ImageOcrAdapter {
 
     @Override
+    public ImageOcrAuditMetadata auditMetadata() {
+        return new ImageOcrAuditMetadata("noop", "image-adapter-disabled");
+    }
+
+    @Override
     public ImageOcrResult recognize(byte[] imageBytes, String fileName, String contentType) {
         return new ImageOcrResult(
                 "",

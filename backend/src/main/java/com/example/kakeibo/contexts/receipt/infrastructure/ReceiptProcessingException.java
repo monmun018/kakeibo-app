@@ -1,7 +1,9 @@
 package com.example.kakeibo.contexts.receipt.infrastructure;
 
 import com.example.kakeibo.api.error.UnprocessableException;
+import lombok.Getter;
 
+@Getter
 public class ReceiptProcessingException extends UnprocessableException {
 
     private final String stage;
@@ -11,13 +13,5 @@ public class ReceiptProcessingException extends UnprocessableException {
         super(message);
         this.stage = stage;
         this.errorCode = errorCode;
-    }
-
-    public String getStage() {
-        return stage;
-    }
-
-    public String getErrorCode() {
-        return errorCode;
     }
 }

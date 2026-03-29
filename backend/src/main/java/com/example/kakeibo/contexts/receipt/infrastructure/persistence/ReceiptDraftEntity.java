@@ -69,6 +69,21 @@ public class ReceiptDraftEntity {
     @Column(name = "confidence_score")
     private BigDecimal confidenceScore;
 
+    @Column(name = "ocr_provider")
+    private String ocrProvider;
+
+    @Column(name = "ocr_engine")
+    private String ocrEngine;
+
+    @Column(name = "parser_provider")
+    private String parserProvider;
+
+    @Column(name = "parser_model")
+    private String parserModel;
+
+    @Column(name = "parser_prompt_version")
+    private String parserPromptVersion;
+
     @Column(name = "raw_ocr_text_ref")
     private String rawOcrTextRef;
 
