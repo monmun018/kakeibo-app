@@ -13,3 +13,6 @@
 ## Notes
 - Language folders keep the same relative structure so internal document links remain stable.
 - Legacy archive history is preserved under the English branch and referenced from the Vietnamese branch when needed.
+
+## Repository Rules
+- [Branch Naming Policy](rule/branch-naming-policy.md)
