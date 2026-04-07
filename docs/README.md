@@ -16,3 +16,4 @@
 
 ## Repository Rules
 - [Branch Naming Policy](rule/branch-naming-policy.md)
+- [Commit Message Policy](rule/commit-message-policy.md)

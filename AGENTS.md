@@ -28,7 +28,7 @@
 - Prioritize auth, ledger/transaction/account/budget mutations, receipt/import workflows, and error handling; add regression tests before fixes.
 
 ## Commit & Pull Request Guidelines
-- Commits follow Conventional Commits (see `fix(doc) mermaid error`): `type(scope): summary`, present tense, concise (e.g., `feat(api): add ledger DTOs`).
+- Commits follow `docs/rule/commit-message-policy.md`: use Conventional Commit style such as `type(scope): summary` in present tense (e.g., `feat(api): add ledger DTOs`).
 - Branches follow `docs/rule/branch-naming-policy.md`: use `<type>/<scope>-<short-description>` in lowercase kebab-case (for example, `feat/frontend-budget-editor`).
 - PRs: include a summary, linked issues, testing notes (`./gradlew test`, `npm run lint`, `npm test`, relevant manual steps), screenshots/GIFs for UI changes, and call out migrations or config impacts.
 
