@@ -43,3 +43,4 @@
 ## Tài liệu liên quan
 - [ledger-rules.md](../../10_business/business-rules/ledger-rules.md)
 - [calendar.md](../../10_business/workflows/calendar.md)
+- [transactions-target-design.md](transactions-target-design.md)

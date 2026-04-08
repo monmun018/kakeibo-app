@@ -15,7 +15,7 @@
 - `architecture`
   - Kiến trúc cấp hệ thống và kiến trúc backend hiện tại.
 - `backend`
-  - Sơ đồ package backend, thiết kế ledger, và phân tích debt.
+  - Sơ đồ package backend, thiết kế ledger/transactions, và phân tích debt.
 - `frontend`
   - Kiến trúc frontend và ghi chú triển khai điều hướng.
 - `api`
@@ -31,3 +31,4 @@
 ## Tài liệu liên quan
 - [README.md](../10_business/README.md)
 - [document-map.md](../00_overview/document-map.md)
+- [transactions-target-design.md](backend/transactions-target-design.md)
