@@ -1,23 +1,21 @@
 package com.example.kakeibo.api.controller;
 
-import com.example.kakeibo.api.contract.transactions.LedgerTransactionDtos.CommandResponse;
-import com.example.kakeibo.api.contract.transactions.LedgerTransactionDtos.DeleteEntryRequest;
-import com.example.kakeibo.api.contract.transactions.LedgerTransactionDtos.RecordEntryRequest;
-import com.example.kakeibo.api.contract.transactions.LedgerTransactionDtos.RecordTransferRequest;
-import com.example.kakeibo.api.contract.transactions.LedgerTransactionDtos.TransactionReadResponse;
-import com.example.kakeibo.api.contract.transactions.LedgerTransactionDtos.UpdateEntryRequest;
 import com.example.kakeibo.api.contract.common.PageDtos.PageResponse;
-import com.example.kakeibo.platform.security.UserPrincipal;
+import com.example.kakeibo.api.contract.transactions.TransactionDtos.DeleteTransactionRequest;
+import com.example.kakeibo.api.contract.transactions.TransactionDtos.TransactionMutationRequest;
+import com.example.kakeibo.api.contract.transactions.TransactionDtos.TransactionMutationResponse;
+import com.example.kakeibo.api.contract.transactions.TransactionDtos.TransactionReadResponse;
 import com.example.kakeibo.contexts.transactions.application.DeleteEntryCommand;
-import com.example.kakeibo.contexts.transactions.application.LedgerCommandResult;
-import com.example.kakeibo.contexts.transactions.application.LedgerTransactionApplicationService;
+import com.example.kakeibo.contexts.transactions.application.PageResult;
 import com.example.kakeibo.contexts.transactions.application.RecordEntryCommand;
 import com.example.kakeibo.contexts.transactions.application.RecordTransferCommand;
+import com.example.kakeibo.contexts.transactions.application.TransactionApplicationService;
+import com.example.kakeibo.contexts.transactions.application.TransactionCommandResult;
 import com.example.kakeibo.contexts.transactions.application.TransactionReadItem;
 import com.example.kakeibo.contexts.transactions.application.UpdateEntryCommand;
-import com.example.kakeibo.contexts.transactions.application.PageResult;
 import com.example.kakeibo.contexts.transactions.domain.ReadTransactionType;
 import com.example.kakeibo.platform.observability.MutationAction;
+import com.example.kakeibo.platform.security.UserPrincipal;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -25,9 +23,9 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -37,23 +35,53 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/transactions")
 public class TransactionController {
 
-    private final LedgerTransactionApplicationService ledgerTransactionApplicationService;
+    private final TransactionApplicationService transactionApplicationService;
 
-    public TransactionController(LedgerTransactionApplicationService ledgerTransactionApplicationService) {
-        this.ledgerTransactionApplicationService = ledgerTransactionApplicationService;
+    public TransactionController(TransactionApplicationService transactionApplicationService) {
+        this.transactionApplicationService = transactionApplicationService;
     }
 
     @PostMapping
-    @MutationAction("transactions.record_entry")
-    public ResponseEntity<CommandResponse> recordEntry(
+    @MutationAction("transactions.create")
+    public ResponseEntity<TransactionMutationResponse> create(
             @AuthenticationPrincipal UserPrincipal principal,
-            @Valid @RequestBody RecordEntryRequest request) {
-        LedgerCommandResult result = ledgerTransactionApplicationService.recordEntry(new RecordEntryCommand(
+            @Valid @RequestBody TransactionMutationRequest request) {
+        TransactionCommandResult result = request.type() == ReadTransactionType.TRANSFER
+                ? transactionApplicationService.recordTransfer(new RecordTransferCommand(
+                        principal.id(),
+                        request.commandKey(),
+                        request.accountId(),
+                        request.toAccountId(),
+                        request.amount(),
+                        request.txnDate(),
+                        request.note()))
+                : transactionApplicationService.recordEntry(new RecordEntryCommand(
+                        principal.id(),
+                        request.commandKey(),
+                        request.accountId(),
+                        request.categoryId(),
+                        request.toCommandType(),
+                        request.amount(),
+                        request.currency(),
+                        request.txnDate(),
+                        request.note()));
+        return ResponseEntity.ok(toResponse(result));
+    }
+
+    @PatchMapping("/{transactionId}")
+    @MutationAction("transactions.update")
+    public ResponseEntity<TransactionMutationResponse> update(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("transactionId") UUID transactionId,
+            @Valid @RequestBody TransactionMutationRequest request) {
+        TransactionCommandResult result = transactionApplicationService.updateEntry(new UpdateEntryCommand(
                 principal.id(),
                 request.commandKey(),
+                transactionId,
                 request.accountId(),
+                request.toAccountId(),
                 request.categoryId(),
-                request.entryType(),
+                request.toCommandType(),
                 request.amount(),
                 request.currency(),
                 request.txnDate(),
@@ -61,53 +89,16 @@ public class TransactionController {
         return ResponseEntity.ok(toResponse(result));
     }
 
-    @PostMapping("/transfers")
-    @MutationAction("transactions.record_transfer")
-    public ResponseEntity<CommandResponse> recordTransfer(
+    @PostMapping("/{transactionId}/delete")
+    @MutationAction("transactions.delete")
+    public ResponseEntity<Void> delete(
             @AuthenticationPrincipal UserPrincipal principal,
-            @Valid @RequestBody RecordTransferRequest request) {
-        LedgerCommandResult result = ledgerTransactionApplicationService.recordTransfer(new RecordTransferCommand(
+            @PathVariable("transactionId") UUID transactionId,
+            @Valid @RequestBody DeleteTransactionRequest request) {
+        transactionApplicationService.deleteEntry(new DeleteEntryCommand(
                 principal.id(),
                 request.commandKey(),
-                request.fromAccountId(),
-                request.toAccountId(),
-                request.amount(),
-                request.txnDate(),
-                request.note()));
-        return ResponseEntity.ok(toResponse(result));
-    }
-
-    @PatchMapping("/{entryId}")
-    @MutationAction("transactions.update_entry")
-    public ResponseEntity<CommandResponse> updateEntry(
-            @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable("entryId") UUID entryId,
-            @Valid @RequestBody UpdateEntryRequest request) {
-        LedgerCommandResult result = ledgerTransactionApplicationService.updateEntry(new UpdateEntryCommand(
-                principal.id(),
-                request.commandKey(),
-                entryId,
-                request.accountId(),
-                request.toAccountId(),
-                request.categoryId(),
-                request.entryType(),
-                request.amount(),
-                request.currency(),
-                request.txnDate(),
-                request.note()));
-        return ResponseEntity.ok(toResponse(result));
-    }
-
-    @PostMapping("/{entryId}/delete")
-    @MutationAction("transactions.delete_entry")
-    public ResponseEntity<Void> deleteEntry(
-            @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable("entryId") UUID entryId,
-            @Valid @RequestBody DeleteEntryRequest request) {
-        ledgerTransactionApplicationService.deleteEntry(new DeleteEntryCommand(
-                principal.id(),
-                request.commandKey(),
-                entryId));
+                transactionId));
         return ResponseEntity.noContent().build();
     }
 
@@ -122,20 +113,15 @@ public class TransactionController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
         int pageSize = Math.min(size, 100);
-        LocalDate fromDate = parseDate(from);
-        LocalDate toDate = parseDate(to);
-        ReadTransactionType normalizedType = normalizeType(type);
-
-        PageResult<TransactionReadItem> result = ledgerTransactionApplicationService.listTransactions(
+        PageResult<TransactionReadItem> result = transactionApplicationService.listTransactions(
                 principal.id(),
-                fromDate,
-                toDate,
+                parseDate(from),
+                parseDate(to),
                 accountId,
                 categoryId,
-                normalizedType,
+                normalizeType(type),
                 page,
                 pageSize);
-
         return ResponseEntity.ok(new PageResponse<>(
                 result.items().stream().map(this::toResponse).toList(),
                 result.page(),
@@ -145,22 +131,23 @@ public class TransactionController {
 
     private TransactionReadResponse toResponse(TransactionReadItem item) {
         return new TransactionReadResponse(
-                item.entryId(),
+                item.transactionId(),
                 item.type(),
                 item.amount(),
                 item.currency(),
                 item.txnDate(),
                 item.accountId(),
+                item.toAccountId(),
                 item.categoryId(),
+                item.counterpartyName(),
                 item.note(),
-                item.transferGroupId());
+                item.postingStatus());
     }
 
-    private CommandResponse toResponse(LedgerCommandResult result) {
-        return new CommandResponse(
-                result.entryIds(),
+    private TransactionMutationResponse toResponse(TransactionCommandResult result) {
+        return new TransactionMutationResponse(
+                result.transactionId(),
                 result.commandKey(),
-                result.ledgerEventIds(),
                 result.acceptedAt());
     }
 

@@ -53,12 +53,14 @@ public class ReportingDtos {
             ReadTransactionType type,
             UUID accountId,
             String accountName,
+            UUID toAccountId,
+            String toAccountName,
             UUID categoryId,
             String categoryName,
             BigDecimal amount,
             Currency currency,
             LocalDate txnDate,
             String note,
-            UUID transferGroupId) {
+            String postingStatus) {
     }
 }

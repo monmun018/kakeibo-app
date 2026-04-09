@@ -12,7 +12,7 @@ import static org.mockito.Mockito.inOrder;
 import com.example.kakeibo.contexts.accounts.application.WalletAccountApplicationService.CreateAccountCommand;
 import com.example.kakeibo.contexts.accounts.application.WalletAccountApplicationService.DeleteAccountCommand;
 import com.example.kakeibo.contexts.accounts.application.WalletAccountApplicationService.UpdateAccountCommand;
-import com.example.kakeibo.contexts.accounts.application.port.AccountLedgerPort;
+import com.example.kakeibo.contexts.accounts.application.port.AccountTransactionPort;
 import com.example.kakeibo.contexts.accounts.application.port.WalletAccountStorePort;
 import com.example.kakeibo.contexts.accounts.domain.AccountType;
 import com.example.kakeibo.contexts.accounts.domain.WalletAccount;
@@ -39,15 +39,13 @@ class WalletAccountApplicationServiceTest {
     @Mock
     private WalletAccountStorePort walletAccountStorePort;
     @Mock
-    private AccountLedgerPort accountLedgerPort;
-    @Mock
-    private AccountProjectionCoordinator accountProjectionCoordinator;
+    private AccountTransactionPort accountTransactionPort;
 
     @InjectMocks
     private WalletAccountApplicationService walletAccountApplicationService;
 
     @Test
-    void create_withInitialBalance_recordsOpeningBalanceThroughLedgerFlow() {
+    void create_withInitialBalance_setsBaselineOnAccount() {
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
         IdentityUser user = new IdentityUser(userId, "user@example.com", null, "hash", "USER", OffsetDateTime.now(), OffsetDateTime.now());
@@ -63,21 +61,16 @@ class WalletAccountApplicationServiceTest {
                         eq("#0ea5e9"),
                         any(OffsetDateTime.class)))
                 .thenReturn(walletAccount);
-        when(walletAccountStorePort.requireOwned(userId, accountId)).thenReturn(walletAccount);
+        when(walletAccountStorePort.requireOwned(userId, accountId)).thenReturn(wallet(accountId, userId, "JPY", new BigDecimal("1000")));
 
         walletAccountApplicationService.create(
                 new CreateAccountCommand(userId, "Cash", AccountType.CASH, Currency.JPY, null, null, new BigDecimal("1000")));
 
-        verify(accountLedgerPort).recordEntry(
-                eq(userId),
-                eq(accountId),
-                eq(TransactionType.OPENING_BALANCE),
-                eq(new BigDecimal("1000")),
-                eq(Currency.JPY),
-                eq(LocalDate.now()),
-                eq("Initial balance"),
-                eq("account-open"));
-        verify(accountProjectionCoordinator).rebuildAfterLedgerWrite(eq(userId), eq(accountId), eq(LocalDate.now()));
+        verify(walletAccountStorePort).save(argThat(account ->
+                account.id().equals(accountId)
+                        && account.startingBalance().compareTo(new BigDecimal("1000")) == 0
+                        && account.currentBalance().compareTo(new BigDecimal("1000")) == 0));
+        verify(accountTransactionPort, never()).recordEntry(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -102,39 +95,39 @@ class WalletAccountApplicationServiceTest {
         walletAccountApplicationService.create(
                 new CreateAccountCommand(userId, "Cash", AccountType.CASH, Currency.JPY, null, null, BigDecimal.ZERO));
 
-        verify(accountLedgerPort, never()).recordEntry(any(), any(), any(), any(), any(), any(), any(), any());
-        verify(accountProjectionCoordinator, never()).rebuildAfterLedgerWrite(eq(userId), eq(accountId), any(LocalDate.class));
+        verify(accountTransactionPort, never()).recordEntry(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(walletAccountStorePort, never()).save(any());
     }
 
     @Test
-    void update_rejectsCurrencyChangeAfterLedgerEntriesExist() {
+    void update_rejectsCurrencyChangeAfterTransactionsExist() {
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
         when(walletAccountStorePort.requireOwned(userId, accountId))
                 .thenReturn(wallet(accountId, userId, "JPY", BigDecimal.ZERO));
-        when(walletAccountStorePort.hasLedgerEntries(userId, accountId)).thenReturn(true);
+        when(walletAccountStorePort.hasTransactions(userId, accountId)).thenReturn(true);
 
         assertThatThrownBy(() -> walletAccountApplicationService.update(
                         new UpdateAccountCommand(userId, accountId, null, null, Currency.USD, null, null, null)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Wallet currency cannot change after ledger entries exist");
+                .hasMessage("Wallet currency cannot change after transactions exist");
 
         verify(walletAccountStorePort, never()).save(any());
     }
 
     @Test
-    void delete_purgesSoftDeletedEntriesBeforeDeleteOwned() {
+    void delete_purgesSoftDeletedTransactionsBeforeDeleteOwned() {
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
 
-        when(walletAccountStorePort.purgeSoftDeletedLedgerEntries(userId, accountId)).thenReturn(2L);
-        when(walletAccountStorePort.hasLedgerEntries(userId, accountId)).thenReturn(false);
+        when(walletAccountStorePort.purgeSoftDeletedTransactions(userId, accountId)).thenReturn(2L);
+        when(walletAccountStorePort.hasTransactions(userId, accountId)).thenReturn(false);
 
         walletAccountApplicationService.delete(new DeleteAccountCommand(userId, accountId));
 
         InOrder inOrder = inOrder(walletAccountStorePort);
-        inOrder.verify(walletAccountStorePort).purgeSoftDeletedLedgerEntries(userId, accountId);
-        inOrder.verify(walletAccountStorePort).hasLedgerEntries(userId, accountId);
+        inOrder.verify(walletAccountStorePort).purgeSoftDeletedTransactions(userId, accountId);
+        inOrder.verify(walletAccountStorePort).hasTransactions(userId, accountId);
         inOrder.verify(walletAccountStorePort).deleteOwned(userId, accountId);
     }
 
@@ -147,6 +140,8 @@ class WalletAccountApplicationServiceTest {
                 Currency.of(currency),
                 "wallet",
                 "#0ea5e9",
+                balanceSnapshot,
+                LocalDate.now(),
                 balanceSnapshot,
                 OffsetDateTime.now(),
                 OffsetDateTime.now());

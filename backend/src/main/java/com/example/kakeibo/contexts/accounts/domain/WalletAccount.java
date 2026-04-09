@@ -2,6 +2,7 @@ package com.example.kakeibo.contexts.accounts.domain;
 
 import com.example.kakeibo.sharedkernel.domain.Currency;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -13,7 +14,9 @@ public record WalletAccount(
         Currency currency,
         String icon,
         String color,
-        BigDecimal balanceSnapshot,
+        BigDecimal startingBalance,
+        LocalDate startingBalanceAt,
+        BigDecimal currentBalance,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt) {
 
@@ -40,16 +43,16 @@ public record WalletAccount(
 
     public void assertSupports(Currency requestedCurrency) {
         if (!currency.equals(requestedCurrency)) {
-            throw new IllegalArgumentException("Wallet currency must match ledger transaction currency");
+            throw new IllegalArgumentException("Wallet currency must match transaction currency");
         }
     }
 
-    public void assertCurrencyCanChangeTo(Currency requestedCurrency, boolean hasPostedEntries) {
+    public void assertCurrencyCanChangeTo(Currency requestedCurrency, boolean hasTransactions) {
         if (requestedCurrency == null || requestedCurrency.equals(currency)) {
             return;
         }
-        if (hasPostedEntries) {
-            throw new IllegalArgumentException("Wallet currency cannot change after ledger entries exist");
+        if (hasTransactions) {
+            throw new IllegalArgumentException("Wallet currency cannot change after transactions exist");
         }
     }
 
@@ -68,7 +71,9 @@ public record WalletAccount(
                 nextCurrency != null ? nextCurrency : currency,
                 nextIcon != null ? nextIcon : icon,
                 nextColor != null ? nextColor : color,
-                balanceSnapshot,
+                startingBalance,
+                startingBalanceAt,
+                currentBalance,
                 createdAt,
                 nextUpdatedAt != null ? nextUpdatedAt : updatedAt);
     }

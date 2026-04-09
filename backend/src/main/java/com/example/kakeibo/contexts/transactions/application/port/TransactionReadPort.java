@@ -31,16 +31,19 @@ public interface TransactionReadPort {
     }
 
     record ReadTransactionRow(
-            UUID entryId,
+            UUID transactionId,
             UUID userId,
             UUID accountId,
+            UUID toAccountId,
             UUID categoryId,
             String type,
             BigDecimal amount,
             Currency currency,
             LocalDate txnDate,
+            String counterpartyName,
             String note,
-            UUID transferGroupId,
-            OffsetDateTime createdAt) {
+            String postingStatus,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {
     }
 }

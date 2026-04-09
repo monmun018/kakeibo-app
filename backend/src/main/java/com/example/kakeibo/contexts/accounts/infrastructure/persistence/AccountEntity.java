@@ -11,6 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import lombok.Getter;
@@ -47,11 +48,14 @@ public class AccountEntity {
     @Column(name = "color")
     private String color;
 
-    @Column(name = "initial_balance")
-    private BigDecimal initialBalance = BigDecimal.ZERO;
+    @Column(name = "starting_balance")
+    private BigDecimal startingBalance = BigDecimal.ZERO;
 
-    @Column(name = "balance_snapshot")
-    private BigDecimal balanceSnapshot;
+    @Column(name = "starting_balance_at")
+    private LocalDate startingBalanceAt;
+
+    @Column(name = "current_balance")
+    private BigDecimal currentBalance = BigDecimal.ZERO;
 
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;

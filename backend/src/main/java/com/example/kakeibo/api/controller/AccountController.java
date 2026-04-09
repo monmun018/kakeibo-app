@@ -47,7 +47,7 @@ public class AccountController {
                 request.currency(),
                 request.icon(),
                 request.color(),
-                request.balanceSnapshot()));
+                request.startingBalance()));
         return ResponseEntity.ok(toResponse(account));
     }
 
@@ -73,7 +73,7 @@ public class AccountController {
                 request.currency(),
                 request.icon(),
                 request.color(),
-                request.balanceSnapshot()));
+                request.startingBalance()));
         return ResponseEntity.ok(toResponse(account));
     }
 
@@ -109,7 +109,9 @@ public class AccountController {
                 walletAccount.currency(),
                 icon,
                 color,
-                walletAccount.balanceSnapshot(),
+                walletAccount.startingBalance(),
+                walletAccount.startingBalanceAt(),
+                walletAccount.currentBalance(),
                 walletAccount.createdAt(),
                 walletAccount.updatedAt());
     }

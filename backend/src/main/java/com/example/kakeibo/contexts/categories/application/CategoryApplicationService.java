@@ -82,9 +82,9 @@ public class CategoryApplicationService {
     public void delete(DeleteCategoryCommand command) {
         categoryStorePort.findOwned(command.userId(), command.categoryId())
                 .orElseThrow(() -> new NotFoundException("Category not found"));
-        categoryUsagePort.purgeSoftDeletedEntries(command.userId(), command.categoryId());
-        if (categoryUsagePort.hasLedgerEntries(command.userId(), command.categoryId())) {
-            throw new IllegalArgumentException("Cannot delete category with existing ledger entries");
+        categoryUsagePort.purgeSoftDeletedTransactions(command.userId(), command.categoryId());
+        if (categoryUsagePort.hasTransactions(command.userId(), command.categoryId())) {
+            throw new IllegalArgumentException("Cannot delete category with existing transactions");
         }
         categoryStorePort.delete(command.userId(), command.categoryId());
     }

@@ -45,21 +45,23 @@ public interface MonthlyCategorySnapshotRepository extends JpaRepository<Monthly
                         NOW()
                     FROM (
                         SELECT
-                            trm.user_id,
-                            trm.currency,
-                            trm.category_id,
-                            trm.amount,
+                            t.user_id,
+                            t.currency,
+                            t.category_id,
+                            t.amount,
                             COALESCE(c.name, 'Unknown') AS category_name,
                             LOWER(COALESCE(
                                 c.type,
-                                CASE WHEN LOWER(trm.type) = 'expense' THEN 'expense' ELSE 'income' END
+                                CASE WHEN LOWER(t.type) = 'expense' THEN 'expense' ELSE 'income' END
                             )) AS category_type
-                        FROM transaction_read_model trm
-                        LEFT JOIN categories c ON c.id = trm.category_id
-                        WHERE trm.user_id = :userId
-                          AND trm.txn_date >= :fromDate
-                          AND trm.txn_date < :toDate
-                          AND trm.category_id IS NOT NULL
+                        FROM transactions t
+                        LEFT JOIN categories c ON c.id = t.category_id
+                        WHERE t.user_id = :userId
+                          AND t.deleted_at IS NULL
+                          AND t.txn_date >= :fromDate
+                          AND t.txn_date < :toDate
+                          AND t.category_id IS NOT NULL
+                          AND LOWER(t.type) <> 'transfer'
                     ) ledger
                     GROUP BY ledger.user_id, ledger.currency, ledger.category_id
                     ON CONFLICT (user_id, snapshot_month, currency, category_id)

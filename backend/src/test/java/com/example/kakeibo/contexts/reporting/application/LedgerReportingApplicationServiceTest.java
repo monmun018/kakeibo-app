@@ -24,7 +24,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-class LedgerReportingApplicationServiceTest {
+class ReportingApplicationServiceTest {
 
     @Mock
     private MonthlyReportSnapshotApplicationService monthlyReportSnapshotService;
@@ -38,7 +38,7 @@ class LedgerReportingApplicationServiceTest {
     private CalendarDayQueryHandler calendarDayQueryHandler;
 
     @InjectMocks
-    private LedgerReportingApplicationService ledgerReportingApplicationService;
+    private ReportingApplicationService reportingApplicationService;
 
     @Test
     void monthlySummary_prefersSnapshotsWhenAvailable() {
@@ -52,7 +52,7 @@ class LedgerReportingApplicationServiceTest {
         when(monthlyReportSnapshotService.currencySnapshots(userId, month)).thenReturn(List.of(currency));
         when(monthlyReportSnapshotService.categorySnapshots(userId, month)).thenReturn(List.of(expense, income));
 
-        MonthlySummaryResult response = ledgerReportingApplicationService.monthlySummary(userId, month);
+        MonthlySummaryResult response = reportingApplicationService.monthlySummary(userId, month);
 
         assertThat(response.summaries()).hasSize(1);
         assertThat(response.summaries().getFirst().incomeTotal()).isEqualByComparingTo("1200");
@@ -87,7 +87,7 @@ class LedgerReportingApplicationServiceTest {
                 .thenReturn(List.of(income, expense));
         when(reportingCategoryPort.listByUser(userId)).thenReturn(List.of());
 
-        MonthlySummaryResult response = ledgerReportingApplicationService.monthlySummary(userId, month);
+        MonthlySummaryResult response = reportingApplicationService.monthlySummary(userId, month);
 
         assertThat(response.summaries()).hasSize(1);
         assertThat(response.summaries().getFirst().incomeTotal()).isEqualByComparingTo("300");

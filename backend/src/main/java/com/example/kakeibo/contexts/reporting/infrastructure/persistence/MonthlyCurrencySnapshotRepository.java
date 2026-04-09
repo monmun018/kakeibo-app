@@ -44,18 +44,19 @@ public interface MonthlyCurrencySnapshotRepository extends JpaRepository<Monthly
                         NOW()
                     FROM (
                         SELECT
-                            trm.user_id,
-                            trm.currency,
-                            trm.amount,
+                            t.user_id,
+                            t.currency,
+                            t.amount,
                             CASE
-                                WHEN LOWER(trm.type) = 'transfer' THEN 'TRANSFER'
-                                WHEN LOWER(trm.type) = 'expense' THEN 'EXPENSE'
+                                WHEN LOWER(t.type) = 'transfer' THEN 'TRANSFER'
+                                WHEN LOWER(t.type) = 'expense' THEN 'EXPENSE'
                                 ELSE 'INCOME'
                             END AS normalized_type
-                        FROM transaction_read_model trm
-                        WHERE trm.user_id = :userId
-                          AND trm.txn_date >= :fromDate
-                          AND trm.txn_date < :toDate
+                        FROM transactions t
+                        WHERE t.user_id = :userId
+                          AND t.deleted_at IS NULL
+                          AND t.txn_date >= :fromDate
+                          AND t.txn_date < :toDate
                     ) ledger
                     GROUP BY ledger.user_id, ledger.currency
                     ON CONFLICT (user_id, snapshot_month, currency)
