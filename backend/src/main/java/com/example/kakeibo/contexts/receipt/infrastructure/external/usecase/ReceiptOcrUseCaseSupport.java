@@ -62,6 +62,7 @@ import com.example.kakeibo.contexts.receipt.infrastructure.persistence.ReceiptPr
 import com.example.kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionEntity;
 import com.example.kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionRepository;
 import com.example.kakeibo.contexts.reporting.application.MonthlyReportSnapshotApplicationService;
+import com.example.kakeibo.contexts.transactions.application.CanonicalTransactionApplicationService;
 import com.example.kakeibo.contexts.transactions.infrastructure.persistence.OutboxEventEntity;
 import com.example.kakeibo.contexts.transactions.infrastructure.persistence.OutboxEventRepository;
 import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionRepository;
@@ -107,6 +108,7 @@ public class ReceiptOcrUseCaseSupport {
     private final AccountRepository accountRepository;
     private final CategoryRepository categoryRepository;
     private final TransactionRepository transactionRepository;
+    private final CanonicalTransactionApplicationService canonicalTransactionApplicationService;
     private final WalletAccountApplicationService walletAccountApplicationService;
     private final MonthlyReportSnapshotApplicationService monthlyReportSnapshotService;
     private final ReceiptObjectStorage objectStorage;
@@ -148,6 +150,10 @@ public class ReceiptOcrUseCaseSupport {
 
     public TransactionRepository transactionRepository() {
         return transactionRepository;
+    }
+
+    public CanonicalTransactionApplicationService canonicalTransactionApplicationService() {
+        return canonicalTransactionApplicationService;
     }
 
     public WalletAccountApplicationService walletAccountApplicationService() {

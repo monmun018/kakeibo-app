@@ -16,7 +16,9 @@ type Account = {
   name: string;
   type: AccountType;
   currency: string;
-  balanceSnapshot?: number;
+  startingBalance?: number;
+  startingBalanceAt?: string;
+  currentBalance?: number;
   icon?: string;
   color?: string;
   createdAt?: string;
@@ -58,11 +60,11 @@ export default function AccountsPage() {
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
-  const [form, setForm] = useState<{ name: string; type: AccountType; currency: string; balanceSnapshot: string; icon: string; color: string }>({
+  const [form, setForm] = useState<{ name: string; type: AccountType; currency: string; startingBalance: string; icon: string; color: string }>({
     name: "",
     type: "cash",
     currency: "USD",
-    balanceSnapshot: "0",
+    startingBalance: "0",
     icon: "wallet",
     color: "#0ea5e9",
   });
@@ -114,7 +116,7 @@ export default function AccountsPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ name: "", type: "cash", currency: "USD", balanceSnapshot: "0", icon: "wallet", color: "#0ea5e9" });
+    setForm({ name: "", type: "cash", currency: "USD", startingBalance: "0", icon: "wallet", color: "#0ea5e9" });
     setError(null);
     setShowModal(true);
   };
@@ -125,7 +127,7 @@ export default function AccountsPage() {
       name: account.name || "",
       type: account.type || "cash",
       currency: account.currency || "USD",
-      balanceSnapshot: account.balanceSnapshot !== undefined ? String(account.balanceSnapshot) : "0",
+      startingBalance: account.startingBalance !== undefined ? String(account.startingBalance) : "0",
       icon: account.icon || "wallet",
       color: account.color || "#0ea5e9",
     });
@@ -147,7 +149,7 @@ export default function AccountsPage() {
         name: form.name.trim(),
         type: form.type,
         currency: form.currency.trim().toUpperCase(),
-        balanceSnapshot: Number(form.balanceSnapshot || 0),
+        startingBalance: Number(form.startingBalance || 0),
         icon: form.icon.trim() || "wallet",
         color: form.color.trim() || "#0ea5e9",
       };
@@ -251,7 +253,7 @@ export default function AccountsPage() {
                     {t("accountsPage.table.currency")}
                   </th>
                   <th scope="col" className="px-4 py-3 text-right font-semibold uppercase tracking-wide text-slate-500">
-                    {t("accountsPage.table.initialBalance")}
+                    {t("dashboard.cards.balance")}
                   </th>
           <th scope="col" className="px-4 py-3 text-right font-semibold uppercase tracking-wide text-slate-500">
             {t("profile.createdAt")}
@@ -323,7 +325,7 @@ export default function AccountsPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-slate-700">{account.currency}</td>
-                    <td className="px-4 py-3 text-right font-semibold text-slate-900">{formatAmount(account.balanceSnapshot)}</td>
+                    <td className="px-4 py-3 text-right font-semibold text-slate-900">{formatAmount(account.currentBalance)}</td>
           <td className="px-4 py-3 text-right text-slate-600">
             {account.createdAt ? new Date(account.createdAt).toLocaleDateString() : "—"}
           </td>
@@ -402,8 +404,12 @@ export default function AccountsPage() {
 
                 <dl className="mt-3 grid gap-2 text-sm text-slate-700">
                   <div className="flex items-center justify-between gap-3">
+                    <dt className="text-slate-500">{t("dashboard.cards.balance")}</dt>
+                    <dd className="text-right font-semibold text-slate-900">{formatAmount(account.currentBalance)}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
                     <dt className="text-slate-500">{t("accountsPage.table.initialBalance")}</dt>
-                    <dd className="text-right font-semibold text-slate-900">{formatAmount(account.balanceSnapshot)}</dd>
+                    <dd className="text-right text-slate-700">{formatAmount(account.startingBalance)}</dd>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-slate-500">{t("profile.createdAt")}</dt>
@@ -510,8 +516,8 @@ export default function AccountsPage() {
                       <input
                         type="number"
                         step="0.01"
-                        value={form.balanceSnapshot}
-                        onChange={(e) => setForm((f) => ({ ...f, balanceSnapshot: e.target.value }))}
+                        value={form.startingBalance}
+                        onChange={(e) => setForm((f) => ({ ...f, startingBalance: e.target.value }))}
                         className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                       />
                     </label>

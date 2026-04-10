@@ -1,8 +1,6 @@
 package com.example.kakeibo.contexts.imports.infrastructure.external;
 
 import com.example.kakeibo.api.error.ImportConflictException;
-import com.example.kakeibo.contexts.accounts.application.WalletAccountApplicationService;
-import com.example.kakeibo.contexts.accounts.application.WalletAccountApplicationService.RecalculateBalanceCommand;
 import com.example.kakeibo.contexts.accounts.infrastructure.persistence.AccountEntity;
 import com.example.kakeibo.contexts.categories.infrastructure.persistence.CategoryEntity;
 import com.example.kakeibo.contexts.imports.application.TransactionImportApplicationService.CommitImportCommand;
@@ -11,9 +9,10 @@ import com.example.kakeibo.contexts.imports.application.TransactionImportApplica
 import com.example.kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportPreviewResult;
 import com.example.kakeibo.contexts.imports.application.TransactionImportApplicationService.SkippedReasonResult;
 import com.example.kakeibo.contexts.reporting.application.MonthlyReportSnapshotApplicationService;
-import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionEntity;
+import com.example.kakeibo.contexts.transactions.application.CanonicalTransactionApplicationService;
 import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionRepository;
-import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionType;
+import com.example.kakeibo.contexts.transactions.domain.ReadTransactionType;
+import com.example.kakeibo.sharedkernel.domain.Currency;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -29,15 +28,15 @@ class ImportCommitProcessor {
     private static final int IDEMPOTENCY_KEY_MAX = 120;
 
     private final TransactionRepository transactionRepository;
-    private final WalletAccountApplicationService walletAccountApplicationService;
+    private final CanonicalTransactionApplicationService canonicalTransactionApplicationService;
     private final MonthlyReportSnapshotApplicationService monthlyReportSnapshotService;
 
     ImportCommitProcessor(
             TransactionRepository transactionRepository,
-            WalletAccountApplicationService walletAccountApplicationService,
+            CanonicalTransactionApplicationService canonicalTransactionApplicationService,
             MonthlyReportSnapshotApplicationService monthlyReportSnapshotService) {
         this.transactionRepository = transactionRepository;
-        this.walletAccountApplicationService = walletAccountApplicationService;
+        this.canonicalTransactionApplicationService = canonicalTransactionApplicationService;
         this.monthlyReportSnapshotService = monthlyReportSnapshotService;
     }
 
@@ -75,14 +74,14 @@ class ImportCommitProcessor {
                 continue;
             }
 
-            TransactionType txType = resolveImportType(item.type(), item.amountSigned());
-            if (category != null && !categoryMatchesType(category, txType.name())) {
-                skippedReasons.add(new SkippedReasonResult(item.id(), "Category type mismatch for " + txType.name()));
+            ReadTransactionType txType = resolveImportType(item.type(), item.amountSigned());
+            if (category != null && !categoryMatchesType(category, txType.value())) {
+                skippedReasons.add(new SkippedReasonResult(item.id(), "Category type mismatch for " + txType.value()));
                 skipped++;
                 continue;
             }
 
-            BigDecimal amount = txType.normalizeAmount(item.amountSigned().abs());
+            BigDecimal amount = item.amountSigned().abs();
             String note = trimNote(renderNote(command.noteTemplate(), item));
             String rowIdempotencyKey = null;
             if (idempotencyPrefix != null) {
@@ -107,25 +106,39 @@ class ImportCommitProcessor {
                 }
             }
 
-            TransactionEntity entity = new TransactionEntity();
-            entity.setUser(account.getUser());
-            entity.setAccount(account);
-            entity.setCategory(category);
-            entity.setType(txType.name());
-            entity.setAmount(amount);
-            entity.setCurrency(account.getCurrency().toUpperCase(Locale.ROOT));
-            entity.setTxnDate(item.txnDate());
-            entity.setNote(note);
-            entity.setIdempotencyKey(rowIdempotencyKey);
-            entity.setCreatedAt(now);
-            entity.setUpdatedAt(now);
-            transactionRepository.save(entity);
-            affectedTxnDates.add(entity.getTxnDate());
+            canonicalTransactionApplicationService.create(new CanonicalTransactionApplicationService.TransactionCreateCommand(
+                    command.userId(),
+                    account.getId(),
+                    null,
+                    category != null ? category.getId() : null,
+                    txType,
+                    amount,
+                    Currency.of(account.getCurrency()),
+                    item.txnDate(),
+                    item.description(),
+                    note,
+                    "posted",
+                    false,
+                    rowIdempotencyKey,
+                    now,
+                    new CanonicalTransactionApplicationService.SourceMetadataCommand(
+                            "pdf",
+                            "pdf_import",
+                            null,
+                            null,
+                            null,
+                            command.previewId(),
+                            null,
+                            item.id(),
+                            command.previewId() + ":" + item.id(),
+                            item.rawLine(),
+                            now,
+                            now)));
+            affectedTxnDates.add(item.txnDate());
             created++;
         }
 
         if (created > 0) {
-            walletAccountApplicationService.recalculateBalance(new RecalculateBalanceCommand(account.getId()));
             monthlyReportSnapshotService.rebuildMonths(command.userId(), affectedTxnDates);
         }
 
@@ -139,15 +152,14 @@ class ImportCommitProcessor {
         return category.getType().equalsIgnoreCase(type);
     }
 
-    private TransactionType resolveImportType(String rawType, BigDecimal amountSigned) {
-        TransactionType explicit = TransactionType.fromString(rawType);
-        if (explicit == TransactionType.EXPENSE) {
-            return TransactionType.EXPENSE;
+    private ReadTransactionType resolveImportType(String rawType, BigDecimal amountSigned) {
+        if ("EXPENSE".equalsIgnoreCase(rawType) || (rawType != null && rawType.equalsIgnoreCase("expense"))) {
+            return ReadTransactionType.EXPENSE;
         }
-        if (explicit == TransactionType.INCOME) {
-            return TransactionType.INCOME;
+        if ("INCOME".equalsIgnoreCase(rawType) || (rawType != null && rawType.equalsIgnoreCase("income"))) {
+            return ReadTransactionType.INCOME;
         }
-        return amountSigned != null && amountSigned.signum() < 0 ? TransactionType.EXPENSE : TransactionType.INCOME;
+        return amountSigned != null && amountSigned.signum() < 0 ? ReadTransactionType.EXPENSE : ReadTransactionType.INCOME;
     }
 
     private String renderNote(String template, ImportItemResult item) {

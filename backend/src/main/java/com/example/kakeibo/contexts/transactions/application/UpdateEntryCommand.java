@@ -9,7 +9,7 @@ import java.util.UUID;
 public record UpdateEntryCommand(
         UUID userId,
         String commandKey,
-        UUID entryId,
+        UUID transactionId,
         UUID accountId,
         UUID toAccountId,
         UUID categoryId,

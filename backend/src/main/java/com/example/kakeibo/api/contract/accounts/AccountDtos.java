@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -18,7 +19,7 @@ public class AccountDtos {
             @NotNull Currency currency,
             @Size(max = 64) String icon,
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String color,
-            BigDecimal balanceSnapshot) {}
+            BigDecimal startingBalance) {}
 
     public record UpdateAccountRequest(
             @Size(max = 100) String name,
@@ -26,7 +27,7 @@ public class AccountDtos {
             Currency currency,
             @Size(max = 64) String icon,
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String color,
-            BigDecimal balanceSnapshot) {}
+            BigDecimal startingBalance) {}
 
     public record AdjustBalanceRequest(
             @NotNull BigDecimal targetBalance,
@@ -40,7 +41,9 @@ public class AccountDtos {
             Currency currency,
             String icon,
             String color,
-            BigDecimal balanceSnapshot,
+            BigDecimal startingBalance,
+            LocalDate startingBalanceAt,
+            BigDecimal currentBalance,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt) {}
 }

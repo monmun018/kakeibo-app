@@ -11,7 +11,6 @@ import static com.example.kakeibo.contexts.receipt.infrastructure.ReceiptOcrStat
 
 import com.example.kakeibo.api.error.ConflictException;
 import com.example.kakeibo.api.error.NotFoundException;
-import com.example.kakeibo.contexts.accounts.application.WalletAccountApplicationService.RecalculateBalanceCommand;
 import com.example.kakeibo.contexts.accounts.infrastructure.persistence.AccountEntity;
 import com.example.kakeibo.contexts.categories.infrastructure.persistence.CategoryEntity;
 import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService.ConfirmDraftCommand;
@@ -19,8 +18,9 @@ import com.example.kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrAp
 import com.example.kakeibo.contexts.receipt.infrastructure.persistence.ReceiptConfirmRequestEntity;
 import com.example.kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftEntity;
 import com.example.kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionEntity;
-import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionEntity;
-import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionType;
+import com.example.kakeibo.contexts.transactions.application.CanonicalTransactionApplicationService;
+import com.example.kakeibo.contexts.transactions.domain.ReadTransactionType;
+import com.example.kakeibo.sharedkernel.domain.Currency;
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.observation.Observation;
@@ -30,6 +30,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
@@ -113,10 +114,9 @@ public class ConfirmDraftUseCase {
             }
 
             BigDecimal finalAmount = draft.getTotal().abs();
-            TransactionType transactionType = TransactionType.INCOME;
+            ReadTransactionType transactionType = ReadTransactionType.INCOME;
             if (category == null || !"INCOME".equalsIgnoreCase(category.getType())) {
-                finalAmount = finalAmount.negate();
-                transactionType = TransactionType.EXPENSE;
+                transactionType = ReadTransactionType.EXPENSE;
             }
 
             LocalDate txnDate = command.txnDateOverride() != null
@@ -125,22 +125,38 @@ public class ConfirmDraftUseCase {
             String note = support.renderNote(command.noteTemplate(), draft);
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
 
-            TransactionEntity transaction = new TransactionEntity();
-            transaction.setUser(session.getUser());
-            transaction.setAccount(account);
-            transaction.setCategory(category);
-            transaction.setType(transactionType.name());
-            transaction.setAmount(finalAmount);
-            transaction.setCurrency(account.getCurrency().toUpperCase(Locale.ROOT));
-            transaction.setTxnDate(txnDate);
-            transaction.setNote(note);
-            transaction.setCreatedAt(now);
-            transaction.setUpdatedAt(now);
-
-            TransactionEntity saved = support.transactionRepository().save(transaction);
+            UUID transactionId = support.canonicalTransactionApplicationService().create(
+                    new CanonicalTransactionApplicationService.TransactionCreateCommand(
+                            command.userId(),
+                            account.getId(),
+                            null,
+                            category != null ? category.getId() : null,
+                            transactionType,
+                            finalAmount,
+                            Currency.of(account.getCurrency()),
+                            txnDate,
+                            draft.getMerchantName(),
+                            note,
+                            "posted",
+                            false,
+                            null,
+                            now,
+                            new CanonicalTransactionApplicationService.SourceMetadataCommand(
+                                    "receipt",
+                                    "receipt_ocr",
+                                    null,
+                                    session.getId().toString(),
+                                    null,
+                                    null,
+                                    null,
+                                    draft.getId().toString(),
+                                    session.getId() + ":" + draft.getId(),
+                                    null,
+                                    now,
+                                    now)));
             session.setReceiptStatus(STATUS_CONFIRMED);
             session.setConfirmedAt(now);
-            session.setConfirmedTransactionId(saved.getId());
+            session.setConfirmedTransactionId(transactionId);
             session.setUpdatedAt(now);
             support.receiptSessionRepository().save(session);
 
@@ -149,12 +165,11 @@ public class ConfirmDraftUseCase {
             support.receiptDraftRepository().save(draft);
             support.receiptDraftCorrectionRepository().updateStatusForDraft(draft.getId(), "RECORDED", "CONFIRMED", now);
 
-            support.walletAccountApplicationService().recalculateBalance(new RecalculateBalanceCommand(account.getId()));
             support.monthlyReportSnapshotService().rebuildMonth(command.userId(), txnDate);
 
-            ReceiptConfirmResult response = new ReceiptConfirmResult(draft.getId(), saved.getId(), session.getId(), STATUS_CONFIRMED);
+            ReceiptConfirmResult response = new ReceiptConfirmResult(draft.getId(), transactionId, session.getId(), STATUS_CONFIRMED);
             confirmRequest.setStatus(CONFIRM_SUCCEEDED);
-            confirmRequest.setTransactionId(saved.getId());
+            confirmRequest.setTransactionId(transactionId);
             confirmRequest.setResponseJson(support.writeJson(response));
             confirmRequest.setUpdatedAt(now);
             support.receiptConfirmRequestRepository().save(confirmRequest);

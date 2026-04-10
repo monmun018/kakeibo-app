@@ -38,13 +38,15 @@ type CalendarDayItem = {
   type: "income" | "expense" | "transfer";
   accountId: string;
   accountName: string;
+  toAccountId?: string;
+  toAccountName?: string;
   categoryId?: string;
   categoryName?: string;
   amount: number;
   currency: string;
   txnDate: string;
   note?: string;
-  transferGroupId?: string;
+  postingStatus?: string;
 };
 
 type CalendarDayResponse = {
@@ -266,7 +268,13 @@ export default function CalendarPage() {
       if (type) params.set("type", type);
       if (categoryId) params.set("categoryId", categoryId);
       const data = await request<CalendarDayResponse>(`/reports/calendar-day?${params.toString()}`);
-      setDayData(data);
+      setDayData({
+        ...data,
+        items: data.items.map((item) => ({
+          ...item,
+          toAccountId: item.toAccountId,
+        })),
+      });
     } catch (err: any) {
       setError(err?.message || t("calendar.errors.loadDay"));
     } finally {
@@ -426,11 +434,12 @@ export default function CalendarPage() {
       if (!Number.isFinite(amount) || amount <= 0) throw new Error(t("transactions.errors.amountInvalid"));
 
       if (createForm.type === "transfer") {
-        await request("/transactions/transfers", {
+        await request("/transactions", {
           method: "POST",
           body: JSON.stringify({
             commandKey: generateCommandKey("transfer"),
-            fromAccountId: createForm.accountId,
+            type: "transfer",
+            accountId: createForm.accountId,
             toAccountId: createForm.toAccountId,
             amount,
             txnDate: createForm.txnDate || null,
@@ -442,9 +451,9 @@ export default function CalendarPage() {
           method: "POST",
           body: JSON.stringify({
             commandKey: generateCommandKey("record"),
+            type: createForm.type,
             accountId: createForm.accountId,
             categoryId: createForm.categoryId || null,
-            entryType: createForm.type.toUpperCase(),
             amount,
             currency,
             txnDate: createForm.txnDate || null,
@@ -498,9 +507,9 @@ export default function CalendarPage() {
         method: "PATCH",
         body: JSON.stringify({
           commandKey: generateCommandKey("update"),
+          type: editing.type,
           accountId: editing.accountId,
           categoryId: editing.categoryId || null,
-          entryType: editing.type === "expense" ? "EXPENSE" : "INCOME",
           currency: account.currency,
           amount,
           txnDate: editDate,
@@ -529,9 +538,7 @@ export default function CalendarPage() {
       });
       setDayData((prev) => {
         if (!prev) return prev;
-        const nextItems = deletingTxn.transferGroupId
-          ? prev.items.filter((item) => item.transferGroupId !== deletingTxn.transferGroupId)
-          : prev.items.filter((item) => item.id !== deletingTxn.id);
+        const nextItems = prev.items.filter((item) => item.id !== deletingTxn.id);
         if (nextItems.length === prev.items.length) return prev;
         const summary = summarizeDayItems(nextItems);
         setMonthData((prevMonth) => {
@@ -566,9 +573,9 @@ export default function CalendarPage() {
         body: JSON.stringify({
           commandKey: generateCommandKey("update"),
           accountId: sourceItem.accountId,
-          toAccountId: null,
+          toAccountId: sourceItem.type === "transfer" ? sourceItem.toAccountId || null : null,
           categoryId: sourceItem.categoryId || null,
-          entryType: sourceItem.type === "expense" ? "EXPENSE" : sourceItem.type === "income" ? "INCOME" : null,
+          type: sourceItem.type,
           currency: sourceItem.currency,
           amount: Math.abs(sourceItem.amount),
           txnDate: toDate,

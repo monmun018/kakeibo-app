@@ -56,17 +56,21 @@ public class CalendarDayQueryHandler {
         List<CalendarDayTransactionResult> items = txs.stream()
                 .sorted(Comparator.comparing(TransactionReadPort.ReadTransactionRow::createdAt).reversed())
                 .map(tx -> new CalendarDayTransactionResult(
-                        tx.entryId(),
+                        tx.transactionId(),
                         ReadTransactionType.of(tx.type()),
                         tx.accountId(),
                         accountNames.getOrDefault(tx.accountId(), tx.accountId().toString()),
+                        tx.toAccountId(),
+                        tx.toAccountId() != null
+                                ? accountNames.getOrDefault(tx.toAccountId(), tx.toAccountId().toString())
+                                : null,
                         tx.categoryId(),
                         tx.categoryId() != null ? categoryNames.getOrDefault(tx.categoryId(), tx.categoryId().toString()) : null,
                         tx.amount(),
                         tx.currency(),
                         tx.txnDate(),
                         tx.note(),
-                        tx.transferGroupId()))
+                        tx.postingStatus()))
                 .toList();
 
         return new CalendarDayResult(

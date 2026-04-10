@@ -1,8 +1,7 @@
 package com.example.kakeibo.contexts.budgets.infrastructure.external;
 
 import com.example.kakeibo.contexts.budgets.application.port.SpendingQueryPort;
-import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionReadModelEntity;
-import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionReadModelRepository;
+import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Map;
@@ -13,20 +12,20 @@ import org.springframework.stereotype.Component;
 @Component
 public class TransactionReadBudgetSpendingAdapter implements SpendingQueryPort {
 
-    private final TransactionReadModelRepository transactionReadModelRepository;
+    private final TransactionRepository transactionRepository;
 
-    public TransactionReadBudgetSpendingAdapter(TransactionReadModelRepository transactionReadModelRepository) {
-        this.transactionReadModelRepository = transactionReadModelRepository;
+    public TransactionReadBudgetSpendingAdapter(TransactionRepository transactionRepository) {
+        this.transactionRepository = transactionRepository;
     }
 
     @Override
     public Map<UUID, BigDecimal> expenseTotalsByCategory(UUID userId, LocalDate startDate, LocalDate endDate) {
-        return transactionReadModelRepository.findForCalendar(userId, startDate, endDate, null, null, null).stream()
-                .filter(tx -> tx.getCategoryId() != null)
+        return transactionRepository.findVisibleByFilters(userId, startDate, endDate, null, null, "expense").stream()
+                .filter(tx -> tx.getCategory() != null)
                 .collect(Collectors.groupingBy(
-                        TransactionReadModelEntity::getCategoryId,
+                        tx -> tx.getCategory().getId(),
                         Collectors.mapping(
-                                TransactionReadModelEntity::getAmount,
-                                Collectors.reducing(BigDecimal.ZERO, amount -> amount.abs(), BigDecimal::add))));
+                                tx -> tx.getAmount(),
+                                Collectors.reducing(BigDecimal.ZERO, BigDecimal::add))));
     }
 }

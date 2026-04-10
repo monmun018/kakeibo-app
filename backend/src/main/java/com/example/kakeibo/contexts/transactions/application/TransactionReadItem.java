@@ -7,13 +7,15 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 public record TransactionReadItem(
-        UUID entryId,
+        UUID transactionId,
         ReadTransactionType type,
         BigDecimal amount,
         Currency currency,
         LocalDate txnDate,
         UUID accountId,
+        UUID toAccountId,
         UUID categoryId,
+        String counterpartyName,
         String note,
-        UUID transferGroupId) {
+        String postingStatus) {
 }

@@ -45,7 +45,7 @@ class ApiEndpointContractTest {
             "PATCH /categories/{id}",
             "PATCH /drafts/{draftId}",
             "PATCH /accounts/{id}",
-            "PATCH /transactions/{entryId}",
+            "PATCH /transactions/{transactionId}",
             "PATCH /users/me",
             "POST /accounts",
             "POST /accounts/{id}/adjust-balance",
@@ -66,8 +66,7 @@ class ApiEndpointContractTest {
             "POST /transactions",
             "POST /transactions/import/pdf/commit",
             "POST /transactions/import/pdf/preview",
-            "POST /transactions/transfers",
-            "POST /transactions/{entryId}/delete",
+            "POST /transactions/{transactionId}/delete",
             "POST /users/me/password");
 
     @Test

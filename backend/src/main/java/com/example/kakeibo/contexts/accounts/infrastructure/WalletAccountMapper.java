@@ -19,7 +19,9 @@ public final class WalletAccountMapper {
                 Currency.of(entity.getCurrency()),
                 entity.getIcon(),
                 entity.getColor(),
-                entity.getBalanceSnapshot(),
+                entity.getStartingBalance(),
+                entity.getStartingBalanceAt(),
+                entity.getCurrentBalance(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt());
     }
@@ -30,6 +32,9 @@ public final class WalletAccountMapper {
         entity.setCurrency(walletAccount.currency().code());
         entity.setIcon(walletAccount.icon());
         entity.setColor(walletAccount.color());
+        entity.setStartingBalance(walletAccount.startingBalance());
+        entity.setStartingBalanceAt(walletAccount.startingBalanceAt());
+        entity.setCurrentBalance(walletAccount.currentBalance());
         entity.setUpdatedAt(walletAccount.updatedAt());
     }
 }

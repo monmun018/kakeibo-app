@@ -8,7 +8,7 @@ import com.example.kakeibo.api.contract.reporting.ReportingDtos.CurrencySummary;
 import com.example.kakeibo.api.contract.reporting.ReportingDtos.MonthlySummaryResponse;
 import com.example.kakeibo.platform.security.UserPrincipal;
 import com.example.kakeibo.contexts.reporting.application.MonthlySummaryResult;
-import com.example.kakeibo.contexts.reporting.application.LedgerReportingApplicationService;
+import com.example.kakeibo.contexts.reporting.application.ReportingApplicationService;
 import com.example.kakeibo.contexts.reporting.application.CategorySummaryResult;
 import com.example.kakeibo.contexts.reporting.application.CurrencySummaryResult;
 import com.example.kakeibo.contexts.transactions.application.CalendarDayAggregateResult;
@@ -31,17 +31,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/reports")
 public class ReportingController {
 
-    private final LedgerReportingApplicationService ledgerReportingApplicationService;
+    private final ReportingApplicationService reportingApplicationService;
 
-    public ReportingController(LedgerReportingApplicationService ledgerReportingApplicationService) {
-        this.ledgerReportingApplicationService = ledgerReportingApplicationService;
+    public ReportingController(ReportingApplicationService reportingApplicationService) {
+        this.reportingApplicationService = reportingApplicationService;
     }
 
     @GetMapping("/monthly-summary")
     public ResponseEntity<MonthlySummaryResponse> monthlySummary(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam("month") @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return ResponseEntity.ok(toResponse(ledgerReportingApplicationService.monthlySummary(principal.id(), month)));
+        return ResponseEntity.ok(toResponse(reportingApplicationService.monthlySummary(principal.id(), month)));
     }
 
     @GetMapping("/calendar-month")
@@ -51,7 +51,7 @@ public class ReportingController {
             @RequestParam(name = "accountId", required = false) UUID accountId,
             @RequestParam(name = "categoryId", required = false) UUID categoryId,
             @RequestParam(name = "type", required = false) String type) {
-        return ResponseEntity.ok(toResponse(ledgerReportingApplicationService.calendarMonth(
+        return ResponseEntity.ok(toResponse(reportingApplicationService.calendarMonth(
                 principal.id(),
                 month,
                 accountId,
@@ -66,7 +66,7 @@ public class ReportingController {
             @RequestParam(name = "accountId", required = false) UUID accountId,
             @RequestParam(name = "categoryId", required = false) UUID categoryId,
             @RequestParam(name = "type", required = false) String type) {
-        return ResponseEntity.ok(toResponse(ledgerReportingApplicationService.calendarDay(
+        return ResponseEntity.ok(toResponse(reportingApplicationService.calendarDay(
                 principal.id(),
                 date,
                 accountId,
@@ -124,16 +124,18 @@ public class ReportingController {
 
     private CalendarDayTransaction toResponse(CalendarDayTransactionResult result) {
         return new CalendarDayTransaction(
-                result.entryId(),
+                result.transactionId(),
                 result.type(),
                 result.accountId(),
                 result.accountName(),
+                result.toAccountId(),
+                result.toAccountName(),
                 result.categoryId(),
                 result.categoryName(),
                 result.amount(),
                 result.currency(),
                 result.txnDate(),
                 result.note(),
-                result.transferGroupId());
+                result.postingStatus());
     }
 }

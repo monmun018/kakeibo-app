@@ -40,6 +40,10 @@ public class TransactionEntity {
     private AccountEntity account;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "to_account_id")
+    private AccountEntity toAccount;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private CategoryEntity category;
 
@@ -58,8 +62,17 @@ public class TransactionEntity {
     @Column(name = "note")
     private String note;
 
-    @Column(name = "transfer_group_id")
-    private UUID transferGroupId;
+    @Column(name = "counterparty_name")
+    private String counterpartyName;
+
+    @Column(name = "posting_status", nullable = false)
+    private String postingStatus = "posted";
+
+    @Column(name = "is_user_edited", nullable = false)
+    private boolean userEdited;
+
+    @Column(name = "deleted_at")
+    private OffsetDateTime deletedAt;
 
     @Column(name = "idempotency_key")
     private String idempotencyKey;

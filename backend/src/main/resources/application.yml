@@ -34,13 +34,6 @@ app:
       include-resource-snapshot: ${APP_OBSERVABILITY_HTTP_INCLUDE_RESOURCE_SNAPSHOT:true}
       slow-request-threshold-ms: ${APP_OBSERVABILITY_HTTP_SLOW_REQUEST_THRESHOLD_MS:1500}
       skip-path-prefixes: ${APP_OBSERVABILITY_HTTP_SKIP_PATH_PREFIXES:/health,/actuator/health}
-  ledger:
-    events:
-      exchange: ${LEDGER_EVENTS_EXCHANGE:kakeibo.ledger.events}
-      transactions-queue: ${LEDGER_EVENTS_TX_QUEUE:kakeibo.ledger.projection.transactions}
-      balances-queue: ${LEDGER_EVENTS_BALANCE_QUEUE:kakeibo.ledger.projection.balances}
-      outbox-poll-ms: ${LEDGER_OUTBOX_POLL_MS:2000}
-      max-retries: ${LEDGER_OUTBOX_MAX_RETRIES:25}
   security:
     jwt:
       secret: ${JWT_SECRET:change-me-dev-secret}

@@ -1,7 +1,7 @@
 package com.example.kakeibo.contexts.accounts.application;
 
 import com.example.kakeibo.api.error.NotFoundException;
-import com.example.kakeibo.contexts.accounts.application.port.AccountLedgerPort;
+import com.example.kakeibo.contexts.accounts.application.port.AccountTransactionPort;
 import com.example.kakeibo.contexts.accounts.application.port.WalletAccountStorePort;
 import com.example.kakeibo.contexts.accounts.domain.AccountType;
 import com.example.kakeibo.contexts.accounts.domain.WalletAccount;
@@ -21,18 +21,15 @@ public class WalletAccountApplicationService {
 
     private final IdentityUserAccessPort identityUserAccessPort;
     private final WalletAccountStorePort walletAccountStorePort;
-    private final AccountLedgerPort accountLedgerPort;
-    private final AccountProjectionCoordinator accountProjectionCoordinator;
+    private final AccountTransactionPort accountTransactionPort;
 
     public WalletAccountApplicationService(
             IdentityUserAccessPort identityUserAccessPort,
             WalletAccountStorePort walletAccountStorePort,
-            AccountLedgerPort accountLedgerPort,
-            AccountProjectionCoordinator accountProjectionCoordinator) {
+            AccountTransactionPort accountTransactionPort) {
         this.identityUserAccessPort = identityUserAccessPort;
         this.walletAccountStorePort = walletAccountStorePort;
-        this.accountLedgerPort = accountLedgerPort;
-        this.accountProjectionCoordinator = accountProjectionCoordinator;
+        this.accountTransactionPort = accountTransactionPort;
     }
 
     @Transactional
@@ -49,16 +46,22 @@ public class WalletAccountApplicationService {
                 command.color() != null && !command.color().isBlank() ? command.color().trim() : "#0ea5e9",
                 now);
 
-        BigDecimal openingBalance = command.balanceSnapshot() != null ? command.balanceSnapshot() : BigDecimal.ZERO;
+        BigDecimal openingBalance = command.startingBalance() != null ? command.startingBalance() : BigDecimal.ZERO;
         if (openingBalance.compareTo(BigDecimal.ZERO) != 0) {
-            recordInternalEntry(
-                    command.userId(),
-                    walletAccount,
-                    TransactionType.OPENING_BALANCE,
+            WalletAccount updated = new WalletAccount(
+                    walletAccount.id(),
+                    walletAccount.userId(),
+                    walletAccount.name(),
+                    walletAccount.type(),
+                    walletAccount.currency(),
+                    walletAccount.icon(),
+                    walletAccount.color(),
                     openingBalance,
                     LocalDate.now(),
-                    "Initial balance",
-                    "account-open");
+                    openingBalance,
+                    walletAccount.createdAt(),
+                    now);
+            walletAccountStorePort.save(updated);
         }
         return walletAccountStorePort.requireOwned(command.userId(), walletAccount.id());
     }
@@ -75,7 +78,7 @@ public class WalletAccountApplicationService {
         AccountType requestedType = command.type() != null ? command.type() : current.type();
         current.assertCurrencyCanChangeTo(
                 requestedCurrency,
-                walletAccountStorePort.hasLedgerEntries(command.userId(), command.accountId()));
+                walletAccountStorePort.hasTransactions(command.userId(), command.accountId()));
 
         WalletAccount updated = current.withMetadata(
                 command.name() != null ? command.name() : current.name(),
@@ -86,12 +89,29 @@ public class WalletAccountApplicationService {
                 OffsetDateTime.now());
         walletAccountStorePort.save(updated);
 
-        if (command.balanceSnapshot() != null) {
-            applyBalanceAdjustment(
-                    command.userId(),
-                    updated.id(),
-                    command.balanceSnapshot(),
-                    "Balance adjustment (account update)");
+        if (command.startingBalance() != null) {
+            if (!walletAccountStorePort.hasTransactions(command.userId(), updated.id())) {
+                WalletAccount rebalanced = new WalletAccount(
+                        updated.id(),
+                        updated.userId(),
+                        updated.name(),
+                        updated.type(),
+                        updated.currency(),
+                        updated.icon(),
+                        updated.color(),
+                        command.startingBalance(),
+                        updated.startingBalanceAt() != null ? updated.startingBalanceAt() : LocalDate.now(),
+                        command.startingBalance(),
+                        updated.createdAt(),
+                        OffsetDateTime.now());
+                walletAccountStorePort.save(rebalanced);
+            } else {
+                applyBalanceAdjustment(
+                        command.userId(),
+                        updated.id(),
+                        command.startingBalance(),
+                        "Balance adjustment (account update)");
+            }
         }
         return walletAccountStorePort.requireOwned(command.userId(), command.accountId());
     }
@@ -108,32 +128,43 @@ public class WalletAccountApplicationService {
     @Transactional
     public void recalculateBalance(RecalculateBalanceCommand command) {
         WalletAccount walletAccount = walletAccountStorePort.requireById(command.accountId());
-        accountProjectionCoordinator.rebuildBalanceOnly(walletAccount.userId(), walletAccount.id());
+        BigDecimal recalculated = walletAccount.startingBalance().add(accountTransactionPort.currentNetEffect(walletAccount.id()));
+        walletAccountStorePort.save(new WalletAccount(
+                walletAccount.id(),
+                walletAccount.userId(),
+                walletAccount.name(),
+                walletAccount.type(),
+                walletAccount.currency(),
+                walletAccount.icon(),
+                walletAccount.color(),
+                walletAccount.startingBalance(),
+                walletAccount.startingBalanceAt(),
+                recalculated,
+                walletAccount.createdAt(),
+                OffsetDateTime.now()));
     }
 
     @Transactional
     public void delete(DeleteAccountCommand command) {
-        walletAccountStorePort.purgeSoftDeletedLedgerEntries(command.userId(), command.accountId());
-        if (walletAccountStorePort.hasLedgerEntries(command.userId(), command.accountId())) {
-            throw new IllegalArgumentException("Cannot delete account with existing ledger entries");
+        walletAccountStorePort.purgeSoftDeletedTransactions(command.userId(), command.accountId());
+        if (walletAccountStorePort.hasTransactions(command.userId(), command.accountId())) {
+            throw new IllegalArgumentException("Cannot delete account with existing transactions");
         }
         walletAccountStorePort.deleteOwned(command.userId(), command.accountId());
     }
 
     private void applyBalanceAdjustment(UUID userId, UUID accountId, BigDecimal targetBalance, String note) {
         WalletAccount walletAccount = walletAccountStorePort.requireOwned(userId, accountId);
-        accountProjectionCoordinator.rebuildBalanceOnly(userId, accountId);
-        WalletAccount latest = walletAccountStorePort.requireOwned(userId, accountId);
-        BigDecimal current = latest.balanceSnapshot() != null ? latest.balanceSnapshot() : BigDecimal.ZERO;
+        BigDecimal current = walletAccount.currentBalance() != null ? walletAccount.currentBalance() : BigDecimal.ZERO;
         BigDecimal delta = targetBalance.subtract(current);
         if (delta.compareTo(BigDecimal.ZERO) == 0) {
             return;
         }
         recordInternalEntry(
                 userId,
-                latest,
-                TransactionType.ADJUSTMENT,
-                delta,
+                walletAccount,
+                delta.signum() >= 0 ? TransactionType.INCOME : TransactionType.EXPENSE,
+                delta.abs(),
                 LocalDate.now(),
                 note != null && !note.isBlank() ? note.trim() : "Balance adjustment",
                 "account-adjust");
@@ -147,7 +178,7 @@ public class WalletAccountApplicationService {
             LocalDate txnDate,
             String note,
             String commandPrefix) {
-        accountLedgerPort.recordEntry(
+        accountTransactionPort.recordEntry(
                 userId,
                 walletAccount.id(),
                 entryType,
@@ -156,7 +187,6 @@ public class WalletAccountApplicationService {
                 txnDate,
                 note,
                 commandPrefix);
-        accountProjectionCoordinator.rebuildAfterLedgerWrite(userId, walletAccount.id(), txnDate);
     }
 
     public record CreateAccountCommand(
@@ -166,7 +196,7 @@ public class WalletAccountApplicationService {
             Currency currency,
             String icon,
             String color,
-            BigDecimal balanceSnapshot) {
+            BigDecimal startingBalance) {
     }
 
     public record ListAccountsQuery(UUID userId) {
@@ -180,7 +210,7 @@ public class WalletAccountApplicationService {
             Currency currency,
             String icon,
             String color,
-            BigDecimal balanceSnapshot) {
+            BigDecimal startingBalance) {
     }
 
     public record AdjustBalanceCommand(

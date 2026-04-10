@@ -1,8 +1,8 @@
 package com.example.kakeibo.contexts.transactions.infrastructure.external;
 
 import com.example.kakeibo.contexts.transactions.application.port.TransactionReadPort;
-import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionReadModelEntity;
-import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionReadModelRepository;
+import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionEntity;
+import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionRepository;
 import com.example.kakeibo.sharedkernel.domain.Currency;
 import java.time.LocalDate;
 import java.util.List;
@@ -14,10 +14,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class PersistenceTransactionReadAdapter implements TransactionReadPort {
 
-    private final TransactionReadModelRepository transactionReadModelRepository;
+    private final TransactionRepository transactionRepository;
 
-    public PersistenceTransactionReadAdapter(TransactionReadModelRepository transactionReadModelRepository) {
-        this.transactionReadModelRepository = transactionReadModelRepository;
+    public PersistenceTransactionReadAdapter(TransactionRepository transactionRepository) {
+        this.transactionRepository = transactionRepository;
     }
 
     @Override
@@ -30,7 +30,7 @@ public class PersistenceTransactionReadAdapter implements TransactionReadPort {
             String type,
             int page,
             int size) {
-        var resultPage = transactionReadModelRepository.search(
+        var resultPage = transactionRepository.searchByUserWithFilters(
                 userId,
                 fromDate,
                 toDate,
@@ -54,23 +54,26 @@ public class PersistenceTransactionReadAdapter implements TransactionReadPort {
             UUID accountId,
             UUID categoryId,
             String type) {
-        return transactionReadModelRepository.findForCalendar(userId, fromDate, toDate, accountId, categoryId, type).stream()
+        return transactionRepository.findVisibleByFilters(userId, fromDate, toDate, accountId, categoryId, type).stream()
                 .map(this::toRow)
                 .toList();
     }
 
-    private ReadTransactionRow toRow(TransactionReadModelEntity entity) {
+    private ReadTransactionRow toRow(TransactionEntity entity) {
         return new ReadTransactionRow(
-                entity.getEntryId(),
-                entity.getUserId(),
-                entity.getAccountId(),
-                entity.getCategoryId(),
+                entity.getId(),
+                entity.getUser().getId(),
+                entity.getAccount().getId(),
+                entity.getToAccount() != null ? entity.getToAccount().getId() : null,
+                entity.getCategory() != null ? entity.getCategory().getId() : null,
                 entity.getType(),
                 entity.getAmount(),
                 Currency.of(entity.getCurrency()),
                 entity.getTxnDate(),
+                entity.getCounterpartyName(),
                 entity.getNote(),
-                entity.getTransferGroupId(),
-                entity.getCreatedAt());
+                entity.getPostingStatus(),
+                entity.getCreatedAt(),
+                entity.getUpdatedAt());
     }
 }

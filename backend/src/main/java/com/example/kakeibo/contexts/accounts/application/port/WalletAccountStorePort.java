@@ -26,9 +26,9 @@ public interface WalletAccountStorePort {
 
     WalletAccount save(WalletAccount walletAccount);
 
-    boolean hasLedgerEntries(UUID userId, UUID accountId);
+    boolean hasTransactions(UUID userId, UUID accountId);
 
-    long purgeSoftDeletedLedgerEntries(UUID userId, UUID accountId);
+    long purgeSoftDeletedTransactions(UUID userId, UUID accountId);
 
     void deleteOwned(UUID userId, UUID accountId);
 }

@@ -16,20 +16,19 @@ type Account = { id: string; name: string; currency: string };
 type Category = { id: string; name: string; type: "income" | "expense" };
 type TransactionType = "income" | "expense" | "transfer";
 type ServerTransaction = {
-  entryId: string;
+  transactionId: string;
   type: TransactionType;
   accountId: string;
+  toAccountId?: string;
   categoryId?: string;
   amount: number;
   currency: string;
   txnDate?: string;
+  postingStatus?: string;
+  counterpartyName?: string;
   note?: string;
-  transferGroupId?: string;
 };
-type Transaction = ServerTransaction & {
-  txnDate?: string;
-  toAccountId?: string;
-};
+type Transaction = ServerTransaction;
 
 type ApiListResponse<T> = { items?: T[] };
 type PageResponse<T> = { items: T[]; page: number; size: number; total: number };
@@ -302,28 +301,7 @@ export default function TransactionsPage() {
       >(`/transactions?${queryParams}`);
       const items = (Array.isArray(res) ? res : (res as any).items || (res as any).data || []) as ServerTransaction[];
       const totalCount = (res as any).total ?? items.length;
-      const groupedTransfers = new Map<string, ServerTransaction[]>();
-      for (const tx of items) {
-        if (tx.transferGroupId) {
-          const group = groupedTransfers.get(tx.transferGroupId) || [];
-          group.push(tx);
-          groupedTransfers.set(tx.transferGroupId, group);
-        }
-      }
-      const normalized: Transaction[] = items.map((tx) => {
-        let toAccountId: string | undefined;
-        if (tx.type === "transfer" && tx.transferGroupId) {
-          const group = groupedTransfers.get(tx.transferGroupId) || [];
-          const peer = group.find((item) => item.entryId !== tx.entryId);
-          toAccountId = peer?.accountId;
-        }
-        return {
-        ...tx,
-        txnDate: tx.txnDate || (tx as any).occurredAt,
-        toAccountId,
-        };
-      });
-      setTransactions(normalized);
+      setTransactions(items.map((tx) => ({ ...tx, txnDate: tx.txnDate || (tx as any).occurredAt })));
       setTotal(totalCount);
     } catch (err: any) {
       setError(err?.message || t("transactions.errors.loadTransactions"));
@@ -398,48 +376,33 @@ export default function TransactionsPage() {
       }
 
       if (form.type === "transfer") {
-        if (editing) {
-          await request(`/transactions/${editing.entryId}`, {
-            method: "PATCH",
-            body: JSON.stringify({
-              commandKey: generateCommandKey("update"),
-              accountId: form.accountId,
-              toAccountId: form.toAccountId || null,
-              categoryId: null,
-              entryType: "TRANSFER",
-              amount,
-              currency: derivedCurrency.trim().toUpperCase(),
-              txnDate: form.occurredAt || null,
-              note: form.note || null,
-            }),
-          });
-        } else {
-          await request("/transactions/transfers", {
-            method: "POST",
-            body: JSON.stringify({
-              commandKey: generateCommandKey("transfer"),
-              fromAccountId: form.accountId,
-              toAccountId: form.toAccountId,
-              amount,
-              txnDate: form.occurredAt || null,
-              note: form.note || null,
-            }),
-          });
-        }
+        await request(editing ? `/transactions/${editing.transactionId}` : "/transactions", {
+          method: editing ? "PATCH" : "POST",
+          body: JSON.stringify({
+            commandKey: generateCommandKey(editing ? "update" : "transfer"),
+            type: "transfer",
+            accountId: form.accountId,
+            toAccountId: form.toAccountId || null,
+            categoryId: null,
+            amount,
+            txnDate: form.occurredAt || null,
+            note: form.note || null,
+          }),
+        });
       } else {
         const body = {
           commandKey: generateCommandKey(editing ? "update" : "record"),
+          type: form.type,
           accountId: form.accountId,
           toAccountId: null,
           categoryId: form.categoryId || null,
-          entryType: form.type.toUpperCase(),
           amount,
           currency: derivedCurrency.trim().toUpperCase(),
           txnDate: form.occurredAt || null,
           note: form.note || null,
         };
         if (editing) {
-          await request(`/transactions/${editing.entryId}`, { method: "PATCH", body: JSON.stringify(body) });
+          await request(`/transactions/${editing.transactionId}`, { method: "PATCH", body: JSON.stringify(body) });
         } else {
           await request("/transactions", { method: "POST", body: JSON.stringify(body) });
         }
@@ -460,15 +423,11 @@ export default function TransactionsPage() {
     setPendingDeleteTxn(null);
     setError(null);
     try {
-      await request(`/transactions/${deletingTxn.entryId}/delete`, {
+      await request(`/transactions/${deletingTxn.transactionId}/delete`, {
         method: "POST",
         body: JSON.stringify({ commandKey: generateCommandKey("delete") }),
       });
-      setTransactions((prev) =>
-        deletingTxn.transferGroupId
-          ? prev.filter((txn) => txn.transferGroupId !== deletingTxn.transferGroupId)
-          : prev.filter((txn) => txn.entryId !== deletingTxn.entryId),
-      );
+      setTransactions((prev) => prev.filter((txn) => txn.transactionId !== deletingTxn.transactionId));
       notification.success(t("transactions.deleted"));
     } catch (err: any) {
       setError(err?.message || t("transactions.errors.deleteFailed"));
@@ -699,7 +658,7 @@ export default function TransactionsPage() {
                             ? "bg-emerald-50 text-emerald-700"
                             : "bg-blue-50 text-blue-700";
                       return (
-                        <article key={txn.entryId} className="px-3 py-2 transition hover:bg-slate-50">
+                        <article key={txn.transactionId} className="px-3 py-2 transition hover:bg-slate-50">
                           <div className="grid items-center gap-2 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto_auto]">
                             <div className="min-w-0">
                               <p className="truncate text-sm font-semibold leading-5 text-slate-900">

@@ -47,14 +47,16 @@ public class ListTransactionsQueryHandler {
 
     private TransactionReadItem toReadItem(TransactionReadPort.ReadTransactionRow entity) {
         return new TransactionReadItem(
-                entity.entryId(),
+                entity.transactionId(),
                 ReadTransactionType.of(entity.type()),
                 entity.amount(),
                 entity.currency(),
                 entity.txnDate(),
                 entity.accountId(),
+                entity.toAccountId(),
                 entity.categoryId(),
+                entity.counterpartyName(),
                 entity.note(),
-                entity.transferGroupId());
+                entity.postingStatus());
     }
 }

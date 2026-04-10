@@ -187,11 +187,12 @@ export default function NewTransactionPage() {
     async (input: TxnInput, dateKey: string) => {
       const amount = Number(input.amount || 0);
       if (input.type === "transfer") {
-        await request("/transactions/transfers", {
+        await request("/transactions", {
           method: "POST",
           body: JSON.stringify({
             commandKey: generateCommandKey("transfer"),
-            fromAccountId: input.accountId,
+            type: "transfer",
+            accountId: input.accountId,
             toAccountId: input.toAccountId,
             amount,
             txnDate: dateKey || null,
@@ -206,9 +207,9 @@ export default function NewTransactionPage() {
         method: "POST",
         body: JSON.stringify({
           commandKey: generateCommandKey("record"),
+          type: input.type,
           accountId: input.accountId,
           categoryId: input.categoryId || null,
-          entryType: input.type === "income" ? "INCOME" : "EXPENSE",
           amount,
           currency,
           txnDate: dateKey || null,

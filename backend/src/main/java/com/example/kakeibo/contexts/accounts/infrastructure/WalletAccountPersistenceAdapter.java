@@ -5,12 +5,12 @@ import com.example.kakeibo.contexts.accounts.application.port.WalletAccountStore
 import com.example.kakeibo.contexts.accounts.domain.AccountType;
 import com.example.kakeibo.contexts.accounts.domain.WalletAccount;
 import com.example.kakeibo.sharedkernel.domain.Currency;
-import com.example.kakeibo.contexts.transactions.infrastructure.persistence.AccountBalanceReadModelRepository;
-import com.example.kakeibo.contexts.transactions.infrastructure.persistence.LedgerEntryRepository;
 import com.example.kakeibo.contexts.accounts.infrastructure.persistence.AccountEntity;
 import com.example.kakeibo.contexts.accounts.infrastructure.persistence.AccountRepository;
 import com.example.kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
+import com.example.kakeibo.contexts.transactions.infrastructure.persistence.TransactionRepository;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -21,16 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class WalletAccountPersistenceAdapter implements WalletAccountStorePort {
 
     private final AccountRepository accountRepository;
-    private final LedgerEntryRepository ledgerEntryRepository;
-    private final AccountBalanceReadModelRepository accountBalanceReadModelRepository;
+    private final TransactionRepository transactionRepository;
 
     public WalletAccountPersistenceAdapter(
             AccountRepository accountRepository,
-            LedgerEntryRepository ledgerEntryRepository,
-            AccountBalanceReadModelRepository accountBalanceReadModelRepository) {
+            TransactionRepository transactionRepository) {
         this.accountRepository = accountRepository;
-        this.ledgerEntryRepository = ledgerEntryRepository;
-        this.accountBalanceReadModelRepository = accountBalanceReadModelRepository;
+        this.transactionRepository = transactionRepository;
     }
 
     @Transactional
@@ -51,8 +48,9 @@ public class WalletAccountPersistenceAdapter implements WalletAccountStorePort {
         entity.setCurrency(currency.code());
         entity.setIcon(icon);
         entity.setColor(color);
-        entity.setInitialBalance(BigDecimal.ZERO);
-        entity.setBalanceSnapshot(BigDecimal.ZERO);
+        entity.setStartingBalance(BigDecimal.ZERO);
+        entity.setStartingBalanceAt(LocalDate.now());
+        entity.setCurrentBalance(BigDecimal.ZERO);
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         return WalletAccountMapper.toDomain(accountRepository.save(entity));
@@ -89,13 +87,13 @@ public class WalletAccountPersistenceAdapter implements WalletAccountStorePort {
     }
 
     @Transactional(readOnly = true)
-    public boolean hasLedgerEntries(UUID userId, UUID accountId) {
-        return ledgerEntryRepository.existsByUserIdAndAccountId(userId, accountId);
+    public boolean hasTransactions(UUID userId, UUID accountId) {
+        return transactionRepository.existsActiveByUserIdAndAccountId(userId, accountId);
     }
 
     @Transactional
-    public long purgeSoftDeletedLedgerEntries(UUID userId, UUID accountId) {
-        return ledgerEntryRepository.deleteSoftDeletedByUserIdAndAccountId(userId, accountId);
+    public long purgeSoftDeletedTransactions(UUID userId, UUID accountId) {
+        return transactionRepository.deleteSoftDeletedByUserIdAndAccountId(userId, accountId);
     }
 
     @Transactional
@@ -105,7 +103,6 @@ public class WalletAccountPersistenceAdapter implements WalletAccountStorePort {
         if (!entity.getUser().getId().equals(userId)) {
             throw new NotFoundException("Account not found");
         }
-        accountBalanceReadModelRepository.deleteByUserIdAndAccountId(userId, accountId);
         accountRepository.delete(entity);
     }
 }

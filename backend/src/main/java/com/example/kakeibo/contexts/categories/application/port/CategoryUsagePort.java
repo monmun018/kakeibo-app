@@ -4,7 +4,7 @@ import java.util.UUID;
 
 public interface CategoryUsagePort {
 
-    void purgeSoftDeletedEntries(UUID userId, UUID categoryId);
+    void purgeSoftDeletedTransactions(UUID userId, UUID categoryId);
 
-    boolean hasLedgerEntries(UUID userId, UUID categoryId);
+    boolean hasTransactions(UUID userId, UUID categoryId);
 }

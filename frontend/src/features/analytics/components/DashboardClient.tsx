@@ -12,7 +12,7 @@ import { CategoryDonut } from "./CategoryDonut";
 import { AccountBalances } from "./AccountBalances";
 
 type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
-type AccountResponse = { id: string; name: string; currency: string; balanceSnapshot: number };
+type AccountResponse = { id: string; name: string; currency: string; currentBalance: number };
 type MonthlySummaryResponse = {
   summaries: Array<{
     currency: string;
@@ -238,7 +238,7 @@ export function DashboardClient() {
           .map((account) => ({
             id: account.id,
             name: account.name,
-            balance: normalizeNumber(account.balanceSnapshot),
+            balance: normalizeNumber(account.currentBalance),
             currency: account.currency,
           }));
         const result: DashboardAnalyticsData = {
