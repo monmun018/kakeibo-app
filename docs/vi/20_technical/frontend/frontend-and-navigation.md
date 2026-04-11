@@ -19,6 +19,15 @@
 - Deep navigation nên hỗ trợ các đường dẫn lịch sử/chi tiết import.
 - Việc lưu UI state được định hướng cho scroll, filters, và trạng thái sidebar.
 
+## Ghi chú bề mặt auth
+- `/` tiếp tục là entrypoint cho đăng nhập và đăng ký.
+- Đăng nhập email/password vẫn là flow nền.
+- Google Sign-In là flow popup bổ sung dùng Google Identity Services khi có cấu hình `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
+- Đăng nhập Google sẽ đổi Google ID token lấy cặp JWT nội bộ hiện có của ứng dụng ở backend, nên phần còn lại của frontend vẫn giữ nguyên cách đọc `accessToken` / `refreshToken` từ local storage.
+- UI bảo mật ở profile cần phân biệt giữa:
+  - user đã có mật khẩu và có thể đổi mật khẩu
+  - user chỉ có Google và cần hành động "thiết lập mật khẩu" lần đầu
+
 ## Định hướng rapid capture
 - Rapid mode tại `transactions/new` là mô hình tương tác frontend được định hướng.
 - Batch mode có thể tiếp tục là phương án fallback trong giai đoạn chuyển tiếp.
@@ -35,3 +44,4 @@
 ## Tài liệu liên quan
 - [navigation-and-core-ux.md](../../10_business/workflows/navigation-and-core-ux.md)
 - [calendar.md](../../10_business/workflows/calendar.md)
+- [color-system.md](./color-system.md)

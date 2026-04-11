@@ -288,6 +288,25 @@ export function DashboardClient() {
       <div className="space-y-6">
         {error ? <section className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 shadow-sm">{error}</section> : null}
 
+        <section className="app-card overflow-hidden px-5 py-5 md:px-6 md:py-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl space-y-2">
+              <p className="eyebrow-label">{t("nav.dashboard")}</p>
+              <h2 className="max-w-2xl text-[24px] font-semibold leading-[1.08] tracking-[-0.03em] text-slate-950 md:text-[30px]">
+                {t("dashboard.heroTitle")}
+              </h2>
+              <p className="max-w-xl text-sm leading-6 text-slate-600">{t("dashboard.heroDescription")}</p>
+            </div>
+
+            <Link
+              href="/transactions/new"
+              className="inline-flex items-center justify-center rounded-2xl bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_30px_rgba(40,84,232,0.2)] transition hover:bg-[var(--brand-strong)]"
+            >
+              {t("dashboard.empty.addTransaction")}
+            </Link>
+          </div>
+        </section>
+
         <DashboardFilters
           monthPreset={monthPreset}
           currency={currency}

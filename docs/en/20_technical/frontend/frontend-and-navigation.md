@@ -19,6 +19,15 @@
 - Deep navigation should support import history/detail paths.
 - UI state persistence is intended for scroll, filters, and sidebar state.
 
+## Auth Surface Notes
+- `/` remains the entrypoint for sign-in and registration.
+- Email/password login remains the baseline flow.
+- Google Sign-In is an additive popup flow backed by Google Identity Services when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is configured.
+- Google sign-in exchanges the Google ID token for the app's existing backend-issued JWT pair, so the rest of the frontend continues to read `accessToken` / `refreshToken` from local storage unchanged.
+- Profile security UI should distinguish between:
+  - password-backed users who can change their password
+  - Google-only users who need an initial "set password" action instead
+
 ## Rapid Capture Direction
 - `transactions/new` rapid mode is an intended frontend interaction model.
 - Batch mode can remain as a fallback during transition.
@@ -35,3 +44,4 @@
 ## Related Documents
 - [navigation-and-core-ux.md](../../10_business/workflows/navigation-and-core-ux.md)
 - [calendar.md](../../10_business/workflows/calendar.md)
+- [color-system.md](./color-system.md)

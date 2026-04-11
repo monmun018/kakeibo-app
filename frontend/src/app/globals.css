@@ -39,7 +39,7 @@ body {
   @apply min-h-screen antialiased;
   background: transparent;
   color: var(--text-strong);
-  font-family: var(--font-space-grotesk), "Inter", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-plus-jakarta-sans), var(--font-noto-sans-jp), "Inter", system-ui, -apple-system, sans-serif;
 }
 
 a {

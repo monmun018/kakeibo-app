@@ -1,13 +1,19 @@
 import "./globals.css";
-import { Space_Grotesk } from "next/font/google";
+import { Noto_Sans_JP, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { I18nProvider } from "../components/i18n-provider";
 import { NotificationProvider } from "../components/notification-provider";
 
-const spaceGrotesk = Space_Grotesk({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-space-grotesk",
+  variable: "--font-plus-jakarta-sans",
+});
+
+const notoSansJp = Noto_Sans_JP({
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  variable: "--font-noto-sans-jp",
 });
 
 export const metadata = {
@@ -18,7 +24,7 @@ export const metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className="bg-slate-50">
-      <body className={`${spaceGrotesk.variable} min-h-screen bg-slate-50 text-slate-900`}>
+      <body className={`${plusJakartaSans.variable} ${notoSansJp.variable} min-h-screen bg-slate-50 text-slate-900`}>
         <I18nProvider>
           <NotificationProvider>{children}</NotificationProvider>
         </I18nProvider>

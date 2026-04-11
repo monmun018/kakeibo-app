@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import React, { ReactNode, useEffect, useMemo, useState } from "react";
@@ -34,6 +33,20 @@ function resolveItemTarget(pathname: string, startsWith?: string) {
     return saved.startsWith(startsWith) ? saved : pathname;
   }
   return saved.startsWith(pathname) ? saved : pathname;
+}
+
+function BrandMark({ compact = false }: { compact?: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center justify-center rounded-[14px] bg-[linear-gradient(180deg,#3466f6_0%,#2854e8_100%)] shadow-[0_14px_28px_rgba(40,84,232,0.18)] ${
+        compact ? "h-10 w-10" : "h-11 w-11"
+      }`}
+    >
+      <svg viewBox="0 0 20 20" className={compact ? "h-[18px] w-[18px] fill-white" : "h-5 w-5 fill-white"} aria-hidden="true">
+        <path d="M4 3.5h4.2v5.1L13 3.5h3.2l-5.1 5.2 5.4 7.8h-3.5L9.2 10.8 8.2 11.9v4.6H4z" />
+      </svg>
+    </span>
+  );
 }
 
 function NavIcon({
@@ -333,13 +346,13 @@ export function ProtectedShell({
     <div className="app-shell-bg min-h-screen">
       <div className="min-w-0 pb-24 lg:pb-0">
         <header className="sticky top-0 z-30 px-3 pt-3 md:px-5 lg:px-6">
-          <div className="app-surface-strong flex min-h-[72px] items-center justify-between gap-3 rounded-[28px] px-4 py-3">
+          <div className="app-surface-strong flex min-h-[76px] items-center justify-between gap-3 rounded-[30px] px-4 py-3.5">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 aria-expanded={navOpen}
                 onClick={() => setNavOpen((open) => !open)}
-                className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white/85 text-slate-700 transition hover:bg-slate-100 lg:hidden"
+                className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200/90 bg-white/90 text-slate-700 transition hover:bg-slate-50 lg:hidden"
               >
                 <span className="sr-only">{t("shell.toggleNavigation")}</span>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
@@ -352,9 +365,7 @@ export function ProtectedShell({
               </button>
 
               <Link href="/dashboard" className="hidden min-w-0 items-center gap-3 truncate lg:inline-flex">
-                <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--brand-soft)] shadow-inner">
-                  <Image src="/icon.png" alt="Kakeibo" width={22} height={22} className="h-6 w-6 rounded-md" />
-                </span>
+                <BrandMark />
                 <span className="min-w-0">
                   <span className="block truncate text-base font-bold text-slate-900">Kakeibo</span>
                   <span className="block truncate text-xs font-medium text-slate-500">{t("shell.personalFinanceCockpit")}</span>
@@ -480,7 +491,7 @@ export function ProtectedShell({
                     setDesktopToolsOpen(false);
                     setDesktopMoreOpen(false);
                   }}
-                  className="app-surface-subtle flex items-center gap-2 rounded-2xl px-3 py-2.5 text-left transition hover:bg-white/90"
+                  className="app-surface-subtle flex items-center gap-2 rounded-2xl px-3 py-2.5 text-left transition hover:bg-white/95"
                   aria-expanded={userMenuOpen}
                 >
                   <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
