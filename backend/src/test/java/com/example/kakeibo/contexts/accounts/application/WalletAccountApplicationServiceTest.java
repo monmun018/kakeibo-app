@@ -48,7 +48,7 @@ class WalletAccountApplicationServiceTest {
     void create_withInitialBalance_setsBaselineOnAccount() {
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
-        IdentityUser user = new IdentityUser(userId, "user@example.com", null, "hash", "USER", OffsetDateTime.now(), OffsetDateTime.now());
+        IdentityUser user = new IdentityUser(userId, "user@example.com", null, "hash", null, "USER", OffsetDateTime.now(), OffsetDateTime.now());
 
         WalletAccount walletAccount = wallet(accountId, userId, "JPY", BigDecimal.ZERO);
         when(identityUserAccessPort.findById(userId)).thenReturn(java.util.Optional.of(user));
@@ -77,7 +77,7 @@ class WalletAccountApplicationServiceTest {
     void create_withZeroInitialBalance_doesNotRecordOpeningBalance() {
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
-        IdentityUser user = new IdentityUser(userId, "user@example.com", null, "hash", "USER", OffsetDateTime.now(), OffsetDateTime.now());
+        IdentityUser user = new IdentityUser(userId, "user@example.com", null, "hash", null, "USER", OffsetDateTime.now(), OffsetDateTime.now());
 
         WalletAccount walletAccount = wallet(accountId, userId, "JPY", BigDecimal.ZERO);
         when(identityUserAccessPort.findById(userId)).thenReturn(java.util.Optional.of(user));

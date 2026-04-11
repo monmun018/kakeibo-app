@@ -32,6 +32,9 @@ public class UserEntity {
     @Column(name = "password_hash")
     private String passwordHash;
 
+    @Column(name = "google_subject", unique = true)
+    private String googleSubject;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 

@@ -35,6 +35,8 @@
 
 ## Security Summary
 - JWT-based auth
+- Google Sign-In can be enabled by configuring both `GOOGLE_CLIENT_ID` for backend token verification and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` for the frontend button.
+- The Google OAuth web app must include the frontend origin in Authorized JavaScript Origins; popup sign-in still exchanges into the app's own JWT pair before protected API calls.
 - Input validation and authorization in backend
 - Env-based secret handling locally, managed secret storage in cloud environments
 - TLS and managed infrastructure hardening in deployed environments
@@ -126,6 +128,7 @@ export TAG=$(git rev-parse --short HEAD)
 - The local repository `.env.prod` is the source of truth for stable main app runtime config; `deploy main-release` syncs it to the VM on each release.
 - During main app deploy, the staged `.env.prod` is normalized so `HOST_IP` matches `REMOTE_HOST`, and `CORS_ALLOWED_ORIGINS` is rebuilt from that `HOST_IP`.
 - On the main app VM, `.env.prod` also stores the fixed OCR endpoint `http://10.148.0.4:8000/ocr/image`.
+- When Google Sign-In is enabled, `.env.prod` should also carry matching `GOOGLE_CLIENT_ID` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` values.
 - On the OCR VM, `ocr.env` stores only OCR runtime settings.
 - If local `ocr-service/deploy/ocr.env` exists, `deploy ocr-release` syncs it to the OCR VM as the stable OCR runtime config.
 - `deploy ocr-release` uses `.release/ocr.release.env` for OCR image tags, creates `/opt/kakeibo-ocr` if missing, and bootstraps `ocr.env` from `ocr.env.example` only as a fallback if no local `ocr.env` is synced and the VM has not been initialized yet.

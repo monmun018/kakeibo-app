@@ -3,6 +3,7 @@ package com.example.kakeibo.contexts.identity.application;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.AuthResult;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.ForgotPasswordCommand;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.ForgotPasswordResult;
+import com.example.kakeibo.contexts.identity.application.AuthApplicationService.GoogleLoginCommand;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.LoginCommand;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.RefreshCommand;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.RegisterCommand;
@@ -14,6 +15,8 @@ import com.example.kakeibo.contexts.identity.application.port.PasswordResetToken
 import com.example.kakeibo.contexts.identity.application.port.PasswordResetTokenStorePort.StoredPasswordResetToken;
 import com.example.kakeibo.contexts.identity.application.port.RefreshTokenStorePort;
 import com.example.kakeibo.contexts.identity.application.port.RefreshTokenStorePort.StoredRefreshToken;
+import com.example.kakeibo.platform.security.GoogleIdTokenVerifier;
+import com.example.kakeibo.platform.security.GoogleIdTokenVerifier.GoogleIdentity;
 import com.example.kakeibo.platform.security.JwtService;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -30,6 +33,7 @@ public class AuthService {
     private final DefaultCategoryProvisioningPort defaultCategoryProvisioningPort;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final GoogleIdTokenVerifier googleIdTokenVerifier;
     private final RefreshTokenStorePort refreshTokenStorePort;
     private final PasswordResetTokenStorePort passwordResetTokenStorePort;
     private final boolean exposeResetToken;
@@ -39,6 +43,7 @@ public class AuthService {
             DefaultCategoryProvisioningPort defaultCategoryProvisioningPort,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
+            GoogleIdTokenVerifier googleIdTokenVerifier,
             RefreshTokenStorePort refreshTokenStorePort,
             PasswordResetTokenStorePort passwordResetTokenStorePort,
             @Value("${app.security.password-reset.expose-token:false}") boolean exposeResetToken) {
@@ -46,6 +51,7 @@ public class AuthService {
         this.defaultCategoryProvisioningPort = defaultCategoryProvisioningPort;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.googleIdTokenVerifier = googleIdTokenVerifier;
         this.refreshTokenStorePort = refreshTokenStorePort;
         this.passwordResetTokenStorePort = passwordResetTokenStorePort;
         this.exposeResetToken = exposeResetToken;
@@ -65,6 +71,7 @@ public class AuthService {
                 command.email(),
                 command.name(),
                 passwordEncoder.encode(command.password()),
+                null,
                 "USER",
                 now,
                 now));
@@ -80,6 +87,14 @@ public class AuthService {
         if (!passwordEncoder.matches(command.password(), user.passwordHash())) {
             throw new IllegalArgumentException("Invalid credentials");
         }
+        return issueTokens(user);
+    }
+
+    @Transactional
+    public AuthResult googleLogin(GoogleLoginCommand command) {
+        GoogleIdentity googleIdentity = googleIdTokenVerifier.verify(command.idToken());
+        IdentityUser user = identityUserAccessPort.findByGoogleSubject(googleIdentity.subject())
+                .orElseGet(() -> findOrCreateGoogleUser(googleIdentity, command.locale()));
         return issueTokens(user);
     }
 
@@ -134,6 +149,7 @@ public class AuthService {
                 user.email(),
                 user.name(),
                 passwordEncoder.encode(command.newPassword()),
+                user.googleSubject(),
                 user.role(),
                 user.createdAt(),
                 OffsetDateTime.now()));
@@ -163,6 +179,45 @@ public class AuthService {
                 now));
 
         return new AuthResult(access, refresh, "Bearer");
+    }
+
+    private IdentityUser findOrCreateGoogleUser(GoogleIdentity googleIdentity, String locale) {
+        OffsetDateTime now = OffsetDateTime.now();
+        return identityUserAccessPort.findByEmail(googleIdentity.email())
+                .map(existing -> linkGoogleSubject(existing, googleIdentity.subject()))
+                .orElseGet(() -> createGoogleUser(googleIdentity, locale, now));
+    }
+
+    private IdentityUser linkGoogleSubject(IdentityUser existing, String googleSubject) {
+        if (existing.googleSubject() != null && !existing.googleSubject().equals(googleSubject)) {
+            throw new IllegalArgumentException("Account is already linked to a different Google identity");
+        }
+        if (googleSubject.equals(existing.googleSubject())) {
+            return existing;
+        }
+        return identityUserAccessPort.save(new IdentityUser(
+                existing.id(),
+                existing.email(),
+                existing.name(),
+                existing.passwordHash(),
+                googleSubject,
+                existing.role(),
+                existing.createdAt(),
+                OffsetDateTime.now()));
+    }
+
+    private IdentityUser createGoogleUser(GoogleIdentity googleIdentity, String locale, OffsetDateTime now) {
+        IdentityUser created = identityUserAccessPort.save(new IdentityUser(
+                null,
+                googleIdentity.email(),
+                googleIdentity.name(),
+                null,
+                googleIdentity.subject(),
+                "USER",
+                now,
+                now));
+        defaultCategoryProvisioningPort.provisionDefaults(created.id(), locale);
+        return created;
     }
 
     // simple in-memory rate limit per email

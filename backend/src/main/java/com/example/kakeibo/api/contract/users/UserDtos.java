@@ -7,9 +7,16 @@ import java.util.UUID;
 
 public class UserDtos {
 
-    public record UserProfileResponse(UUID id, String email, String name, OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
+    public record UserProfileResponse(
+            UUID id,
+            String email,
+            String name,
+            boolean googleLinked,
+            boolean hasPassword,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     public record UpdateProfileRequest(@Size(max = 120) String name) {}
 
-    public record ChangePasswordRequest(@NotBlank String currentPassword, @NotBlank @Size(min = 6) String newPassword) {}
+    public record ChangePasswordRequest(String currentPassword, @NotBlank @Size(min = 6) String newPassword) {}
 }

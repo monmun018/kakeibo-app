@@ -35,6 +35,8 @@
 
 ## Tóm tắt security
 - Auth dựa trên JWT
+- Có thể bật Google Sign-In bằng cách cấu hình đồng thời `GOOGLE_CLIENT_ID` cho backend verify token và `NEXT_PUBLIC_GOOGLE_CLIENT_ID` cho nút ở frontend.
+- OAuth web app của Google phải khai báo frontend origin trong Authorized JavaScript Origins; popup sign-in vẫn được đổi sang cặp JWT nội bộ của ứng dụng trước khi gọi API bảo vệ.
 - Validation input và authorization ở backend
 - Quản lý secret qua biến môi trường ở local, và secret storage được quản lý ở môi trường cloud
 - TLS và hardening hạ tầng được quản lý ở môi trường triển khai
@@ -126,6 +128,7 @@ export TAG=$(git rev-parse --short HEAD)
 - The local repository `.env.prod` is the source of truth for stable main app runtime config; `deploy main-release` syncs it to the VM on each release.
 - During main app deploy, the staged `.env.prod` is normalized so `HOST_IP` matches `REMOTE_HOST`, and `CORS_ALLOWED_ORIGINS` is rebuilt from that `HOST_IP`.
 - On the main app VM, `.env.prod` also stores the fixed OCR endpoint `http://10.148.0.4:8000/ocr/image`.
+- Khi bật Google Sign-In, `.env.prod` cũng nên mang cùng giá trị cho `GOOGLE_CLIENT_ID` và `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
 - On the OCR VM, `ocr.env` stores only OCR runtime settings.
 - If local `ocr-service/deploy/ocr.env` exists, `deploy ocr-release` syncs it to the OCR VM as the stable OCR runtime config.
 - `deploy ocr-release` uses `.release/ocr.release.env` for OCR image tags, creates `/opt/kakeibo-ocr` if missing, and bootstraps `ocr.env` from `ocr.env.example` only as a fallback if no local `ocr.env` is synced and the VM has not been initialized yet.

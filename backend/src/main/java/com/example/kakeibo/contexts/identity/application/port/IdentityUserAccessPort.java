@@ -8,6 +8,8 @@ public interface IdentityUserAccessPort {
 
     Optional<IdentityUser> findByEmail(String email);
 
+    Optional<IdentityUser> findByGoogleSubject(String googleSubject);
+
     Optional<IdentityUser> findById(UUID userId);
 
     IdentityUser save(IdentityUser user);
@@ -19,6 +21,7 @@ public interface IdentityUserAccessPort {
             String email,
             String name,
             String passwordHash,
+            String googleSubject,
             String role,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt) {

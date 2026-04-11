@@ -64,11 +64,13 @@ services:
       context: ./frontend
       args:
         NEXT_PUBLIC_API_BASE_URL: /api
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
         # Route frontend proxy traffic to the backend running on the host machine.
         INTERNAL_API_BASE_URL: http://host.docker.internal:8080
     container_name: kakeibo-frontend
     environment:
       NEXT_PUBLIC_API_BASE_URL: /api
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
       INTERNAL_API_BASE_URL: http://host.docker.internal:8080
       NODE_ENV: production
     extra_hosts:

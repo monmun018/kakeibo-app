@@ -41,6 +41,7 @@ public class UserProfileApplicationService {
                 user.email(),
                 nextName,
                 user.passwordHash(),
+                user.googleSubject(),
                 user.role(),
                 user.createdAt(),
                 OffsetDateTime.now()));
@@ -51,17 +52,20 @@ public class UserProfileApplicationService {
     public void changePassword(ChangePasswordCommand command) {
         IdentityUser user = identityUserAccessPort.findById(command.userId())
                 .orElseThrow(() -> new NotFoundException("User not found"));
-        if (user.passwordHash() == null || !passwordEncoder.matches(command.currentPassword(), user.passwordHash())) {
-            throw new IllegalArgumentException("Current password is incorrect");
-        }
         if (command.newPassword().length() < 6) {
             throw new IllegalArgumentException("New password must be at least 6 characters");
+        }
+        if (user.passwordHash() != null && (command.currentPassword() == null
+                || command.currentPassword().isBlank()
+                || !passwordEncoder.matches(command.currentPassword(), user.passwordHash()))) {
+            throw new IllegalArgumentException("Current password is incorrect");
         }
         identityUserAccessPort.save(new IdentityUser(
                 user.id(),
                 user.email(),
                 user.name(),
                 passwordEncoder.encode(command.newPassword()),
+                user.googleSubject(),
                 user.role(),
                 user.createdAt(),
                 OffsetDateTime.now()));
@@ -72,6 +76,8 @@ public class UserProfileApplicationService {
                 entity.id(),
                 entity.email(),
                 entity.name(),
+                entity.googleSubject() != null && !entity.googleSubject().isBlank(),
+                entity.passwordHash() != null && !entity.passwordHash().isBlank(),
                 entity.createdAt(),
                 entity.updatedAt());
     }
@@ -85,6 +91,13 @@ public class UserProfileApplicationService {
     public record ChangePasswordCommand(UUID userId, String currentPassword, String newPassword) {
     }
 
-    public record UserProfileResult(UUID id, String email, String name, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public record UserProfileResult(
+            UUID id,
+            String email,
+            String name,
+            boolean googleLinked,
+            boolean hasPassword,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {
     }
 }

@@ -1,6 +1,7 @@
 package com.example.kakeibo.api.controller;
 
 import com.example.kakeibo.api.contract.auth.AuthDtos.AuthResponse;
+import com.example.kakeibo.api.contract.auth.AuthDtos.GoogleLoginRequest;
 import com.example.kakeibo.api.contract.auth.AuthDtos.LoginRequest;
 import com.example.kakeibo.api.contract.auth.AuthDtos.RefreshRequest;
 import com.example.kakeibo.api.contract.auth.AuthDtos.RegisterRequest;
@@ -8,6 +9,7 @@ import com.example.kakeibo.contexts.identity.application.AuthApplicationService;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.AuthResult;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.ForgotPasswordCommand;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.ForgotPasswordResult;
+import com.example.kakeibo.contexts.identity.application.AuthApplicationService.GoogleLoginCommand;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.LoginCommand;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.RefreshCommand;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.RegisterCommand;
@@ -52,6 +54,14 @@ public class AuthController {
         return ResponseEntity.ok(toResponse(authApplicationService.login(new LoginCommand(
                 request.email(),
                 request.password()))));
+    }
+
+    @PostMapping("/google")
+    @MutationAction("auth.google_login")
+    public ResponseEntity<AuthResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
+        return ResponseEntity.ok(toResponse(authApplicationService.googleLogin(new GoogleLoginCommand(
+                request.idToken(),
+                request.locale()))));
     }
 
     @PostMapping("/refresh")

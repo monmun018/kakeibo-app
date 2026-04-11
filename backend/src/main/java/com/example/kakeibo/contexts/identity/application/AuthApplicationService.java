@@ -19,6 +19,10 @@ public class AuthApplicationService {
         return authService.login(command);
     }
 
+    public AuthResult googleLogin(GoogleLoginCommand command) {
+        return authService.googleLogin(command);
+    }
+
     public AuthResult refresh(RefreshCommand command) {
         return authService.refresh(command);
     }
@@ -34,6 +38,8 @@ public class AuthApplicationService {
     public record RegisterCommand(String email, String password, String name, String locale) {}
 
     public record LoginCommand(String email, String password) {}
+
+    public record GoogleLoginCommand(String idToken, String locale) {}
 
     public record RefreshCommand(String refreshToken) {}
 

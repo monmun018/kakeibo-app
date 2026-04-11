@@ -22,6 +22,11 @@ public class PersistenceIdentityUserAdapter implements IdentityUserAccessPort {
     }
 
     @Override
+    public Optional<IdentityUser> findByGoogleSubject(String googleSubject) {
+        return userRepository.findByGoogleSubject(googleSubject).map(this::toIdentityUser);
+    }
+
+    @Override
     public Optional<IdentityUser> findById(UUID userId) {
         return userRepository.findById(userId).map(this::toIdentityUser);
     }
@@ -34,6 +39,7 @@ public class PersistenceIdentityUserAdapter implements IdentityUserAccessPort {
         entity.setEmail(user.email());
         entity.setName(user.name());
         entity.setPasswordHash(user.passwordHash());
+        entity.setGoogleSubject(user.googleSubject());
         entity.setRole(user.role());
         entity.setCreatedAt(user.createdAt());
         entity.setUpdatedAt(user.updatedAt());
@@ -51,6 +57,7 @@ public class PersistenceIdentityUserAdapter implements IdentityUserAccessPort {
                 entity.getEmail(),
                 entity.getName(),
                 entity.getPasswordHash(),
+                entity.getGoogleSubject(),
                 entity.getRole(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt());

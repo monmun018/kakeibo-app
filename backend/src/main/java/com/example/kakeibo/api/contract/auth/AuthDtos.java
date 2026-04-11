@@ -14,6 +14,8 @@ public class AuthDtos {
 
     public record LoginRequest(@Email @NotBlank String email, @NotBlank String password) {}
 
+    public record GoogleLoginRequest(@NotBlank String idToken, @Size(max = 16) String locale) {}
+
     public record RefreshRequest(@NotBlank String refreshToken) {}
 
     public record AuthResponse(String accessToken, String refreshToken, String tokenType) {

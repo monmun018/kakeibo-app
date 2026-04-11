@@ -51,6 +51,7 @@ class ApiEndpointContractTest {
             "POST /accounts/{id}/adjust-balance",
             "POST /accounts/{id}/delete",
             "POST /auth/forgot-password",
+            "POST /auth/google",
             "POST /auth/login",
             "POST /auth/logout",
             "POST /auth/refresh",

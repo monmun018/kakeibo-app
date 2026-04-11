@@ -59,6 +59,8 @@ public class UserController {
                 result.id(),
                 result.email(),
                 result.name(),
+                result.googleLinked(),
+                result.hasPassword(),
                 result.createdAt(),
                 result.updatedAt());
     }

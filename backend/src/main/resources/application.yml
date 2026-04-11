@@ -39,6 +39,9 @@ app:
       secret: ${JWT_SECRET:change-me-dev-secret}
       access-expiration-seconds: ${JWT_EXP_SECONDS:3600}
       refresh-expiration-seconds: ${JWT_REFRESH_EXP_SECONDS:604800}
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      jwk-set-uri: ${GOOGLE_JWK_SET_URI:https://www.googleapis.com/oauth2/v3/certs}
     password-reset:
       expose-token: ${PASSWORD_RESET_EXPOSE_TOKEN:false}
 
