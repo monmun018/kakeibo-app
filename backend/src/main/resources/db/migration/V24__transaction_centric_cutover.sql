@@ -18,6 +18,9 @@ ALTER TABLE transactions
     ADD COLUMN IF NOT EXISTS is_user_edited BOOLEAN NOT NULL DEFAULT FALSE,
     ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 
+ALTER TABLE transactions
+    DROP CONSTRAINT IF EXISTS ck_transactions_type_amount_sign;
+
 CREATE INDEX IF NOT EXISTS idx_transactions_user_txn_created
     ON transactions (user_id, txn_date DESC, created_at DESC);
 
@@ -61,11 +64,11 @@ WITH transfer_pairs AS (
     SELECT
         transfer_group_id,
         COALESCE(
-            MAX(CASE WHEN amount < 0 OR UPPER(COALESCE(type, '')) = 'TRANSFER_OUT' THEN id END),
-            MAX(CASE WHEN amount >= 0 OR UPPER(COALESCE(type, '')) = 'TRANSFER_IN' THEN id END)
+            (ARRAY_REMOVE(ARRAY_AGG(CASE WHEN amount < 0 OR UPPER(COALESCE(type, '')) = 'TRANSFER_OUT' THEN id END), NULL))[1],
+            (ARRAY_REMOVE(ARRAY_AGG(CASE WHEN amount >= 0 OR UPPER(COALESCE(type, '')) = 'TRANSFER_IN' THEN id END), NULL))[1]
         ) AS canonical_id,
-        MAX(CASE WHEN amount < 0 OR UPPER(COALESCE(type, '')) = 'TRANSFER_OUT' THEN account_id END) AS from_account_id,
-        MAX(CASE WHEN amount >= 0 OR UPPER(COALESCE(type, '')) = 'TRANSFER_IN' THEN account_id END) AS to_account_id,
+        (ARRAY_REMOVE(ARRAY_AGG(CASE WHEN amount < 0 OR UPPER(COALESCE(type, '')) = 'TRANSFER_OUT' THEN account_id END), NULL))[1] AS from_account_id,
+        (ARRAY_REMOVE(ARRAY_AGG(CASE WHEN amount >= 0 OR UPPER(COALESCE(type, '')) = 'TRANSFER_IN' THEN account_id END), NULL))[1] AS to_account_id,
         MAX(ABS(amount)) AS transfer_amount,
         MAX(created_at) AS latest_created_at
     FROM transactions
@@ -92,6 +95,17 @@ SET account_id = COALESCE(p.from_account_id, t.account_id),
 FROM transfer_peers p
 WHERE t.id = p.canonical_id;
 
+WITH transfer_pairs AS (
+    SELECT
+        transfer_group_id,
+        COALESCE(
+            (ARRAY_REMOVE(ARRAY_AGG(CASE WHEN amount < 0 OR UPPER(COALESCE(type, '')) = 'TRANSFER_OUT' THEN id END), NULL))[1],
+            (ARRAY_REMOVE(ARRAY_AGG(CASE WHEN amount >= 0 OR UPPER(COALESCE(type, '')) = 'TRANSFER_IN' THEN id END), NULL))[1]
+        ) AS canonical_id
+    FROM transactions
+    WHERE transfer_group_id IS NOT NULL
+    GROUP BY transfer_group_id
+)
 DELETE FROM transactions t
 USING transfer_pairs p
 WHERE t.transfer_group_id = p.transfer_group_id
@@ -156,13 +170,13 @@ WITH ledger_transfer_pairs AS (
     SELECT
         transfer_group_id,
         COALESCE(
-            MAX(CASE WHEN entry_type = 'TRANSFER_OUT' THEN id END),
-            MAX(CASE WHEN entry_type = 'TRANSFER_IN' THEN id END)
+            (ARRAY_REMOVE(ARRAY_AGG(CASE WHEN entry_type = 'TRANSFER_OUT' THEN id END), NULL))[1],
+            (ARRAY_REMOVE(ARRAY_AGG(CASE WHEN entry_type = 'TRANSFER_IN' THEN id END), NULL))[1]
         ) AS canonical_id,
-        MAX(CASE WHEN entry_type = 'TRANSFER_OUT' THEN account_id END) AS from_account_id,
-        MAX(CASE WHEN entry_type = 'TRANSFER_IN' THEN account_id END) AS to_account_id,
+        (ARRAY_REMOVE(ARRAY_AGG(CASE WHEN entry_type = 'TRANSFER_OUT' THEN account_id END), NULL))[1] AS from_account_id,
+        (ARRAY_REMOVE(ARRAY_AGG(CASE WHEN entry_type = 'TRANSFER_IN' THEN account_id END), NULL))[1] AS to_account_id,
         MAX(ABS(amount)) AS transfer_amount,
-        MAX(user_id) AS user_id,
+        (ARRAY_AGG(user_id))[1] AS user_id,
         MAX(currency) AS currency,
         MAX(txn_date) AS txn_date,
         MAX(note) AS note,
@@ -325,3 +339,9 @@ WHERE id NOT IN (
     WHERE deleted_at IS NULL
       AND to_account_id IS NOT NULL
 );
+
+ALTER TABLE transactions
+    ADD CONSTRAINT ck_transactions_type_amount_sign CHECK (
+        type IS NULL
+        OR (LOWER(type) IN ('income', 'expense', 'transfer') AND amount >= 0)
+    );

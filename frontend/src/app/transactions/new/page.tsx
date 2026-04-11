@@ -306,6 +306,32 @@ export default function NewTransactionPage() {
       <div className="space-y-6">
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_380px] xl:items-start">
           <div className="space-y-4 xl:sticky xl:top-28">
+            <section className="app-card overflow-hidden px-5 py-5 md:px-6 md:py-6">
+              <div className="space-y-5">
+                <div className="space-y-2">
+                  <p className="eyebrow-label">{t("transactions.rapid.modeRapid")}</p>
+                  <h2 className="max-w-2xl text-[28px] font-semibold leading-[1.08] tracking-[-0.03em] text-slate-950 md:text-[34px]">
+                    {t("transactions.rapid.heroTitle")}
+                  </h2>
+                  <p className="max-w-2xl text-sm leading-6 text-slate-600 md:text-[15px]">{t("transactions.rapid.heroDescription")}</p>
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-3">
+                  {[t("transactions.rapid.habit1"), t("transactions.rapid.habit2"), t("transactions.rapid.habit3")].map((habit, index) => (
+                    <div
+                      key={habit}
+                      className="rounded-[24px] border border-[color:var(--border-soft)] bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(246,249,252,0.96))] px-4 py-4 shadow-[0_12px_28px_rgba(15,23,42,0.05)]"
+                    >
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--brand-soft)] text-xs font-bold text-[var(--brand-strong)]">
+                        {index + 1}
+                      </span>
+                      <p className="mt-3 text-sm leading-6 text-slate-600">{habit}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+
             <form onSubmit={handleRapidSubmit} className="space-y-4">
               <section className="app-card px-5 py-5 md:px-6 md:py-6">
                 <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
@@ -353,6 +379,7 @@ export default function NewTransactionPage() {
               <div>
                 <p className="eyebrow-label">{t("transactions.rapid.recentTitle")}</p>
                 <h2 className="mt-2 text-lg font-semibold text-slate-950">{t("transactions.rapid.trailTitle")}</h2>
+                <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">{t("transactions.rapid.trailDescription")}</p>
               </div>
               <p className="inline-flex min-w-[44px] items-center justify-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-500">
                 {recentCaptures.length}
