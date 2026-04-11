@@ -6,7 +6,15 @@ import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
 
-type Profile = { id: string; email: string; name?: string; createdAt?: string; updatedAt?: string };
+type Profile = {
+  id: string;
+  email: string;
+  name?: string;
+  googleLinked: boolean;
+  hasPassword: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+};
 type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
 
 const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
@@ -43,6 +51,7 @@ export default function ProfilePage() {
 
   const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
   const notification = useNotification();
+  const isSettingPassword = Boolean(profile?.googleLinked && !profile?.hasPassword);
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
@@ -111,7 +120,11 @@ export default function ProfilePage() {
     try {
       await request<void>("/users/me/password", {
         method: "POST",
-        body: JSON.stringify({ currentPassword: pwdForm.currentPassword, newPassword: pwdForm.newPassword }),
+        body: JSON.stringify(
+          isSettingPassword
+            ? { newPassword: pwdForm.newPassword }
+            : { currentPassword: pwdForm.currentPassword, newPassword: pwdForm.newPassword },
+        ),
       });
       notification.success(t("profile.status.passwordUpdated"));
       setPwdForm({ currentPassword: "", newPassword: "" });
@@ -187,22 +200,30 @@ export default function ProfilePage() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t("profile.security")}</p>
-              <h2 className="text-xl font-bold text-slate-900">{t("profile.changePassword")}</h2>
+              <h2 className="text-xl font-bold text-slate-900">{isSettingPassword ? t("profile.setPassword") : t("profile.changePassword")}</h2>
             </div>
           </div>
 
           <form className="mt-4 space-y-4" onSubmit={handlePasswordSubmit}>
-            <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-700">{t("profile.currentPassword")}</span>
-              <input
-                type="password"
-                value={pwdForm.currentPassword}
-                onChange={(e) => setPwdForm((f) => ({ ...f, currentPassword: e.target.value }))}
-                required
-                autoComplete="current-password"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              />
-            </label>
+            {profile?.googleLinked ? (
+              <div className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-700">
+                {isSettingPassword ? t("profile.googleOnlyHint") : t("profile.googleLinkedHint")}
+              </div>
+            ) : null}
+
+            {!isSettingPassword && (
+              <label className="block space-y-2">
+                <span className="text-sm font-semibold text-slate-700">{t("profile.currentPassword")}</span>
+                <input
+                  type="password"
+                  value={pwdForm.currentPassword}
+                  onChange={(e) => setPwdForm((f) => ({ ...f, currentPassword: e.target.value }))}
+                  required
+                  autoComplete="current-password"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+              </label>
+            )}
 
             <label className="block space-y-2">
               <span className="text-sm font-semibold text-slate-700">{t("profile.newPassword")}</span>
@@ -226,7 +247,7 @@ export default function ProfilePage() {
                 disabled={savingPassword}
                 className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-800 disabled:cursor-not-allowed disabled:opacity-70"
               >
-                {savingPassword ? t("common.loading") : t("profile.updatePassword")}
+                {savingPassword ? t("common.loading") : isSettingPassword ? t("profile.setPasswordAction") : t("profile.updatePassword")}
               </button>
             </div>
           </form>
