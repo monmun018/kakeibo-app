@@ -5,23 +5,25 @@ import {
   Bar,
   CartesianGrid,
   ComposedChart,
-  Legend,
   Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { DailyCashflowPoint, TimeRange } from "../types";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { DailyCashflowPoint, DashboardInsight } from "../types";
 import { Skeleton } from "../../../components/skeleton";
 import { formatCurrencyAmount } from "../../../lib/money-format";
 
 type DailyCashflowChartProps = {
   data: DailyCashflowPoint[];
   currency: string;
-  range: TimeRange;
-  onRangeChange: (range: TimeRange) => void;
   loading: boolean;
+  insight: DashboardInsight | null;
+  comparisonLabel: string | null;
+  error?: string | null;
 };
 
 function formatMoney(value: number, currency: string) {
@@ -33,42 +35,48 @@ function formatDateLabel(raw: string) {
   return `${date.getMonth() + 1}/${date.getDate()}`;
 }
 
-export function DailyCashflowChart({ data, currency, range, onRangeChange, loading }: DailyCashflowChartProps) {
+function insightClass(tone: DashboardInsight["tone"]) {
+  if (tone === "positive") return "border-emerald-200 bg-emerald-50 text-emerald-800";
+  if (tone === "negative") return "border-amber-200 bg-amber-50 text-amber-800";
+  return "border-slate-200 bg-slate-50 text-slate-700";
+}
+
+export function DailyCashflowChart({ data, currency, loading, insight, comparisonLabel, error }: DailyCashflowChartProps) {
   const { t } = useI18n();
   return (
-    <article className="app-card px-4 py-4 md:px-5" aria-label={t("dashboard.dailyCashflow")}>
+    <article className="dashboard-panel px-5 py-5" aria-label={t("dashboard.sections.trend")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="eyebrow-label">{t("dashboard.sections.trend")}</p>
-          <h2 className="mt-2 text-xl font-semibold text-slate-950">{t("dashboard.dailyCashflow")}</h2>
+          <h2 className="mt-2 text-lg font-semibold tracking-tight text-slate-950">{t("dashboard.trend.title")}</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-600">{t("dashboard.trend.description")}</p>
         </div>
-        <div className="inline-flex rounded-2xl border border-[color:var(--border-soft)] bg-white/80 p-1.5" role="tablist" aria-label={t("filters.time")}>
-          {([
-            ["month", t("dashboard.monthShort")],
-            ["3m", "3M"],
-            ["6m", "6M"],
-          ] as const).map(([key, label]) => {
-            const active = range === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onRangeChange(key)}
-                className={`rounded-xl px-3 py-2 text-sm font-semibold transition-[background-color,transform,filter] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] active:translate-y-px active:scale-[0.985] active:duration-100 ${
-                  active ? "bg-[var(--brand)] text-white shadow-[0_10px_24px_rgba(40,84,232,0.18)]" : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
+        <Link
+          href="/calendar"
+          className="inline-flex items-center gap-2 rounded-[14px] border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+        >
+          {t("nav.calendar")}
+          <ArrowRight className="h-4 w-4" />
+        </Link>
       </div>
 
+      {error ? <div className="mt-5 rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div> : null}
+
+      {!error && !loading && (insight || comparisonLabel) ? (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {insight ? (
+            <div className={`rounded-full border px-3 py-1.5 text-sm font-medium ${insightClass(insight.tone)}`}>{insight.label}</div>
+          ) : null}
+          {comparisonLabel ? <div className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-700">{comparisonLabel}</div> : null}
+        </div>
+      ) : null}
+
       <div className="mt-4 h-[360px] min-h-[360px] min-w-0">
-        {loading ? (
+        {error ? (
+          <div className="flex h-full items-center justify-center rounded-[18px] border border-dashed border-slate-300 bg-slate-50 px-6 text-center text-sm text-slate-600">
+            {t("dashboard.errors.loadReport")}
+          </div>
+        ) : loading ? (
           <div className="grid h-full gap-3">
             <Skeleton className="h-8 w-56" />
             <Skeleton className="h-full w-full" />
@@ -98,13 +106,12 @@ export function DailyCashflowChart({ data, currency, range, onRangeChange, loadi
                   formatMoney(Number(value || 0), currency),
                   name ?? "",
                 ]}
-                labelFormatter={(value) => `${t("dashboard.date")}: ${value}`}
+                labelFormatter={(value) => `${t("dashboard.labels.date")}: ${value}`}
                 contentStyle={{ borderRadius: 16, borderColor: "#dbe4f0", boxShadow: "0 16px 36px rgba(15,23,42,0.12)" }}
               />
-              <Legend />
               <Bar dataKey="income" name={t("calendar.type.income")} fill="#22c55e" radius={[4, 4, 0, 0]} barSize={8} />
               <Bar dataKey="expense" name={t("calendar.type.expense")} fill="#ef4444" radius={[4, 4, 0, 0]} barSize={8} />
-              <Line type="monotone" dataKey="cumulative" name={t("dashboard.cumulative")} stroke="#2563eb" strokeWidth={2.5} dot={false} />
+              <Line type="monotone" dataKey="cumulative" name={t("dashboard.labels.cumulative")} stroke="#2563eb" strokeWidth={2.5} dot={false} />
             </ComposedChart>
           </ResponsiveContainer>
         )}

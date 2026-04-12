@@ -1,0 +1,2467 @@
+{
+  "version": "2.10",
+  "children": [
+    {
+      "type": "frame",
+      "id": "oG0s4",
+      "x": 0,
+      "y": 0,
+      "name": "transactions / ledger",
+      "width": 1760,
+      "fill": "#F3F6FA",
+      "layout": "vertical",
+      "children": [
+        {
+          "type": "frame",
+          "id": "NM6Q1",
+          "name": "globalHeader",
+          "width": "fill_container",
+          "height": 78,
+          "fill": "#FFFFFF",
+          "stroke": {
+            "align": "inside",
+            "thickness": {
+              "bottom": 1
+            },
+            "fill": "#D7DEE8"
+          },
+          "padding": [
+            16,
+            24
+          ],
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "lG6bW",
+              "name": "headerLeft",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "97wqQ",
+                  "name": "brandStack",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "2lizh",
+                      "fill": "#0F172A",
+                      "content": "Kakeibo",
+                      "fontFamily": "Plus Jakarta Sans",
+                      "fontSize": 20,
+                      "fontWeight": "800"
+                    },
+                    {
+                      "type": "text",
+                      "id": "5TD0h",
+                      "fill": "#64748B",
+                      "content": "Calendar workbench",
+                      "fontFamily": "Plus Jakarta Sans",
+                      "fontSize": 12,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ccK8D",
+                  "name": "searchField",
+                  "width": 360,
+                  "fill": "#F8FAFC",
+                  "cornerRadius": 14,
+                  "stroke": {
+                    "align": "inside",
+                    "thickness": 1,
+                    "fill": "#D7DEE8"
+                  },
+                  "gap": 10,
+                  "padding": [
+                    11,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "6UMNi",
+                      "fill": "#94A3B8",
+                      "content": "Search days, paydays, review notes",
+                      "fontFamily": "Plus Jakarta Sans",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "yCIlN",
+              "name": "headerRight",
+              "gap": 12,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "esDCo",
+                  "name": "chip1",
+                  "fill": "#F8FAFC",
+                  "cornerRadius": 999,
+                  "stroke": {
+                    "align": "inside",
+                    "thickness": 1,
+                    "fill": "#D7DEE8"
+                  },
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "z7G8l",
+                      "fill": "#475569",
+                      "content": "Month context ready",
+                      "fontFamily": "Plus Jakarta Sans",
+                      "fontSize": 12,
+                      "fontWeight": "700"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "2BfcC",
+                  "name": "chip2",
+                  "fill": "#FFFDF7",
+                  "cornerRadius": 999,
+                  "stroke": {
+                    "align": "inside",
+                    "thickness": 1,
+                    "fill": "#F2D3A4"
+                  },
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "jO5Ea",
+                      "fill": "#92400E",
+                      "content": "3 need review",
+                      "fontFamily": "Plus Jakarta Sans",
+                      "fontSize": 12,
+                      "fontWeight": "700"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "DwMIS",
+                  "name": "cta",
+                  "fill": "#1D4ED8",
+                  "cornerRadius": 14,
+                  "padding": [
+                    12,
+                    16
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "7gVJy",
+                      "fill": "#FFFFFF",
+                      "content": "Add from calendar",
+                      "fontFamily": "Plus Jakarta Sans",
+                      "fontSize": 14,
+                      "fontWeight": "700"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qqwev",
+                  "name": "profile",
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 999,
+                  "stroke": {
+                    "align": "inside",
+                    "thickness": 1,
+                    "fill": "#D7DEE8"
+                  },
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "d0MbS",
+                      "fill": "#0F172A",
+                      "content": "Quy M.",
+                      "fontFamily": "Plus Jakarta Sans",
+                      "fontSize": 13,
+                      "fontWeight": "700"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "VSyj6",
+          "name": "appBody",
+          "width": "fill_container",
+          "gap": 24,
+          "padding": [
+            24,
+            24,
+            32,
+            24
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "iCzqr",
+              "name": "sidebar",
+              "width": 248,
+              "height": "fill_container",
+              "fill": "#FFFFFF",
+              "cornerRadius": 22,
+              "stroke": {
+                "align": "inside",
+                "thickness": 1,
+                "fill": "#D7DEE8"
+              },
+              "layout": "vertical",
+              "gap": 16,
+              "padding": 18,
+              "justifyContent": "space_between",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "0hswj",
+                  "name": "sidebarPrimary",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "6tzbb",
+                      "name": "nav1",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 14,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#E2E8F0"
+                      },
+                      "padding": [
+                        11,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "kaVnL",
+                          "fill": "#334155",
+                          "content": "Dashboard",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "9d9RI",
+                      "name": "nav2",
+                      "fill": "#EFF6FF",
+                      "cornerRadius": 14,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#BFDBFE"
+                      },
+                      "padding": [
+                        11,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "sQ16n",
+                          "fill": "#1D4ED8",
+                          "content": "Transactions",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 14,
+                          "fontWeight": "700"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "YFBBB",
+                      "name": "nav3",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 14,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#E2E8F0"
+                      },
+                      "padding": [
+                        11,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Qzpkm",
+                          "fill": "#334155",
+                          "content": "Calendar",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fyJH2",
+                      "name": "nav4",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 14,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#E2E8F0"
+                      },
+                      "padding": [
+                        11,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "3CfTB",
+                          "fill": "#334155",
+                          "content": "Sources",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "1txOq",
+                      "name": "nav5",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 14,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#E2E8F0"
+                      },
+                      "padding": [
+                        11,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "styKa",
+                          "fill": "#334155",
+                          "content": "Categories",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ixcKw",
+                      "name": "nav6",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 14,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#E2E8F0"
+                      },
+                      "padding": [
+                        11,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "GVDcN",
+                          "fill": "#334155",
+                          "content": "Budgets",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "RG3Cc",
+                  "name": "sidebarSecondary",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 10,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "A9mQ8",
+                      "fill": "#94A3B8",
+                      "content": "TOOLS",
+                      "fontFamily": "Plus Jakarta Sans",
+                      "fontSize": 11,
+                      "fontWeight": "800"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "oZb16",
+                      "name": "tool1",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 14,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#E2E8F0"
+                      },
+                      "padding": [
+                        11,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Q8tkz",
+                          "fill": "#334155",
+                          "content": "Import PDF",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "OC6ed",
+                      "name": "tool2",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 14,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#E2E8F0"
+                      },
+                      "padding": [
+                        11,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "t7heT",
+                          "fill": "#334155",
+                          "content": "Receipt OCR",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "uyxEm",
+                  "name": "sidebarFoot",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 10,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Kti3h",
+                      "name": "monthCard",
+                      "fill": "#F8FAFC",
+                      "cornerRadius": 18,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#E2E8F0"
+                      },
+                      "layout": "vertical",
+                      "gap": 6,
+                      "padding": 14,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ItKtH",
+                          "fill": "#64748B",
+                          "content": "This month",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 12,
+                          "fontWeight": "700"
+                        },
+                        {
+                          "type": "text",
+                          "id": "LGUEM",
+                          "fill": "#0F172A",
+                          "content": "30 days in view",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 22,
+                          "fontWeight": "800"
+                        },
+                        {
+                          "type": "text",
+                          "id": "KVr2v",
+                          "fill": "#64748B",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Payday and settlement days are clustered in the second half of the month.",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "yYXH8",
+              "name": "mainArea",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 24,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dG2Wu",
+                  "name": "pageHeader",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "viScc",
+                      "name": "pageHeaderLeft",
+                      "layout": "vertical",
+                      "gap": 8,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ABWU8",
+                          "fill": "#2563EB",
+                          "content": "Calendar workbench",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 12,
+                          "fontWeight": "800"
+                        },
+                        {
+                          "type": "text",
+                          "id": "ufSQM",
+                          "fill": "#0F172A",
+                          "content": "See the month as spending days and decision points",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 34,
+                          "fontWeight": "800"
+                        },
+                        {
+                          "type": "text",
+                          "id": "EsjJZ",
+                          "fill": "#64748B",
+                          "textGrowth": "fixed-width",
+                          "width": 760,
+                          "content": "This screen should help users understand when money moves, when categories spike, and which day needs follow-up without forcing them into raw list mode first.",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dkMvm",
+                      "name": "pageHeaderRight",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "6EMgZ",
+                          "name": "phBtn1",
+                          "fill": "#FFFFFF",
+                          "cornerRadius": 14,
+                          "stroke": {
+                            "align": "inside",
+                            "thickness": 1,
+                            "fill": "#D7DEE8"
+                          },
+                          "padding": [
+                            11,
+                            15
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "7Qx2Y",
+                              "fill": "#0F172A",
+                              "content": "Jump to today",
+                              "fontFamily": "Plus Jakarta Sans",
+                              "fontSize": 14,
+                              "fontWeight": "700"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "2bpdH",
+                          "name": "phBtn2",
+                          "fill": "#1D4ED8",
+                          "cornerRadius": 14,
+                          "padding": [
+                            13,
+                            18
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "UlHFN",
+                              "fill": "#FFFFFF",
+                              "content": "New transaction",
+                              "fontFamily": "Plus Jakarta Sans",
+                              "fontSize": 14,
+                              "fontWeight": "700"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "pRXHD",
+                  "name": "statsRow",
+                  "width": "fill_container",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "VDikK",
+                      "name": "st1",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 22,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#D7DEE8"
+                      },
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 18,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "u7hfT",
+                          "fill": "#64748B",
+                          "content": "Days with activity",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 12,
+                          "fontWeight": "700"
+                        },
+                        {
+                          "type": "text",
+                          "id": "9Z1gM",
+                          "fill": "#0F172A",
+                          "content": "19 / 30",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 30,
+                          "fontWeight": "800"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Qk4kz",
+                          "fill": "#92400E",
+                          "content": "11 days are still quiet or incomplete",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 12,
+                          "fontWeight": "700"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "zeNh1",
+                      "name": "st2",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 22,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#D7DEE8"
+                      },
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 18,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "iln2a",
+                          "fill": "#64748B",
+                          "content": "Upcoming hotspots",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 12,
+                          "fontWeight": "700"
+                        },
+                        {
+                          "type": "text",
+                          "id": "34Bx3",
+                          "fill": "#0F172A",
+                          "content": "4 days",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 30,
+                          "fontWeight": "800"
+                        },
+                        {
+                          "type": "text",
+                          "id": "8wvIs",
+                          "fill": "#64748B",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Salary, rent, card settlement, and grocery restock",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "iMRck",
+                      "name": "st3",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 22,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#D7DEE8"
+                      },
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 18,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "MqeO4",
+                          "fill": "#64748B",
+                          "content": "Review gaps",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 12,
+                          "fontWeight": "700"
+                        },
+                        {
+                          "type": "text",
+                          "id": "5HtWf",
+                          "fill": "#0F172A",
+                          "content": "3 days",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 30,
+                          "fontWeight": "800"
+                        },
+                        {
+                          "type": "text",
+                          "id": "25NPh",
+                          "fill": "#1E40AF",
+                          "content": "Three days contain unresolved items",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 12,
+                          "fontWeight": "700"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "RxTbh",
+                  "name": "controlRow",
+                  "width": "fill_container",
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 22,
+                  "stroke": {
+                    "align": "inside",
+                    "thickness": 1,
+                    "fill": "#D7DEE8"
+                  },
+                  "padding": 16,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "3zziP",
+                      "name": "controlLeft",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "V9jKx",
+                          "name": "monthFilter",
+                          "width": 180,
+                          "layout": "vertical",
+                          "gap": 4,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "sIwNQ",
+                              "fill": "#64748B",
+                              "content": "Month",
+                              "fontFamily": "Plus Jakarta Sans",
+                              "fontSize": 11,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "YPOdB",
+                              "name": "monthValue",
+                              "fill": "#FFFFFF",
+                              "cornerRadius": 14,
+                              "stroke": {
+                                "align": "inside",
+                                "thickness": 1,
+                                "fill": "#D7DEE8"
+                              },
+                              "padding": [
+                                10,
+                                14
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "hFH3x",
+                                  "fill": "#0F172A",
+                                  "content": "April 2026",
+                                  "fontFamily": "Plus Jakarta Sans",
+                                  "fontSize": 14,
+                                  "fontWeight": "700"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "xzSly",
+                          "name": "accountFilter",
+                          "width": 180,
+                          "layout": "vertical",
+                          "gap": 4,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "wWeoJ",
+                              "fill": "#64748B",
+                              "content": "Source",
+                              "fontFamily": "Plus Jakarta Sans",
+                              "fontSize": 11,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "zztsV",
+                              "name": "accountValue",
+                              "fill": "#FFFFFF",
+                              "cornerRadius": 14,
+                              "stroke": {
+                                "align": "inside",
+                                "thickness": 1,
+                                "fill": "#D7DEE8"
+                              },
+                              "padding": [
+                                10,
+                                14
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Ofrq6",
+                                  "fill": "#0F172A",
+                                  "content": "All calendars",
+                                  "fontFamily": "Plus Jakarta Sans",
+                                  "fontSize": 14,
+                                  "fontWeight": "700"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "gC5Px",
+                          "name": "statusFilter",
+                          "width": 180,
+                          "layout": "vertical",
+                          "gap": 4,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Fj9zd",
+                              "fill": "#64748B",
+                              "content": "Focus",
+                              "fontFamily": "Plus Jakarta Sans",
+                              "fontSize": 11,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mKqMX",
+                              "name": "statusValue",
+                              "fill": "#FFFFFF",
+                              "cornerRadius": 14,
+                              "stroke": {
+                                "align": "inside",
+                                "thickness": 1,
+                                "fill": "#D7DEE8"
+                              },
+                              "padding": [
+                                10,
+                                14
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "QhZ6z",
+                                  "fill": "#0F172A",
+                                  "content": "High-signal days first",
+                                  "fontFamily": "Plus Jakarta Sans",
+                                  "fontSize": 14,
+                                  "fontWeight": "700"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "OMH3h",
+                          "name": "currencyFilter",
+                          "width": 160,
+                          "layout": "vertical",
+                          "gap": 4,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "QMDj0",
+                              "fill": "#64748B",
+                              "content": "Currency",
+                              "fontFamily": "Plus Jakarta Sans",
+                              "fontSize": 11,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "jRO9Y",
+                              "name": "currencyValue",
+                              "fill": "#FFFFFF",
+                              "cornerRadius": 14,
+                              "stroke": {
+                                "align": "inside",
+                                "thickness": 1,
+                                "fill": "#D7DEE8"
+                              },
+                              "padding": [
+                                10,
+                                14
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "RNQV1",
+                                  "fill": "#0F172A",
+                                  "content": "JPY",
+                                  "fontFamily": "Plus Jakarta Sans",
+                                  "fontSize": 14,
+                                  "fontWeight": "700"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "zThtw",
+                      "name": "controlRight",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "uTRDg",
+                          "name": "sortBtn",
+                          "fill": "#F8FAFC",
+                          "cornerRadius": 14,
+                          "stroke": {
+                            "align": "inside",
+                            "thickness": 1,
+                            "fill": "#D7DEE8"
+                          },
+                          "padding": [
+                            10,
+                            14
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "8yPWr",
+                              "fill": "#334155",
+                              "content": "Month view",
+                              "fontFamily": "Plus Jakarta Sans",
+                              "fontSize": 13,
+                              "fontWeight": "700"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Cuo2Y",
+                          "name": "exportBtn",
+                          "fill": "#F8FAFC",
+                          "cornerRadius": 14,
+                          "stroke": {
+                            "align": "inside",
+                            "thickness": 1,
+                            "fill": "#D7DEE8"
+                          },
+                          "padding": [
+                            10,
+                            14
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "QJYSf",
+                              "fill": "#334155",
+                              "content": "Export month",
+                              "fontFamily": "Plus Jakarta Sans",
+                              "fontSize": 13,
+                              "fontWeight": "700"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ZAloF",
+                  "name": "contentRow",
+                  "width": "fill_container",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "2KpOj",
+                      "name": "ledgerCard",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 22,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "#D7DEE8"
+                      },
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": 22,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "tHjG1",
+                          "name": "ledgerHead",
+                          "width": "fill_container",
+                          "justifyContent": "space_between",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "lJ0WH",
+                              "name": "ledgerHeadLeft",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "N0qiQ",
+                                  "fill": "#0F172A",
+                                  "content": "Month timeline",
+                                  "fontFamily": "Plus Jakarta Sans",
+                                  "fontSize": 18,
+                                  "fontWeight": "700"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "xoi0c",
+                                  "fill": "#64748B",
+                                  "textGrowth": "fixed-width",
+                                  "width": 420,
+                                  "content": "Use this block as a day-by-day operational timeline until a full month grid component is introduced.",
+                                  "fontFamily": "Plus Jakarta Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "D0fRx",
+                              "name": "ledgerHeadRight",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "bzsev",
+                                  "name": "countPill",
+                                  "fill": "#F1F5F9",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    8,
+                                    12
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "rbMlc",
+                                      "fill": "#334155",
+                                      "content": "318 items",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "f2rSr",
+                                  "name": "pendingPill",
+                                  "fill": "#FFF7ED",
+                                  "cornerRadius": 999,
+                                  "stroke": {
+                                    "align": "inside",
+                                    "thickness": 1,
+                                    "fill": "#FCD9BD"
+                                  },
+                                  "padding": [
+                                    8,
+                                    12
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "7gu82",
+                                      "fill": "#C2410C",
+                                      "content": "77 pending",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "7EEr1",
+                          "name": "tableHeader",
+                          "width": "fill_container",
+                          "fill": "#F8FAFC",
+                          "cornerRadius": 16,
+                          "stroke": {
+                            "align": "inside",
+                            "thickness": 1,
+                            "fill": "#E2E8F0"
+                          },
+                          "padding": [
+                            12,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "upgJM",
+                              "name": "col1",
+                              "width": 150,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "vBn3G",
+                                  "fill": "#64748B",
+                                  "content": "Day / anchor",
+                                  "fontFamily": "Plus Jakarta Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "700"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "7pOy6",
+                              "name": "col2",
+                              "width": 170,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qWjxn",
+                                  "fill": "#64748B",
+                                  "content": "Signal",
+                                  "fontFamily": "Plus Jakarta Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "700"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "EAdYA",
+                              "name": "col3",
+                              "width": 130,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "45tpa",
+                                  "fill": "#64748B",
+                                  "content": "Source",
+                                  "fontFamily": "Plus Jakarta Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "700"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "StgDL",
+                              "name": "col4",
+                              "width": 120,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "y3G3F",
+                                  "fill": "#64748B",
+                                  "content": "Focus",
+                                  "fontFamily": "Plus Jakarta Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "700"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "zsDvf",
+                              "name": "col5",
+                              "width": "fill_container",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "gbUcI",
+                                  "fill": "#64748B",
+                                  "content": "Amount / action",
+                                  "fontFamily": "Plus Jakarta Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "700"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "22Vcc",
+                          "name": "day1",
+                          "fill": "#475569",
+                          "content": "Week of Apr 7",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 13,
+                          "fontWeight": "800"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "sNO83",
+                          "name": "day1Rows",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 8,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "r3ugm",
+                              "width": "fill_container",
+                              "fill": "#FFFFFF",
+                              "cornerRadius": 18,
+                              "stroke": {
+                                "align": "inside",
+                                "thickness": 1,
+                                "fill": "#E2E8F0"
+                              },
+                              "padding": [
+                                14,
+                                16
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "wsXyx",
+                                  "gap": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "p3voY",
+                                      "width": 150,
+                                      "layout": "vertical",
+                                      "gap": 4,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "ve9V8",
+                                          "fill": "#0F172A",
+                                          "content": "Apr 10  Grocery run",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 14,
+                                          "fontWeight": "700"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "eb8nO",
+                                          "fill": "#64748B",
+                                          "content": "Typical weekday essentials",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 12,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "Gmkjo",
+                                      "width": 170,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "g4tl9",
+                                          "fill": "#334155",
+                                          "content": "Spending cluster",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 13,
+                                          "fontWeight": "700"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "RmKIb",
+                                      "width": 130,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "LtvFM",
+                                          "fill": "#334155",
+                                          "content": "Main bank + card",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 13,
+                                          "fontWeight": "700"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "R741M",
+                                      "width": 120,
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "lUSh2",
+                                          "fill": "#F0FDF4",
+                                          "cornerRadius": 999,
+                                          "stroke": {
+                                            "align": "inside",
+                                            "thickness": 1,
+                                            "fill": "#BBF7D0"
+                                          },
+                                          "padding": [
+                                            8,
+                                            10
+                                          ],
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "LHR9T",
+                                              "fill": "#166534",
+                                              "content": "Logged",
+                                              "fontFamily": "Plus Jakarta Sans",
+                                              "fontSize": 11,
+                                              "fontWeight": "700"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "bWs3C",
+                                  "gap": 14,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "YOUNH",
+                                      "fill": "#0F172A",
+                                      "content": "¥1,280",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 16,
+                                      "fontWeight": "800"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "RO56T",
+                                      "fill": "#1D4ED8",
+                                      "content": "Edit",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 13,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "0ukCY",
+                              "width": "fill_container",
+                              "fill": "#FFFCF8",
+                              "cornerRadius": 18,
+                              "stroke": {
+                                "align": "inside",
+                                "thickness": 1,
+                                "fill": "#F2D3A4"
+                              },
+                              "padding": [
+                                14,
+                                16
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "r0EtW",
+                                  "gap": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "dlmKn",
+                                      "width": 150,
+                                      "layout": "vertical",
+                                      "gap": 4,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "3fdZW",
+                                          "fill": "#0F172A",
+                                          "content": "Apr 15  Salary in",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 14,
+                                          "fontWeight": "700"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "4WauX",
+                                          "fill": "#64748B",
+                                          "content": "Primary payday",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 12,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "1VYWf",
+                                      "width": 170,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "EPFZj",
+                                          "fill": "#92400E",
+                                          "content": "Income anchor",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 13,
+                                          "fontWeight": "700"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "e84ZC",
+                                      "width": 130,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "ON35L",
+                                          "fill": "#334155",
+                                          "content": "Payroll account",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 13,
+                                          "fontWeight": "700"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "PymV2",
+                                      "width": 120,
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "TMA6d",
+                                          "fill": "#FFF7ED",
+                                          "cornerRadius": 999,
+                                          "stroke": {
+                                            "align": "inside",
+                                            "thickness": 1,
+                                            "fill": "#FCD9BD"
+                                          },
+                                          "padding": [
+                                            8,
+                                            10
+                                          ],
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "LswFQ",
+                                              "fill": "#C2410C",
+                                              "content": "Review day",
+                                              "fontFamily": "Plus Jakarta Sans",
+                                              "fontSize": 11,
+                                              "fontWeight": "700"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "GphWz",
+                                  "gap": 14,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "IQbo7",
+                                      "fill": "#166534",
+                                      "content": "¥482,000",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 16,
+                                      "fontWeight": "800"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "19dxF",
+                                      "fill": "#1D4ED8",
+                                      "content": "Resolve",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 13,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Exgys",
+                              "width": "fill_container",
+                              "fill": "#FFFFFF",
+                              "cornerRadius": 18,
+                              "stroke": {
+                                "align": "inside",
+                                "thickness": 1,
+                                "fill": "#E2E8F0"
+                              },
+                              "padding": [
+                                14,
+                                16
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "NyHLd",
+                                  "gap": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "PtQED",
+                                      "width": 150,
+                                      "layout": "vertical",
+                                      "gap": 4,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "Wd086",
+                                          "fill": "#0F172A",
+                                          "content": "Apr 16  Commute + lunch",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 14,
+                                          "fontWeight": "700"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "MP0BQ",
+                                          "fill": "#64748B",
+                                          "content": "Normal weekday spend",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 12,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "HC6pc",
+                                      "width": 170,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "W9jxA",
+                                          "fill": "#334155",
+                                          "content": "Routine spend",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 13,
+                                          "fontWeight": "700"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mMseZ",
+                                      "width": 130,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "f9imt",
+                                          "fill": "#334155",
+                                          "content": "Wallet + transit",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 13,
+                                          "fontWeight": "700"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "5pFHj",
+                                      "width": 120,
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "xZHBp",
+                                          "fill": "#F1F5F9",
+                                          "cornerRadius": 999,
+                                          "padding": [
+                                            8,
+                                            10
+                                          ],
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "32kWL",
+                                              "fill": "#475569",
+                                              "content": "Quiet",
+                                              "fontFamily": "Plus Jakarta Sans",
+                                              "fontSize": 11,
+                                              "fontWeight": "700"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "jRvsF",
+                                  "gap": 14,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "g3upG",
+                                      "fill": "#0F172A",
+                                      "content": "¥220",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 16,
+                                      "fontWeight": "800"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "l74Y9",
+                                      "fill": "#1D4ED8",
+                                      "content": "Open",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 13,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "nK4yO",
+                          "name": "day2",
+                          "fill": "#475569",
+                          "content": "Week of Apr 14",
+                          "fontFamily": "Plus Jakarta Sans",
+                          "fontSize": 13,
+                          "fontWeight": "800"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "AOcjq",
+                          "name": "day2Rows",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 8,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "ATt3i",
+                              "width": "fill_container",
+                              "fill": "#FFFFFF",
+                              "cornerRadius": 18,
+                              "stroke": {
+                                "align": "inside",
+                                "thickness": 1,
+                                "fill": "#E2E8F0"
+                              },
+                              "padding": [
+                                14,
+                                16
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "l4jVN",
+                                  "gap": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "koRL2",
+                                      "width": 150,
+                                      "layout": "vertical",
+                                      "gap": 4,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "9lkCk",
+                                          "fill": "#0F172A",
+                                          "content": "Apr 20  Planned spend order",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 14,
+                                          "fontWeight": "700"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "ph2kW",
+                                          "fill": "#64748B",
+                                          "content": "Non-routine purchase",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 12,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "YfsRl",
+                                      "width": 170,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "EAmS7",
+                                          "fill": "#334155",
+                                          "content": "Planned spend",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 13,
+                                          "fontWeight": "700"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "iHbqI",
+                                      "width": 130,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "jqkvt",
+                                          "fill": "#334155",
+                                          "content": "Credit card",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 13,
+                                          "fontWeight": "700"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "izAcs",
+                                      "width": 120,
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "PBJG0",
+                                          "fill": "#F0FDF4",
+                                          "cornerRadius": 999,
+                                          "stroke": {
+                                            "align": "inside",
+                                            "thickness": 1,
+                                            "fill": "#BBF7D0"
+                                          },
+                                          "padding": [
+                                            8,
+                                            10
+                                          ],
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "B5lf1",
+                                              "fill": "#166534",
+                                              "content": "Logged",
+                                              "fontFamily": "Plus Jakarta Sans",
+                                              "fontSize": 11,
+                                              "fontWeight": "700"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "bZmAE",
+                                  "gap": 14,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "PFxP9",
+                                      "fill": "#0F172A",
+                                      "content": "¥6,480",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 16,
+                                      "fontWeight": "800"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "61eei",
+                                      "fill": "#1D4ED8",
+                                      "content": "Edit",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 13,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "06aDv",
+                              "width": "fill_container",
+                              "fill": "#FFFFFF",
+                              "cornerRadius": 18,
+                              "stroke": {
+                                "align": "inside",
+                                "thickness": 1,
+                                "fill": "#E2E8F0"
+                              },
+                              "padding": [
+                                14,
+                                16
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "6GImG",
+                                  "gap": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "1SVaB",
+                                      "width": 150,
+                                      "layout": "vertical",
+                                      "gap": 4,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "rUimG",
+                                          "fill": "#0F172A",
+                                          "content": "Apr 22  Cash withdrawal",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 14,
+                                          "fontWeight": "700"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "mXiwd",
+                                          "fill": "#64748B",
+                                          "content": "Potential transfer day",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 12,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "6SddB",
+                                      "width": 170,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "GXkHz",
+                                          "fill": "#334155",
+                                          "content": "Cash movement",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 13,
+                                          "fontWeight": "700"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "uQHvI",
+                                      "width": 130,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "2V6OV",
+                                          "fill": "#334155",
+                                          "content": "Main bank + card",
+                                          "fontFamily": "Plus Jakarta Sans",
+                                          "fontSize": 13,
+                                          "fontWeight": "700"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "xkL1d",
+                                      "width": 120,
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "Oo10o",
+                                          "fill": "#FFF7ED",
+                                          "cornerRadius": 999,
+                                          "stroke": {
+                                            "align": "inside",
+                                            "thickness": 1,
+                                            "fill": "#FCD9BD"
+                                          },
+                                          "padding": [
+                                            8,
+                                            10
+                                          ],
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "GvwOl",
+                                              "fill": "#C2410C",
+                                              "content": "Check intent",
+                                              "fontFamily": "Plus Jakarta Sans",
+                                              "fontSize": 11,
+                                              "fontWeight": "700"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "e0kZp",
+                                  "gap": 14,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "hMuoh",
+                                      "fill": "#0F172A",
+                                      "content": "¥20,000",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 16,
+                                      "fontWeight": "800"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "FIKyn",
+                                      "fill": "#1D4ED8",
+                                      "content": "Review",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 13,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "aVRXJ",
+                      "name": "sideColumn",
+                      "width": 360,
+                      "layout": "vertical",
+                      "gap": 16,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "GSYWN",
+                          "name": "attentionCard",
+                          "width": "fill_container",
+                          "fill": "#FFFFFF",
+                          "cornerRadius": 22,
+                          "stroke": {
+                            "align": "inside",
+                            "thickness": 1,
+                            "fill": "#D7DEE8"
+                          },
+                          "layout": "vertical",
+                          "gap": 14,
+                          "padding": 22,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "UjlGI",
+                              "fill": "#0F172A",
+                              "content": "Needs attention",
+                              "fontFamily": "Plus Jakarta Sans",
+                              "fontSize": 18,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "WoXSm",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 10,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "zst7x",
+                                  "fill": "#FFF7ED",
+                                  "cornerRadius": 18,
+                                  "stroke": {
+                                    "align": "inside",
+                                    "thickness": 1,
+                                    "fill": "#FCD9BD"
+                                  },
+                                  "layout": "vertical",
+                                  "gap": 6,
+                                  "padding": [
+                                    14,
+                                    16
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qdT9F",
+                                      "fill": "#0F172A",
+                                      "content": "Payday needs review",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "700"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "vSxPh",
+                                      "fill": "#64748B",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "Large inflow day sets the tone for the rest of the month and anchors remaining budget expectations.",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "fqETm",
+                                      "fill": "#1D4ED8",
+                                      "content": "Resolve now",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 13,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "4oIQN",
+                                  "fill": "#FFFFFF",
+                                  "cornerRadius": 18,
+                                  "stroke": {
+                                    "align": "inside",
+                                    "thickness": 1,
+                                    "fill": "#E2E8F0"
+                                  },
+                                  "layout": "vertical",
+                                  "gap": 6,
+                                  "padding": [
+                                    14,
+                                    16
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "3t5uh",
+                                      "fill": "#0F172A",
+                                      "content": "Apr 22  Cash movement day may distort pacing",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "700"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "LkRLr",
+                                      "fill": "#64748B",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "Clarify whether this is real spend or internal movement before reviewing the week.",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "2gN0j",
+                                      "fill": "#1D4ED8",
+                                      "content": "Open transaction",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 13,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "4R4Pj",
+                                  "fill": "#FFFFFF",
+                                  "cornerRadius": 18,
+                                  "stroke": {
+                                    "align": "inside",
+                                    "thickness": 1,
+                                    "fill": "#E2E8F0"
+                                  },
+                                  "layout": "vertical",
+                                  "gap": 6,
+                                  "padding": [
+                                    14,
+                                    16
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "YFmaX",
+                                      "fill": "#0F172A",
+                                      "content": "Household order created a visible bump",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "700"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "6TZ8E",
+                                      "fill": "#64748B",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "Use this card to explain notable days and whether they were expected or anomalous.",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "khgp9",
+                                      "fill": "#1D4ED8",
+                                      "content": "Edit rules",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 13,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "wrEzT",
+                          "name": "snapshotCard",
+                          "width": "fill_container",
+                          "fill": "#FFFFFF",
+                          "cornerRadius": 22,
+                          "stroke": {
+                            "align": "inside",
+                            "thickness": 1,
+                            "fill": "#D7DEE8"
+                          },
+                          "layout": "vertical",
+                          "gap": 12,
+                          "padding": 22,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rN4Sx",
+                              "fill": "#0F172A",
+                              "content": "Month markers",
+                              "fontFamily": "Plus Jakarta Sans",
+                              "fontSize": 18,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "4WXK3",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 10,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "xl6RI",
+                                  "width": "fill_container",
+                                  "padding": [
+                                    10,
+                                    0
+                                  ],
+                                  "justifyContent": "space_between",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "ieThB",
+                                      "fill": "#64748B",
+                                      "content": "Salary day",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 13,
+                                      "fontWeight": "600"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "zmoD9",
+                                      "fill": "#166534",
+                                      "content": "¥482,000",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "800"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "qd7C7",
+                                  "width": "fill_container",
+                                  "padding": [
+                                    10,
+                                    0
+                                  ],
+                                  "justifyContent": "space_between",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "dXHjE",
+                                      "fill": "#64748B",
+                                      "content": "Rent day",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 13,
+                                      "fontWeight": "600"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "x0eIV",
+                                      "fill": "#0F172A",
+                                      "content": "¥318,400",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "800"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "5GRlQ",
+                                  "width": "fill_container",
+                                  "padding": [
+                                    10,
+                                    0
+                                  ],
+                                  "justifyContent": "space_between",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "8FVU2",
+                                      "fill": "#64748B",
+                                      "content": "Card settlement",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 13,
+                                      "fontWeight": "600"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "4IW2R",
+                                      "fill": "#0F172A",
+                                      "content": "¥92,000",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "800"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "ReW4Z",
+                                  "width": "fill_container",
+                                  "padding": [
+                                    10,
+                                    0
+                                  ],
+                                  "justifyContent": "space_between",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "BYIo4",
+                                      "fill": "#64748B",
+                                      "content": "Quiet weekends",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 13,
+                                      "fontWeight": "600"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "fiBzr",
+                                      "fill": "#1E40AF",
+                                      "content": "¥163,600",
+                                      "fontFamily": "Plus Jakarta Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "800"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "TUXzK",
+                          "name": "noteCard",
+                          "width": "fill_container",
+                          "fill": "#FCFDFE",
+                          "cornerRadius": 22,
+                          "stroke": {
+                            "align": "inside",
+                            "thickness": 1,
+                            "fill": "#D7DEE8"
+                          },
+                          "layout": "vertical",
+                          "gap": 10,
+                          "padding": 22,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "1s6zT",
+                              "fill": "#334155",
+                              "content": "Workflow note",
+                              "fontFamily": "Plus Jakarta Sans",
+                              "fontSize": 17,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "text",
+                              "id": "YQaZl",
+                              "fill": "#64748B",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "This screen is a workbench, not a decorative calendar. Prioritize meaningful day context and clear drill-down paths over visual flourish.",
+                              "fontFamily": "Plus Jakarta Sans",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

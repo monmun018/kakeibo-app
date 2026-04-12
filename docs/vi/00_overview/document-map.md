@@ -30,6 +30,7 @@
 - [ledger-and-transactions-design.md](../20_technical/backend/ledger-and-transactions-design.md)
 - [receipt-and-imports-technical-debt.md](../20_technical/backend/receipt-and-imports-technical-debt.md)
 - [frontend-and-navigation.md](../20_technical/frontend/frontend-and-navigation.md)
+- [dashboard-actionable-overview-spec.md](../20_technical/frontend/dashboard-actionable-overview-spec.md)
 - [transaction-import-api.md](../20_technical/api/transaction-import-api.md)
 - [receipt-ocr-api-and-processing.md](../20_technical/api/receipt-ocr-api-and-processing.md)
 - [deployment-observability-and-security.md](../20_technical/operations/deployment-observability-and-security.md)

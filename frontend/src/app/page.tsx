@@ -209,17 +209,21 @@ export default function LoginPage() {
           },
           ux_mode: "popup",
         });
-        googleButtonRef.current.innerHTML = "";
-        window.google.accounts.id.renderButton(googleButtonRef.current, {
-          type: "standard",
-          theme: "outline",
-          text: "continue_with",
-          shape: "pill",
-          size: "large",
-          logo_alignment: "left",
-          width: 440,
+        requestAnimationFrame(() => {
+          if (cancelled || !googleButtonRef.current || !window.google?.accounts?.id) return;
+          const googleButtonWidth = Math.max(214, Math.round(googleButtonRef.current.getBoundingClientRect().width));
+          googleButtonRef.current.innerHTML = "";
+          window.google.accounts.id.renderButton(googleButtonRef.current, {
+            type: "standard",
+            theme: "outline",
+            text: "continue_with",
+            shape: "pill",
+            size: "large",
+            logo_alignment: "left",
+            width: googleButtonWidth,
+          });
+          setGoogleReady(true);
         });
-        setGoogleReady(true);
       } catch (err: any) {
         if (!cancelled) {
           setGoogleReady(false);
@@ -318,7 +322,7 @@ export default function LoginPage() {
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#fbfcfe_0%,#f5f7fb_100%)] text-slate-900">
-      <div className="mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center px-4 py-10 sm:px-6">
+      <div className="mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center px-4 py-12 sm:px-6">
         <section className={`w-full max-w-[520px] ${lang === "ja" ? notoSansJp.className : plusJakartaSans.className}`}>
           <div className="overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-[0_18px_42px_rgba(15,23,42,0.08)]">
             <div className="space-y-6 px-10 pb-8 pt-7">
@@ -505,7 +509,7 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              className="w-full rounded-2xl bg-[linear-gradient(180deg,#3466f6_0%,#2854e8_100%)] px-4 py-4 text-center text-white shadow-[0_12px_24px_rgba(40,84,232,0.18)] transition hover:brightness-[1.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] disabled:cursor-not-allowed disabled:opacity-70"
+              className="w-full rounded-[18px] bg-[linear-gradient(180deg,#3466f6_0%,#2854e8_100%)] px-4 py-4 text-center text-white shadow-[0_12px_24px_rgba(40,84,232,0.18)] transition hover:brightness-[1.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] disabled:cursor-not-allowed disabled:opacity-70"
               disabled={isSubmitting || isGoogleSubmitting}
             >
               {isSubmitting ? (mode === "login" ? t("auth.signingIn") : t("auth.creatingAccount")) : mode === "login" ? t("auth.logIn") : t("auth.register")}
@@ -513,32 +517,25 @@ export default function LoginPage() {
 
             {mode === "login" && (
               <>
-                {googleClientId ? (
-                  <>
-                    <div className="flex items-center gap-3 py-1">
-                      <div className="h-px flex-1 bg-slate-200" />
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">{t("auth.googleDivider")}</span>
-                      <div className="h-px flex-1 bg-slate-200" />
-                    </div>
-                    <div className="space-y-3">
-                      <div ref={googleButtonRef} className={`min-h-[44px] ${googleReady ? "" : "rounded-2xl border border-slate-200 bg-slate-50"}`} />
-                      <p className="text-xs leading-5 text-slate-500">{t("auth.googleHint")}</p>
-                    </div>
-                  </>
-                ) : null}
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("register");
+                      resetRegisterUi();
+                    }}
+                    className="flex min-h-[44px] w-full items-center justify-center rounded-full border border-[rgba(40,84,232,0.42)] bg-white px-4 py-2.5 text-center text-[15px] font-semibold text-[var(--brand)] transition hover:border-[rgba(23,55,184,0.46)] hover:text-[var(--brand-strong)]"
+                  >
+                    {t("auth.createAccountAction")}
+                  </button>
 
-                <div className="h-px bg-slate-200" />
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("register");
-                    resetRegisterUi();
-                  }}
-                  className="w-full rounded-2xl border border-[rgba(40,84,232,0.42)] bg-white px-4 py-4 text-center text-[15px] font-bold text-[var(--brand)] transition hover:border-[rgba(23,55,184,0.46)] hover:text-[var(--brand-strong)]"
-                >
-                  {t("auth.createAccountAction")}
-                </button>
+                  {googleClientId ? (
+                    <div
+                      ref={googleButtonRef}
+                      className={`flex min-h-[44px] w-full items-center justify-center overflow-hidden ${googleReady ? "" : "rounded-full border border-slate-200 bg-slate-50"}`}
+                    />
+                  ) : null}
+                </div>
               </>
             )}
 

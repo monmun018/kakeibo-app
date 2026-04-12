@@ -4,45 +4,35 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../../../components/i18n-provider";
 import { ProtectedShell } from "../../../components/protected-shell";
-import { CurrencyCode, DashboardAnalyticsData, MonthPreset, TimeRange } from "../types";
-import { DashboardFilters } from "./DashboardFilters";
-import { KpiRow } from "./KpiRow";
-import { DailyCashflowChart } from "./DailyCashflowChart";
-import { CategoryDonut } from "./CategoryDonut";
 import { AccountBalances } from "./AccountBalances";
+import { BudgetProgressCard } from "./BudgetProgressCard";
+import { DailyCashflowChart } from "./DailyCashflowChart";
+import { DashboardFilters } from "./DashboardFilters";
+import { DashboardSummaryStrip } from "./DashboardSummaryStrip";
+import { KpiRow } from "./KpiRow";
+import { RecentActivityPanel } from "./RecentActivityPanel";
+import { UpcomingPanel } from "./UpcomingPanel";
+import {
+  AccountResponse,
+  BudgetResponse,
+  CalendarMonthResponse,
+  CategoryResponse,
+  createEmptyDashboardOverviewViewModel,
+  formatMonthLabel,
+  MonthlySummaryResponse,
+  PageResponse,
+  resolveAnchorMonth,
+  resolveCurrentMonths,
+  resolvePreviousMonths,
+  TransactionResponse,
+  buildDashboardOverviewViewModel,
+} from "../dashboard-view-model";
+import { CurrencyCode, DashboardOverviewViewModel, KPI, MonthPreset } from "../types";
 
 type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
-type AccountResponse = { id: string; name: string; currency: string; currentBalance: number };
-type MonthlySummaryResponse = {
-  summaries: Array<{
-    currency: string;
-    incomeTotal: number;
-    expenseTotal: number;
-    balance: number;
-    byCategory: Array<{ categoryId: string; name: string; type: string; total: number }>;
-  }>;
-};
-type CalendarMonthResponse = {
-  month: string;
-  days: Array<{
-    date: string;
-    incomeTotal: number;
-    expenseTotal: number;
-    net: number;
-    transferCount: number;
-    transactionCount: number;
-  }>;
-};
 
 const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
 const API_BASE_URL = DEFAULT_API_BASE_URL.trim().replace(/\/+$/, "");
-
-const EMPTY_DATA: DashboardAnalyticsData = {
-  kpis: [],
-  cashflow: [],
-  categories: [],
-  accounts: [],
-};
 
 function extractErrorMessage(payload: unknown): string {
   if (!payload) return "Request failed. The server did not return a response.";
@@ -55,150 +45,42 @@ function extractErrorMessage(payload: unknown): string {
   return "Request failed.";
 }
 
-function toMonthKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+function asErrorMessage(result: PromiseSettledResult<unknown>, fallback: string) {
+  if (result.status === "fulfilled") return null;
+  if (result.reason instanceof Error && result.reason.message) return result.reason.message;
+  return fallback;
 }
 
-function shiftMonth(month: string, delta: number) {
-  const [year, numericMonth] = month.split("-").map(Number);
-  const next = new Date(year, numericMonth - 1 + delta, 1);
-  return toMonthKey(next);
+function combineErrors(...messages: Array<string | null | undefined>) {
+  return messages.find(Boolean) ?? null;
 }
 
-function resolveAnchorMonth(preset: MonthPreset) {
-  const now = new Date();
-  if (preset === "last_month") {
-    return toMonthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-  }
-  return toMonthKey(new Date(now.getFullYear(), now.getMonth(), 1));
-}
-
-function resolveCurrentMonths(range: TimeRange, preset: MonthPreset) {
-  const anchor = resolveAnchorMonth(preset);
-  if (preset === "ytd") {
-    const [year, month] = anchor.split("-").map(Number);
-    return Array.from({ length: month }, (_, index) => `${year}-${String(index + 1).padStart(2, "0")}`);
-  }
-  const span = range === "month" ? 1 : range === "3m" ? 3 : 6;
-  return Array.from({ length: span }, (_, index) => shiftMonth(anchor, index - (span - 1)));
-}
-
-function resolvePreviousMonths(currentMonths: string[]) {
-  return currentMonths.map((month) => shiftMonth(month, -currentMonths.length));
-}
-
-function normalizeNumber(value: number | string | null | undefined) {
-  const parsed = Number(value ?? 0);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function buildKpis(
-  current: MonthlySummaryResponse["summaries"][number] | undefined,
-  previous: MonthlySummaryResponse["summaries"][number] | undefined,
-  labels: { income: string; expense: string; net: string; balance: string },
-) {
-  const currentIncome = normalizeNumber(current?.incomeTotal);
-  const currentExpense = normalizeNumber(current?.expenseTotal);
-  const currentBalance = normalizeNumber(current?.balance);
-  const currentNet = currentIncome - currentExpense;
-
-  const previousIncome = normalizeNumber(previous?.incomeTotal);
-  const previousExpense = normalizeNumber(previous?.expenseTotal);
-  const previousBalance = normalizeNumber(previous?.balance);
-  const previousNet = previousIncome - previousExpense;
-
-  const delta = (currentValue: number, previousValue: number) => {
-    if (previousValue === 0) return currentValue === 0 ? 0 : 100;
-    return ((currentValue - previousValue) / Math.abs(previousValue)) * 100;
-  };
-
+function buildLoadingKpis(t: (key: string) => string): KPI[] {
   return [
-    { key: "income", label: labels.income, value: currentIncome, deltaPct: delta(currentIncome, previousIncome) },
-    { key: "expense", label: labels.expense, value: currentExpense, deltaPct: delta(currentExpense, previousExpense) },
-    { key: "net", label: labels.net, value: currentNet, deltaPct: delta(currentNet, previousNet) },
-    { key: "balance", label: labels.balance, value: currentBalance, deltaPct: delta(currentBalance, previousBalance) },
+    { key: "balance", label: t("dashboard.cards.balance"), value: 0, deltaPct: 0, improvesWhen: "up" },
+    { key: "income", label: t("calendar.type.income"), value: 0, deltaPct: 0, improvesWhen: "up" },
+    { key: "expense", label: t("calendar.type.expense"), value: 0, deltaPct: 0, improvesWhen: "down" },
+    { key: "net", label: t("dashboard.cards.remaining"), value: 0, deltaPct: 0, improvesWhen: "up" },
   ];
-}
-
-function aggregateSummaries(
-  responses: MonthlySummaryResponse[],
-  currency: CurrencyCode,
-): MonthlySummaryResponse["summaries"][number] | undefined {
-  const matching = responses
-    .flatMap((response) => response.summaries || [])
-    .filter((summary) => summary.currency === currency);
-  if (matching.length === 0) return undefined;
-
-  const categoryTotals = new Map<string, { categoryId: string; name: string; type: string; total: number }>();
-  let incomeTotal = 0;
-  let expenseTotal = 0;
-  let balance = 0;
-
-  matching.forEach((summary) => {
-    incomeTotal += normalizeNumber(summary.incomeTotal);
-    expenseTotal += normalizeNumber(summary.expenseTotal);
-    balance += normalizeNumber(summary.balance);
-    (summary.byCategory || []).forEach((category) => {
-      const existing = categoryTotals.get(category.categoryId);
-      const total = normalizeNumber(category.total);
-      if (existing) {
-        existing.total += total;
-      } else {
-        categoryTotals.set(category.categoryId, {
-          categoryId: category.categoryId,
-          name: category.name,
-          type: category.type,
-          total,
-        });
-      }
-    });
-  });
-
-  return {
-    currency,
-    incomeTotal,
-    expenseTotal,
-    balance,
-    byCategory: Array.from(categoryTotals.values()),
-  };
-}
-
-function buildCashflow(responses: CalendarMonthResponse[]) {
-  const rows = responses
-    .flatMap((response) => response.days || [])
-    .slice()
-    .sort((a, b) => a.date.localeCompare(b.date));
-  let cumulative = 0;
-  return rows.map((row) => {
-    const income = normalizeNumber(row.incomeTotal);
-    const expense = normalizeNumber(row.expenseTotal);
-    cumulative += normalizeNumber(row.net);
-    return {
-      date: row.date,
-      income,
-      expense,
-      cumulative,
-    };
-  });
 }
 
 export function DashboardClient() {
   const { t } = useI18n();
-  const [range, setRange] = useState<TimeRange>("month");
   const [monthPreset, setMonthPreset] = useState<MonthPreset>("this_month");
   const [currency, setCurrency] = useState<CurrencyCode>("JPY");
-  const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<DashboardAnalyticsData>(EMPTY_DATA);
-  const [error, setError] = useState<string | null>(null);
+  const anchorMonth = resolveAnchorMonth(monthPreset);
+  const monthLabel = formatMonthLabel(anchorMonth);
+  const emptyModel = useMemo(() => createEmptyDashboardOverviewViewModel(currency, monthLabel, t), [currency, monthLabel, t]);
+  const [viewModel, setViewModel] = useState<DashboardOverviewViewModel>(emptyModel);
   const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
 
   useEffect(() => {
     let mounted = true;
     setLoading(true);
-    setError(null);
+    setViewModel(createEmptyDashboardOverviewViewModel(currency, monthLabel, t));
 
-    const currentMonths = resolveCurrentMonths(range, monthPreset);
+    const currentMonths = resolveCurrentMonths(monthPreset);
     const previousMonths = resolvePreviousMonths(currentMonths);
     const request = async <T,>(path: string): Promise<T> => {
       const headers = new Headers();
@@ -215,61 +97,48 @@ export function DashboardClient() {
       return payload as T;
     };
 
-    Promise.all([
+    Promise.allSettled([
       Promise.all(currentMonths.map((month) => request<MonthlySummaryResponse>(`/reports/monthly-summary?month=${month}`))),
       Promise.all(previousMonths.map((month) => request<MonthlySummaryResponse>(`/reports/monthly-summary?month=${month}`))),
       Promise.all(currentMonths.map((month) => request<CalendarMonthResponse>(`/reports/calendar-month?month=${month}`))),
       request<AccountResponse[]>("/accounts"),
+      request<CategoryResponse[]>("/categories"),
+      request<BudgetResponse[]>(`/budgets?month=${anchorMonth}-01`),
+      request<PageResponse<TransactionResponse>>("/transactions?page=0&size=12"),
     ])
-      .then(([currentSummaryResponses, previousSummaryResponses, calendarResponses, accounts]) => {
+      .then(([currentSummaryResult, previousSummaryResult, calendarResult, accountsResult, categoriesResult, budgetsResult, transactionsResult]) => {
         if (!mounted) return;
-        const currentSummary = aggregateSummaries(currentSummaryResponses, currency);
-        const previousSummary = aggregateSummaries(previousSummaryResponses, currency);
-        const categories = (currentSummary?.byCategory || [])
-          .filter((item) => item.type?.toLowerCase() === "expense")
-          .sort((a, b) => normalizeNumber(b.total) - normalizeNumber(a.total))
-          .map((item) => ({
-            id: item.categoryId,
-            name: item.name,
-            amount: normalizeNumber(item.total),
-          }));
-        const accountBalances = (accounts || [])
-          .filter((account) => account.currency === currency)
-          .map((account) => ({
-            id: account.id,
-            name: account.name,
-            balance: normalizeNumber(account.currentBalance),
-            currency: account.currency,
-          }));
-        const result: DashboardAnalyticsData = {
-          kpis: buildKpis(currentSummary, previousSummary, {
-            income: t("calendar.type.income"),
-            expense: t("calendar.type.expense"),
-            net: t("dashboard.cards.net"),
-            balance: t("dashboard.cards.balance"),
-          }),
-          cashflow: buildCashflow(calendarResponses),
-          categories,
-          accounts: accountBalances,
-        };
 
-        setData(result);
-        if (activeCategoryId && !result.categories.some((item) => item.id === activeCategoryId)) {
-          setActiveCategoryId(null);
-        }
-      })
-      .catch((err: Error) => {
-        if (!mounted) return;
-        setData({
-          ...EMPTY_DATA,
-          kpis: buildKpis(undefined, undefined, {
-            income: t("calendar.type.income"),
-            expense: t("calendar.type.expense"),
-            net: t("dashboard.cards.net"),
-            balance: t("dashboard.cards.balance"),
+        setViewModel(
+          buildDashboardOverviewViewModel({
+            currency,
+            monthLabel,
+            t,
+            currentSummaryResponses: currentSummaryResult.status === "fulfilled" ? currentSummaryResult.value : undefined,
+            previousSummaryResponses: previousSummaryResult.status === "fulfilled" ? previousSummaryResult.value : undefined,
+            calendarResponses: calendarResult.status === "fulfilled" ? calendarResult.value : undefined,
+            accounts: accountsResult.status === "fulfilled" ? accountsResult.value : undefined,
+            categories: categoriesResult.status === "fulfilled" ? categoriesResult.value : undefined,
+            budgets: budgetsResult.status === "fulfilled" ? budgetsResult.value : undefined,
+            transactions: transactionsResult.status === "fulfilled" ? transactionsResult.value.items || [] : undefined,
+            errors: {
+              moneyState: combineErrors(
+                asErrorMessage(currentSummaryResult, t("dashboard.errors.loadReport")),
+                asErrorMessage(previousSummaryResult, t("dashboard.errors.loadReport")),
+                asErrorMessage(accountsResult, t("dashboard.errors.loadDashboardData")),
+              ),
+              spendingTrend: combineErrors(
+                asErrorMessage(calendarResult, t("dashboard.errors.loadReport")),
+                asErrorMessage(currentSummaryResult, t("dashboard.errors.loadReport")),
+                asErrorMessage(previousSummaryResult, t("dashboard.errors.loadReport")),
+              ),
+              budgetProgress: asErrorMessage(budgetsResult, t("dashboard.errors.loadDashboardData")),
+              reviewQueue:
+                transactionsResult.status === "rejected" ? asErrorMessage(transactionsResult, t("dashboard.errors.loadDashboardData")) : null,
+              optionalWidgets: asErrorMessage(accountsResult, t("dashboard.errors.loadDashboardData")),
+            },
           }),
-        });
-        setError(err.message || t("dashboard.errors.loadDashboardData"));
+        );
       })
       .finally(() => {
         if (!mounted) return;
@@ -279,69 +148,144 @@ export function DashboardClient() {
     return () => {
       mounted = false;
     };
-  }, [range, monthPreset, currency, token, t]);
+  }, [anchorMonth, currency, monthLabel, monthPreset, t, token]);
 
-  const hasData = data.cashflow.length > 0 && data.categories.length > 0;
+  const netCard = viewModel.moneyState.kpis.find((item) => item.key === "net");
+  const kpiItems = loading ? buildLoadingKpis(t) : viewModel.moneyState.kpis;
 
   return (
-    <ProtectedShell title={t("nav.dashboard")}>
+    <ProtectedShell title={t("nav.dashboard")} hideContentHeader>
       <div className="space-y-6">
-        {error ? <section className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 shadow-sm">{error}</section> : null}
-
-        <section className="app-card overflow-hidden px-5 py-5 md:px-6 md:py-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="max-w-2xl space-y-2">
+        <section className="dashboard-panel px-5 py-5 md:px-6">
+          <div className="flex flex-wrap items-start justify-between gap-5">
+            <div className="max-w-2xl">
               <p className="eyebrow-label">{t("nav.dashboard")}</p>
-              <h2 className="max-w-2xl text-[24px] font-semibold leading-[1.08] tracking-[-0.03em] text-slate-950 md:text-[30px]">
-                {t("dashboard.heroTitle")}
-              </h2>
-              <p className="max-w-xl text-sm leading-6 text-slate-600">{t("dashboard.heroDescription")}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <h1 className="text-[24px] font-semibold tracking-[-0.03em] text-slate-950 md:text-[28px]">{t("dashboard.heroTitle")}</h1>
+                <span
+                  className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                    viewModel.moneyState.summaryStatus.tone === "positive"
+                      ? "bg-emerald-50 text-emerald-700"
+                      : viewModel.moneyState.summaryStatus.tone === "negative"
+                        ? "bg-amber-50 text-amber-700"
+                        : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  {loading ? "..." : viewModel.moneyState.summaryStatus.label}
+                </span>
+              </div>
+              <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">{t("dashboard.heroDescription")}</p>
             </div>
 
-            <Link
-              href="/transactions/new"
-              className="inline-flex items-center justify-center rounded-2xl bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_30px_rgba(40,84,232,0.2)] transition hover:bg-[var(--brand-strong)]"
-            >
-              {t("dashboard.empty.addTransaction")}
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
+                {monthLabel}
+              </span>
+              <span className="inline-flex rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
+                {currency}
+              </span>
+              <Link
+                href={viewModel.moneyState.primaryActionTarget}
+                className="inline-flex items-center justify-center rounded-[14px] bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[var(--brand-strong)]"
+              >
+                {t("dashboard.actions.addTransaction")}
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-5 border-t border-slate-200 pt-4">
+            <DashboardFilters
+              monthPreset={monthPreset}
+              currency={currency}
+              onMonthPresetChange={setMonthPreset}
+              onCurrencyChange={setCurrency}
+            />
           </div>
         </section>
 
-        <DashboardFilters
-          monthPreset={monthPreset}
+        <DashboardSummaryStrip
+          monthLabel={monthLabel}
           currency={currency}
-          onMonthPresetChange={setMonthPreset}
-          onCurrencyChange={setCurrency}
+          summaryStatus={viewModel.moneyState.summaryStatus}
+          primaryValue={netCard?.value ?? 0}
+          loading={loading}
         />
 
-        <KpiRow items={data.kpis} currency={currency} loading={loading} />
+        {viewModel.moneyState.error ? (
+          <section className="rounded-[18px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{viewModel.moneyState.error}</section>
+        ) : null}
 
-        {!loading && !hasData ? (
-          <section className="app-card px-8 py-10 text-center">
+        {loading || kpiItems.length > 0 ? <KpiRow items={kpiItems} currency={currency} loading={loading} /> : null}
+
+        {!loading && !viewModel.moneyState.hasAnyActivity ? (
+          <section className="dashboard-panel px-8 py-10 text-center">
             <p className="eyebrow-label">{t("dashboard.empty.noActivityEyebrow")}</p>
             <h2 className="mt-3 text-2xl font-semibold text-slate-950">{t("dashboard.empty.noActivityTitle")}</h2>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-600">{t("dashboard.empty.noActivityDescription")}</p>
             <Link
               href="/transactions/new"
-              className="mt-6 inline-flex items-center justify-center rounded-2xl bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-white shadow-[0_14px_28px_rgba(40,84,232,0.24)] transition hover:bg-[var(--brand-strong)]"
+              className="mt-6 inline-flex items-center justify-center rounded-[14px] bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[var(--brand-strong)]"
             >
-              {t("dashboard.empty.addTransaction")}
+              {t("dashboard.actions.addTransaction")}
             </Link>
           </section>
         ) : (
           <>
-            <DailyCashflowChart data={data.cashflow} currency={currency} range={range} onRangeChange={setRange} loading={loading} />
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.95fr)]">
+              <DailyCashflowChart
+                data={viewModel.spendingTrend.points}
+                currency={currency}
+                loading={loading}
+                insight={viewModel.spendingTrend.insight}
+                comparisonLabel={viewModel.spendingTrend.comparisonLabel}
+                error={viewModel.spendingTrend.error}
+              />
+              <BudgetProgressCard
+                items={viewModel.budgetProgress.items}
+                currency={currency}
+                loading={loading}
+                error={viewModel.budgetProgress.error}
+              />
+            </div>
 
-            <CategoryDonut
-              categories={data.categories}
-              currency={currency}
-              activeCategoryId={activeCategoryId}
-              onSelectCategory={(id) => setActiveCategoryId((prev) => (prev === id ? null : id))}
-              onClear={() => setActiveCategoryId(null)}
-              loading={loading}
-            />
+            <div className="grid gap-6 xl:grid-cols-[minmax(300px,0.82fr)_minmax(0,1.18fr)]">
+              <UpcomingPanel />
+              <RecentActivityPanel items={viewModel.reviewQueue.items} loading={loading} error={viewModel.reviewQueue.error} />
+            </div>
 
-            <AccountBalances accounts={data.accounts} loading={loading} />
+            {viewModel.optionalWidgets.accounts.length > 0 || viewModel.optionalWidgets.error ? (
+              <>
+                <div className="hidden md:block">
+                  <section className="space-y-4">
+                    <div>
+                      <p className="eyebrow-label">{t("dashboard.optional.sectionEyebrow")}</p>
+                      <h2 className="mt-2 text-xl font-semibold text-slate-950">{t("dashboard.optional.title")}</h2>
+                      <p className="mt-2 text-sm leading-6 text-slate-600">{t("dashboard.optional.description")}</p>
+                    </div>
+                    <AccountBalances
+                      accounts={viewModel.optionalWidgets.accounts}
+                      loading={loading}
+                      error={viewModel.optionalWidgets.error}
+                    />
+                  </section>
+                </div>
+
+                <details className="dashboard-panel md:hidden">
+                  <summary className="cursor-pointer list-none px-4 py-4">
+                    <p className="eyebrow-label">{t("dashboard.optional.sectionEyebrow")}</p>
+                    <h2 className="mt-2 text-lg font-semibold text-slate-950">{t("dashboard.optional.title")}</h2>
+                    <p className="mt-1 text-sm leading-6 text-slate-600">{t("dashboard.optional.mobileSummary")}</p>
+                  </summary>
+                  <div className="px-4 pb-4">
+                    <AccountBalances
+                      accounts={viewModel.optionalWidgets.accounts}
+                      loading={loading}
+                      error={viewModel.optionalWidgets.error}
+                    />
+                  </div>
+                </details>
+              </>
+            ) : null}
           </>
         )}
       </div>

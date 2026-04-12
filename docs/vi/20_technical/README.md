@@ -17,7 +17,7 @@
 - `backend`
   - Sơ đồ package backend, thiết kế ledger/transactions, và phân tích debt.
 - `frontend`
-  - Kiến trúc frontend và ghi chú triển khai điều hướng.
+  - Kiến trúc frontend, ghi chú triển khai điều hướng, và các UI spec kỹ thuật.
 - `api`
   - Hành vi API và xử lý cho các flow chính.
 - `operations`
@@ -26,7 +26,8 @@
 ## Thứ tự đọc
 1. [system-overview.md](architecture/system-overview.md)
 2. [current-backend-architecture.md](architecture/current-backend-architecture.md)
-3. Đọc thêm backend/API/operations khi cần
+3. [dashboard-actionable-overview-spec.md](frontend/dashboard-actionable-overview-spec.md)
+4. Đọc thêm backend/API/operations khi cần
 
 ## Tài liệu liên quan
 - [README.md](../10_business/README.md)

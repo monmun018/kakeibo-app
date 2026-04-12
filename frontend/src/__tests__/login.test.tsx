@@ -87,6 +87,12 @@ describe("LoginPage", () => {
         callback: expect.any(Function),
       }),
     );
+    expect(renderButton).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({
+        width: 214,
+      }),
+    );
   });
 
   it("stores tokens and redirects after successful Google auth", async () => {

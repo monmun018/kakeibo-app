@@ -109,6 +109,20 @@ code {
     box-shadow: var(--shadow-soft);
   }
 
+  .dashboard-panel {
+    @apply rounded-[22px];
+    background: #ffffff;
+    border: 1px solid rgba(148, 163, 184, 0.26);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
+  }
+
+  .dashboard-panel-muted {
+    @apply rounded-[22px];
+    background: #fbfcfe;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
+  }
+
   .eyebrow-label {
     @apply text-[11px] font-semibold uppercase tracking-[0.24em];
     color: var(--text-soft);
