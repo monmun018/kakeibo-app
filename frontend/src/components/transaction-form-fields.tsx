@@ -5,6 +5,10 @@ import { Dispatch, SetStateAction, useEffect, useMemo } from "react";
 import { ArrowLeftRight, Banknote, Receipt } from "lucide-react";
 import { useI18n } from "./i18n-provider";
 import { getCategoryIcon } from "../lib/category-icons";
+import { Badge } from "./ui/badge";
+import { Surface } from "./ui/surface";
+import { TextField, TextareaField } from "./ui/field";
+import { cn } from "../lib/cn";
 
 export type TransactionType = "income" | "expense" | "transfer";
 export type TransactionFormAccount = { id: string; name: string; currency: string; icon?: string; color?: string };
@@ -48,10 +52,19 @@ export function TransactionFormFields({
   const transferAccounts = useMemo(() => accounts.filter((account) => account.id !== form.accountId), [accounts, form.accountId]);
   const activeIndicatorTone =
     form.type === "expense"
-      ? "border-rose-200/90 bg-rose-100/70"
-      : form.type === "income"
-        ? "border-emerald-200/90 bg-emerald-100/70"
-        : "border-blue-200/90 bg-blue-100/70";
+      ? "border-[var(--color-error-200)] bg-[var(--color-error-50)]"
+    : form.type === "income"
+        ? "border-[var(--color-success-200)] bg-[var(--color-success-50)]"
+        : "border-[var(--color-info-200)] bg-[var(--color-info-50)]";
+
+  const selectableCardClass = (selected: boolean) =>
+    cn(
+      "flex items-center gap-3 rounded-[var(--radius-md)] border px-3 py-3 text-left text-sm font-semibold transition-[background-color,border-color,transform,box-shadow,color] duration-150 ease-out",
+      "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] active:translate-y-px",
+      selected
+        ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)] shadow-[var(--shadow-card)]"
+        : "border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)] hover:border-[var(--color-border-strong)]",
+    );
 
   useEffect(() => {
     if (accounts.length === 0) return;
@@ -89,10 +102,10 @@ export function TransactionFormFields({
   return (
     <>
       <div className="w-full">
-        <div className="relative grid h-14 w-full grid-cols-3 overflow-hidden rounded-2xl border border-[color:var(--border-soft)] bg-[rgba(255,255,255,0.7)] p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+        <div className="relative grid h-14 w-full grid-cols-3 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
           <span
             aria-hidden
-            className={`pointer-events-none absolute left-1.5 top-1.5 h-11 w-[calc((100%-0.75rem)/3)] rounded-[14px] border shadow-[0_10px_24px_rgba(15,23,42,0.08)] backdrop-blur-[1px] transition-[transform,background-color,border-color] duration-300 ease-out ${activeIndicatorTone}`}
+            className={`pointer-events-none absolute left-1.5 top-1.5 h-11 w-[calc((100%-0.75rem)/3)] rounded-[14px] border shadow-[var(--shadow-card)] transition-[transform,background-color,border-color] duration-300 ease-out ${activeIndicatorTone}`}
             style={{ transform: `translateX(calc(${activeTypeIndex} * 100%))` }}
           />
           {typeOptions.map((option) => {
@@ -100,15 +113,15 @@ export function TransactionFormFields({
             const tone =
               option === "expense"
                 ? active
-                  ? "text-rose-700"
-                  : "text-rose-600 hover:bg-rose-50/70"
+                  ? "text-[var(--color-error-800)]"
+                  : "text-[var(--color-error-700)] hover:bg-[var(--color-error-50)]"
                 : option === "income"
                   ? active
-                    ? "text-emerald-700"
-                    : "text-emerald-700 hover:bg-emerald-50/70"
+                    ? "text-[var(--color-success-800)]"
+                    : "text-[var(--color-success-800)] hover:bg-[var(--color-success-50)]"
                   : active
-                    ? "text-blue-700"
-                    : "text-blue-700 hover:bg-blue-50/70";
+                    ? "text-[var(--color-info-800)]"
+                    : "text-[var(--color-info-800)] hover:bg-[var(--color-info-50)]";
             return (
               <button
                 key={option}
@@ -120,7 +133,7 @@ export function TransactionFormFields({
                     toAccountId: option === "transfer" ? prev.toAccountId : "",
                   }))
                 }
-                className={`relative z-10 h-11 rounded-[14px] px-3 text-sm font-semibold capitalize transition-[background-color,color,transform,filter] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] active:translate-y-px active:scale-[0.985] active:duration-100 ${tone}`}
+                className={`relative z-10 h-11 rounded-[14px] px-3 text-sm font-semibold capitalize transition-[background-color,color,transform,filter] duration-200 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] active:translate-y-px active:scale-[0.985] active:duration-100 ${tone}`}
                 aria-label={t(`calendar.type.${option}`)}
               >
                 <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -136,35 +149,27 @@ export function TransactionFormFields({
       </div>
 
       <div className={className}>
-        <label className="block">
-          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{t("transactions.modal.date")}</span>
-          <input
-            type="date"
-            value={form.txnDate}
-            onChange={(event) => setForm((prev) => ({ ...prev, txnDate: event.target.value }))}
-            onClick={(event) => openNativeDatePicker(event.currentTarget)}
-            className="mt-2 w-full cursor-pointer rounded-2xl border border-[color:var(--border-soft)] bg-white/90 px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-[var(--brand)] focus:ring-4 focus:ring-[var(--brand-soft)]"
-            required
-          />
-        </label>
+        <TextField
+          label={t("transactions.modal.date")}
+          type="date"
+          value={form.txnDate}
+          onChange={(event) => setForm((prev) => ({ ...prev, txnDate: event.target.value }))}
+          onClick={(event) => openNativeDatePicker(event.currentTarget)}
+          controlClassName="cursor-pointer"
+          required
+        />
 
-        <label className="block">
-          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-            {t("transactions.modal.amount")}
-            {accountCurrency(form.accountId) ? ` (${accountCurrency(form.accountId).toUpperCase()})` : ""}
-          </span>
-          <input
-            type="number"
-            step="any"
-            min="0"
-            value={form.amount}
-            onChange={(event) => setForm((prev) => ({ ...prev, amount: event.target.value }))}
-            className="mt-2 w-full rounded-2xl border border-[color:var(--border-soft)] bg-white/90 px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-[var(--brand)] focus:ring-4 focus:ring-[var(--brand-soft)]"
-            required
-          />
-        </label>
+        <TextField
+          label={`${t("transactions.modal.amount")}${accountCurrency(form.accountId) ? ` (${accountCurrency(form.accountId).toUpperCase()})` : ""}`}
+          type="number"
+          step="any"
+          min="0"
+          value={form.amount}
+          onChange={(event) => setForm((prev) => ({ ...prev, amount: event.target.value }))}
+          required
+        />
 
-        <div className="md:col-span-2 rounded-[28px] border border-[color:var(--border-soft)] bg-[linear-gradient(180deg,rgba(255,255,255,0.8),rgba(248,250,252,0.96))] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.04)]">
+        <Surface className="md:col-span-2" variant="raised" padding="sm">
           <span className="text-sm font-semibold text-slate-800">{t("transactions.modal.account")}</span>
           {accounts.length > 0 ? (
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -182,11 +187,7 @@ export function TransactionFormFields({
                         toAccountId: prev.toAccountId === account.id ? "" : prev.toAccountId,
                       }))
                     }
-                    className={`flex items-center gap-3 rounded-2xl border px-3 py-3 text-left text-sm font-semibold transition-[background-color,transform,filter,box-shadow] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] active:translate-y-px active:scale-[0.985] active:duration-100 ${
-                      selected
-                        ? "border-[color:var(--brand-soft)] bg-[linear-gradient(135deg,rgba(40,84,232,0.12),rgba(255,255,255,0.98))] text-[var(--brand-strong)] shadow-[0_14px_28px_rgba(40,84,232,0.08)]"
-                        : "border-slate-200/80 bg-white/95 text-slate-700 hover:bg-slate-50"
-                    }`}
+                    className={selectableCardClass(selected)}
                   >
                     <span
                       className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white"
@@ -198,18 +199,22 @@ export function TransactionFormFields({
                       })()}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{account.name}</span>
-                    <span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-500">{account.currency.toUpperCase()}</span>
+                    <Badge tone={selected ? "primary" : "neutral"} className="shrink-0">
+                      {account.currency.toUpperCase()}
+                    </Badge>
                   </button>
                 );
               })}
             </div>
           ) : (
-            <div className="mt-3 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-600">No account found.</div>
+            <div className="mt-3 rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-default)] px-4 py-3 text-sm text-[var(--color-text-muted)]">
+              No account found.
+            </div>
           )}
-        </div>
+        </Surface>
 
         {form.type === "transfer" ? (
-          <div className="md:col-span-2 rounded-[28px] border border-[color:var(--border-soft)] bg-[linear-gradient(180deg,rgba(255,255,255,0.8),rgba(248,250,252,0.96))] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.04)]">
+          <Surface className="md:col-span-2" variant="raised" padding="sm">
             <span className="text-sm font-semibold text-slate-800">{t("transactions.modal.toAccount")}</span>
             {transferAccounts.length > 0 ? (
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -221,11 +226,7 @@ export function TransactionFormFields({
                       type="button"
                       aria-pressed={selected}
                       onClick={() => setForm((prev) => ({ ...prev, toAccountId: account.id }))}
-                      className={`flex items-center gap-3 rounded-2xl border px-3 py-3 text-left text-sm font-semibold transition-[background-color,transform,filter,box-shadow] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] active:translate-y-px active:scale-[0.985] active:duration-100 ${
-                        selected
-                          ? "border-[color:var(--brand-soft)] bg-[linear-gradient(135deg,rgba(40,84,232,0.12),rgba(255,255,255,0.98))] text-[var(--brand-strong)] shadow-[0_14px_28px_rgba(40,84,232,0.08)]"
-                          : "border-slate-200/80 bg-white/95 text-slate-700 hover:bg-slate-50"
-                      }`}
+                      className={selectableCardClass(selected)}
                     >
                       <span
                         className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white"
@@ -237,25 +238,27 @@ export function TransactionFormFields({
                         })()}
                       </span>
                       <span className="min-w-0 flex-1 truncate">{account.name}</span>
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-500">{account.currency.toUpperCase()}</span>
+                      <Badge tone={selected ? "primary" : "neutral"} className="shrink-0">
+                        {account.currency.toUpperCase()}
+                      </Badge>
                   </button>
                 );
               })}
             </div>
           ) : (
-            <div className="mt-3 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-600">
+            <div className="mt-3 rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-default)] px-4 py-3 text-sm text-[var(--color-text-muted)]">
               No destination account available.
             </div>
           )}
-          </div>
+          </Surface>
         ) : (
-          <div className="md:col-span-2 rounded-[28px] border border-[color:var(--border-soft)] bg-[linear-gradient(180deg,rgba(255,255,255,0.8),rgba(248,250,252,0.96))] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.04)]">
+          <Surface className="md:col-span-2" variant="raised" padding="sm">
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-sm font-semibold text-slate-800">{t("transactions.modal.category")}</span>
               {showManageCategories && (
                 <Link
                   href="/categories"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
                 >
                   Manage
                 </Link>
@@ -271,11 +274,7 @@ export function TransactionFormFields({
                       type="button"
                       aria-pressed={selected}
                       onClick={() => setForm((prev) => ({ ...prev, categoryId: category.id }))}
-                      className={`flex items-center gap-3 rounded-2xl border px-3 py-3 text-left text-sm font-semibold transition-[background-color,transform,filter,box-shadow] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] active:translate-y-px active:scale-[0.985] active:duration-100 ${
-                        selected
-                          ? "border-[color:var(--brand-soft)] bg-[linear-gradient(135deg,rgba(40,84,232,0.12),rgba(255,255,255,0.98))] text-[var(--brand-strong)] shadow-[0_14px_28px_rgba(40,84,232,0.08)]"
-                          : "border-slate-200/80 bg-white/95 text-slate-700 hover:bg-slate-50"
-                      }`}
+                      className={selectableCardClass(selected)}
                     >
                       <span
                         className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-base leading-none"
@@ -292,22 +291,20 @@ export function TransactionFormFields({
                 })}
               </div>
             ) : (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-600">
+              <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-default)] px-4 py-3 text-sm text-[var(--color-text-muted)]">
                 No category found for this type. Use Edit to add one.
               </div>
             )}
-          </div>
+          </Surface>
         )}
 
-        <label className="block md:col-span-2">
-          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{t("transactions.modal.note")}</span>
-          <textarea
-            value={form.note}
-            onChange={(event) => setForm((prev) => ({ ...prev, note: event.target.value }))}
-            rows={3}
-            className="mt-2 w-full rounded-[24px] border border-[color:var(--border-soft)] bg-white/90 px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-[var(--brand)] focus:ring-4 focus:ring-[var(--brand-soft)]"
-          />
-        </label>
+        <TextareaField
+          label={t("transactions.modal.note")}
+          value={form.note}
+          onChange={(event) => setForm((prev) => ({ ...prev, note: event.target.value }))}
+          rows={3}
+          wrapperClassName="md:col-span-2"
+        />
       </div>
     </>
   );

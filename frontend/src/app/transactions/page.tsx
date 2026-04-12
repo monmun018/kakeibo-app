@@ -583,7 +583,7 @@ export default function TransactionsPage() {
       {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
+        <div className="sticky top-0 z-10 border-b border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 py-3">
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <input

@@ -48,30 +48,30 @@ function generateId() {
 function toneClass(tone: NotificationTone) {
   if (tone === "success") {
     return {
-      shell: "border-emerald-200/90 bg-emerald-50/95 text-emerald-950 shadow-[0_18px_40px_rgba(5,150,105,0.18)]",
-      rail: "bg-emerald-500",
-      iconWrap: "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200",
+      shell: "border-[var(--color-success-200)] bg-[var(--color-surface-default)] text-[var(--color-success-950)] shadow-[var(--shadow-raised)]",
+      rail: "bg-[var(--color-success-500)]",
+      iconWrap: "bg-[var(--color-success-100)] text-[var(--color-success-800)] ring-1 ring-[var(--color-success-200)]",
       action:
-        "border-emerald-300/70 bg-white/80 text-emerald-900 hover:bg-emerald-100/80",
+        "border-[var(--color-success-200)] bg-[var(--color-surface-muted)] text-[var(--color-success-900)] hover:bg-[var(--color-success-100)]",
       Icon: CheckCircle2,
     };
   }
   if (tone === "error") {
     return {
-      shell: "border-rose-200/90 bg-rose-50/95 text-rose-950 shadow-[0_18px_40px_rgba(225,29,72,0.18)]",
-      rail: "bg-rose-500",
-      iconWrap: "bg-rose-100 text-rose-700 ring-1 ring-rose-200",
+      shell: "border-[var(--color-error-200)] bg-[var(--color-surface-default)] text-[var(--color-error-950)] shadow-[var(--shadow-raised)]",
+      rail: "bg-[var(--color-error-500)]",
+      iconWrap: "bg-[var(--color-error-100)] text-[var(--color-error-800)] ring-1 ring-[var(--color-error-200)]",
       action:
-        "border-rose-300/70 bg-white/80 text-rose-900 hover:bg-rose-100/80",
+        "border-[var(--color-error-200)] bg-[var(--color-surface-muted)] text-[var(--color-error-900)] hover:bg-[var(--color-error-100)]",
       Icon: AlertCircle,
     };
   }
   return {
-    shell: "border-sky-200/90 bg-sky-50/95 text-sky-950 shadow-[0_18px_40px_rgba(2,132,199,0.18)]",
-    rail: "bg-sky-500",
-    iconWrap: "bg-sky-100 text-sky-700 ring-1 ring-sky-200",
+    shell: "border-[var(--color-info-200)] bg-[var(--color-surface-default)] text-[var(--color-info-950)] shadow-[var(--shadow-raised)]",
+    rail: "bg-[var(--color-info-500)]",
+    iconWrap: "bg-[var(--color-info-100)] text-[var(--color-info-800)] ring-1 ring-[var(--color-info-200)]",
     action:
-      "border-sky-300/70 bg-white/80 text-sky-900 hover:bg-sky-100/80",
+      "border-[var(--color-info-200)] bg-[var(--color-surface-muted)] text-[var(--color-info-900)] hover:bg-[var(--color-info-100)]",
     Icon: Info,
   };
 }
@@ -79,6 +79,11 @@ function toneClass(tone: NotificationTone) {
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const timersRef = useRef<Map<string, number[]>>(new Map());
+  const itemsRef = useRef<NotificationItem[]>([]);
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
 
   const registerTimer = useCallback((id: string, timer: number) => {
     const current = timersRef.current.get(id) || [];
@@ -135,11 +140,10 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const info = useCallback((message: string, durationMs?: number) => notify({ tone: "info", message, durationMs }), [notify]);
 
   const onAction = useCallback(async (id: string) => {
-    let action: NotificationItem["onAction"];
+    const action = itemsRef.current.find((item) => item.id === id)?.onAction;
     setItems((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
-        action = item.onAction;
         return { ...item, actionLoading: true };
       }),
     );
@@ -180,7 +184,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
               <div
                 key={item.id}
                 aria-live={item.tone === "error" ? "assertive" : "polite"}
-                className={`pointer-events-auto relative w-full max-w-xl overflow-hidden rounded-2xl border backdrop-blur transition-all duration-200 ease-out ${tone.shell} ${
+                className={`pointer-events-auto relative w-full max-w-xl overflow-hidden rounded-[var(--radius-lg)] border transition-all duration-200 ease-out ${tone.shell} ${
                   item.entered && !item.leaving ? "translate-y-0 opacity-100" : "-translate-y-5 opacity-0"
                 } ${index === 0 ? "scale-100" : "scale-[0.99]"}`}
               >

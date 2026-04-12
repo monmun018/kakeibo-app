@@ -38,7 +38,7 @@ function resolveItemTarget(pathname: string, startsWith?: string) {
 function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-[14px] bg-[linear-gradient(180deg,#3466f6_0%,#2854e8_100%)] shadow-[0_14px_28px_rgba(40,84,232,0.18)] ${
+      className={`inline-flex items-center justify-center rounded-[14px] bg-[var(--brand)] shadow-[var(--shadow-button-primary)] ${
         compact ? "h-10 w-10" : "h-11 w-11"
       }`}
     >
@@ -56,7 +56,7 @@ function NavIcon({
   icon: "dashboard" | "transactions" | "newTransaction" | "calendar" | "accounts" | "categories" | "budgets" | "import";
   active: boolean;
 }) {
-  const cls = active ? "text-[var(--brand-strong)]" : "text-slate-500";
+  const cls = active ? "text-[var(--brand-strong)]" : "text-[var(--color-text-muted)]";
   if (icon === "dashboard") {
     return (
       <svg viewBox="0 0 24 24" className={`h-4 w-4 ${cls}`} fill="none" aria-hidden="true">
@@ -327,7 +327,7 @@ export function ProtectedShell({
     return (
       <div className="app-shell-bg flex min-h-screen items-center justify-center px-6">
         <div className="app-panel flex w-full max-w-sm flex-col items-center gap-4 p-8 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--brand-soft)] text-[var(--brand)] shadow-[0_12px_30px_rgba(37,99,235,0.18)]">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--brand-soft)] text-[var(--brand)] shadow-[var(--shadow-button-primary)]">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-current/25 border-t-current" />
           </div>
           <div className="space-y-1">
@@ -352,7 +352,7 @@ export function ProtectedShell({
                 type="button"
                 aria-expanded={navOpen}
                 onClick={() => setNavOpen((open) => !open)}
-                className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200/90 bg-white/90 text-slate-700 transition hover:bg-slate-50 lg:hidden"
+                className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-base)] transition hover:bg-[var(--color-surface-muted)] lg:hidden"
               >
                 <span className="sr-only">{t("shell.toggleNavigation")}</span>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
@@ -381,7 +381,9 @@ export function ProtectedShell({
                       key={item.href}
                       href={target}
                       className={`inline-flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-semibold transition ${
-                        active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
+                        active
+                          ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                          : "text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
                       }`}
                     >
                       <NavIcon icon={item.icon} active={active} />
@@ -401,7 +403,7 @@ export function ProtectedShell({
                     className={`inline-flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-semibold transition ${
                       desktopToolItems.some((item) => isNavItemActive(pathname, item))
                         ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                        : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
+                        : "text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
                     }`}
                     aria-expanded={desktopToolsOpen}
                   >
@@ -409,7 +411,7 @@ export function ProtectedShell({
                     <span>{t("navGroups.tools")}</span>
                   </button>
                   {desktopToolsOpen ? (
-                    <div className="absolute left-0 top-[calc(100%+10px)] z-20 grid min-w-[220px] gap-1 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-[0_24px_64px_rgba(15,23,42,0.16)] backdrop-blur">
+                    <div className="absolute left-0 top-[calc(100%+10px)] z-20 grid min-w-[220px] gap-1 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-2 shadow-[var(--shadow-raised)]">
                       {desktopToolItems.map((item) => {
                         const active = isNavItemActive(pathname, item);
                         const target = resolveItemTarget(item.href, item.startsWith);
@@ -418,7 +420,9 @@ export function ProtectedShell({
                             key={item.href}
                             href={target}
                             className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${
-                              active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "text-slate-700 hover:bg-slate-100"
+                              active
+                                ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                                : "text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
                             }`}
                           >
                             <NavIcon icon={item.icon} active={active} />
@@ -441,14 +445,14 @@ export function ProtectedShell({
                     className={`inline-flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-semibold transition ${
                       desktopMoreItems.some((item) => isNavItemActive(pathname, item))
                         ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                        : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
+                        : "text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
                     }`}
                     aria-expanded={desktopMoreOpen}
                   >
                     <span>{t("shell.more")}</span>
                   </button>
                   {desktopMoreOpen ? (
-                    <div className="absolute left-0 top-[calc(100%+10px)] z-20 grid min-w-[220px] gap-1 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-[0_24px_64px_rgba(15,23,42,0.16)] backdrop-blur">
+                    <div className="absolute left-0 top-[calc(100%+10px)] z-20 grid min-w-[220px] gap-1 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-2 shadow-[var(--shadow-raised)]">
                       {desktopMoreItems.map((item) => {
                         const active = isNavItemActive(pathname, item);
                         const target = resolveItemTarget(item.href, item.startsWith);
@@ -457,7 +461,9 @@ export function ProtectedShell({
                             key={item.href}
                             href={target}
                             className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${
-                              active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "text-slate-700 hover:bg-slate-100"
+                              active
+                                ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                                : "text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
                             }`}
                           >
                             <NavIcon icon={item.icon} active={active} />
@@ -479,7 +485,10 @@ export function ProtectedShell({
 
             <div className="hidden min-w-0 items-center gap-3 sm:flex">
               {actions}
-              <Link href="/transactions/new" className="inline-flex items-center gap-2 rounded-2xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_28px_rgba(40,84,232,0.24)] transition hover:bg-[var(--brand-strong)]">
+              <Link
+                href="/transactions/new"
+                className="inline-flex items-center gap-2 rounded-2xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--brand-strong)]"
+              >
                 <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/20 text-base leading-none">+</span>
                 {t("shell.capture")}
               </Link>
@@ -491,7 +500,7 @@ export function ProtectedShell({
                     setDesktopToolsOpen(false);
                     setDesktopMoreOpen(false);
                   }}
-                  className="app-surface-subtle flex items-center gap-2 rounded-2xl px-3 py-2.5 text-left transition hover:bg-white/95"
+                  className="app-surface-subtle flex items-center gap-2 rounded-2xl px-3 py-2.5 text-left transition hover:bg-[var(--color-surface-default)]"
                   aria-expanded={userMenuOpen}
                 >
                   <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
@@ -507,7 +516,7 @@ export function ProtectedShell({
                   </span>
                 </button>
                 {userMenuOpen ? (
-                  <div className="absolute right-0 top-[calc(100%+10px)] z-20 grid min-w-[240px] gap-1 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-[0_24px_64px_rgba(15,23,42,0.16)] backdrop-blur">
+                  <div className="absolute right-0 top-[calc(100%+10px)] z-20 grid min-w-[240px] gap-1 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-2 shadow-[var(--shadow-raised)]">
                     {renderUserMenuItems()}
                   </div>
                 ) : null}
@@ -529,7 +538,7 @@ export function ProtectedShell({
                           key={item.href}
                           href={target}
                           className={`rounded-2xl px-3 py-3 text-sm font-semibold transition ${
-                            active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "text-slate-600 hover:bg-white/80"
+                            active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
                           }`}
                         >
                           <span className="inline-flex items-center gap-2">
@@ -546,7 +555,7 @@ export function ProtectedShell({
                 <button
                   type="button"
                   onClick={() => setUserMenuOpen((open) => !open)}
-                  className="app-surface-subtle flex w-full items-center gap-2 rounded-2xl px-3 py-3 text-left transition hover:bg-white/90"
+                  className="app-surface-subtle flex w-full items-center gap-2 rounded-2xl px-3 py-3 text-left transition hover:bg-[var(--color-surface-default)]"
                   aria-expanded={userMenuOpen}
                 >
                   <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
@@ -561,7 +570,11 @@ export function ProtectedShell({
                     </span>
                   </span>
                 </button>
-                {userMenuOpen && <div className="mt-2 grid gap-1 rounded-2xl border border-slate-200 bg-white/90 p-2">{renderUserMenuItems()}</div>}
+                {userMenuOpen && (
+                  <div className="mt-2 grid gap-1 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-2">
+                    {renderUserMenuItems()}
+                  </div>
+                )}
               </section>
             </nav>
           )}
@@ -585,7 +598,7 @@ export function ProtectedShell({
           </div>
         </main>
 
-        <nav className="fixed inset-x-3 bottom-3 z-40 rounded-[26px] border border-white/70 bg-white/92 p-2 shadow-[0_18px_46px_rgba(15,23,42,0.16)] backdrop-blur lg:hidden">
+        <nav className="fixed inset-x-3 bottom-3 z-40 rounded-[26px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-2 shadow-[var(--shadow-raised)] lg:hidden">
           <div className="grid grid-cols-4 gap-1">
             {primaryMobileItems.map((item) => {
               const active = isNavItemActive(pathname, item);

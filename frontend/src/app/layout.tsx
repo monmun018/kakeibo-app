@@ -23,8 +23,8 @@ export const metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="bg-slate-50">
-      <body className={`${plusJakartaSans.variable} ${notoSansJp.variable} min-h-screen bg-slate-50 text-slate-900`}>
+    <html lang="en" className="bg-[var(--color-bg-canvas)]">
+      <body className={`${plusJakartaSans.variable} ${notoSansJp.variable} min-h-screen bg-[var(--color-bg-canvas)] text-[var(--color-text-strong)]`}>
         <I18nProvider>
           <NotificationProvider>{children}</NotificationProvider>
         </I18nProvider>
