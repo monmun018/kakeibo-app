@@ -9,6 +9,11 @@ import { Skeleton } from "../../components/skeleton";
 import { useIsPhone } from "../../hooks/use-is-phone";
 import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
 import { formatNumberAmount } from "../../lib/money-format";
+import { Button } from "../../components/button";
+import { Surface } from "../../components/ui/surface";
+import { EmptyState, LoadingState } from "../../components/ui/empty-state";
+import { isUiDemoMode } from "../../lib/ui-demo-mode";
+import { demoAccounts, formatVnd } from "../../lib/ui-demo-data";
 
 type AccountType = "cash" | "bank" | "card" | "ewallet";
 type Account = {
@@ -53,6 +58,46 @@ function formatAmount(value?: number) {
 
 export default function AccountsPage() {
   const { t } = useI18n();
+  if (isUiDemoMode()) {
+    return (
+      <ProtectedShell title={t("accountsPage.title")} description={t("accountsPage.description")}>
+        <Surface padding="md">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="eyebrow-label">{t("shell.workspace")}</p>
+              <h2 className="headline-sm mt-2 text-[var(--color-text-strong)]">{t("accountsPage.heading")}</h2>
+              <p className="body-md mt-2 text-[var(--color-text-muted)]">
+                Demo mode: create/edit actions are disabled. Use this screen to review layout and hierarchy.
+              </p>
+            </div>
+            <Button type="button" variant="primary" disabled>
+              {t("accountsPage.newAccount")}
+            </Button>
+          </div>
+
+          <div className="mt-4 grid gap-2">
+            {demoAccounts.map((acc) => (
+              <div
+                key={acc.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[var(--color-border-default)] bg-white px-4 py-3 shadow-[var(--shadow-soft)]"
+              >
+                <div className="min-w-0">
+                  <p className="title-sm truncate text-[var(--color-text-strong)]">{acc.name}</p>
+                  <p className="body-sm text-[var(--color-text-muted)]">
+                    {acc.type.toUpperCase()} · {acc.currency}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="title-sm text-[var(--color-text-strong)]">{formatVnd(acc.currentBalance)}đ</p>
+                  <p className="body-sm text-[var(--color-text-muted)]">Balance</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Surface>
+      </ProtectedShell>
+    );
+  }
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [activeFilter, setActiveFilter] = useState<"all" | "cash" | "bank" | "card" | "ewallet">("all");
   const [loading, setLoading] = useState(false);
@@ -198,22 +243,24 @@ export default function AccountsPage() {
   return (
     <ProtectedShell
       title={t("accountsPage.title")}
-    actions={
-        <button
-          className="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-2 text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:w-auto"
-          onClick={openCreate}
-        >
+      description={t("accountsPage.description")}
+      actions={
+        <Button type="button" variant="primary" onClick={openCreate}>
           {t("accountsPage.newAccount")}
-        </button>
+        </Button>
       }
     >
-      {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+      {error ? (
+        <div className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
+          {error}
+        </div>
+      ) : null}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <Surface padding="none" className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold text-slate-700">{t("accountsPage.heading")}</span>
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+            <span className="title-sm text-[var(--color-text-strong)]">{t("accountsPage.heading")}</span>
+            <div className="inline-flex rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-1">
               {[
                 { key: "all", label: t("accountsPage.filters.all") },
                 { key: "cash", label: t("accountsPage.filters.cash") },
@@ -227,8 +274,10 @@ export default function AccountsPage() {
                     key={item.key}
                     type="button"
                     onClick={() => setActiveFilter(item.key as typeof activeFilter)}
-                    className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
-                      active ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                    className={`label-md rounded-[12px] px-3 py-2 transition ${
+                      active
+                        ? "bg-[var(--color-text-strong)] text-[var(--color-text-inverse)] shadow-[var(--shadow-soft)]"
+                        : "text-[var(--color-text-muted)] hover:bg-white"
                     }`}
                   >
                     {item.label}
@@ -295,13 +344,13 @@ export default function AccountsPage() {
                   </>
                 )}
 
-                {!loading && filteredAccounts.length === 0 && (
+                {!loading && filteredAccounts.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
-                      {t("transactions.noData")}
+                    <td colSpan={7} className="px-4 py-6">
+                      <EmptyState title={t("transactions.noData")} description={t("accountsPage.description")} />
                     </td>
                   </tr>
-                )}
+                ) : null}
 
                 {filteredAccounts.map((account) => (
                   <tr key={account.id} className="hover:bg-slate-50/60">
@@ -357,27 +406,11 @@ export default function AccountsPage() {
 
         {isPhone && (
           <div className="grid gap-3 px-4 py-4">
-            {loading && filteredAccounts.length === 0 && (
-              <>
-                {Array.from({ length: 3 }).map((_, idx) => (
-                  <div key={idx} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-                    <Skeleton className="h-5 w-32" />
-                    <div className="mt-3 flex items-center justify-between gap-3">
-                      <Skeleton className="h-6 w-16" />
-                      <Skeleton className="h-5 w-20" />
-                    </div>
-                    <div className="mt-3 grid gap-2 text-sm">
-                      <Skeleton className="h-4 w-28" />
-                      <Skeleton className="h-4 w-24" />
-                    </div>
-                  </div>
-                ))}
-              </>
-            )}
+            {loading && filteredAccounts.length === 0 ? <LoadingState label={t("common.loading")} /> : null}
 
-            {!loading && filteredAccounts.length === 0 && (
-              <p className="text-sm text-slate-600">{t("transactions.noData")}</p>
-            )}
+            {!loading && filteredAccounts.length === 0 ? (
+              <EmptyState title={t("transactions.noData")} description={t("accountsPage.description")} />
+            ) : null}
 
             {filteredAccounts.map((account) => (
               <div key={account.id} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
@@ -443,7 +476,7 @@ export default function AccountsPage() {
             ))}
           </div>
         )}
-      </div>
+      </Surface>
 
       <Transition show={showModal} as={Fragment}>
         <Dialog onClose={closeModal} className="relative z-50">
@@ -568,20 +601,17 @@ export default function AccountsPage() {
                     {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
 
                     <div className="flex justify-end gap-3">
-                      <button
-                        type="button"
-                        className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                        onClick={closeModal}
-                      >
-                        {t("common.cancel")}
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-70"
-                      >
-                        {submitting ? (editing ? t("accountsPage.modal.saving") : t("accountsPage.modal.creating")) : editing ? t("accountsPage.modal.saveChanges") : t("accountsPage.modal.createAccount")}
-                      </button>
+                    <Button type="button" variant="secondary" onClick={closeModal}>
+                      {t("common.cancel")}
+                    </Button>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      loading={submitting}
+                      loadingLabel={editing ? t("accountsPage.modal.saving") : t("accountsPage.modal.creating")}
+                    >
+                      {editing ? t("accountsPage.modal.saveChanges") : t("accountsPage.modal.createAccount")}
+                    </Button>
                     </div>
                   </form>
                 </Dialog.Panel>

@@ -14,6 +14,11 @@ import { DashboardSummaryStrip } from "./DashboardSummaryStrip";
 import { KpiRow } from "./KpiRow";
 import { RecentActivityPanel } from "./RecentActivityPanel";
 import { UpcomingPanel } from "./UpcomingPanel";
+import { isUiDemoMode } from "../../../lib/ui-demo-mode";
+import { demoAccounts, demoTransactions, formatVnd } from "../../../lib/ui-demo-data";
+import { Surface } from "../../../components/ui/surface";
+import { EmptyState } from "../../../components/ui/empty-state";
+import { Button } from "../../../components/button";
 import {
   AccountResponse,
   BudgetResponse,
@@ -69,6 +74,97 @@ function buildLoadingKpis(t: (key: string) => string): KPI[] {
 
 export function DashboardClient() {
   const { t } = useI18n();
+  if (isUiDemoMode()) {
+    const income = demoTransactions.filter((tx) => tx.type === "income").reduce((sum, tx) => sum + tx.amount, 0);
+    const expense = demoTransactions.filter((tx) => tx.type === "expense").reduce((sum, tx) => sum + tx.amount, 0);
+    const balance = demoAccounts.reduce((sum, acc) => sum + acc.currentBalance, 0);
+
+    return (
+      <ProtectedShell title={t("nav.dashboard")} hideContentHeader>
+        <div className="space-y-5">
+          <section className="app-hero-shell relative overflow-hidden rounded-[18px] px-4 py-5 text-white md:px-5 md:py-6">
+            <div className="absolute -right-10 top-[-64px] h-[220px] w-[220px] rounded-full bg-white/10" aria-hidden="true" />
+            <div className="absolute bottom-[-52px] right-[88px] h-[140px] w-[140px] rounded-full bg-white/5" aria-hidden="true" />
+            <div className="relative flex flex-col gap-5">
+              <div className="flex flex-wrap items-start justify-between gap-5">
+                <div className="max-w-3xl">
+                  <p className="eyebrow-label text-white/70">{t("nav.dashboard")}</p>
+                  <h1 className="headline-lg md:display-sm mt-3 text-white">{t("dashboard.heroTitle")}</h1>
+                  <p className="body-lg mt-3 max-w-2xl text-white/76">{t("dashboard.heroDescription")}</p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <a href="/transactions/new" className="inline-flex">
+                    <Button variant="secondary">+ {t("dashboard.actions.addTransaction")}</Button>
+                  </a>
+                  <a href="/transactions" className="inline-flex">
+                    <Button variant="secondary">{t("dashboard.actions.viewTransactions")}</Button>
+                  </a>
+                </div>
+              </div>
+
+              <div className="grid gap-3 md:grid-cols-3">
+                <div className="app-stat-chip rounded-[16px] px-4 py-3">
+                  <p className="eyebrow-label text-white/70">{t("dashboard.cards.balance")}</p>
+                  <p className="display-sm mt-2 text-white">{formatVnd(balance)}đ</p>
+                </div>
+                <div className="app-stat-chip rounded-[16px] px-4 py-3">
+                  <p className="eyebrow-label text-white/70">{t("calendar.type.income")}</p>
+                  <p className="display-sm mt-2 text-white">+{formatVnd(income)}đ</p>
+                </div>
+                <div className="app-stat-chip rounded-[16px] px-4 py-3">
+                  <p className="eyebrow-label text-white/70">{t("calendar.type.expense")}</p>
+                  <p className="display-sm mt-2 text-white">-{formatVnd(expense)}đ</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Surface padding="md">
+              <p className="eyebrow-label">{t("dashboard.sections.review")}</p>
+              <h2 className="headline-sm mt-2 text-[var(--color-text-strong)]">{t("dashboard.recent.title")}</h2>
+              <p className="body-md mt-2 text-[var(--color-text-muted)]">{t("dashboard.recent.description")}</p>
+              <div className="mt-4 grid gap-2">
+                {demoTransactions.slice(0, 4).map((tx) => (
+                  <div key={tx.id} className="flex items-center justify-between gap-3 rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="title-sm truncate text-[var(--color-text-strong)]">{tx.title}</p>
+                      <p className="body-sm truncate text-[var(--color-text-muted)]">{tx.subtitle}</p>
+                    </div>
+                    <p className="title-sm shrink-0 text-[var(--color-text-strong)]">{formatVnd(tx.amount)}đ</p>
+                  </div>
+                ))}
+              </div>
+            </Surface>
+
+            <Surface padding="md">
+              <p className="eyebrow-label">{t("dashboard.sections.balancePosture")}</p>
+              <h2 className="headline-sm mt-2 text-[var(--color-text-strong)]">{t("dashboard.labels.accountBalances")}</h2>
+              <p className="body-md mt-2 text-[var(--color-text-muted)]">{t("dashboard.labels.currentDistribution")}</p>
+              <div className="mt-4 grid gap-2">
+                {demoAccounts.map((acc) => (
+                  <div key={acc.id} className="flex items-center justify-between gap-3 rounded-[14px] border border-[var(--color-border-subtle)] bg-white px-4 py-3 shadow-[var(--shadow-soft)]">
+                    <div className="min-w-0">
+                      <p className="title-sm truncate text-[var(--color-text-strong)]">{acc.name}</p>
+                      <p className="body-sm text-[var(--color-text-muted)]">{acc.currency}</p>
+                    </div>
+                    <p className="title-sm shrink-0 text-[var(--color-text-strong)]">{formatVnd(acc.currentBalance)}đ</p>
+                  </div>
+                ))}
+              </div>
+            </Surface>
+          </div>
+
+          <EmptyState
+            title="Demo mode enabled"
+            description="Backend logic is intentionally disabled. Set NEXT_PUBLIC_UI_DEMO_MODE=0 to re-enable live data."
+          />
+        </div>
+      </ProtectedShell>
+    );
+  }
+
   const [monthPreset, setMonthPreset] = useState<MonthPreset>("this_month");
   const [currency, setCurrency] = useState<CurrencyCode>("JPY");
   const [loading, setLoading] = useState(true);

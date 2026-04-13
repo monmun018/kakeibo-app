@@ -98,6 +98,15 @@ export const navigationGroups: NavGroup[] = [
     labelKey: "navGroups.tools",
     items: [
       {
+        id: "tools",
+        href: "/tools",
+        labelKey: "navGroups.tools",
+        startsWith: "/tools",
+        icon: "importPdf",
+        desktopGroup: "tools",
+        mobileSlot: "more",
+      },
+      {
         id: "import-pdf",
         href: "/tools/import-pdf",
         labelKey: "nav.importPdf",

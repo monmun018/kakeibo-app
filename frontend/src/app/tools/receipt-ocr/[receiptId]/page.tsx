@@ -21,6 +21,12 @@ import {
   toApiUrl,
 } from "../api";
 import { canRetryReceipt, formatProcessingStage, formatReceiptStatus, statusBadgeClass } from "../status";
+import { isUiDemoMode } from "../../../../lib/ui-demo-mode";
+import { demoReceiptSessions } from "../../../../lib/ui-demo-data";
+import { PageHeader } from "../../../../components/ui/page-header";
+import { Surface } from "../../../../components/ui/surface";
+import { Button } from "../../../../components/button";
+import { EmptyState } from "../../../../components/ui/empty-state";
 
 function parseNumberOrUndefined(value: string, invalidMessage: string): number | undefined {
   const raw = value.trim();
@@ -37,6 +43,107 @@ export default function ReceiptOcrDetailPage() {
   const { lang, t } = useI18n();
   const notification = useNotification();
   const receiptId = typeof params.receiptId === "string" ? params.receiptId : "";
+
+  if (isUiDemoMode()) {
+    const session = demoReceiptSessions.find((s) => s.receiptId === receiptId) ?? demoReceiptSessions[0];
+    return (
+      <ProtectedShell title={t("receiptOcr.detail.title")} showRouteBreadcrumb={false} hideContentHeader>
+        <PageHeader
+          eyebrow={t("navGroups.tools")}
+          title={t("receiptOcr.detail.title")}
+          description="Demo mode: review UI flow without backend."
+          actions={
+            <Link href="/tools/receipt-ocr" className="inline-flex">
+              <Button variant="secondary">{t("receiptOcr.detail.backToInbox")}</Button>
+            </Link>
+          }
+        />
+        <Breadcrumb
+          items={receiptOcrBreadcrumb(
+            "detail",
+            {
+              tools: t("navGroups.tools"),
+              receiptOcr: t("nav.receiptOcr"),
+              inbox: t("receiptOcr.breadcrumb.inbox"),
+              detail: t("receiptOcr.breadcrumb.detail"),
+              receiptPrefix: t("receiptOcr.breadcrumb.receiptPrefix"),
+            },
+            receiptId,
+          )}
+        />
+
+        <div className="space-y-4">
+          <Surface padding="md">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="eyebrow-label">{t("receiptOcr.detail.session.eyebrow")}</p>
+                <h1 className="headline-sm mt-2 text-[var(--color-text-strong)]">
+                  {session.merchant ?? t("receiptOcr.inbox.merchantPending")}
+                </h1>
+                <p className="body-sm mt-2 font-mono text-[var(--color-text-muted)]">{session.receiptId}</p>
+              </div>
+              <span className="app-soft-chip">{session.status}</span>
+            </div>
+            <div className="mt-4 grid gap-3 md:grid-cols-3">
+              <div className="rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-4 py-3">
+                <p className="eyebrow-label">{t("receiptOcr.detail.meta.processingStage")}</p>
+                <p className="title-sm mt-2 text-[var(--color-text-strong)]">{session.status}</p>
+              </div>
+              <div className="rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-4 py-3">
+                <p className="eyebrow-label">{t("receiptOcr.detail.meta.uploadedAt")}</p>
+                <p className="title-sm mt-2 text-[var(--color-text-strong)]">
+                  {session.uploadedAt ? new Date(session.uploadedAt).toLocaleString(lang) : "—"}
+                </p>
+              </div>
+              <div className="rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-4 py-3">
+                <p className="eyebrow-label">{t("receiptOcr.detail.meta.transaction")}</p>
+                <p className="title-sm mt-2 text-[var(--color-text-strong)]">{session.status === "CONFIRMED" ? "txn_demo_001" : "—"}</p>
+              </div>
+            </div>
+          </Surface>
+
+          <Surface padding="md">
+            <h2 className="headline-sm text-[var(--color-text-strong)]">{t("receiptOcr.detail.preview.title")}</h2>
+            <p className="body-md mt-2 text-[var(--color-text-muted)]">{t("receiptOcr.detail.preview.description")}</p>
+            <div className="mt-4">
+              <EmptyState title={t("receiptOcr.detail.preview.unavailable")} description="Demo mode does not fetch preview URLs." />
+            </div>
+          </Surface>
+
+          <Surface padding="md">
+            <h2 className="headline-sm text-[var(--color-text-strong)]">{t("receiptOcr.detail.draft.title")}</h2>
+            <p className="body-md mt-2 text-[var(--color-text-muted)]">{t("receiptOcr.detail.draft.description")}</p>
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              <label className="block">
+                <span className="field-label">{t("receiptOcr.detail.fields.merchant")}</span>
+                <input
+                  value={session.merchant ?? ""}
+                  disabled
+                  className="body-md mt-2 w-full rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3.5 py-3 opacity-80"
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">{t("receiptOcr.detail.fields.total")}</span>
+                <input
+                  value={session.total ? `${session.total} ${session.currency ?? ""}`.trim() : ""}
+                  disabled
+                  className="body-md mt-2 w-full rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3.5 py-3 opacity-80"
+                />
+              </label>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <Button variant="secondary" disabled>
+                {t("receiptOcr.detail.draft.save")}
+              </Button>
+              <Button variant="primary" disabled>
+                {t("receiptOcr.detail.confirm.submit")}
+              </Button>
+            </div>
+          </Surface>
+        </div>
+      </ProtectedShell>
+    );
+  }
 
   const [receipt, setReceipt] = useState<ReceiptDetailResponse | null>(null);
   const [draft, setDraft] = useState<ReceiptDraftResponse | null>(null);

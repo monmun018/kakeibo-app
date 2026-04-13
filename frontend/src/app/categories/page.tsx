@@ -10,6 +10,10 @@ import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
 import { useIsPhone } from "../../hooks/use-is-phone";
 import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
+import { EmptyState, LoadingState } from "../../components/ui/empty-state";
+import { Surface } from "../../components/ui/surface";
+import { isUiDemoMode } from "../../lib/ui-demo-mode";
+import { demoCategories } from "../../lib/ui-demo-data";
 
 type CategoryType = "income" | "expense";
 type Category = { id: string; name: string; type: CategoryType; parentId?: string; sortOrder?: number; icon?: string; color?: string; createdAt?: string };
@@ -36,6 +40,49 @@ function extractErrorMessage(payload: unknown): string {
 
 export default function CategoriesPage() {
   const { t } = useI18n();
+  if (isUiDemoMode()) {
+    return (
+      <ProtectedShell title={t("categoriesPage.title")} description={t("categoriesPage.description")}>
+        <Surface padding="md">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="eyebrow-label">{t("shell.workspace")}</p>
+              <h2 className="headline-sm mt-2 text-[var(--color-text-strong)]">{t("categoriesPage.title")}</h2>
+              <p className="body-md mt-2 text-[var(--color-text-muted)]">
+                Demo mode: category CRUD is disabled. This view focuses on the list layout and grouping.
+              </p>
+            </div>
+            <Button type="button" variant="primary" disabled>
+              {t("categoriesPage.modal.newTitle")}
+            </Button>
+          </div>
+
+          <div className="mt-4 grid gap-2 md:grid-cols-2">
+            {demoCategories.map((cat) => (
+              <div
+                key={cat.id}
+                className="flex items-center justify-between gap-3 rounded-[16px] border border-[var(--color-border-default)] bg-white px-4 py-3 shadow-[var(--shadow-soft)]"
+              >
+                <div className="min-w-0">
+                  <p className="title-sm truncate text-[var(--color-text-strong)]">{cat.name}</p>
+                  <p className="body-sm text-[var(--color-text-muted)]">{cat.type === "expense" ? t("calendar.type.expense") : t("calendar.type.income")}</p>
+                </div>
+                <span
+                  className={`label-md rounded-full px-3 py-1 ${
+                    cat.type === "expense"
+                      ? "bg-[var(--color-error-50)] text-[var(--color-error-800)]"
+                      : "bg-[var(--color-success-50)] text-[var(--color-success-800)]"
+                  }`}
+                >
+                  {cat.type.toUpperCase()}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Surface>
+      </ProtectedShell>
+    );
+  }
   const [categories, setCategories] = useState<Category[]>([]);
   const [activeType, setActiveType] = useState<CategoryType>("expense");
   const [loading, setLoading] = useState(false);
@@ -256,32 +303,37 @@ export default function CategoriesPage() {
   return (
     <ProtectedShell
       title={t("categoriesPage.title")}
+      description={t("categoriesPage.description")}
     >
-      {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+      {error ? (
+        <div className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
+          {error}
+        </div>
+      ) : null}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <Surface padding="none" className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold text-slate-700">{t("categoriesPage.title")}</span>
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+            <span className="title-sm text-[var(--color-text-strong)]">{t("categoriesPage.title")}</span>
+            <div className="inline-flex rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-1">
               {(["expense", "income"] as CategoryType[]).map((type) => (
                 (() => {
                   const active = activeType === type;
                   const tone =
                     type === "expense"
                       ? active
-                        ? "bg-rose-50 text-rose-700 shadow-sm"
-                        : "text-rose-600 hover:bg-rose-50"
+                        ? "bg-[var(--color-error-50)] text-[var(--color-error-800)] shadow-[var(--shadow-soft)]"
+                        : "text-[var(--color-error-800)]/90 hover:bg-[var(--color-error-50)]"
                       : active
-                        ? "bg-emerald-50 text-emerald-700 shadow-sm"
-                        : "text-emerald-700 hover:bg-emerald-50";
+                        ? "bg-[var(--color-success-50)] text-[var(--color-success-800)] shadow-[var(--shadow-soft)]"
+                        : "text-[var(--color-success-800)] hover:bg-[var(--color-success-50)]";
                   return (
                 <button
                   key={type}
                   type="button"
                   onClick={() => setActiveType(type)}
                   disabled={sortMode || savingOrder}
-                  className={`rounded-md px-3 py-1.5 text-sm font-semibold capitalize transition-[background-color,transform,filter] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 active:translate-y-px active:scale-[0.985] active:duration-100 ${tone}`}
+                  className={`label-lg rounded-[12px] px-3 py-2 transition-[background-color,transform,filter] duration-200 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] active:translate-y-px active:scale-[0.985] active:duration-100 ${tone}`}
                 >
                   <span className="inline-flex items-center gap-1.5">
                     {type === "expense" ? <Receipt className="h-4 w-4" /> : <Banknote className="h-4 w-4" />}
@@ -332,7 +384,7 @@ export default function CategoriesPage() {
         </div>
         {sortMode ? (
           <div className="space-y-3 px-4 py-4">
-            <p className="text-sm text-slate-600">
+            <p className="body-md text-[var(--color-text-muted)]">
               Drag and drop categories to change display order for <span className="font-semibold capitalize">{activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")}</span>.
             </p>
 
@@ -346,11 +398,12 @@ export default function CategoriesPage() {
               </>
             )}
 
-            {!loading && visibleCategories.length === 0 && (
-              <p className="rounded-lg border border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
-                No {activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")} categories to sort.
-              </p>
-            )}
+            {!loading && visibleCategories.length === 0 ? (
+              <EmptyState
+                title={`No ${activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")} categories to sort.`}
+                description={t("categoriesPage.description")}
+              />
+            ) : null}
 
             {!loading &&
               visibleCategories.map((category, index) => {
@@ -448,13 +501,16 @@ export default function CategoriesPage() {
                       </>
                     )}
 
-                    {!loading && visibleCategories.length === 0 && (
+                    {!loading && visibleCategories.length === 0 ? (
                       <tr>
-                        <td colSpan={3} className="px-4 py-6 text-center text-slate-500">
-                          No {activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")} categories yet. Create your first one.
+                        <td colSpan={3} className="px-4 py-6">
+                          <EmptyState
+                            title={`No ${activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")} categories yet.`}
+                            description={t("categoriesPage.description")}
+                          />
                         </td>
                       </tr>
-                    )}
+                    ) : null}
 
                     {visibleCategories.map((category) => (
                       <tr key={category.id} className="hover:bg-slate-50/60">
@@ -509,9 +565,12 @@ export default function CategoriesPage() {
                   </>
                 )}
 
-                {!loading && visibleCategories.length === 0 && (
-                  <p className="text-sm text-slate-600">No {activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")} categories yet. Create your first one.</p>
-                )}
+                {!loading && visibleCategories.length === 0 ? (
+                  <EmptyState
+                    title={`No ${activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")} categories yet.`}
+                    description={t("categoriesPage.description")}
+                  />
+                ) : null}
 
                 {visibleCategories.map((category) => (
                   <div key={category.id} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
@@ -547,7 +606,7 @@ export default function CategoriesPage() {
             )}
           </>
         )}
-      </div>
+      </Surface>
 
       <Transition show={showModal} as={Fragment}>
         <Dialog onClose={closeModal} className="relative z-50">

@@ -88,7 +88,7 @@ export function DailyCashflowChart({
         </div>
       ) : null}
 
-      <div className="mt-3 h-[320px] min-h-[320px] min-w-0">
+      <div className="mt-3 w-full min-h-[320px] min-w-0">
         {error ? (
           <div className="body-lg flex h-full items-center justify-center rounded-[18px] border border-dashed border-slate-300 bg-slate-50 px-6 text-center text-slate-600">
             {t("dashboard.errors.loadReport")}
@@ -99,7 +99,7 @@ export function DailyCashflowChart({
             <Skeleton className="h-full w-full" />
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={320}>
+          <ResponsiveContainer width="100%" height={320} minWidth={0}>
             <ComposedChart data={data} margin={{ left: 4, right: 12, top: 8, bottom: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
               <XAxis

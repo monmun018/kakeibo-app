@@ -3,6 +3,7 @@
 import { Dialog, Transition } from "@headlessui/react";
 import { ChangeEvent, Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { Filter, Plus, Search, Trash2 } from "lucide-react";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
 import { useIsPhone } from "../../hooks/use-is-phone";
@@ -11,6 +12,14 @@ import { useNotification } from "../../components/notification-provider";
 import { TransactionsFilter } from "../../components/transactions-filter";
 import { navigationState } from "../../lib/navigation-state";
 import { formatNumberAmount } from "../../lib/money-format";
+import { Button } from "../../components/button";
+import { PageHeader } from "../../components/ui/page-header";
+import { EmptyState, LoadingState } from "../../components/ui/empty-state";
+import { Surface } from "../../components/ui/surface";
+import { TextField } from "../../components/ui/field";
+import { TxItem } from "../../components/ui/tx-item";
+import { isUiDemoMode } from "../../lib/ui-demo-mode";
+import { demoTransactions, formatVnd, groupDemoTransactions, type DemoTransaction } from "../../lib/ui-demo-data";
 
 type Account = { id: string; name: string; currency: string };
 type Category = { id: string; name: string; type: "income" | "expense" };
@@ -112,6 +121,196 @@ function generateCommandKey(prefix: string) {
 }
 
 export default function TransactionsPage() {
+  if (isUiDemoMode()) {
+    return <TransactionsDemoPage />;
+  }
+  return <TransactionsLivePage />;
+}
+
+function pillClass(active: boolean) {
+  return `label-md inline-flex items-center rounded-full border px-3 py-2 transition ${
+    active
+      ? "border-[var(--color-primary-200)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)] shadow-[var(--shadow-soft)]"
+      : "border-[var(--color-border-default)] bg-[rgba(255,255,255,0.85)] text-[var(--color-text-muted)] hover:bg-white hover:text-[var(--color-text-base)]"
+  }`;
+}
+
+function dateSectionLabel(dateKey: string) {
+  const today = new Date();
+  const y = today.getFullYear();
+  const m = String(today.getMonth() + 1).padStart(2, "0");
+  const d = String(today.getDate()).padStart(2, "0");
+  const todayKey = `${y}-${m}-${d}`;
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const y2 = yesterday.getFullYear();
+  const m2 = String(yesterday.getMonth() + 1).padStart(2, "0");
+  const d2 = String(yesterday.getDate()).padStart(2, "0");
+  const yesterdayKey = `${y2}-${m2}-${d2}`;
+  if (dateKey === todayKey) return "Hôm nay";
+  if (dateKey === yesterdayKey) return "Hôm qua";
+  const parsed = new Date(`${dateKey}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return dateKey;
+  return parsed.toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+function TransactionsDemoPage() {
+  const router = useRouter();
+  const { t } = useI18n();
+  const [query, setQuery] = useState("");
+  const [activeType, setActiveType] = useState<"all" | "expense" | "income" | "transfer">("all");
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return demoTransactions.filter((tx) => {
+      if (activeType !== "all" && tx.type !== activeType) return false;
+      if (!q) return true;
+      const hay = `${tx.title} ${tx.subtitle}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [activeType, query]);
+
+  const summary = useMemo(() => {
+    const income = filtered.filter((t) => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
+    const expense = filtered.filter((t) => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
+    return { income, expense };
+  }, [filtered]);
+
+  const grouped = useMemo(() => groupDemoTransactions(filtered), [filtered]);
+
+  return (
+    <ProtectedShell title={t("transactions.title")} hideContentHeader>
+      <Surface padding="md" className="overflow-hidden">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
+            <p className="eyebrow-label">Kakeibo</p>
+            <h1 className="headline-lg mt-2 text-[var(--color-text-strong)]">Lịch sử giao dịch</h1>
+            <p className="body-md mt-2 text-[var(--color-text-muted)]">
+              Tìm nhanh, lọc theo loại, và rà soát các giao dịch gần đây theo ngày.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" type="button">
+              <span className="inline-flex items-center gap-2">
+                <Filter className="h-4 w-4" aria-hidden="true" />
+                Lọc
+              </span>
+            </Button>
+            <Button variant="primary" type="button" onClick={() => router.push("/transactions/new")}>
+              <span className="inline-flex items-center gap-2">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Thêm
+              </span>
+            </Button>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm kiếm giao dịch…"
+              className="body-md w-full rounded-[14px] border border-[var(--color-border-default)] bg-[rgba(255,255,255,0.96)] py-3 pl-10 pr-3.5 text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none transition-[border-color,box-shadow] duration-150 hover:border-[var(--color-border-strong)] focus:border-[var(--color-primary-600)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button type="button" className={pillClass(activeType === "all")} onClick={() => setActiveType("all")}>
+            Tất cả
+          </button>
+          <button
+            type="button"
+            className={pillClass(activeType === "expense")}
+            onClick={() => setActiveType(activeType === "expense" ? "all" : "expense")}
+          >
+            Chi tiêu
+          </button>
+          <button
+            type="button"
+            className={pillClass(activeType === "income")}
+            onClick={() => setActiveType(activeType === "income" ? "all" : "income")}
+          >
+            Thu nhập
+          </button>
+          <button
+            type="button"
+            className={pillClass(activeType === "transfer")}
+            onClick={() => setActiveType(activeType === "transfer" ? "all" : "transfer")}
+          >
+            Chuyển khoản
+          </button>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
+          <span className="body-sm text-[var(--color-text-muted)]">{filtered.length} giao dịch</span>
+          <span className="body-sm font-semibold text-[var(--color-success-800)]">+{formatVnd(summary.income)}đ</span>
+          <span className="body-sm font-semibold text-[var(--color-error-800)]">-{formatVnd(summary.expense)}đ</span>
+        </div>
+      </Surface>
+
+      {filtered.length === 0 ? (
+        <EmptyState title="Không có giao dịch phù hợp" description="Thử đổi bộ lọc hoặc từ khóa tìm kiếm." />
+      ) : (
+        <div className="space-y-4">
+          {grouped.map(([dateKey, items]) => (
+            <Surface key={dateKey} padding="none" className="overflow-hidden">
+              <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-4 py-3">
+                <p className="label-lg text-[var(--color-text-base)]">{dateSectionLabel(dateKey)}</p>
+                <p className="body-sm text-[var(--color-text-muted)]">{items.length} mục</p>
+              </div>
+              <div className="divide-y divide-[var(--color-border-subtle)]">
+                {items.map((tx) => (
+                  <DemoHistoryRow key={tx.id} tx={tx} />
+                ))}
+              </div>
+            </Surface>
+          ))}
+        </div>
+      )}
+    </ProtectedShell>
+  );
+}
+
+function DemoHistoryRow({ tx }: { tx: DemoTransaction }) {
+  const amountPrefix = tx.type === "income" ? "+" : tx.type === "expense" ? "-" : "⇄";
+  const amountTone =
+    tx.type === "income"
+      ? "text-[var(--color-success-800)]"
+      : tx.type === "transfer"
+        ? "text-[var(--color-info-800)]"
+        : "text-[var(--color-error-800)]";
+
+  return (
+    <div className="flex items-center gap-3 px-4 py-3 transition hover:bg-[var(--color-bg-subtle)]/60">
+      <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-[var(--color-border-subtle)] bg-white shadow-[var(--shadow-soft)]">
+        <span className="text-base">🍜</span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="title-sm truncate text-[var(--color-text-strong)]">{tx.title}</p>
+        <p className="body-sm truncate text-[var(--color-text-muted)]">{tx.subtitle}</p>
+      </div>
+      <div className="shrink-0 text-right">
+        <p className={`title-sm ${amountTone}`}>
+          {amountPrefix}
+          {formatVnd(tx.amount)}đ
+        </p>
+        <p className="body-sm text-[var(--color-text-muted)]">{tx.timeLabel}</p>
+      </div>
+      <button
+        type="button"
+        className="ml-2 inline-flex h-9 w-9 items-center justify-center rounded-[12px] border border-transparent text-[var(--color-text-muted)] transition hover:border-[var(--color-border-default)] hover:bg-white hover:text-[var(--color-text-base)]"
+        aria-label="Delete"
+      >
+        <Trash2 className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+function TransactionsLivePage() {
   const router = useRouter();
   const pathname = usePathname();
   const filterStatePath = "/transactions";
@@ -580,176 +779,164 @@ export default function TransactionsPage() {
 
   return (
     <ProtectedShell title={t("transactions.title")} hideContentHeader>
-      {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+      <PageHeader
+        eyebrow={t("shell.workspace")}
+        title={t("transactions.title")}
+        description={t("transactions.description")}
+        actions={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setShowFilterModal(true)}>
+              Filters
+            </Button>
+            <Button type="button" variant="primary" onClick={() => router.push("/transactions/new")}>
+              {t("nav.newTransaction")}
+            </Button>
+          </>
+        }
+      />
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="sticky top-0 z-10 border-b border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 py-3">
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                value={historyQuery}
-                onChange={(e) => setHistoryQuery(e.target.value)}
-                placeholder="Search note, account, category..."
-                className="min-w-[220px] flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              />
-              <div className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1 text-sm text-slate-700">
-                <span>Size</span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(0);
-                  }}
-                  className="rounded border border-slate-200 px-2 py-1 text-sm text-slate-700 focus:border-blue-500 focus:outline-none"
-                >
-                  {[5, 10, 20, 50].map((size) => (
-                    <option key={size} value={size}>
-                      {size}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <button
-                type="button"
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                onClick={() => setShowFilterModal(true)}
+      {error ? (
+        <div className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
+          {error}
+        </div>
+      ) : null}
+
+      <Surface padding="md" className="overflow-hidden">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0 flex-1">
+            <TextField
+              label="Search"
+              value={historyQuery}
+              onChange={(e) => setHistoryQuery(e.target.value)}
+              placeholder="Search note, account, category…"
+            />
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="block">
+              <span className="field-label">Page size</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(0);
+                }}
+                className="body-md mt-2 w-full rounded-[14px] border border-[var(--color-border-default)] bg-[rgba(255,255,255,0.96)] px-3.5 py-3 font-medium text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none transition-[border-color,box-shadow] duration-150 hover:border-[var(--color-border-strong)] focus:border-[var(--color-primary-600)] focus:ring-4 focus:ring-[var(--focus-ring)]"
               >
-                Filters
-              </button>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="ml-auto text-slate-600">
-                Page {page + 1} / {Math.max(1, Math.ceil(total / pageSize))} — {total} records
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <div>
-            {loading && filteredTransactions.length === 0 && (
-              <div className="grid gap-3 px-4 py-4">
-                {Array.from({ length: 4 }).map((_, idx) => (
-                  <div key={idx} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-                    <Skeleton className="h-4 w-48" />
-                    <Skeleton className="mt-2 h-3 w-32" />
-                    <Skeleton className="mt-3 h-4 w-24" />
-                  </div>
+                {[5, 10, 20, 50].map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
                 ))}
-              </div>
-            )}
-
-            {!loading && filteredTransactions.length === 0 && (
-              <p className="px-4 py-6 text-sm text-slate-600">{t("transactions.noData")}</p>
-            )}
-
-            <div className="mx-auto max-w-5xl space-y-4 px-4 py-4">
-              {groupedTransactions.map(([dateKey, items]) => (
-                <section key={dateKey} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-                  <div className="border-b border-slate-200 bg-slate-50 px-3 py-2">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{dateGroupLabel(dateKey)}</p>
-                  </div>
-                  <div className="divide-y divide-slate-100">
-                    {items.map((txn) => {
-                      const typeTone =
-                        txn.type === "expense"
-                          ? "bg-rose-50 text-rose-700"
-                          : txn.type === "income"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-blue-50 text-blue-700";
-                      return (
-                        <article key={txn.transactionId} className="px-3 py-2 transition hover:bg-slate-50">
-                          <div className="grid items-center gap-2 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto_auto]">
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold leading-5 text-slate-900">
-                                {txn.type === "transfer" ? `${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}` : categoryName(txn.categoryId)}
-                              </p>
-                              <p className="truncate text-xs text-slate-500">{txn.note || "—"}</p>
-                            </div>
-                            <div className="min-w-0 text-xs text-slate-600">
-                              <p className="truncate">{accountName(txn.accountId)}</p>
-                              <p>{txn.txnDate ? new Date(txn.txnDate).toLocaleDateString() : "—"}</p>
-                            </div>
-                            <div className="flex flex-col items-end gap-1 text-right">
-                              <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${typeTone}`}>{txn.type}</span>
-                              <p className="text-sm font-bold text-slate-900">
-                                {txn.currency} {formatAmount(txn.amount)}
-                              </p>
-                            </div>
-                            <div className="hidden items-center justify-end gap-2 lg:flex">
-                              <button
-                                className="rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openEdit(txn);
-                                }}
-                              >
-                                Edit
-                              </button>
-                              <button
-                                className="rounded-md border border-rose-200 px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setPendingDeleteTxn(txn);
-                                }}
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          </div>
-                          <div className="mt-2 flex gap-2 lg:hidden">
-                            <button
-                              className="rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openEdit(txn);
-                              }}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              className="rounded-md border border-rose-200 px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setPendingDeleteTxn(txn);
-                              }}
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))}
+              </select>
+            </label>
+            <div className="body-sm text-[var(--color-text-muted)] lg:pb-1">
+              Page {page + 1} / {Math.max(1, Math.ceil(total / pageSize))} · {total} records
             </div>
           </div>
         </div>
+      </Surface>
 
-        <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-4 py-2 text-xs text-slate-600">
-          <button
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            disabled={page === 0 || loading}
-            className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Prev
-          </button>
-          <span>
-            Page {page + 1} / {Math.max(1, Math.ceil(total / pageSize))}
-          </span>
-          <button
-            onClick={() => {
-              const maxPage = Math.max(0, Math.ceil(total / pageSize) - 1);
-              setPage((p) => Math.min(maxPage, p + 1));
-            }}
-            disabled={loading || (page + 1) * pageSize >= total}
-            className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Next
-          </button>
+      {loading && filteredTransactions.length === 0 ? <LoadingState label={t("common.loading")} /> : null}
+
+      {!loading && filteredTransactions.length === 0 ? (
+        <EmptyState title={t("transactions.noData")} description="Record a transaction and it will appear here grouped by date." />
+      ) : null}
+
+      {filteredTransactions.length > 0 ? (
+        <div className="mx-auto max-w-5xl space-y-4">
+          {groupedTransactions.map(([dateKey, items]) => (
+            <section key={dateKey} className="space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="eyebrow-label">{dateGroupLabel(dateKey)}</p>
+                <p className="body-sm text-[var(--color-text-muted)]">{items.length} items</p>
+              </div>
+              <div className="grid gap-2">
+                {items.map((txn) => {
+                  const tone = txn.type === "income" ? "income" : txn.type === "transfer" ? "transfer" : "expense";
+                  const mainTitle =
+                    txn.type === "transfer"
+                      ? `${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}`
+                      : categoryName(txn.categoryId);
+                  const subtitle = txn.note || "—";
+                  const meta = (
+                    <p className="body-sm text-[var(--color-text-muted)]">
+                      {accountName(txn.accountId)}
+                      {" · "}
+                      {txn.txnDate ? new Date(txn.txnDate).toLocaleDateString() : "—"}
+                    </p>
+                  );
+                  return (
+                    <div key={txn.transactionId} className="group relative">
+                      <TxItem
+                        tone={tone}
+                        title={mainTitle}
+                        subtitle={subtitle}
+                        meta={meta}
+                        currency={txn.currency}
+                        amount={formatAmount(txn.amount)}
+                        onClick={() => openEdit(txn)}
+                      />
+                      <div className="pointer-events-none absolute right-3 top-3 flex gap-2 opacity-0 transition group-hover:opacity-100">
+                        <div className="pointer-events-auto">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEdit(txn);
+                            }}
+                          >
+                            {t("transactions.buttons.edit")}
+                          </Button>
+                        </div>
+                        <div className="pointer-events-auto">
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPendingDeleteTxn(txn);
+                            }}
+                          >
+                            {t("transactions.buttons.delete")}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </div>
-      </div>
+      ) : null}
+
+      <Surface padding="sm" className="flex flex-wrap items-center justify-between gap-3">
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => setPage((p) => Math.max(0, p - 1))}
+          disabled={page === 0 || loading}
+        >
+          Prev
+        </Button>
+        <span className="body-sm text-[var(--color-text-muted)]">
+          Page {page + 1} / {Math.max(1, Math.ceil(total / pageSize))}
+        </span>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            const maxPage = Math.max(0, Math.ceil(total / pageSize) - 1);
+            setPage((p) => Math.min(maxPage, p + 1));
+          }}
+          disabled={loading || (page + 1) * pageSize >= total}
+        >
+          Next
+        </Button>
+      </Surface>
 
       <Transition show={showImportModal} as={Fragment}>
         <Dialog onClose={closeImport} className="relative z-50">

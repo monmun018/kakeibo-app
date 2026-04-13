@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro, Inter, Noto_Sans_JP, Plus_Jakarta_Sans } from "next/fon
 import type { ReactNode } from "react";
 import { I18nProvider } from "../components/i18n-provider";
 import { NotificationProvider } from "../components/notification-provider";
+import { ThemeProvider } from "../components/theme-provider";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -40,9 +41,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       className={`${inter.variable} ${plusJakartaSans.variable} ${beVietnamPro.variable} ${notoSansJp.variable} bg-[var(--color-bg-canvas)]`}
     >
       <body className="min-h-screen bg-[var(--color-bg-canvas)] text-[var(--color-text-strong)]">
-        <I18nProvider>
-          <NotificationProvider>{children}</NotificationProvider>
-        </I18nProvider>
+        <ThemeProvider>
+          <I18nProvider>
+            <NotificationProvider>{children}</NotificationProvider>
+          </I18nProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

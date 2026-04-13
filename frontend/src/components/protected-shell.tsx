@@ -27,6 +27,7 @@ import {
   type NavItem,
 } from "../lib/navigation";
 import { navigationState } from "../lib/navigation-state";
+import { isUiDemoMode } from "../lib/ui-demo-mode";
 
 type Props = {
   title: string;
@@ -163,7 +164,7 @@ function SidebarNavItem({
       title={collapsed ? label : undefined}
     >
       <span
-        className={`inline-flex h-9 w-9 items-center justify-center rounded-[10px] transition-all duration-200 ${active ? "bg-white/75 shadow-[0_1px_2px_rgba(17,19,18,0.05)]" : "bg-transparent"} `}
+        className={`inline-flex h-9 w-9 items-center justify-center rounded-[10px] transition-all duration-200 ${active ? "bg-transparent" : "bg-transparent"} `}
       >
         <NavIcon icon={item.icon} active={active} />
       </span>
@@ -297,6 +298,14 @@ export function ProtectedShell({
     if (status !== "ready") return;
     const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
     if (!token) return;
+    if (isUiDemoMode()) {
+      const localPlan = typeof window !== "undefined" ? localStorage.getItem("planTier") : null;
+      if (localPlan === "paid") setPlanTier("paid");
+      if (localPlan === "free") setPlanTier("free");
+      const localName = typeof window !== "undefined" ? localStorage.getItem("demoUserName") : null;
+      if (localName?.trim()) setUserName(localName.trim());
+      return;
+    }
     const localPlan = typeof window !== "undefined" ? localStorage.getItem("planTier") : null;
     if (localPlan === "paid") setPlanTier("paid");
     if (localPlan === "free") setPlanTier("free");
@@ -415,10 +424,10 @@ export function ProtectedShell({
           </div>
 
           <div className="flex-1 overflow-y-auto px-3 py-3">
-            <nav ref={desktopNavRef} className="relative space-y-1.5" aria-label={t("shell.workspace")}>
+            <nav ref={desktopNavRef} className="relative space-y-1" aria-label={t("shell.workspace")}>
               {!sidebarCollapsed && desktopNavIndicator ? (
                 <div
-                  className="pointer-events-none absolute left-0 right-0 rounded-[12px] bg-[linear-gradient(180deg,rgba(218,244,235,0.88)_0%,rgba(237,248,243,0.82)_100%)] shadow-[0_1px_2px_rgba(17,19,18,0.03),inset_0_0_0_1px_rgba(131,216,191,0.56)] transition-[top,height] duration-250 ease-out"
+                  className="pointer-events-none absolute left-0 right-0 rounded-[14px] bg-[rgba(218,244,235,0.72)] transition-[top,height] duration-250 ease-out"
                   style={{ top: desktopNavIndicator.top, height: desktopNavIndicator.height }}
                   aria-hidden="true"
                 />

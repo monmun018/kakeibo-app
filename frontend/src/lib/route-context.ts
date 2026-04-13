@@ -15,7 +15,7 @@ export function transactionsBreadcrumb(level: "list"): Crumb[] {
 }
 
 export function importPdfBreadcrumb(level: "overview" | "start" | "history" | "detail"): Crumb[] {
-  const base: Crumb[] = [{ label: "Tools", href: "/tools/import-pdf" }, { label: "Import PDF", href: "/tools/import-pdf" }];
+  const base: Crumb[] = [{ label: "Tools", href: "/tools" }, { label: "Import PDF", href: "/tools/import-pdf" }];
   if (level === "overview") return [...base, { label: "Overview" }];
   if (level === "start") return [...base, { label: "Start" }];
   if (level === "history") return [...base, { label: "History" }];
