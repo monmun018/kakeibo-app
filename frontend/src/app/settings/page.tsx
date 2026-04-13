@@ -31,10 +31,14 @@ export default function SettingsPage() {
   };
 
   return (
-    <ProtectedShell title="Settings">
-      <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+    <ProtectedShell
+      title="Settings"
+      description="Tune how amounts and balances are displayed across the signed-in workspace."
+    >
+      <div className="app-section-card space-y-4 p-6">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">Money display format</h2>
+          <p className="eyebrow-label">Display</p>
+          <h2 className="mt-2 text-lg font-semibold text-slate-900">Money display format</h2>
         </div>
 
         <div className="grid gap-3 md:grid-cols-2">
@@ -44,7 +48,9 @@ export default function SettingsPage() {
             aria-pressed={moneyFractionMode === "two_decimals"}
             onClick={() => handleChangeMode("two_decimals")}
             className={`h-auto justify-start p-4 text-left ${
-              moneyFractionMode === "two_decimals" ? "border-blue-300 bg-blue-50 ring-2 ring-blue-100" : "hover:border-slate-300"
+              moneyFractionMode === "two_decimals"
+                ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] ring-2 ring-[rgba(178,231,215,0.5)]"
+                : "hover:border-[var(--color-border-strong)]"
             }`}
           >
             <p className="text-sm font-semibold text-slate-900">2 digits after decimal</p>
@@ -56,7 +62,9 @@ export default function SettingsPage() {
             aria-pressed={moneyFractionMode === "integer"}
             onClick={() => handleChangeMode("integer")}
             className={`h-auto justify-start p-4 text-left ${
-              moneyFractionMode === "integer" ? "border-blue-300 bg-blue-50 ring-2 ring-blue-100" : "hover:border-slate-300"
+              moneyFractionMode === "integer"
+                ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] ring-2 ring-[rgba(178,231,215,0.5)]"
+                : "hover:border-[var(--color-border-strong)]"
             }`}
           >
             <p className="text-sm font-semibold text-slate-900">Integer only</p>
@@ -64,7 +72,7 @@ export default function SettingsPage() {
           </Button>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="rounded-[22px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Preview</p>
           <div className="mt-2 grid gap-2 text-sm text-slate-700 sm:grid-cols-3">
             <p>USD: {sample.usd}</p>

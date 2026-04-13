@@ -1,8 +1,19 @@
 export type NavItem = {
+  id: string;
   href: string;
   labelKey: string;
   startsWith?: string;
-  icon: "dashboard" | "transactions" | "newTransaction" | "calendar" | "accounts" | "categories" | "budgets" | "import";
+  icon:
+    | "dashboard"
+    | "transactions"
+    | "newTransaction"
+    | "calendar"
+    | "accounts"
+    | "categories"
+    | "budgets"
+    | "import";
+  desktopGroup?: "primary" | "tools" | "secondary";
+  mobileSlot?: "primary" | "more" | "hidden";
 };
 
 export type NavGroup = {
@@ -15,29 +26,118 @@ export const navigationGroups: NavGroup[] = [
   {
     id: "overview",
     labelKey: "navGroups.overview",
-    items: [{ href: "/dashboard", labelKey: "nav.dashboard", icon: "dashboard" }],
+    items: [
+      {
+        id: "dashboard",
+        href: "/dashboard",
+        labelKey: "nav.dashboard",
+        icon: "dashboard",
+        desktopGroup: "primary",
+        mobileSlot: "primary",
+      },
+    ],
   },
   {
     id: "ledger",
     labelKey: "navGroups.ledger",
     items: [
-      { href: "/transactions/new", labelKey: "nav.newTransaction", startsWith: "/transactions/new", icon: "newTransaction" },
-      { href: "/transactions", labelKey: "nav.transactionHistory", icon: "transactions" },
-      { href: "/calendar", labelKey: "nav.calendar", icon: "calendar" },
-      { href: "/accounts", labelKey: "nav.accounts", icon: "accounts" },
-      { href: "/categories", labelKey: "nav.categories", icon: "categories" },
-      { href: "/budgets", labelKey: "nav.budgets", icon: "budgets" },
+      {
+        id: "new-transaction",
+        href: "/transactions/new",
+        labelKey: "nav.newTransaction",
+        startsWith: "/transactions/new",
+        icon: "newTransaction",
+        desktopGroup: "secondary",
+        mobileSlot: "hidden",
+      },
+      {
+        id: "transactions",
+        href: "/transactions",
+        labelKey: "nav.transactionHistory",
+        icon: "transactions",
+        desktopGroup: "primary",
+        mobileSlot: "primary",
+      },
+      {
+        id: "calendar",
+        href: "/calendar",
+        labelKey: "nav.calendar",
+        icon: "calendar",
+        desktopGroup: "primary",
+        mobileSlot: "primary",
+      },
+      {
+        id: "accounts",
+        href: "/accounts",
+        labelKey: "nav.accounts",
+        icon: "accounts",
+        desktopGroup: "primary",
+        mobileSlot: "primary",
+      },
+      {
+        id: "categories",
+        href: "/categories",
+        labelKey: "nav.categories",
+        icon: "categories",
+        desktopGroup: "secondary",
+        mobileSlot: "more",
+      },
+      {
+        id: "budgets",
+        href: "/budgets",
+        labelKey: "nav.budgets",
+        icon: "budgets",
+        desktopGroup: "secondary",
+        mobileSlot: "more",
+      },
     ],
   },
   {
     id: "tools",
     labelKey: "navGroups.tools",
     items: [
-      { href: "/tools/import-pdf", labelKey: "nav.importPdf", startsWith: "/tools/import-pdf", icon: "import" },
-      { href: "/tools/receipt-ocr", labelKey: "nav.receiptOcr", startsWith: "/tools/receipt-ocr", icon: "import" },
+      {
+        id: "import-pdf",
+        href: "/tools/import-pdf",
+        labelKey: "nav.importPdf",
+        startsWith: "/tools/import-pdf",
+        icon: "import",
+        desktopGroup: "tools",
+        mobileSlot: "more",
+      },
+      {
+        id: "receipt-ocr",
+        href: "/tools/receipt-ocr",
+        labelKey: "nav.receiptOcr",
+        startsWith: "/tools/receipt-ocr",
+        icon: "import",
+        desktopGroup: "tools",
+        mobileSlot: "more",
+      },
     ],
   },
 ];
+
+export const primaryDesktopNavItems = navigationGroups.flatMap((group) =>
+  group.items.filter((item) => item.desktopGroup === "primary" || item.desktopGroup === "secondary"),
+);
+
+export const toolsDesktopNavItems = navigationGroups.flatMap((group) =>
+  group.items.filter((item) => item.desktopGroup === "tools"),
+);
+
+export const primaryMobileNavItems = navigationGroups.flatMap((group) =>
+  group.items.filter((item) => item.mobileSlot === "primary"),
+);
+
+export const moreMobileNavItems = navigationGroups.flatMap((group) =>
+  group.items.filter((item) => item.mobileSlot === "more"),
+);
+
+export const shellUtilityLinks = [
+  { id: "profile", href: "/profile", labelKey: "nav.profile" },
+  { id: "settings", href: "/settings", labelKey: "nav.settings" },
+] as const;
 
 export function isNavItemActive(pathname: string, item: NavItem) {
   if (pathname === item.href) return true;

@@ -34,8 +34,13 @@ export function KpiRow({ items, currency, loading }: KpiRowProps) {
   return (
     <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label={t("dashboard.heroTitle")}>
       {items.map((item) => (
-        <article key={item.key} className={`dashboard-panel px-4 py-4 md:px-5 ${item.key === "net" ? "border-[rgba(59,130,246,0.26)] bg-[rgba(248,251,255,1)]" : ""}`}>
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">{item.label}</p>
+        <article
+          key={item.key}
+          className={`app-section-card px-4 py-4 md:px-5 ${item.key === "net" ? "border-[rgba(87,200,169,0.72)] bg-[linear-gradient(180deg,#ffffff_0%,#f2fbf8_100%)]" : ""}`}
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--color-text-muted)]">
+            {item.label}
+          </p>
           {loading ? (
             <>
               <Skeleton className="mt-3 h-8 w-32" />
@@ -43,8 +48,12 @@ export function KpiRow({ items, currency, loading }: KpiRowProps) {
             </>
           ) : (
             <>
-              <p className="mt-3 text-[30px] font-extrabold tracking-tight text-slate-950">{formatMoney(item.value, currency)}</p>
-              <p className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${deltaClass(item.deltaPct, item.improvesWhen)}`}>
+              <p className="mt-3 text-[30px] font-extrabold tracking-tight text-[var(--color-text-strong)]">
+                {formatMoney(item.value, currency)}
+              </p>
+              <p
+                className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${deltaClass(item.deltaPct, item.improvesWhen)}`}
+              >
                 {formatDelta(item.deltaPct, t("dashboard.cards.deltaVsPrev"))}
               </p>
             </>

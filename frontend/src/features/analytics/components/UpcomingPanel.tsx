@@ -8,11 +8,13 @@ export function UpcomingPanel() {
   const { t } = useI18n();
 
   return (
-    <article className="dashboard-panel px-5 py-5" aria-label={t("dashboard.upcoming.title")}>
+    <article className="app-section-card px-5 py-5" aria-label={t("dashboard.upcoming.title")}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="eyebrow-label">{t("dashboard.sections.upcoming")}</p>
-          <h2 className="mt-2 text-lg font-semibold tracking-tight text-slate-950">{t("dashboard.upcoming.title")}</h2>
+          <h2 className="mt-2 text-lg font-semibold tracking-tight text-slate-950">
+            {t("dashboard.upcoming.title")}
+          </h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">{t("dashboard.upcoming.description")}</p>
         </div>
         <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
@@ -20,14 +22,16 @@ export function UpcomingPanel() {
         </span>
       </div>
 
-      <div className="mt-5 rounded-[18px] border border-dashed border-slate-300 bg-slate-50 px-5 py-6">
+      <div className="app-empty-card mt-5 px-5 py-6">
         <div className="flex items-start gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-600">
             <BellRing className="h-5 w-5" />
           </div>
           <div>
             <h3 className="text-base font-semibold text-slate-900">{t("dashboard.upcoming.emptyTitle")}</h3>
-            <p className="mt-2 text-sm leading-6 text-slate-600">{t("dashboard.upcoming.emptyDescription")}</p>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              {t("dashboard.upcoming.emptyDescription")}
+            </p>
           </div>
         </div>
 
@@ -37,8 +41,12 @@ export function UpcomingPanel() {
               <CalendarClock className="h-4.5 w-4.5" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-900">{t("dashboard.upcoming.placeholderTitle")}</p>
-              <p className="mt-1 text-sm leading-6 text-slate-600">{t("dashboard.upcoming.placeholderDescription")}</p>
+              <p className="text-sm font-semibold text-slate-900">
+                {t("dashboard.upcoming.placeholderTitle")}
+              </p>
+              <p className="mt-1 text-sm leading-6 text-slate-600">
+                {t("dashboard.upcoming.placeholderDescription")}
+              </p>
             </div>
           </div>
         </div>

@@ -19,12 +19,18 @@ function toneClass(tone: DashboardSummaryStatus["tone"]) {
   return "bg-slate-100 text-slate-700";
 }
 
-export function DashboardSummaryStrip({ monthLabel, currency, summaryStatus, primaryValue, loading }: DashboardSummaryStripProps) {
+export function DashboardSummaryStrip({
+  monthLabel,
+  currency,
+  summaryStatus,
+  primaryValue,
+  loading,
+}: DashboardSummaryStripProps) {
   const { t } = useI18n();
 
   return (
     <section
-      className="dashboard-panel sticky top-[88px] z-10 px-4 py-3 md:hidden"
+      className="app-shell-frame sticky top-[76px] z-10 rounded-[24px] px-4 py-3 md:hidden"
       aria-label={t("dashboard.summaryStrip.label")}
     >
       <div className="flex items-center justify-between gap-3">
@@ -36,7 +42,9 @@ export function DashboardSummaryStrip({ monthLabel, currency, summaryStatus, pri
           </div>
         </div>
         <div className="text-right">
-          <div className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[11px] font-semibold ${toneClass(summaryStatus.tone)}`}>
+          <div
+            className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[11px] font-semibold ${toneClass(summaryStatus.tone)}`}
+          >
             <Wallet className="h-3.5 w-3.5" />
             {loading ? "..." : summaryStatus.label}
           </div>

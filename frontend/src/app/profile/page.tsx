@@ -29,7 +29,8 @@ function extractErrorMessage(payload: unknown): string {
   if (typeof payload === "string") return payload;
   if (typeof payload === "object") {
     const err = payload as ApiError;
-    if (err.error) return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
+    if (err.error)
+      return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
     return [err.code, err.message].filter(Boolean).join(" — ") || "Request failed.";
   }
   return "Request failed. Check API base URL and token.";
@@ -49,7 +50,10 @@ export default function ProfilePage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
+  const token = useMemo(
+    () => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""),
+    [],
+  );
   const notification = useNotification();
   const isSettingPassword = Boolean(profile?.googleLinked && !profile?.hasPassword);
 
@@ -136,14 +140,20 @@ export default function ProfilePage() {
   };
 
   return (
-    <ProtectedShell title={t("profile.title")}>
-      {loadError && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{loadError}</div>}
+    <ProtectedShell title={t("profile.title")} description={t("profile.userProfile")}>
+      {loadError && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {loadError}
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="app-section-card p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t("profile.info")}</p>
+              <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+                {t("profile.info")}
+              </p>
               <h2 className="text-xl font-bold text-slate-900">{t("profile.userProfile")}</h2>
             </div>
           </div>
@@ -162,7 +172,7 @@ export default function ProfilePage() {
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
                 placeholder={t("profile.displayNamePlaceholder")}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className="w-full rounded-[18px] border border-[var(--color-border-default)] px-4 py-3 text-slate-900 shadow-[var(--shadow-soft)] outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)]"
               />
               <p className="text-xs text-slate-500">{t("profile.displayNameHint")}</p>
             </label>
@@ -171,24 +181,40 @@ export default function ProfilePage() {
               <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
                 <p className="text-xs uppercase tracking-wide text-slate-500">{t("profile.createdAt")}</p>
                 <div className="font-semibold text-slate-800">
-                  {loadingProfile ? <Skeleton className="h-4 w-24" /> : profile?.createdAt ? new Date(profile.createdAt).toLocaleString() : "—"}
+                  {loadingProfile ? (
+                    <Skeleton className="h-4 w-24" />
+                  ) : profile?.createdAt ? (
+                    new Date(profile.createdAt).toLocaleString()
+                  ) : (
+                    "—"
+                  )}
                 </div>
               </div>
               <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
                 <p className="text-xs uppercase tracking-wide text-slate-500">{t("profile.updatedAt")}</p>
                 <div className="font-semibold text-slate-800">
-                  {loadingProfile ? <Skeleton className="h-4 w-24" /> : profile?.updatedAt ? new Date(profile.updatedAt).toLocaleString() : "—"}
+                  {loadingProfile ? (
+                    <Skeleton className="h-4 w-24" />
+                  ) : profile?.updatedAt ? (
+                    new Date(profile.updatedAt).toLocaleString()
+                  ) : (
+                    "—"
+                  )}
                 </div>
               </div>
             </div>
 
-            {profileError && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{profileError}</div>}
+            {profileError && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                {profileError}
+              </div>
+            )}
 
             <div className="flex justify-end">
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-70"
+                className="rounded-full bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary-500)] disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {savingProfile ? t("common.loading") : t("profile.saveProfile")}
               </button>
@@ -196,11 +222,15 @@ export default function ProfilePage() {
           </form>
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="app-section-card p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t("profile.security")}</p>
-              <h2 className="text-xl font-bold text-slate-900">{isSettingPassword ? t("profile.setPassword") : t("profile.changePassword")}</h2>
+              <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+                {t("profile.security")}
+              </p>
+              <h2 className="text-xl font-bold text-slate-900">
+                {isSettingPassword ? t("profile.setPassword") : t("profile.changePassword")}
+              </h2>
             </div>
           </div>
 
@@ -220,7 +250,7 @@ export default function ProfilePage() {
                   onChange={(e) => setPwdForm((f) => ({ ...f, currentPassword: e.target.value }))}
                   required
                   autoComplete="current-password"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-[18px] border border-[var(--color-border-default)] px-4 py-3 text-slate-900 shadow-[var(--shadow-soft)] outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                 />
               </label>
             )}
@@ -234,20 +264,28 @@ export default function ProfilePage() {
                 required
                 minLength={6}
                 autoComplete="new-password"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className="w-full rounded-[18px] border border-[var(--color-border-default)] px-4 py-3 text-slate-900 shadow-[var(--shadow-soft)] outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)]"
               />
               <p className="text-xs text-slate-500">{t("profile.passwordHint")}</p>
             </label>
 
-            {passwordError && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{passwordError}</div>}
+            {passwordError && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                {passwordError}
+              </div>
+            )}
 
             <div className="flex justify-end">
               <button
                 type="submit"
                 disabled={savingPassword}
-                className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-800 disabled:cursor-not-allowed disabled:opacity-70"
+                className="rounded-full border border-[var(--color-border-default)] bg-[var(--color-text-strong)] px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow-soft)] transition hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-800 disabled:cursor-not-allowed disabled:opacity-70"
               >
-                {savingPassword ? t("common.loading") : isSettingPassword ? t("profile.setPasswordAction") : t("profile.updatePassword")}
+                {savingPassword
+                  ? t("common.loading")
+                  : isSettingPassword
+                    ? t("profile.setPasswordAction")
+                    : t("profile.updatePassword")}
               </button>
             </div>
           </form>

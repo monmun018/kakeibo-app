@@ -4,7 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useI18n } from "./i18n-provider";
 
-function matchScore(pathname: string, tab: { href: string; label: string; exact?: boolean; startsWith?: string }) {
+function matchScore(
+  pathname: string,
+  tab: { href: string; label: string; exact?: boolean; startsWith?: string },
+) {
   if (tab.exact) {
     return pathname === tab.href ? 10_000 + tab.href.length : -1;
   }
@@ -32,16 +35,18 @@ export function TransactionsSecondaryNav() {
   const scores = tabs.map((tab) => matchScore(pathname, tab));
   const bestScore = Math.max(...scores);
   return (
-    <nav className="mb-4 border-b border-slate-200">
-      <ul className="flex flex-wrap items-center gap-1">
+    <nav className="mb-4">
+      <ul className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[var(--color-border-default)] bg-[rgba(255,255,255,0.88)] p-1 shadow-[var(--shadow-soft)]">
         {tabs.map((tab, index) => {
           const active = bestScore >= 0 && scores[index] === bestScore;
           return (
             <li key={tab.href}>
               <Link
                 href={tab.href}
-                className={`inline-flex rounded-t-lg px-3 py-2 text-sm font-semibold transition ${
-                  active ? "bg-white text-blue-700 border border-slate-200 border-b-white" : "text-slate-600 hover:bg-slate-100"
+                className={`inline-flex rounded-full px-3 py-2 text-sm font-semibold transition ${
+                  active
+                    ? "bg-[var(--brand-soft)] text-[var(--brand-strong)] shadow-[var(--shadow-soft)]"
+                    : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)]"
                 }`}
               >
                 {tab.label}

@@ -35,11 +35,13 @@ export function RecentActivityPanel({ items, loading, error }: RecentActivityPan
   const { t } = useI18n();
 
   return (
-    <article className="dashboard-panel px-5 py-5" aria-label={t("dashboard.recent.title")}>
+    <article className="app-section-card px-5 py-5" aria-label={t("dashboard.recent.title")}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="eyebrow-label">{t("dashboard.sections.review")}</p>
-          <h2 className="mt-2 text-lg font-semibold tracking-tight text-slate-950">{t("dashboard.recent.title")}</h2>
+          <h2 className="mt-2 text-lg font-semibold tracking-tight text-slate-950">
+            {t("dashboard.recent.title")}
+          </h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">{t("dashboard.recent.description")}</p>
         </div>
         <Link
@@ -52,18 +54,23 @@ export function RecentActivityPanel({ items, loading, error }: RecentActivityPan
       </div>
 
       {error ? (
-        <div className="mt-5 rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>
+        <div className="mt-5 rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {error}
+        </div>
       ) : loading ? (
         <div className="mt-5 space-y-3">
           {Array.from({ length: 5 }).map((_, index) => (
-            <div key={index} className="rounded-[18px] border border-slate-200 p-4">
+            <div
+              key={index}
+              className="rounded-[18px] border border-[var(--color-border-default)] bg-white p-4"
+            >
               <Skeleton className="h-5 w-48" />
               <Skeleton className="mt-3 h-4 w-64" />
             </div>
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="mt-5 rounded-[18px] border border-dashed border-slate-300 bg-slate-50 px-5 py-6 text-center">
+        <div className="app-empty-card mt-5 px-5 py-6 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
             <ReceiptText className="h-5 w-5" />
           </div>
@@ -82,7 +89,7 @@ export function RecentActivityPanel({ items, loading, error }: RecentActivityPan
             <Link
               key={item.transactionId}
               href={item.primaryActionTarget}
-              className="block rounded-[18px] border border-slate-200 bg-white p-4 transition hover:border-slate-300 hover:bg-slate-50"
+              className="block rounded-[20px] border border-[var(--color-border-default)] bg-white p-4 transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
@@ -106,7 +113,9 @@ export function RecentActivityPanel({ items, loading, error }: RecentActivityPan
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className={`shrink-0 text-sm font-bold ${amountClass(item.type)}`}>{formatCurrencyAmount(item.amount, item.currency)}</p>
+                  <p className={`shrink-0 text-sm font-bold ${amountClass(item.type)}`}>
+                    {formatCurrencyAmount(item.amount, item.currency)}
+                  </p>
                   <span className="mt-3 inline-flex rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
                     {t("dashboard.actions.viewTransactions")}
                   </span>
