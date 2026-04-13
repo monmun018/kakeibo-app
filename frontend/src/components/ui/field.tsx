@@ -44,7 +44,7 @@ const toneClasses: Record<FieldTone, string> = {
 };
 
 export const fieldControlClassName =
-  "body-md w-full rounded-[20px] border px-4 py-3.5 outline-none shadow-[var(--shadow-soft)] transition-[border-color,box-shadow,background-color] duration-150 disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]";
+  "body-md w-full rounded-[14px] border px-3.5 py-3 outline-none shadow-[var(--shadow-soft)] transition-[border-color,box-shadow,background-color] duration-150 disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]";
 
 function describedBy(id: string, helperText?: ReactNode, error?: ReactNode) {
   return (

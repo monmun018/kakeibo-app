@@ -32,7 +32,7 @@ export default function ImportPdfPage() {
       <Breadcrumb items={importPdfBreadcrumb("overview")} />
       <TransactionsSecondaryNav />
 
-      <div className="app-section-card p-6">
+      <div className="app-section-card p-5">
         <h2 className="headline-sm text-slate-900">Import workflow</h2>
       </div>
     </ProtectedShell>

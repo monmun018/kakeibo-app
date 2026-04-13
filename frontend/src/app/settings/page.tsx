@@ -35,7 +35,7 @@ export default function SettingsPage() {
       title="Settings"
       description="Tune how amounts and balances are displayed across the signed-in workspace."
     >
-      <div className="app-section-card space-y-4 p-6">
+      <div className="app-section-card space-y-4 p-5">
         <div>
           <p className="eyebrow-label">Display</p>
           <h2 className="headline-sm mt-2 text-slate-900">Money display format</h2>

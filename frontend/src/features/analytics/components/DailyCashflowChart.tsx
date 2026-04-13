@@ -51,7 +51,7 @@ export function DailyCashflowChart({
 }: DailyCashflowChartProps) {
   const { t } = useI18n();
   return (
-    <article className="dashboard-panel px-5 py-5" aria-label={t("dashboard.sections.trend")}>
+    <article className="dashboard-panel px-4 py-4" aria-label={t("dashboard.sections.trend")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="eyebrow-label">{t("dashboard.sections.trend")}</p>
@@ -88,7 +88,7 @@ export function DailyCashflowChart({
         </div>
       ) : null}
 
-      <div className="mt-4 h-[360px] min-h-[360px] min-w-0">
+      <div className="mt-3 h-[320px] min-h-[320px] min-w-0">
         {error ? (
           <div className="body-lg flex h-full items-center justify-center rounded-[18px] border border-dashed border-slate-300 bg-slate-50 px-6 text-center text-slate-600">
             {t("dashboard.errors.loadReport")}

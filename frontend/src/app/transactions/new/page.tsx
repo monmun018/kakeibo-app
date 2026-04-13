@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle2, Info, Loader2, Sparkles, X } from "lucide-react";
 import { Button } from "../../../components/button";
 import { ProtectedShell } from "../../../components/protected-shell";
 import { useI18n } from "../../../components/i18n-provider";
@@ -82,8 +82,19 @@ function formatAmount(value: number) {
   return formatNumberAmount(Number(value || 0));
 }
 
+function formatDisplayDate(value: string, locale: string) {
+  const parsed = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  }).format(parsed);
+}
+
 export default function NewTransactionPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [accounts, setAccounts] = useState<TransactionFormAccount[]>([]);
   const [categories, setCategories] = useState<TransactionFormCategory[]>([]);
   const [loadingRefs, setLoadingRefs] = useState(false);
@@ -101,6 +112,7 @@ export default function NewTransactionPage() {
   const [rapidError, setRapidError] = useState<string | null>(null);
   const [rapidStatus, setRapidStatus] = useState<string | null>(null);
   const [recentCaptures, setRecentCaptures] = useState<RapidCaptureItem[]>([]);
+  const [showHint, setShowHint] = useState(false);
 
   const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
 
@@ -146,7 +158,8 @@ export default function NewTransactionPage() {
         const catItemsRaw = (Array.isArray(catRes) ? catRes : catRes.items || (catRes as any).data || []) as TransactionFormCategory[];
         const catItems = catItemsRaw.map((cat) => {
           const normalizedType = typeof cat.type === "string" ? cat.type.toLowerCase() : cat.type;
-          const safeType: TransactionFormCategory["type"] = normalizedType === "income" || normalizedType === "expense" ? normalizedType : "expense";
+          const safeType: TransactionFormCategory["type"] =
+            normalizedType === "income" || normalizedType === "expense" ? normalizedType : "expense";
           return { ...cat, type: safeType };
         });
         setAccounts(acctItems);
@@ -220,6 +233,16 @@ export default function NewTransactionPage() {
     [accountCurrency, request],
   );
 
+  const clearRapidDraft = () => {
+    setRapidForm((prev) => ({
+      ...prev,
+      amount: "",
+      note: "",
+      categoryId: prev.type === "transfer" ? "" : prev.categoryId,
+      toAccountId: prev.type === "transfer" ? "" : prev.toAccountId,
+    }));
+  };
+
   const handleRapidSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (rapidSaving || loadingRefs) return;
@@ -275,6 +298,27 @@ export default function NewTransactionPage() {
   const typeLabel = (value: TransactionType) => t(`calendar.type.${value}`);
   const accountName = (id: string) => accounts.find((account) => account.id === id)?.name || id;
   const categoryName = (id: string) => categories.find((category) => category.id === id)?.name || t("calendar.labels.uncategorized");
+  const locale = lang === "vi" ? "vi-VN" : lang === "ja" ? "ja-JP" : "en-US";
+  const displayDate = formatDisplayDate(rapidForm.txnDate, locale);
+  const hintCards = [
+    {
+      title: `${t("calendar.type.expense")} / ${t("calendar.type.income")} / ${t("calendar.type.transfer")}`,
+      description: t("transactions.rapid.habit1"),
+    },
+    {
+      title: t("transactions.rapid.hintEnter"),
+      description: t("transactions.rapid.habit2"),
+    },
+    {
+      title: t("transactions.rapid.trailTitle"),
+      description: t("transactions.rapid.habit3"),
+    },
+  ];
+  const summaryIncome = recentCaptures.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
+  const summaryExpense = recentCaptures
+    .filter((item) => item.type === "expense" || item.type === "transfer")
+    .reduce((sum, item) => sum + item.amount, 0);
+  const summaryProgress = summaryIncome > 0 ? Math.min(100, Math.round((Math.abs(summaryExpense) / summaryIncome) * 100)) : 0;
 
   const rapidStateBadge = (item: RapidCaptureItem) => {
     if (item.saveState === "processing") {
@@ -303,98 +347,113 @@ export default function NewTransactionPage() {
 
   return (
     <ProtectedShell title={t("transactions.new")} showRouteBreadcrumb={false} hideContentHeader>
-      <div className="space-y-6">
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_380px] xl:items-start">
-          <div className="space-y-4 xl:sticky xl:top-28">
-            <section className="app-card overflow-hidden px-5 py-5 md:px-6 md:py-6">
-              <div className="space-y-5">
-                <div className="space-y-2">
-                  <p className="eyebrow-label">{t("transactions.rapid.modeRapid")}</p>
-                  <h2 className="max-w-2xl text-[28px] font-semibold leading-[1.08] tracking-[-0.03em] text-slate-950 md:text-[34px]">
-                    {t("transactions.rapid.heroTitle")}
-                  </h2>
-                  <p className="max-w-2xl text-sm leading-6 text-slate-600 md:text-[15px]">{t("transactions.rapid.heroDescription")}</p>
-                </div>
-
-                <div className="grid gap-3 md:grid-cols-3">
-                  {[t("transactions.rapid.habit1"), t("transactions.rapid.habit2"), t("transactions.rapid.habit3")].map((habit, index) => (
-                    <div
-                      key={habit}
-                      className="rounded-[24px] border border-[color:var(--border-soft)] bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(246,249,252,0.96))] px-4 py-4 shadow-[0_12px_28px_rgba(15,23,42,0.05)]"
-                    >
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--brand-soft)] text-xs font-bold text-[var(--brand-strong)]">
-                        {index + 1}
-                      </span>
-                      <p className="mt-3 text-sm leading-6 text-slate-600">{habit}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            <form onSubmit={handleRapidSubmit} className="space-y-4">
-              <section className="app-card px-5 py-5 md:px-6 md:py-6">
-                <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <p className="eyebrow-label">{t("transactions.rapid.modeRapid")}</p>
-                    <h2 className="mt-2 text-xl font-semibold text-slate-950">{t("transactions.rapid.laneTitle")}</h2>
-                  </div>
-                  <div className="rounded-2xl border border-[color:var(--border-soft)] bg-[var(--brand-soft)] px-3 py-2 text-right">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--brand-strong)]">{t("transactions.rapid.date")}</p>
-                    <p className="text-sm font-semibold text-slate-900">{rapidForm.txnDate}</p>
-                  </div>
-                </div>
-
-                <TransactionFormFields
-                  form={rapidForm}
-                  setForm={setRapidForm}
-                  accounts={accounts}
-                  categories={categories}
-                  showManageCategories={false}
-                />
-
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-4">
-                  <p className="text-xs font-medium text-slate-500">{t("transactions.rapid.hintEnter")}</p>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="lg"
-                    loading={rapidSaving}
-                    loadingLabel={t("transactions.rapid.state.processing")}
-                    disabled={rapidSaving || loadingRefs}
-                  >
-                    {t("transactions.rapid.saveNext")}
-                  </Button>
-                </div>
-              </section>
-            </form>
-
-            {loadingRefs && <div className="app-card-subtle px-4 py-3 text-sm text-slate-500">{t("common.loading")}</div>}
-            {rapidError && <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 shadow-sm">{rapidError}</div>}
-            {rapidStatus && !rapidError && <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 shadow-sm">{rapidStatus}</div>}
+      <div className="grid min-h-[calc(100vh-73px)] gap-0 xl:grid-cols-[minmax(0,1fr)_312px]">
+        <div className="min-w-0 space-y-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h1 className="text-lg font-extrabold text-[var(--color-text-strong)]">{t("transactions.new")}</h1>
+              <p className="mt-1 text-sm text-[var(--color-text-muted)]">{displayDate}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowHint((value) => !value)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold transition ${
+                showHint
+                  ? "border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] text-[var(--color-text-base)]"
+                  : "border-[var(--color-border-default)] bg-transparent text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)]"
+              }`}
+            >
+              <Info className="h-3.5 w-3.5" />
+              {lang === "vi" ? "Hướng dẫn" : "Help"}
+            </button>
           </div>
 
-          <section className="app-card px-4 py-4 md:px-5 md:py-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="eyebrow-label">{t("transactions.rapid.recentTitle")}</p>
-                <h2 className="mt-2 text-lg font-semibold text-slate-950">{t("transactions.rapid.trailTitle")}</h2>
-                <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">{t("transactions.rapid.trailDescription")}</p>
-              </div>
-              <p className="inline-flex min-w-[44px] items-center justify-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-500">
-                {recentCaptures.length}
-              </p>
+          {showHint ? (
+            <div className="relative grid gap-4 rounded-xl border border-[var(--color-primary-100)] bg-[var(--color-primary-50)] px-5 py-4 md:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => setShowHint(false)}
+                className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--color-text-muted)] transition hover:bg-white/70"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+              {hintCards.map((item) => (
+                <div key={item.title}>
+                  <div className="mb-1 text-xs font-bold text-[var(--color-primary-900)]">{item.title}</div>
+                  <p className="text-xs leading-5 text-[var(--color-text-muted)]">{item.description}</p>
+                </div>
+              ))}
             </div>
+          ) : null}
 
-            {recentCaptures.length === 0 && (
-              <div className="mt-5 rounded-[24px] border border-dashed border-slate-300 bg-[linear-gradient(180deg,rgba(255,255,255,0.9),rgba(248,250,252,0.92))] px-4 py-8 text-center">
-                <p className="text-sm font-semibold text-slate-800">{t("transactions.rapid.recentEmptyTitle")}</p>
-                <p className="mt-1 text-sm text-slate-500">{t("transactions.rapid.recentEmpty")}</p>
+          {loadingRefs ? <div className="rounded-xl border border-[var(--color-border-default)] bg-white px-4 py-3 text-sm text-slate-500">{t("common.loading")}</div> : null}
+          {rapidError ? <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{rapidError}</div> : null}
+          {rapidStatus && !rapidError ? <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{rapidStatus}</div> : null}
+
+          <form onSubmit={handleRapidSubmit}>
+            <section className="overflow-hidden rounded-[20px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] shadow-[0_8px_28px_rgba(17,19,18,0.06)]">
+              <TransactionFormFields
+                form={rapidForm}
+                setForm={setRapidForm}
+                accounts={accounts}
+                categories={categories}
+                showManageCategories={false}
+              />
+
+              <div className="flex gap-2 px-5 py-4">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  className="h-12 flex-1 rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,#36b28e_100%)] text-sm font-bold shadow-[0_8px_20px_rgba(29,140,112,0.24)]"
+                  loading={rapidSaving}
+                  loadingLabel={t("transactions.rapid.state.processing")}
+                  disabled={rapidSaving || loadingRefs}
+                  leftIcon={<Sparkles className="h-4 w-4" />}
+                >
+                  {lang === "vi" ? "Lưu giao dịch" : t("transactions.rapid.saveNext")}
+                </Button>
+                <button
+                  type="button"
+                  onClick={clearRapidDraft}
+                  className="rounded-[10px] border border-[var(--color-border-default)] px-5 text-sm font-semibold text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)]"
+                >
+                  {lang === "vi" ? "Xóa" : "Clear"}
+                </button>
               </div>
-            )}
+            </section>
+          </form>
+        </div>
 
-            <div className="mt-5 max-h-[70vh] space-y-3 overflow-y-auto pr-1">
-              {recentCaptures.map((item) => {
+        <aside className="mt-[-1px] flex min-h-[calc(100vh-73px)] flex-col overflow-hidden border-l border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]">
+          <div className="border-b border-[var(--color-border-subtle)] px-4 py-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-3.5 w-3.5 text-[var(--color-primary-600)]" />
+                <span className="text-xs font-bold text-[var(--color-text-base)]">
+                  {lang === "vi" ? "Vừa ghi nhận" : t("transactions.rapid.recentTitle")}
+                </span>
+              </div>
+              <span className="rounded-full border border-[var(--color-primary-100)] bg-[var(--color-primary-100)] px-2 py-0.5 text-[11px] font-bold text-[var(--color-primary-900)]">
+                {recentCaptures.length}
+              </span>
+            </div>
+            <p className="mt-2 text-xs leading-5 text-[var(--color-text-muted)]">
+              {lang === "vi" ? "Kiểm tra lại để phát hiện phân loại nhầm." : t("transactions.rapid.trailDescription")}
+            </p>
+          </div>
+
+          <div className="flex flex-1 flex-col gap-2 overflow-y-auto px-3 py-3">
+            {recentCaptures.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center px-5 py-10 text-center text-[var(--color-text-muted)]">
+                <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]">
+                  <Sparkles className="h-4.5 w-4.5 text-[var(--color-primary-400)]" />
+                </div>
+                <div className="text-sm font-bold text-[var(--color-text-base)]">{t("transactions.rapid.recentEmptyTitle")}</div>
+                <div className="mt-1 text-xs leading-5">{t("transactions.rapid.recentEmpty")}</div>
+              </div>
+            ) : (
+              recentCaptures.map((item) => {
                 const subtitle =
                   item.type === "transfer"
                     ? `${accountName(item.accountId)} -> ${accountName(item.toAccountId)}`
@@ -402,35 +461,80 @@ export default function NewTransactionPage() {
                 return (
                   <div
                     key={item.id}
-                    className={`rounded-[24px] border px-4 py-3 shadow-sm ${
+                    className={`flex items-center gap-3 rounded-[10px] border px-3 py-3 ${
                       item.saveState === "saved"
-                        ? "border-emerald-200 bg-[linear-gradient(180deg,rgba(236,253,245,0.98),rgba(255,255,255,0.96))]"
+                        ? "border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]"
                         : item.saveState === "error"
-                          ? "border-rose-200 bg-[linear-gradient(180deg,rgba(255,241,242,0.98),rgba(255,255,255,0.96))]"
-                          : "border-slate-200 bg-[linear-gradient(180deg,rgba(239,246,255,0.9),rgba(255,255,255,0.96))]"
+                          ? "border-rose-200 bg-rose-50"
+                          : "border-slate-200 bg-slate-50"
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900">{typeLabel(item.type)}</p>
-                        <p className="text-xs text-slate-500">{subtitle}</p>
-                        {item.note ? <p className="mt-2 rounded-xl bg-white/70 px-2.5 py-1.5 text-xs text-slate-500">{item.note}</p> : null}
-                      </div>
-                      <div className="text-right">
-                        <p className="text-sm font-semibold text-slate-950">
-                          {item.currency ? `${item.currency} ` : ""}
-                          {formatAmount(item.amount)}
-                        </p>
-                        <div className="mt-2">{rapidStateBadge(item)}</div>
-                      </div>
+                    <div
+                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
+                        item.type === "expense"
+                          ? "border-[var(--color-error-300)] bg-[var(--color-error-50)] text-[var(--color-error-700)]"
+                          : item.type === "income"
+                            ? "border-[var(--color-success-200)] bg-[var(--color-success-50)] text-[var(--color-success-700)]"
+                            : "border-[var(--color-primary-400)] bg-[var(--color-primary-50)] text-[var(--color-primary-700)]"
+                      }`}
+                    >
+                      {item.type === "expense" ? <ArrowDownLeft className="h-3.5 w-3.5" /> : null}
+                      {item.type === "income" ? <ArrowUpRight className="h-3.5 w-3.5" /> : null}
+                      {item.type === "transfer" ? <ArrowLeftRight className="h-3.5 w-3.5" /> : null}
                     </div>
-                    {item.error ? <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{item.error}</p> : null}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[var(--color-text-strong)]">
+                            {item.note || typeLabel(item.type)}
+                          </p>
+                          <p className="truncate text-xs text-[var(--color-text-muted)]">{subtitle}</p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p
+                            className={`text-sm font-semibold ${
+                              item.type === "income" ? "text-emerald-600" : "text-rose-600"
+                            }`}
+                          >
+                            {item.currency ? `${item.currency} ` : ""}
+                            {item.type === "income" ? "+" : "-"}
+                            {formatAmount(item.amount)}
+                          </p>
+                          <div className="mt-1">{rapidStateBadge(item)}</div>
+                        </div>
+                      </div>
+                      {item.error ? <p className="mt-2 rounded-lg bg-rose-50 px-2.5 py-2 text-xs text-rose-700">{item.error}</p> : null}
+                    </div>
                   </div>
                 );
-              })}
+              })
+            )}
+          </div>
+
+          <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3">
+            <div className="rounded-2xl border border-[var(--color-primary-100)] bg-[linear-gradient(180deg,#f8fffc_0%,#f4faf7_100%)] px-4 py-4">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-base)]">
+                {lang === "vi" ? "Tháng 4 — Tổng quan" : "Monthly summary"}
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.expense")}</p>
+                  <p className="mt-1 text-[15px] font-bold text-rose-600">-{formatAmount(summaryExpense)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.income")}</p>
+                  <p className="mt-1 text-[15px] font-bold text-emerald-600">+{formatAmount(summaryIncome)}</p>
+                </div>
+              </div>
+              <div className="mt-4 h-1.5 rounded-full bg-white">
+                <div className="h-full rounded-full bg-[linear-gradient(90deg,#2cb896_0%,#9de0c8_100%)]" style={{ width: `${summaryProgress}%` }} />
+              </div>
+              <p className="mt-2 text-[11px] text-[var(--color-text-muted)]">
+                {lang === "vi" ? `${summaryProgress}% thu nhập đã chi` : `${summaryProgress}% income spent`}
+              </p>
             </div>
-          </section>
-        </div>
+          </div>
+        </aside>
       </div>
     </ProtectedShell>
   );

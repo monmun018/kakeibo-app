@@ -8,7 +8,7 @@ export function UpcomingPanel() {
   const { t } = useI18n();
 
   return (
-    <article className="app-section-card px-5 py-5" aria-label={t("dashboard.upcoming.title")}>
+    <article className="app-section-card px-4 py-4" aria-label={t("dashboard.upcoming.title")}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="eyebrow-label">{t("dashboard.sections.upcoming")}</p>
@@ -20,7 +20,7 @@ export function UpcomingPanel() {
         </span>
       </div>
 
-      <div className="app-empty-card mt-5 px-5 py-6">
+      <div className="app-empty-card mt-4 px-4 py-5">
         <div className="flex items-start gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-600">
             <BellRing className="h-5 w-5" />
@@ -31,7 +31,7 @@ export function UpcomingPanel() {
           </div>
         </div>
 
-        <div className="mt-5 rounded-[16px] border border-slate-200 bg-white px-4 py-4">
+        <div className="mt-4 rounded-[14px] border border-slate-200 bg-white px-3.5 py-3.5">
           <div className="flex items-start gap-3">
             <div className="mt-0.5 flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)]">
               <CalendarClock className="h-4.5 w-4.5" />

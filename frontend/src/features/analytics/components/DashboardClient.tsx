@@ -201,8 +201,8 @@ export function DashboardClient() {
 
   return (
     <ProtectedShell title={t("nav.dashboard")} hideContentHeader>
-      <div className="space-y-6">
-        <section className="app-hero-shell relative overflow-hidden rounded-[34px] px-5 py-6 text-white md:px-7 md:py-7">
+      <div className="space-y-5">
+        <section className="app-hero-shell relative overflow-hidden rounded-[18px] px-4 py-5 text-white md:px-5 md:py-6">
           <div
             className="absolute -right-10 top-[-64px] h-[220px] w-[220px] rounded-full bg-white/10"
             aria-hidden="true"
@@ -212,7 +212,7 @@ export function DashboardClient() {
             aria-hidden="true"
           />
 
-          <div className="relative flex flex-col gap-6">
+          <div className="relative flex flex-col gap-5">
             <div className="flex flex-wrap items-start justify-between gap-5">
               <div className="max-w-3xl">
                 <p className="eyebrow-label text-white/70">{t("nav.dashboard")}</p>
@@ -242,7 +242,7 @@ export function DashboardClient() {
               </div>
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
+            <div className="grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
               <div>
                 <p className="eyebrow-label text-white/60">{t("dashboard.cards.balance")}</p>
                 <div className="display-lg mt-2 md:text-[48px]">
@@ -252,7 +252,7 @@ export function DashboardClient() {
                       ? formatCurrencyAmount(balanceCard.value, currency)
                       : "..."}
                 </div>
-                <div className="mt-4 grid gap-3 md:grid-cols-3">
+                <div className="mt-3 grid gap-3 md:grid-cols-3">
                   {[
                     {
                       label: t("calendar.type.income"),
@@ -270,7 +270,7 @@ export function DashboardClient() {
                       tone: "text-amber-100",
                     },
                   ].map((item) => (
-                    <div key={item.label} className="app-stat-chip rounded-[20px] px-4 py-3">
+                    <div key={item.label} className="app-stat-chip rounded-[12px] px-3 py-2.5">
                       <p className="label-sm text-white/60">{item.label}</p>
                       <p className={`title-lg mt-2 ${item.tone}`}>
                         {loading ? "..." : formatCurrencyAmount(item.value, currency)}
@@ -280,7 +280,7 @@ export function DashboardClient() {
                 </div>
               </div>
 
-              <div className="rounded-[28px] border border-white/12 bg-white/10 p-4 backdrop-blur-sm">
+              <div className="rounded-[16px] border border-white/12 bg-white/10 p-3 backdrop-blur-sm">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="eyebrow-label text-white/60">{t("dashboard.controls.filtersTitle")}</p>
@@ -294,7 +294,7 @@ export function DashboardClient() {
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
-                <div className="mt-4 rounded-[24px] bg-white/88 p-4 text-[var(--color-text-strong)]">
+                <div className="mt-3 rounded-[14px] bg-white/88 p-3 text-[var(--color-text-strong)]">
                   <DashboardFilters
                     monthPreset={monthPreset}
                     currency={currency}
@@ -321,7 +321,7 @@ export function DashboardClient() {
           </section>
         ) : null}
 
-        <section className="app-section-card px-5 py-5">
+        <section className="app-section-card px-4 py-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="eyebrow-label">{t("dashboard.optional.sectionEyebrow")}</p>
@@ -338,7 +338,7 @@ export function DashboardClient() {
             </Link>
           </div>
 
-          <div className="mt-4 flex gap-3 overflow-x-auto pb-1">
+          <div className="mt-3 flex gap-2.5 overflow-x-auto pb-1">
             {loading && heroAccounts.length === 0
               ? Array.from({ length: 4 }).map((_, index) => (
                   <div
@@ -349,7 +349,7 @@ export function DashboardClient() {
               : heroAccounts.map((account) => (
                   <div
                     key={account.id}
-                    className="min-w-[180px] rounded-[22px] border border-[var(--color-border-default)] bg-white px-4 py-4 shadow-[var(--shadow-soft)]"
+                    className="min-w-[168px] rounded-[14px] border border-[var(--color-border-default)] bg-white px-3 py-3 shadow-[var(--shadow-soft)]"
                   >
                     <p className="title-sm truncate text-[var(--color-text-base)]">{account.name}</p>
                     <p className="headline-lg mt-3 text-[var(--color-text-strong)]">
@@ -361,7 +361,7 @@ export function DashboardClient() {
             {!loading ? (
               <Link
                 href="/accounts"
-                className="app-empty-card label-lg flex min-w-[160px] items-center justify-center px-4 py-4 text-center text-[var(--color-text-base)] transition hover:bg-white"
+                className="app-empty-card label-lg flex min-w-[144px] items-center justify-center px-3 py-3 text-center text-[var(--color-text-base)] transition hover:bg-white"
               >
                 {t("dashboard.actions.viewTransactions")}
               </Link>
@@ -374,7 +374,7 @@ export function DashboardClient() {
         ) : null}
 
         {!loading && !viewModel.moneyState.hasAnyActivity ? (
-          <section className="app-empty-card px-8 py-10 text-center">
+          <section className="app-empty-card px-6 py-8 text-center">
             <p className="eyebrow-label">{t("dashboard.empty.noActivityEyebrow")}</p>
             <h2 className="headline-lg mt-3 text-slate-950">{t("dashboard.empty.noActivityTitle")}</h2>
             <p className="body-lg mx-auto mt-3 max-w-xl text-slate-600">
@@ -389,7 +389,7 @@ export function DashboardClient() {
           </section>
         ) : (
           <>
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.95fr)]">
+            <div className="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.95fr)]">
               <DailyCashflowChart
                 data={viewModel.spendingTrend.points}
                 currency={currency}
@@ -406,7 +406,7 @@ export function DashboardClient() {
               />
             </div>
 
-            <div className="grid gap-6 xl:grid-cols-[minmax(300px,0.82fr)_minmax(0,1.18fr)]">
+            <div className="grid gap-5 xl:grid-cols-[minmax(300px,0.82fr)_minmax(0,1.18fr)]">
               <UpcomingPanel />
               <RecentActivityPanel
                 items={viewModel.reviewQueue.items}

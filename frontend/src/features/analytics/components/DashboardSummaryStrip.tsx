@@ -30,7 +30,7 @@ export function DashboardSummaryStrip({
 
   return (
     <section
-      className="app-shell-frame sticky top-[76px] z-10 rounded-[24px] px-4 py-3 md:hidden"
+      className="app-shell-frame sticky top-[70px] z-10 rounded-[16px] px-3.5 py-2.5 md:hidden"
       aria-label={t("dashboard.summaryStrip.label")}
     >
       <div className="flex items-center justify-between gap-3">

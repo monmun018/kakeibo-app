@@ -20,7 +20,7 @@ export function AccountBalances({ accounts, loading, error }: AccountBalancesPro
   const total = accounts.reduce((acc, row) => acc + row.balance, 0);
 
   return (
-    <article className="app-section-card px-5 py-5" aria-label={t("dashboard.labels.accountBalances")}>
+    <article className="app-section-card px-4 py-4" aria-label={t("dashboard.labels.accountBalances")}>
       <p className="eyebrow-label">{t("dashboard.sections.balancePosture")}</p>
       <h2 className="headline-sm mt-2 text-slate-950">{t("dashboard.labels.accountBalances")}</h2>
       <p className="body-lg mt-2 text-slate-600">{t("dashboard.labels.currentDistribution")}</p>

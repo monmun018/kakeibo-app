@@ -1,14 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Dispatch, SetStateAction, useEffect, useMemo } from "react";
-import { ArrowLeftRight, Banknote, Receipt } from "lucide-react";
+import { Dispatch, KeyboardEvent, SetStateAction, useEffect, useMemo } from "react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight } from "lucide-react";
 import { useI18n } from "./i18n-provider";
-import { getCategoryIcon } from "../lib/category-icons";
-import { Badge } from "./ui/badge";
-import { Surface } from "./ui/surface";
-import { TextField, TextareaField } from "./ui/field";
-import { cn } from "../lib/cn";
+import { formatNumberAmount } from "../lib/money-format";
 
 export type TransactionType = "income" | "expense" | "transfer";
 export type TransactionFormAccount = { id: string; name: string; currency: string; icon?: string; color?: string };
@@ -32,39 +28,43 @@ type Props = {
   showManageCategories?: boolean;
 };
 
+function pillClass(selected: boolean, tone: TransactionType | "neutral") {
+  if (!selected) {
+    return "border-[var(--color-border-default)] bg-transparent text-[var(--color-text-base)]";
+  }
+  if (tone === "expense") {
+    return "border-[var(--color-error-300)] bg-[var(--color-error-50)] text-[var(--color-error-900)]";
+  }
+  if (tone === "income") {
+    return "border-[var(--color-success-200)] bg-[var(--color-success-50)] text-[var(--color-success-900)]";
+  }
+  return "border-[var(--color-primary-400)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]";
+}
+
 export function TransactionFormFields({
   form,
   setForm,
   accounts,
   categories,
-  className = "grid gap-4 md:grid-cols-2",
+  className,
   showManageCategories = true,
 }: Props) {
   const { t } = useI18n();
-
-  const accountCurrency = (id?: string) => accounts.find((account) => account.id === id)?.currency || "";
   const typeOptions: TransactionType[] = ["expense", "income", "transfer"];
-  const activeTypeIndex = typeOptions.findIndex((option) => option === form.type);
   const availableCategories = useMemo(() => {
     if (form.type === "transfer") return [];
     return categories.filter((category) => (form.type === "income" ? category.type === "income" : category.type === "expense"));
   }, [categories, form.type]);
   const transferAccounts = useMemo(() => accounts.filter((account) => account.id !== form.accountId), [accounts, form.accountId]);
-  const activeIndicatorTone =
+  const accountCurrency = (id?: string) => accounts.find((account) => account.id === id)?.currency || "";
+  const amountColor =
     form.type === "expense"
-      ? "border-[var(--color-error-200)] bg-[var(--color-error-50)]"
-    : form.type === "income"
-        ? "border-[var(--color-success-200)] bg-[var(--color-success-50)]"
-        : "border-[var(--color-info-200)] bg-[var(--color-info-50)]";
-
-  const selectableCardClass = (selected: boolean) =>
-    cn(
-      "flex items-center gap-3 rounded-[var(--radius-md)] border px-3 py-3 text-left text-sm font-semibold transition-[background-color,border-color,transform,box-shadow,color] duration-150 ease-out",
-      "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] active:translate-y-px",
-      selected
-        ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)] shadow-[var(--shadow-card)]"
-        : "border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)] hover:border-[var(--color-border-strong)]",
-    );
+      ? "var(--color-error-700)"
+      : form.type === "income"
+        ? "var(--color-success-600)"
+        : "var(--color-primary-700)";
+  const amountSign = form.type === "expense" ? "−" : form.type === "income" ? "+" : "⇄";
+  const amountDisplay = form.amount ? formatNumberAmount(Number(form.amount || 0)) : "";
 
   useEffect(() => {
     if (accounts.length === 0) return;
@@ -95,217 +95,205 @@ export function TransactionFormFields({
     try {
       picker.showPicker();
     } catch {
-      // Some browsers block picker invocation outside a trusted gesture.
+      // Ignore browsers that reject programmatic opening.
+    }
+  };
+
+  const handleAmountKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      const formElement = event.currentTarget.form;
+      formElement?.requestSubmit();
     }
   };
 
   return (
-    <>
-      <div className="w-full">
-        <div className="relative grid h-14 w-full grid-cols-3 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
-          <span
-            aria-hidden
-            className={`pointer-events-none absolute left-1.5 top-1.5 h-11 w-[calc((100%-0.75rem)/3)] rounded-[14px] border shadow-[var(--shadow-card)] transition-[transform,background-color,border-color] duration-300 ease-out ${activeIndicatorTone}`}
-            style={{ transform: `translateX(calc(${activeTypeIndex} * 100%))` }}
+    <div className={className}>
+      <div className="grid grid-cols-3 border-b border-[var(--color-border-subtle)]">
+        {typeOptions.map((option) => {
+          const active = form.type === option;
+          const tone = option === "expense" ? "expense" : option === "income" ? "income" : "transfer";
+          return (
+            <button
+              key={option}
+              type="button"
+              onClick={() =>
+                setForm((prev) => ({
+                  ...prev,
+                  type: option,
+                  toAccountId: option === "transfer" ? prev.toAccountId : "",
+                }))
+              }
+              className={`relative flex items-center justify-center gap-2 border-r border-[var(--color-border-subtle)] px-3 py-4 text-[13px] font-semibold transition last:border-r-0 ${
+                active
+                  ? tone === "expense"
+                    ? "bg-[#fff0f0] text-[var(--color-error-700)]"
+                    : tone === "income"
+                      ? "bg-[#f0fdf4] text-[var(--color-success-700)]"
+                      : "bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
+                  : "bg-transparent text-[var(--color-text-muted)]"
+              }`}
+            >
+              {active ? (
+                <span
+                  aria-hidden
+                  className={`absolute bottom-0 left-[15%] right-[15%] h-0.5 rounded-full ${
+                    tone === "expense"
+                      ? "bg-[var(--color-error-700)]"
+                      : tone === "income"
+                        ? "bg-[var(--color-success-600)]"
+                        : "bg-[var(--color-primary-700)]"
+                  }`}
+                />
+              ) : null}
+              {option === "expense" ? <ArrowDownLeft className="h-4 w-4" /> : null}
+              {option === "income" ? <ArrowUpRight className="h-4 w-4" /> : null}
+              {option === "transfer" ? <ArrowLeftRight className="h-4 w-4" /> : null}
+              <span>{t(`calendar.type.${option}`)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        className="border-b border-[var(--color-border-subtle)] px-6 py-7 text-center"
+        style={{
+          background:
+            form.type === "expense"
+              ? "linear-gradient(180deg, #fff8f8 0%, #fff 60%)"
+              : form.type === "income"
+                ? "linear-gradient(180deg, #f5fdf7 0%, #fff 60%)"
+                : "linear-gradient(180deg, var(--color-primary-50) 0%, #fff 60%)",
+        }}
+      >
+        <div className="mb-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--color-text-muted)]">
+          {`${t("transactions.modal.amount")}${accountCurrency(form.accountId) ? ` (${accountCurrency(form.accountId).toUpperCase()})` : ""}`}
+        </div>
+        <div className="flex items-center justify-center">
+          <span className="mr-1 text-[32px] font-extrabold leading-none" style={{ color: form.amount ? amountColor : "var(--color-border-default)" }}>
+            {amountSign}
+          </span>
+          <input
+            type="number"
+            step="any"
+            min="0"
+            value={form.amount}
+            onChange={(event) => setForm((prev) => ({ ...prev, amount: event.target.value }))}
+            onKeyDown={handleAmountKeyDown}
+            placeholder="0"
+            className="w-full max-w-[340px] border-none bg-transparent text-center text-[44px] font-extrabold tracking-[-0.04em] outline-none placeholder:text-[var(--color-border-default)]"
+            style={{ color: form.amount ? amountColor : "var(--color-border-default)" }}
           />
-          {typeOptions.map((option) => {
-            const active = form.type === option;
-            const tone =
-              option === "expense"
-                ? active
-                  ? "text-[var(--color-error-800)]"
-                  : "text-[var(--color-error-700)] hover:bg-[var(--color-error-50)]"
-                : option === "income"
-                  ? active
-                    ? "text-[var(--color-success-800)]"
-                    : "text-[var(--color-success-800)] hover:bg-[var(--color-success-50)]"
-                  : active
-                    ? "text-[var(--color-info-800)]"
-                    : "text-[var(--color-info-800)] hover:bg-[var(--color-info-50)]";
+        </div>
+        {amountDisplay ? <div className="mt-1.5 text-[13px] font-medium text-[var(--color-text-muted)]">{amountDisplay}</div> : null}
+      </div>
+
+      <div className="grid border-b border-[var(--color-border-subtle)] md:grid-cols-2">
+        <div className="border-r border-[var(--color-border-subtle)] px-5 py-4">
+          <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-muted)]">
+            {t("transactions.modal.date")}
+          </label>
+          <input
+            type="date"
+            value={form.txnDate}
+            onChange={(event) => setForm((prev) => ({ ...prev, txnDate: event.target.value }))}
+            onClick={(event) => openNativeDatePicker(event.currentTarget)}
+            className="w-full cursor-pointer border-none bg-transparent text-sm font-semibold text-[var(--color-text-base)] outline-none"
+          />
+        </div>
+        <div className="px-5 py-4">
+          <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-muted)]">
+            {t("transactions.modal.note")}
+          </label>
+          <input
+            type="text"
+            value={form.note}
+            onChange={(event) => setForm((prev) => ({ ...prev, note: event.target.value }))}
+            placeholder={t("transactions.modal.notePlaceholder") || "Mô tả giao dịch..."}
+            className="w-full border-none bg-transparent text-sm text-[var(--color-text-base)] outline-none placeholder:text-[var(--color-text-muted)]"
+          />
+        </div>
+      </div>
+
+      <div className="flex min-h-[52px] items-center border-b border-[var(--color-border-subtle)] px-5 py-1">
+        <span className="w-[100px] shrink-0 text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-muted)]">
+          {t("transactions.modal.account")}
+        </span>
+        <div className="flex flex-1 flex-wrap gap-2 py-2">
+          {accounts.map((account) => {
+            const selected = form.accountId === account.id;
             return (
               <button
-                key={option}
+                key={account.id}
                 type="button"
                 onClick={() =>
                   setForm((prev) => ({
                     ...prev,
-                    type: option,
-                    toAccountId: option === "transfer" ? prev.toAccountId : "",
+                    accountId: account.id,
+                    toAccountId: prev.toAccountId === account.id ? "" : prev.toAccountId,
                   }))
                 }
-                className={`relative z-10 h-11 rounded-[14px] px-3 text-sm font-semibold capitalize transition-[background-color,color,transform,filter] duration-200 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] active:translate-y-px active:scale-[0.985] active:duration-100 ${tone}`}
-                aria-label={t(`calendar.type.${option}`)}
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${pillClass(selected, "transfer")}`}
               >
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                  {option === "expense" && <Receipt className="h-4 w-4" />}
-                  {option === "income" && <Banknote className="h-4 w-4" />}
-                  {option === "transfer" && <ArrowLeftRight className="h-4 w-4" />}
-                  <span>{t(`calendar.type.${option}`)}</span>
-                </span>
+                {account.name}
               </button>
             );
           })}
         </div>
       </div>
 
-      <div className={className}>
-        <TextField
-          label={t("transactions.modal.date")}
-          type="date"
-          value={form.txnDate}
-          onChange={(event) => setForm((prev) => ({ ...prev, txnDate: event.target.value }))}
-          onClick={(event) => openNativeDatePicker(event.currentTarget)}
-          controlClassName="cursor-pointer"
-          required
-        />
-
-        <TextField
-          label={`${t("transactions.modal.amount")}${accountCurrency(form.accountId) ? ` (${accountCurrency(form.accountId).toUpperCase()})` : ""}`}
-          type="number"
-          step="any"
-          min="0"
-          value={form.amount}
-          onChange={(event) => setForm((prev) => ({ ...prev, amount: event.target.value }))}
-          required
-        />
-
-        <Surface className="md:col-span-2" variant="raised" padding="sm">
-          <span className="text-sm font-semibold text-slate-800">{t("transactions.modal.account")}</span>
-          {accounts.length > 0 ? (
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              {accounts.map((account) => {
-                const selected = form.accountId === account.id;
-                return (
-                  <button
-                    key={account.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        accountId: account.id,
-                        toAccountId: prev.toAccountId === account.id ? "" : prev.toAccountId,
-                      }))
-                    }
-                    className={selectableCardClass(selected)}
-                  >
-                    <span
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white"
-                      style={{ backgroundColor: account.color ? `${account.color}1A` : "#f8fafc" }}
-                    >
-                      {(() => {
-                        const Icon = getCategoryIcon(account.icon || "wallet");
-                        return <Icon className="h-4 w-4" style={{ color: account.color || "#64748b" }} />;
-                      })()}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">{account.name}</span>
-                    <Badge tone={selected ? "primary" : "neutral"} className="shrink-0">
-                      {account.currency.toUpperCase()}
-                    </Badge>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="mt-3 rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-default)] px-4 py-3 text-sm text-[var(--color-text-muted)]">
-              No account found.
-            </div>
-          )}
-        </Surface>
-
-        {form.type === "transfer" ? (
-          <Surface className="md:col-span-2" variant="raised" padding="sm">
-            <span className="text-sm font-semibold text-slate-800">{t("transactions.modal.toAccount")}</span>
-            {transferAccounts.length > 0 ? (
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {transferAccounts.map((account) => {
-                  const selected = form.toAccountId === account.id;
-                  return (
-                    <button
-                      key={account.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setForm((prev) => ({ ...prev, toAccountId: account.id }))}
-                      className={selectableCardClass(selected)}
-                    >
-                      <span
-                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white"
-                        style={{ backgroundColor: account.color ? `${account.color}1A` : "#f8fafc" }}
-                      >
-                        {(() => {
-                          const Icon = getCategoryIcon(account.icon || "wallet");
-                          return <Icon className="h-4 w-4" style={{ color: account.color || "#64748b" }} />;
-                        })()}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate">{account.name}</span>
-                      <Badge tone={selected ? "primary" : "neutral"} className="shrink-0">
-                        {account.currency.toUpperCase()}
-                      </Badge>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="mt-3 rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-default)] px-4 py-3 text-sm text-[var(--color-text-muted)]">
-              No destination account available.
-            </div>
-          )}
-          </Surface>
-        ) : (
-          <Surface className="md:col-span-2" variant="raised" padding="sm">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-slate-800">{t("transactions.modal.category")}</span>
-              {showManageCategories && (
-                <Link
-                  href="/categories"
-                  className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
+      {form.type === "transfer" ? (
+        <div className="flex items-start border-b border-[var(--color-border-subtle)] px-5 py-1">
+          <span className="w-[100px] shrink-0 pt-3.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-muted)]">
+            {t("transactions.modal.toAccount")}
+          </span>
+          <div className="flex flex-1 flex-wrap gap-2 py-2">
+            {transferAccounts.map((account) => {
+              const selected = form.toAccountId === account.id;
+              return (
+                <button
+                  key={account.id}
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, toAccountId: account.id }))}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${pillClass(selected, "transfer")}`}
                 >
-                  Manage
-                </Link>
-              )}
-            </div>
-            {availableCategories.length > 0 ? (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {availableCategories.map((category) => {
-                  const selected = form.categoryId === category.id;
-                  return (
-                    <button
-                      key={category.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setForm((prev) => ({ ...prev, categoryId: category.id }))}
-                      className={selectableCardClass(selected)}
-                    >
-                      <span
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-base leading-none"
-                        style={{ backgroundColor: category.color ? `${category.color}1A` : "#f8fafc" }}
-                      >
-                        {(() => {
-                          const Icon = getCategoryIcon(category.icon);
-                          return <Icon className="h-4 w-4" style={{ color: category.color || "#64748b" }} />;
-                        })()}
-                      </span>
-                      <span className="truncate">{category.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-default)] px-4 py-3 text-sm text-[var(--color-text-muted)]">
-                No category found for this type. Use Edit to add one.
-              </div>
-            )}
-          </Surface>
-        )}
-
-        <TextareaField
-          label={t("transactions.modal.note")}
-          value={form.note}
-          onChange={(event) => setForm((prev) => ({ ...prev, note: event.target.value }))}
-          rows={3}
-          wrapperClassName="md:col-span-2"
-        />
-      </div>
-    </>
+                  {account.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-start border-b border-[var(--color-border-subtle)] px-5 py-1">
+          <div className="w-[100px] shrink-0 pt-3.5">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-muted)]">
+              {t("transactions.modal.category")}
+            </span>
+          </div>
+          <div className="flex flex-1 flex-wrap gap-2 py-2">
+            {availableCategories.map((category) => {
+              const selected = form.categoryId === category.id;
+              return (
+                <button
+                  key={category.id}
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, categoryId: category.id }))}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${pillClass(selected, form.type)}`}
+                >
+                  {category.name}
+                </button>
+              );
+            })}
+            {showManageCategories ? (
+              <Link
+                href="/categories"
+                className="rounded-full border border-[var(--color-border-default)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)]"
+              >
+                Manage
+              </Link>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

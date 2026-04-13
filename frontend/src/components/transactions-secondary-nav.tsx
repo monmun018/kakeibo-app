@@ -36,14 +36,14 @@ export function TransactionsSecondaryNav() {
   const bestScore = Math.max(...scores);
   return (
     <nav className="mb-4">
-      <ul className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[var(--color-border-default)] bg-[rgba(255,255,255,0.88)] p-1 shadow-[var(--shadow-soft)]">
+      <ul className="inline-flex flex-wrap items-center gap-1 rounded-[14px] border border-[var(--color-border-default)] bg-[rgba(255,255,255,0.88)] p-1 shadow-[var(--shadow-soft)]">
         {tabs.map((tab, index) => {
           const active = bestScore >= 0 && scores[index] === bestScore;
           return (
             <li key={tab.href}>
               <Link
                 href={tab.href}
-                className={`label-lg inline-flex rounded-full px-3 py-2 transition ${
+                className={`label-md inline-flex rounded-[10px] px-2.5 py-1.5 transition ${
                   active
                     ? "bg-[var(--brand-soft)] text-[var(--brand-strong)] shadow-[var(--shadow-soft)]"
                     : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)]"

@@ -35,7 +35,7 @@ export function RecentActivityPanel({ items, loading, error }: RecentActivityPan
   const { t } = useI18n();
 
   return (
-    <article className="app-section-card px-5 py-5" aria-label={t("dashboard.recent.title")}>
+    <article className="app-section-card px-4 py-4" aria-label={t("dashboard.recent.title")}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="eyebrow-label">{t("dashboard.sections.review")}</p>
@@ -68,7 +68,7 @@ export function RecentActivityPanel({ items, loading, error }: RecentActivityPan
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="app-empty-card mt-5 px-5 py-6 text-center">
+        <div className="app-empty-card mt-4 px-4 py-5 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
             <ReceiptText className="h-5 w-5" />
           </div>
@@ -87,7 +87,7 @@ export function RecentActivityPanel({ items, loading, error }: RecentActivityPan
             <Link
               key={item.transactionId}
               href={item.primaryActionTarget}
-              className="block rounded-[20px] border border-[var(--color-border-default)] bg-white p-4 transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+              className="block rounded-[14px] border border-[var(--color-border-default)] bg-white p-3.5 transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">

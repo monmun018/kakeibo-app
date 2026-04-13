@@ -11,7 +11,8 @@ export type NavItem = {
     | "accounts"
     | "categories"
     | "budgets"
-    | "import";
+    | "importPdf"
+    | "receiptOcr";
   desktopGroup?: "primary" | "tools" | "secondary";
   mobileSlot?: "primary" | "more" | "hidden";
 };
@@ -101,7 +102,7 @@ export const navigationGroups: NavGroup[] = [
         href: "/tools/import-pdf",
         labelKey: "nav.importPdf",
         startsWith: "/tools/import-pdf",
-        icon: "import",
+        icon: "importPdf",
         desktopGroup: "tools",
         mobileSlot: "more",
       },
@@ -110,7 +111,7 @@ export const navigationGroups: NavGroup[] = [
         href: "/tools/receipt-ocr",
         labelKey: "nav.receiptOcr",
         startsWith: "/tools/receipt-ocr",
-        icon: "import",
+        icon: "receiptOcr",
         desktopGroup: "tools",
         mobileSlot: "more",
       },

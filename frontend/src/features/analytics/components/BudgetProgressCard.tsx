@@ -46,7 +46,7 @@ function statusConfig(status: BudgetProgressItem["status"], t: (key: string) => 
 export function BudgetProgressCard({ items, currency, loading, error }: BudgetProgressCardProps) {
   const { t } = useI18n();
   return (
-    <article className="dashboard-panel px-5 py-5" aria-label={t("dashboard.budget.title")}>
+    <article className="dashboard-panel px-4 py-4" aria-label={t("dashboard.budget.title")}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="eyebrow-label">{t("dashboard.sections.pressurePoints")}</p>
@@ -77,7 +77,7 @@ export function BudgetProgressCard({ items, currency, loading, error }: BudgetPr
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="mt-5 rounded-[18px] border border-dashed border-slate-300 bg-slate-50 px-5 py-6 text-center">
+        <div className="mt-4 rounded-[14px] border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
             <WalletCards className="h-5 w-5" />
           </div>
@@ -99,7 +99,7 @@ export function BudgetProgressCard({ items, currency, loading, error }: BudgetPr
               <Link
                 key={item.categoryId}
                 href="/budgets"
-                className="block rounded-[18px] border border-slate-200 bg-white p-4 transition hover:border-slate-300 hover:bg-slate-50"
+                className="block rounded-[14px] border border-slate-200 bg-white p-3.5 transition hover:border-slate-300 hover:bg-slate-50"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
