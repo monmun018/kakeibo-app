@@ -69,7 +69,7 @@ function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <span
       className={`inline-flex items-center justify-center rounded-[10px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_12px_28px_rgba(29,140,112,0.26)] ${
-        compact ? "h-9 w-9 text-sm" : "h-11 w-11 text-base"
+        compact ? "h-9 w-9 label-lg" : "h-11 w-11 title-md"
       }`}
     >
       <span className="font-extrabold leading-none">K</span>
@@ -160,7 +160,7 @@ function SidebarNavItem({
       </span>
       {!collapsed ? (
         <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold">{label}</span>
+          <span className="label-lg block truncate">{label}</span>
         </span>
       ) : null}
     </Link>
@@ -288,7 +288,7 @@ export function ProtectedShell({
           <Link
             key={item.id}
             href={item.href}
-            className={`inline-flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold transition ${
+            className={`label-lg inline-flex items-center gap-3 rounded-2xl px-3 py-2.5 transition ${
               active
                 ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
                 : "text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
@@ -312,7 +312,7 @@ export function ProtectedShell({
           </div>
           <div className="space-y-1">
             <p className="eyebrow-label">Kakeibo</p>
-            <p className="text-base font-semibold text-[var(--color-text-strong)]">
+            <p className="title-lg text-[var(--color-text-strong)]">
               {status === "redirecting" ? t("shell.redirectingToLogin") : t("shell.checkingSession")}
             </p>
             <p className="supporting-text">{t("shell.preparingWorkspace")}</p>
@@ -336,10 +336,8 @@ export function ProtectedShell({
             <BrandMark compact={sidebarCollapsed} />
             {!sidebarCollapsed ? (
               <div className="min-w-0">
-                <p className="truncate text-[15px] font-extrabold tracking-[-0.03em] text-[var(--color-text-strong)]">
-                  Kakeibo
-                </p>
-                <p className="truncate text-[11px] text-[var(--color-text-muted)]">
+                <p className="title-lg truncate text-[var(--color-text-strong)]">Kakeibo</p>
+                <p className="body-sm truncate text-[var(--color-text-muted)]">
                   {t("shell.personalFinanceCockpit")}
                 </p>
               </div>
@@ -363,9 +361,7 @@ export function ProtectedShell({
                 return (
                   <section key={group.id}>
                     {!sidebarCollapsed ? (
-                      <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--color-text-muted)]">
-                        {t(group.labelKey)}
-                      </p>
+                      <p className="eyebrow-label px-2 pb-2">{t(group.labelKey)}</p>
                     ) : null}
                     <div className="space-y-1.5">
                       {items.map((item) => (
@@ -387,7 +383,7 @@ export function ProtectedShell({
           <div className="border-t border-[var(--color-border-subtle)] p-4">
             <Link
               href="/transactions/new"
-              className={`inline-flex w-full items-center justify-center gap-2 rounded-[18px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(29,140,112,0.25)] transition hover:opacity-95 ${
+              className={`label-lg inline-flex w-full items-center justify-center gap-2 rounded-[18px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 py-3 text-white shadow-[0_14px_30px_rgba(29,140,112,0.25)] transition hover:opacity-95 ${
                 sidebarCollapsed ? "px-0" : ""
               }`}
               title={sidebarCollapsed ? t("nav.newTransaction") : undefined}
@@ -400,15 +396,13 @@ export function ProtectedShell({
               className={`mt-4 rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] ${sidebarCollapsed ? "px-3 py-3" : "px-4 py-4"}`}
             >
               <div className={`flex items-center ${sidebarCollapsed ? "justify-center" : "gap-3"}`}>
-                <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,var(--color-primary-100)_0%,#ffffff_100%)] text-sm font-extrabold text-[var(--color-primary-900)]">
+                <span className="label-lg inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,var(--color-primary-100)_0%,#ffffff_100%)] font-extrabold text-[var(--color-primary-900)]">
                   {userName.slice(0, 1).toUpperCase()}
                 </span>
                 {!sidebarCollapsed ? (
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[var(--color-text-strong)]">
-                      {userName}
-                    </p>
-                    <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                    <p className="title-sm truncate text-[var(--color-text-strong)]">{userName}</p>
+                    <p className="body-sm mt-1 text-[var(--color-text-muted)]">
                       {planTier === "paid" ? t("shell.planPaid") : t("shell.planFree")}
                     </p>
                   </div>
@@ -434,16 +428,14 @@ export function ProtectedShell({
                 {!sidebarCollapsed ? (
                   <>
                     <div className="rounded-2xl border border-[var(--color-border-default)] bg-white px-3 py-3">
-                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--color-text-muted)]">
-                        {t("common.language")}
-                      </p>
+                      <p className="eyebrow-label mb-2">{t("common.language")}</p>
                       <div className="grid grid-cols-3 gap-1.5">
                         {locales.map((loc) => (
                           <button
                             key={loc}
                             type="button"
                             onClick={() => setLang(loc as never)}
-                            className={`rounded-xl px-2 py-2 text-xs font-semibold transition ${
+                            className={`label-md rounded-xl px-2 py-2 transition ${
                               lang === loc
                                 ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
                                 : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)]"
@@ -458,7 +450,7 @@ export function ProtectedShell({
                     <button
                       type="button"
                       onClick={logout}
-                      className="inline-flex items-center justify-center rounded-2xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-3 text-sm font-semibold text-[var(--color-error-800)] transition hover:bg-[var(--color-error-100)]"
+                      className="label-lg inline-flex items-center justify-center rounded-2xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-3 text-[var(--color-error-800)] transition hover:bg-[var(--color-error-100)]"
                     >
                       {t("common.logout")}
                     </button>
@@ -477,16 +469,14 @@ export function ProtectedShell({
                       <div className="absolute bottom-4 left-[96px] z-20 w-[220px] rounded-[24px] border border-[var(--color-border-default)] bg-white p-2 shadow-[var(--shadow-raised)]">
                         <div className="grid gap-1">{renderUtilityLinks()}</div>
                         <div className="mt-2 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-3">
-                          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--color-text-muted)]">
-                            {t("common.language")}
-                          </p>
+                          <p className="eyebrow-label mb-2">{t("common.language")}</p>
                           <div className="grid grid-cols-3 gap-1.5">
                             {locales.map((loc) => (
                               <button
                                 key={loc}
                                 type="button"
                                 onClick={() => setLang(loc as never)}
-                                className={`rounded-xl px-2 py-2 text-xs font-semibold transition ${
+                                className={`label-md rounded-xl px-2 py-2 transition ${
                                   lang === loc
                                     ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
                                     : "bg-white text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)]"
@@ -500,7 +490,7 @@ export function ProtectedShell({
                         <button
                           type="button"
                           onClick={logout}
-                          className="mt-2 inline-flex w-full items-center justify-center rounded-2xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-3 text-sm font-semibold text-[var(--color-error-800)] transition hover:bg-[var(--color-error-100)]"
+                          className="label-lg mt-2 inline-flex w-full items-center justify-center rounded-2xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-3 text-[var(--color-error-800)] transition hover:bg-[var(--color-error-100)]"
                         >
                           {t("common.logout")}
                         </button>
@@ -533,14 +523,10 @@ export function ProtectedShell({
               </button>
 
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--color-text-muted)]">
-                  {t("shell.workspace")}
-                </p>
-                <p className="truncate text-base font-extrabold tracking-[-0.03em] text-[var(--color-text-strong)]">
-                  {title}
-                </p>
+                <p className="eyebrow-label truncate">{t("shell.workspace")}</p>
+                <p className="title-lg truncate text-[var(--color-text-strong)]">{title}</p>
                 {showRouteBreadcrumb && breadcrumbLabel && breadcrumbLabel !== title ? (
-                  <p className="truncate text-xs text-[var(--color-text-muted)]">{breadcrumbLabel}</p>
+                  <p className="body-sm truncate text-[var(--color-text-muted)]">{breadcrumbLabel}</p>
                 ) : null}
               </div>
 
@@ -565,10 +551,10 @@ export function ProtectedShell({
                       ) : (
                         <p className="eyebrow-label">{t("shell.workspace")}</p>
                       )}
-                      <h1 className="mt-2 text-[28px] font-extrabold tracking-[-0.04em] text-[var(--color-text-strong)] md:text-[34px]">
+                      <h1 className="display-sm md:display-md mt-2 text-[var(--color-text-strong)]">
                         {title}
                       </h1>
-                      <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--color-text-muted)]">
+                      <p className="body-lg mt-2 max-w-3xl text-[var(--color-text-muted)]">
                         {description ?? t("shell.defaultDescription")}
                       </p>
                     </div>
@@ -603,10 +589,8 @@ export function ProtectedShell({
               <div className="flex items-center gap-3">
                 <BrandMark compact />
                 <div>
-                  <p className="text-sm font-extrabold tracking-[-0.03em] text-[var(--color-text-strong)]">
-                    Kakeibo
-                  </p>
-                  <p className="text-xs text-[var(--color-text-muted)]">
+                  <p className="title-md text-[var(--color-text-strong)]">Kakeibo</p>
+                  <p className="body-sm text-[var(--color-text-muted)]">
                     {t("shell.personalFinanceCockpit")}
                   </p>
                 </div>
@@ -630,9 +614,7 @@ export function ProtectedShell({
             <div className="mt-5 space-y-5 overflow-y-auto pb-8">
               {navigationGroups.map((group) => (
                 <section key={group.id}>
-                  <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--color-text-muted)]">
-                    {t(group.labelKey)}
-                  </p>
+                  <p className="eyebrow-label px-2 pb-2">{t(group.labelKey)}</p>
                   <div className="space-y-1.5">
                     {group.items.map((item) => (
                       <SidebarNavItem
@@ -649,14 +631,12 @@ export function ProtectedShell({
 
               <section className="rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-4 py-4">
                 <div className="flex items-center gap-3">
-                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-sm font-extrabold text-[var(--color-primary-900)]">
+                  <span className="label-lg inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white font-extrabold text-[var(--color-primary-900)]">
                     {userName.slice(0, 1).toUpperCase()}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[var(--color-text-strong)]">
-                      {userName}
-                    </p>
-                    <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                    <p className="title-sm truncate text-[var(--color-text-strong)]">{userName}</p>
+                    <p className="body-sm mt-1 text-[var(--color-text-muted)]">
                       {planTier === "paid" ? t("shell.planPaid") : t("shell.planFree")}
                     </p>
                   </div>
@@ -665,16 +645,14 @@ export function ProtectedShell({
                 <div className="mt-4 grid gap-1.5">{renderUtilityLinks()}</div>
 
                 <div className="mt-4 rounded-2xl border border-[var(--color-border-default)] bg-white px-3 py-3">
-                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--color-text-muted)]">
-                    {t("common.language")}
-                  </p>
+                  <p className="eyebrow-label mb-2">{t("common.language")}</p>
                   <div className="grid grid-cols-3 gap-1.5">
                     {locales.map((loc) => (
                       <button
                         key={loc}
                         type="button"
                         onClick={() => setLang(loc as never)}
-                        className={`rounded-xl px-2 py-2 text-xs font-semibold transition ${
+                        className={`label-md rounded-xl px-2 py-2 transition ${
                           lang === loc
                             ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
                             : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)]"
@@ -689,7 +667,7 @@ export function ProtectedShell({
                 <button
                   type="button"
                   onClick={logout}
-                  className="mt-4 inline-flex w-full items-center justify-center rounded-2xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-3 text-sm font-semibold text-[var(--color-error-800)]"
+                  className="label-lg mt-4 inline-flex w-full items-center justify-center rounded-2xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-3 text-[var(--color-error-800)]"
                 >
                   {t("common.logout")}
                 </button>
@@ -711,9 +689,7 @@ export function ProtectedShell({
             <div className="flex items-center justify-between">
               <div>
                 <p className="eyebrow-label">{t("shell.more")}</p>
-                <p className="mt-1 text-base font-extrabold tracking-[-0.03em] text-[var(--color-text-strong)]">
-                  {title}
-                </p>
+                <p className="title-lg mt-1 text-[var(--color-text-strong)]">{title}</p>
               </div>
               <button
                 type="button"
@@ -739,7 +715,7 @@ export function ProtectedShell({
                   <Link
                     key={item.id}
                     href={target}
-                    className={`inline-flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
+                    className={`label-lg inline-flex items-center gap-3 rounded-2xl px-4 py-3 transition ${
                       active
                         ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
                         : "bg-[var(--color-surface-muted)] text-[var(--color-text-base)] hover:bg-[var(--color-bg-subtle)]"
@@ -765,7 +741,7 @@ export function ProtectedShell({
               <Link
                 key={item.id}
                 href={target}
-                className={`inline-flex flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-[11px] font-semibold transition ${
+                className={`inline-flex flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 transition ${
                   active
                     ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
                     : "text-[var(--color-text-muted)]"
@@ -775,7 +751,7 @@ export function ProtectedShell({
                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--color-border-subtle)] bg-white">
                   <NavIcon icon={item.icon} active={active} />
                 </span>
-                <span className="truncate">{t(item.labelKey)}</span>
+                <span className="label-sm truncate">{t(item.labelKey)}</span>
               </Link>
             );
           })}
@@ -783,7 +759,7 @@ export function ProtectedShell({
           <button
             type="button"
             onClick={() => setMobileMoreOpen(true)}
-            className={`inline-flex flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-[11px] font-semibold transition ${
+            className={`inline-flex flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 transition ${
               moreMobileNavItems.some((item) => isNavItemActive(pathname, item)) ||
               shellUtilityLinks.some((item) => isUtilityLinkActive(pathname, item.href))
                 ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
@@ -794,7 +770,7 @@ export function ProtectedShell({
             <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--color-border-subtle)] bg-white">
               <Wrench className="h-4 w-4" />
             </span>
-            <span>{t("shell.more")}</span>
+            <span className="label-sm">{t("shell.more")}</span>
           </button>
         </div>
 

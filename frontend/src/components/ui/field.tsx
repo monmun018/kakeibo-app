@@ -44,7 +44,7 @@ const toneClasses: Record<FieldTone, string> = {
 };
 
 export const fieldControlClassName =
-  "w-full rounded-[20px] border px-4 py-3.5 text-sm outline-none shadow-[var(--shadow-soft)] transition-[border-color,box-shadow,background-color] duration-150 disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]";
+  "body-md w-full rounded-[20px] border px-4 py-3.5 outline-none shadow-[var(--shadow-soft)] transition-[border-color,box-shadow,background-color] duration-150 disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]";
 
 function describedBy(id: string, helperText?: ReactNode, error?: ReactNode) {
   return (
@@ -73,7 +73,7 @@ function FieldFrame({
       {helperText ? (
         <span
           id={helperId(controlId!)}
-          className={cn("mt-2 block text-sm text-[var(--color-text-muted)]", helperClassName)}
+          className={cn("body-sm mt-2 block text-[var(--color-text-muted)]", helperClassName)}
         >
           {helperText}
         </span>
@@ -81,7 +81,7 @@ function FieldFrame({
       {error ? (
         <span
           id={errorId(controlId!)}
-          className="mt-2 block text-sm font-medium text-[var(--color-error-800)]"
+          className="body-sm mt-2 block font-medium text-[var(--color-error-800)]"
         >
           {error}
         </span>

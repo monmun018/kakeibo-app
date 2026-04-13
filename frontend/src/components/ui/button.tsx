@@ -31,9 +31,9 @@ const variantClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: "h-10 px-3.5 text-xs",
-  md: "h-11 px-4.5 text-sm",
-  lg: "h-12 px-5 text-sm",
+  sm: "h-10 px-3.5 label-md",
+  md: "h-11 px-4.5 label-lg",
+  lg: "h-12 px-5 label-lg",
 };
 
 function SpinnerIcon() {

@@ -36,19 +36,19 @@ export function DashboardSummaryStrip({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="eyebrow-label">{t("dashboard.summaryStrip.label")}</p>
-          <div className="mt-2 flex items-center gap-2 text-sm text-slate-600">
+          <div className="body-lg mt-2 flex items-center gap-2 text-slate-600">
             <CalendarDays className="h-4 w-4" />
             <span>{monthLabel}</span>
           </div>
         </div>
         <div className="text-right">
           <div
-            className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[11px] font-semibold ${toneClass(summaryStatus.tone)}`}
+            className={`label-md inline-flex items-center gap-2 rounded-full px-2.5 py-1 ${toneClass(summaryStatus.tone)}`}
           >
             <Wallet className="h-3.5 w-3.5" />
             {loading ? "..." : summaryStatus.label}
           </div>
-          <p className="mt-2 text-lg font-bold tracking-tight text-slate-950">
+          <p className="headline-sm mt-2 text-slate-950">
             {loading ? "..." : formatCurrencyAmount(primaryValue, currency)}
           </p>
         </div>

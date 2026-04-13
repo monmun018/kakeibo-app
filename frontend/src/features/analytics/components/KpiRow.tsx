@@ -38,9 +38,7 @@ export function KpiRow({ items, currency, loading }: KpiRowProps) {
           key={item.key}
           className={`app-section-card px-4 py-4 md:px-5 ${item.key === "net" ? "border-[rgba(87,200,169,0.72)] bg-[linear-gradient(180deg,#ffffff_0%,#f2fbf8_100%)]" : ""}`}
         >
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--color-text-muted)]">
-            {item.label}
-          </p>
+          <p className="eyebrow-label">{item.label}</p>
           {loading ? (
             <>
               <Skeleton className="mt-3 h-8 w-32" />
@@ -48,11 +46,11 @@ export function KpiRow({ items, currency, loading }: KpiRowProps) {
             </>
           ) : (
             <>
-              <p className="mt-3 text-[30px] font-extrabold tracking-tight text-[var(--color-text-strong)]">
+              <p className="display-sm mt-3 text-[var(--color-text-strong)]">
                 {formatMoney(item.value, currency)}
               </p>
               <p
-                className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${deltaClass(item.deltaPct, item.improvesWhen)}`}
+                className={`label-md mt-3 inline-flex rounded-full px-2.5 py-1 ${deltaClass(item.deltaPct, item.improvesWhen)}`}
               >
                 {formatDelta(item.deltaPct, t("dashboard.cards.deltaVsPrev"))}
               </p>

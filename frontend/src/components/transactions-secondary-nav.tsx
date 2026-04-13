@@ -43,7 +43,7 @@ export function TransactionsSecondaryNav() {
             <li key={tab.href}>
               <Link
                 href={tab.href}
-                className={`inline-flex rounded-full px-3 py-2 text-sm font-semibold transition ${
+                className={`label-lg inline-flex rounded-full px-3 py-2 transition ${
                   active
                     ? "bg-[var(--brand-soft)] text-[var(--brand-strong)] shadow-[var(--shadow-soft)]"
                     : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)]"

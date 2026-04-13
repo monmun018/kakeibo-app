@@ -38,7 +38,7 @@ export default function SettingsPage() {
       <div className="app-section-card space-y-4 p-6">
         <div>
           <p className="eyebrow-label">Display</p>
-          <h2 className="mt-2 text-lg font-semibold text-slate-900">Money display format</h2>
+          <h2 className="headline-sm mt-2 text-slate-900">Money display format</h2>
         </div>
 
         <div className="grid gap-3 md:grid-cols-2">
@@ -53,8 +53,8 @@ export default function SettingsPage() {
                 : "hover:border-[var(--color-border-strong)]"
             }`}
           >
-            <p className="text-sm font-semibold text-slate-900">2 digits after decimal</p>
-            <p className="mt-1 text-xs text-slate-600">Example: 1,234.56</p>
+            <p className="title-sm text-slate-900">2 digits after decimal</p>
+            <p className="body-sm mt-1 text-slate-600">Example: 1,234.56</p>
           </Button>
           <Button
             type="button"
@@ -67,14 +67,14 @@ export default function SettingsPage() {
                 : "hover:border-[var(--color-border-strong)]"
             }`}
           >
-            <p className="text-sm font-semibold text-slate-900">Integer only</p>
-            <p className="mt-1 text-xs text-slate-600">For currencies like JPY / VND</p>
+            <p className="title-sm text-slate-900">Integer only</p>
+            <p className="body-sm mt-1 text-slate-600">For currencies like JPY / VND</p>
           </Button>
         </div>
 
         <div className="rounded-[22px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Preview</p>
-          <div className="mt-2 grid gap-2 text-sm text-slate-700 sm:grid-cols-3">
+          <p className="eyebrow-label">Preview</p>
+          <div className="body-lg mt-2 grid gap-2 text-slate-700 sm:grid-cols-3">
             <p>USD: {sample.usd}</p>
             <p>JPY: {sample.jpy}</p>
             <p>VND: {sample.vnd}</p>

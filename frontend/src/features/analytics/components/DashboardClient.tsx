@@ -215,32 +215,26 @@ export function DashboardClient() {
           <div className="relative flex flex-col gap-6">
             <div className="flex flex-wrap items-start justify-between gap-5">
               <div className="max-w-3xl">
-                <p className="text-[12px] font-semibold uppercase tracking-[0.22em] text-white/70">
-                  {t("nav.dashboard")}
-                </p>
+                <p className="eyebrow-label text-white/70">{t("nav.dashboard")}</p>
                 <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <h1 className="text-[28px] font-extrabold tracking-[-0.05em] text-white md:text-[36px]">
-                    {t("dashboard.heroTitle")}
-                  </h1>
-                  <span
-                    className={`inline-flex rounded-full px-3 py-1.5 text-[11px] font-semibold ${summaryToneClass}`}
-                  >
+                  <h1 className="headline-lg md:display-sm text-white">{t("dashboard.heroTitle")}</h1>
+                  <span className={`label-md inline-flex rounded-full px-3 py-1.5 ${summaryToneClass}`}>
                     {loading ? "..." : viewModel.moneyState.summaryStatus.label}
                   </span>
                 </div>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-white/76 md:text-[15px]">
-                  {t("dashboard.heroDescription")}
-                </p>
+                <p className="body-lg mt-3 max-w-2xl text-white/76">{t("dashboard.heroDescription")}</p>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <span className="app-soft-chip border-white/10 bg-white/12 text-white">{monthLabel}</span>
-                <span className="app-soft-chip border-white/10 bg-white text-[var(--color-text-strong)]">
+                <span className="app-soft-chip label-md border-white/10 bg-white/12 text-white">
+                  {monthLabel}
+                </span>
+                <span className="app-soft-chip label-md border-white/10 bg-white text-[var(--color-text-strong)]">
                   {currency}
                 </span>
                 <Link
                   href={viewModel.moneyState.primaryActionTarget}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-bold text-[var(--color-primary-900)] shadow-[0_14px_30px_rgba(5,16,13,0.18)] transition hover:bg-white/95"
+                  className="label-lg inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-[var(--color-primary-900)] shadow-[0_14px_30px_rgba(5,16,13,0.18)] transition hover:bg-white/95"
                 >
                   <Plus className="h-4 w-4" />
                   {t("dashboard.actions.addTransaction")}
@@ -250,10 +244,8 @@ export function DashboardClient() {
 
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/60">
-                  {t("dashboard.cards.balance")}
-                </p>
-                <div className="mt-2 text-[38px] font-extrabold tracking-[-0.05em] md:text-[48px]">
+                <p className="eyebrow-label text-white/60">{t("dashboard.cards.balance")}</p>
+                <div className="display-lg mt-2 md:text-[48px]">
                   {loading
                     ? "..."
                     : balanceCard?.value !== undefined
@@ -279,10 +271,8 @@ export function DashboardClient() {
                     },
                   ].map((item) => (
                     <div key={item.label} className="app-stat-chip rounded-[20px] px-4 py-3">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/60">
-                        {item.label}
-                      </p>
-                      <p className={`mt-2 text-lg font-bold tracking-[-0.03em] ${item.tone}`}>
+                      <p className="label-sm text-white/60">{item.label}</p>
+                      <p className={`title-lg mt-2 ${item.tone}`}>
                         {loading ? "..." : formatCurrencyAmount(item.value, currency)}
                       </p>
                     </div>
@@ -293,16 +283,12 @@ export function DashboardClient() {
               <div className="rounded-[28px] border border-white/12 bg-white/10 p-4 backdrop-blur-sm">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/60">
-                      {t("dashboard.controls.filtersTitle")}
-                    </p>
-                    <p className="mt-2 text-lg font-semibold tracking-[-0.03em] text-white">
-                      {t("dashboard.summaryStrip.label")}
-                    </p>
+                    <p className="eyebrow-label text-white/60">{t("dashboard.controls.filtersTitle")}</p>
+                    <p className="headline-sm mt-2 text-white">{t("dashboard.summaryStrip.label")}</p>
                   </div>
                   <Link
                     href="/accounts"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-white/80 transition hover:text-white"
+                    className="label-md inline-flex items-center gap-1 text-white/80 transition hover:text-white"
                   >
                     {t("nav.accounts")}
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -330,7 +316,7 @@ export function DashboardClient() {
         />
 
         {viewModel.moneyState.error ? (
-          <section className="rounded-[18px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <section className="body-md rounded-[18px] border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800">
             {viewModel.moneyState.error}
           </section>
         ) : null}
@@ -339,13 +325,13 @@ export function DashboardClient() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="eyebrow-label">{t("dashboard.optional.sectionEyebrow")}</p>
-              <h2 className="mt-2 text-[20px] font-bold tracking-[-0.03em] text-[var(--color-text-strong)]">
+              <h2 className="headline-md mt-2 text-[var(--color-text-strong)]">
                 {t("dashboard.labels.accountBalances")}
               </h2>
             </div>
             <Link
               href="/accounts"
-              className="inline-flex items-center gap-2 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2 text-sm font-semibold text-[var(--color-text-base)] transition hover:bg-white"
+              className="label-lg inline-flex items-center gap-2 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2 text-[var(--color-text-base)] transition hover:bg-white"
             >
               {t("nav.accounts")}
               <ArrowRight className="h-4 w-4" />
@@ -365,19 +351,17 @@ export function DashboardClient() {
                     key={account.id}
                     className="min-w-[180px] rounded-[22px] border border-[var(--color-border-default)] bg-white px-4 py-4 shadow-[var(--shadow-soft)]"
                   >
-                    <p className="truncate text-sm font-semibold text-[var(--color-text-base)]">
-                      {account.name}
-                    </p>
-                    <p className="mt-3 text-[24px] font-extrabold tracking-[-0.04em] text-[var(--color-text-strong)]">
+                    <p className="title-sm truncate text-[var(--color-text-base)]">{account.name}</p>
+                    <p className="headline-lg mt-3 text-[var(--color-text-strong)]">
                       {formatCurrencyAmount(account.balance, account.currency)}
                     </p>
-                    <p className="mt-2 text-xs text-[var(--color-text-muted)]">{account.currency}</p>
+                    <p className="body-sm mt-2 text-[var(--color-text-muted)]">{account.currency}</p>
                   </div>
                 ))}
             {!loading ? (
               <Link
                 href="/accounts"
-                className="app-empty-card flex min-w-[160px] items-center justify-center px-4 py-4 text-center text-sm font-semibold text-[var(--color-text-base)] transition hover:bg-white"
+                className="app-empty-card label-lg flex min-w-[160px] items-center justify-center px-4 py-4 text-center text-[var(--color-text-base)] transition hover:bg-white"
               >
                 {t("dashboard.actions.viewTransactions")}
               </Link>
@@ -392,15 +376,13 @@ export function DashboardClient() {
         {!loading && !viewModel.moneyState.hasAnyActivity ? (
           <section className="app-empty-card px-8 py-10 text-center">
             <p className="eyebrow-label">{t("dashboard.empty.noActivityEyebrow")}</p>
-            <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-              {t("dashboard.empty.noActivityTitle")}
-            </h2>
-            <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-600">
+            <h2 className="headline-lg mt-3 text-slate-950">{t("dashboard.empty.noActivityTitle")}</h2>
+            <p className="body-lg mx-auto mt-3 max-w-xl text-slate-600">
               {t("dashboard.empty.noActivityDescription")}
             </p>
             <Link
               href="/transactions/new"
-              className="mt-6 inline-flex items-center justify-center rounded-[14px] bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[var(--brand-strong)]"
+              className="label-lg mt-6 inline-flex items-center justify-center rounded-[14px] bg-[var(--brand)] px-5 py-3 text-white transition hover:bg-[var(--brand-strong)]"
             >
               {t("dashboard.actions.addTransaction")}
             </Link>
@@ -439,12 +421,8 @@ export function DashboardClient() {
                   <section className="space-y-4">
                     <div>
                       <p className="eyebrow-label">{t("dashboard.optional.sectionEyebrow")}</p>
-                      <h2 className="mt-2 text-xl font-semibold text-slate-950">
-                        {t("dashboard.optional.title")}
-                      </h2>
-                      <p className="mt-2 text-sm leading-6 text-slate-600">
-                        {t("dashboard.optional.description")}
-                      </p>
+                      <h2 className="headline-md mt-2 text-slate-950">{t("dashboard.optional.title")}</h2>
+                      <p className="body-lg mt-2 text-slate-600">{t("dashboard.optional.description")}</p>
                     </div>
                     <AccountBalances
                       accounts={viewModel.optionalWidgets.accounts}
@@ -457,12 +435,8 @@ export function DashboardClient() {
                 <details className="dashboard-panel md:hidden">
                   <summary className="cursor-pointer list-none px-4 py-4">
                     <p className="eyebrow-label">{t("dashboard.optional.sectionEyebrow")}</p>
-                    <h2 className="mt-2 text-lg font-semibold text-slate-950">
-                      {t("dashboard.optional.title")}
-                    </h2>
-                    <p className="mt-1 text-sm leading-6 text-slate-600">
-                      {t("dashboard.optional.mobileSummary")}
-                    </p>
+                    <h2 className="headline-sm mt-2 text-slate-950">{t("dashboard.optional.title")}</h2>
+                    <p className="body-lg mt-1 text-slate-600">{t("dashboard.optional.mobileSummary")}</p>
                   </summary>
                   <div className="px-4 pb-4">
                     <AccountBalances
