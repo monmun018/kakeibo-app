@@ -71,6 +71,7 @@ type BuildDashboardOverviewArgs = {
   transactions?: TransactionResponse[];
   errors?: {
     moneyState?: string | null;
+    categorySpend?: string | null;
     spendingTrend?: string | null;
     budgetProgress?: string | null;
     reviewQueue?: string | null;
@@ -235,6 +236,20 @@ function buildBudgetProgress(budgets: BudgetResponse[] | undefined): BudgetProgr
     .slice(0, 5);
 }
 
+function buildCategorySpend(
+  current: MonthlySummaryResponse["summaries"][number] | undefined,
+): Array<{ id: string; name: string; amount: number }> {
+  return (current?.byCategory ?? [])
+    .filter((category) => category.type === "expense" && normalizeNumber(category.total) > 0)
+    .map((category) => ({
+      id: category.categoryId,
+      name: category.name,
+      amount: normalizeNumber(category.total),
+    }))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 5);
+}
+
 function buildTrendInsight(
   current: MonthlySummaryResponse["summaries"][number] | undefined,
   previous: MonthlySummaryResponse["summaries"][number] | undefined,
@@ -376,6 +391,11 @@ export function createEmptyDashboardOverviewViewModel(
       primaryActionTarget: "/budgets",
       error: null,
     },
+    categorySpend: {
+      items: [],
+      primaryActionTarget: "/transactions",
+      error: null,
+    },
     spendingTrend: {
       points: [],
       insight: null,
@@ -434,10 +454,12 @@ export function buildDashboardOverviewViewModel({
     balance: t("dashboard.cards.balance"),
   });
   const budgetProgress = buildBudgetProgress(budgets);
+  const categorySpend = buildCategorySpend(currentSummary);
   const reviewQueueItems = buildRecentActivity(transactions, accounts, categories, currency, t);
   const hasAnyActivity =
     kpis.some((item) => item.value !== 0) ||
     buildCashflow(calendarResponses).length > 0 ||
+    categorySpend.length > 0 ||
     budgetProgress.length > 0 ||
     reviewQueueItems.length > 0;
 
@@ -465,6 +487,11 @@ export function buildDashboardOverviewViewModel({
       items: budgetProgress,
       primaryActionTarget: "/budgets",
       error: errors?.budgetProgress ?? null,
+    },
+    categorySpend: {
+      items: categorySpend,
+      primaryActionTarget: "/transactions",
+      error: errors?.categorySpend ?? null,
     },
     spendingTrend: {
       points: buildCashflow(calendarResponses),

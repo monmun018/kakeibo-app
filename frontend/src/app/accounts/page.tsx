@@ -12,8 +12,6 @@ import { formatNumberAmount } from "../../lib/money-format";
 import { Button } from "../../components/button";
 import { Surface } from "../../components/ui/surface";
 import { EmptyState, LoadingState } from "../../components/ui/empty-state";
-import { isUiDemoMode } from "../../lib/ui-demo-mode";
-import { demoAccounts, formatVnd } from "../../lib/ui-demo-data";
 
 type AccountType = "cash" | "bank" | "card" | "ewallet";
 type Account = {
@@ -58,46 +56,6 @@ function formatAmount(value?: number) {
 
 export default function AccountsPage() {
   const { t } = useI18n();
-  if (isUiDemoMode()) {
-    return (
-      <ProtectedShell title={t("accountsPage.title")} description={t("accountsPage.description")}>
-        <Surface padding="md">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="eyebrow-label">{t("shell.workspace")}</p>
-              <h2 className="headline-sm mt-2 text-[var(--color-text-strong)]">{t("accountsPage.heading")}</h2>
-              <p className="body-md mt-2 text-[var(--color-text-muted)]">
-                Demo mode: create/edit actions are disabled. Use this screen to review layout and hierarchy.
-              </p>
-            </div>
-            <Button type="button" variant="primary" disabled>
-              {t("accountsPage.newAccount")}
-            </Button>
-          </div>
-
-          <div className="mt-4 grid gap-2">
-            {demoAccounts.map((acc) => (
-              <div
-                key={acc.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[var(--color-border-default)] bg-white px-4 py-3 shadow-[var(--shadow-soft)]"
-              >
-                <div className="min-w-0">
-                  <p className="title-sm truncate text-[var(--color-text-strong)]">{acc.name}</p>
-                  <p className="body-sm text-[var(--color-text-muted)]">
-                    {acc.type.toUpperCase()} · {acc.currency}
-                  </p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className="title-sm text-[var(--color-text-strong)]">{formatVnd(acc.currentBalance)}đ</p>
-                  <p className="body-sm text-[var(--color-text-muted)]">Balance</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Surface>
-      </ProtectedShell>
-    );
-  }
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [activeFilter, setActiveFilter] = useState<"all" | "cash" | "bank" | "card" | "ewallet">("all");
   const [loading, setLoading] = useState(false);

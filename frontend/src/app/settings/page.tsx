@@ -126,7 +126,7 @@ export default function SettingsPage() {
           <Surface padding="none" className="overflow-hidden rounded-[18px]">
             <div className="flex items-center gap-4 bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-5 py-5 text-white">
               <div className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-white/25 bg-white/10 text-lg font-extrabold">
-                {(typeof window !== "undefined" ? localStorage.getItem("demoUserName")?.slice(0, 1) : null)?.toUpperCase() ?? "T"}
+                U
               </div>
               <div className="min-w-0 flex-1">
                 <p className="headline-sm truncate text-white">Người dùng</p>

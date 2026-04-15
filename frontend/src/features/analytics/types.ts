@@ -79,6 +79,12 @@ export type DashboardBudgetProgressBlock = {
   error: string | null;
 };
 
+export type DashboardCategorySpendBlock = {
+  items: CategoryBreakdown[];
+  primaryActionTarget: string;
+  error: string | null;
+};
+
 export type DashboardSpendingTrendBlock = {
   points: DailyCashflowPoint[];
   insight: DashboardInsight | null;
@@ -110,6 +116,7 @@ export type DashboardOptionalWidgetsBlock = {
 export type DashboardOverviewViewModel = {
   moneyState: DashboardMoneyState;
   budgetProgress: DashboardBudgetProgressBlock;
+  categorySpend: DashboardCategorySpendBlock;
   spendingTrend: DashboardSpendingTrendBlock;
   upcoming: DashboardUpcomingBlock;
   reviewQueue: DashboardReviewQueueBlock;

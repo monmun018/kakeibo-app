@@ -11,8 +11,6 @@ import { navigationState } from "../../lib/navigation-state";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { formatNumberAmount } from "../../lib/money-format";
-import { isUiDemoMode } from "../../lib/ui-demo-mode";
-import { demoTransactions, formatVnd } from "../../lib/ui-demo-data";
 import { Surface } from "../../components/ui/surface";
 import { EmptyState } from "../../components/ui/empty-state";
 
@@ -175,107 +173,6 @@ function weekDays(selectedKey: string) {
 export default function CalendarPage() {
   const { t, lang } = useI18n();
   const notification = useNotification();
-  if (isUiDemoMode()) {
-    const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
-    const [currentMonth, setCurrentMonth] = useState<Date>(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-    const [selectedDate, setSelectedDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
-    const gridDates = useMemo(() => monthGrid(currentMonth), [currentMonth]);
-    const monthLabel = currentMonth.toLocaleDateString(locale, { year: "numeric", month: "long" });
-    const itemsForSelected = demoTransactions.filter((tx) => tx.dateKey === selectedDate);
-
-    const summary = useMemo(() => {
-      const income = itemsForSelected.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-      const expense = itemsForSelected.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
-      return { income, expense, net: income - expense };
-    }, [itemsForSelected]);
-
-    return (
-      <ProtectedShell title={t("calendar.title")} description="Demo mode: calendar data is mocked." hideContentHeader={false}>
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <Surface padding="md" className="overflow-hidden">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="secondary" onClick={() => setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}>
-                {t("calendar.actions.prev")}
-              </Button>
-              <Button type="button" variant="secondary" onClick={() => setCurrentMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>
-                {t("calendar.actions.today")}
-              </Button>
-              <Button type="button" variant="secondary" onClick={() => setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}>
-                {t("calendar.actions.next")}
-              </Button>
-              <p className="ml-2 title-sm text-[var(--color-text-strong)]">{monthLabel}</p>
-              <span className="ml-auto app-soft-chip">Demo</span>
-            </div>
-
-            <div className="mt-4 grid grid-cols-7 border-t border-[var(--color-border-subtle)]">
-              {gridDates.map((date) => {
-                const key = toDateKey(date);
-                const isSelected = key === selectedDate;
-                const count = demoTransactions.filter((tx) => tx.dateKey === key).length;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setSelectedDate(key)}
-                    className={`min-h-[92px] border-b border-r border-[var(--color-border-subtle)] px-2 py-2 text-left transition ${
-                      isSelected ? "bg-[var(--brand-soft)]/40" : "hover:bg-[var(--color-bg-subtle)]/60"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <span className="label-md text-[var(--color-text-base)]">{date.getDate()}</span>
-                      {count > 0 ? <span className="label-sm rounded-full bg-white px-2 py-1 text-[var(--color-text-muted)]">{count}</span> : null}
-                    </div>
-                    {count > 0 ? (
-                      <div className="mt-3">
-                        <p className="body-sm text-[var(--color-text-muted)]">{count} {t("calendar.labels.txns")}</p>
-                      </div>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-          </Surface>
-
-          <Surface padding="md">
-            <p className="title-sm text-[var(--color-text-strong)]">{new Date(`${selectedDate}T00:00:00`).toLocaleDateString(locale)}</p>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded-lg bg-[var(--color-success-50)] px-3 py-2 text-[var(--color-success-900)]">
-                <p>{t("calendar.labels.income")}</p>
-                <p className="mt-1 text-base font-semibold">+{formatVnd(summary.income)}đ</p>
-              </div>
-              <div className="rounded-lg bg-[var(--color-error-50)] px-3 py-2 text-[var(--color-error-900)]">
-                <p>{t("calendar.labels.expense")}</p>
-                <p className="mt-1 text-base font-semibold">-{formatVnd(summary.expense)}đ</p>
-              </div>
-              <div className="rounded-lg bg-[var(--color-info-50)] px-3 py-2 text-[var(--color-info-900)]">
-                <p>{t("calendar.labels.transfer")}</p>
-                <p className="mt-1 text-base font-semibold">0</p>
-              </div>
-              <div className="rounded-lg bg-[var(--color-surface-muted)] px-3 py-2 text-[var(--color-text-base)]">
-                <p>{t("calendar.labels.net")}</p>
-                <p className="mt-1 text-base font-semibold">{formatVnd(summary.net)}đ</p>
-              </div>
-            </div>
-            <div className="mt-4 space-y-2">
-              {itemsForSelected.length === 0 ? (
-                <EmptyState title={t("calendar.labels.noTransactions")} description="Pick a different day to see mocked items." />
-              ) : (
-                itemsForSelected.map((tx) => (
-                  <div key={tx.id} className="rounded-[14px] border border-[var(--color-border-subtle)] bg-white px-4 py-3 shadow-[var(--shadow-soft)]">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="title-sm truncate text-[var(--color-text-strong)]">{tx.title}</p>
-                      <p className="title-sm shrink-0 text-[var(--color-text-strong)]">{formatVnd(tx.amount)}đ</p>
-                    </div>
-                    <p className="body-sm mt-1 truncate text-[var(--color-text-muted)]">{tx.subtitle}</p>
-                  </div>
-                ))
-              )}
-            </div>
-          </Surface>
-        </div>
-      </ProtectedShell>
-    );
-  }
   const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
   const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
   const [accounts, setAccounts] = useState<Account[]>([]);

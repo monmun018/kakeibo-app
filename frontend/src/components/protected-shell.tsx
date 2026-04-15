@@ -27,7 +27,6 @@ import {
   type NavItem,
 } from "../lib/navigation";
 import { navigationState } from "../lib/navigation-state";
-import { isUiDemoMode } from "../lib/ui-demo-mode";
 
 type Props = {
   title: string;
@@ -69,12 +68,62 @@ function isUtilityLinkActive(pathname: string, href: string) {
 function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-[10px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_12px_28px_rgba(29,140,112,0.26)] ${
-        compact ? "h-9 w-9 label-lg" : "h-11 w-11 title-md"
+      className={`inline-flex items-center justify-center rounded-[9px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_2px_8px_rgba(29,140,112,0.267)] ${
+        compact ? "h-8 w-8 text-[14px]" : "h-8 w-8 text-[14px]"
       }`}
     >
       <span className="font-extrabold leading-none">K</span>
     </span>
+  );
+}
+
+function SidebarBrand({
+  collapsed,
+  onToggle,
+  expandLabel,
+  collapseLabel,
+}: {
+  collapsed: boolean;
+  onToggle: () => void;
+  expandLabel: string;
+  collapseLabel: string;
+}) {
+  if (collapsed) {
+    return (
+      <div className="group relative flex justify-center">
+        <BrandMark compact />
+        <button
+          type="button"
+          onClick={onToggle}
+          className="absolute inset-0 inline-flex items-center justify-center rounded-[9px] bg-[var(--color-surface-default)] text-[var(--color-text-base)] opacity-0 transition hover:bg-[var(--color-surface-muted)] group-hover:opacity-100"
+          aria-label={expandLabel}
+          title={expandLabel}
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-[10px]">
+      <BrandMark />
+      <div className="min-w-0 flex-1 overflow-hidden">
+        <div className="truncate text-[14px] font-extrabold leading-none text-[var(--color-text-strong)]">Kakeibo</div>
+        <div className="truncate pt-[3px] text-[10px] font-medium leading-none text-[var(--color-text-muted)]">
+          Quản lý tài chính
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onToggle}
+        className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] transition hover:bg-[var(--color-surface-default)]"
+        aria-label={collapseLabel}
+        title={collapseLabel}
+      >
+        <ChevronLeft className="h-4 w-4" />
+      </button>
+    </div>
   );
 }
 
@@ -298,17 +347,11 @@ export function ProtectedShell({
     if (status !== "ready") return;
     const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
     if (!token) return;
-    if (isUiDemoMode()) {
-      const localPlan = typeof window !== "undefined" ? localStorage.getItem("planTier") : null;
-      if (localPlan === "paid") setPlanTier("paid");
-      if (localPlan === "free") setPlanTier("free");
-      const localName = typeof window !== "undefined" ? localStorage.getItem("demoUserName") : null;
-      if (localName?.trim()) setUserName(localName.trim());
-      return;
-    }
     const localPlan = typeof window !== "undefined" ? localStorage.getItem("planTier") : null;
     if (localPlan === "paid") setPlanTier("paid");
     if (localPlan === "free") setPlanTier("free");
+    const localName = typeof window !== "undefined" ? localStorage.getItem("demoUserName") : null;
+    if (localName?.trim()) setUserName(localName.trim());
 
     const loadUser = async () => {
       try {
@@ -388,39 +431,12 @@ export function ProtectedShell({
           <div
             className={`border-b border-[var(--color-border-subtle)] ${sidebarCollapsed ? "px-4 py-4" : "px-5 py-4"}`}
           >
-            {sidebarCollapsed ? (
-              <div className="group relative flex justify-center">
-                <BrandMark compact />
-                <button
-                  type="button"
-                  onClick={() => setSidebarCollapsed(false)}
-                  className="absolute inset-0 inline-flex items-center justify-center rounded-[10px] bg-[var(--color-surface-default)] text-[var(--color-text-base)] opacity-0 transition hover:bg-[var(--color-surface-muted)] group-hover:opacity-100"
-                  aria-label={t("shell.expandSidebar")}
-                  title={t("shell.expandSidebar")}
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-3">
-                <BrandMark />
-                <div className="min-w-0 flex-1">
-                  <p className="title-lg truncate text-[var(--color-text-strong)]">Kakeibo</p>
-                  <p className="body-sm truncate text-[var(--color-text-muted)]">
-                    {t("shell.personalFinanceCockpit")}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSidebarCollapsed(true)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] transition hover:bg-[var(--color-surface-default)]"
-                  aria-label={t("shell.collapseSidebar")}
-                  title={t("shell.collapseSidebar")}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-              </div>
-            )}
+            <SidebarBrand
+              collapsed={sidebarCollapsed}
+              onToggle={() => setSidebarCollapsed((value) => !value)}
+              expandLabel={t("shell.expandSidebar")}
+              collapseLabel={t("shell.collapseSidebar")}
+            />
           </div>
 
           <div className="flex-1 overflow-y-auto px-3 py-3">
@@ -609,12 +625,14 @@ export function ProtectedShell({
           />
           <div className="absolute inset-y-0 left-0 w-[min(88vw,360px)] bg-white p-4 shadow-[var(--shadow-raised)]">
             <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] pb-4">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-[10px] overflow-hidden">
                 <BrandMark compact />
-                <div>
-                  <p className="title-md text-[var(--color-text-strong)]">Kakeibo</p>
-                  <p className="body-sm text-[var(--color-text-muted)]">
-                    {t("shell.personalFinanceCockpit")}
+                <div className="overflow-hidden">
+                  <p className="truncate text-[14px] font-extrabold leading-none text-[var(--color-text-strong)]">
+                    Kakeibo
+                  </p>
+                  <p className="truncate pt-[3px] text-[10px] font-medium leading-none text-[var(--color-text-muted)]">
+                    Quản lý tài chính
                   </p>
                 </div>
               </div>

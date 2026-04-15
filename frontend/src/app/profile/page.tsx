@@ -6,8 +6,6 @@ import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
-import { isUiDemoMode } from "../../lib/ui-demo-mode";
-import { demoProfile } from "../../lib/ui-demo-data";
 import { Button } from "../../components/button";
 
 type Profile = {
@@ -50,99 +48,6 @@ function formatProfileDate(value?: string) {
 export default function ProfilePage() {
   const { t } = useI18n();
   const notification = useNotification();
-  if (isUiDemoMode()) {
-    return (
-      <ProtectedShell title={t("profile.title")} description={t("profile.userProfile")} hideContentHeader>
-        <div className="mx-auto max-w-[760px] space-y-5">
-          <section className="rounded-[16px] bg-[linear-gradient(135deg,var(--color-primary-900)_0%,var(--color-primary-600)_100%)] px-5 py-5 text-white shadow-[0_10px_28px_rgba(18,97,79,0.2)]">
-            <div className="flex items-center gap-4">
-              <div className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-white/30 bg-white/15 text-lg font-extrabold">
-                {demoProfile.name.slice(0, 1).toUpperCase()}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="headline-sm truncate text-white">{demoProfile.name}</p>
-                <p className="body-sm mt-1 truncate text-white/76">{demoProfile.email}</p>
-                <span className="label-md mt-2 inline-flex rounded-full bg-white/14 px-3 py-1 text-white/88">
-                  Demo mode
-                </span>
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => notification.info("Demo mode: profile changes are disabled.")}
-              >
-                {t("profile.saveProfile")}
-              </Button>
-            </div>
-          </section>
-
-          <section>
-            <p className="eyebrow-label px-1">{t("profile.info")}</p>
-            <div className="app-section-card mt-2 overflow-hidden">
-              <div className="flex items-center gap-3 border-b border-[var(--color-border-subtle)] px-4 py-3">
-                <div className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
-                  <Mail className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="title-sm text-[var(--color-text-base)]">{t("profile.email")}</p>
-                  <div className="body-sm mt-0.5 text-[var(--color-text-muted)]">{demoProfile.email}</div>
-                </div>
-              </div>
-
-              <div className="border-b border-[var(--color-border-subtle)] px-4 py-3">
-                <div className="flex items-start gap-3">
-                  <div className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
-                    <UserRound className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="title-sm block text-[var(--color-text-base)]">{t("profile.displayName")}</p>
-                    <input
-                      value={demoProfile.name}
-                      disabled
-                      className="body-md mt-2 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2.5 text-slate-900 outline-none opacity-80"
-                    />
-                    <p className="body-sm mt-2 text-[var(--color-text-muted)]">{t("profile.displayNameHint")}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid gap-2 px-4 py-3 sm:grid-cols-2">
-                <div className="rounded-[10px] bg-[var(--color-surface-muted)] px-3 py-2.5">
-                  <p className="eyebrow-label">{t("profile.createdAt")}</p>
-                  <div className="body-md mt-1 text-[var(--color-text-base)]">{new Date(demoProfile.createdAt).toLocaleString()}</div>
-                </div>
-                <div className="rounded-[10px] bg-[var(--color-surface-muted)] px-3 py-2.5">
-                  <p className="eyebrow-label">{t("profile.updatedAt")}</p>
-                  <div className="body-md mt-1 text-[var(--color-text-base)]">{new Date(demoProfile.updatedAt).toLocaleString()}</div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section>
-            <p className="eyebrow-label px-1">{t("profile.security")}</p>
-            <div className="app-section-card mt-2 overflow-hidden">
-              <div className="flex items-center gap-3 border-b border-[var(--color-border-subtle)] px-4 py-3">
-                <div className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
-                  <ShieldCheck className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                <h2 className="title-sm text-[var(--color-text-base)]">{t("profile.changePassword")}</h2>
-                <p className="body-sm mt-0.5 text-[var(--color-text-muted)]">{t("profile.passwordHint")}</p>
-                </div>
-                <ChevronRight className="h-4 w-4 text-[var(--color-text-muted)]" />
-              </div>
-              <div className="px-4 py-4">
-                <Button type="button" variant="secondary" onClick={() => notification.info("Demo mode: password changes are disabled.")}>
-                  {t("profile.updatePassword")}
-                </Button>
-              </div>
-            </div>
-          </section>
-        </div>
-      </ProtectedShell>
-    );
-  }
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);

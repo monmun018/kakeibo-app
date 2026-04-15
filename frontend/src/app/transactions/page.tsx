@@ -1,6 +1,7 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
+import Link from "next/link";
 import { ChangeEvent, Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Filter, Plus, Search, Trash2 } from "lucide-react";
@@ -18,8 +19,6 @@ import { EmptyState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
 import { TextField } from "../../components/ui/field";
 import { TxItem } from "../../components/ui/tx-item";
-import { isUiDemoMode } from "../../lib/ui-demo-mode";
-import { demoTransactions, formatVnd, groupDemoTransactions, type DemoTransaction } from "../../lib/ui-demo-data";
 
 type Account = { id: string; name: string; currency: string };
 type Category = { id: string; name: string; type: "income" | "expense" };
@@ -121,194 +120,17 @@ function generateCommandKey(prefix: string) {
 }
 
 export default function TransactionsPage() {
-  if (isUiDemoMode()) {
-    return <TransactionsDemoPage />;
-  }
   return <TransactionsLivePage />;
 }
 
 function pillClass(active: boolean) {
-  return `label-md inline-flex items-center rounded-full border px-3 py-2 transition ${
+  return `inline-flex items-center rounded-full border px-3 py-1.5 text-[12px] font-semibold transition ${
     active
-      ? "border-[var(--color-primary-200)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)] shadow-[var(--shadow-soft)]"
-      : "border-[var(--color-border-default)] bg-[rgba(255,255,255,0.85)] text-[var(--color-text-muted)] hover:bg-white hover:text-[var(--color-text-base)]"
+      ? "border-[var(--color-primary-200)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
+      : "border-[var(--color-border-default)] bg-white text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-base)]"
   }`;
 }
 
-function dateSectionLabel(dateKey: string) {
-  const today = new Date();
-  const y = today.getFullYear();
-  const m = String(today.getMonth() + 1).padStart(2, "0");
-  const d = String(today.getDate()).padStart(2, "0");
-  const todayKey = `${y}-${m}-${d}`;
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  const y2 = yesterday.getFullYear();
-  const m2 = String(yesterday.getMonth() + 1).padStart(2, "0");
-  const d2 = String(yesterday.getDate()).padStart(2, "0");
-  const yesterdayKey = `${y2}-${m2}-${d2}`;
-  if (dateKey === todayKey) return "Hôm nay";
-  if (dateKey === yesterdayKey) return "Hôm qua";
-  const parsed = new Date(`${dateKey}T00:00:00`);
-  if (Number.isNaN(parsed.getTime())) return dateKey;
-  return parsed.toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
-}
-
-function TransactionsDemoPage() {
-  const router = useRouter();
-  const { t } = useI18n();
-  const [query, setQuery] = useState("");
-  const [activeType, setActiveType] = useState<"all" | "expense" | "income" | "transfer">("all");
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return demoTransactions.filter((tx) => {
-      if (activeType !== "all" && tx.type !== activeType) return false;
-      if (!q) return true;
-      const hay = `${tx.title} ${tx.subtitle}`.toLowerCase();
-      return hay.includes(q);
-    });
-  }, [activeType, query]);
-
-  const summary = useMemo(() => {
-    const income = filtered.filter((t) => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
-    const expense = filtered.filter((t) => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
-    return { income, expense };
-  }, [filtered]);
-
-  const grouped = useMemo(() => groupDemoTransactions(filtered), [filtered]);
-
-  return (
-    <ProtectedShell title={t("transactions.title")} hideContentHeader>
-      <Surface padding="md" className="overflow-hidden">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0">
-            <p className="eyebrow-label">Kakeibo</p>
-            <h1 className="headline-lg mt-2 text-[var(--color-text-strong)]">Lịch sử giao dịch</h1>
-            <p className="body-md mt-2 text-[var(--color-text-muted)]">
-              Tìm nhanh, lọc theo loại, và rà soát các giao dịch gần đây theo ngày.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" type="button">
-              <span className="inline-flex items-center gap-2">
-                <Filter className="h-4 w-4" aria-hidden="true" />
-                Lọc
-              </span>
-            </Button>
-            <Button variant="primary" type="button" onClick={() => router.push("/transactions/new")}>
-              <span className="inline-flex items-center gap-2">
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Thêm
-              </span>
-            </Button>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm kiếm giao dịch…"
-              className="body-md w-full rounded-[14px] border border-[var(--color-border-default)] bg-[rgba(255,255,255,0.96)] py-3 pl-10 pr-3.5 text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none transition-[border-color,box-shadow] duration-150 hover:border-[var(--color-border-strong)] focus:border-[var(--color-primary-600)] focus:ring-4 focus:ring-[var(--focus-ring)]"
-            />
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button type="button" className={pillClass(activeType === "all")} onClick={() => setActiveType("all")}>
-            Tất cả
-          </button>
-          <button
-            type="button"
-            className={pillClass(activeType === "expense")}
-            onClick={() => setActiveType(activeType === "expense" ? "all" : "expense")}
-          >
-            Chi tiêu
-          </button>
-          <button
-            type="button"
-            className={pillClass(activeType === "income")}
-            onClick={() => setActiveType(activeType === "income" ? "all" : "income")}
-          >
-            Thu nhập
-          </button>
-          <button
-            type="button"
-            className={pillClass(activeType === "transfer")}
-            onClick={() => setActiveType(activeType === "transfer" ? "all" : "transfer")}
-          >
-            Chuyển khoản
-          </button>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
-          <span className="body-sm text-[var(--color-text-muted)]">{filtered.length} giao dịch</span>
-          <span className="body-sm font-semibold text-[var(--color-success-800)]">+{formatVnd(summary.income)}đ</span>
-          <span className="body-sm font-semibold text-[var(--color-error-800)]">-{formatVnd(summary.expense)}đ</span>
-        </div>
-      </Surface>
-
-      {filtered.length === 0 ? (
-        <EmptyState title="Không có giao dịch phù hợp" description="Thử đổi bộ lọc hoặc từ khóa tìm kiếm." />
-      ) : (
-        <div className="space-y-4">
-          {grouped.map(([dateKey, items]) => (
-            <Surface key={dateKey} padding="none" className="overflow-hidden">
-              <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-4 py-3">
-                <p className="label-lg text-[var(--color-text-base)]">{dateSectionLabel(dateKey)}</p>
-                <p className="body-sm text-[var(--color-text-muted)]">{items.length} mục</p>
-              </div>
-              <div className="divide-y divide-[var(--color-border-subtle)]">
-                {items.map((tx) => (
-                  <DemoHistoryRow key={tx.id} tx={tx} />
-                ))}
-              </div>
-            </Surface>
-          ))}
-        </div>
-      )}
-    </ProtectedShell>
-  );
-}
-
-function DemoHistoryRow({ tx }: { tx: DemoTransaction }) {
-  const amountPrefix = tx.type === "income" ? "+" : tx.type === "expense" ? "-" : "⇄";
-  const amountTone =
-    tx.type === "income"
-      ? "text-[var(--color-success-800)]"
-      : tx.type === "transfer"
-        ? "text-[var(--color-info-800)]"
-        : "text-[var(--color-error-800)]";
-
-  return (
-    <div className="flex items-center gap-3 px-4 py-3 transition hover:bg-[var(--color-bg-subtle)]/60">
-      <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-[var(--color-border-subtle)] bg-white shadow-[var(--shadow-soft)]">
-        <span className="text-base">🍜</span>
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="title-sm truncate text-[var(--color-text-strong)]">{tx.title}</p>
-        <p className="body-sm truncate text-[var(--color-text-muted)]">{tx.subtitle}</p>
-      </div>
-      <div className="shrink-0 text-right">
-        <p className={`title-sm ${amountTone}`}>
-          {amountPrefix}
-          {formatVnd(tx.amount)}đ
-        </p>
-        <p className="body-sm text-[var(--color-text-muted)]">{tx.timeLabel}</p>
-      </div>
-      <button
-        type="button"
-        className="ml-2 inline-flex h-9 w-9 items-center justify-center rounded-[12px] border border-transparent text-[var(--color-text-muted)] transition hover:border-[var(--color-border-default)] hover:bg-white hover:text-[var(--color-text-base)]"
-        aria-label="Delete"
-      >
-        <Trash2 className="h-4 w-4" aria-hidden="true" />
-      </button>
-    </div>
-  );
-}
 
 function TransactionsLivePage() {
   const router = useRouter();

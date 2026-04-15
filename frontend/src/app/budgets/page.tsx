@@ -13,8 +13,6 @@ import {
 } from "../../lib/money-format";
 import { Surface } from "../../components/ui/surface";
 import { EmptyState, LoadingState } from "../../components/ui/empty-state";
-import { isUiDemoMode } from "../../lib/ui-demo-mode";
-import { demoBudgets, formatVnd } from "../../lib/ui-demo-data";
 
 type Budget = {
   id: string;
@@ -65,53 +63,6 @@ function fmt(value: number) {
 
 export default function BudgetsPage() {
   const { t } = useI18n();
-  if (isUiDemoMode()) {
-    return (
-      <ProtectedShell title={t("budgetsPage.title")} description={t("budgetsPage.description")}>
-        <Surface padding="md" className="space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="eyebrow-label">{t("shell.workspace")}</p>
-              <h2 className="headline-sm mt-2 text-[var(--color-text-strong)]">{t("budgetsPage.title")}</h2>
-              <p className="body-md mt-2 text-[var(--color-text-muted)]">
-                Demo mode: budget save is disabled. This screen shows the budget progress layout.
-              </p>
-            </div>
-            <Button type="button" variant="secondary" disabled>
-              {t("common.save")}
-            </Button>
-          </div>
-
-          <div className="grid gap-3">
-            {demoBudgets.map((row) => {
-              const usedPct = row.amount > 0 ? Math.round((row.spent / row.amount) * 100) : 0;
-              const barPct = Math.max(0, Math.min(100, usedPct));
-              const tone =
-                usedPct > 100 ? "bg-[var(--color-error-700)]" : usedPct > 70 ? "bg-[var(--color-accent-600)]" : "bg-[var(--color-success-700)]";
-              return (
-                <Surface key={row.categoryId} padding="md">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <p className="title-sm text-[var(--color-text-strong)]">{row.categoryName}</p>
-                      <p className="body-sm mt-1 text-[var(--color-text-muted)]">
-                        Budget {formatVnd(row.amount)}đ · Spent {formatVnd(row.spent)}đ
-                      </p>
-                    </div>
-                    <span className="label-md rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-1 text-[var(--color-text-base)]">
-                      {usedPct}%
-                    </span>
-                  </div>
-                  <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-[var(--color-border-subtle)]">
-                    <div className={`h-full ${tone}`} style={{ width: `${barPct}%` }} />
-                  </div>
-                </Surface>
-              );
-            })}
-          </div>
-        </Surface>
-      </ProtectedShell>
-    );
-  }
   const [month, setMonth] = useState(currentMonth());
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);

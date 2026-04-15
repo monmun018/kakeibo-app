@@ -13,8 +13,6 @@ import {
   TransactionType,
 } from "../../../components/transaction-form-fields";
 import { formatNumberAmount } from "../../../lib/money-format";
-import { isUiDemoMode } from "../../../lib/ui-demo-mode";
-import { demoAccounts, demoCategories, demoTransactions, formatVnd } from "../../../lib/ui-demo-data";
 import { Surface } from "../../../components/ui/surface";
 import { EmptyState } from "../../../components/ui/empty-state";
 
@@ -99,111 +97,6 @@ function formatDisplayDate(value: string, locale: string) {
 
 export default function NewTransactionPage() {
   const { t, lang } = useI18n();
-  if (isUiDemoMode()) {
-    const locale = lang === "vi" ? "vi-VN" : lang === "ja" ? "ja-JP" : "en-US";
-    return (
-      <ProtectedShell title={t("transactions.new")} showRouteBreadcrumb={false} hideContentHeader>
-        <Surface padding="md" className="space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="eyebrow-label">{t("shell.capture")}</p>
-              <h1 className="headline-lg mt-2 text-[var(--color-text-strong)]">{t("transactions.new")}</h1>
-              <p className="body-md mt-2 text-[var(--color-text-muted)]">
-                Demo mode: saving is disabled. Use this screen to validate layout, copy, and interaction affordances.
-              </p>
-            </div>
-            <Button variant="primary" disabled>
-              {lang === "vi" ? "Lưu giao dịch" : t("transactions.buttons.create")}
-            </Button>
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Surface padding="md" className="space-y-3">
-              <p className="eyebrow-label">{t("transactions.rapid.laneTitle")}</p>
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className="block">
-                  <span className="field-label">{t("transactions.modal.type")}</span>
-                  <select className="body-md mt-2 w-full rounded-[14px] border border-[var(--color-border-default)] bg-white px-3.5 py-3 shadow-[var(--shadow-soft)]">
-                    <option value="expense">{t("calendar.type.expense")}</option>
-                    <option value="income">{t("calendar.type.income")}</option>
-                    <option value="transfer">{t("calendar.type.transfer")}</option>
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="field-label">{t("transactions.modal.account")}</span>
-                  <select className="body-md mt-2 w-full rounded-[14px] border border-[var(--color-border-default)] bg-white px-3.5 py-3 shadow-[var(--shadow-soft)]">
-                    {demoAccounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name} ({a.currency})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block md:col-span-2">
-                  <span className="field-label">{t("transactions.modal.category")}</span>
-                  <select className="body-md mt-2 w-full rounded-[14px] border border-[var(--color-border-default)] bg-white px-3.5 py-3 shadow-[var(--shadow-soft)]">
-                    {demoCategories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.type})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="field-label">{t("transactions.modal.amount")}</span>
-                  <input
-                    inputMode="numeric"
-                    placeholder="0"
-                    className="body-md mt-2 w-full rounded-[14px] border border-[var(--color-border-default)] bg-white px-3.5 py-3 shadow-[var(--shadow-soft)]"
-                  />
-                </label>
-                <label className="block">
-                  <span className="field-label">{t("transactions.modal.date")}</span>
-                  <input
-                    type="date"
-                    defaultValue={new Date().toISOString().slice(0, 10)}
-                    className="body-md mt-2 w-full rounded-[14px] border border-[var(--color-border-default)] bg-white px-3.5 py-3 shadow-[var(--shadow-soft)]"
-                  />
-                </label>
-                <label className="block md:col-span-2">
-                  <span className="field-label">{t("transactions.modal.note")}</span>
-                  <textarea
-                    rows={3}
-                    placeholder={lang === "vi" ? "Ví dụ: bữa trưa" : "Example: lunch"}
-                    className="body-md mt-2 w-full rounded-[14px] border border-[var(--color-border-default)] bg-white px-3.5 py-3 shadow-[var(--shadow-soft)]"
-                  />
-                </label>
-              </div>
-            </Surface>
-
-            <Surface padding="md" className="space-y-3">
-              <p className="eyebrow-label">{t("transactions.rapid.trailTitle")}</p>
-              {demoTransactions.length === 0 ? (
-                <EmptyState title={t("transactions.rapid.recentEmptyTitle")} description={t("transactions.rapid.recentEmpty")} />
-              ) : (
-                <div className="grid gap-2">
-                  {demoTransactions.slice(0, 5).map((tx) => (
-                    <div key={tx.id} className="rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-4 py-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="title-sm truncate text-[var(--color-text-strong)]">{tx.title}</p>
-                          <p className="body-sm truncate text-[var(--color-text-muted)]">{tx.subtitle}</p>
-                        </div>
-                        <p className="title-sm shrink-0 text-[var(--color-text-strong)]">{formatVnd(tx.amount)}đ</p>
-                      </div>
-                      <p className="body-sm mt-2 text-[var(--color-text-muted)]">
-                        {new Date(`${tx.dateKey}T00:00:00`).toLocaleDateString(locale)} · {tx.timeLabel}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Surface>
-          </div>
-        </Surface>
-      </ProtectedShell>
-    );
-  }
   const [accounts, setAccounts] = useState<TransactionFormAccount[]>([]);
   const [categories, setCategories] = useState<TransactionFormCategory[]>([]);
   const [loadingRefs, setLoadingRefs] = useState(false);
