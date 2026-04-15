@@ -1,24 +1,17 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import Link from "next/link";
 import { ChangeEvent, Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Filter, Plus, Search, Trash2 } from "lucide-react";
 import { ProtectedShell } from "../../components/protected-shell";
-import { Skeleton } from "../../components/skeleton";
-import { useIsPhone } from "../../hooks/use-is-phone";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { TransactionsFilter } from "../../components/transactions-filter";
 import { navigationState } from "../../lib/navigation-state";
 import { formatNumberAmount } from "../../lib/money-format";
 import { Button } from "../../components/button";
-import { PageHeader } from "../../components/ui/page-header";
 import { EmptyState, LoadingState } from "../../components/ui/empty-state";
-import { Surface } from "../../components/ui/surface";
-import { TextField } from "../../components/ui/field";
-import { TxItem } from "../../components/ui/tx-item";
 
 type Account = { id: string; name: string; currency: string };
 type Category = { id: string; name: string; type: "income" | "expense" };
@@ -123,15 +116,6 @@ export default function TransactionsPage() {
   return <TransactionsLivePage />;
 }
 
-function pillClass(active: boolean) {
-  return `inline-flex items-center rounded-full border px-3 py-1.5 text-[12px] font-semibold transition ${
-    active
-      ? "border-[var(--color-primary-200)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
-      : "border-[var(--color-border-default)] bg-white text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-base)]"
-  }`;
-}
-
-
 function TransactionsLivePage() {
   const router = useRouter();
   const pathname = usePathname();
@@ -146,7 +130,7 @@ function TransactionsLivePage() {
   const [activeFilterChoice, setActiveFilterChoice] = useState<"all" | "1m" | "3m" | "custom">("all");
   const [activeFrom, setActiveFrom] = useState("");
   const [activeTo, setActiveTo] = useState("");
-  const [activeType, setActiveType] = useState<"" | "income" | "expense">("");
+  const [activeType, setActiveType] = useState<"" | TransactionType>("");
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -166,6 +150,7 @@ function TransactionsLivePage() {
   const [importError, setImportError] = useState<string | null>(null);
   const [showWarningsPanel, setShowWarningsPanel] = useState(false);
   const [historyQuery, setHistoryQuery] = useState("");
+  const [historyInput, setHistoryInput] = useState("");
   const [pendingDeleteTxn, setPendingDeleteTxn] = useState<Transaction | null>(null);
   const [form, setForm] = useState<{
     type: TransactionType;
@@ -188,7 +173,6 @@ function TransactionsLivePage() {
   });
 
   const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
-  const isPhone = useIsPhone();
   const { t } = useI18n();
   const notification = useNotification();
 
@@ -260,7 +244,7 @@ function TransactionsLivePage() {
       activeFilterChoice?: "all" | "1m" | "3m" | "custom";
       activeFrom?: string;
       activeTo?: string;
-      activeType?: "" | "income" | "expense";
+      activeType?: "" | TransactionType;
       page?: number;
       pageSize?: number;
     }>(filterStatePath);
@@ -586,7 +570,7 @@ function TransactionsLivePage() {
   }, [filteredTransactions]);
 
   const dateGroupLabel = (dateValue: string) => {
-    if (dateValue === "unknown") return "Unknown date";
+    if (dateValue === "unknown") return "Chưa có ngày";
     const value = new Date(dateValue);
     if (Number.isNaN(value.getTime())) return dateValue;
     const today = new Date();
@@ -594,138 +578,277 @@ function TransactionsLivePage() {
     const yesterday = new Date();
     yesterday.setDate(today.getDate() - 1);
     const yesterdayKey = currentDateInputFromDate(yesterday);
-    if (dateValue === todayKey) return "Today";
-    if (dateValue === yesterdayKey) return "Yesterday";
-    return value.toLocaleDateString();
+    if (dateValue === todayKey) return "Hôm nay";
+    if (dateValue === yesterdayKey) return "Hôm qua";
+    return value.toLocaleDateString("vi-VN", {
+      weekday: "long",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  };
+
+  const summaryIncome = useMemo(
+    () => filteredTransactions.filter((txn) => txn.type === "income").reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+    [filteredTransactions],
+  );
+
+  const summaryExpense = useMemo(
+    () => filteredTransactions.filter((txn) => txn.type === "expense").reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+    [filteredTransactions],
+  );
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  const handleSearchSubmit = () => {
+    setHistoryQuery(historyInput.trim());
+    setPage(0);
+  };
+
+  const clearSearch = () => {
+    setHistoryInput("");
+    setHistoryQuery("");
+    setPage(0);
+  };
+
+  const resetAdvancedFilters = () => {
+    setActiveFilterChoice("all");
+    setActiveFrom("");
+    setActiveTo("");
+    setActiveType("");
+    setPage(0);
   };
 
   return (
     <ProtectedShell title={t("transactions.title")} hideContentHeader>
-      <PageHeader
-        eyebrow={t("shell.workspace")}
-        title={t("transactions.title")}
-        description={t("transactions.description")}
-        actions={
-          <>
-            <Button type="button" variant="secondary" onClick={() => setShowFilterModal(true)}>
-              Filters
-            </Button>
-            <Button type="button" variant="primary" onClick={() => router.push("/transactions/new")}>
-              {t("nav.newTransaction")}
-            </Button>
-          </>
-        }
-      />
+      <div className="mx-auto w-full max-w-6xl overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
+        <div className="border-b border-[var(--color-border-subtle)] px-4 py-4 md:px-6">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <h1 className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)] md:text-[20px]">
+              Lịch sử giao dịch
+            </h1>
+            <div className="flex items-center gap-2 self-start md:self-auto">
+              <button
+                type="button"
+                onClick={() => setShowFilterModal(true)}
+                className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-white px-3.5 text-[14px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+              >
+                <Filter className="h-4 w-4" />
+                Lọc
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/transactions/new")}
+                className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98]"
+              >
+                <Plus className="h-4 w-4" />
+                Thêm
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-col gap-3">
+            <div className="flex flex-col gap-2 md:flex-row md:items-center">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
+                <input
+                  value={historyInput}
+                  onChange={(e) => setHistoryInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleSearchSubmit();
+                    }
+                  }}
+                  placeholder="Tìm kiếm giao dịch..."
+                  className="h-12 w-full rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] pl-11 pr-4 text-[15px] text-[var(--color-text-strong)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSearchSubmit}
+                  className="inline-flex h-12 items-center justify-center rounded-[14px] border border-[var(--color-border-default)] bg-white px-4 text-[14px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+                >
+                  Tìm
+                </button>
+                {(historyInput || historyQuery) && (
+                  <button
+                    type="button"
+                    onClick={clearSearch}
+                    className="inline-flex h-12 items-center justify-center rounded-[14px] border border-[var(--color-border-default)] bg-white px-4 text-[14px] font-semibold text-[var(--color-text-muted)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+                  >
+                    Xóa
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {[
+                { value: "", label: "Tất cả" },
+                { value: "expense", label: "Chi tiêu" },
+                { value: "income", label: "Thu nhập" },
+                { value: "transfer", label: "Chuyển khoản" },
+              ].map((item) => {
+                const active = activeType === item.value;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => {
+                      setActiveType(item.value as "" | TransactionType);
+                      setPage(0);
+                    }}
+                    className={`inline-flex items-center rounded-full border px-4 py-2 text-[13px] font-semibold transition ${
+                      active
+                        ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
+                        : "border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-[var(--color-border-subtle)] px-4 py-4 md:px-6">
+          <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
+            {filteredTransactions.length} giao dịch
+          </span>
+          <span className="text-[14px] font-bold text-[var(--color-success-600)]">+{formatAmount(summaryIncome)}đ</span>
+          <span className="text-[14px] font-bold text-[var(--color-error-700)]">-{formatAmount(summaryExpense)}đ</span>
+          {(activeFilterChoice !== "all" || activeFrom || activeTo || activeType) && (
+            <button
+              type="button"
+              onClick={resetAdvancedFilters}
+              className="text-[12px] font-semibold text-[var(--color-text-muted)] transition hover:text-[var(--color-text-base)]"
+            >
+              Xóa bộ lọc nâng cao
+            </button>
+          )}
+        </div>
+      </div>
 
       {error ? (
-        <div className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
+        <div className="mx-auto mt-4 w-full max-w-6xl rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
           {error}
         </div>
       ) : null}
 
-      <Surface padding="md" className="overflow-hidden">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0 flex-1">
-            <TextField
-              label="Search"
-              value={historyQuery}
-              onChange={(e) => setHistoryQuery(e.target.value)}
-              placeholder="Search note, account, category…"
-            />
-          </div>
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="block">
-              <span className="field-label">Page size</span>
-              <select
-                value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value));
-                  setPage(0);
-                }}
-                className="body-md mt-2 w-full rounded-[14px] border border-[var(--color-border-default)] bg-[rgba(255,255,255,0.96)] px-3.5 py-3 font-medium text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none transition-[border-color,box-shadow] duration-150 hover:border-[var(--color-border-strong)] focus:border-[var(--color-primary-600)] focus:ring-4 focus:ring-[var(--focus-ring)]"
-              >
-                {[5, 10, 20, 50].map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="body-sm text-[var(--color-text-muted)] lg:pb-1">
-              Page {page + 1} / {Math.max(1, Math.ceil(total / pageSize))} · {total} records
-            </div>
-          </div>
-        </div>
-      </Surface>
-
-      {loading && filteredTransactions.length === 0 ? <LoadingState label={t("common.loading")} /> : null}
+      {loading && filteredTransactions.length === 0 ? (
+        <LoadingState label={t("common.loading")} className="mx-auto mt-4 w-full max-w-6xl" />
+      ) : null}
 
       {!loading && filteredTransactions.length === 0 ? (
-        <EmptyState title={t("transactions.noData")} description="Record a transaction and it will appear here grouped by date." />
+        <EmptyState
+          className="mx-auto mt-4 w-full max-w-6xl"
+          title="Không có giao dịch phù hợp"
+          description="Thử tìm bằng từ khóa khác hoặc thay đổi bộ lọc để xem lại lịch sử giao dịch."
+        />
       ) : null}
 
       {filteredTransactions.length > 0 ? (
-        <div className="mx-auto max-w-5xl space-y-4">
+        <div className="mx-auto mt-4 w-full max-w-6xl space-y-6">
           {groupedTransactions.map(([dateKey, items]) => (
             <section key={dateKey} className="space-y-3">
               <div className="flex items-center justify-between">
-                <p className="eyebrow-label">{dateGroupLabel(dateKey)}</p>
-                <p className="body-sm text-[var(--color-text-muted)]">{items.length} items</p>
+                <p className="text-[13px] font-extrabold uppercase tracking-[0.02em] text-[var(--color-text-muted)]">
+                  {dateGroupLabel(dateKey)}
+                </p>
+                <div className="flex items-center gap-3 text-[14px] font-bold">
+                  {items.some((txn) => txn.type === "income") ? (
+                    <span className="text-[var(--color-success-600)]">
+                      +
+                      {formatAmount(
+                        items.filter((txn) => txn.type === "income").reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+                      )}
+                    </span>
+                  ) : null}
+                  {items.some((txn) => txn.type === "expense") ? (
+                    <span className="text-[var(--color-error-700)]">
+                      -
+                      {formatAmount(
+                        items.filter((txn) => txn.type === "expense").reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+                      )}
+                    </span>
+                  ) : null}
+                </div>
               </div>
-              <div className="grid gap-2">
+
+              <div className="overflow-hidden rounded-[18px] border border-[var(--color-border-default)] bg-white shadow-[var(--shadow-soft)]">
                 {items.map((txn) => {
-                  const tone = txn.type === "income" ? "income" : txn.type === "transfer" ? "transfer" : "expense";
-                  const mainTitle =
-                    txn.type === "transfer"
+                  const iconTone =
+                    txn.type === "income"
+                      ? "bg-[var(--color-success-50)] text-[var(--color-success-700)]"
+                      : txn.type === "transfer"
+                        ? "bg-[var(--color-info-50)] text-[var(--color-info-700)]"
+                        : "bg-[var(--color-error-50)] text-[var(--color-error-700)]";
+                  const title =
+                    txn.note?.trim() ||
+                    (txn.type === "transfer"
                       ? `${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}`
-                      : categoryName(txn.categoryId);
-                  const subtitle = txn.note || "—";
-                  const meta = (
-                    <p className="body-sm text-[var(--color-text-muted)]">
-                      {accountName(txn.accountId)}
-                      {" · "}
-                      {txn.txnDate ? new Date(txn.txnDate).toLocaleDateString() : "—"}
-                    </p>
-                  );
+                      : categoryName(txn.categoryId));
+                  const subtitle =
+                    txn.type === "transfer"
+                      ? `Chuyển khoản · ${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}`
+                      : `${categoryName(txn.categoryId)} · ${accountName(txn.accountId)}`;
+                  const amountClass =
+                    txn.type === "income"
+                      ? "text-[var(--color-success-600)]"
+                      : txn.type === "transfer"
+                        ? "text-[var(--color-info-700)]"
+                        : "text-[var(--color-error-700)]";
+                  const amountPrefix = txn.type === "income" ? "+" : txn.type === "transfer" ? "↔" : "-";
                   return (
-                    <div key={txn.transactionId} className="group relative">
-                      <TxItem
-                        tone={tone}
-                        title={mainTitle}
-                        subtitle={subtitle}
-                        meta={meta}
-                        currency={txn.currency}
-                        amount={formatAmount(txn.amount)}
+                    <div
+                      key={txn.transactionId}
+                      className="grid grid-cols-[auto,1fr,auto,auto] items-center gap-4 border-b border-[var(--color-border-subtle)] px-5 py-4 last:border-b-0"
+                    >
+                      <button
+                        type="button"
                         onClick={() => openEdit(txn)}
-                      />
-                      <div className="pointer-events-none absolute right-3 top-3 flex gap-2 opacity-0 transition group-hover:opacity-100">
-                        <div className="pointer-events-auto">
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEdit(txn);
-                            }}
-                          >
-                            {t("transactions.buttons.edit")}
-                          </Button>
-                        </div>
-                        <div className="pointer-events-auto">
-                          <Button
-                            type="button"
-                            variant="danger"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPendingDeleteTxn(txn);
-                            }}
-                          >
-                            {t("transactions.buttons.delete")}
-                          </Button>
-                        </div>
-                      </div>
+                        className={`inline-flex h-12 w-12 items-center justify-center rounded-[14px] ${iconTone} text-[18px] font-bold`}
+                        aria-label={`Mở giao dịch ${title}`}
+                      >
+                        {txn.type === "income" ? "↑" : txn.type === "transfer" ? "⇄" : "↓"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openEdit(txn)}
+                        className="min-w-0 text-left"
+                      >
+                        <p className="truncate text-[15px] font-bold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                          {title}
+                        </p>
+                        <p className="mt-1 truncate text-[13px] text-[var(--color-text-muted)]">{subtitle}</p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openEdit(txn)}
+                        className="text-right"
+                      >
+                        <p className={`text-[15px] font-extrabold tracking-[var(--tracking-medium)] ${amountClass}`}>
+                          {amountPrefix}
+                          {formatAmount(txn.amount)}đ
+                        </p>
+                        <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
+                          {txn.txnDate ? new Date(txn.txnDate).toLocaleDateString("vi-VN") : "—"}
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteTxn(txn)}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-error-700)]"
+                        aria-label={t("transactions.buttons.delete")}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
                   );
                 })}
@@ -735,30 +858,32 @@ function TransactionsLivePage() {
         </div>
       ) : null}
 
-      <Surface padding="sm" className="flex flex-wrap items-center justify-between gap-3">
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => setPage((p) => Math.max(0, p - 1))}
-          disabled={page === 0 || loading}
-        >
-          Prev
-        </Button>
-        <span className="body-sm text-[var(--color-text-muted)]">
-          Page {page + 1} / {Math.max(1, Math.ceil(total / pageSize))}
-        </span>
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => {
-            const maxPage = Math.max(0, Math.ceil(total / pageSize) - 1);
-            setPage((p) => Math.min(maxPage, p + 1));
-          }}
-          disabled={loading || (page + 1) * pageSize >= total}
-        >
-          Next
-        </Button>
-      </Surface>
+      <div className="mx-auto mt-5 flex w-full max-w-6xl items-center justify-between gap-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3">
+        <div className="text-[13px] text-[var(--color-text-muted)]">
+          Trang <span className="font-semibold text-[var(--color-text-base)]">{page + 1}</span> / {totalPages}
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            disabled={page === 0 || loading}
+            className="inline-flex h-10 items-center rounded-[12px] border border-[var(--color-border-default)] bg-white px-3.5 text-[13px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Trang trước
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const maxPage = Math.max(0, Math.ceil(total / pageSize) - 1);
+              setPage((p) => Math.min(maxPage, p + 1));
+            }}
+            disabled={loading || (page + 1) * pageSize >= total}
+            className="inline-flex h-10 items-center rounded-[12px] border border-[var(--color-border-default)] bg-white px-3.5 text-[13px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Trang sau
+          </button>
+        </div>
+      </div>
 
       <Transition show={showImportModal} as={Fragment}>
         <Dialog onClose={closeImport} className="relative z-50">
@@ -1125,10 +1250,10 @@ function TransactionsLivePage() {
                 leaveFrom="opacity-100 scale-100"
                 leaveTo="opacity-0 scale-95"
               >
-                <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-                  <Dialog.Title className="text-lg font-bold text-slate-900">Filters</Dialog.Title>
-                  <Dialog.Description className="text-sm text-slate-600">
-                    Choose time range and type. Leave empty to see all.
+                <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-[var(--color-border-default)] bg-white p-6 shadow-xl">
+                  <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">Lọc giao dịch</Dialog.Title>
+                  <Dialog.Description className="text-sm text-[var(--color-text-muted)]">
+                    Chọn khoảng thời gian và loại giao dịch. Để trống để xem toàn bộ.
                   </Dialog.Description>
 
                   <div className="mt-4">

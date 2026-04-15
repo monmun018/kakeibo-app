@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useI18n } from "./i18n-provider";
 
 type FilterChoice = "all" | "1m" | "3m" | "custom";
-type TypeChoice = "" | "income" | "expense";
+type TypeChoice = "" | "income" | "expense" | "transfer";
 
 type Props = {
   initialChoice: FilterChoice;
@@ -31,7 +31,7 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-sm font-semibold text-slate-700">{t("filters.time")}</p>
+        <p className="text-sm font-semibold text-[var(--color-text-strong)]">{t("filters.time")}</p>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
           {[
             { value: "all", label: t("filters.all") },
@@ -43,8 +43,10 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
               key={opt.value}
               type="button"
               onClick={() => setChoice(opt.value as FilterChoice)}
-              className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                choice === opt.value ? "border-blue-500 bg-blue-50 text-blue-700" : "border-slate-200 text-slate-700 hover:border-slate-300"
+              className={`rounded-[12px] border px-3 py-2 text-sm font-semibold transition ${
+                choice === opt.value
+                  ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
+                  : "border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] hover:border-[var(--color-border-strong)]"
               }`}
             >
               {opt.label}
@@ -53,22 +55,22 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
         </div>
         {choice === "custom" && (
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-sm text-slate-700">
+            <label className="flex flex-col gap-1 text-sm text-[var(--color-text-base)]">
               <span>{t("filters.from")}</span>
               <input
                 type="date"
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className="rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)]"
               />
             </label>
-            <label className="flex flex-col gap-1 text-sm text-slate-700">
+            <label className="flex flex-col gap-1 text-sm text-[var(--color-text-base)]">
               <span>{t("filters.to")}</span>
               <input
                 type="date"
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className="rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)]"
               />
             </label>
           </div>
@@ -76,31 +78,34 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
       </div>
 
       <div>
-        <p className="text-sm font-semibold text-slate-700">{t("filters.type")}</p>
+        <p className="text-sm font-semibold text-[var(--color-text-strong)]">{t("filters.type")}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {[
             { value: "income", label: t("calendar.type.income") },
             { value: "expense", label: t("calendar.type.expense") },
+            { value: "transfer", label: "Chuyển khoản" },
           ].map((opt) => (
             <button
               key={opt.value}
               type="button"
               onClick={() => setType((prev) => (prev === opt.value ? "" : (opt.value as TypeChoice)))}
-              className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                type === opt.value ? "border-blue-500 bg-blue-50 text-blue-700" : "border-slate-200 text-slate-700 hover:border-slate-300"
+              className={`rounded-[12px] border px-3 py-2 text-sm font-semibold transition ${
+                type === opt.value
+                  ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
+                  : "border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] hover:border-[var(--color-border-strong)]"
               }`}
             >
               {opt.label}
             </button>
           ))}
         </div>
-        <p className="mt-1 text-xs text-slate-500">{t("filters.singleTypeHint")}</p>
+        <p className="mt-1 text-xs text-[var(--color-text-muted)]">{t("filters.singleTypeHint")}</p>
       </div>
 
       <div className="flex justify-end gap-3">
         <button
           type="button"
-          className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          className="rounded-[12px] border border-[var(--color-border-default)] px-4 py-2 text-sm font-semibold text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
           onClick={() => {
             setChoice("all");
             setFrom("");
@@ -112,7 +117,7 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
         </button>
         <button
           type="button"
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+          className="rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 py-2 text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary-500)]"
           onClick={() => onApply({ choice, from, to, type })}
         >
           {t("filters.apply")}
