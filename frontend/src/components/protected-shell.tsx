@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import React, { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { ReactNode, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   ChevronLeft,
@@ -39,8 +39,8 @@ type Props = {
 };
 
 const SIDEBAR_STORAGE_KEY = "sidebar-collapsed";
-const SIDEBAR_WIDTH_EXPANDED = "240px";
-const SIDEBAR_WIDTH_COLLAPSED = "72px";
+const SIDEBAR_WIDTH_EXPANDED = "248px";
+const SIDEBAR_WIDTH_COLLAPSED = "76px";
 
 function moduleFromPath(pathname: string) {
   const [segment] = pathname.split("/").filter(Boolean);
@@ -198,20 +198,17 @@ function SidebarNavItem({
   pathname,
   collapsed,
   label,
-  activeItemRef,
 }: {
   item: NavItem;
   pathname: string;
   collapsed: boolean;
   label: string;
-  activeItemRef?: React.Ref<HTMLAnchorElement>;
 }) {
   const active = isNavItemActive(pathname, item);
   const target = resolveItemTarget(item.href, item.startsWith);
 
   return (
     <Link
-      ref={active ? activeItemRef : undefined}
       href={target}
       className={`app-sidebar-link relative z-10 ${active ? "app-sidebar-link-active" : ""} ${
         collapsed ? "justify-center gap-0 px-0" : ""
@@ -221,7 +218,7 @@ function SidebarNavItem({
     >
       <span
         className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] transition-all duration-200 ${
-          active ? "bg-transparent" : "bg-transparent"
+          active ? "bg-white/85 shadow-[inset_0_0_0_1px_rgba(199,205,202,0.65)]" : "bg-transparent"
         } `}
       >
         <NavIcon icon={item.icon} active={active} />
@@ -254,16 +251,11 @@ export function ProtectedShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [userName, setUserName] = useState("User");
   const [planTier, setPlanTier] = useState<"free" | "paid">("free");
-  const [desktopNavIndicator, setDesktopNavIndicator] = useState<{ top: number; height: number } | null>(
-    null,
-  );
-  const desktopNavRef = useRef<HTMLElement | null>(null);
-  const activeDesktopItemRef = useRef<HTMLAnchorElement | null>(null);
   const { t, lang, setLang, locales } = useI18n();
   const apiBaseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
   const sidebarLayoutClasses = sidebarCollapsed
     ? {
-        width: "w-[72px]",
+        width: "w-[76px]",
         header: "px-3 py-3",
         body: "px-2 py-2",
         navGap: "space-y-1",
@@ -271,10 +263,10 @@ export function ProtectedShell({
         cta: "gap-0 px-0 py-2",
       }
     : {
-        width: "w-[240px]",
+        width: "w-[248px]",
         header: "px-4 py-3",
-        body: "px-2 py-2",
-        navGap: "space-y-1",
+        body: "px-3 py-3",
+        navGap: "space-y-4",
         footer: "px-2 py-2",
         cta: "gap-2 px-3 py-2",
       };
@@ -302,24 +294,17 @@ export function ProtectedShell({
     return mapped.join(" / ");
   }, [pathname, t]);
 
-  const desktopNavItems = useMemo(
-    () => navigationGroups.flatMap((group) => group.items).filter((item) => item.id !== "new-transaction"),
+  const desktopNavGroups = useMemo(
+    () =>
+      navigationGroups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) => item.id !== "new-transaction"),
+        }))
+        .filter((group) => group.items.length > 0),
     [],
   );
-
-  const updateDesktopIndicator = () => {
-    const node = activeDesktopItemRef.current;
-    if (!node || !desktopNavRef.current || sidebarCollapsed) {
-      if (sidebarCollapsed) setDesktopNavIndicator(null);
-      return;
-    }
-    const navRect = desktopNavRef.current.getBoundingClientRect();
-    const rect = node.getBoundingClientRect();
-    setDesktopNavIndicator({
-      top: rect.top - navRect.top,
-      height: rect.height,
-    });
-  };
+  const desktopNavItems = useMemo(() => desktopNavGroups.flatMap((group) => group.items), [desktopNavGroups]);
 
   useEffect(() => {
     const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
@@ -345,17 +330,6 @@ export function ProtectedShell({
     setNavOpen(false);
     setMobileMoreOpen(false);
   }, [pathname]);
-
-  useLayoutEffect(() => {
-    if (sidebarCollapsed) {
-      setDesktopNavIndicator(null);
-      return;
-    }
-    const frame = window.requestAnimationFrame(() => {
-      updateDesktopIndicator();
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [pathname, sidebarCollapsed]);
 
   useEffect(() => {
     navigationState.setLastRoute(moduleFromPath(pathname), pathname);
@@ -446,7 +420,7 @@ export function ProtectedShell({
     <div className="app-shell-bg min-h-screen">
       <div className="flex min-h-screen">
         <aside
-          className={`fixed inset-y-0 left-0 z-30 hidden border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] transition-[width] duration-300 ease-out lg:flex lg:flex-col ${
+          className={`fixed inset-y-0 left-0 z-30 hidden border-r border-[rgba(198,204,199,0.82)] bg-[linear-gradient(180deg,#f7f8f6_0%,#f2f3ef_100%)] shadow-[inset_-1px_0_0_rgba(255,255,255,0.72)] transition-[width] duration-300 ease-out lg:flex lg:flex-col ${
             sidebarLayoutClasses.width
           }`}
         >
@@ -462,27 +436,26 @@ export function ProtectedShell({
           </div>
 
           <div className={`flex-1 overflow-y-auto ${sidebarLayoutClasses.body}`}>
-            <nav
-              ref={desktopNavRef}
-              className={`relative ${sidebarLayoutClasses.navGap}`}
-              aria-label={t("shell.workspace")}
-            >
-              {!sidebarCollapsed && desktopNavIndicator ? (
-                <div
-                  className="pointer-events-none absolute left-0 right-0 rounded-[14px] bg-[rgba(218,244,235,0.72)] transition-[top,height] duration-250 ease-out"
-                  style={{ top: desktopNavIndicator.top, height: desktopNavIndicator.height }}
-                  aria-hidden="true"
-                />
-              ) : null}
-              {desktopNavItems.map((item) => (
-                <SidebarNavItem
-                  key={item.id}
-                  item={item}
-                  pathname={pathname}
-                  collapsed={sidebarCollapsed}
-                  label={t(item.labelKey)}
-                  activeItemRef={activeDesktopItemRef}
-                />
+            <nav className={sidebarLayoutClasses.navGap} aria-label={t("shell.workspace")}>
+              {desktopNavGroups.map((group) => (
+                <section key={group.id} className={sidebarCollapsed ? "space-y-1" : "space-y-2"}>
+                  {!sidebarCollapsed ? (
+                    <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]/80">
+                      {t(group.labelKey)}
+                    </p>
+                  ) : null}
+                  <div className="space-y-1">
+                    {group.items.map((item) => (
+                      <SidebarNavItem
+                        key={item.id}
+                        item={item}
+                        pathname={pathname}
+                        collapsed={sidebarCollapsed}
+                        label={t(item.labelKey)}
+                      />
+                    ))}
+                  </div>
+                </section>
               ))}
             </nav>
           </div>
