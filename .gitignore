@@ -54,6 +54,7 @@ pnpm-debug.log*
 # Local notes
 rsync_src.note
 .release/
+GEMINI.md
 
 # Local runtime / generated artifacts
 backend/bin/
