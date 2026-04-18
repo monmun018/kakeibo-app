@@ -350,8 +350,6 @@ export function ProtectedShell({
     const localPlan = typeof window !== "undefined" ? localStorage.getItem("planTier") : null;
     if (localPlan === "paid") setPlanTier("paid");
     if (localPlan === "free") setPlanTier("free");
-    const localName = typeof window !== "undefined" ? localStorage.getItem("demoUserName") : null;
-    if (localName?.trim()) setUserName(localName.trim());
 
     const loadUser = async () => {
       try {

@@ -354,7 +354,7 @@ export default function SettingsPage() {
                 {settingRow({
                   icon: <Trash2 className="h-[15px] w-[15px]" aria-hidden="true" />,
                   title: "Xóa tài khoản",
-                  subtitle: "Không thể hoàn tác",
+                  subtitle: "Xóa vĩnh viễn dữ liệu",
                   tone: "danger",
                   onClick: () => setDeleteAccountOpen(true),
                 })}
@@ -370,7 +370,7 @@ export default function SettingsPage() {
                 {settingRow({
                   icon: <span className="text-base">📋</span>,
                   title: "Phiên bản",
-                  subtitle: "Kakeibo v1.0.0 (Demo)",
+                  subtitle: "Kakeibo v1.0.0",
                 })}
                 {settingRow({
                   icon: <span className="text-base">📜</span>,
@@ -414,7 +414,7 @@ export default function SettingsPage() {
               <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-raised)]">
                 <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">Điều khoản sử dụng</Dialog.Title>
                 <Dialog.Description className="body-md mt-2 text-[var(--color-text-muted)]">
-                  Nội dung điều khoản sẽ được nối vào trang docs khi có bản chính thức. Hiện tại là UI demo.
+                  Nội dung điều khoản sử dụng chính thức.
                 </Dialog.Description>
                 <div className="mt-5 flex justify-end">
                   <Button variant="secondary" onClick={() => setTermsOpen(false)}>
@@ -437,7 +437,7 @@ export default function SettingsPage() {
               <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-raised)]">
                 <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">Chính sách quyền riêng tư</Dialog.Title>
                 <Dialog.Description className="body-md mt-2 text-[var(--color-text-muted)]">
-                  Nội dung chính sách sẽ được nối vào trang docs khi có bản chính thức. Hiện tại là UI demo.
+                  Chính sách bảo vệ quyền riêng tư và dữ liệu người dùng.
                 </Dialog.Description>
                 <div className="mt-5 flex justify-end">
                   <Button variant="secondary" onClick={() => setPrivacyOpen(false)}>
@@ -460,7 +460,7 @@ export default function SettingsPage() {
               <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-raised)]">
                 <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">Đổi mật khẩu</Dialog.Title>
                 <Dialog.Description className="body-md mt-2 text-[var(--color-text-muted)]">
-                  Tính năng này đang ở chế độ UI demo. Khi kết nối backend, mình sẽ thay bằng luồng đổi mật khẩu thật.
+                  Thay đổi mật khẩu đăng nhập tài khoản.
                 </Dialog.Description>
                 <div className="mt-5 flex justify-end gap-2">
                   <Button variant="secondary" onClick={() => setChangePasswordOpen(false)}>
@@ -492,7 +492,7 @@ export default function SettingsPage() {
               <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-raised)]">
                 <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">Xác thực hai yếu tố</Dialog.Title>
                 <Dialog.Description className="body-md mt-2 text-[var(--color-text-muted)]">
-                  Bật 2FA để tăng bảo mật. Hiện tại mình lưu trạng thái cục bộ để bám đúng UI/UX.
+                  Bật 2FA để tăng bảo mật cho tài khoản của bạn.
                 </Dialog.Description>
                 <div className="mt-4 flex items-center justify-between rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-4 py-3">
                   <div>
@@ -533,7 +533,7 @@ export default function SettingsPage() {
               <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-raised)]">
                 <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">Nâng cấp Premium</Dialog.Title>
                 <Dialog.Description className="body-md mt-2 text-[var(--color-text-muted)]">
-                  Mở khoá tất cả tính năng. Hiện tại đây là UI demo (không thanh toán thật).
+                  Sử dụng không giới hạn các tính năng cao cấp.
                 </Dialog.Description>
                 <div className="mt-5 flex items-center justify-between rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-4 py-3">
                   <div>
@@ -571,7 +571,7 @@ export default function SettingsPage() {
               <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-raised)]">
                 <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">Xóa tài khoản</Dialog.Title>
                 <Dialog.Description className="body-md mt-2 text-[var(--color-text-muted)]">
-                  Không thể hoàn tác. Trong UI demo, thao tác này sẽ xoá dữ liệu lưu trên trình duyệt và quay về trang đăng nhập.
+                  Xóa vĩnh viễn tài khoản và toàn bộ dữ liệu của bạn khỏi hệ thống. Thao tác này không thể hoàn tác.
                 </Dialog.Description>
                 <div className="mt-5 flex justify-end gap-2">
                   <Button variant="secondary" onClick={() => setDeleteAccountOpen(false)}>

@@ -12,8 +12,6 @@ import { PageHeader } from "../../../../components/ui/page-header";
 import { EmptyState, ErrorState, LoadingState } from "../../../../components/ui/empty-state";
 import { Surface } from "../../../../components/ui/surface";
 import { Badge } from "../../../../components/ui/badge";
-import { isUiDemoMode } from "../../../../lib/ui-demo-mode";
-import { demoImportSessions } from "../../../../lib/ui-demo-data";
 
 type ImportHistoryItem = {
   id: string;
@@ -111,90 +109,6 @@ export default function ImportPdfHistoryPage() {
   }, [loadHistory]);
 
   const maxPage = Math.max(0, Math.ceil(total / size) - 1);
-
-  if (isUiDemoMode()) {
-    const demoItems: ImportHistoryItem[] = demoImportSessions.map((session) => ({
-      id: session.id,
-      parserVersion: session.parserVersion,
-      profile: session.profile,
-      title: session.title,
-      currency: session.currency,
-      parsedRows: session.parsedRows,
-      warningsCount: session.warningsCount,
-      createdAt: session.createdAt,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-    }));
-    return (
-      <ProtectedShell title="Import History" showRouteBreadcrumb={false} hideContentHeader>
-        <PageHeader
-          eyebrow="Tools"
-          title="Import history"
-          description="Review past PDF import sessions, inspect warnings, and jump back into detail when you need to reconcile a file."
-          actions={
-            <>
-              <Link href="/tools/import-pdf/start" className="inline-flex">
-                <Button variant="primary">Start import</Button>
-              </Link>
-              <Link href="/tools/import-pdf" className="inline-flex">
-                <Button variant="secondary">Back to overview</Button>
-              </Link>
-            </>
-          }
-        />
-        <Breadcrumb items={importPdfBreadcrumb("history")} />
-        <TransactionsSecondaryNav />
-
-        <div className="grid gap-3">
-          {demoItems.map((item) => {
-            const warningsTone = item.warningsCount > 0 ? "warning" : "success";
-            return (
-              <Surface
-                key={item.id}
-                variant="interactive"
-                padding="md"
-                className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between"
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="title-sm text-[var(--color-text-strong)]">{item.title || "Untitled import"}</p>
-                    <Badge tone="neutral" className="normal-case">
-                      v{item.parserVersion}
-                    </Badge>
-                    <Badge tone={warningsTone} className="normal-case">
-                      {item.warningsCount > 0 ? `${item.warningsCount} warnings` : "No warnings"}
-                    </Badge>
-                  </div>
-                  <p className="body-sm mt-1 text-[var(--color-text-muted)]">
-                    Session <span className="font-mono">{shortId(item.id)}</span> · {formatDateTime(item.createdAt)}
-                  </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <span className="app-soft-chip">
-                      Rows <span className="ml-1 text-[var(--color-text-strong)]">{item.parsedRows}</span>
-                    </span>
-                    {item.currency ? (
-                      <span className="app-soft-chip">
-                        Currency <span className="ml-1 text-[var(--color-text-strong)]">{item.currency}</span>
-                      </span>
-                    ) : null}
-                    {item.profile ? (
-                      <span className="app-soft-chip">
-                        Profile <span className="ml-1 text-[var(--color-text-strong)]">{item.profile}</span>
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <Link href={`/tools/import-pdf/history/${item.id}`} className="inline-flex">
-                    <Button variant="secondary">Open detail</Button>
-                  </Link>
-                </div>
-              </Surface>
-            );
-          })}
-        </div>
-      </ProtectedShell>
-    );
-  }
 
   return (
     <ProtectedShell title="Import History" showRouteBreadcrumb={false} hideContentHeader>

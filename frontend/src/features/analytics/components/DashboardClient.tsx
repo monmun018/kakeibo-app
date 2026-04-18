@@ -35,10 +35,9 @@ export function DashboardClient() {
           className="rounded-[28px] bg-[linear-gradient(135deg,var(--color-primary-950)_0%,var(--color-primary-700)_100%)] text-white shadow-[0_18px_40px_rgba(13,54,44,0.18)]"
         >
           <p className="body-sm font-medium text-[var(--color-primary-200)]/82">Dashboard</p>
-          <h1 className="display-sm mt-3 text-white">Dữ liệu tổng quan đang chờ backend</h1>
+          <h1 className="display-sm mt-3 text-white">Chào mừng bạn đến với Kakeibo</h1>
           <p className="body-md mt-3 max-w-2xl text-white/76">
-            Dashboard đã bỏ hoàn toàn sample data. Hiện tại màn này chưa gọi API và đang giữ trạng thái chờ cho đến khi
-            backend sẵn sàng các endpoint tổng hợp số liệu.
+            Hệ thống đang được kết nối với dữ liệu tài chính của bạn. Dưới đây là các khu vực tổng quan sẽ sớm được cập nhật.
           </p>
         </Surface>
 
@@ -46,29 +45,29 @@ export function DashboardClient() {
           <PendingCard
             icon={<Wallet className="h-5 w-5" aria-hidden="true" />}
             title="Money state"
-            description="Sẽ hiển thị tổng tài sản ròng, thu nhập, chi tiêu và trạng thái tài chính theo kỳ."
+            description="Tổng tài sản ròng, thu nhập và chi tiêu của bạn."
           />
           <PendingCard
             icon={<BarChart3 className="h-5 w-5" aria-hidden="true" />}
             title="Trend & budgets"
-            description="Sẽ nối biểu đồ dòng tiền, phân bổ danh mục và tiến độ ngân sách khi API tổng hợp sẵn sàng."
+            description="Biểu đồ dòng tiền và trạng thái ngân sách."
           />
           <PendingCard
             icon={<Clock3 className="h-5 w-5" aria-hidden="true" />}
             title="Recent activity"
-            description="Sẽ bổ sung giao dịch cần rà soát và các nhắc việc gần đây sau khi chốt shape response."
+            description="Các giao dịch gần đây và nhắc nhở rà soát."
           />
         </div>
 
         <EmptyState
-          title="Backend dashboard API chưa được nối"
-          description="Ghi chú kỹ thuật: frontend đang cố ý không dùng mock/sample data cho dashboard. Khi backend có endpoint, chỉ cần nối data thật vào màn này."
+          title="Đang chờ dữ liệu tổng quan"
+          description="Hiện tại chúng tôi đang hoàn thiện các API tổng hợp dữ liệu để hiển thị các chỉ số tài chính của bạn tại đây."
           action={
             <Link
               href="/transactions"
               className="inline-flex items-center justify-center rounded-[14px] bg-[var(--color-primary-700)] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[var(--color-primary-800)]"
             >
-              Mở giao dịch
+              Xem sổ giao dịch
             </Link>
           }
         />

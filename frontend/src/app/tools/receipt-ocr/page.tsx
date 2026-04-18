@@ -8,8 +8,6 @@ import { useI18n } from "../../../components/i18n-provider";
 import { ProtectedShell } from "../../../components/protected-shell";
 import { useNotification } from "../../../components/notification-provider";
 import { receiptOcrBreadcrumb } from "../../../lib/route-context";
-import { isUiDemoMode } from "../../../lib/ui-demo-mode";
-import { demoReceiptSessions } from "../../../lib/ui-demo-data";
 import { Surface } from "../../../components/ui/surface";
 import { EmptyState, LoadingState } from "../../../components/ui/empty-state";
 import { Button } from "../../../components/button";
@@ -26,93 +24,7 @@ export default function ReceiptOcrInboxPage() {
   const router = useRouter();
   const { lang, t } = useI18n();
   const notification = useNotification();
-  if (isUiDemoMode()) {
-    return (
-      <ProtectedShell title={t("receiptOcr.title")} showRouteBreadcrumb={false} hideContentHeader>
-        <div className="space-y-4">
-          <Surface padding="md">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p className="eyebrow-label">{t("navGroups.tools")}</p>
-                <h1 className="headline-lg mt-2 text-[var(--color-text-strong)]">{t("receiptOcr.title")}</h1>
-                <p className="body-md mt-2 text-[var(--color-text-muted)]">
-                  Demo mode: upload and polling are disabled. Use this inbox to validate layout and review flow.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="secondary" disabled>
-                  {t("receiptOcr.inbox.refresh")}
-                </Button>
-              </div>
-            </div>
-          </Surface>
 
-          <Breadcrumb
-            items={receiptOcrBreadcrumb("list", {
-              tools: t("navGroups.tools"),
-              receiptOcr: t("nav.receiptOcr"),
-              inbox: t("receiptOcr.breadcrumb.inbox"),
-              detail: t("shell.detail"),
-              receiptPrefix: t("receiptOcr.breadcrumb.receiptPrefix"),
-            })}
-          />
-
-          <Surface padding="md">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="eyebrow-label">{t("receiptOcr.upload.supportedTypes")}</p>
-                <h2 className="headline-sm mt-2 text-[var(--color-text-strong)]">{t("receiptOcr.upload.title")}</h2>
-                <p className="body-md mt-2 text-[var(--color-text-muted)]">{t("receiptOcr.upload.description")}</p>
-              </div>
-              <Button variant="primary" disabled>
-                {t("receiptOcr.upload.submit")}
-              </Button>
-            </div>
-          </Surface>
-
-          <Surface padding="md">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className="headline-sm text-[var(--color-text-strong)]">{t("receiptOcr.inbox.title")}</h2>
-                <p className="body-md mt-2 text-[var(--color-text-muted)]">{t("receiptOcr.inbox.description")}</p>
-              </div>
-              <span className="app-soft-chip">{demoReceiptSessions.length} {t("receiptOcr.inbox.sessionCountSuffix")}</span>
-            </div>
-
-            {demoReceiptSessions.length === 0 ? (
-              <div className="mt-4">
-                <EmptyState title={t("receiptOcr.inbox.empty")} description={t("receiptOcr.upload.description")} />
-              </div>
-            ) : (
-              <div className="mt-4 grid gap-2">
-                {demoReceiptSessions.map((item) => (
-                  <Surface key={item.receiptId} variant="interactive" padding="md">
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div className="min-w-0">
-                        <p className="title-sm text-[var(--color-text-strong)]">
-                          {item.merchant ?? t("receiptOcr.inbox.merchantPending")}
-                        </p>
-                        <p className="body-sm mt-1 text-[var(--color-text-muted)] font-mono">{item.receiptId}</p>
-                        <p className="body-sm mt-2 text-[var(--color-text-muted)]">
-                          {item.total ? `${item.total} ${item.currency ?? ""}`.trim() : t("receiptOcr.inbox.totalPending")}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 flex-col items-end gap-2">
-                        <span className="app-soft-chip">{item.status}</span>
-                        <Link href={`/tools/receipt-ocr/${item.receiptId}`} className="inline-flex">
-                          <Button variant="secondary">{t("receiptOcr.inbox.openDetail")}</Button>
-                        </Link>
-                      </div>
-                    </div>
-                  </Surface>
-                ))}
-              </div>
-            )}
-          </Surface>
-        </div>
-      </ProtectedShell>
-    );
-  }
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [items, setItems] = useState<ReceiptListItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
