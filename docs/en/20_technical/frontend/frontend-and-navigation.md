@@ -35,6 +35,8 @@
 ## UX Guideline Notes
 - Button interactions should include at least default, hover, pressed, disabled, loading, and success feedback where relevant.
 - Motion and feedback should support certainty in financial actions rather than add noise.
+- Screen-level visual language, hierarchy, and component fit should follow:
+  - [../../../rule/frontend-ui-ux-language-policy.md](../../../rule/frontend-ui-ux-language-policy.md)
 - Notifications follow a toast-first policy: use `NotificationProvider` / `useNotification()` for transient success and informational feedback.
 - Inline alerts should be reserved for validation errors, section-local load/save failures, and persistent recovery states such as undo actions that must remain attached to the current surface.
 
@@ -45,3 +47,4 @@
 - [navigation-and-core-ux.md](../../10_business/workflows/navigation-and-core-ux.md)
 - [calendar.md](../../10_business/workflows/calendar.md)
 - [color-system.md](./color-system.md)
+- [../../../rule/README.md](../../../rule/README.md)

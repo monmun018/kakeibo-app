@@ -35,6 +35,8 @@
 ## Ghi chú guideline UX
 - Tương tác nút nên có ít nhất các trạng thái default, hover, pressed, disabled, loading, và success khi phù hợp.
 - Motion và feedback nên tăng cảm giác chắc chắn trong hành động tài chính thay vì tạo nhiễu.
+- Visual language ở cấp màn hình, hierarchy, và component fit nên theo policy:
+  - [../../../rule/frontend-ui-ux-language-policy.md](../../../rule/frontend-ui-ux-language-policy.md)
 - Notification theo policy `toast-first`: dùng `NotificationProvider` / `useNotification()` cho các thông báo success và info có tính chất tạm thời.
 - Chỉ giữ alert inline cho lỗi validation, lỗi load/save gắn với một vùng cụ thể, hoặc trạng thái recovery/persistent như undo cần bám vào đúng surface hiện tại.
 
@@ -46,3 +48,4 @@
 - [calendar.md](../../10_business/workflows/calendar.md)
 - [color-system.md](./color-system.md)
 - [dashboard-actionable-overview-spec.md](./dashboard-actionable-overview-spec.md)
+- [../../../rule/README.md](../../../rule/README.md)
