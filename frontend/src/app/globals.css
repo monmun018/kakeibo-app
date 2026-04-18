@@ -380,7 +380,7 @@ code {
   }
 
   .app-sidebar-link {
-    @apply flex items-center gap-3 rounded-[14px] px-3 py-2 text-[var(--color-text-base)] transition-[background-color,color];
+    @apply flex items-center gap-3 rounded-[12px] px-3 py-2 text-[var(--color-text-base)] transition-[background-color,color];
     transition-duration: 180ms;
     transition-timing-function: ease-out;
   }

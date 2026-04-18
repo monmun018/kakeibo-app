@@ -12,7 +12,7 @@ import {
   FileStack,
   LayoutDashboard,
   ScanSearch,
-  Settings2,
+  Settings,
   Sparkles,
   UserRound,
   Wrench,
@@ -39,6 +39,8 @@ type Props = {
 };
 
 const SIDEBAR_STORAGE_KEY = "sidebar-collapsed";
+const SIDEBAR_WIDTH_EXPANDED = "240px";
+const SIDEBAR_WIDTH_COLLAPSED = "72px";
 
 function moduleFromPath(pathname: string) {
   const [segment] = pathname.split("/").filter(Boolean);
@@ -179,6 +181,9 @@ function NavIcon({
       </svg>
     );
   }
+  if (icon === "settings") {
+    return <Settings className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  }
   if (icon === "importPdf") {
     return <FileStack className={cls} aria-hidden="true" strokeWidth={1.9} />;
   }
@@ -208,12 +213,16 @@ function SidebarNavItem({
     <Link
       ref={active ? activeItemRef : undefined}
       href={target}
-      className={`app-sidebar-link relative z-10 ${active ? "app-sidebar-link-active" : ""} ${collapsed ? "justify-center px-0" : ""}`}
+      className={`app-sidebar-link relative z-10 ${active ? "app-sidebar-link-active" : ""} ${
+        collapsed ? "justify-center gap-0 px-0" : ""
+      }`}
       aria-current={active ? "page" : undefined}
       title={collapsed ? label : undefined}
     >
       <span
-        className={`inline-flex h-9 w-9 items-center justify-center rounded-[10px] transition-all duration-200 ${active ? "bg-transparent" : "bg-transparent"} `}
+        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] transition-all duration-200 ${
+          active ? "bg-transparent" : "bg-transparent"
+        } `}
       >
         <NavIcon icon={item.icon} active={active} />
       </span>
@@ -242,7 +251,6 @@ export function ProtectedShell({
   const [status, setStatus] = useState<"checking" | "ready" | "redirecting">("checking");
   const [navOpen, setNavOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
-  const [desktopUserOpen, setDesktopUserOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [userName, setUserName] = useState("User");
   const [planTier, setPlanTier] = useState<"free" | "paid">("free");
@@ -253,6 +261,23 @@ export function ProtectedShell({
   const activeDesktopItemRef = useRef<HTMLAnchorElement | null>(null);
   const { t, lang, setLang, locales } = useI18n();
   const apiBaseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
+  const sidebarLayoutClasses = sidebarCollapsed
+    ? {
+        width: "w-[72px]",
+        header: "px-3 py-3",
+        body: "px-2 py-2",
+        navGap: "space-y-1",
+        footer: "px-2 py-2",
+        cta: "gap-0 px-0 py-2",
+      }
+    : {
+        width: "w-[240px]",
+        header: "px-4 py-3",
+        body: "px-2 py-2",
+        navGap: "space-y-1",
+        footer: "px-2 py-2",
+        cta: "gap-2 px-3 py-2",
+      };
 
   const breadcrumbLabel = useMemo(() => {
     const segments = pathname.split("/").filter(Boolean);
@@ -319,7 +344,6 @@ export function ProtectedShell({
   useEffect(() => {
     setNavOpen(false);
     setMobileMoreOpen(false);
-    setDesktopUserOpen(false);
   }, [pathname]);
 
   useLayoutEffect(() => {
@@ -391,7 +415,7 @@ export function ProtectedShell({
             } ${compact ? "justify-center" : ""}`}
             aria-current={active ? "page" : undefined}
           >
-            {item.id === "profile" ? <UserRound className="h-4 w-4" /> : <Settings2 className="h-4 w-4" />}
+            <UserRound className="h-4 w-4" />
             {!compact ? <span>{t(item.labelKey)}</span> : null}
           </Link>
         );
@@ -423,11 +447,11 @@ export function ProtectedShell({
       <div className="flex min-h-screen">
         <aside
           className={`fixed inset-y-0 left-0 z-30 hidden border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] transition-[width] duration-300 ease-out lg:flex lg:flex-col ${
-            sidebarCollapsed ? "w-[84px]" : "w-[248px]"
+            sidebarLayoutClasses.width
           }`}
         >
           <div
-            className={`border-b border-[var(--color-border-subtle)] ${sidebarCollapsed ? "px-4 py-4" : "px-5 py-4"}`}
+            className={`border-b border-[var(--color-border-subtle)] ${sidebarLayoutClasses.header}`}
           >
             <SidebarBrand
               collapsed={sidebarCollapsed}
@@ -437,8 +461,12 @@ export function ProtectedShell({
             />
           </div>
 
-          <div className="flex-1 overflow-y-auto px-3 py-3">
-            <nav ref={desktopNavRef} className="relative space-y-1" aria-label={t("shell.workspace")}>
+          <div className={`flex-1 overflow-y-auto ${sidebarLayoutClasses.body}`}>
+            <nav
+              ref={desktopNavRef}
+              className={`relative ${sidebarLayoutClasses.navGap}`}
+              aria-label={t("shell.workspace")}
+            >
               {!sidebarCollapsed && desktopNavIndicator ? (
                 <div
                   className="pointer-events-none absolute left-0 right-0 rounded-[14px] bg-[rgba(218,244,235,0.72)] transition-[top,height] duration-250 ease-out"
@@ -459,15 +487,13 @@ export function ProtectedShell({
             </nav>
           </div>
 
-          <div className="border-t border-[var(--color-border-subtle)] p-4">
+          <div className={`border-t border-[var(--color-border-subtle)] ${sidebarLayoutClasses.footer}`}>
             <Link
               href="/transactions/new"
-              className={`label-lg inline-flex w-full items-center justify-center gap-2 overflow-hidden rounded-[14px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 py-2.5 text-white shadow-[0_8px_18px_rgba(29,140,112,0.22)] transition-[padding,opacity] duration-200 hover:opacity-95 ${
-                sidebarCollapsed ? "px-0" : ""
-              }`}
+              className={`label-lg inline-flex w-full items-center justify-center overflow-hidden rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_8px_18px_rgba(29,140,112,0.22)] transition-[padding,opacity,gap] duration-200 hover:opacity-95 ${sidebarLayoutClasses.cta}`}
               title={sidebarCollapsed ? t("nav.newTransaction") : undefined}
             >
-              <Sparkles className="h-4 w-4" />
+              <Sparkles className="h-4 w-4 shrink-0" />
               <span
                 className={`overflow-hidden transition-[max-width,opacity] duration-200 ${
                   sidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[160px] opacity-100"
@@ -476,70 +502,14 @@ export function ProtectedShell({
                 {t("nav.newTransaction")}
               </span>
             </Link>
-
-            <div className="relative mt-3">
-              <button
-                type="button"
-                onClick={() => setDesktopUserOpen((value) => !value)}
-                className={`flex w-full items-center rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] transition-[padding,gap,background-color,box-shadow] duration-200 hover:bg-white ${
-                  sidebarCollapsed ? "justify-center px-2.5 py-2.5" : "gap-3 px-3 py-3"
-                }`}
-                aria-expanded={desktopUserOpen}
-              >
-                <span className="label-lg inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-100)_0%,#ffffff_100%)] font-extrabold text-[var(--color-primary-900)]">
-                  {userName.slice(0, 1).toUpperCase()}
-                </span>
-                <span
-                  className={`min-w-0 overflow-hidden text-left transition-[max-width,opacity] duration-200 ${
-                    sidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[132px] opacity-100"
-                  }`}
-                >
-                  <span className="title-sm block truncate text-[var(--color-text-strong)]">{userName}</span>
-                </span>
-              </button>
-
-              {desktopUserOpen ? (
-                <div
-                  className={`absolute bottom-full z-20 mb-3 rounded-[16px] border border-[var(--color-border-default)] bg-white p-2 shadow-[var(--shadow-raised)] ${
-                    sidebarCollapsed ? "left-[72px] w-[220px]" : "left-0 w-full min-w-[220px]"
-                  }`}
-                >
-                  <div className="grid gap-1">{renderUtilityLinks()}</div>
-                  <div className="mt-2 rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-3">
-                    <p className="eyebrow-label mb-2">{t("common.language")}</p>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {locales.map((loc) => (
-                        <button
-                          key={loc}
-                          type="button"
-                          onClick={() => setLang(loc as never)}
-                          className={`label-md rounded-[10px] px-2 py-2 transition ${
-                            lang === loc
-                              ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                              : "bg-white text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)]"
-                          }`}
-                        >
-                          {loc.toUpperCase()}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={logout}
-                    className="label-lg mt-2 inline-flex w-full items-center justify-center rounded-[12px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-2.5 text-[var(--color-error-800)] transition hover:bg-[var(--color-error-100)]"
-                  >
-                    {t("common.logout")}
-                  </button>
-                </div>
-              ) : null}
-            </div>
           </div>
         </aside>
 
         <div
           className="min-w-0 flex-1 lg:ml-[var(--sidebar-width)]"
-          style={{ "--sidebar-width": sidebarCollapsed ? "84px" : "248px" } as React.CSSProperties}
+          style={{
+            "--sidebar-width": sidebarCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED,
+          } as React.CSSProperties}
         >
           <header className="sticky top-0 z-30 border-b border-[var(--color-border-subtle)] bg-[rgba(246,247,245,0.84)] px-4 py-2.5 backdrop-blur md:px-5 lg:hidden">
             <div className="flex items-center justify-between gap-3">

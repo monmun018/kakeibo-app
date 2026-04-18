@@ -73,6 +73,8 @@ describe("ProtectedShell", () => {
 
     expect(localStorage.getItem("sidebar-collapsed")).toBe("1");
     expect(screen.getByLabelText(/expand sidebar/i)).toBeInTheDocument();
+    expect(screen.getByTitle(/dashboard/i)).toHaveClass("gap-0");
+    expect(screen.getByTitle(/new transaction/i)).toHaveClass("gap-0");
   });
 
   it("opens the mobile more sheet with overflow destinations and utility links", async () => {

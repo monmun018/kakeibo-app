@@ -477,7 +477,7 @@ export default function NewTransactionPage() {
                           ? "border-[var(--color-error-300)] bg-[var(--color-error-50)] text-[var(--color-error-700)]"
                           : item.type === "income"
                             ? "border-[var(--color-success-200)] bg-[var(--color-success-50)] text-[var(--color-success-700)]"
-                            : "border-[var(--color-primary-400)] bg-[var(--color-primary-50)] text-[var(--color-primary-700)]"
+                            : "border-[var(--color-info-300)] bg-[var(--color-info-50)] text-[var(--color-info-700)]"
                       }`}
                     >
                       {item.type === "expense" ? <ArrowDownLeft className="h-3.5 w-3.5" /> : null}

@@ -3,7 +3,7 @@
 import { Dialog, Transition } from "@headlessui/react";
 import { ChangeEvent, Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Filter, Plus, Search, Trash2 } from "lucide-react";
+import { Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { ProtectedShell } from "../../components/protected-shell";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -633,7 +633,7 @@ function TransactionsLivePage() {
                 onClick={() => setShowFilterModal(true)}
                 className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-white px-3.5 text-[14px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
               >
-                <Filter className="h-4 w-4" />
+                <SlidersHorizontal className="h-4 w-4" />
                 Lọc
               </button>
               <button

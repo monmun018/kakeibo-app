@@ -23,6 +23,7 @@ import { Surface } from "../../components/ui/surface";
 import { useNotification } from "../../components/notification-provider";
 import { ToggleSwitch } from "../../components/ui/toggle-switch";
 import { applyThemeToDocument, loadAppSettings, saveAppSettings, type AppSettings, type ThemeMode } from "../../lib/app-settings";
+import type { Locale } from "../../i18n/translations";
 
 function downloadJson(filename: string, data: unknown) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -83,8 +84,14 @@ function settingRow({
   );
 }
 
+const languageOptions: Array<{ id: Locale; label: string }> = [
+  { id: "vi", label: "Tiếng Việt" },
+  { id: "en", label: "English" },
+  { id: "ja", label: "日本語" },
+];
+
 export default function SettingsPage() {
-  const { t } = useI18n();
+  const { lang, setLang, t } = useI18n();
   const notification = useNotification();
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
   const [currencyOpen, setCurrencyOpen] = useState(false);
@@ -98,7 +105,6 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
 
   const theme: ThemeMode = settings.theme;
-  const lang = typeof document !== "undefined" ? document.documentElement.lang : "vi";
   const currentLanguageLabel = lang === "ja" ? "日本語" : lang === "en" ? "English" : "Tiếng Việt";
 
   useEffect(() => {
@@ -648,26 +654,19 @@ export default function SettingsPage() {
                 <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">Ngôn ngữ</Dialog.Title>
                 <Dialog.Description className="body-md mt-2 text-[var(--color-text-muted)]">Chọn ngôn ngữ hiển thị.</Dialog.Description>
                 <div className="mt-4 grid gap-2">
-                  {[
-                    { id: "vi", label: "Tiếng Việt" },
-                    { id: "en", label: "English" },
-                    { id: "ja", label: "日本語" },
-                  ].map((loc) => (
+                  {languageOptions.map((loc) => (
                     <button
                       key={loc.id}
                       type="button"
                       onClick={() => {
-                        // Use I18nProvider persistence (localStorage + html[lang]).
-                        localStorage.setItem("lang", loc.id);
-                        document.documentElement.lang = loc.id;
+                        setLang(loc.id);
                         setLanguageOpen(false);
                         notification.success("Saved.");
-                        window.location.reload();
                       }}
                       className="flex items-center justify-between rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-4 py-3 text-left text-[var(--color-text-base)] transition hover:bg-[var(--color-bg-subtle)]"
                     >
                       <span className="title-sm">{loc.label}</span>
-                      <span className="label-md">{document.documentElement.lang === loc.id ? "✓" : ""}</span>
+                      <span className="label-md">{lang === loc.id ? "✓" : ""}</span>
                     </button>
                   ))}
                 </div>

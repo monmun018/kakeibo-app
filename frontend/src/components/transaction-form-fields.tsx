@@ -38,7 +38,7 @@ function pillClass(selected: boolean, tone: TransactionType | "neutral") {
   if (tone === "income") {
     return "border-[var(--color-success-200)] bg-[var(--color-success-50)] text-[var(--color-success-900)]";
   }
-  return "border-[var(--color-primary-400)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]";
+  return "border-[var(--color-info-300)] bg-[var(--color-info-50)] text-[var(--color-info-900)]";
 }
 
 export function TransactionFormFields({
@@ -62,7 +62,7 @@ export function TransactionFormFields({
       ? "var(--color-error-700)"
       : form.type === "income"
         ? "var(--color-success-600)"
-        : "var(--color-primary-700)";
+        : "var(--color-info-700)";
   const amountSign = form.type === "expense" ? "−" : form.type === "income" ? "+" : "⇄";
   const amountDisplay = form.amount ? formatNumberAmount(Number(form.amount || 0)) : "";
 
@@ -129,7 +129,7 @@ export function TransactionFormFields({
                     ? "bg-[#fff0f0] text-[var(--color-error-700)]"
                     : tone === "income"
                       ? "bg-[#f0fdf4] text-[var(--color-success-700)]"
-                      : "bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
+                      : "bg-[var(--color-info-50)] text-[var(--color-info-900)]"
                   : "bg-transparent text-[var(--color-text-muted)]"
               }`}
             >
@@ -141,7 +141,7 @@ export function TransactionFormFields({
                       ? "bg-[var(--color-error-700)]"
                       : tone === "income"
                         ? "bg-[var(--color-success-600)]"
-                        : "bg-[var(--color-primary-700)]"
+                        : "bg-[var(--color-info-700)]"
                   }`}
                 />
               ) : null}
@@ -162,7 +162,7 @@ export function TransactionFormFields({
               ? "linear-gradient(180deg, #fff8f8 0%, #fff 60%)"
               : form.type === "income"
                 ? "linear-gradient(180deg, #f5fdf7 0%, #fff 60%)"
-                : "linear-gradient(180deg, var(--color-primary-50) 0%, #fff 60%)",
+                : "linear-gradient(180deg, var(--color-info-50) 0%, #fff 60%)",
         }}
       >
         <div className="mb-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--color-text-muted)]">

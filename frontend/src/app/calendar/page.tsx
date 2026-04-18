@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { SlidersHorizontal } from "lucide-react";
 import { Button } from "../../components/button";
 import { ProtectedShell } from "../../components/protected-shell";
 import {
@@ -718,7 +719,10 @@ export default function CalendarPage() {
           </div>
 
           <details className="mt-3 rounded-lg border border-slate-200 p-3">
-            <summary className="cursor-pointer text-sm font-semibold text-slate-700">{t("calendar.filters.advanced")}</summary>
+            <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-slate-700 [&::-webkit-details-marker]:hidden">
+              <SlidersHorizontal className="h-4 w-4" />
+              {t("calendar.filters.advanced")}
+            </summary>
             <div className="mt-3 grid gap-2">
               <select
                 value={categoryId}

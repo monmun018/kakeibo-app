@@ -388,7 +388,6 @@ export default function BudgetsPage() {
             const barClass = row.percentage > 100 ? "bg-rose-500" : row.percentage > 70 ? "bg-amber-500" : "bg-emerald-500";
             const rowState = rowActionState[row.categoryId] ?? "idle";
             const isSaving = rowState === "saving";
-            const isSuccess = rowState === "success";
             const isHighlighted = rowSuccessHighlight[row.categoryId] === true;
             const CategoryIcon = getCategoryIcon(row.categoryIcon);
             const statusBadgeClass =
@@ -471,11 +470,7 @@ export default function BudgetsPage() {
                       <Button
                         type="submit"
                         size="md"
-                        variant={isSuccess ? "success" : "primary"}
-                        loading={isSaving}
-                        success={isSuccess}
-                        loadingLabel={t("budgetsPage.status.processing")}
-                        successLabel={t("budgetsPage.status.saved")}
+                        disabled={isSaving}
                         className="w-full sm:w-[152px]"
                       >
                         Update
