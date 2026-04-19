@@ -53,16 +53,13 @@ function settingRow({
   tone?: "default" | "danger";
 }) {
   const interactive = Boolean(onClick);
+  const hasTrailingContent = Boolean(right);
   const showChevron = interactive && !right;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={!interactive}
-      className={`flex w-full items-center gap-4 px-4 py-[13px] text-left transition ${
-        interactive ? "hover:bg-[var(--color-bg-subtle)]/50" : ""
-      }`}
-    >
+  const className = `flex w-full items-center gap-4 px-4 py-[13px] text-left transition ${
+    interactive ? "hover:bg-[var(--color-bg-subtle)]/50" : ""
+  }`;
+  const content = (
+    <>
       <span
         className={`inline-flex h-11 w-11 items-center justify-center rounded-[12px] ${
           tone === "danger"
@@ -80,7 +77,36 @@ function settingRow({
       </span>
       {right ? <span className="shrink-0">{right}</span> : null}
       {showChevron ? <ChevronRight className="ml-2 h-4 w-4 text-[var(--color-text-muted)]" aria-hidden="true" /> : null}
-    </button>
+    </>
+  );
+
+  if (interactive && !hasTrailingContent) {
+    return (
+      <button type="button" onClick={onClick} className={className}>
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={
+        interactive
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onClick?.();
+              }
+            }
+          : undefined
+      }
+      className={className}
+    >
+      {content}
+    </div>
   );
 }
 

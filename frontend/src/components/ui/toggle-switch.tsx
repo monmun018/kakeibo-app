@@ -20,7 +20,10 @@ export function ToggleSwitch({
       aria-checked={checked}
       aria-label={ariaLabel}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
+      onClick={(event) => {
+        event.stopPropagation();
+        onChange(!checked);
+      }}
       className={cn(
         "relative inline-flex h-6 w-11 items-center rounded-full border transition",
         "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]",
@@ -39,4 +42,3 @@ export function ToggleSwitch({
     </button>
   );
 }
-
