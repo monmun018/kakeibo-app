@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { Dispatch, KeyboardEvent, SetStateAction, useEffect, useMemo } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight } from "lucide-react";
+import { ArrowLeftRight } from "lucide-react";
 import { useI18n } from "./i18n-provider";
 import { formatNumberAmount } from "../lib/money-format";
+import { getTransactionTypeIcon } from "../lib/transaction-type-icon";
 
 export type TransactionType = "income" | "expense" | "transfer";
 export type TransactionFormAccount = { id: string; name: string; currency: string; icon?: string; color?: string };
@@ -63,7 +64,7 @@ export function TransactionFormFields({
       : form.type === "income"
         ? "var(--color-success-600)"
         : "var(--color-info-700)";
-  const amountSign = form.type === "expense" ? "−" : form.type === "income" ? "+" : "⇄";
+  const amountSign = form.type === "expense" ? "−" : form.type === "income" ? "+" : null;
   const amountDisplay = form.amount ? formatNumberAmount(Number(form.amount || 0)) : "";
 
   useEffect(() => {
@@ -145,9 +146,10 @@ export function TransactionFormFields({
                   }`}
                 />
               ) : null}
-              {option === "expense" ? <ArrowDownLeft className="h-4 w-4" /> : null}
-              {option === "income" ? <ArrowUpRight className="h-4 w-4" /> : null}
-              {option === "transfer" ? <ArrowLeftRight className="h-4 w-4" /> : null}
+              {(() => {
+                const OptionIcon = getTransactionTypeIcon(option);
+                return <OptionIcon className="h-4 w-4" strokeWidth={2.25} />;
+              })()}
               <span>{t(`calendar.type.${option}`)}</span>
             </button>
           );
@@ -169,9 +171,20 @@ export function TransactionFormFields({
           {`${t("transactions.modal.amount")}${accountCurrency(form.accountId) ? ` (${accountCurrency(form.accountId).toUpperCase()})` : ""}`}
         </div>
         <div className="flex items-center justify-center">
-          <span className="mr-1 text-[32px] font-extrabold leading-none" style={{ color: form.amount ? amountColor : "var(--color-border-default)" }}>
-            {amountSign}
-          </span>
+          {amountSign ? (
+            <span
+              className="mr-1 text-[32px] font-extrabold leading-none"
+              style={{ color: form.amount ? amountColor : "var(--color-border-default)" }}
+            >
+              {amountSign}
+            </span>
+          ) : (
+            <ArrowLeftRight
+              className="mr-1 h-7 w-7"
+              strokeWidth={2.5}
+              style={{ color: form.amount ? amountColor : "var(--color-border-default)" }}
+            />
+          )}
           <input
             type="number"
             step="any"

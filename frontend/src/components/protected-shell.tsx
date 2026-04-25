@@ -10,10 +10,13 @@ import {
   Clock3,
   CreditCard,
   FileStack,
-  LayoutDashboard,
+  ChartPie,
+  LayoutGrid,
+  List,
   ScanSearch,
   Settings,
   Sparkles,
+  Tag,
   UserRound,
   Wrench,
 } from "lucide-react";
@@ -39,8 +42,18 @@ type Props = {
 };
 
 const SIDEBAR_STORAGE_KEY = "sidebar-collapsed";
-const SIDEBAR_WIDTH_EXPANDED = "248px";
-const SIDEBAR_WIDTH_COLLAPSED = "76px";
+const SIDEBAR_WIDTH_EXPANDED = "240px";
+const SIDEBAR_WIDTH_COLLAPSED = "72px";
+const DESKTOP_NAV_ORDER = [
+  "dashboard",
+  "calendar",
+  "transactions",
+  "accounts",
+  "categories",
+  "budgets",
+  "tools",
+  "settings",
+];
 
 function moduleFromPath(pathname: string) {
   const [segment] = pathname.split("/").filter(Boolean);
@@ -70,8 +83,8 @@ function isUtilityLinkActive(pathname: string, href: string) {
 function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-[9px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_2px_8px_rgba(29,140,112,0.267)] ${
-        compact ? "h-8 w-8 text-[14px]" : "h-8 w-8 text-[14px]"
+      className={`inline-flex items-center justify-center rounded-[14px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_8px_18px_rgba(29,140,112,0.22)] ${
+        compact ? "h-9 w-9 text-[16px]" : "h-10 w-10 text-[18px]"
       }`}
     >
       <span className="font-extrabold leading-none">K</span>
@@ -108,18 +121,20 @@ function SidebarBrand({
   }
 
   return (
-    <div className="flex items-center gap-[10px]">
+    <div className="group relative flex items-center gap-3">
       <BrandMark />
       <div className="min-w-0 flex-1 overflow-hidden">
-        <div className="truncate text-[14px] font-extrabold leading-none text-[var(--color-text-strong)]">Kakeibo</div>
-        <div className="truncate pt-[3px] text-[10px] font-medium leading-none text-[var(--color-text-muted)]">
+        <div className="title-lg truncate font-extrabold leading-tight text-[var(--color-text-strong)]">
+          Kakeibo
+        </div>
+        <div className="supporting-text truncate font-medium leading-tight text-[var(--color-text-muted)]">
           Quản lý tài chính
         </div>
       </div>
       <button
         type="button"
         onClick={onToggle}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] transition hover:bg-[var(--color-surface-default)]"
+        className="absolute right-0 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[10px] border border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] opacity-0 shadow-sm transition hover:bg-[var(--color-surface-default)] group-hover:opacity-100 focus:opacity-100"
         aria-label={collapseLabel}
         title={collapseLabel}
       >
@@ -140,10 +155,10 @@ function NavIcon({
 }) {
   const cls = `${className} ${active ? "text-[var(--brand-strong)]" : "text-[var(--color-text-muted)]"}`;
   if (icon === "dashboard") {
-    return <LayoutDashboard className={cls} aria-hidden="true" strokeWidth={1.9} />;
+    return <LayoutGrid className={cls} aria-hidden="true" strokeWidth={1.9} />;
   }
   if (icon === "transactions") {
-    return <Clock3 className={cls} aria-hidden="true" strokeWidth={1.9} />;
+    return <List className={cls} aria-hidden="true" strokeWidth={1.9} />;
   }
   if (icon === "newTransaction") {
     return (
@@ -160,26 +175,13 @@ function NavIcon({
     return <CreditCard className={cls} aria-hidden="true" strokeWidth={1.9} />;
   }
   if (icon === "categories") {
-    return (
-      <svg viewBox="0 0 24 24" className={cls} fill="none" aria-hidden="true">
-        <circle cx="7" cy="7" r="3" stroke="currentColor" strokeWidth="1.8" />
-        <circle cx="17" cy="7" r="3" stroke="currentColor" strokeWidth="1.8" />
-        <circle cx="7" cy="17" r="3" stroke="currentColor" strokeWidth="1.8" />
-        <circle cx="17" cy="17" r="3" stroke="currentColor" strokeWidth="1.8" />
-      </svg>
-    );
+    return <Tag className={cls} aria-hidden="true" strokeWidth={1.9} />;
   }
   if (icon === "budgets") {
-    return (
-      <svg viewBox="0 0 24 24" className={cls} fill="none" aria-hidden="true">
-        <path
-          d="M4 19V5M10 19V9M16 19V12M22 19V7"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-      </svg>
-    );
+    return <ChartPie className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  }
+  if (icon === "tools") {
+    return <Wrench className={cls} aria-hidden="true" strokeWidth={1.9} />;
   }
   if (icon === "settings") {
     return <Settings className={cls} aria-hidden="true" strokeWidth={1.9} />;
@@ -216,19 +218,15 @@ function SidebarNavItem({
       aria-current={active ? "page" : undefined}
       title={collapsed ? label : undefined}
     >
-      <span
-        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] transition-all duration-200 ${
-          active ? "bg-white/85 shadow-[inset_0_0_0_1px_rgba(199,205,202,0.65)]" : "bg-transparent"
-        } `}
-      >
-        <NavIcon icon={item.icon} active={active} />
+      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center">
+        <NavIcon icon={item.icon} active={active} className="h-[18px] w-[18px]" />
       </span>
       <span
         className={`min-w-0 overflow-hidden transition-[max-width,opacity,transform] duration-200 ease-out ${
-          collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[160px] translate-x-0 opacity-100"
+          collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[190px] translate-x-0 opacity-100"
         }`}
       >
-        <span className="label-lg block truncate">{label}</span>
+        <span className="block truncate">{label}</span>
       </span>
     </Link>
   );
@@ -255,18 +253,18 @@ export function ProtectedShell({
   const apiBaseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
   const sidebarLayoutClasses = sidebarCollapsed
     ? {
-        width: "w-[76px]",
-        header: "px-3 py-3",
-        body: "px-2 py-2",
-        navGap: "space-y-1",
-        footer: "px-2 py-2",
+        width: "w-[72px]",
+        header: "px-3 py-5",
+        body: "px-2 py-4",
+        navGap: "space-y-1.5",
+        footer: "px-3 py-3",
         cta: "gap-0 px-0 py-2",
       }
     : {
-        width: "w-[248px]",
-        header: "px-4 py-3",
-        body: "px-3 py-3",
-        navGap: "space-y-4",
+        width: "w-[240px]",
+        header: "px-6 py-6",
+        body: "px-4 py-4",
+        navGap: "space-y-1.5",
         footer: "px-2 py-2",
         cta: "gap-2 px-3 py-2",
       };
@@ -294,17 +292,12 @@ export function ProtectedShell({
     return mapped.join(" / ");
   }, [pathname, t]);
 
-  const desktopNavGroups = useMemo(
-    () =>
-      navigationGroups
-        .map((group) => ({
-          ...group,
-          items: group.items.filter((item) => item.id !== "new-transaction"),
-        }))
-        .filter((group) => group.items.length > 0),
-    [],
-  );
-  const desktopNavItems = useMemo(() => desktopNavGroups.flatMap((group) => group.items), [desktopNavGroups]);
+  const desktopNavItems = useMemo(() => {
+    const itemsById = new Map(
+      navigationGroups.flatMap((group) => group.items).map((item) => [item.id, item]),
+    );
+    return DESKTOP_NAV_ORDER.map((id) => itemsById.get(id)).filter((item): item is NavItem => Boolean(item));
+  }, []);
 
   useEffect(() => {
     const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
@@ -420,13 +413,11 @@ export function ProtectedShell({
     <div className="app-shell-bg min-h-screen">
       <div className="flex min-h-screen">
         <aside
-          className={`fixed inset-y-0 left-0 z-30 hidden border-r border-[rgba(198,204,199,0.82)] bg-[linear-gradient(180deg,#f7f8f6_0%,#f2f3ef_100%)] shadow-[inset_-1px_0_0_rgba(255,255,255,0.72)] transition-[width] duration-300 ease-out lg:flex lg:flex-col ${
+          className={`fixed inset-y-0 left-0 z-30 hidden border-r border-[rgba(222,226,223,0.9)] bg-white transition-[width] duration-300 ease-out lg:flex lg:flex-col ${
             sidebarLayoutClasses.width
           }`}
         >
-          <div
-            className={`border-b border-[var(--color-border-subtle)] ${sidebarLayoutClasses.header}`}
-          >
+          <div className={`border-b border-[var(--color-border-subtle)] ${sidebarLayoutClasses.header}`}>
             <SidebarBrand
               collapsed={sidebarCollapsed}
               onToggle={() => setSidebarCollapsed((value) => !value)}
@@ -437,52 +428,26 @@ export function ProtectedShell({
 
           <div className={`flex-1 overflow-y-auto ${sidebarLayoutClasses.body}`}>
             <nav className={sidebarLayoutClasses.navGap} aria-label={t("shell.workspace")}>
-              {desktopNavGroups.map((group) => (
-                <section key={group.id} className={sidebarCollapsed ? "space-y-1" : "space-y-2"}>
-                  {!sidebarCollapsed ? (
-                    <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]/80">
-                      {t(group.labelKey)}
-                    </p>
-                  ) : null}
-                  <div className="space-y-1">
-                    {group.items.map((item) => (
-                      <SidebarNavItem
-                        key={item.id}
-                        item={item}
-                        pathname={pathname}
-                        collapsed={sidebarCollapsed}
-                        label={t(item.labelKey)}
-                      />
-                    ))}
-                  </div>
-                </section>
+              {desktopNavItems.map((item) => (
+                <SidebarNavItem
+                  key={item.id}
+                  item={item}
+                  pathname={pathname}
+                  collapsed={sidebarCollapsed}
+                  label={t(item.labelKey)}
+                />
               ))}
             </nav>
-          </div>
-
-          <div className={`border-t border-[var(--color-border-subtle)] ${sidebarLayoutClasses.footer}`}>
-            <Link
-              href="/transactions/new"
-              className={`label-lg inline-flex w-full items-center justify-center overflow-hidden rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_8px_18px_rgba(29,140,112,0.22)] transition-[padding,opacity,gap] duration-200 hover:opacity-95 ${sidebarLayoutClasses.cta}`}
-              title={sidebarCollapsed ? t("nav.newTransaction") : undefined}
-            >
-              <Sparkles className="h-4 w-4 shrink-0" />
-              <span
-                className={`overflow-hidden transition-[max-width,opacity] duration-200 ${
-                  sidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[160px] opacity-100"
-                }`}
-              >
-                {t("nav.newTransaction")}
-              </span>
-            </Link>
           </div>
         </aside>
 
         <div
           className="min-w-0 flex-1 lg:ml-[var(--sidebar-width)]"
-          style={{
-            "--sidebar-width": sidebarCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED,
-          } as React.CSSProperties}
+          style={
+            {
+              "--sidebar-width": sidebarCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED,
+            } as React.CSSProperties
+          }
         >
           <header className="sticky top-0 z-30 border-b border-[var(--color-border-subtle)] bg-[rgba(246,247,245,0.84)] px-4 py-2.5 backdrop-blur md:px-5 lg:hidden">
             <div className="flex items-center justify-between gap-3">
@@ -569,10 +534,10 @@ export function ProtectedShell({
               <div className="flex items-center gap-[10px] overflow-hidden">
                 <BrandMark compact />
                 <div className="overflow-hidden">
-                  <p className="truncate text-[14px] font-extrabold leading-none text-[var(--color-text-strong)]">
+                  <p className="body-lg truncate font-extrabold leading-none text-[var(--color-text-strong)]">
                     Kakeibo
                   </p>
-                  <p className="truncate pt-[3px] text-[10px] font-medium leading-none text-[var(--color-text-muted)]">
+                  <p className="label-sm truncate pt-[3px] font-medium leading-none text-[var(--color-text-muted)]">
                     Quản lý tài chính
                   </p>
                 </div>

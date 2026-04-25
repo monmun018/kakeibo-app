@@ -139,7 +139,7 @@ export default function SettingsPage() {
   }, [settings]);
 
   const sectionLabelClass =
-    "px-1 text-[11px] font-bold uppercase tracking-[0.06em] text-[var(--color-text-muted)]";
+    "px-1 label-sm font-bold uppercase tracking-[0.06em] text-[var(--color-text-muted)]";
 
   return (
     <ProtectedShell

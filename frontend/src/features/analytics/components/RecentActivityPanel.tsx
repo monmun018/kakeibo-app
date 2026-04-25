@@ -5,6 +5,7 @@ import { ArrowRight, CircleAlert, ReceiptText } from "lucide-react";
 import { useI18n } from "../../../components/i18n-provider";
 import { Skeleton } from "../../../components/skeleton";
 import { formatCurrencyAmount } from "../../../lib/money-format";
+import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { RecentActivityItem } from "../types";
 
 type RecentActivityPanelProps = {
@@ -14,9 +15,15 @@ type RecentActivityPanelProps = {
 };
 
 function amountClass(type: RecentActivityItem["type"]) {
-  if (type === "income") return "text-emerald-700";
-  if (type === "expense") return "text-slate-950";
-  return "text-sky-700";
+  if (type === "income") return "text-[var(--color-success-700)]";
+  if (type === "expense") return "text-[var(--color-text-strong)]";
+  return "text-[var(--color-info-700)]";
+}
+
+function iconToneClass(type: RecentActivityItem["type"]) {
+  if (type === "income") return "bg-[var(--color-success-50)] text-[var(--color-success-700)]";
+  if (type === "transfer") return "bg-[var(--color-info-50)] text-[var(--color-info-700)]";
+  return "bg-[var(--color-error-50)] text-[var(--color-error-700)]";
 }
 
 function typeLabel(type: RecentActivityItem["type"], t: (key: string) => string) {
@@ -39,8 +46,8 @@ export function RecentActivityPanel({ items, loading, error }: RecentActivityPan
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="eyebrow-label">{t("dashboard.sections.review")}</p>
-          <h2 className="headline-sm mt-2 text-slate-950">{t("dashboard.recent.title")}</h2>
-          <p className="body-lg mt-2 text-slate-600">{t("dashboard.recent.description")}</p>
+          <h2 className="headline-sm mt-2 text-[var(--color-text-strong)]">{t("dashboard.recent.title")}</h2>
+          <p className="body-lg mt-2 text-[var(--color-text-muted)]">{t("dashboard.recent.description")}</p>
         </div>
         <Link
           href="/transactions"
@@ -82,45 +89,42 @@ export function RecentActivityPanel({ items, loading, error }: RecentActivityPan
           </Link>
         </div>
       ) : (
-        <div className="mt-5 space-y-3">
-          {items.map((item) => (
-            <Link
-              key={item.transactionId}
-              href={item.primaryActionTarget}
-              className="block rounded-[14px] border border-[var(--color-border-default)] bg-white p-3.5 transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
-            >
-              <div className="flex items-start justify-between gap-4">
+        <div className="mt-5 divide-y divide-[var(--color-border-subtle)] rounded-[14px] border border-[var(--color-border-subtle)] bg-white">
+          {items.map((item) => {
+            const TypeIcon = getTransactionTypeIcon(item.type);
+            return (
+              <Link
+                key={item.transactionId}
+                href={item.primaryActionTarget}
+                className="flex items-center gap-3 px-3.5 py-3 transition hover:bg-[var(--color-surface-muted)]"
+              >
+                <span
+                  className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] ${iconToneClass(item.type)}`}
+                  aria-label={typeLabel(item.type, t)}
+                >
+                  <TypeIcon className="h-5 w-5" strokeWidth={2.25} />
+                </span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="label-md inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
-                      {typeLabel(item.type, t)}
-                    </span>
-                    {item.reviewLabel ? (
-                      <span className="label-md inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">
-                        <CircleAlert className="h-3.5 w-3.5" />
-                        {item.reviewLabel}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="title-sm mt-3 text-slate-900">
-                    {item.categoryName ?? t("dashboard.recent.uncategorized")} · {item.accountName}
+                  <p className="title-sm truncate text-[var(--color-text-strong)]">
+                    {item.categoryName ?? t("dashboard.recent.uncategorized")}
                   </p>
-                  <p className="body-sm mt-1 text-slate-600">
-                    {formatDate(item.txnDate)}
+                  <p className="body-sm mt-0.5 truncate text-[var(--color-text-muted)]">
+                    {item.accountName} · {formatDate(item.txnDate)}
                     {item.note ? ` · ${item.note}` : ""}
                   </p>
+                  {item.reviewLabel ? (
+                    <span className="label-md mt-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--color-accent-50)] px-2 py-0.5 text-[var(--color-accent-900)]">
+                      <CircleAlert className="h-3 w-3" />
+                      {item.reviewLabel}
+                    </span>
+                  ) : null}
                 </div>
-                <div className="text-right">
-                  <p className={`title-md shrink-0 ${amountClass(item.type)}`}>
-                    {formatCurrencyAmount(item.amount, item.currency)}
-                  </p>
-                  <span className="label-md mt-3 inline-flex rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-700">
-                    {t("dashboard.actions.viewTransactions")}
-                  </span>
-                </div>
-              </div>
-            </Link>
-          ))}
+                <p className={`title-md shrink-0 ${amountClass(item.type)}`}>
+                  {formatCurrencyAmount(item.amount, item.currency)}
+                </p>
+              </Link>
+            );
+          })}
         </div>
       )}
     </article>

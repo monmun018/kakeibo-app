@@ -69,7 +69,7 @@ export default function AccountsPage() {
     currency: "USD",
     startingBalance: "0",
     icon: "wallet",
-    color: "#0ea5e9",
+    color: `var(--color-primary-500)`,
   });
 
   const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
@@ -119,7 +119,7 @@ export default function AccountsPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ name: "", type: "cash", currency: "USD", startingBalance: "0", icon: "wallet", color: "#0ea5e9" });
+    setForm({ name: "", type: "cash", currency: "USD", startingBalance: "0", icon: "wallet", color: `var(--color-primary-500)` });
     setError(null);
     setShowModal(true);
   };
@@ -132,7 +132,7 @@ export default function AccountsPage() {
       currency: account.currency || "USD",
       startingBalance: account.startingBalance !== undefined ? String(account.startingBalance) : "0",
       icon: account.icon || "wallet",
-      color: account.color || "#0ea5e9",
+      color: account.color || `var(--color-primary-500)`,
     });
     setError(null);
     setShowModal(true);
@@ -154,7 +154,7 @@ export default function AccountsPage() {
         currency: form.currency.trim().toUpperCase(),
         startingBalance: Number(form.startingBalance || 0),
         icon: form.icon.trim() || "wallet",
-        color: form.color.trim() || "#0ea5e9",
+        color: form.color.trim() || `var(--color-primary-500)`,
       };
       if (!body.name) {
         setError(t("accountsPage.errors.nameRequired"));
@@ -262,12 +262,6 @@ export default function AccountsPage() {
                   <th scope="col" className="px-4 py-3 text-right font-semibold uppercase tracking-wide text-slate-500">
                     {t("dashboard.cards.balance")}
                   </th>
-          <th scope="col" className="px-4 py-3 text-right font-semibold uppercase tracking-wide text-slate-500">
-            {t("profile.createdAt")}
-          </th>
-          <th scope="col" className="px-4 py-3 text-right font-semibold uppercase tracking-wide text-slate-500">
-            {t("profile.updatedAt")}
-          </th>
           <th scope="col" className="px-4 py-3"></th>
         </tr>
       </thead>
@@ -288,12 +282,6 @@ export default function AccountsPage() {
                         <td className="px-4 py-3 text-right">
                           <Skeleton className="ml-auto h-4 w-20" />
                         </td>
-          <td className="px-4 py-3 text-right">
-            <Skeleton className="ml-auto h-4 w-24" />
-          </td>
-          <td className="px-4 py-3 text-right">
-            <Skeleton className="ml-auto h-4 w-24" />
-          </td>
           <td className="px-4 py-3">
             <Skeleton className="ml-auto h-8 w-24" />
           </td>
@@ -304,7 +292,7 @@ export default function AccountsPage() {
 
                 {!loading && filteredAccounts.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-6">
+                    <td colSpan={5} className="px-4 py-6">
                       <EmptyState title={t("transactions.noData")} description={t("accountsPage.description")} />
                     </td>
                   </tr>
@@ -320,7 +308,7 @@ export default function AccountsPage() {
                         >
                           {(() => {
                             const Icon = getCategoryIcon(account.icon || "wallet");
-                            return <Icon className="h-4 w-4" style={{ color: account.color || "#0ea5e9" }} />;
+                            return <Icon className="h-4 w-4" style={{ color: account.color || `var(--color-primary-500)` }} />;
                           })()}
                         </span>
                         <span className="font-medium">{account.name}</span>
@@ -333,12 +321,6 @@ export default function AccountsPage() {
                     </td>
                     <td className="px-4 py-3 text-slate-700">{account.currency}</td>
                     <td className="px-4 py-3 text-right font-semibold text-slate-900">{formatAmount(account.currentBalance)}</td>
-          <td className="px-4 py-3 text-right text-slate-600">
-            {account.createdAt ? new Date(account.createdAt).toLocaleDateString() : "—"}
-          </td>
-          <td className="px-4 py-3 text-right text-slate-600">
-            {account.updatedAt ? new Date(account.updatedAt).toLocaleDateString() : "—"}
-          </td>
           <td className="px-4 py-3 text-right">
             <div className="flex justify-end gap-2">
               <button
@@ -380,7 +362,7 @@ export default function AccountsPage() {
                     >
                       {(() => {
                         const Icon = getCategoryIcon(account.icon || "wallet");
-                        return <Icon className="h-4 w-4" style={{ color: account.color || "#0ea5e9" }} />;
+                        return <Icon className="h-4 w-4" style={{ color: account.color || `var(--color-primary-500)` }} />;
                       })()}
                     </span>
                     <div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle2, Info, Loader2, Sparkles, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, Loader2, Sparkles, X } from "lucide-react";
 import { Button } from "../../../components/button";
 import { ProtectedShell } from "../../../components/protected-shell";
 import { useI18n } from "../../../components/i18n-provider";
@@ -13,6 +13,7 @@ import {
   TransactionType,
 } from "../../../components/transaction-form-fields";
 import { formatNumberAmount } from "../../../lib/money-format";
+import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { Surface } from "../../../components/ui/surface";
 import { EmptyState } from "../../../components/ui/empty-state";
 
@@ -460,6 +461,7 @@ export default function NewTransactionPage() {
                   item.type === "transfer"
                     ? `${accountName(item.accountId)} -> ${accountName(item.toAccountId)}`
                     : `${categoryName(item.categoryId)} • ${accountName(item.accountId)}`;
+                const TypeIcon = getTransactionTypeIcon(item.type);
                 return (
                   <div
                     key={item.id}
@@ -480,9 +482,7 @@ export default function NewTransactionPage() {
                             : "border-[var(--color-info-300)] bg-[var(--color-info-50)] text-[var(--color-info-700)]"
                       }`}
                     >
-                      {item.type === "expense" ? <ArrowDownLeft className="h-3.5 w-3.5" /> : null}
-                      {item.type === "income" ? <ArrowUpRight className="h-3.5 w-3.5" /> : null}
-                      {item.type === "transfer" ? <ArrowLeftRight className="h-3.5 w-3.5" /> : null}
+                      <TypeIcon className="h-3.5 w-3.5" strokeWidth={2.25} />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-3">

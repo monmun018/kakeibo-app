@@ -160,6 +160,7 @@ Consumer screens **MUST NOT** borrow operational UI language unless needed by th
   - key value
 - Avoid near-duplicate text sizes with unclear purpose.
 - Consumer screens `SHOULD NOT` use `eyebrow + title + description` by default unless the screen truly needs all three.
+- Persistent desktop navigation and sidebar labels `SHOULD` default to `14px`. Use `15px` to `16px` only for touch-first navigation, explicit accessibility modes, or unusually dense scripts that need more legibility. Use `18px+` only when a navigation element is intentionally promoted to a primary page-level heading or hero treatment.
 
 ### 9. Whitespace Must Explain Reading Order
 - Spacing is not decoration.

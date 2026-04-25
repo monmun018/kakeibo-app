@@ -11,6 +11,7 @@ export type NavItem = {
     | "accounts"
     | "categories"
     | "budgets"
+    | "tools"
     | "settings"
     | "importPdf"
     | "receiptOcr";
@@ -107,6 +108,14 @@ export const navigationGroups: NavGroup[] = [
     labelKey: "navGroups.tools",
     items: [
       {
+        id: "tools",
+        href: "/tools",
+        labelKey: "navGroups.tools",
+        icon: "tools",
+        desktopGroup: "secondary",
+        mobileSlot: "hidden",
+      },
+      {
         id: "import-pdf",
         href: "/tools/import-pdf",
         labelKey: "nav.importPdf",
@@ -144,9 +153,7 @@ export const moreMobileNavItems = navigationGroups.flatMap((group) =>
   group.items.filter((item) => item.mobileSlot === "more"),
 );
 
-export const shellUtilityLinks = [
-  { id: "profile", href: "/profile", labelKey: "nav.profile" },
-] as const;
+export const shellUtilityLinks = [{ id: "profile", href: "/profile", labelKey: "nav.profile" }] as const;
 
 export function isNavItemActive(pathname: string, item: NavItem) {
   if (pathname === item.href) return true;

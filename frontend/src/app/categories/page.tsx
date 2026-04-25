@@ -312,7 +312,7 @@ export default function CategoriesPage() {
                   }}
                   disabled={loading || submitting}
                 >
-                  Save order
+                  {t("categoriesPage.saveOrder")}
                 </Button>
                 <Button type="button" variant="primary" onClick={openCreate}>
                   {t("categoriesPage.modal.newTitle")}
@@ -433,7 +433,7 @@ export default function CategoriesPage() {
                   <thead className="bg-slate-50">
                     <tr>
                       <th className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">{t("accountsPage.table.name")}</th>
-                      <th className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">Parent</th>
+                      <th className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">{t("categoriesPage.parentLabel")}</th>
                       <th className="px-4 py-3"></th>
                     </tr>
                   </thead>
@@ -618,7 +618,7 @@ export default function CategoriesPage() {
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">Parent (optional)</span>
+                      <span className="text-sm font-semibold text-slate-700">{t("categoriesPage.parentOptional")}</span>
                       <select
                         value={form.parentId}
                         onChange={(e) => setForm((f) => ({ ...f, parentId: e.target.value }))}
@@ -636,7 +636,7 @@ export default function CategoriesPage() {
                     </label>
 
                     <div className="relative space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">Icon</span>
+                      <span className="text-sm font-semibold text-slate-700">{t("categoriesPage.iconLabel")}</span>
                       <button
                         type="button"
                         onClick={() => setShowIconPicker((open) => !open)}
@@ -678,7 +678,7 @@ export default function CategoriesPage() {
                     </div>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">Color</span>
+                      <span className="text-sm font-semibold text-slate-700">{t("categoriesPage.colorLabel")}</span>
                       <div className="flex items-center gap-2">
                         <input
                           type="color"
@@ -698,16 +698,16 @@ export default function CategoriesPage() {
 
                     <div className="flex justify-end gap-3">
                       <Button type="button" variant="secondary" onClick={closeModal}>
-                        Cancel
+                        {t("common.cancel")}
                       </Button>
                       <Button
                         type="submit"
                         variant="primary"
                         loading={submitting}
-                        loadingLabel={editing ? "Saving…" : "Creating…"}
+                        loadingLabel={editing ? t("categoriesPage.modal.saving") : t("categoriesPage.modal.creating")}
                         disabled={submitting}
                       >
-                        {editing ? "Save changes" : "Create category"}
+                        {editing ? t("categoriesPage.modal.saveChanges") : t("categoriesPage.modal.createCategory")}
                       </Button>
                     </div>
                   </form>

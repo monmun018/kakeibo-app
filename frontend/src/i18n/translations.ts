@@ -35,6 +35,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       saveChanges: "Save changes",
       create: "Create",
       loading: "Loading…",
+      none: "None",
+      close: "Close",
     },
     shell: {
       workspace: "Workspace",
@@ -110,7 +112,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       },
       upload: {
         title: "Upload a receipt",
-        description: "One receipt session corresponds to one file. After upload we jump straight into the review flow.",
+        description:
+          "One receipt session corresponds to one file. After upload we jump straight into the review flow.",
         supportedTypes: "Supported types",
         submit: "Start Receipt OCR",
         uploading: "Uploading…",
@@ -122,7 +125,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       },
       inbox: {
         title: "Receipt Inbox",
-        description: "Sessions poll in the background so the inbox reflects processing progress without manual refresh.",
+        description:
+          "Sessions poll in the background so the inbox reflects processing progress without manual refresh.",
         refresh: "Refresh Inbox",
         sessionCountSuffix: "session(s)",
         loading: "Loading receipts…",
@@ -286,6 +290,40 @@ export const translations: Record<Locale, Record<string, any>> = {
         create: "Create transaction",
         saving: "Saving…",
         creating: "Creating…",
+        filter: "Filter",
+        add: "Add",
+        search: "Search",
+        clearSearch: "Clear",
+      },
+      pageTitle: "Transaction history",
+      search: {
+        placeholder: "Search transactions…",
+      },
+      list: {
+        noDate: "No date",
+        today: "Today",
+        yesterday: "Yesterday",
+        countLabel: "{count} transactions",
+        countSuffix: "transactions",
+      },
+      types: {
+        all: "All",
+        expense: "Expense",
+        income: "Income",
+        transfer: "Transfer",
+        transferLabel: "Transfer · {from} → {to}",
+      },
+      filters: {
+        reset: "Clear filters",
+      },
+      empty: {
+        noMatches: "No matching transactions",
+        noMatchesDesc: "Try a different keyword or adjust the filters.",
+      },
+      pagination: {
+        page: "{current} / {total}",
+        prev: "Previous",
+        next: "Next",
       },
       modal: {
         type: "Type",
@@ -361,11 +399,11 @@ export const translations: Record<Locale, Record<string, any>> = {
         doubleClick: "Tip: double click an empty day to add transaction quickly.",
       },
       actions: {
-        add: "+ Add",
-        addOn: "+ Add on",
+        add: "Add",
+        addOn: "Add on",
         dismiss: "Dismiss",
         undo: "Undo",
-        prev: "Prev",
+        prev: "Previous",
         today: "Today",
         next: "Next",
         edit: "Edit",
@@ -397,9 +435,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         expense: "Expense",
         transfer: "Transfer",
         net: "Net",
-        txns: "txns",
+        txns: "transactions",
         uncategorized: "Uncategorized",
-        noTransactions: "No transactions.",
+        noTransactions: "No transactions yet.",
       },
       loading: {
         day: "Loading selected day...",
@@ -524,7 +562,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         title: "Budget progress",
         description: "Show the categories that need attention before the month gets away from you.",
         emptyTitle: "Set budgets for the categories that matter most",
-        emptyDescription: "Once monthly budgets exist, this block becomes the quickest answer to how much room is left to spend.",
+        emptyDescription:
+          "Once monthly budgets exist, this block becomes the quickest answer to how much room is left to spend.",
         usedLabel: "Used so far",
         remaining: "Remaining",
         overBy: "Over by",
@@ -544,18 +583,22 @@ export const translations: Record<Locale, Record<string, any>> = {
       },
       upcoming: {
         title: "Upcoming / due soon",
-        description: "Keep space for recurring bills and due-soon reminders without pretending the data already exists.",
+        description:
+          "Keep space for recurring bills and due-soon reminders without pretending the data already exists.",
         planned: "Planned capability",
         emptyTitle: "Recurring reminders are not active yet",
-        emptyDescription: "This area should eventually warn about upcoming bills, recurring payments, and other due-soon obligations.",
+        emptyDescription:
+          "This area should eventually warn about upcoming bills, recurring payments, and other due-soon obligations.",
         placeholderTitle: "v1 behavior",
-        placeholderDescription: "Until recurring data is modeled, keep this area as an honest placeholder with a useful next action.",
+        placeholderDescription:
+          "Until recurring data is modeled, keep this area as an honest placeholder with a useful next action.",
       },
       recent: {
         title: "Recent activity / review",
         description: "Put the newest transactions and the ones worth checking in the same short list.",
         emptyTitle: "Recent activity appears after your first entries",
-        emptyDescription: "Record a few transactions and this block will turn into your fastest review queue.",
+        emptyDescription:
+          "Record a few transactions and this block will turn into your fastest review queue.",
         uncategorized: "Uncategorized",
         unknownAccount: "Unknown account",
         reviewNeedsCategory: "Needs category",
@@ -565,7 +608,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       optional: {
         sectionEyebrow: "More progress",
         title: "Optional long-term widgets",
-        description: "Keep longer-horizon context here so the main dashboard stays focused on immediate decisions.",
+        description:
+          "Keep longer-horizon context here so the main dashboard stays focused on immediate decisions.",
         mobileSummary: "Show account distribution and other slower-moving indicators.",
       },
       fx: {
@@ -611,7 +655,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       newPassword: "New password",
       passwordHint: "Minimum 6 characters.",
       googleLinkedHint: "This account is linked to Google. You can still keep using a local password too.",
-      googleOnlyHint: "This account currently signs in with Google only. Set a local password if you also want password login.",
+      googleOnlyHint:
+        "This account currently signs in with Google only. Set a local password if you also want password login.",
       updatePassword: "Update password",
       setPasswordAction: "Set password",
       errors: {
@@ -683,6 +728,13 @@ export const translations: Record<Locale, Record<string, any>> = {
         orderUpdated: "Category order updated.",
       },
       noParent: "No parent",
+      saveOrder: "Save order",
+      parentLabel: "Parent",
+      parentOptional: "Parent category (optional)",
+      iconLabel: "Icon",
+      colorLabel: "Color",
+      noCategories: "No {type} categories yet.",
+      noSort: "No {type} categories to sort.",
       modal: {
         editTitle: "Edit category",
         newTitle: "New category",
@@ -699,6 +751,18 @@ export const translations: Record<Locale, Record<string, any>> = {
       title: "Budgets",
       description: "Set monthly budgets by expense category and track spending.",
       categoryFallback: "Category",
+      monthSummary: "Month summary",
+      totalBudget: "Budget",
+      spent: "Spent",
+      remaining: "Remaining",
+      categoryBudgets: "Category budgets",
+      noCategoriesMsg: "No expense categories available.",
+      budgetLabel: "Budget",
+      usage: "Usage",
+      editBudget: "Edit budget",
+      update: "Update",
+      useSpent: "Use spent",
+      clear: "Clear",
       status: {
         overBudget: "Over budget",
         warningZone: "Warning zone",
@@ -744,6 +808,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       saveChanges: "変更を保存",
       create: "作成",
       loading: "読み込み中…",
+      none: "なし",
+      close: "閉じる",
     },
     shell: {
       workspace: "ワークスペース",
@@ -819,7 +885,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       },
       upload: {
         title: "レシートをアップロード",
-        description: "1つのレシートセッションは1ファイルに対応します。アップロード後はそのまま確認フローへ進みます。",
+        description:
+          "1つのレシートセッションは1ファイルに対応します。アップロード後はそのまま確認フローへ進みます。",
         supportedTypes: "対応形式",
         submit: "レシートOCRを開始",
         uploading: "アップロード中…",
@@ -831,7 +898,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       },
       inbox: {
         title: "レシート受信トレイ",
-        description: "受信トレイはバックグラウンドでポーリングされるため、手動更新なしで処理状況が反映されます。",
+        description:
+          "受信トレイはバックグラウンドでポーリングされるため、手動更新なしで処理状況が反映されます。",
         refresh: "受信トレイを更新",
         sessionCountSuffix: "件",
         loading: "レシートを読み込み中…",
@@ -995,6 +1063,40 @@ export const translations: Record<Locale, Record<string, any>> = {
         create: "取引を作成",
         saving: "保存中…",
         creating: "作成中…",
+        filter: "フィルター",
+        add: "追加",
+        search: "検索",
+        clearSearch: "クリア",
+      },
+      pageTitle: "取引履歴",
+      search: {
+        placeholder: "取引を検索…",
+      },
+      list: {
+        noDate: "日付なし",
+        today: "今日",
+        yesterday: "昨日",
+        countLabel: "{count} 件",
+        countSuffix: "件",
+      },
+      types: {
+        all: "すべて",
+        expense: "支出",
+        income: "収入",
+        transfer: "振替",
+        transferLabel: "振替 · {from} → {to}",
+      },
+      filters: {
+        reset: "フィルターをリセット",
+      },
+      empty: {
+        noMatches: "該当する取引がありません",
+        noMatchesDesc: "別のキーワードを試すか、フィルターを変更してください。",
+      },
+      pagination: {
+        page: "{current} / {total}",
+        prev: "前へ",
+        next: "次へ",
       },
       modal: {
         type: "種別",
@@ -1070,8 +1172,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         doubleClick: "ヒント: 空の日付をダブルクリックすると、すぐに取引を追加できます。",
       },
       actions: {
-        add: "+ 追加",
-        addOn: "+ この日に追加",
+        add: "追加",
+        addOn: "この日に追加",
         dismiss: "閉じる",
         undo: "元に戻す",
         prev: "前へ",
@@ -1320,7 +1422,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       newPassword: "新しいパスワード",
       passwordHint: "6文字以上で入力してください。",
       googleLinkedHint: "このアカウントは Google に連携されています。ローカルパスワードも併用できます。",
-      googleOnlyHint: "このアカウントは現在 Google サインインのみです。パスワードログインも使いたい場合はローカルパスワードを設定してください。",
+      googleOnlyHint:
+        "このアカウントは現在 Google サインインのみです。パスワードログインも使いたい場合はローカルパスワードを設定してください。",
       updatePassword: "パスワードを更新",
       setPasswordAction: "パスワードを設定",
       errors: {
@@ -1373,7 +1476,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         created: "口座を作成しました。",
         deleted: "口座を削除しました。",
       },
-      confirmDelete: '口座「%s」を削除しますか？この操作は元に戻せません。',
+      confirmDelete: "口座「%s」を削除しますか？この操作は元に戻せません。",
     },
     categoriesPage: {
       title: "カテゴリ",
@@ -1392,6 +1495,13 @@ export const translations: Record<Locale, Record<string, any>> = {
         orderUpdated: "カテゴリ順序を更新しました。",
       },
       noParent: "親なし",
+      saveOrder: "順序を保存",
+      parentLabel: "親カテゴリ",
+      parentOptional: "親カテゴリ（任意）",
+      iconLabel: "アイコン",
+      colorLabel: "カラー",
+      noCategories: "{type}カテゴリはまだありません。",
+      noSort: "並べ替えできる{type}カテゴリがありません。",
       modal: {
         editTitle: "カテゴリを編集",
         newTitle: "新しいカテゴリ",
@@ -1402,12 +1512,24 @@ export const translations: Record<Locale, Record<string, any>> = {
         saving: "保存中…",
         creating: "作成中…",
       },
-      confirmDelete: 'カテゴリ「%s」を削除しますか？この操作は元に戻せません。',
+      confirmDelete: "カテゴリ「%s」を削除しますか？この操作は元に戻せません。",
     },
     budgetsPage: {
       title: "予算",
       description: "支出カテゴリごとに月次予算を設定し、利用状況を追跡します。",
       categoryFallback: "カテゴリ",
+      monthSummary: "月間サマリー",
+      totalBudget: "予算",
+      spent: "支出済み",
+      remaining: "残り",
+      categoryBudgets: "カテゴリ別予算",
+      noCategoriesMsg: "支出カテゴリがありません。",
+      budgetLabel: "予算",
+      usage: "使用率",
+      editBudget: "予算を編集",
+      update: "更新",
+      useSpent: "支出済みを使用",
+      clear: "クリア",
       status: {
         overBudget: "予算超過",
         warningZone: "注意ゾーン",
@@ -1431,7 +1553,7 @@ export const translations: Record<Locale, Record<string, any>> = {
       system: "Hệ thống",
     },
     nav: {
-      dashboard: "Tổng quan",
+      dashboard: "Dashboard",
       newTransaction: "Giao dịch mới",
       transactionHistory: "Lịch sử",
       calendar: "Lịch",
@@ -1453,6 +1575,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       saveChanges: "Lưu thay đổi",
       create: "Tạo mới",
       loading: "Đang tải…",
+      none: "Không chọn",
+      close: "Đóng",
     },
     shell: {
       workspace: "Không gian làm việc",
@@ -1528,7 +1652,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       },
       upload: {
         title: "Tải lên hóa đơn",
-        description: "Mỗi phiên OCR tương ứng với một tệp. Sau khi tải lên, màn hình sẽ chuyển thẳng sang luồng review.",
+        description:
+          "Mỗi phiên OCR tương ứng với một tệp. Sau khi tải lên, màn hình sẽ chuyển thẳng sang luồng review.",
         supportedTypes: "Định dạng hỗ trợ",
         submit: "Bắt đầu OCR hóa đơn",
         uploading: "Đang tải lên…",
@@ -1704,6 +1829,40 @@ export const translations: Record<Locale, Record<string, any>> = {
         create: "Tạo giao dịch",
         saving: "Đang lưu…",
         creating: "Đang tạo…",
+        filter: "Lọc",
+        add: "Thêm",
+        search: "Tìm",
+        clearSearch: "Xóa",
+      },
+      pageTitle: "Lịch sử giao dịch",
+      search: {
+        placeholder: "Tìm kiếm giao dịch…",
+      },
+      list: {
+        noDate: "Chưa có ngày",
+        today: "Hôm nay",
+        yesterday: "Hôm qua",
+        countLabel: "{count} giao dịch",
+        countSuffix: "giao dịch",
+      },
+      types: {
+        all: "Tất cả",
+        expense: "Chi tiêu",
+        income: "Thu nhập",
+        transfer: "Chuyển khoản",
+        transferLabel: "Chuyển khoản · {from} → {to}",
+      },
+      filters: {
+        reset: "Xóa bộ lọc",
+      },
+      empty: {
+        noMatches: "Không có giao dịch phù hợp",
+        noMatchesDesc: "Thử tìm bằng từ khóa khác hoặc thay đổi bộ lọc.",
+      },
+      pagination: {
+        page: "{current} / {total}",
+        prev: "Trước",
+        next: "Tiếp",
       },
       modal: {
         type: "Loại",
@@ -1779,8 +1938,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         doubleClick: "Mẹo: nhấp đúp vào ngày trống để thêm giao dịch nhanh.",
       },
       actions: {
-        add: "+ Thêm",
-        addOn: "+ Thêm vào",
+        add: "Thêm giao dịch",
+        addOn: "Thêm vào",
         dismiss: "Đóng",
         undo: "Hoàn tác",
         prev: "Trước",
@@ -1942,7 +2101,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         title: "Tiến độ ngân sách",
         description: "Đưa các danh mục cần chú ý lên trước khi tháng đi quá nhanh.",
         emptyTitle: "Hãy đặt ngân sách cho các danh mục quan trọng trước",
-        emptyDescription: "Khi đã có ngân sách tháng, đây sẽ là block trả lời nhanh nhất còn bao nhiêu room để chi.",
+        emptyDescription:
+          "Khi đã có ngân sách tháng, đây sẽ là block trả lời nhanh nhất còn bao nhiêu room để chi.",
         usedLabel: "Đã dùng",
         remaining: "Còn",
         overBy: "Vượt",
@@ -1962,12 +2122,15 @@ export const translations: Record<Locale, Record<string, any>> = {
       },
       upcoming: {
         title: "Sắp tới / gần đến hạn",
-        description: "Giữ chỗ cho nhắc việc định kỳ và khoản sắp tới hạn mà không giả vờ dữ liệu đã sẵn sàng.",
+        description:
+          "Giữ chỗ cho nhắc việc định kỳ và khoản sắp tới hạn mà không giả vờ dữ liệu đã sẵn sàng.",
         planned: "Năng lực planned",
         emptyTitle: "Nhắc khoản định kỳ chưa được bật",
-        emptyDescription: "Về sau, khu vực này nên cảnh báo hóa đơn sắp đến, giao dịch định kỳ, và các nghĩa vụ gần tới hạn.",
+        emptyDescription:
+          "Về sau, khu vực này nên cảnh báo hóa đơn sắp đến, giao dịch định kỳ, và các nghĩa vụ gần tới hạn.",
         placeholderTitle: "Hành vi ở v1",
-        placeholderDescription: "Trước khi có recurring data chuẩn, block này nên trung thực là placeholder nhưng vẫn dẫn được tới hành động tiếp theo.",
+        placeholderDescription:
+          "Trước khi có recurring data chuẩn, block này nên trung thực là placeholder nhưng vẫn dẫn được tới hành động tiếp theo.",
       },
       recent: {
         title: "Giao dịch gần đây / cần review",
@@ -1983,7 +2146,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       optional: {
         sectionEyebrow: "Tiến độ thêm",
         title: "Widget dài hạn tùy chọn",
-        description: "Đưa bối cảnh dài hạn xuống đây để dashboard chính vẫn tập trung vào quyết định ngay lúc này.",
+        description:
+          "Đưa bối cảnh dài hạn xuống đây để dashboard chính vẫn tập trung vào quyết định ngay lúc này.",
         mobileSummary: "Hiện phân bổ tài khoản và các chỉ số thay đổi chậm hơn.",
       },
       fx: {
@@ -2029,7 +2193,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       newPassword: "Mật khẩu mới",
       passwordHint: "Tối thiểu 6 ký tự.",
       googleLinkedHint: "Tài khoản này đã liên kết với Google. Bạn vẫn có thể dùng thêm mật khẩu nội bộ.",
-      googleOnlyHint: "Tài khoản này hiện chỉ đăng nhập bằng Google. Hãy đặt mật khẩu nội bộ nếu muốn đăng nhập thêm bằng mật khẩu.",
+      googleOnlyHint:
+        "Tài khoản này hiện chỉ đăng nhập bằng Google. Hãy đặt mật khẩu nội bộ nếu muốn đăng nhập thêm bằng mật khẩu.",
       updatePassword: "Cập nhật mật khẩu",
       setPasswordAction: "Thiết lập mật khẩu",
       errors: {
@@ -2101,6 +2266,13 @@ export const translations: Record<Locale, Record<string, any>> = {
         orderUpdated: "Đã cập nhật thứ tự danh mục.",
       },
       noParent: "Không có cha",
+      saveOrder: "Lưu thứ tự",
+      parentLabel: "Danh mục cha",
+      parentOptional: "Danh mục cha (tùy chọn)",
+      iconLabel: "Biểu tượng",
+      colorLabel: "Màu sắc",
+      noCategories: "Chưa có danh mục {type}.",
+      noSort: "Không có danh mục {type} để sắp xếp.",
       modal: {
         editTitle: "Sửa danh mục",
         newTitle: "Danh mục mới",
@@ -2117,6 +2289,18 @@ export const translations: Record<Locale, Record<string, any>> = {
       title: "Ngân sách",
       description: "Thiết lập ngân sách theo danh mục chi tiêu hằng tháng và theo dõi mức sử dụng.",
       categoryFallback: "Danh mục",
+      monthSummary: "Tổng quan tháng",
+      totalBudget: "Ngân sách",
+      spent: "Đã chi",
+      remaining: "Còn lại",
+      categoryBudgets: "Ngân sách theo danh mục",
+      noCategoriesMsg: "Chưa có danh mục chi tiêu.",
+      budgetLabel: "Ngân sách",
+      usage: "Mức dùng",
+      editBudget: "Sửa ngân sách",
+      update: "Cập nhật",
+      useSpent: "Dùng số đã chi",
+      clear: "Xóa",
       status: {
         overBudget: "Vượt ngân sách",
         warningZone: "Vùng cảnh báo",

@@ -1,7 +1,8 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { Dialog, Popover, Transition } from "@headlessui/react";
+import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { Button } from "../../components/button";
 import { ProtectedShell } from "../../components/protected-shell";
 import {
@@ -12,8 +13,7 @@ import { navigationState } from "../../lib/navigation-state";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { formatNumberAmount } from "../../lib/money-format";
-import { Surface } from "../../components/ui/surface";
-import { EmptyState } from "../../components/ui/empty-state";
+import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
 
 type Account = { id: string; name: string; currency: string };
 type Category = { id: string; name: string; type: "income" | "expense"; icon?: string; color?: string };
@@ -171,6 +171,76 @@ function weekDays(selectedKey: string) {
   });
 }
 
+type MonthYearPickerPanelProps = {
+  currentMonth: Date;
+  monthShortNames: string[];
+  onPick: (year: number, month: number) => void;
+  locale: string;
+};
+
+function MonthYearPickerPanel({
+  currentMonth,
+  monthShortNames,
+  onPick,
+  locale,
+}: MonthYearPickerPanelProps) {
+  const [viewYear, setViewYear] = useState(currentMonth.getFullYear());
+  const currentYear = currentMonth.getFullYear();
+  const currentMonthIdx = currentMonth.getMonth();
+  const today = new Date();
+  const thisYear = today.getFullYear();
+  const thisMonthIdx = today.getMonth();
+  const yearLabel = new Date(viewYear, 0, 1).toLocaleDateString(locale, { year: "numeric" });
+
+  return (
+    <div className="p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <button
+          type="button"
+          aria-label={String(viewYear - 1)}
+          onClick={() => setViewYear((y) => y - 1)}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <p className="text-[14px] font-bold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+          {yearLabel}
+        </p>
+        <button
+          type="button"
+          aria-label={String(viewYear + 1)}
+          onClick={() => setViewYear((y) => y + 1)}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="grid grid-cols-3 gap-1.5">
+        {monthShortNames.map((name, idx) => {
+          const isCurrent = viewYear === currentYear && idx === currentMonthIdx;
+          const isThisMonth = viewYear === thisYear && idx === thisMonthIdx;
+          return (
+            <button
+              key={name}
+              type="button"
+              onClick={() => onPick(viewYear, idx)}
+              className={`inline-flex h-10 items-center justify-center rounded-[10px] text-[13px] font-semibold transition ${
+                isCurrent
+                  ? "bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[var(--shadow-button-primary)]"
+                  : isThisMonth
+                    ? "border border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
+                    : "text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
+              }`}
+            >
+              {name}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function CalendarPage() {
   const { t, lang } = useI18n();
   const notification = useNotification();
@@ -191,7 +261,6 @@ export default function CalendarPage() {
   const [dayLoading, setDayLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
-  const [undoMove, setUndoMove] = useState<{ txnId: string; fromDate: string; toDate: string } | null>(null);
   const [pendingDeleteTxn, setPendingDeleteTxn] = useState<CalendarDayItem | null>(null);
   const [editing, setEditing] = useState<CalendarDayItem | null>(null);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
@@ -383,17 +452,30 @@ export default function CalendarPage() {
 
   const selectedDateObj = useMemo(() => parseDateKey(selectedDate), [selectedDate]);
   const monthLabel = currentMonth.toLocaleDateString(locale, { year: "numeric", month: "long" });
-  const addLabel = `${t("calendar.actions.add")} (${selectedDateObj.toLocaleDateString(locale, { month: "short", day: "numeric" })})`;
   const gridDates = useMemo(() => monthGrid(currentMonth), [currentMonth]);
   const weekDates = useMemo(() => weekDays(selectedDate), [selectedDate]);
   const selectedDayAggregate = monthData[selectedDate];
   const weekdayLabels = useMemo(() => weekdayNames(locale), [locale]);
-  const typeLabel = (value: TypeFilter | "income" | "expense" | "transfer") => {
-    if (value === "income") return t("calendar.type.income");
-    if (value === "expense") return t("calendar.type.expense");
-    if (value === "transfer") return t("calendar.type.transfer");
-    return t("calendar.filters.allTypes");
-  };
+  const monthShortNames = useMemo(
+    () =>
+      Array.from({ length: 12 }).map((_, idx) =>
+        new Date(2024, idx, 1).toLocaleDateString(locale, { month: "short" }),
+      ),
+    [locale],
+  );
+  const monthTotals = useMemo(() => {
+    const monthKey = toMonthKey(currentMonth);
+    let income = 0;
+    let expense = 0;
+    let count = 0;
+    for (const [dateKey, agg] of Object.entries(monthData)) {
+      if (!dateKey.startsWith(monthKey)) continue;
+      income += agg.incomeTotal || 0;
+      expense += agg.expenseTotal || 0;
+      count += agg.transactionCount || 0;
+    }
+    return { income, expense, count };
+  }, [monthData, currentMonth]);
 
   const categoryOptions = useMemo(() => {
     if (!type || type === "transfer") return categories;
@@ -566,7 +648,7 @@ export default function CalendarPage() {
     }
   };
 
-  const moveTxnDate = async (txnId: string, toDate: string, fromDate: string, withUndo = true) => {
+  const moveTxnDate = async (txnId: string, toDate: string) => {
     setError(null);
     try {
       const sourceItem = dayData?.items.find((item) => item.id === txnId);
@@ -585,12 +667,7 @@ export default function CalendarPage() {
           note: sourceItem.note || null,
         }),
       });
-      if (withUndo) {
-        setUndoMove({ txnId, fromDate, toDate });
-        notification.info(`${t("calendar.status.movedTo")} ${toDate}.`);
-      } else {
-        setUndoMove(null);
-      }
+      notification.success(`${t("calendar.status.movedTo")} ${toDate}.`);
       await Promise.all([loadDay(), loadMonth()]);
       return true;
     } catch (err: any) {
@@ -599,102 +676,308 @@ export default function CalendarPage() {
     }
   };
 
-  const undoLastMove = async () => {
-    if (!undoMove) return;
-    const restoredTo = undoMove.fromDate;
-    const movedBack = await moveTxnDate(undoMove.txnId, restoredTo, undoMove.toDate, false);
-    if (movedBack) {
-      notification.info(`${t("calendar.status.undo")} ${restoredTo}.`);
-    }
+  const renderDayDetail = () => {
+    const items = dayData?.items || [];
+    const income = dayData?.incomeTotal ?? selectedDayAggregate?.incomeTotal ?? 0;
+    const expense = dayData?.expenseTotal ?? selectedDayAggregate?.expenseTotal ?? 0;
+    const transferCount = dayData?.transferCount ?? selectedDayAggregate?.transferCount ?? 0;
+    const net = dayData?.net ?? selectedDayAggregate?.net ?? 0;
+    const hasSummary = income > 0 || expense > 0 || transferCount > 0;
+
+    return (
+      <aside className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
+        <header className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-[var(--color-border-subtle)] px-4 py-3 md:px-6">
+          <div className="flex items-baseline gap-3">
+            <h3 className="text-[15px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+              {selectedDateObj.toLocaleDateString(locale, {
+                weekday: "long",
+                day: "numeric",
+                month: "short",
+              })}
+            </h3>
+            <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
+              {items.length} {t("calendar.labels.txns")}
+            </span>
+          </div>
+          {hasSummary ? (
+            <div className="flex flex-wrap items-center gap-3 text-[13px] font-bold">
+              {income > 0 ? (
+                <span className="text-[var(--color-success-600)]">+{formatAmount(income)}</span>
+              ) : null}
+              {expense > 0 ? (
+                <span className="text-[var(--color-error-700)]">-{formatAmount(expense)}</span>
+              ) : null}
+              {transferCount > 0 ? (
+                <span className="inline-flex items-center gap-1 text-[var(--color-info-700)]">
+                  <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={2.25} />
+                  {transferCount}
+                </span>
+              ) : null}
+              {income > 0 || expense > 0 ? (
+                <span className="text-[var(--color-text-muted)]">
+                  · {t("calendar.labels.net")}{" "}
+                  <span
+                    className={
+                      net >= 0 ? "text-[var(--color-success-600)]" : "text-[var(--color-error-700)]"
+                    }
+                  >
+                    {net >= 0 ? "+" : "-"}
+                    {formatAmount(Math.abs(net))}
+                  </span>
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </header>
+
+        {dayLoading ? (
+          <p className="body-md px-4 py-8 text-center text-[var(--color-text-muted)]">
+            {t("calendar.loading.day")}
+          </p>
+        ) : items.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center md:px-6">
+            <p className="text-[14px] font-semibold text-[var(--color-text-strong)]">
+              {t("calendar.labels.noTransactions")}
+            </p>
+            <p className="text-[13px] text-[var(--color-text-muted)]">
+              {t("calendar.hint.doubleClick")}
+            </p>
+          </div>
+        ) : (
+          <div>
+            {items.map((item) => {
+              const iconTone =
+                item.type === "income"
+                  ? "bg-[var(--color-success-50)] text-[var(--color-success-700)]"
+                  : item.type === "transfer"
+                    ? "bg-[var(--color-info-50)] text-[var(--color-info-700)]"
+                    : "bg-[var(--color-error-50)] text-[var(--color-error-700)]";
+              const amountClass =
+                item.type === "income"
+                  ? "text-[var(--color-success-600)]"
+                  : item.type === "transfer"
+                    ? "text-[var(--color-info-700)]"
+                    : "text-[var(--color-error-700)]";
+              const amountPrefix =
+                item.type === "income" ? "+" : item.type === "transfer" ? "" : "-";
+              const TypeIcon = getTransactionTypeIcon(item.type);
+              const title =
+                item.type === "transfer"
+                  ? item.toAccountName
+                    ? `${item.accountName} → ${item.toAccountName}`
+                    : t("calendar.type.transfer")
+                  : item.categoryName || t("calendar.labels.uncategorized");
+              const subtitle =
+                item.type === "transfer"
+                  ? `${t("calendar.type.transfer")}${item.note ? ` · ${item.note}` : ""}`
+                  : `${item.accountName}${item.note ? ` · ${item.note}` : ""}`;
+              return (
+                <div
+                  key={item.id}
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(
+                      "application/kakeibo-txn",
+                      JSON.stringify({ id: item.id, fromDate: item.txnDate }),
+                    );
+                    event.dataTransfer.effectAllowed = "move";
+                  }}
+                  title={t("calendar.actions.dragToAnotherDay")}
+                  className="grid grid-cols-[auto,1fr,auto,auto] items-center gap-4 border-b border-[var(--color-border-subtle)] px-4 py-3 transition last:border-b-0 hover:bg-[var(--color-surface-muted)] md:px-6"
+                >
+                  <button
+                    type="button"
+                    onClick={() => openEdit(item)}
+                    className={`inline-flex h-12 w-12 items-center justify-center rounded-[14px] ${iconTone}`}
+                    aria-label={title}
+                  >
+                    <TypeIcon className="h-5 w-5" strokeWidth={2.25} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openEdit(item)}
+                    className="min-w-0 text-left"
+                  >
+                    <p className="truncate text-[15px] font-bold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                      {title}
+                    </p>
+                    <p className="mt-1 truncate text-[13px] text-[var(--color-text-muted)]">
+                      {subtitle}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openEdit(item)}
+                    className="text-right"
+                  >
+                    <p
+                      className={`text-[15px] font-extrabold tracking-[var(--tracking-medium)] ${amountClass}`}
+                    >
+                      {amountPrefix}
+                      {formatAmount(Math.abs(item.amount))}
+                    </p>
+                    <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
+                      {item.currency}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPendingDeleteTxn(item)}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-error-700)]"
+                    aria-label={t("calendar.actions.delete")}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="border-t border-[var(--color-border-subtle)] px-4 py-3 md:px-6">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            fullWidth
+            onClick={() => addWithDate(selectedDate)}
+          >
+            <Plus className="mr-1 h-4 w-4" />
+            {t("calendar.actions.add")}
+          </Button>
+        </div>
+      </aside>
+    );
   };
 
   return (
-    <ProtectedShell
-      title={t("calendar.title")}
-    >
-      <div className="space-y-4">
-        {showHint && (
-          <div className="rounded-[16px] border border-[var(--color-info-200)] bg-[var(--color-info-50)] px-4 py-3 text-sm text-[var(--color-info-800)]">
-            <div className="flex items-center justify-between gap-3">
-              <p>{t("calendar.hint.doubleClick")}</p>
-              <button type="button" onClick={dismissHint} className="text-xs font-semibold underline underline-offset-2">
-                {t("calendar.actions.dismiss")}
+    <ProtectedShell title={t("calendar.title")} hideContentHeader>
+      <div className="mx-auto w-full max-w-6xl rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
+        <div className="border-b border-[var(--color-border-subtle)] px-4 py-4 md:px-6">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label={t("calendar.actions.prev")}
+                onClick={() => setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] border border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <Popover className="relative">
+                {({ open, close }) => (
+                  <>
+                    <Popover.Button
+                      aria-label={monthLabel}
+                      className="inline-flex h-10 min-w-[160px] items-center justify-center gap-1.5 rounded-[12px] px-3 text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary-400)] md:text-[20px]"
+                    >
+                      {monthLabel}
+                      <ChevronDown
+                        className={`h-4 w-4 text-[var(--color-text-muted)] transition-transform ${open ? "rotate-180" : ""}`}
+                      />
+                    </Popover.Button>
+                    <Transition
+                      as={Fragment}
+                      enter="transition ease-out duration-150"
+                      enterFrom="opacity-0 translate-y-1"
+                      enterTo="opacity-100 translate-y-0"
+                      leave="transition ease-in duration-100"
+                      leaveFrom="opacity-100 translate-y-0"
+                      leaveTo="opacity-0 translate-y-1"
+                    >
+                      <Popover.Panel className="absolute left-1/2 top-full z-50 mt-2 w-[296px] -translate-x-1/2 overflow-hidden rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-raised)]">
+                        <MonthYearPickerPanel
+                          currentMonth={currentMonth}
+                          monthShortNames={monthShortNames}
+                          onPick={(year, month) => {
+                            setCurrentMonth(new Date(year, month, 1));
+                            close();
+                          }}
+                          locale={locale}
+                        />
+                      </Popover.Panel>
+                    </Transition>
+                  </>
+                )}
+              </Popover>
+              <button
+                type="button"
+                aria-label={t("calendar.actions.next")}
+                onClick={() => setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] border border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const now = new Date();
+                  setCurrentMonth(monthStart(now));
+                  setSelectedDate(toDateKey(now));
+                }}
+                className="ml-1 inline-flex h-10 items-center rounded-[12px] border border-[var(--color-border-default)] bg-white px-3.5 text-[13px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+              >
+                {t("calendar.actions.today")}
+              </button>
+            </div>
+            <div className="flex items-center gap-2 self-start md:self-auto">
+              <div className="inline-flex rounded-[12px] border border-[var(--color-border-default)] bg-white p-1">
+                {(["month", "week", "day"] as ViewMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setViewMode(mode)}
+                    className={`rounded-[10px] px-3 py-1.5 text-[13px] font-semibold transition ${
+                      viewMode === mode
+                        ? "bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
+                        : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)]"
+                    }`}
+                  >
+                    {t(`calendar.view.${mode}`)}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => addWithDate(selectedDate)}
+                className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98]"
+              >
+                <Plus className="h-4 w-4" />
+                {t("calendar.actions.add")}
               </button>
             </div>
           </div>
-        )}
 
-        {error ? (
-          <div className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
-            {error}
-          </div>
-        ) : null}
-        {undoMove && (
-          <div className="rounded-[16px] border border-[var(--color-accent-200)] bg-[var(--color-accent-50)] px-4 py-3 text-sm text-[var(--color-accent-900)]">
-            <div className="flex items-center justify-between gap-3">
-              <p>
-                {t("calendar.status.movedFromTo")} {undoMove.fromDate} → {undoMove.toDate}.
-              </p>
-              <button type="button" onClick={undoLastMove} className="text-xs font-semibold underline underline-offset-2">
-                {t("calendar.actions.undo")}
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
-            >
-              {t("calendar.actions.prev")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => {
-                const now = new Date();
-                setCurrentMonth(monthStart(now));
-                setSelectedDate(toDateKey(now));
-              }}
-            >
-              {t("calendar.actions.today")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}
-            >
-              {t("calendar.actions.next")}
-            </Button>
-            <p className="ml-2 text-sm font-semibold text-slate-700">{monthLabel}</p>
-            <div className="ml-auto inline-flex rounded-lg border border-slate-200 p-1 text-xs font-semibold">
-              {(["month", "week", "day"] as ViewMode[]).map((mode) => (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {[
+              { value: "", label: t("calendar.filters.allTypes") },
+              { value: "expense", label: t("calendar.type.expense") },
+              { value: "income", label: t("calendar.type.income") },
+              { value: "transfer", label: t("calendar.type.transfer") },
+            ].map((item) => {
+              const active = type === item.value;
+              return (
                 <button
-                  key={mode}
+                  key={item.label}
                   type="button"
-                  onClick={() => setViewMode(mode)}
-                  className={`rounded-md px-3 py-1.5 capitalize transition-[background-color,transform,filter] duration-200 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 active:translate-y-px active:scale-[0.985] active:duration-100 ${viewMode === mode ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                  onClick={() => setType(item.value as TypeFilter)}
+                  className={`inline-flex items-center rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition ${
+                    active
+                      ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
+                      : "border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+                  }`}
                 >
-                  {t(`calendar.view.${mode}`)}
+                  {item.label}
                 </button>
-              ))}
-            </div>
-            <Button type="button" variant="primary" size="md" onClick={() => addWithDate(selectedDate)}>
-              {addLabel}
-            </Button>
-          </div>
-
-          <div className="mt-3 grid gap-2 md:grid-cols-3">
+              );
+            })}
             <select
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
-              className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:outline-none"
+              className="h-9 rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 text-[13px] font-medium text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] focus:border-[var(--color-primary-400)] focus:outline-none"
             >
               <option value="">{t("calendar.filters.allAccounts")}</option>
               {accounts.map((account) => (
@@ -704,62 +987,75 @@ export default function CalendarPage() {
               ))}
             </select>
             <select
-              value={type}
-              onChange={(e) => setType(e.target.value as TypeFilter)}
-              className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:outline-none"
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="h-9 rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 text-[13px] font-medium text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] focus:border-[var(--color-primary-400)] focus:outline-none"
             >
-              <option value="">{t("calendar.filters.allTypes")}</option>
-              <option value="expense">{t("calendar.type.expense")}</option>
-              <option value="income">{t("calendar.type.income")}</option>
-              <option value="transfer">{t("calendar.type.transfer")}</option>
+              <option value="">{t("calendar.filters.allCategories")}</option>
+              {categoryOptions.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
             </select>
-            <Button type="button" variant="secondary" size="md" onClick={clearFilters}>
-              {t("calendar.filters.clear")}
-            </Button>
-          </div>
-
-          <details className="mt-3 rounded-lg border border-slate-200 p-3">
-            <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-slate-700 [&::-webkit-details-marker]:hidden">
-              <SlidersHorizontal className="h-4 w-4" />
-              {t("calendar.filters.advanced")}
-            </summary>
-            <div className="mt-3 grid gap-2">
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:outline-none"
+            {(accountId || type || categoryId) ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="text-[12px] font-semibold text-[var(--color-text-muted)] transition hover:text-[var(--color-text-base)]"
               >
-                <option value="">{t("calendar.filters.allCategories")}</option>
-                {categoryOptions.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </details>
-
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-            {accountId && (
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">
-                {t("calendar.filters.account")}: {accounts.find((item) => item.id === accountId)?.name || accountId}
-              </span>
-            )}
-            {type && <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{t("calendar.filters.type")}: {typeLabel(type)}</span>}
-            {categoryId && (
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">
-                {t("calendar.filters.category")}: {categories.find((item) => item.id === categoryId)?.name || categoryId}
-              </span>
-            )}
+                {t("calendar.filters.clear")}
+              </button>
+            ) : null}
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-2 px-4 py-4 md:px-6">
+          <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
+            {monthTotals.count} {t("calendar.labels.txns")}
+          </span>
+          {monthTotals.income > 0 ? (
+            <span className="text-[14px] font-bold text-[var(--color-success-600)]">
+              +{formatAmount(monthTotals.income)}
+            </span>
+          ) : null}
+          {monthTotals.expense > 0 ? (
+            <span className="text-[14px] font-bold text-[var(--color-error-700)]">
+              -{formatAmount(monthTotals.expense)}
+            </span>
+          ) : null}
+        </div>
+      </div>
+
+      {showHint ? (
+        <div className="mx-auto mt-4 w-full max-w-6xl rounded-[16px] border border-[var(--color-info-200)] bg-[var(--color-info-50)] px-4 py-3 text-[var(--color-info-800)]">
+          <div className="flex items-center justify-between gap-3">
+            <p className="body-md">{t("calendar.hint.doubleClick")}</p>
+            <button
+              type="button"
+              onClick={dismissHint}
+              className="label-sm underline underline-offset-2"
+            >
+              {t("calendar.actions.dismiss")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {error ? (
+        <div className="mx-auto mt-4 w-full max-w-6xl rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-[var(--color-error-800)]">
+          <p className="body-md">{error}</p>
+        </div>
+      ) : null}
+
+      <div className="mx-auto mt-4 w-full max-w-6xl space-y-4">
+
         {viewMode === "month" && (
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-              <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
+              <div className="grid grid-cols-7 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
                 {weekdayLabels.map((name) => (
-                  <p key={name} className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <p key={name} className="px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
                     {name}
                   </p>
                 ))}
@@ -771,6 +1067,7 @@ export default function CalendarPage() {
                   const isToday = key === todayKey();
                   const isSelected = key === selectedDate;
                   const aggregate = monthData[key];
+                  const hasActivity = Boolean(aggregate && aggregate.transactionCount > 0);
                   return (
                     <div
                       key={key}
@@ -797,297 +1094,322 @@ export default function CalendarPage() {
                         try {
                           const data = JSON.parse(raw) as { id: string; fromDate: string };
                           if (!data.id || !data.fromDate || data.fromDate === key) return;
-                          await moveTxnDate(data.id, key, data.fromDate, true);
+                          await moveTxnDate(data.id, key);
                         } catch {
                           // ignore invalid drag payload
                         }
                       }}
-                      className={`group relative min-h-[112px] border-b border-r border-slate-100 px-2 py-2 text-left transition ${
-                        isSelected ? "bg-blue-50/70" : "hover:bg-slate-50"
-                      } ${dragOverDate === key ? "ring-2 ring-blue-300 ring-inset" : ""} ${isCurrentMonth ? "text-slate-900" : "text-slate-400"}`}
+                      className={`group relative min-h-[108px] border-b border-r border-[var(--color-border-subtle)] px-2 py-2 text-left transition ${
+                        isSelected
+                          ? "bg-[var(--color-primary-50)] ring-1 ring-inset ring-[var(--color-primary-200)]"
+                          : "hover:bg-[var(--color-surface-muted)]"
+                      } ${dragOverDate === key ? "ring-2 ring-[var(--color-primary-300)] ring-inset" : ""} ${
+                        isCurrentMonth ? "" : "opacity-40"
+                      }`}
                     >
                       <div className="flex items-start justify-between">
                         <span
-                          className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-semibold ${
-                            isToday ? "bg-slate-900 text-white" : "text-inherit"
+                          className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-[13px] font-bold tracking-[var(--tracking-medium)] ${
+                            isToday
+                              ? "bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[var(--shadow-button-primary)]"
+                              : "text-[var(--color-text-strong)]"
                           }`}
                         >
                           {date.getDate()}
                         </span>
-                        <span className="opacity-0 transition group-hover:opacity-100">
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              addWithDate(key);
-                            }}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"
-                          >
-                            +
-                          </button>
-                        </span>
+                        <button
+                          type="button"
+                          aria-label={t("calendar.actions.add")}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            addWithDate(key);
+                          }}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-white text-[var(--color-text-muted)] opacity-0 shadow-sm transition hover:border-[var(--color-primary-300)] hover:text-[var(--color-primary-700)] group-hover:opacity-100"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
                       </div>
-                      <div className="mt-3 space-y-1 text-xs">
-                        {aggregate && aggregate.transactionCount > 0 && (
-                          <>
-                            <p className="font-semibold text-rose-700">-{formatAmount(aggregate.expenseTotal)}</p>
-                            <p className="text-slate-500">
-                              {aggregate.transactionCount} {t("calendar.labels.txns")}
+                      {hasActivity ? (
+                        <div className="mt-2 space-y-0.5">
+                          {aggregate!.incomeTotal > 0 ? (
+                            <p className="text-[12px] font-bold text-[var(--color-success-600)]">
+                              +{formatAmount(aggregate!.incomeTotal)}
                             </p>
-                          </>
-                        )}
-                      </div>
+                          ) : null}
+                          {aggregate!.expenseTotal > 0 ? (
+                            <p className="text-[12px] font-bold text-[var(--color-error-700)]">
+                              -{formatAmount(aggregate!.expenseTotal)}
+                            </p>
+                          ) : null}
+                          <p className="text-[11px] font-medium text-[var(--color-text-muted)]">
+                            {aggregate!.transactionCount} {t("calendar.labels.txns")}
+                          </p>
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <p className="text-sm font-semibold text-slate-700">{selectedDateObj.toLocaleDateString(locale)}</p>
-              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-700">
-                  <p>{t("calendar.labels.income")}</p>
-                  <p className="mt-1 text-base font-semibold">{formatAmount(dayData?.incomeTotal ?? selectedDayAggregate?.incomeTotal ?? 0)}</p>
-                </div>
-                <div className="rounded-lg bg-rose-50 px-3 py-2 text-rose-700">
-                  <p>{t("calendar.labels.expense")}</p>
-                  <p className="mt-1 text-base font-semibold">{formatAmount(dayData?.expenseTotal ?? selectedDayAggregate?.expenseTotal ?? 0)}</p>
-                </div>
-                <div className="rounded-lg bg-blue-50 px-3 py-2 text-blue-700">
-                  <p>{t("calendar.labels.transfer")}</p>
-                  <p className="mt-1 text-base font-semibold">{dayData?.transferCount ?? selectedDayAggregate?.transferCount ?? 0}</p>
-                </div>
-                <div className="rounded-lg bg-slate-100 px-3 py-2 text-slate-700">
-                  <p>{t("calendar.labels.net")}</p>
-                  <p className="mt-1 text-base font-semibold">{formatAmount(dayData?.net ?? selectedDayAggregate?.net ?? 0)}</p>
-                </div>
-              </div>
-              <Button type="button" variant="primary" size="md" fullWidth className="mt-3" onClick={() => addWithDate(selectedDate)}>
-                {t("calendar.actions.add")}
-              </Button>
-              <div className="mt-4 space-y-2">
-                {dayLoading && <p className="text-xs text-slate-500">{t("calendar.loading.day")}</p>}
-                {!dayLoading && (dayData?.items?.length || 0) === 0 && <p className="text-xs text-slate-500">{t("calendar.labels.noTransactions")}</p>}
-                {!dayLoading &&
-                  (dayData?.items || []).map((item) => (
-                    <div key={item.id} className="rounded-lg border border-slate-200 px-3 py-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-sm font-semibold text-slate-800">{item.type === "transfer" ? t("calendar.type.transfer") : item.categoryName || t("calendar.labels.uncategorized")}</p>
-                        <p className="text-sm font-semibold text-slate-900">
-                          {item.currency} {formatAmount(Math.abs(item.amount))}
-                        </p>
-                      </div>
-                      <p className="truncate text-xs text-slate-500">{item.accountName}</p>
-                      <p className="truncate text-xs text-slate-500">{item.note || "—"}</p>
-                      <div
-                        draggable
-                        onDragStart={(event) => {
-                          event.dataTransfer.setData("application/kakeibo-txn", JSON.stringify({ id: item.id, fromDate: item.txnDate }));
-                          event.dataTransfer.effectAllowed = "move";
-                        }}
-                        className="mt-2 inline-flex cursor-grab rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 active:cursor-grabbing"
-                      >
-                        {t("calendar.actions.dragToAnotherDay")}
-                      </div>
-                      <div className="mt-2 flex gap-2">
-                        <Button type="button" variant="secondary" size="sm" onClick={() => openEdit(item)}>
-                          {t("calendar.actions.edit")}
-                        </Button>
-                        <Button type="button" variant="danger" size="sm" onClick={() => setPendingDeleteTxn(item)}>
-                          {t("calendar.actions.delete")}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            </div>
+            {renderDayDetail()}
           </div>
         )}
 
         {viewMode === "week" && (
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="grid gap-3 md:grid-cols-7">
+          <div className="space-y-4">
+            <div className="grid gap-2 md:grid-cols-7">
               {weekDates.map((date) => {
                 const key = toDateKey(date);
                 const aggregate = monthData[key];
                 const selected = key === selectedDate;
+                const isToday = key === todayKey();
                 return (
                   <button
                     key={key}
                     type="button"
                     onClick={() => setSelectedDate(key)}
-                    className={`rounded-lg border px-3 py-3 text-left transition ${selected ? "border-blue-300 bg-blue-50" : "border-slate-200 hover:bg-slate-50"}`}
+                    className={`rounded-[14px] border px-3 py-3 text-left transition ${
+                      selected
+                        ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] shadow-[var(--shadow-soft)]"
+                        : "border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+                    }`}
                   >
-                    <p className="text-xs font-semibold text-slate-500">{date.toLocaleDateString(locale, { weekday: "short" })}</p>
-                    <p className="text-sm font-semibold text-slate-900">{date.getDate()}</p>
-                    <p className="mt-2 text-xs text-rose-700">{t("calendar.labels.expense")}: {formatAmount(aggregate?.expenseTotal ?? 0)}</p>
-                    <p className="text-xs text-slate-500">{aggregate?.transactionCount ?? 0} {t("calendar.labels.txns")}</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                      {date.toLocaleDateString(locale, { weekday: "short" })}
+                    </p>
+                    <p
+                      className={`mt-1 text-[20px] font-extrabold tracking-[var(--tracking-medium)] ${
+                        isToday ? "text-[var(--color-primary-700)]" : "text-[var(--color-text-strong)]"
+                      }`}
+                    >
+                      {date.getDate()}
+                    </p>
+                    {aggregate && aggregate.expenseTotal > 0 ? (
+                      <p className="mt-2 text-[12px] font-bold text-[var(--color-error-700)]">
+                        -{formatAmount(aggregate.expenseTotal)}
+                      </p>
+                    ) : null}
+                    <p className="mt-0.5 text-[11px] font-medium text-[var(--color-text-muted)]">
+                      {aggregate?.transactionCount ?? 0} {t("calendar.labels.txns")}
+                    </p>
                   </button>
                 );
               })}
             </div>
-            <div className="mt-4">
-              <Button type="button" variant="primary" size="md" onClick={() => addWithDate(selectedDate)}>
-                {t("calendar.actions.addOn")} {selectedDate}
-              </Button>
-            </div>
+            {renderDayDetail()}
           </div>
         )}
 
-        {viewMode === "day" && (
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-slate-700">{selectedDateObj.toLocaleDateString(locale)}</p>
-              <Button type="button" variant="primary" size="md" onClick={() => addWithDate(selectedDate)}>
-                {t("calendar.actions.add")}
-              </Button>
-            </div>
-            <div className="mt-3 grid gap-2 md:grid-cols-4 text-xs">
-              <div className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-700">{t("calendar.labels.income")}: {formatAmount(dayData?.incomeTotal ?? 0)}</div>
-              <div className="rounded-lg bg-rose-50 px-3 py-2 text-rose-700">{t("calendar.labels.expense")}: {formatAmount(dayData?.expenseTotal ?? 0)}</div>
-              <div className="rounded-lg bg-blue-50 px-3 py-2 text-blue-700">{t("calendar.labels.transfer")}: {dayData?.transferCount ?? 0}</div>
-              <div className="rounded-lg bg-slate-100 px-3 py-2 text-slate-700">{t("calendar.labels.net")}: {formatAmount(dayData?.net ?? 0)}</div>
-            </div>
-            <div className="mt-4 space-y-2">
-              {dayLoading && <p className="text-sm text-slate-500">{t("calendar.loading.generic")}</p>}
-              {!dayLoading && (dayData?.items?.length || 0) === 0 && <p className="text-sm text-slate-500">{t("calendar.labels.noTransactions")}</p>}
-              {!dayLoading &&
-                (dayData?.items || []).map((item) => (
-                  <div key={item.id} className="rounded-lg border border-slate-200 px-3 py-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-slate-900">{item.type === "transfer" ? t("calendar.type.transfer") : item.categoryName || t("calendar.labels.uncategorized")}</p>
-                      <p className="text-sm font-semibold text-slate-900">
-                        {item.currency} {formatAmount(Math.abs(item.amount))}
-                      </p>
-                    </div>
-                    <p className="truncate text-xs text-slate-500">{item.accountName}</p>
-                    <p className="truncate text-xs text-slate-500">{item.note || "—"}</p>
-                    <div
-                      draggable
-                      onDragStart={(event) => {
-                        event.dataTransfer.setData("application/kakeibo-txn", JSON.stringify({ id: item.id, fromDate: item.txnDate }));
-                        event.dataTransfer.effectAllowed = "move";
-                      }}
-                      className="mt-2 inline-flex cursor-grab rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 active:cursor-grabbing"
-                    >
-                      {t("calendar.actions.dragToAnotherDay")}
-                    </div>
-                    <div className="mt-2 flex gap-2">
-                      <Button type="button" variant="secondary" size="sm" onClick={() => openEdit(item)}>
-                        {t("calendar.actions.edit")}
-                      </Button>
-                      <Button type="button" variant="danger" size="sm" onClick={() => setPendingDeleteTxn(item)}>
-                        {t("calendar.actions.delete")}
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-            </div>
-          </div>
-        )}
+        {viewMode === "day" && <div>{renderDayDetail()}</div>}
 
-        {monthLoading && <p className="text-sm text-slate-500">{t("calendar.loading.month")}</p>}
+        {monthLoading ? (
+          <p className="body-md text-[var(--color-text-muted)]">{t("calendar.loading.month")}</p>
+        ) : null}
       </div>
 
-      {showCreateDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <form
-            onSubmit={saveCreate}
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-xl md:p-6"
+      <Transition show={showCreateDialog} as={Fragment}>
+        <Dialog onClose={closeCreateDialog} className="relative z-50">
+          <Transition.Child
+            as={Fragment}
+            enter="transition-opacity ease-out duration-200"
+            enterFrom="opacity-0"
+            enterTo="opacity-100"
+            leave="transition-opacity ease-in duration-150"
+            leaveFrom="opacity-100"
+            leaveTo="opacity-0"
           >
-            <div className="flex items-start gap-3">
-              <div>
-                <p className="text-base font-semibold text-slate-900">{t("transactions.new")}</p>
-                <p className="text-xs text-slate-500">{createForm.txnDate}</p>
-              </div>
-            </div>
-
-            <div className="mt-4">
-              <TransactionFormFields
-                form={createForm}
-                setForm={setCreateForm}
-                accounts={accounts}
-                categories={categories}
-                className="grid gap-3 md:grid-cols-2"
-              />
-            </div>
-
-            <div className="mt-5 flex justify-end gap-2">
-              <Button type="button" variant="secondary" size="md" onClick={closeCreateDialog} disabled={creating}>
-                {t("common.cancel")}
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                size="md"
-                loading={creating}
-                loadingLabel={t("transactions.buttons.creating")}
+            <div
+              className="fixed inset-0 bg-[color-mix(in_oklab,var(--color-neutral-900)_40%,transparent)]"
+              aria-hidden="true"
+            />
+          </Transition.Child>
+          <div className="fixed inset-0 overflow-y-auto">
+            <div className="flex min-h-full items-center justify-center p-4">
+              <Transition.Child
+                as={Fragment}
+                enter="transition ease-out duration-200 transform"
+                enterFrom="opacity-0 scale-95"
+                enterTo="opacity-100 scale-100"
+                leave="transition ease-in duration-150 transform"
+                leaveFrom="opacity-100 scale-100"
+                leaveTo="opacity-0 scale-95"
               >
-                {t("transactions.buttons.create")}
-              </Button>
-            </div>
-          </form>
-        </div>
-      )}
+                <Dialog.Panel className="w-full max-w-3xl rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-6 shadow-xl">
+                  <Dialog.Title className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                    {t("transactions.new")}
+                  </Dialog.Title>
+                  <Dialog.Description className="mt-1 text-[13px] text-[var(--color-text-muted)]">
+                    {createForm.txnDate}
+                  </Dialog.Description>
 
-      {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <form onSubmit={saveEdit} className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
-            <p className="text-base font-semibold text-slate-900">{t("calendar.edit.title")}</p>
-            <label className="mt-3 block">
-              <span className="text-xs font-semibold text-slate-600">{t("calendar.edit.amount")}</span>
-              <input
-                value={editAmount}
-                onChange={(e) => setEditAmount(e.target.value)}
-                inputMode="decimal"
-                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500"
-              />
-            </label>
-            <label className="mt-3 block">
-              <span className="text-xs font-semibold text-slate-600">{t("calendar.edit.date")}</span>
-              <input
-                type="date"
-                value={editDate}
-                onChange={(e) => setEditDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500"
-              />
-            </label>
-            <label className="mt-3 block">
-              <span className="text-xs font-semibold text-slate-600">{t("calendar.edit.note")}</span>
-              <textarea
-                value={editNote}
-                onChange={(e) => setEditNote(e.target.value)}
-                rows={3}
-                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500"
-              />
-            </label>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button type="button" variant="secondary" size="md" onClick={closeEdit}>
-                {t("common.cancel")}
-              </Button>
-              <Button type="submit" variant="primary" size="md">
-                {t("common.save")}
-              </Button>
-            </div>
-          </form>
-        </div>
-      )}
-      {pendingDeleteTxn && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
-            <p className="text-base font-semibold text-slate-900">{t("calendar.confirm.deleteTitle")}</p>
-            <p className="mt-2 text-sm text-slate-600">{t("calendar.confirm.delete")}</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button type="button" variant="secondary" size="md" onClick={() => setPendingDeleteTxn(null)}>
-                {t("common.cancel")}
-              </Button>
-              <Button type="button" variant="danger" size="md" onClick={confirmDeleteTxn}>
-                {t("calendar.actions.delete")}
-              </Button>
+                  <form onSubmit={saveCreate} className="mt-4">
+                    <TransactionFormFields
+                      form={createForm}
+                      setForm={setCreateForm}
+                      accounts={accounts}
+                      categories={categories}
+                      className="grid gap-3 md:grid-cols-2"
+                    />
+
+                    <div className="mt-5 flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="md"
+                        onClick={closeCreateDialog}
+                        disabled={creating}
+                      >
+                        {t("common.cancel")}
+                      </Button>
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        size="md"
+                        loading={creating}
+                        loadingLabel={t("transactions.buttons.creating")}
+                      >
+                        {t("transactions.buttons.create")}
+                      </Button>
+                    </div>
+                  </form>
+                </Dialog.Panel>
+              </Transition.Child>
             </div>
           </div>
-        </div>
-      )}
+        </Dialog>
+      </Transition>
+
+      <Transition show={Boolean(editing)} as={Fragment}>
+        <Dialog onClose={closeEdit} className="relative z-50">
+          <Transition.Child
+            as={Fragment}
+            enter="transition-opacity ease-out duration-200"
+            enterFrom="opacity-0"
+            enterTo="opacity-100"
+            leave="transition-opacity ease-in duration-150"
+            leaveFrom="opacity-100"
+            leaveTo="opacity-0"
+          >
+            <div
+              className="fixed inset-0 bg-[color-mix(in_oklab,var(--color-neutral-900)_40%,transparent)]"
+              aria-hidden="true"
+            />
+          </Transition.Child>
+          <div className="fixed inset-0 flex items-center justify-center p-4">
+            <Transition.Child
+              as={Fragment}
+              enter="transition ease-out duration-200 transform"
+              enterFrom="opacity-0 scale-95"
+              enterTo="opacity-100 scale-100"
+              leave="transition ease-in duration-150 transform"
+              leaveFrom="opacity-100 scale-100"
+              leaveTo="opacity-0 scale-95"
+            >
+              <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-6 shadow-xl">
+                <Dialog.Title className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                  {t("calendar.edit.title")}
+                </Dialog.Title>
+
+                <form onSubmit={saveEdit} className="mt-4 space-y-3">
+                  <label className="block">
+                    <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                      {t("calendar.edit.amount")}
+                    </span>
+                    <input
+                      value={editAmount}
+                      onChange={(e) => setEditAmount(e.target.value)}
+                      inputMode="decimal"
+                      className="mt-1 w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                      {t("calendar.edit.date")}
+                    </span>
+                    <input
+                      type="date"
+                      value={editDate}
+                      onChange={(e) => setEditDate(e.target.value)}
+                      className="mt-1 w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                      {t("calendar.edit.note")}
+                    </span>
+                    <textarea
+                      value={editNote}
+                      onChange={(e) => setEditNote(e.target.value)}
+                      rows={3}
+                      className="mt-1 w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+                    />
+                  </label>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button type="button" variant="secondary" size="md" onClick={closeEdit}>
+                      {t("common.cancel")}
+                    </Button>
+                    <Button type="submit" variant="primary" size="md">
+                      {t("common.save")}
+                    </Button>
+                  </div>
+                </form>
+              </Dialog.Panel>
+            </Transition.Child>
+          </div>
+        </Dialog>
+      </Transition>
+
+      <Transition show={Boolean(pendingDeleteTxn)} as={Fragment}>
+        <Dialog onClose={() => setPendingDeleteTxn(null)} className="relative z-50">
+          <Transition.Child
+            as={Fragment}
+            enter="transition-opacity ease-out duration-200"
+            enterFrom="opacity-0"
+            enterTo="opacity-100"
+            leave="transition-opacity ease-in duration-150"
+            leaveFrom="opacity-100"
+            leaveTo="opacity-0"
+          >
+            <div
+              className="fixed inset-0 bg-[color-mix(in_oklab,var(--color-neutral-900)_40%,transparent)]"
+              aria-hidden="true"
+            />
+          </Transition.Child>
+          <div className="fixed inset-0 flex items-center justify-center p-4">
+            <Transition.Child
+              as={Fragment}
+              enter="transition ease-out duration-200 transform"
+              enterFrom="opacity-0 scale-95"
+              enterTo="opacity-100 scale-100"
+              leave="transition ease-in duration-150 transform"
+              leaveFrom="opacity-100 scale-100"
+              leaveTo="opacity-0 scale-95"
+            >
+              <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-6 shadow-xl">
+                <Dialog.Title className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                  {t("calendar.confirm.deleteTitle")}
+                </Dialog.Title>
+                <Dialog.Description className="mt-2 text-[14px] text-[var(--color-text-muted)]">
+                  {t("calendar.confirm.delete")}
+                </Dialog.Description>
+                <div className="mt-5 flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    onClick={() => setPendingDeleteTxn(null)}
+                  >
+                    {t("common.cancel")}
+                  </Button>
+                  <Button type="button" variant="danger" size="md" onClick={confirmDeleteTxn}>
+                    {t("calendar.actions.delete")}
+                  </Button>
+                </div>
+              </Dialog.Panel>
+            </Transition.Child>
+          </div>
+        </Dialog>
+      </Transition>
     </ProtectedShell>
   );
 }
