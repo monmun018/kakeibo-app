@@ -11,7 +11,10 @@ import java.util.UUID;
 public class ReportingDtos {
 
     public record MonthlySummaryResponse(
-            List<CurrencySummary> summaries) {
+            List<CurrencySummary> summaries,
+            String baseCurrency,
+            BigDecimal totalIncomeInBase,
+            BigDecimal totalExpenseInBase) {
     }
 
     public record CurrencySummary(
@@ -36,7 +39,16 @@ public class ReportingDtos {
             BigDecimal expenseTotal,
             BigDecimal net,
             long transferCount,
-            long transactionCount) {
+            long transactionCount,
+            List<TopCategory> topCategories) {
+    }
+
+    public record TopCategory(
+            UUID categoryId,
+            String categoryName,
+            String color,
+            int transactionCount,
+            BigDecimal amount) {
     }
 
     public record CalendarDayResponse(
@@ -62,5 +74,34 @@ public class ReportingDtos {
             LocalDate txnDate,
             String note,
             String postingStatus) {
+    }
+
+    public record NetWorthResponse(
+            String baseCurrency,
+            BigDecimal total,
+            List<NetWorthAccount> accounts) {
+    }
+
+    public record NetWorthAccount(
+            UUID accountId,
+            String name,
+            String type,
+            String currency,
+            String icon,
+            String color,
+            BigDecimal balance,
+            BigDecimal balanceInBase) {
+    }
+
+    public record CashflowRangeResponse(
+            String baseCurrency,
+            List<CashflowDay> days) {
+    }
+
+    public record CashflowDay(
+            LocalDate date,
+            BigDecimal income,
+            BigDecimal expense,
+            BigDecimal net) {
     }
 }

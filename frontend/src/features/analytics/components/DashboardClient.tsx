@@ -1,76 +1,657 @@
 "use client";
 
 import Link from "next/link";
-import { BarChart3, Clock3, Wallet } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowDownLeft,
+  ArrowRight,
+  ArrowUpRight,
+  ChevronRight,
+  CircleAlert,
+  Plus,
+  Wallet,
+} from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { ProtectedShell } from "../../../components/protected-shell";
-import { EmptyState } from "../../../components/ui/empty-state";
-import { Surface } from "../../../components/ui/surface";
+import { Skeleton } from "../../../components/skeleton";
+import { useI18n } from "../../../components/i18n-provider";
+import { formatCompactAmount, formatCurrencyAmount, formatNumberAmount } from "../../../lib/money-format";
+import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 
-function PendingCard({
-  icon,
-  title,
-  description,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}) {
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
+const CATEGORY_COLORS = [
+  "var(--color-primary-600)",
+  "var(--color-error-500)",
+  "var(--color-accent-500)",
+  "var(--color-info-500)",
+  "var(--color-success-500)",
+];
+
+type ApiListResponse<T> = { items?: T[] };
+type PageResponse<T> = { items: T[]; page: number; size: number; total: number };
+type UserProfile = { name?: string | null; baseCurrency?: string | null };
+type NetWorthAccount = {
+  accountId: string;
+  name: string;
+  type: string;
+  currency: string;
+  icon?: string | null;
+  color?: string | null;
+  balance: number;
+  balanceInBase: number;
+};
+type NetWorthResponse = { baseCurrency: string; total: number; accounts: NetWorthAccount[] };
+type MonthlySummaryResponse = {
+  baseCurrency: string;
+  totalIncomeInBase: number;
+  totalExpenseInBase: number;
+  summaries: Array<{
+    currency: string;
+    incomeTotal: number;
+    expenseTotal: number;
+    balance: number;
+    byCategory: Array<{ categoryId: string; name: string; type: "income" | "expense"; total: number }>;
+  }>;
+};
+type CashflowRangeResponse = {
+  baseCurrency: string;
+  days: Array<{ date: string; income: number; expense: number; net: number }>;
+};
+type BudgetResponse = {
+  id: string;
+  categoryId: string;
+  categoryName: string;
+  amount: number;
+  spent: number;
+  remaining: number;
+  percentage: number;
+};
+type CategoryResponse = { id: string; name: string; type: "income" | "expense"; color?: string | null };
+type TransactionResponse = {
+  transactionId: string;
+  type: "income" | "expense" | "transfer";
+  amount: number;
+  currency: string;
+  txnDate: string;
+  accountId: string;
+  toAccountId?: string | null;
+  categoryId?: string | null;
+  note?: string | null;
+};
+
+type DashboardData = {
+  profile: UserProfile;
+  netWorth: NetWorthResponse;
+  monthly: MonthlySummaryResponse;
+  cashflow: CashflowRangeResponse;
+  budgets: BudgetResponse[];
+  transactions: TransactionResponse[];
+  categories: CategoryResponse[];
+};
+
+function toMonthKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function toDateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function addDays(date: Date, delta: number) {
+  const next = new Date(date);
+  next.setDate(date.getDate() + delta);
+  return next;
+}
+
+function normalizeNumber(value: number | string | null | undefined) {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function friendlyDate(raw: string, locale: string) {
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  return date.toLocaleDateString(locale, { month: "short", day: "numeric" });
+}
+
+function todayLabel(locale: string) {
+  return new Date().toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
+}
+
+function amountWithCurrency(value: number, currency: string) {
+  try {
+    return formatCurrencyAmount(value, currency);
+  } catch {
+    return `${formatNumberAmount(value)} ${currency}`;
+  }
+}
+
+function requestHeaders() {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (typeof window !== "undefined") {
+    const token = localStorage.getItem("accessToken");
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+  }
+  return headers;
+}
+
+async function request<T>(path: string): Promise<T> {
+  const res = await fetch(`${API_BASE_URL}${path}`, { headers: requestHeaders() });
+  const text = await res.text();
+  const payload = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    const message = payload?.error?.message || payload?.message || "Request failed.";
+    throw new Error(message);
+  }
+  return payload as T;
+}
+
+function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <Surface variant="muted" padding="lg" className="rounded-[22px]">
-      <div className="inline-flex h-11 w-11 items-center justify-center rounded-[14px] bg-[var(--color-surface-default)] text-[var(--color-primary-700)] shadow-[var(--shadow-soft)]">
-        {icon}
+    <section
+      className={`rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)] ${className}`}
+    >
+      {children}
+    </section>
+  );
+}
+
+function HeroStats({ data, currency, locale }: { data: DashboardData; currency: string; locale: string }) {
+  const income = normalizeNumber(data.monthly.totalIncomeInBase);
+  const expense = normalizeNumber(data.monthly.totalExpenseInBase);
+  const savings = income - expense;
+  const name = data.profile.name?.trim();
+  return (
+    <div className="border-b border-[var(--color-border-subtle)] pb-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="body-md text-[var(--color-text-muted)]">
+            Dashboard · {todayLabel(locale)}
+          </p>
+          <h1 className="headline-lg mt-2 text-[var(--color-text-strong)]">
+            {name ? `Xin chào, ${name}` : "Tổng quan tài chính"}
+          </h1>
+        </div>
+        <Link
+          href="/transactions/new"
+          className="label-lg inline-flex h-10 items-center gap-2 rounded-[12px] bg-[var(--color-primary-700)] px-4 text-white transition hover:bg-[var(--color-primary-800)]"
+        >
+          <Plus className="h-4 w-4" />
+          Thêm giao dịch
+        </Link>
       </div>
-      <p className="title-sm mt-4 text-[var(--color-text-strong)]">{title}</p>
-      <p className="body-md mt-2 text-[var(--color-text-muted)]">{description}</p>
-    </Surface>
+
+      <div className="mt-5">
+        <p className="label-md text-[var(--color-text-muted)]">Tổng tài sản ròng</p>
+        <p className="mt-1 text-[34px] font-extrabold leading-tight text-[var(--color-text-strong)] md:text-[42px]">
+          {amountWithCurrency(normalizeNumber(data.netWorth.total), currency)}
+        </p>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <MetricChip tone="success" label="Thu" value={`+${amountWithCurrency(income, currency)}`} />
+        <MetricChip tone="danger" label="Chi" value={`-${amountWithCurrency(expense, currency)}`} />
+        <MetricChip
+          tone={savings >= 0 ? "success" : "danger"}
+          label="Tiết kiệm"
+          value={`${savings >= 0 ? "+" : "-"}${amountWithCurrency(Math.abs(savings), currency)}`}
+        />
+      </div>
+    </div>
+  );
+}
+
+function MetricChip({ label, value, tone }: { label: string; value: string; tone: "success" | "danger" }) {
+  const toneClass =
+    tone === "success"
+      ? "bg-[var(--color-success-50)] text-[var(--color-success-800)]"
+      : "bg-[var(--color-error-50)] text-[var(--color-error-800)]";
+  return (
+    <span className={`label-md inline-flex items-center gap-2 rounded-full px-3 py-1.5 ${toneClass}`}>
+      <span className="text-[var(--color-text-muted)]">{label}</span>
+      <span>{value}</span>
+    </span>
+  );
+}
+
+function AccountStrip({ accounts, currency }: { accounts: NetWorthAccount[]; currency: string }) {
+  return (
+    <Card className="overflow-hidden px-4 py-4">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div>
+          <h2 className="title-lg text-[var(--color-text-strong)]">Tài khoản</h2>
+          <p className="body-sm mt-1 text-[var(--color-text-muted)]">Số dư đã quy đổi về {currency}.</p>
+        </div>
+        <Link href="/accounts" className="label-md inline-flex items-center gap-1 text-[var(--color-primary-800)]">
+          Quản lý <ChevronRight className="h-4 w-4" />
+        </Link>
+      </div>
+      <div className="flex gap-3 overflow-x-auto pb-1">
+        {accounts.length === 0 ? (
+          <EmptyInline label="Chưa có tài khoản." />
+        ) : (
+          accounts.map((account) => (
+            <div
+              key={account.accountId}
+              className="min-w-[220px] rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-4 py-3"
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-[11px] text-white"
+                  style={{ backgroundColor: account.color || "var(--color-primary-700)" }}
+                >
+                  {account.icon || <Wallet className="h-4 w-4" />}
+                </span>
+                <div className="min-w-0">
+                  <p className="title-sm truncate text-[var(--color-text-strong)]">{account.name}</p>
+                  <p className="supporting-text text-[var(--color-text-muted)]">{account.currency}</p>
+                </div>
+              </div>
+              <p className="title-lg mt-3 text-[var(--color-text-strong)]">
+                {amountWithCurrency(normalizeNumber(account.balanceInBase), currency)}
+              </p>
+              <p className="supporting-text mt-1 text-[var(--color-text-muted)]">
+                {amountWithCurrency(normalizeNumber(account.balance), account.currency)}
+              </p>
+            </div>
+          ))
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function CashflowChart({ days, currency, locale }: { days: CashflowRangeResponse["days"]; currency: string; locale: string }) {
+  const chartData = days.map((day) => ({
+    date: day.date,
+    income: normalizeNumber(day.income),
+    expense: normalizeNumber(day.expense),
+    net: normalizeNumber(day.net),
+  }));
+  return (
+    <Card className="px-4 py-4">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="title-lg text-[var(--color-text-strong)]">Dòng tiền 14 ngày</h2>
+          <p className="body-sm mt-1 text-[var(--color-text-muted)]">Thu, chi và phần ròng theo từng ngày.</p>
+        </div>
+        <div className="label-md flex gap-3 text-[var(--color-text-muted)]">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-[var(--color-success-500)]" /> Thu
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-[var(--color-error-500)]" /> Chi
+          </span>
+        </div>
+      </div>
+      <div className="h-[320px] min-w-0">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={chartData} margin={{ left: 4, right: 16, top: 8, bottom: 8 }}>
+            <defs>
+              <linearGradient id="incomeFill" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="5%" stopColor="var(--color-success-500)" stopOpacity={0.28} />
+                <stop offset="95%" stopColor="var(--color-success-500)" stopOpacity={0.02} />
+              </linearGradient>
+              <linearGradient id="expenseFill" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="5%" stopColor="var(--color-error-500)" stopOpacity={0.24} />
+                <stop offset="95%" stopColor="var(--color-error-500)" stopOpacity={0.02} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid stroke="var(--color-border-subtle)" strokeDasharray="3 3" />
+            <XAxis
+              dataKey="date"
+              tickLine={false}
+              axisLine={false}
+              minTickGap={18}
+              tickFormatter={(value) => friendlyDate(String(value), locale)}
+              tick={{ fill: "var(--color-text-muted)", fontSize: 12 }}
+            />
+            <YAxis
+              tickLine={false}
+              axisLine={false}
+              tick={{ fill: "var(--color-text-muted)", fontSize: 12 }}
+              tickFormatter={(value) => formatCompactAmount(Number(value || 0))}
+            />
+            <Tooltip
+              formatter={(value: number | string | undefined, name: string | undefined) => [
+                amountWithCurrency(Number(value || 0), currency),
+                name ?? "",
+              ]}
+              labelFormatter={(value) => friendlyDate(String(value), locale)}
+              contentStyle={{
+                borderRadius: 14,
+                borderColor: "var(--color-border-default)",
+                boxShadow: "var(--shadow-raised)",
+              }}
+            />
+            <Area
+              type="monotone"
+              dataKey="income"
+              name="Thu"
+              stroke="var(--color-success-600)"
+              fill="url(#incomeFill)"
+              strokeWidth={2}
+            />
+            <Area
+              type="monotone"
+              dataKey="expense"
+              name="Chi"
+              stroke="var(--color-error-600)"
+              fill="url(#expenseFill)"
+              strokeWidth={2}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
+  );
+}
+
+function CategoryPieCard({
+  monthly,
+  currency,
+}: {
+  monthly: MonthlySummaryResponse;
+  currency: string;
+}) {
+  const categories = monthly.summaries
+    .flatMap((summary) => summary.byCategory || [])
+    .filter((category) => category.type === "expense")
+    .map((category, index) => ({
+      id: category.categoryId,
+      name: category.name,
+      value: Math.abs(normalizeNumber(category.total)),
+      color: CATEGORY_COLORS[index % CATEGORY_COLORS.length],
+    }))
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 5);
+
+  return (
+    <Card className="px-4 py-4">
+      <h2 className="title-lg text-[var(--color-text-strong)]">Chi tiêu theo danh mục</h2>
+      <p className="body-sm mt-1 text-[var(--color-text-muted)]">Top danh mục trong tháng hiện tại.</p>
+      {categories.length === 0 ? (
+        <EmptyInline label="Chưa có dữ liệu danh mục." />
+      ) : (
+        <div className="mt-4 grid gap-4 sm:grid-cols-[180px_minmax(0,1fr)]">
+          <div className="h-[180px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={categories} dataKey="value" nameKey="name" innerRadius={52} outerRadius={78} paddingAngle={2}>
+                  {categories.map((entry) => (
+                    <Cell key={entry.id} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(value: number | string | undefined) =>
+                    amountWithCurrency(Number(value || 0), currency)
+                  }
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="divide-y divide-[var(--color-border-subtle)]">
+            {categories.map((category) => (
+              <div key={category.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="label-md flex min-w-0 items-center gap-2 text-[var(--color-text-base)]">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: category.color }} />
+                  <span className="truncate">{category.name}</span>
+                </span>
+                <span className="title-sm shrink-0 text-[var(--color-text-strong)]">
+                  {amountWithCurrency(category.value, currency)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function BudgetHighlightsCard({ budgets, currency }: { budgets: BudgetResponse[]; currency: string }) {
+  const items = budgets
+    .slice()
+    .sort((a, b) => normalizeNumber(b.percentage) - normalizeNumber(a.percentage))
+    .slice(0, 4);
+  return (
+    <Card className="px-4 py-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="title-lg text-[var(--color-text-strong)]">Ngân sách tháng</h2>
+          <p className="body-sm mt-1 text-[var(--color-text-muted)]">Các hạn mức cần theo dõi trước.</p>
+        </div>
+        <Link href="/budgets" className="label-md text-[var(--color-primary-800)]">
+          Xem thêm
+        </Link>
+      </div>
+      {items.length === 0 ? (
+        <EmptyInline label="Chưa đặt ngân sách tháng." />
+      ) : (
+        <div className="mt-4 space-y-4">
+          {items.map((budget) => {
+            const pct = Math.max(0, Math.min(100, normalizeNumber(budget.percentage)));
+            const over = normalizeNumber(budget.remaining) < 0;
+            return (
+              <div key={budget.id}>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="title-sm truncate text-[var(--color-text-strong)]">{budget.categoryName}</p>
+                  <p className={over ? "label-md text-[var(--color-error-700)]" : "label-md text-[var(--color-text-muted)]"}>
+                    {Math.round(normalizeNumber(budget.percentage))}%
+                  </p>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--color-surface-muted)]">
+                  <div
+                    className={`h-full rounded-full ${over ? "bg-[var(--color-error-600)]" : "bg-[var(--color-primary-600)]"}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <p className="supporting-text mt-1 text-[var(--color-text-muted)]">
+                  {amountWithCurrency(normalizeNumber(budget.spent), currency)} /{" "}
+                  {amountWithCurrency(normalizeNumber(budget.amount), currency)}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function RecentTransactionsCard({
+  transactions,
+  categories,
+  locale,
+}: {
+  transactions: TransactionResponse[];
+  categories: CategoryResponse[];
+  locale: string;
+}) {
+  const categoryName = (id?: string | null) =>
+    id ? categories.find((category) => category.id === id)?.name || "Chưa phân loại" : "Chưa phân loại";
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex items-center justify-between gap-3 px-4 py-4">
+        <div>
+          <h2 className="title-lg text-[var(--color-text-strong)]">Giao dịch gần đây</h2>
+          <p className="body-sm mt-1 text-[var(--color-text-muted)]">6 dòng mới nhất cần rà soát.</p>
+        </div>
+        <Link href="/transactions" className="label-md inline-flex items-center gap-1 text-[var(--color-primary-800)]">
+          Xem tất cả <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
+      {transactions.length === 0 ? (
+        <div className="px-4 pb-4">
+          <EmptyInline label="Chưa có giao dịch gần đây." />
+        </div>
+      ) : (
+        <div className="divide-y divide-[var(--color-border-subtle)]">
+          {transactions.map((transaction) => {
+            const TypeIcon = getTransactionTypeIcon(transaction.type);
+            const positive = transaction.type === "income";
+            return (
+              <Link
+                key={transaction.transactionId}
+                href="/transactions"
+                className="flex items-center gap-3 px-4 py-3 transition hover:bg-[var(--color-surface-muted)]"
+              >
+                <span
+                  className={`inline-flex h-10 w-10 items-center justify-center rounded-[12px] ${
+                    positive
+                      ? "bg-[var(--color-success-50)] text-[var(--color-success-700)]"
+                      : transaction.type === "transfer"
+                        ? "bg-[var(--color-info-50)] text-[var(--color-info-700)]"
+                        : "bg-[var(--color-error-50)] text-[var(--color-error-700)]"
+                  }`}
+                >
+                  <TypeIcon className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="title-sm truncate text-[var(--color-text-strong)]">
+                    {transaction.type === "transfer" ? "Chuyển khoản" : categoryName(transaction.categoryId)}
+                  </p>
+                  <p className="supporting-text truncate text-[var(--color-text-muted)]">
+                    {friendlyDate(transaction.txnDate, locale)}
+                    {transaction.note ? ` · ${transaction.note}` : ""}
+                  </p>
+                </div>
+                <p
+                  className={`title-sm shrink-0 ${
+                    positive
+                      ? "text-[var(--color-success-700)]"
+                      : transaction.type === "transfer"
+                        ? "text-[var(--color-info-700)]"
+                        : "text-[var(--color-text-strong)]"
+                  }`}
+                >
+                  {positive ? "+" : transaction.type === "expense" ? "-" : ""}
+                  {amountWithCurrency(Math.abs(normalizeNumber(transaction.amount)), transaction.currency)}
+                </p>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function EmptyInline({ label }: { label: string }) {
+  return (
+    <div className="body-md rounded-[14px] border border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-4 py-6 text-center text-[var(--color-text-muted)]">
+      {label}
+    </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <ProtectedShell title="Dashboard" hideContentHeader>
+      <div className="space-y-4">
+        <Skeleton className="h-40 w-full rounded-[18px]" />
+        <Skeleton className="h-32 w-full rounded-[18px]" />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Skeleton className="h-80 w-full rounded-[18px]" />
+          <Skeleton className="h-80 w-full rounded-[18px]" />
+        </div>
+      </div>
+    </ProtectedShell>
   );
 }
 
 export function DashboardClient() {
+  const { lang } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const range = useMemo(() => {
+    const today = new Date();
+    const from = addDays(today, -13);
+    return { from: toDateKey(from), to: toDateKey(today), month: toMonthKey(today) };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setError(null);
+      try {
+        const [profile, netWorth, monthly, cashflow, budgets, txns, categories] = await Promise.all([
+          request<UserProfile>("/users/me"),
+          request<NetWorthResponse>("/reports/net-worth"),
+          request<MonthlySummaryResponse>(`/reports/monthly-summary?month=${range.month}`),
+          request<CashflowRangeResponse>(`/reports/cashflow-range?from=${range.from}&to=${range.to}`),
+          request<ApiListResponse<BudgetResponse> | BudgetResponse[]>(`/budgets?month=${range.month}-01`),
+          request<PageResponse<TransactionResponse>>("/transactions?page=0&size=6"),
+          request<ApiListResponse<CategoryResponse> | CategoryResponse[]>("/categories"),
+        ]);
+        if (cancelled) return;
+        setData({
+          profile,
+          netWorth,
+          monthly,
+          cashflow,
+          budgets: Array.isArray(budgets) ? budgets : budgets.items || [],
+          transactions: txns.items || [],
+          categories: Array.isArray(categories) ? categories : categories.items || [],
+        });
+      } catch (err: any) {
+        if (!cancelled) setError(err?.message || "Không tải được dashboard.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [range]);
+
+  if (loading) return <DashboardSkeleton />;
+
+  if (error || !data) {
+    return (
+      <ProtectedShell title="Dashboard" hideContentHeader>
+        <Card className="px-5 py-5">
+          <div className="flex items-start gap-3">
+            <CircleAlert className="mt-1 h-5 w-5 text-[var(--color-error-700)]" />
+            <div>
+              <h1 className="headline-sm text-[var(--color-text-strong)]">Không tải được dashboard</h1>
+              <p className="body-md mt-2 text-[var(--color-text-muted)]">{error}</p>
+            </div>
+          </div>
+        </Card>
+      </ProtectedShell>
+    );
+  }
+
+  const currency = data.netWorth.baseCurrency || data.monthly.baseCurrency || data.profile.baseCurrency || "VND";
+
   return (
     <ProtectedShell title="Dashboard" hideContentHeader>
-      <div className="space-y-5">
-        <Surface
-          padding="lg"
-          className="rounded-[28px] bg-[linear-gradient(135deg,var(--color-primary-950)_0%,var(--color-primary-700)_100%)] text-white shadow-[0_18px_40px_rgba(13,54,44,0.18)]"
-        >
-          <p className="body-sm font-medium text-[var(--color-primary-200)]/82">Dashboard</p>
-          <h1 className="display-sm mt-3 text-white">Chào mừng bạn đến với Kakeibo</h1>
-          <p className="body-md mt-3 max-w-2xl text-white/76">
-            Hệ thống đang được kết nối với dữ liệu tài chính của bạn. Dưới đây là các khu vực tổng quan sẽ sớm được cập nhật.
-          </p>
-        </Surface>
-
-        <div className="grid gap-4 lg:grid-cols-3">
-          <PendingCard
-            icon={<Wallet className="h-5 w-5" aria-hidden="true" />}
-            title="Money state"
-            description="Tổng tài sản ròng, thu nhập và chi tiêu của bạn."
-          />
-          <PendingCard
-            icon={<BarChart3 className="h-5 w-5" aria-hidden="true" />}
-            title="Trend & budgets"
-            description="Biểu đồ dòng tiền và trạng thái ngân sách."
-          />
-          <PendingCard
-            icon={<Clock3 className="h-5 w-5" aria-hidden="true" />}
-            title="Recent activity"
-            description="Các giao dịch gần đây và nhắc nhở rà soát."
-          />
+      <div className="space-y-4">
+        <HeroStats data={data} currency={currency} locale={locale} />
+        <AccountStrip accounts={data.netWorth.accounts || []} currency={currency} />
+        <CashflowChart days={data.cashflow.days || []} currency={currency} locale={locale} />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <CategoryPieCard monthly={data.monthly} currency={currency} />
+          <BudgetHighlightsCard budgets={data.budgets} currency={currency} />
         </div>
-
-        <EmptyState
-          title="Đang chờ dữ liệu tổng quan"
-          description="Hiện tại chúng tôi đang hoàn thiện các API tổng hợp dữ liệu để hiển thị các chỉ số tài chính của bạn tại đây."
-          action={
-            <Link
-              href="/transactions"
-              className="inline-flex items-center justify-center rounded-[14px] bg-[var(--color-primary-700)] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[var(--color-primary-800)]"
-            >
-              Xem sổ giao dịch
-            </Link>
-          }
-        />
+        <RecentTransactionsCard transactions={data.transactions} categories={data.categories} locale={locale} />
       </div>
     </ProtectedShell>
   );

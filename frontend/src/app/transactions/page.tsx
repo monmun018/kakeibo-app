@@ -620,23 +620,20 @@ function TransactionsLivePage() {
     setPage(0);
   };
 
+  const activeFilterCount = [
+    activeFilterChoice !== "all" || Boolean(activeFrom) || Boolean(activeTo),
+    Boolean(activeType),
+  ].filter(Boolean).length;
+
   return (
     <ProtectedShell title={t("transactions.title")} hideContentHeader>
-      <div className="mx-auto w-full max-w-6xl overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
-        <div className="border-b border-[var(--color-border-subtle)] px-4 py-4 md:px-6">
+      <div className="mx-auto w-full max-w-6xl">
+        <div className="border-b border-[var(--color-border-subtle)] px-1 py-4 md:px-2">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <h1 className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)] md:text-[20px]">
               {t("transactions.pageTitle")}
             </h1>
             <div className="flex items-center gap-2 self-start md:self-auto">
-              <button
-                type="button"
-                onClick={() => setShowFilterModal(true)}
-                className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-white px-3.5 text-[14px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-                {t("transactions.buttons.filter")}
-              </button>
               <button
                 type="button"
                 onClick={() => router.push("/transactions/new")}
@@ -648,7 +645,7 @@ function TransactionsLivePage() {
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative min-w-[160px] flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
               <input
@@ -670,37 +667,23 @@ function TransactionsLivePage() {
                 className="h-10 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] pl-9 pr-3 text-[14px] text-[var(--color-text-strong)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {[
-                { value: "", label: t("transactions.types.all") },
-                { value: "expense", label: t("transactions.types.expense") },
-                { value: "income", label: t("transactions.types.income") },
-                { value: "transfer", label: t("transactions.types.transfer") },
-              ].map((item) => {
-                const active = activeType === item.value;
-                return (
-                  <button
-                    key={item.label}
-                    type="button"
-                    onClick={() => {
-                      setActiveType(item.value as "" | TransactionType);
-                      setPage(0);
-                    }}
-                    className={`inline-flex items-center rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition ${
-                      active
-                        ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
-                        : "border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowFilterModal(true)}
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-white px-3.5 text-[14px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+            >
+              <SlidersHorizontal className="h-4 w-4" />
+              {t("transactions.buttons.filter")}
+              {activeFilterCount > 0 ? (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-primary-600)] px-1.5 text-[11px] font-bold leading-none text-white">
+                  {activeFilterCount}
+                </span>
+              ) : null}
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-[var(--color-border-subtle)] px-4 py-4 md:px-6">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-2 px-1 py-3 md:px-2">
           <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
             {filteredTransactions.length} {t("transactions.list.countSuffix")}
           </span>

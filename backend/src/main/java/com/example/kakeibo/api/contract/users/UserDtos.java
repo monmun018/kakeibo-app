@@ -13,10 +13,13 @@ public class UserDtos {
             String name,
             boolean googleLinked,
             boolean hasPassword,
+            String baseCurrency,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt) {}
 
-    public record UpdateProfileRequest(@Size(max = 120) String name) {}
+    public record UpdateProfileRequest(
+            @Size(max = 120) String name,
+            @Size(min = 3, max = 8) String baseCurrency) {}
 
     public record ChangePasswordRequest(String currentPassword, @NotBlank @Size(min = 6) String newPassword) {}
 }

@@ -40,7 +40,7 @@ public class UserController {
     public ResponseEntity<UserProfileResponse> updateProfile(
             @AuthenticationPrincipal UserPrincipal principal, @Valid @RequestBody UpdateProfileRequest request) {
         return ResponseEntity.ok(toResponse(userProfileApplicationService.updateProfile(
-                new UpdateProfileCommand(principal.id(), request.name()))));
+                new UpdateProfileCommand(principal.id(), request.name(), request.baseCurrency()))));
     }
 
     @PostMapping("/me/password")
@@ -61,6 +61,7 @@ public class UserController {
                 result.name(),
                 result.googleLinked(),
                 result.hasPassword(),
+                result.baseCurrency(),
                 result.createdAt(),
                 result.updatedAt());
     }

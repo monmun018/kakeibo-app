@@ -25,6 +25,15 @@ spring:
       simple:
         missing-queues-fatal: false
 
+kakeibo:
+  fx:
+    base: VND
+    rates:
+      VND: 1
+      USD: 25000
+      JPY: 165
+      EUR: 27000
+
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}

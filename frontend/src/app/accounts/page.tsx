@@ -2,6 +2,7 @@
 
 import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
@@ -10,7 +11,6 @@ import { useIsPhone } from "../../hooks/use-is-phone";
 import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
 import { formatNumberAmount } from "../../lib/money-format";
 import { Button } from "../../components/button";
-import { Surface } from "../../components/ui/surface";
 import { EmptyState, LoadingState } from "../../components/ui/empty-state";
 
 type AccountType = "cash" | "bank" | "card" | "ewallet";
@@ -198,79 +198,86 @@ export default function AccountsPage() {
     return accounts.filter((account) => account.type === activeFilter);
   }, [accounts, activeFilter]);
 
+  const filterOptions: { key: typeof activeFilter; label: string }[] = [
+    { key: "all", label: t("accountsPage.filters.all") },
+    { key: "cash", label: t("accountsPage.filters.cash") },
+    { key: "bank", label: t("accountsPage.filters.bank") },
+    { key: "card", label: t("accountsPage.filters.card") },
+    { key: "ewallet", label: t("accountsPage.filters.ewallet") },
+  ];
+
   return (
-    <ProtectedShell
-      title={t("accountsPage.title")}
-      description={t("accountsPage.description")}
-      actions={
-        <Button type="button" variant="primary" onClick={openCreate}>
-          {t("accountsPage.newAccount")}
-        </Button>
-      }
-    >
+    <ProtectedShell title={t("accountsPage.title")} hideContentHeader>
+      <div className="mx-auto w-full max-w-6xl">
+        <div className="border-b border-[var(--color-border-subtle)] px-1 py-4 md:px-2">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <h1 className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)] md:text-[20px]">
+              {t("accountsPage.title")}
+            </h1>
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex h-10 items-center gap-2 self-start rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] md:self-auto"
+            >
+              <Plus className="h-4 w-4" />
+              {t("accountsPage.newAccount")}
+            </button>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {filterOptions.map((item) => {
+              const active = activeFilter === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setActiveFilter(item.key)}
+                  className={`inline-flex items-center rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition ${
+                    active
+                      ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
+                      : "border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
       {error ? (
-        <div className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
+        <div className="mx-auto mt-4 w-full max-w-6xl rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-[14px] text-[var(--color-error-800)]">
           {error}
         </div>
       ) : null}
 
-      <Surface padding="none" className="overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="title-sm text-[var(--color-text-strong)]">{t("accountsPage.heading")}</span>
-            <div className="inline-flex rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-1">
-              {[
-                { key: "all", label: t("accountsPage.filters.all") },
-                { key: "cash", label: t("accountsPage.filters.cash") },
-                { key: "bank", label: t("accountsPage.filters.bank") },
-                { key: "card", label: t("accountsPage.filters.card") },
-                { key: "ewallet", label: t("accountsPage.filters.ewallet") },
-              ].map((item) => {
-                const active = activeFilter === (item.key as typeof activeFilter);
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setActiveFilter(item.key as typeof activeFilter)}
-                    className={`label-md rounded-[12px] px-3 py-2 transition ${
-                      active
-                        ? "bg-[var(--color-text-strong)] text-[var(--color-text-inverse)] shadow-[var(--shadow-soft)]"
-                        : "text-[var(--color-text-muted)] hover:bg-white"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+      <div className="mx-auto mt-4 w-full max-w-6xl overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
         {!isPhone && (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50">
+            <table className="min-w-full text-[14px]">
+              <thead className="bg-[var(--color-surface-muted)]">
                 <tr>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)] md:px-6">
                     {t("accountsPage.table.name")}
                   </th>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
                     {t("accountsPage.table.type")}
                   </th>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
                     {t("accountsPage.table.currency")}
                   </th>
-                  <th scope="col" className="px-4 py-3 text-right font-semibold uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
                     {t("dashboard.cards.balance")}
                   </th>
-          <th scope="col" className="px-4 py-3"></th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-slate-200">
+                  <th scope="col" className="px-4 py-3 md:px-6"></th>
+                </tr>
+              </thead>
+              <tbody>
                 {loading && filteredAccounts.length === 0 && (
                   <>
                     {Array.from({ length: 3 }).map((_, idx) => (
-                      <tr key={idx}>
-                        <td className="px-4 py-3">
+                      <tr key={idx} className="border-t border-[var(--color-border-subtle)]">
+                        <td className="px-4 py-3 md:px-6">
                           <Skeleton className="h-4 w-32" />
                         </td>
                         <td className="px-4 py-3">
@@ -282,55 +289,62 @@ export default function AccountsPage() {
                         <td className="px-4 py-3 text-right">
                           <Skeleton className="ml-auto h-4 w-20" />
                         </td>
-          <td className="px-4 py-3">
-            <Skeleton className="ml-auto h-8 w-24" />
-          </td>
-        </tr>
-      ))}
+                        <td className="px-4 py-3 md:px-6">
+                          <Skeleton className="ml-auto h-8 w-24" />
+                        </td>
+                      </tr>
+                    ))}
                   </>
                 )}
 
                 {!loading && filteredAccounts.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-6">
+                    <td colSpan={5} className="px-4 py-6 md:px-6">
                       <EmptyState title={t("transactions.noData")} description={t("accountsPage.description")} />
                     </td>
                   </tr>
                 ) : null}
 
-                {filteredAccounts.map((account) => (
-                  <tr key={account.id} className="hover:bg-slate-50/60">
-                    <td className="px-4 py-3 text-slate-900">
+                {filteredAccounts.map((account, idx) => (
+                  <tr
+                    key={account.id}
+                    className={`transition hover:bg-[var(--color-surface-muted)] ${
+                      idx > 0 || !loading ? "border-t border-[var(--color-border-subtle)]" : ""
+                    }`}
+                  >
+                    <td className="px-4 py-3 md:px-6">
                       <span className="inline-flex items-center gap-2">
                         <span
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200"
-                          style={{ backgroundColor: account.color ? `${account.color}1A` : "#f8fafc" }}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
+                          style={{ backgroundColor: account.color ? `${account.color}1A` : "var(--color-surface-muted)" }}
                         >
                           {(() => {
                             const Icon = getCategoryIcon(account.icon || "wallet");
                             return <Icon className="h-4 w-4" style={{ color: account.color || `var(--color-primary-500)` }} />;
                           })()}
                         </span>
-                        <span className="font-medium">{account.name}</span>
+                        <span className="text-[14px] font-semibold text-[var(--color-text-strong)]">{account.name}</span>
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize text-slate-700">
+                      <span className="inline-flex rounded-full bg-[var(--color-surface-muted)] px-2.5 py-0.5 text-[12px] font-semibold capitalize text-[var(--color-text-base)]">
                         {account.type}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-slate-700">{account.currency}</td>
-                    <td className="px-4 py-3 text-right font-semibold text-slate-900">{formatAmount(account.currentBalance)}</td>
-          <td className="px-4 py-3 text-right">
-            <div className="flex justify-end gap-2">
-              <button
-                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    <td className="px-4 py-3 text-[14px] text-[var(--color-text-base)]">{account.currency}</td>
+                    <td className="px-4 py-3 text-right text-[14px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                      {formatAmount(account.currentBalance)}
+                    </td>
+                    <td className="px-4 py-3 text-right md:px-6">
+                      <div className="flex justify-end gap-2">
+                        <button
+                          className="rounded-[10px] border border-[var(--color-border-default)] bg-white px-3 py-1.5 text-[13px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
                           onClick={() => openEdit(account)}
                         >
                           {t("transactions.buttons.edit")}
                         </button>
                         <button
-                          className="rounded-lg border border-rose-200 px-3 py-1.5 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+                          className="rounded-[10px] border border-[var(--color-error-200)] bg-white px-3 py-1.5 text-[13px] font-semibold text-[var(--color-error-700)] transition hover:bg-[var(--color-error-50)]"
                           onClick={() => handleDelete(account)}
                         >
                           {t("transactions.buttons.delete")}
@@ -345,68 +359,66 @@ export default function AccountsPage() {
         )}
 
         {isPhone && (
-          <div className="grid gap-3 px-4 py-4">
-            {loading && filteredAccounts.length === 0 ? <LoadingState label={t("common.loading")} /> : null}
+          <div className="divide-y divide-[var(--color-border-subtle)]">
+            {loading && filteredAccounts.length === 0 ? (
+              <div className="px-4 py-6">
+                <LoadingState label={t("common.loading")} />
+              </div>
+            ) : null}
 
             {!loading && filteredAccounts.length === 0 ? (
-              <EmptyState title={t("transactions.noData")} description={t("accountsPage.description")} />
+              <div className="px-4 py-6">
+                <EmptyState title={t("transactions.noData")} description={t("accountsPage.description")} />
+              </div>
             ) : null}
 
             {filteredAccounts.map((account) => (
-              <div key={account.id} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+              <div key={account.id} className="px-4 py-4">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-2">
+                  <div className="flex items-start gap-3">
                     <span
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200"
-                      style={{ backgroundColor: account.color ? `${account.color}1A` : "#f8fafc" }}
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] border border-[var(--color-border-subtle)]"
+                      style={{ backgroundColor: account.color ? `${account.color}1A` : "var(--color-surface-muted)" }}
                     >
                       {(() => {
                         const Icon = getCategoryIcon(account.icon || "wallet");
-                        return <Icon className="h-4 w-4" style={{ color: account.color || `var(--color-primary-500)` }} />;
+                        return <Icon className="h-5 w-5" style={{ color: account.color || `var(--color-primary-500)` }} />;
                       })()}
                     </span>
                     <div>
-                      <p className="text-base font-semibold text-slate-900">{account.name}</p>
-                      <p className="text-sm text-slate-600">{account.currency}</p>
+                      <p className="text-[15px] font-bold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                        {account.name}
+                      </p>
+                      <p className="mt-0.5 text-[13px] text-[var(--color-text-muted)]">{account.currency}</p>
                     </div>
                   </div>
-                  <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize text-slate-700">
+                  <span className="inline-flex rounded-full bg-[var(--color-surface-muted)] px-2.5 py-0.5 text-[12px] font-semibold capitalize text-[var(--color-text-base)]">
                     {account.type}
                   </span>
                 </div>
 
-                <dl className="mt-3 grid gap-2 text-sm text-slate-700">
+                <dl className="mt-3 grid gap-1.5 text-[13px]">
                   <div className="flex items-center justify-between gap-3">
-                    <dt className="text-slate-500">{t("dashboard.cards.balance")}</dt>
-                    <dd className="text-right font-semibold text-slate-900">{formatAmount(account.currentBalance)}</dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-slate-500">{t("accountsPage.table.initialBalance")}</dt>
-                    <dd className="text-right text-slate-700">{formatAmount(account.startingBalance)}</dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-slate-500">{t("profile.createdAt")}</dt>
-                    <dd className="text-right text-slate-700">
-                      {account.createdAt ? new Date(account.createdAt).toLocaleDateString() : "—"}
+                    <dt className="text-[var(--color-text-muted)]">{t("dashboard.cards.balance")}</dt>
+                    <dd className="text-right text-[14px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                      {formatAmount(account.currentBalance)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-3">
-                    <dt className="text-slate-500">{t("profile.updatedAt")}</dt>
-                    <dd className="text-right text-slate-700">
-                      {account.updatedAt ? new Date(account.updatedAt).toLocaleDateString() : "—"}
-                    </dd>
+                    <dt className="text-[var(--color-text-muted)]">{t("accountsPage.table.initialBalance")}</dt>
+                    <dd className="text-right text-[var(--color-text-base)]">{formatAmount(account.startingBalance)}</dd>
                   </div>
                 </dl>
 
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
-                    className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    className="flex-1 rounded-[10px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[13px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
                     onClick={() => openEdit(account)}
                   >
                     {t("transactions.buttons.edit")}
                   </button>
                   <button
-                    className="flex-1 rounded-lg border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+                    className="flex-1 rounded-[10px] border border-[var(--color-error-200)] bg-white px-3 py-2 text-[13px] font-semibold text-[var(--color-error-700)] transition hover:bg-[var(--color-error-50)]"
                     onClick={() => handleDelete(account)}
                   >
                     {t("transactions.buttons.delete")}
@@ -416,7 +428,7 @@ export default function AccountsPage() {
             ))}
           </div>
         )}
-      </Surface>
+      </div>
 
       <Transition show={showModal} as={Fragment}>
         <Dialog onClose={closeModal} className="relative z-50">
@@ -429,7 +441,10 @@ export default function AccountsPage() {
             leaveFrom="opacity-100"
             leaveTo="opacity-0"
           >
-            <div className="fixed inset-0 bg-slate-900/40" aria-hidden="true" />
+            <div
+              className="fixed inset-0 bg-[color-mix(in_oklab,var(--color-neutral-900)_40%,transparent)]"
+              aria-hidden="true"
+            />
           </Transition.Child>
 
           <div className="fixed inset-0 overflow-y-auto">
@@ -443,29 +458,31 @@ export default function AccountsPage() {
                 leaveFrom="opacity-100 scale-100"
                 leaveTo="opacity-0 scale-95"
               >
-                <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-                  <Dialog.Title className="text-xl font-bold text-slate-900">{editing ? t("accountsPage.modal.editTitle") : t("accountsPage.modal.newTitle")}</Dialog.Title>
-                  <Dialog.Description className="text-sm text-slate-600">
+                <Dialog.Panel className="w-full max-w-lg rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-6 shadow-xl">
+                  <Dialog.Title className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                    {editing ? t("accountsPage.modal.editTitle") : t("accountsPage.modal.newTitle")}
+                  </Dialog.Title>
+                  <Dialog.Description className="mt-1 text-[13px] text-[var(--color-text-muted)]">
                     {editing ? t("accountsPage.modal.editDescription") : t("accountsPage.modal.newDescription")}
                   </Dialog.Description>
 
                   <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("accountsPage.table.name")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("accountsPage.table.name")}</span>
                       <input
                         value={form.name}
                         onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                         required
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                       />
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("accountsPage.table.type")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("accountsPage.table.type")}</span>
                       <select
                         value={form.type}
                         onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as AccountType }))}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                       >
                         <option value="cash">{t("accountsPage.filters.cash")}</option>
                         <option value="bank">{t("accountsPage.filters.bank")}</option>
@@ -475,29 +492,29 @@ export default function AccountsPage() {
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("accountsPage.table.currency")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("accountsPage.table.currency")}</span>
                       <input
                         value={form.currency}
                         onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value }))}
                         required
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                       />
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("accountsPage.table.initialBalance")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("accountsPage.table.initialBalance")}</span>
                       <input
                         type="number"
                         step="0.01"
                         value={form.startingBalance}
                         onChange={(e) => setForm((f) => ({ ...f, startingBalance: e.target.value }))}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                       />
                     </label>
 
                     <div className="space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">Icon</span>
-                      <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-3">
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">Icon</span>
+                      <div className="rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3">
                         <div className="grid grid-cols-6 gap-2">
                           {ICON_OPTIONS.map((option) => {
                             const selected = form.icon === option;
@@ -507,12 +524,17 @@ export default function AccountsPage() {
                                 key={option}
                                 type="button"
                                 onClick={() => setForm((f) => ({ ...f, icon: option }))}
-                                className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border transition ${
-                                  selected ? "border-blue-300 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                className={`inline-flex h-10 w-10 items-center justify-center rounded-[10px] border transition ${
+                                  selected
+                                    ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-700)]"
+                                    : "border-[var(--color-border-subtle)] bg-white text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)]"
                                 }`}
                                 title={option}
                               >
-                                <Icon className="h-4 w-4" style={{ color: selected ? undefined : form.color || "#64748b" }} />
+                                <Icon
+                                  className="h-4 w-4"
+                                  style={{ color: selected ? undefined : form.color || "var(--color-text-muted)" }}
+                                />
                               </button>
                             );
                           })}
@@ -521,24 +543,28 @@ export default function AccountsPage() {
                     </div>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">Color</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">Color</span>
                       <div className="flex items-center gap-2">
                         <input
                           type="color"
                           value={form.color}
                           onChange={(e) => setForm((f) => ({ ...f, color: e.target.value }))}
-                          className="h-10 w-14 cursor-pointer rounded border border-slate-200 bg-white p-1"
+                          className="h-10 w-14 cursor-pointer rounded-[10px] border border-[var(--color-border-default)] bg-white p-1"
                         />
                         <input
                           value={form.color}
                           onChange={(e) => setForm((f) => ({ ...f, color: e.target.value }))}
                           maxLength={7}
-                          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                          className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                         />
                       </div>
                     </label>
 
-                    {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
+                    {error && (
+                      <div className="rounded-[12px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-2 text-[13px] text-[var(--color-error-800)]">
+                        {error}
+                      </div>
+                    )}
 
                     <div className="flex justify-end gap-3">
                     <Button type="button" variant="secondary" onClick={closeModal}>

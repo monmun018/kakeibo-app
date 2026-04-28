@@ -38,6 +38,7 @@ class UserProfileApplicationServiceTest {
                 "hashed-password",
                 null,
                 "USER",
+                "VND",
                 OffsetDateTime.now().minusDays(30),
                 OffsetDateTime.now().minusDays(1));
 
@@ -61,6 +62,7 @@ class UserProfileApplicationServiceTest {
                 null,
                 "google-subject",
                 "USER",
+                "VND",
                 OffsetDateTime.now().minusDays(30),
                 OffsetDateTime.now().minusDays(1));
 

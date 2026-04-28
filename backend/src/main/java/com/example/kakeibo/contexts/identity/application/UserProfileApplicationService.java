@@ -36,6 +36,13 @@ public class UserProfileApplicationService {
             String trimmed = command.name().trim();
             nextName = trimmed.isEmpty() ? null : trimmed;
         }
+        String nextBaseCurrency = user.baseCurrency();
+        if (command.baseCurrency() != null) {
+            String normalized = command.baseCurrency().trim().toUpperCase();
+            if (!normalized.isEmpty()) {
+                nextBaseCurrency = normalized;
+            }
+        }
         IdentityUser updated = identityUserAccessPort.save(new IdentityUser(
                 user.id(),
                 user.email(),
@@ -43,6 +50,7 @@ public class UserProfileApplicationService {
                 user.passwordHash(),
                 user.googleSubject(),
                 user.role(),
+                nextBaseCurrency,
                 user.createdAt(),
                 OffsetDateTime.now()));
         return toResponse(updated);
@@ -67,17 +75,23 @@ public class UserProfileApplicationService {
                 passwordEncoder.encode(command.newPassword()),
                 user.googleSubject(),
                 user.role(),
+                user.baseCurrency(),
                 user.createdAt(),
                 OffsetDateTime.now()));
     }
 
     private UserProfileResult toResponse(IdentityUser entity) {
+        String baseCurrency = entity.baseCurrency();
+        if (baseCurrency == null || baseCurrency.isBlank()) {
+            baseCurrency = "VND";
+        }
         return new UserProfileResult(
                 entity.id(),
                 entity.email(),
                 entity.name(),
                 entity.googleSubject() != null && !entity.googleSubject().isBlank(),
                 entity.passwordHash() != null && !entity.passwordHash().isBlank(),
+                baseCurrency,
                 entity.createdAt(),
                 entity.updatedAt());
     }
@@ -85,7 +99,7 @@ public class UserProfileApplicationService {
     public record MeQuery(UUID userId) {
     }
 
-    public record UpdateProfileCommand(UUID userId, String name) {
+    public record UpdateProfileCommand(UUID userId, String name, String baseCurrency) {
     }
 
     public record ChangePasswordCommand(UUID userId, String currentPassword, String newPassword) {
@@ -97,6 +111,7 @@ public class UserProfileApplicationService {
             String name,
             boolean googleLinked,
             boolean hasPassword,
+            String baseCurrency,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt) {
     }

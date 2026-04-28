@@ -2,7 +2,7 @@
 
 import { Dialog, Popover, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { Button } from "../../components/button";
 import { ProtectedShell } from "../../components/protected-shell";
 import {
@@ -13,7 +13,9 @@ import { navigationState } from "../../lib/navigation-state";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { formatNumberAmount } from "../../lib/money-format";
-import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
+import { CalendarDayCell } from "../../components/calendar/CalendarDayCell";
+import { CalendarWeekRow } from "../../components/calendar/CalendarWeekRow";
+import { DayDetailPanel, DayDetailItem } from "../../components/calendar/DayDetailPanel";
 
 type Account = { id: string; name: string; currency: string };
 type Category = { id: string; name: string; type: "income" | "expense"; icon?: string; color?: string };
@@ -22,6 +24,14 @@ type ApiError = { error?: { code?: string; message?: string }; code?: string; me
 type ViewMode = "month" | "week" | "day";
 type TypeFilter = "" | "income" | "expense" | "transfer";
 
+type TopCategory = {
+  categoryId: string;
+  categoryName: string;
+  color?: string | null;
+  transactionCount: number;
+  amount: number;
+};
+
 type CalendarDayAggregate = {
   date: string;
   incomeTotal: number;
@@ -29,6 +39,7 @@ type CalendarDayAggregate = {
   net: number;
   transferCount: number;
   transactionCount: number;
+  topCategories?: TopCategory[];
 };
 
 type CalendarMonthResponse = {
@@ -263,6 +274,7 @@ export default function CalendarPage() {
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const [pendingDeleteTxn, setPendingDeleteTxn] = useState<CalendarDayItem | null>(null);
   const [editing, setEditing] = useState<CalendarDayItem | null>(null);
+  const [dayPanelOpen, setDayPanelOpen] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createForm, setCreateForm] = useState<TransactionFormModel>({
@@ -373,7 +385,9 @@ export default function CalendarPage() {
     if (saved?.selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(saved.selectedDate)) {
       setSelectedDate(saved.selectedDate);
     }
-    if (saved?.viewMode) setViewMode(saved.viewMode);
+    if (saved?.viewMode === "month" || saved?.viewMode === "week" || saved?.viewMode === "day") {
+      setViewMode(saved.viewMode);
+    }
     if (saved?.accountId) setAccountId(saved.accountId);
     if (saved?.type) setType(saved.type);
     if (saved?.categoryId) setCategoryId(saved.categoryId);
@@ -402,6 +416,17 @@ export default function CalendarPage() {
     loadDay();
   }, [loadDay]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mql = window.matchMedia("(min-width: 1280px)");
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setDayPanelOpen(false);
+    };
+    if (mql.matches) setDayPanelOpen(false);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+
   const addWithDate = (dateKey: string) => {
     setError(null);
     setCreateForm((prev) => {
@@ -414,6 +439,13 @@ export default function CalendarPage() {
       };
     });
     setShowCreateDialog(true);
+  };
+
+  const selectDay = (dateKey: string) => {
+    setSelectedDate(dateKey);
+    if (typeof window !== "undefined" && !window.matchMedia("(min-width: 1280px)").matches) {
+      setDayPanelOpen(true);
+    }
   };
 
   const dismissHint = () => {
@@ -454,6 +486,45 @@ export default function CalendarPage() {
   const monthLabel = currentMonth.toLocaleDateString(locale, { year: "numeric", month: "long" });
   const gridDates = useMemo(() => monthGrid(currentMonth), [currentMonth]);
   const weekDates = useMemo(() => weekDays(selectedDate), [selectedDate]);
+  const weekAggregates = useMemo(
+    () =>
+      weekDates.map((date) => {
+        const key = toDateKey(date);
+        const agg = monthData[key];
+        return {
+          date,
+          key,
+          income: agg?.incomeTotal ?? 0,
+          expense: agg?.expenseTotal ?? 0,
+          net: (agg?.incomeTotal ?? 0) - (agg?.expenseTotal ?? 0),
+          count: agg?.transactionCount ?? 0,
+        };
+      }),
+    [weekDates, monthData],
+  );
+  const weekTotals = useMemo(
+    () =>
+      weekAggregates.reduce(
+        (acc, day) => ({
+          income: acc.income + day.income,
+          expense: acc.expense + day.expense,
+          count: acc.count + day.count,
+        }),
+        { income: 0, expense: 0, count: 0 },
+      ),
+    [weekAggregates],
+  );
+  const weekNet = weekTotals.income - weekTotals.expense;
+  const weekAvgExpense = weekTotals.expense / 7;
+  const weekMaxExpense = useMemo(
+    () => weekAggregates.reduce((max, day) => Math.max(max, day.expense), 0),
+    [weekAggregates],
+  );
+  const topExpenseDayKey = useMemo(() => {
+    if (weekMaxExpense === 0) return null;
+    const top = weekAggregates.find((day) => day.expense === weekMaxExpense);
+    return top?.key ?? null;
+  }, [weekAggregates, weekMaxExpense]);
   const selectedDayAggregate = monthData[selectedDate];
   const weekdayLabels = useMemo(() => weekdayNames(locale), [locale]);
   const monthShortNames = useMemo(
@@ -475,6 +546,16 @@ export default function CalendarPage() {
       count += agg.transactionCount || 0;
     }
     return { income, expense, count };
+  }, [monthData, currentMonth]);
+
+  const topExpenseDates = useMemo(() => {
+    const monthKey = toMonthKey(currentMonth);
+    const candidates = Object.entries(monthData)
+      .filter(([dateKey, agg]) => dateKey.startsWith(monthKey) && (agg.expenseTotal || 0) > 0)
+      .sort((a, b) => (b[1].expenseTotal || 0) - (a[1].expenseTotal || 0))
+      .slice(0, 3)
+      .map(([dateKey]) => dateKey);
+    return new Set(candidates);
   }, [monthData, currentMonth]);
 
   const categoryOptions = useMemo(() => {
@@ -676,187 +757,70 @@ export default function CalendarPage() {
     }
   };
 
-  const renderDayDetail = () => {
-    const items = dayData?.items || [];
-    const income = dayData?.incomeTotal ?? selectedDayAggregate?.incomeTotal ?? 0;
-    const expense = dayData?.expenseTotal ?? selectedDayAggregate?.expenseTotal ?? 0;
-    const transferCount = dayData?.transferCount ?? selectedDayAggregate?.transferCount ?? 0;
-    const net = dayData?.net ?? selectedDayAggregate?.net ?? 0;
-    const hasSummary = income > 0 || expense > 0 || transferCount > 0;
+  const dayDetailItems: DayDetailItem[] = (dayData?.items ?? []).map((item) => ({
+    id: item.id,
+    type: item.type,
+    accountId: item.accountId,
+    accountName: item.accountName,
+    toAccountId: item.toAccountId,
+    toAccountName: item.toAccountName,
+    categoryId: item.categoryId,
+    categoryName: item.categoryName,
+    amount: item.amount,
+    currency: item.currency,
+    txnDate: item.txnDate,
+    note: item.note,
+  }));
+  const dayDetailIncome = dayData?.incomeTotal ?? selectedDayAggregate?.incomeTotal ?? 0;
+  const dayDetailExpense = dayData?.expenseTotal ?? selectedDayAggregate?.expenseTotal ?? 0;
+  const dayDetailTransferCount = dayData?.transferCount ?? selectedDayAggregate?.transferCount ?? 0;
+  const dayDetailNet = dayData?.net ?? selectedDayAggregate?.net ?? 0;
 
-    return (
-      <aside className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
-        <header className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-[var(--color-border-subtle)] px-4 py-3 md:px-6">
-          <div className="flex items-baseline gap-3">
-            <h3 className="text-[15px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
-              {selectedDateObj.toLocaleDateString(locale, {
-                weekday: "long",
-                day: "numeric",
-                month: "short",
-              })}
-            </h3>
-            <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
-              {items.length} {t("calendar.labels.txns")}
-            </span>
-          </div>
-          {hasSummary ? (
-            <div className="flex flex-wrap items-center gap-3 text-[13px] font-bold">
-              {income > 0 ? (
-                <span className="text-[var(--color-success-600)]">+{formatAmount(income)}</span>
-              ) : null}
-              {expense > 0 ? (
-                <span className="text-[var(--color-error-700)]">-{formatAmount(expense)}</span>
-              ) : null}
-              {transferCount > 0 ? (
-                <span className="inline-flex items-center gap-1 text-[var(--color-info-700)]">
-                  <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={2.25} />
-                  {transferCount}
-                </span>
-              ) : null}
-              {income > 0 || expense > 0 ? (
-                <span className="text-[var(--color-text-muted)]">
-                  · {t("calendar.labels.net")}{" "}
-                  <span
-                    className={
-                      net >= 0 ? "text-[var(--color-success-600)]" : "text-[var(--color-error-700)]"
-                    }
-                  >
-                    {net >= 0 ? "+" : "-"}
-                    {formatAmount(Math.abs(net))}
-                  </span>
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-        </header>
-
-        {dayLoading ? (
-          <p className="body-md px-4 py-8 text-center text-[var(--color-text-muted)]">
-            {t("calendar.loading.day")}
-          </p>
-        ) : items.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center md:px-6">
-            <p className="text-[14px] font-semibold text-[var(--color-text-strong)]">
-              {t("calendar.labels.noTransactions")}
-            </p>
-            <p className="text-[13px] text-[var(--color-text-muted)]">
-              {t("calendar.hint.doubleClick")}
-            </p>
-          </div>
-        ) : (
-          <div>
-            {items.map((item) => {
-              const iconTone =
-                item.type === "income"
-                  ? "bg-[var(--color-success-50)] text-[var(--color-success-700)]"
-                  : item.type === "transfer"
-                    ? "bg-[var(--color-info-50)] text-[var(--color-info-700)]"
-                    : "bg-[var(--color-error-50)] text-[var(--color-error-700)]";
-              const amountClass =
-                item.type === "income"
-                  ? "text-[var(--color-success-600)]"
-                  : item.type === "transfer"
-                    ? "text-[var(--color-info-700)]"
-                    : "text-[var(--color-error-700)]";
-              const amountPrefix =
-                item.type === "income" ? "+" : item.type === "transfer" ? "" : "-";
-              const TypeIcon = getTransactionTypeIcon(item.type);
-              const title =
-                item.type === "transfer"
-                  ? item.toAccountName
-                    ? `${item.accountName} → ${item.toAccountName}`
-                    : t("calendar.type.transfer")
-                  : item.categoryName || t("calendar.labels.uncategorized");
-              const subtitle =
-                item.type === "transfer"
-                  ? `${t("calendar.type.transfer")}${item.note ? ` · ${item.note}` : ""}`
-                  : `${item.accountName}${item.note ? ` · ${item.note}` : ""}`;
-              return (
-                <div
-                  key={item.id}
-                  draggable
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData(
-                      "application/kakeibo-txn",
-                      JSON.stringify({ id: item.id, fromDate: item.txnDate }),
-                    );
-                    event.dataTransfer.effectAllowed = "move";
-                  }}
-                  title={t("calendar.actions.dragToAnotherDay")}
-                  className="grid grid-cols-[auto,1fr,auto,auto] items-center gap-4 border-b border-[var(--color-border-subtle)] px-4 py-3 transition last:border-b-0 hover:bg-[var(--color-surface-muted)] md:px-6"
-                >
-                  <button
-                    type="button"
-                    onClick={() => openEdit(item)}
-                    className={`inline-flex h-12 w-12 items-center justify-center rounded-[14px] ${iconTone}`}
-                    aria-label={title}
-                  >
-                    <TypeIcon className="h-5 w-5" strokeWidth={2.25} />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => openEdit(item)}
-                    className="min-w-0 text-left"
-                  >
-                    <p className="truncate text-[15px] font-bold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
-                      {title}
-                    </p>
-                    <p className="mt-1 truncate text-[13px] text-[var(--color-text-muted)]">
-                      {subtitle}
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => openEdit(item)}
-                    className="text-right"
-                  >
-                    <p
-                      className={`text-[15px] font-extrabold tracking-[var(--tracking-medium)] ${amountClass}`}
-                    >
-                      {amountPrefix}
-                      {formatAmount(Math.abs(item.amount))}
-                    </p>
-                    <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
-                      {item.currency}
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPendingDeleteTxn(item)}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-error-700)]"
-                    aria-label={t("calendar.actions.delete")}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="border-t border-[var(--color-border-subtle)] px-4 py-3 md:px-6">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            fullWidth
-            onClick={() => addWithDate(selectedDate)}
-          >
-            <Plus className="mr-1 h-4 w-4" />
-            {t("calendar.actions.add")}
-          </Button>
-        </div>
-      </aside>
-    );
+  const dayDetailLabels = {
+    income: t("calendar.labels.income"),
+    expense: t("calendar.labels.expense"),
+    transfer: t("calendar.labels.transfer"),
+    net: t("calendar.labels.net"),
+    txns: t("calendar.labels.txns"),
+    uncategorized: t("calendar.labels.uncategorized"),
+    noTransactions: t("calendar.labels.noTransactions"),
+    loading: t("calendar.loading.day"),
+    hint: t("calendar.hint.doubleClick"),
+    addLabel: t("calendar.actions.add"),
+    editLabel: t("calendar.actions.edit"),
+    deleteLabel: t("calendar.actions.delete"),
+    transferLabel: t("calendar.type.transfer"),
+    dragToAnother: t("calendar.actions.dragToAnotherDay"),
   };
+
+  const renderDayDetail = () => (
+    <DayDetailPanel
+      selectedDate={selectedDateObj}
+      locale={locale}
+      items={dayDetailItems}
+      income={dayDetailIncome}
+      expense={dayDetailExpense}
+      transferCount={dayDetailTransferCount}
+      net={dayDetailNet}
+      loading={dayLoading}
+      labels={dayDetailLabels}
+      onAdd={() => addWithDate(selectedDate)}
+      onEdit={(item) => openEdit(item as CalendarDayItem)}
+      onDeleteRequest={(item) => setPendingDeleteTxn(item as CalendarDayItem)}
+      onDragStart={(event, item) => {
+        event.dataTransfer.setData(
+          "application/kakeibo-txn",
+          JSON.stringify({ id: item.id, fromDate: item.txnDate }),
+        );
+        event.dataTransfer.effectAllowed = "move";
+      }}
+    />
+  );
 
   return (
     <ProtectedShell title={t("calendar.title")} hideContentHeader>
-      <div className="mx-auto w-full max-w-6xl rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
-        <div className="border-b border-[var(--color-border-subtle)] px-4 py-4 md:px-6">
+      <div className="mx-auto w-full max-w-6xl">
+        <div className="border-b border-[var(--color-border-subtle)] px-1 py-4 md:px-2">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="flex items-center gap-2">
               <button
@@ -964,10 +928,10 @@ export default function CalendarPage() {
                   key={item.label}
                   type="button"
                   onClick={() => setType(item.value as TypeFilter)}
-                  className={`inline-flex items-center rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition ${
+                  className={`inline-flex items-center rounded-full px-3 py-1 text-[12px] font-semibold transition ${
                     active
-                      ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
-                      : "border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+                      ? "bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
+                      : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-base)]"
                   }`}
                 >
                   {item.label}
@@ -977,7 +941,7 @@ export default function CalendarPage() {
             <select
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
-              className="h-9 rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 text-[13px] font-medium text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] focus:border-[var(--color-primary-400)] focus:outline-none"
+              className="h-8 rounded-[10px] border border-[var(--color-border-subtle)] bg-transparent px-2.5 text-[12px] font-medium text-[var(--color-text-muted)] transition hover:border-[var(--color-border-default)] hover:text-[var(--color-text-base)] focus:border-[var(--color-primary-400)] focus:outline-none"
             >
               <option value="">{t("calendar.filters.allAccounts")}</option>
               {accounts.map((account) => (
@@ -989,7 +953,7 @@ export default function CalendarPage() {
             <select
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
-              className="h-9 rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 text-[13px] font-medium text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] focus:border-[var(--color-primary-400)] focus:outline-none"
+              className="h-8 rounded-[10px] border border-[var(--color-border-subtle)] bg-transparent px-2.5 text-[12px] font-medium text-[var(--color-text-muted)] transition hover:border-[var(--color-border-default)] hover:text-[var(--color-text-base)] focus:border-[var(--color-primary-400)] focus:outline-none"
             >
               <option value="">{t("calendar.filters.allCategories")}</option>
               {categoryOptions.map((category) => (
@@ -1010,7 +974,7 @@ export default function CalendarPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-2 px-4 py-4 md:px-6">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-2 px-1 py-3 md:px-2">
           <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
             {monthTotals.count} {t("calendar.labels.txns")}
           </span>
@@ -1067,18 +1031,29 @@ export default function CalendarPage() {
                   const isToday = key === todayKey();
                   const isSelected = key === selectedDate;
                   const aggregate = monthData[key];
-                  const hasActivity = Boolean(aggregate && aggregate.transactionCount > 0);
+                  const isTopExpense = isCurrentMonth && topExpenseDates.has(key);
+                  const isIncomePositive =
+                    isCurrentMonth && !!aggregate && aggregate.net > 0 && aggregate.incomeTotal > 0;
                   return (
-                    <div
+                    <CalendarDayCell
                       key={key}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => setSelectedDate(key)}
-                      onDoubleClick={() => addWithDate(key)}
+                      date={date}
+                      dateKey={key}
+                      aggregate={aggregate}
+                      isCurrentMonth={isCurrentMonth}
+                      isToday={isToday}
+                      isSelected={isSelected}
+                      isTopExpense={isTopExpense}
+                      isIncomePositive={isIncomePositive}
+                      isDragOver={dragOverDate === key}
+                      txnsLabel={t("calendar.labels.txns")}
+                      addLabel={t("calendar.actions.add")}
+                      onSelect={() => selectDay(key)}
+                      onAdd={() => addWithDate(key)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
-                          setSelectedDate(key);
+                          selectDay(key);
                         }
                       }}
                       onDragOver={(event) => {
@@ -1099,104 +1074,100 @@ export default function CalendarPage() {
                           // ignore invalid drag payload
                         }
                       }}
-                      className={`group relative min-h-[108px] border-b border-r border-[var(--color-border-subtle)] px-2 py-2 text-left transition ${
-                        isSelected
-                          ? "bg-[var(--color-primary-50)] ring-1 ring-inset ring-[var(--color-primary-200)]"
-                          : "hover:bg-[var(--color-surface-muted)]"
-                      } ${dragOverDate === key ? "ring-2 ring-[var(--color-primary-300)] ring-inset" : ""} ${
-                        isCurrentMonth ? "" : "opacity-40"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between">
-                        <span
-                          className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-[13px] font-bold tracking-[var(--tracking-medium)] ${
-                            isToday
-                              ? "bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[var(--shadow-button-primary)]"
-                              : "text-[var(--color-text-strong)]"
-                          }`}
-                        >
-                          {date.getDate()}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label={t("calendar.actions.add")}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            addWithDate(key);
-                          }}
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-white text-[var(--color-text-muted)] opacity-0 shadow-sm transition hover:border-[var(--color-primary-300)] hover:text-[var(--color-primary-700)] group-hover:opacity-100"
-                        >
-                          <Plus className="h-3 w-3" />
-                        </button>
-                      </div>
-                      {hasActivity ? (
-                        <div className="mt-2 space-y-0.5">
-                          {aggregate!.incomeTotal > 0 ? (
-                            <p className="text-[12px] font-bold text-[var(--color-success-600)]">
-                              +{formatAmount(aggregate!.incomeTotal)}
-                            </p>
-                          ) : null}
-                          {aggregate!.expenseTotal > 0 ? (
-                            <p className="text-[12px] font-bold text-[var(--color-error-700)]">
-                              -{formatAmount(aggregate!.expenseTotal)}
-                            </p>
-                          ) : null}
-                          <p className="text-[11px] font-medium text-[var(--color-text-muted)]">
-                            {aggregate!.transactionCount} {t("calendar.labels.txns")}
-                          </p>
-                        </div>
-                      ) : null}
-                    </div>
+                    />
                   );
                 })}
               </div>
             </div>
-            {renderDayDetail()}
+            <div className="hidden xl:block">{renderDayDetail()}</div>
           </div>
         )}
 
         {viewMode === "week" && (
-          <div className="space-y-4">
-            <div className="grid gap-2 md:grid-cols-7">
-              {weekDates.map((date) => {
-                const key = toDateKey(date);
-                const aggregate = monthData[key];
-                const selected = key === selectedDate;
-                const isToday = key === todayKey();
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setSelectedDate(key)}
-                    className={`rounded-[14px] border px-3 py-3 text-left transition ${
-                      selected
-                        ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] shadow-[var(--shadow-soft)]"
-                        : "border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
-                    }`}
-                  >
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
-                      {date.toLocaleDateString(locale, { weekday: "short" })}
-                    </p>
-                    <p
-                      className={`mt-1 text-[20px] font-extrabold tracking-[var(--tracking-medium)] ${
-                        isToday ? "text-[var(--color-primary-700)]" : "text-[var(--color-text-strong)]"
-                      }`}
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3 shadow-[var(--shadow-soft)] md:px-6">
+                <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
+                  {weekDates[0].toLocaleDateString(locale, { day: "numeric", month: "short" })}
+                  {" – "}
+                  {weekDates[6].toLocaleDateString(locale, { day: "numeric", month: "short" })}
+                </span>
+                {weekTotals.income > 0 ? (
+                  <span className="text-[13px] font-bold">
+                    <span className="text-[var(--color-text-muted)]">
+                      {t("calendar.labels.income")}
+                    </span>{" "}
+                    <span className="text-[var(--color-success-600)]">
+                      +{formatAmount(weekTotals.income)}
+                    </span>
+                  </span>
+                ) : null}
+                {weekTotals.expense > 0 ? (
+                  <span className="text-[13px] font-bold">
+                    <span className="text-[var(--color-text-muted)]">
+                      {t("calendar.labels.expense")}
+                    </span>{" "}
+                    <span className="text-[var(--color-error-700)]">
+                      -{formatAmount(weekTotals.expense)}
+                    </span>
+                  </span>
+                ) : null}
+                {weekTotals.income > 0 || weekTotals.expense > 0 ? (
+                  <span className="text-[13px] font-bold">
+                    <span className="text-[var(--color-text-muted)]">
+                      {t("calendar.labels.net")}
+                    </span>{" "}
+                    <span
+                      className={
+                        weekNet >= 0
+                          ? "text-[var(--color-success-600)]"
+                          : "text-[var(--color-error-700)]"
+                      }
                     >
-                      {date.getDate()}
-                    </p>
-                    {aggregate && aggregate.expenseTotal > 0 ? (
-                      <p className="mt-2 text-[12px] font-bold text-[var(--color-error-700)]">
-                        -{formatAmount(aggregate.expenseTotal)}
-                      </p>
-                    ) : null}
-                    <p className="mt-0.5 text-[11px] font-medium text-[var(--color-text-muted)]">
-                      {aggregate?.transactionCount ?? 0} {t("calendar.labels.txns")}
-                    </p>
-                  </button>
-                );
-              })}
+                      {weekNet >= 0 ? "+" : "-"}
+                      {formatAmount(Math.abs(weekNet))}
+                    </span>
+                  </span>
+                ) : null}
+                {weekTotals.expense > 0 ? (
+                  <span className="ml-auto text-[13px] font-medium text-[var(--color-text-muted)]">
+                    {t("calendar.week.avgPerDay")}{" "}
+                    <span className="font-bold text-[var(--color-text-strong)]">
+                      {formatAmount(weekAvgExpense)}
+                    </span>
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
+                {weekAggregates.map((day, idx) => {
+                  const barWidth = weekMaxExpense > 0 ? (day.expense / weekMaxExpense) * 100 : 0;
+                  return (
+                    <CalendarWeekRow
+                      key={day.key}
+                      date={day.date}
+                      dateKey={day.key}
+                      weekdayLabel={day.date.toLocaleDateString(locale, { weekday: "short" })}
+                      income={day.income}
+                      expense={day.expense}
+                      count={day.count}
+                      barWidth={barWidth}
+                      showBar={weekMaxExpense > 0}
+                      isSelected={day.key === selectedDate}
+                      isToday={day.key === todayKey()}
+                      isTopExpense={day.key === topExpenseDayKey}
+                      isFirst={idx === 0}
+                      isLast={idx === weekAggregates.length - 1}
+                      hasDivider={idx > 0}
+                      txnsLabel={t("calendar.labels.txns")}
+                      onSelect={() => selectDay(day.key)}
+                    />
+                  );
+                })}
+              </div>
             </div>
-            {renderDayDetail()}
+
+            <div className="hidden xl:block">{renderDayDetail()}</div>
           </div>
         )}
 
@@ -1206,6 +1177,54 @@ export default function CalendarPage() {
           <p className="body-md text-[var(--color-text-muted)]">{t("calendar.loading.month")}</p>
         ) : null}
       </div>
+
+      <Transition show={dayPanelOpen} as={Fragment}>
+        <Dialog onClose={() => setDayPanelOpen(false)} className="relative z-50 xl:hidden">
+          <Transition.Child
+            as={Fragment}
+            enter="transition-opacity ease-out duration-200"
+            enterFrom="opacity-0"
+            enterTo="opacity-100"
+            leave="transition-opacity ease-in duration-150"
+            leaveFrom="opacity-100"
+            leaveTo="opacity-0"
+          >
+            <div
+              className="fixed inset-0 bg-[color-mix(in_oklab,var(--color-neutral-900)_40%,transparent)]"
+              aria-hidden="true"
+            />
+          </Transition.Child>
+          <div className="fixed inset-x-0 bottom-0 flex justify-center">
+            <Transition.Child
+              as={Fragment}
+              enter="transition ease-out duration-200 transform"
+              enterFrom="translate-y-full"
+              enterTo="translate-y-0"
+              leave="transition ease-in duration-150 transform"
+              leaveFrom="translate-y-0"
+              leaveTo="translate-y-full"
+            >
+              <Dialog.Panel className="relative flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-[18px] bg-[var(--color-surface-default)] shadow-[var(--shadow-raised)]">
+                <div className="flex justify-center pt-2">
+                  <span
+                    aria-hidden
+                    className="h-1.5 w-10 rounded-full bg-[var(--color-border-default)]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDayPanelOpen(false)}
+                  aria-label={t("calendar.actions.dismiss")}
+                  className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+                <div className="flex-1 overflow-y-auto">{renderDayDetail()}</div>
+              </Dialog.Panel>
+            </Transition.Child>
+          </div>
+        </Dialog>
+      </Transition>
 
       <Transition show={showCreateDialog} as={Fragment}>
         <Dialog onClose={closeCreateDialog} className="relative z-50">

@@ -439,6 +439,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         uncategorized: "Uncategorized",
         noTransactions: "No transactions yet.",
       },
+      week: {
+        avgPerDay: "Daily avg",
+      },
       loading: {
         day: "Loading selected day...",
         month: "Loading calendar...",
@@ -1212,6 +1215,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         uncategorized: "未分類",
         noTransactions: "取引はありません。",
       },
+      week: {
+        avgPerDay: "日平均",
+      },
       loading: {
         day: "選択日のデータを読み込み中...",
         month: "カレンダーを読み込み中...",
@@ -1977,6 +1983,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         txns: "giao dịch",
         uncategorized: "Chưa phân loại",
         noTransactions: "Không có giao dịch.",
+      },
+      week: {
+        avgPerDay: "TB/ngày",
       },
       loading: {
         day: "Đang tải dữ liệu ngày đã chọn...",

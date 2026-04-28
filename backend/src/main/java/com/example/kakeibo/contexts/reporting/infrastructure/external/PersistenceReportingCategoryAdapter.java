@@ -18,7 +18,11 @@ public class PersistenceReportingCategoryAdapter implements ReportingCategoryPor
     @Override
     public List<CategoryView> listByUser(UUID userId) {
         return categoryRepository.findByUserIdOrderBySortOrderAscNameAsc(userId).stream()
-                .map(category -> new CategoryView(category.getId(), category.getName(), category.getType()))
+                .map(category -> new CategoryView(
+                        category.getId(),
+                        category.getName(),
+                        category.getType(),
+                        category.getColor()))
                 .toList();
     }
 }

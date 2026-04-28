@@ -43,4 +43,7 @@ public class UserEntity {
 
     @Column(name = "role", nullable = false)
     private String role = "USER";
+
+    @Column(name = "base_currency", nullable = false)
+    private String baseCurrency = "VND";
 }

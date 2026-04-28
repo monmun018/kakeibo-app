@@ -71,6 +71,7 @@ class AuthServiceTest {
                 null,
                 "google-subject",
                 "USER",
+                "VND",
                 OffsetDateTime.now().minusDays(5),
                 OffsetDateTime.now().minusDays(1));
 
@@ -96,6 +97,7 @@ class AuthServiceTest {
                 "hashed-password",
                 null,
                 "USER",
+                "VND",
                 OffsetDateTime.now().minusDays(10),
                 OffsetDateTime.now().minusDays(2));
         IdentityUser linkedUser = new IdentityUser(
@@ -105,6 +107,7 @@ class AuthServiceTest {
                 "hashed-password",
                 "google-subject",
                 "USER",
+                "VND",
                 localUser.createdAt(),
                 OffsetDateTime.now());
 
@@ -131,6 +134,7 @@ class AuthServiceTest {
                 null,
                 "google-subject",
                 "USER",
+                "VND",
                 OffsetDateTime.now(),
                 OffsetDateTime.now());
 

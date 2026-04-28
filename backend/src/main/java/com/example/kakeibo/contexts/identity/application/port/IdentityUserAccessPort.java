@@ -23,6 +23,7 @@ public interface IdentityUserAccessPort {
             String passwordHash,
             String googleSubject,
             String role,
+            String baseCurrency,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt) {
     }

@@ -3,11 +3,17 @@ package com.example.kakeibo.api.controller;
 import com.example.kakeibo.api.contract.reporting.ReportingDtos.CalendarDayResponse;
 import com.example.kakeibo.api.contract.reporting.ReportingDtos.CalendarDayTransaction;
 import com.example.kakeibo.api.contract.reporting.ReportingDtos.CalendarMonthResponse;
+import com.example.kakeibo.api.contract.reporting.ReportingDtos.CashflowDay;
+import com.example.kakeibo.api.contract.reporting.ReportingDtos.CashflowRangeResponse;
 import com.example.kakeibo.api.contract.reporting.ReportingDtos.CategorySummary;
 import com.example.kakeibo.api.contract.reporting.ReportingDtos.CurrencySummary;
 import com.example.kakeibo.api.contract.reporting.ReportingDtos.MonthlySummaryResponse;
+import com.example.kakeibo.api.contract.reporting.ReportingDtos.NetWorthAccount;
+import com.example.kakeibo.api.contract.reporting.ReportingDtos.NetWorthResponse;
+import com.example.kakeibo.api.contract.reporting.ReportingDtos.TopCategory;
 import com.example.kakeibo.platform.security.UserPrincipal;
 import com.example.kakeibo.contexts.reporting.application.MonthlySummaryResult;
+import com.example.kakeibo.contexts.reporting.application.NetWorthResult;
 import com.example.kakeibo.contexts.reporting.application.ReportingApplicationService;
 import com.example.kakeibo.contexts.reporting.application.CategorySummaryResult;
 import com.example.kakeibo.contexts.reporting.application.CurrencySummaryResult;
@@ -15,6 +21,7 @@ import com.example.kakeibo.contexts.transactions.application.CalendarDayAggregat
 import com.example.kakeibo.contexts.transactions.application.CalendarDayResult;
 import com.example.kakeibo.contexts.transactions.application.CalendarDayTransactionResult;
 import com.example.kakeibo.contexts.transactions.application.CalendarMonthResult;
+import com.example.kakeibo.contexts.transactions.application.CashflowRangeResult;
 import com.example.kakeibo.contexts.transactions.domain.ReadTransactionType;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -74,6 +81,19 @@ public class ReportingController {
                 normalizeType(type))));
     }
 
+    @GetMapping("/net-worth")
+    public ResponseEntity<NetWorthResponse> netWorth(@AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(toResponse(reportingApplicationService.netWorth(principal.id())));
+    }
+
+    @GetMapping("/cashflow-range")
+    public ResponseEntity<CashflowRangeResponse> cashflowRange(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam("from") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam("to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ResponseEntity.ok(toResponse(reportingApplicationService.cashflowRange(principal.id(), from, to)));
+    }
+
     private ReadTransactionType normalizeType(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -82,7 +102,11 @@ public class ReportingController {
     }
 
     private MonthlySummaryResponse toResponse(MonthlySummaryResult result) {
-        return new MonthlySummaryResponse(result.summaries().stream().map(this::toResponse).toList());
+        return new MonthlySummaryResponse(
+                result.summaries().stream().map(this::toResponse).toList(),
+                result.baseCurrency(),
+                result.totalIncomeInBase(),
+                result.totalExpenseInBase());
     }
 
     private CurrencySummary toResponse(CurrencySummaryResult result) {
@@ -108,7 +132,15 @@ public class ReportingController {
                                 day.expense(),
                                 day.net(),
                                 day.transferCount(),
-                                day.transactionCount()))
+                                day.transactionCount(),
+                                day.topCategories().stream()
+                                        .map(top -> new TopCategory(
+                                                top.categoryId(),
+                                                top.categoryName(),
+                                                top.color(),
+                                                top.transactionCount(),
+                                                top.amount()))
+                                        .toList()))
                         .toList());
     }
 
@@ -137,5 +169,30 @@ public class ReportingController {
                 result.txnDate(),
                 result.note(),
                 result.postingStatus());
+    }
+
+    private NetWorthResponse toResponse(NetWorthResult result) {
+        return new NetWorthResponse(
+                result.baseCurrency(),
+                result.total(),
+                result.accounts().stream()
+                        .map(account -> new NetWorthAccount(
+                                account.accountId(),
+                                account.name(),
+                                account.type(),
+                                account.currency(),
+                                account.icon(),
+                                account.color(),
+                                account.balance(),
+                                account.balanceInBase()))
+                        .toList());
+    }
+
+    private CashflowRangeResponse toResponse(CashflowRangeResult result) {
+        return new CashflowRangeResponse(
+                result.baseCurrency(),
+                result.days().stream()
+                        .map(day -> new CashflowDay(day.date(), day.income(), day.expense(), day.net()))
+                        .toList());
     }
 }

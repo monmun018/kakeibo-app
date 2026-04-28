@@ -1,10 +1,13 @@
 package com.example.kakeibo.contexts.reporting.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.example.kakeibo.contexts.identity.application.port.IdentityUserAccessPort;
 import com.example.kakeibo.contexts.reporting.application.port.MonthlySnapshotStorePort.CategorySnapshot;
 import com.example.kakeibo.contexts.reporting.application.port.MonthlySnapshotStorePort.CurrencySnapshot;
 import com.example.kakeibo.contexts.reporting.application.port.ReportingCategoryPort;
@@ -16,6 +19,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +40,14 @@ class ReportingApplicationServiceTest {
     private CalendarMonthQueryHandler calendarMonthQueryHandler;
     @Mock
     private CalendarDayQueryHandler calendarDayQueryHandler;
+    @Mock
+    private NetWorthQueryHandler netWorthQueryHandler;
+    @Mock
+    private com.example.kakeibo.contexts.transactions.application.CashflowRangeQueryHandler cashflowRangeQueryHandler;
+    @Mock
+    private FxConversionService fxConversionService;
+    @Mock
+    private IdentityUserAccessPort identityUserAccessPort;
 
     @InjectMocks
     private ReportingApplicationService reportingApplicationService;
@@ -51,6 +63,7 @@ class ReportingApplicationServiceTest {
 
         when(monthlyReportSnapshotService.currencySnapshots(userId, month)).thenReturn(List.of(currency));
         when(monthlyReportSnapshotService.categorySnapshots(userId, month)).thenReturn(List.of(expense, income));
+        stubBaseCurrency(userId);
 
         MonthlySummaryResult response = reportingApplicationService.monthlySummary(userId, month);
 
@@ -86,6 +99,7 @@ class ReportingApplicationServiceTest {
         when(reportingReadPort.findForMonth(userId, month.atDay(1), month.atEndOfMonth()))
                 .thenReturn(List.of(income, expense));
         when(reportingCategoryPort.listByUser(userId)).thenReturn(List.of());
+        stubBaseCurrency(userId);
 
         MonthlySummaryResult response = reportingApplicationService.monthlySummary(userId, month);
 
@@ -95,5 +109,12 @@ class ReportingApplicationServiceTest {
         assertThat(response.summaries().getFirst().balance()).isEqualByComparingTo("200");
 
         verify(monthlyReportSnapshotService, never()).categorySnapshots(userId, month);
+    }
+
+    private void stubBaseCurrency(UUID userId) {
+        when(identityUserAccessPort.findById(userId)).thenReturn(Optional.empty());
+        when(fxConversionService.baseCurrency()).thenReturn("JPY");
+        when(fxConversionService.convert(any(BigDecimal.class), eq("JPY"), eq("JPY")))
+                .thenAnswer(invocation -> invocation.getArgument(0));
     }
 }

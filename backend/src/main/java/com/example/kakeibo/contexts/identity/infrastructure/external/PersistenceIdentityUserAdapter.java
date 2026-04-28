@@ -41,6 +41,9 @@ public class PersistenceIdentityUserAdapter implements IdentityUserAccessPort {
         entity.setPasswordHash(user.passwordHash());
         entity.setGoogleSubject(user.googleSubject());
         entity.setRole(user.role());
+        if (user.baseCurrency() != null && !user.baseCurrency().isBlank()) {
+            entity.setBaseCurrency(user.baseCurrency());
+        }
         entity.setCreatedAt(user.createdAt());
         entity.setUpdatedAt(user.updatedAt());
         return toIdentityUser(userRepository.save(entity));
@@ -59,6 +62,7 @@ public class PersistenceIdentityUserAdapter implements IdentityUserAccessPort {
                 entity.getPasswordHash(),
                 entity.getGoogleSubject(),
                 entity.getRole(),
+                entity.getBaseCurrency(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt());
     }

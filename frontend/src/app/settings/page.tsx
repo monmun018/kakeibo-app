@@ -25,6 +25,9 @@ import { ToggleSwitch } from "../../components/ui/toggle-switch";
 import { applyThemeToDocument, loadAppSettings, saveAppSettings, type AppSettings, type ThemeMode } from "../../lib/app-settings";
 import type { Locale } from "../../i18n/translations";
 
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
+const currencyOptions = ["VND", "JPY", "USD"];
+
 function downloadJson(filename: string, data: unknown) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -129,6 +132,8 @@ export default function SettingsPage() {
   const [termsOpen, setTermsOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [baseCurrency, setBaseCurrency] = useState(settings.preferredCurrency || "VND");
+  const [savingCurrency, setSavingCurrency] = useState(false);
 
   const theme: ThemeMode = settings.theme;
   const currentLanguageLabel = lang === "ja" ? "日本語" : lang === "en" ? "English" : "Tiếng Việt";
@@ -137,6 +142,60 @@ export default function SettingsPage() {
     applyThemeToDocument(settings.theme);
     saveAppSettings(settings);
   }, [settings]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadProfileCurrency() {
+      const token = localStorage.getItem("accessToken") || "";
+      if (!token) return;
+      try {
+        const res = await fetch(`${API_BASE_URL}/users/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return;
+        const profile = (await res.json()) as { baseCurrency?: string | null };
+        const nextCurrency = profile.baseCurrency?.trim().toUpperCase();
+        if (!cancelled && nextCurrency) {
+          setBaseCurrency(nextCurrency);
+          setSettings((prev) => ({ ...prev, preferredCurrency: nextCurrency }));
+        }
+      } catch {
+        // Keep local setting when the profile endpoint is unavailable.
+      }
+    }
+    loadProfileCurrency();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const saveBaseCurrency = async (currency: string) => {
+    const normalized = currency.trim().toUpperCase();
+    setSavingCurrency(true);
+    try {
+      const token = localStorage.getItem("accessToken") || "";
+      const res = await fetch(`${API_BASE_URL}/users/me`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ baseCurrency: normalized }),
+      });
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null);
+        throw new Error(payload?.error?.message || payload?.message || "Không lưu được tiền tệ cơ sở.");
+      }
+      setBaseCurrency(normalized);
+      setSettings((prev) => ({ ...prev, preferredCurrency: normalized }));
+      setCurrencyOpen(false);
+      notification.success("Đã cập nhật tiền tệ cơ sở.");
+    } catch (err: any) {
+      notification.error(err?.message || "Không lưu được tiền tệ cơ sở.");
+    } finally {
+      setSavingCurrency(false);
+    }
+  };
 
   const sectionLabelClass =
     "px-1 label-sm font-bold uppercase tracking-[0.06em] text-[var(--color-text-muted)]";
@@ -187,8 +246,8 @@ export default function SettingsPage() {
               <div className="divide-y divide-[var(--color-border-subtle)]">
                 {settingRow({
                   icon: <Coins className="h-[15px] w-[15px]" aria-hidden="true" />,
-                  title: "Đơn vị tiền tệ",
-                  subtitle: settings.preferredCurrency,
+                  title: "Tiền tệ cơ sở",
+                  subtitle: baseCurrency,
                   onClick: () => setCurrencyOpen(true),
                 })}
                 {settingRow({
@@ -635,26 +694,25 @@ export default function SettingsPage() {
           <div className="fixed inset-0 flex items-end justify-center p-4 sm:items-center">
             <Transition.Child as={Fragment} enter="transition duration-200 transform" enterFrom="opacity-0 translate-y-2" enterTo="opacity-100 translate-y-0" leave="transition duration-150 transform" leaveFrom="opacity-100 translate-y-0" leaveTo="opacity-0 translate-y-2">
               <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-raised)]">
-                <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">Đơn vị tiền tệ</Dialog.Title>
-                <Dialog.Description className="body-md mt-2 text-[var(--color-text-muted)]">Chọn đơn vị hiển thị mặc định.</Dialog.Description>
+                <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">Tiền tệ cơ sở</Dialog.Title>
+                <Dialog.Description className="body-md mt-2 text-[var(--color-text-muted)]">
+                  Dashboard sẽ quy đổi tổng tài sản, thu/chi và biểu đồ về đơn vị này.
+                </Dialog.Description>
                 <div className="mt-4 grid gap-2">
-                  {["VND", "JPY", "USD"].map((cur) => (
+                  {currencyOptions.map((cur) => (
                     <button
                       key={cur}
                       type="button"
-                      onClick={() => {
-                        setSettings((prev) => ({ ...prev, preferredCurrency: cur }));
-                        setCurrencyOpen(false);
-                        notification.success("Saved.");
-                      }}
+                      disabled={savingCurrency}
+                      onClick={() => saveBaseCurrency(cur)}
                       className={`flex items-center justify-between rounded-[14px] border px-4 py-3 text-left transition ${
-                        settings.preferredCurrency === cur
+                        baseCurrency === cur
                           ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
                           : "border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[var(--color-text-base)] hover:bg-[var(--color-bg-subtle)]"
                       }`}
                     >
                       <span className="title-sm">{cur}</span>
-                      {settings.preferredCurrency === cur ? <span className="label-md">✓</span> : null}
+                      {baseCurrency === cur ? <span className="label-md">✓</span> : null}
                     </button>
                   ))}
                 </div>

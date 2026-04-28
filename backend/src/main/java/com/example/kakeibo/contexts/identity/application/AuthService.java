@@ -73,6 +73,7 @@ public class AuthService {
                 passwordEncoder.encode(command.password()),
                 null,
                 "USER",
+                "VND",
                 now,
                 now));
         defaultCategoryProvisioningPort.provisionDefaults(user.id(), command.locale());
@@ -151,6 +152,7 @@ public class AuthService {
                 passwordEncoder.encode(command.newPassword()),
                 user.googleSubject(),
                 user.role(),
+                user.baseCurrency(),
                 user.createdAt(),
                 OffsetDateTime.now()));
         passwordResetTokenStorePort.save(new StoredPasswordResetToken(
@@ -202,6 +204,7 @@ public class AuthService {
                 existing.passwordHash(),
                 googleSubject,
                 existing.role(),
+                existing.baseCurrency(),
                 existing.createdAt(),
                 OffsetDateTime.now()));
     }
@@ -214,6 +217,7 @@ public class AuthService {
                 null,
                 googleIdentity.subject(),
                 "USER",
+                "VND",
                 now,
                 now));
         defaultCategoryProvisioningPort.provisionDefaults(created.id(), locale);

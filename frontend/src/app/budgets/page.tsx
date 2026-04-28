@@ -11,7 +11,6 @@ import {
   getMoneyFractionDigits,
   getMoneyFractionMode,
 } from "../../lib/money-format";
-import { Surface } from "../../components/ui/surface";
 import { EmptyState, LoadingState } from "../../components/ui/empty-state";
 
 type Budget = {
@@ -325,59 +324,70 @@ export default function BudgetsPage() {
     }
   };
 
+  const summaryPercent = monthSummary.usedPercentage;
+  const summaryOver = summaryPercent > 100;
+
   return (
-    <ProtectedShell
-      title={t("budgetsPage.title")}
-      description={t("budgetsPage.description")}
-      actions={
-        <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-          <span>{t("dashboard.monthShort")}</span>
-          <input
-            type="month"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-          />
-        </label>
-      }
-    >
-      <Surface padding="md">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-slate-900">{t("budgetsPage.monthSummary")}</h2>
+    <ProtectedShell title={t("budgetsPage.title")} hideContentHeader>
+      <div className="mx-auto w-full max-w-6xl">
+        <div className="border-b border-[var(--color-border-subtle)] px-1 py-4 md:px-2">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <h1 className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)] md:text-[20px]">
+              {t("budgetsPage.title")}
+            </h1>
+            <label className="flex items-center gap-2 self-start text-[13px] font-semibold text-[var(--color-text-muted)] md:self-auto">
+              <span>{t("dashboard.monthShort")}</span>
+              <input
+                type="month"
+                value={month}
+                onChange={(e) => setMonth(e.target.value)}
+                className="h-10 rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 text-[14px] font-medium text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+              />
+            </label>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-2 px-1 py-3 md:px-2">
+          <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
+            {t("budgetsPage.totalBudget")}{" "}
+            <span className="font-bold text-[var(--color-text-strong)]">{fmt(monthSummary.totalBudget)}</span>
+          </span>
+          <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
+            {t("budgetsPage.spent")}{" "}
+            <span className="font-bold text-[var(--color-text-strong)]">{fmt(monthSummary.totalSpent)}</span>
+          </span>
+          <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
+            {t("budgetsPage.remaining")}{" "}
+            <span
+              className={`font-bold ${
+                monthSummary.totalRemaining < 0 ? "text-[var(--color-error-700)]" : "text-[var(--color-success-600)]"
+              }`}
+            >
+              {fmt(monthSummary.totalRemaining)}
+            </span>
+          </span>
           <span
-            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-              monthSummary.usedPercentage > 100 ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"
+            className={`ml-auto rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${
+              summaryOver
+                ? "bg-[var(--color-error-50)] text-[var(--color-error-700)]"
+                : "bg-[var(--color-success-50)] text-[var(--color-success-700)]"
             }`}
           >
-            {monthSummary.usedPercentage.toFixed(1)}%
+            {summaryPercent.toFixed(1)}%
           </span>
         </div>
-        <div className="grid gap-3 md:grid-cols-3">
-          <div className="rounded-lg border border-slate-200 p-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t("budgetsPage.totalBudget")}</p>
-            <p className="mt-1 text-xl font-semibold text-slate-900">{fmt(monthSummary.totalBudget)}</p>
-          </div>
-          <div className="rounded-lg border border-slate-200 p-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t("budgetsPage.spent")}</p>
-            <p className="mt-1 text-xl font-semibold text-slate-900">{fmt(monthSummary.totalSpent)}</p>
-          </div>
-          <div className="rounded-lg border border-slate-200 p-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t("budgetsPage.remaining")}</p>
-            <p className={`mt-1 text-xl font-semibold ${monthSummary.totalRemaining < 0 ? "text-rose-600" : "text-slate-900"}`}>
-              {fmt(monthSummary.totalRemaining)}
-            </p>
-          </div>
-        </div>
-      </Surface>
+      </div>
 
       {error ? (
-        <div className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
+        <div className="mx-auto mt-4 w-full max-w-6xl rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-[14px] text-[var(--color-error-800)]">
           {error}
         </div>
       ) : null}
 
-      <Surface padding="md" className="space-y-3">
-        <h2 className="text-base font-semibold text-slate-900">{t("budgetsPage.categoryBudgets")}</h2>
+      <div className="mx-auto mt-4 w-full max-w-6xl space-y-3">
+        <h2 className="text-[15px] font-bold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+          {t("budgetsPage.categoryBudgets")}
+        </h2>
         {loading ? <LoadingState label={t("common.loading")} /> : null}
         {!loading && budgetRows.length === 0 ? (
           <EmptyState title={t("budgetsPage.noCategoriesMsg")} />
@@ -385,18 +395,28 @@ export default function BudgetsPage() {
         {!loading &&
           budgetRows.map((row) => {
             const barPercentage = Math.max(0, Math.min(100, row.percentage));
-            const barClass = row.percentage > 100 ? "bg-rose-500" : row.percentage > 70 ? "bg-amber-500" : "bg-emerald-500";
+            const barClass =
+              row.percentage > 100
+                ? "bg-[var(--color-error-500)]"
+                : row.percentage > 70
+                  ? "bg-[var(--color-accent-500)]"
+                  : "bg-[var(--color-success-500)]";
             const rowState = rowActionState[row.categoryId] ?? "idle";
             const isSaving = rowState === "saving";
             const isHighlighted = rowSuccessHighlight[row.categoryId] === true;
             const CategoryIcon = getCategoryIcon(row.categoryIcon);
             const statusBadgeClass =
               row.percentage > 100
-                ? "border-rose-200 bg-rose-50 text-rose-700"
+                ? "bg-[var(--color-error-50)] text-[var(--color-error-700)]"
                 : row.percentage > 70
-                  ? "border-amber-200 bg-amber-50 text-amber-700"
-                  : "border-emerald-200 bg-emerald-50 text-emerald-700";
-            const statusLabel = row.percentage > 100 ? t("budgetsPage.status.overBudget") : row.percentage > 70 ? t("budgetsPage.status.warningZone") : t("budgetsPage.status.healthy");
+                  ? "bg-[var(--color-accent-50)] text-[var(--color-accent-900)]"
+                  : "bg-[var(--color-success-50)] text-[var(--color-success-700)]";
+            const statusLabel =
+              row.percentage > 100
+                ? t("budgetsPage.status.overBudget")
+                : row.percentage > 70
+                  ? t("budgetsPage.status.warningZone")
+                  : t("budgetsPage.status.healthy");
             return (
               <form
                 key={row.categoryId}
@@ -404,54 +424,77 @@ export default function BudgetsPage() {
                   event.preventDefault();
                   void handleSaveCategory(row.categoryId);
                 }}
-                className={`overflow-hidden rounded-2xl border bg-gradient-to-br from-white via-slate-50/40 to-slate-100/50 p-4 shadow-sm transition ${
-                  isHighlighted ? "border-emerald-300 ring-2 ring-emerald-100" : "border-slate-200"
+                className={`overflow-hidden rounded-[18px] border bg-[var(--color-surface-default)] p-4 shadow-[var(--shadow-soft)] transition ${
+                  isHighlighted
+                    ? "border-[var(--color-success-300)] ring-2 ring-[var(--color-success-100)]"
+                    : "border-[var(--color-border-subtle)]"
                 }`}
               >
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="space-y-3">
                     <div className="flex items-center gap-2">
                       <span
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200"
-                        style={{ backgroundColor: row.categoryColor ? `${row.categoryColor}1A` : "#f8fafc" }}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
+                        style={{ backgroundColor: row.categoryColor ? `${row.categoryColor}1A` : "var(--color-surface-muted)" }}
                         aria-hidden="true"
                       >
-                        <CategoryIcon className="h-4 w-4" style={{ color: row.categoryColor || "#64748b" }} />
+                        <CategoryIcon
+                          className="h-4 w-4"
+                          style={{ color: row.categoryColor || "var(--color-text-muted)" }}
+                        />
                       </span>
-                      <p className="text-base font-semibold text-slate-900">{row.categoryName}</p>
-                      <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass}`}>{statusLabel}</span>
+                      <p className="text-[15px] font-bold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                        {row.categoryName}
+                      </p>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass}`}>
+                        {statusLabel}
+                      </span>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                        <p className="label-md uppercase tracking-wide text-slate-500">{t("budgetsPage.budgetLabel")}</p>
-                        <p className="mt-1 text-sm font-semibold text-slate-900">{fmt(row.amount)}</p>
+                      <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                          {t("budgetsPage.budgetLabel")}
+                        </p>
+                        <p className="mt-1 text-[14px] font-bold text-[var(--color-text-strong)]">{fmt(row.amount)}</p>
                       </div>
-                      <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                        <p className="label-md uppercase tracking-wide text-slate-500">{t("budgetsPage.spent")}</p>
-                        <p className="mt-1 text-sm font-semibold text-slate-900">{fmt(row.spent)}</p>
+                      <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                          {t("budgetsPage.spent")}
+                        </p>
+                        <p className="mt-1 text-[14px] font-bold text-[var(--color-text-strong)]">{fmt(row.spent)}</p>
                       </div>
-                      <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                        <p className="label-md uppercase tracking-wide text-slate-500">{t("budgetsPage.remaining")}</p>
-                        <p className={`mt-1 text-sm font-semibold ${row.remaining < 0 ? "text-rose-600" : "text-slate-900"}`}>{fmt(row.remaining)}</p>
+                      <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                          {t("budgetsPage.remaining")}
+                        </p>
+                        <p
+                          className={`mt-1 text-[14px] font-bold ${
+                            row.remaining < 0 ? "text-[var(--color-error-700)]" : "text-[var(--color-text-strong)]"
+                          }`}
+                        >
+                          {fmt(row.remaining)}
+                        </p>
                       </div>
                     </div>
                     <div>
-                      <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                      <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[var(--color-text-muted)]">
                         <span>{t("budgetsPage.usage")}</span>
                         <span>{row.percentage.toFixed(1)}%</span>
                       </div>
-                      <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-200/70">
+                      <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface-muted)]">
                         <div className={`h-full ${barClass} transition-all`} style={{ width: `${barPercentage}%` }} />
                       </div>
-                      <div className="mt-1 flex items-center justify-between text-slate-400 label-sm">
+                      <div className="mt-1 flex items-center justify-between text-[10px] font-medium text-[var(--color-text-muted)]">
                         <span>0%</span>
                         <span>50%</span>
                         <span>100%</span>
                       </div>
                     </div>
                   </div>
-                  <div className="min-w-64 rounded-xl border border-slate-200 bg-white/90 p-3">
-                    <p className="label-sm uppercase tracking-wide text-slate-500">{t("budgetsPage.editBudget")}</p>
+                  <div className="min-w-64 rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                      {t("budgetsPage.editBudget")}
+                    </p>
                     <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
                       <input
                         type="text"
@@ -465,14 +508,9 @@ export default function BudgetsPage() {
                         }
                         placeholder={inputPlaceholder}
                         disabled={isSaving}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="w-full rounded-[10px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                       />
-                      <Button
-                        type="submit"
-                        size="md"
-                        disabled={isSaving}
-                        className="w-full sm:w-[152px]"
-                      >
+                      <Button type="submit" size="md" disabled={isSaving} className="w-full sm:w-[152px]">
                         {t("budgetsPage.update")}
                       </Button>
                     </div>
@@ -483,7 +521,7 @@ export default function BudgetsPage() {
                           type="button"
                           onClick={() => applyQuickAdjust(row.categoryId, value)}
                           disabled={isSaving}
-                          className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                          className="rounded-[8px] border border-[var(--color-border-subtle)] bg-white px-2.5 py-1 text-[12px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-primary-300)] hover:bg-[var(--color-primary-50)] hover:text-[var(--color-primary-700)]"
                         >
                           +{value >= 1000 ? `${value / 1000}K` : value}
                         </button>
@@ -492,7 +530,7 @@ export default function BudgetsPage() {
                         type="button"
                         onClick={() => applyRowPreset(row.categoryId, row.spent)}
                         disabled={isSaving}
-                        className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                        className="rounded-[8px] border border-[var(--color-success-200)] bg-[var(--color-success-50)] px-2.5 py-1 text-[12px] font-semibold text-[var(--color-success-700)] transition hover:bg-[var(--color-success-100)]"
                       >
                         {t("budgetsPage.useSpent")}
                       </button>
@@ -500,7 +538,7 @@ export default function BudgetsPage() {
                         type="button"
                         onClick={() => applyRowPreset(row.categoryId, 0)}
                         disabled={isSaving}
-                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-100"
+                        className="rounded-[8px] border border-[var(--color-border-subtle)] bg-white px-2.5 py-1 text-[12px] font-semibold text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)]"
                       >
                         {t("budgetsPage.clear")}
                       </button>
@@ -510,7 +548,7 @@ export default function BudgetsPage() {
               </form>
             );
           })}
-      </Surface>
+      </div>
     </ProtectedShell>
   );
 }

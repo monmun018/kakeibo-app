@@ -2,7 +2,7 @@
 
 import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { Banknote, GripVertical, Receipt } from "lucide-react";
+import { Banknote, GripVertical, Plus, Receipt } from "lucide-react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -11,7 +11,6 @@ import { Skeleton } from "../../components/skeleton";
 import { useIsPhone } from "../../hooks/use-is-phone";
 import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
 import { EmptyState, LoadingState } from "../../components/ui/empty-state";
-import { Surface } from "../../components/ui/surface";
 
 type CategoryType = "income" | "expense";
 type Category = { id: string; name: string; type: CategoryType; parentId?: string; sortOrder?: number; icon?: string; color?: string; createdAt?: string };
@@ -256,97 +255,103 @@ export default function CategoriesPage() {
   }, [loadCategories]);
 
   return (
-    <ProtectedShell
-      title={t("categoriesPage.title")}
-      description={t("categoriesPage.description")}
-    >
-      {error ? (
-        <div className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
-          {error}
-        </div>
-      ) : null}
-
-      <Surface padding="none" className="overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="title-sm text-[var(--color-text-strong)]">{t("categoriesPage.title")}</span>
-            <div className="inline-flex rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-1">
-              {(["expense", "income"] as CategoryType[]).map((type) => (
-                (() => {
-                  const active = activeType === type;
-                  const tone =
-                    type === "expense"
-                      ? active
-                        ? "bg-[var(--color-error-50)] text-[var(--color-error-800)] shadow-[var(--shadow-soft)]"
-                        : "text-[var(--color-error-800)]/90 hover:bg-[var(--color-error-50)]"
-                      : active
-                        ? "bg-[var(--color-success-50)] text-[var(--color-success-800)] shadow-[var(--shadow-soft)]"
-                        : "text-[var(--color-success-800)] hover:bg-[var(--color-success-50)]";
-                  return (
+    <ProtectedShell title={t("categoriesPage.title")} hideContentHeader>
+      <div className="mx-auto w-full max-w-6xl">
+        <div className="border-b border-[var(--color-border-subtle)] px-1 py-4 md:px-2">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <h1 className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)] md:text-[20px]">
+              {t("categoriesPage.title")}
+            </h1>
+            <div className="flex flex-wrap gap-2 self-start md:self-auto">
+              {!sortMode ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setSortMode(true);
+                    }}
+                    disabled={loading || submitting}
+                    className="inline-flex h-10 items-center rounded-[12px] border border-[var(--color-border-default)] bg-white px-3.5 text-[14px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {t("categoriesPage.saveOrder")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openCreate}
+                    className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    {t("categoriesPage.modal.newTitle")}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Button type="button" variant="secondary" onClick={() => void handleCancelSortMode()} disabled={savingOrder}>
+                    {t("common.cancel")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={() => void handleSaveOrder()}
+                    loading={savingOrder}
+                    loadingLabel={t("categoriesPage.modal.saving")}
+                    disabled={savingOrder}
+                  >
+                    {t("common.save")}
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {(["expense", "income"] as CategoryType[]).map((type) => {
+              const active = activeType === type;
+              return (
                 <button
                   key={type}
                   type="button"
                   onClick={() => setActiveType(type)}
                   disabled={sortMode || savingOrder}
-                  className={`label-lg rounded-[12px] px-3 py-2 transition-[background-color,transform,filter] duration-200 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] active:translate-y-px active:scale-[0.985] active:duration-100 ${tone}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    active
+                      ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
+                      : "border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+                  }`}
                 >
-                  <span className="inline-flex items-center gap-1.5">
-                    {type === "expense" ? <Receipt className="h-4 w-4" /> : <Banknote className="h-4 w-4" />}
-                    <span>{type === "expense" ? t("calendar.type.expense") : t("calendar.type.income")}</span>
-                  </span>
+                  {type === "expense" ? <Receipt className="h-4 w-4" /> : <Banknote className="h-4 w-4" />}
+                  <span>{type === "expense" ? t("calendar.type.expense") : t("calendar.type.income")}</span>
                 </button>
-                  );
-                })()
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {!sortMode ? (
-              <>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    setError(null);
-                    setSortMode(true);
-                  }}
-                  disabled={loading || submitting}
-                >
-                  {t("categoriesPage.saveOrder")}
-                </Button>
-                <Button type="button" variant="primary" onClick={openCreate}>
-                  {t("categoriesPage.modal.newTitle")}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button type="button" variant="secondary" onClick={() => void handleCancelSortMode()} disabled={savingOrder}>
-                  {t("common.cancel")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={() => void handleSaveOrder()}
-                  loading={savingOrder}
-                  loadingLabel={t("categoriesPage.modal.saving")}
-                  disabled={savingOrder}
-                >
-                  {t("common.save")}
-                </Button>
-              </>
-            )}
+              );
+            })}
           </div>
         </div>
+      </div>
+
+      {error ? (
+        <div className="mx-auto mt-4 w-full max-w-6xl rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-[14px] text-[var(--color-error-800)]">
+          {error}
+        </div>
+      ) : null}
+
+      <div className="mx-auto mt-4 w-full max-w-6xl overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
         {sortMode ? (
-          <div className="space-y-3 px-4 py-4">
-            <p className="body-md text-[var(--color-text-muted)]">
-              Drag and drop categories to change display order for <span className="font-semibold capitalize">{activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")}</span>.
+          <div className="space-y-2 px-4 py-4 md:px-6">
+            <p className="text-[13px] text-[var(--color-text-muted)]">
+              Drag and drop categories to change display order for{" "}
+              <span className="font-semibold capitalize text-[var(--color-text-strong)]">
+                {activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")}
+              </span>
+              .
             </p>
 
             {loading && visibleCategories.length === 0 && (
               <>
                 {Array.from({ length: 3 }).map((_, idx) => (
-                  <div key={idx} className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+                  <div
+                    key={idx}
+                    className="rounded-[12px] border border-[var(--color-border-subtle)] bg-white p-3"
+                  >
                     <Skeleton className="h-6 w-full" />
                   </div>
                 ))}
@@ -392,32 +397,43 @@ export default function CategoriesPage() {
                       setDragOverCategoryId(null);
                       setDraggingCategoryId(null);
                     }}
-                    className={`rounded-xl border bg-white px-3 py-2 shadow-sm transition ${
+                    className={`rounded-[12px] border bg-white px-3 py-2 transition ${
                       isDragging
-                        ? "border-blue-300 opacity-60"
+                        ? "border-[var(--color-primary-300)] opacity-60"
                         : isDragOver
-                          ? "border-blue-400 ring-2 ring-blue-100"
-                          : "border-slate-200"
+                          ? "border-[var(--color-primary-400)] ring-2 ring-[var(--color-primary-100)]"
+                          : "border-[var(--color-border-subtle)]"
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
                         <GripVertical className="h-4 w-4" />
                       </span>
-                      <span className="w-6 text-center text-xs font-semibold text-slate-500">{index + 1}</span>
+                      <span className="w-6 text-center text-[11px] font-semibold text-[var(--color-text-muted)]">
+                        {index + 1}
+                      </span>
                       <span
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200"
-                        style={{ backgroundColor: category.color ? `${category.color}1A` : "#f8fafc" }}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
+                        style={{ backgroundColor: category.color ? `${category.color}1A` : "var(--color-surface-muted)" }}
                       >
                         {(() => {
                           const Icon = getCategoryIcon(category.icon || "dots");
-                          return <Icon className="h-4 w-4" style={{ color: category.color || "#64748b" }} />;
+                          return (
+                            <Icon
+                              className="h-4 w-4"
+                              style={{ color: category.color || "var(--color-text-muted)" }}
+                            />
+                          );
                         })()}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-900">{category.name}</p>
-                        <p className="truncate text-xs text-slate-500">
-                          {category.parentId ? categories.find((c) => c.id === category.parentId)?.name || category.parentId : t("categoriesPage.noParent")}
+                        <p className="truncate text-[14px] font-semibold text-[var(--color-text-strong)]">
+                          {category.name}
+                        </p>
+                        <p className="truncate text-[12px] text-[var(--color-text-muted)]">
+                          {category.parentId
+                            ? categories.find((c) => c.id === category.parentId)?.name || category.parentId
+                            : t("categoriesPage.noParent")}
                         </p>
                       </div>
                     </div>
@@ -429,26 +445,30 @@ export default function CategoriesPage() {
           <>
             {!isPhone && (
               <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-slate-200 text-sm">
-                  <thead className="bg-slate-50">
+                <table className="min-w-full text-[14px]">
+                  <thead className="bg-[var(--color-surface-muted)]">
                     <tr>
-                      <th className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">{t("accountsPage.table.name")}</th>
-                      <th className="px-4 py-3 text-left font-semibold uppercase tracking-wide text-slate-500">{t("categoriesPage.parentLabel")}</th>
-                      <th className="px-4 py-3"></th>
+                      <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)] md:px-6">
+                        {t("accountsPage.table.name")}
+                      </th>
+                      <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                        {t("categoriesPage.parentLabel")}
+                      </th>
+                      <th className="px-4 py-3 md:px-6"></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
+                  <tbody>
                     {loading && visibleCategories.length === 0 && (
                       <>
                         {Array.from({ length: 3 }).map((_, idx) => (
-                          <tr key={idx}>
-                            <td className="px-4 py-3">
+                          <tr key={idx} className="border-t border-[var(--color-border-subtle)]">
+                            <td className="px-4 py-3 md:px-6">
                               <Skeleton className="h-4 w-40" />
                             </td>
                             <td className="px-4 py-3">
                               <Skeleton className="h-4 w-32" />
                             </td>
-                            <td className="px-4 py-3">
+                            <td className="px-4 py-3 md:px-6">
                               <Skeleton className="ml-auto h-8 w-24" />
                             </td>
                           </tr>
@@ -458,7 +478,7 @@ export default function CategoriesPage() {
 
                     {!loading && visibleCategories.length === 0 ? (
                       <tr>
-                        <td colSpan={3} className="px-4 py-6">
+                        <td colSpan={3} className="px-4 py-6 md:px-6">
                           <EmptyState
                             title={`No ${activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")} categories yet.`}
                             description={t("categoriesPage.description")}
@@ -467,26 +487,38 @@ export default function CategoriesPage() {
                       </tr>
                     ) : null}
 
-                    {visibleCategories.map((category) => (
-                      <tr key={category.id} className="hover:bg-slate-50/60">
-                        <td className="px-4 py-3 text-slate-900">
+                    {visibleCategories.map((category, idx) => (
+                      <tr
+                        key={category.id}
+                        className={`transition hover:bg-[var(--color-surface-muted)] ${
+                          idx > 0 || !loading ? "border-t border-[var(--color-border-subtle)]" : ""
+                        }`}
+                      >
+                        <td className="px-4 py-3 md:px-6">
                           <span className="inline-flex items-center gap-2">
                             <span
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200"
-                              style={{ backgroundColor: category.color ? `${category.color}1A` : "#f8fafc" }}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
+                              style={{ backgroundColor: category.color ? `${category.color}1A` : "var(--color-surface-muted)" }}
                             >
                               {(() => {
                                 const Icon = getCategoryIcon(category.icon || "dots");
-                                return <Icon className="h-4 w-4" style={{ color: category.color || "#64748b" }} />;
+                                return (
+                                  <Icon
+                                    className="h-4 w-4"
+                                    style={{ color: category.color || "var(--color-text-muted)" }}
+                                  />
+                                );
                               })()}
                             </span>
-                            <span className="font-medium">{category.name}</span>
+                            <span className="text-[14px] font-semibold text-[var(--color-text-strong)]">
+                              {category.name}
+                            </span>
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-slate-700">
+                        <td className="px-4 py-3 text-[14px] text-[var(--color-text-base)]">
                           {category.parentId ? categories.find((c) => c.id === category.parentId)?.name || category.parentId : "—"}
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-4 py-3 text-right md:px-6">
                           <div className="flex justify-end gap-2">
                             <Button type="button" variant="secondary" size="sm" onClick={() => openEdit(category)}>
                               {t("transactions.buttons.edit")}
@@ -504,16 +536,12 @@ export default function CategoriesPage() {
             )}
 
             {isPhone && (
-              <div className="grid gap-3 px-4 py-4">
+              <div className="divide-y divide-[var(--color-border-subtle)]">
                 {loading && visibleCategories.length === 0 && (
                   <>
                     {Array.from({ length: 3 }).map((_, idx) => (
-                      <div key={idx} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+                      <div key={idx} className="px-4 py-4">
                         <Skeleton className="h-5 w-36" />
-                        <div className="mt-3 flex items-center justify-between gap-3">
-                          <Skeleton className="h-6 w-16" />
-                          <Skeleton className="h-5 w-24" />
-                        </div>
                         <Skeleton className="mt-3 h-4 w-32" />
                       </div>
                     ))}
@@ -521,27 +549,36 @@ export default function CategoriesPage() {
                 )}
 
                 {!loading && visibleCategories.length === 0 ? (
-                  <EmptyState
-                    title={`No ${activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")} categories yet.`}
-                    description={t("categoriesPage.description")}
-                  />
+                  <div className="px-4 py-6">
+                    <EmptyState
+                      title={`No ${activeType === "expense" ? t("calendar.type.expense") : t("calendar.type.income")} categories yet.`}
+                      description={t("categoriesPage.description")}
+                    />
+                  </div>
                 ) : null}
 
                 {visibleCategories.map((category) => (
-                  <div key={category.id} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+                  <div key={category.id} className="px-4 py-4">
                     <div className="flex items-start gap-3">
                       <span
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200"
-                        style={{ backgroundColor: category.color ? `${category.color}1A` : "#f8fafc" }}
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] border border-[var(--color-border-subtle)]"
+                        style={{ backgroundColor: category.color ? `${category.color}1A` : "var(--color-surface-muted)" }}
                       >
                         {(() => {
                           const Icon = getCategoryIcon(category.icon || "dots");
-                          return <Icon className="h-4 w-4" style={{ color: category.color || "#64748b" }} />;
+                          return (
+                            <Icon
+                              className="h-5 w-5"
+                              style={{ color: category.color || "var(--color-text-muted)" }}
+                            />
+                          );
                         })()}
                       </span>
                       <div>
-                        <p className="text-base font-semibold text-slate-900">{category.name}</p>
-                        <p className="text-sm text-slate-600">
+                        <p className="text-[15px] font-bold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                          {category.name}
+                        </p>
+                        <p className="mt-0.5 text-[13px] text-[var(--color-text-muted)]">
                           {category.parentId ? categories.find((c) => c.id === category.parentId)?.name || category.parentId : t("categoriesPage.noParent")}
                         </p>
                       </div>
@@ -561,7 +598,7 @@ export default function CategoriesPage() {
             )}
           </>
         )}
-      </Surface>
+      </div>
 
       <Transition show={showModal} as={Fragment}>
         <Dialog onClose={closeModal} className="relative z-50">
@@ -574,7 +611,10 @@ export default function CategoriesPage() {
             leaveFrom="opacity-100"
             leaveTo="opacity-0"
           >
-            <div className="fixed inset-0 bg-slate-900/40" aria-hidden="true" />
+            <div
+              className="fixed inset-0 bg-[color-mix(in_oklab,var(--color-neutral-900)_40%,transparent)]"
+              aria-hidden="true"
+            />
           </Transition.Child>
 
           <div className="fixed inset-0 overflow-y-auto">
@@ -588,29 +628,31 @@ export default function CategoriesPage() {
                 leaveFrom="opacity-100 scale-100"
                 leaveTo="opacity-0 scale-95"
               >
-                <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-                  <Dialog.Title className="text-xl font-bold text-slate-900">{editing ? t("categoriesPage.modal.editTitle") : t("categoriesPage.modal.newTitle")}</Dialog.Title>
-                  <Dialog.Description className="text-sm text-slate-600">
+                <Dialog.Panel className="w-full max-w-lg rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-6 shadow-xl">
+                  <Dialog.Title className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                    {editing ? t("categoriesPage.modal.editTitle") : t("categoriesPage.modal.newTitle")}
+                  </Dialog.Title>
+                  <Dialog.Description className="mt-1 text-[13px] text-[var(--color-text-muted)]">
                     {editing ? t("categoriesPage.modal.editDescription") : t("categoriesPage.modal.newDescription")}
                   </Dialog.Description>
 
                   <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("accountsPage.table.name")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("accountsPage.table.name")}</span>
                       <input
                         value={form.name}
                         onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                         required
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                       />
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("accountsPage.table.type")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("accountsPage.table.type")}</span>
                       <select
                         value={form.type}
                         onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as CategoryType }))}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                       >
                         <option value="expense">{t("calendar.type.expense")}</option>
                         <option value="income">{t("calendar.type.income")}</option>
@@ -618,11 +660,11 @@ export default function CategoriesPage() {
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("categoriesPage.parentOptional")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("categoriesPage.parentOptional")}</span>
                       <select
                         value={form.parentId}
                         onChange={(e) => setForm((f) => ({ ...f, parentId: e.target.value }))}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                       >
                         <option value="">{t("categoriesPage.noParent")}</option>
                         {categories
@@ -636,22 +678,22 @@ export default function CategoriesPage() {
                     </label>
 
                     <div className="relative space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("categoriesPage.iconLabel")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("categoriesPage.iconLabel")}</span>
                       <button
                         type="button"
                         onClick={() => setShowIconPicker((open) => !open)}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                       >
                         <span className="inline-flex items-center gap-2">
                           {(() => {
                             const Icon = getCategoryIcon(form.icon);
-                            return <Icon className="h-4 w-4" style={{ color: form.color || "#64748b" }} />;
+                            return <Icon className="h-4 w-4" style={{ color: form.color || "var(--color-text-muted)" }} />;
                           })()}
                           <span>{form.icon}</span>
                         </span>
                       </button>
                       {showIconPicker && (
-                        <div className="absolute z-20 mt-1 grid w-full grid-cols-5 gap-1 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+                        <div className="absolute z-20 mt-1 grid w-full grid-cols-5 gap-1 rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-2 shadow-[var(--shadow-raised)]">
                           {ICON_OPTIONS.map((icon) => (
                             <button
                               key={icon}
@@ -660,16 +702,21 @@ export default function CategoriesPage() {
                                 setForm((f) => ({ ...f, icon }));
                                 setShowIconPicker(false);
                               }}
-                              className={`inline-flex h-10 items-center justify-center rounded-md border text-base transition ${
+                              className={`inline-flex h-10 items-center justify-center rounded-[10px] border transition ${
                                 form.icon === icon
-                                  ? "border-blue-300 bg-blue-50 text-blue-700"
-                                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                                  ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-700)]"
+                                  : "border-[var(--color-border-subtle)] bg-white text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
                               }`}
                               title={icon}
                             >
                               {(() => {
                                 const Icon = getCategoryIcon(icon);
-                                return <Icon className="h-4 w-4" style={{ color: form.icon === icon ? form.color || "#1d4ed8" : "#475569" }} />;
+                                return (
+                                  <Icon
+                                    className="h-4 w-4"
+                                    style={{ color: form.icon === icon ? form.color || "var(--color-primary-700)" : "var(--color-text-base)" }}
+                                  />
+                                );
                               })()}
                             </button>
                           ))}
@@ -678,23 +725,27 @@ export default function CategoriesPage() {
                     </div>
 
                     <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("categoriesPage.colorLabel")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("categoriesPage.colorLabel")}</span>
                       <div className="flex items-center gap-2">
                         <input
                           type="color"
                           value={form.color}
                           onChange={(e) => setForm((f) => ({ ...f, color: e.target.value }))}
-                          className="h-10 w-12 cursor-pointer rounded border border-slate-200 bg-white p-1"
+                          className="h-10 w-12 cursor-pointer rounded-[10px] border border-[var(--color-border-default)] bg-white p-1"
                         />
                         <input
                           value={form.color}
                           onChange={(e) => setForm((f) => ({ ...f, color: e.target.value }))}
-                          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                          className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                         />
                       </div>
                     </label>
 
-                    {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
+                    {error && (
+                      <div className="rounded-[12px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-2 text-[13px] text-[var(--color-error-800)]">
+                        {error}
+                      </div>
+                    )}
 
                     <div className="flex justify-end gap-3">
                       <Button type="button" variant="secondary" onClick={closeModal}>

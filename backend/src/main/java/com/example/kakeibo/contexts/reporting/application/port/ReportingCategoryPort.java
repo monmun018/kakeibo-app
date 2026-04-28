@@ -7,6 +7,6 @@ public interface ReportingCategoryPort {
 
     List<CategoryView> listByUser(UUID userId);
 
-    record CategoryView(UUID id, String name, String type) {
+    record CategoryView(UUID id, String name, String type, String color) {
     }
 }

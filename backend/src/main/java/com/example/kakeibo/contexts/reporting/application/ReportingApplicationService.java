@@ -2,6 +2,7 @@ package com.example.kakeibo.contexts.reporting.application;
 
 import com.example.kakeibo.sharedkernel.domain.CategoryType;
 import com.example.kakeibo.sharedkernel.domain.Currency;
+import com.example.kakeibo.contexts.identity.application.port.IdentityUserAccessPort;
 import com.example.kakeibo.contexts.reporting.application.port.MonthlySnapshotStorePort.CategorySnapshot;
 import com.example.kakeibo.contexts.reporting.application.port.MonthlySnapshotStorePort.CurrencySnapshot;
 import com.example.kakeibo.contexts.reporting.application.port.ReportingCategoryPort;
@@ -30,27 +31,73 @@ public class ReportingApplicationService {
     private final ReportingCategoryPort reportingCategoryPort;
     private final CalendarMonthQueryHandler calendarMonthQueryHandler;
     private final CalendarDayQueryHandler calendarDayQueryHandler;
+    private final NetWorthQueryHandler netWorthQueryHandler;
+    private final com.example.kakeibo.contexts.transactions.application.CashflowRangeQueryHandler cashflowRangeQueryHandler;
+    private final FxConversionService fxConversionService;
+    private final IdentityUserAccessPort identityUserAccessPort;
 
     public ReportingApplicationService(
             MonthlyReportSnapshotApplicationService monthlyReportSnapshotService,
             ReportingReadPort reportingReadPort,
             ReportingCategoryPort reportingCategoryPort,
             CalendarMonthQueryHandler calendarMonthQueryHandler,
-            CalendarDayQueryHandler calendarDayQueryHandler) {
+            CalendarDayQueryHandler calendarDayQueryHandler,
+            NetWorthQueryHandler netWorthQueryHandler,
+            com.example.kakeibo.contexts.transactions.application.CashflowRangeQueryHandler cashflowRangeQueryHandler,
+            FxConversionService fxConversionService,
+            IdentityUserAccessPort identityUserAccessPort) {
         this.monthlyReportSnapshotService = monthlyReportSnapshotService;
         this.reportingReadPort = reportingReadPort;
         this.reportingCategoryPort = reportingCategoryPort;
         this.calendarMonthQueryHandler = calendarMonthQueryHandler;
         this.calendarDayQueryHandler = calendarDayQueryHandler;
+        this.netWorthQueryHandler = netWorthQueryHandler;
+        this.cashflowRangeQueryHandler = cashflowRangeQueryHandler;
+        this.fxConversionService = fxConversionService;
+        this.identityUserAccessPort = identityUserAccessPort;
+    }
+
+    private String resolveBaseCurrency(UUID userId) {
+        return identityUserAccessPort.findById(userId)
+                .map(user -> user.baseCurrency() != null && !user.baseCurrency().isBlank()
+                        ? user.baseCurrency().trim().toUpperCase()
+                        : fxConversionService.baseCurrency())
+                .orElseGet(fxConversionService::baseCurrency);
+    }
+
+    private MonthlySummaryResult withBaseTotals(
+            UUID userId, List<CurrencySummaryResult> summaries) {
+        String baseCurrency = resolveBaseCurrency(userId);
+        BigDecimal totalIncome = BigDecimal.ZERO;
+        BigDecimal totalExpense = BigDecimal.ZERO;
+        for (CurrencySummaryResult summary : summaries) {
+            String currencyCode = summary.currency().code();
+            totalIncome = totalIncome.add(fxConversionService.convert(
+                    safe(summary.incomeTotal()), currencyCode, baseCurrency));
+            totalExpense = totalExpense.add(fxConversionService.convert(
+                    safe(summary.expenseTotal()), currencyCode, baseCurrency));
+        }
+        return new MonthlySummaryResult(summaries, baseCurrency, totalIncome, totalExpense);
+    }
+
+    @Transactional(readOnly = true)
+    public NetWorthResult netWorth(UUID userId) {
+        return netWorthQueryHandler.handle(userId);
+    }
+
+    @Transactional(readOnly = true)
+    public com.example.kakeibo.contexts.transactions.application.CashflowRangeResult cashflowRange(
+            UUID userId, LocalDate from, LocalDate to) {
+        return cashflowRangeQueryHandler.handle(userId, from, to);
     }
 
     @Transactional(readOnly = true)
     public MonthlySummaryResult monthlySummary(UUID userId, YearMonth month) {
         List<CurrencySnapshot> currencySnapshots = monthlyReportSnapshotService.currencySnapshots(userId, month);
-        if (currencySnapshots.isEmpty()) {
-            return monthlySummaryFromReadModel(userId, month);
-        }
-        return monthlySummaryFromSnapshots(userId, month, currencySnapshots);
+        List<CurrencySummaryResult> summaries = currencySnapshots.isEmpty()
+                ? monthlySummaryFromReadModel(userId, month)
+                : monthlySummaryFromSnapshots(userId, month, currencySnapshots);
+        return withBaseTotals(userId, summaries);
     }
 
     @Transactional(readOnly = true)
@@ -65,7 +112,7 @@ public class ReportingApplicationService {
         return calendarDayQueryHandler.handle(userId, date, accountId, categoryId, type);
     }
 
-    private MonthlySummaryResult monthlySummaryFromSnapshots(
+    private List<CurrencySummaryResult> monthlySummaryFromSnapshots(
             UUID userId,
             YearMonth month,
             List<CurrencySnapshot> currencySnapshots) {
@@ -96,10 +143,10 @@ public class ReportingApplicationService {
                 })
                 .toList();
 
-        return new MonthlySummaryResult(summaries);
+        return summaries;
     }
 
-    private MonthlySummaryResult monthlySummaryFromReadModel(UUID userId, YearMonth month) {
+    private List<CurrencySummaryResult> monthlySummaryFromReadModel(UUID userId, YearMonth month) {
         LocalDate from = month.atDay(1);
         LocalDate to = month.atEndOfMonth();
         List<ReportingReadPort.ReportingTransactionRow> txs = reportingReadPort.findForMonth(userId, from, to);
@@ -169,7 +216,7 @@ public class ReportingApplicationService {
                 })
                 .toList();
 
-        return new MonthlySummaryResult(summaries);
+        return summaries;
     }
 
     private BigDecimal safe(BigDecimal value) {
