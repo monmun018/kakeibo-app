@@ -255,6 +255,7 @@ export default function AccountsPage() {
         {!isPhone && (
           <div className="overflow-x-auto">
             <table className="min-w-full text-[14px]">
+              <caption className="sr-only">{t("accountsPage.title")}</caption>
               <thead className="bg-[var(--color-surface-muted)]">
                 <tr>
                   <th scope="col" className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)] md:px-6">
@@ -332,7 +333,7 @@ export default function AccountsPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-[14px] text-[var(--color-text-base)]">{account.currency}</td>
-                    <td className="px-4 py-3 text-right text-[14px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                    <td className="px-4 py-3 text-right text-[14px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)] tabular-nums">
                       {formatAmount(account.currentBalance)}
                     </td>
                     <td className="px-4 py-3 text-right md:px-6">

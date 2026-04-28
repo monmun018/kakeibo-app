@@ -477,9 +477,9 @@ function TransactionsLivePage() {
         body: formData,
       });
       setImportPreview(res);
-      notification.success("Đã parse xong, kiểm tra và chọn dòng cần nhập.");
+      notification.success("Đã phân tích xong, kiểm tra và chọn dòng cần nhập.");
     } catch (err: any) {
-      setImportError(err?.message || "Không parse được PDF.");
+      setImportError(err?.message || "Không phân tích được PDF.");
     } finally {
       setLoadingPreview(false);
     }
@@ -539,6 +539,10 @@ function TransactionsLivePage() {
 
   const typeOptions: TransactionType[] = ["expense", "income", "transfer"];
   const importGridCols = showWarningsPanel ? "lg:grid-cols-4" : "lg:grid-cols-3";
+  const importRowCount = importPreview?.items.length ?? 0;
+  const importSelectedCount = selectedImportRows.size;
+  const allImportRowsSelected = importRowCount > 0 && importSelectedCount === importRowCount;
+  const someImportRowsSelected = importSelectedCount > 0 && importSelectedCount < importRowCount;
   const filteredTransactions = useMemo(() => {
     const q = historyQuery.trim().toLowerCase();
     if (!q) return transactions;
@@ -890,7 +894,7 @@ function TransactionsLivePage() {
                     showWarningsPanel ? "max-w-7xl" : "max-w-6xl"
                   } rounded-2xl border border-slate-200 bg-white p-6 shadow-xl max-h-[92vh] overflow-hidden`}
                 >
-                  <Dialog.Title className="text-xl font-bold text-slate-900">Import from PDF</Dialog.Title>
+                  <Dialog.Title className="text-xl font-bold text-slate-900">Nhập giao dịch từ PDF</Dialog.Title>
                   <Dialog.Description className="text-sm text-slate-600">
                     Tải PDF lịch sử Suica, xem preview và nhập các dòng đã chọn.
                   </Dialog.Description>
@@ -902,7 +906,7 @@ function TransactionsLivePage() {
                   <div className={`mt-4 grid grid-cols-1 gap-4 ${importGridCols}`}>
                     <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                       <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4">
-                        <p className="text-sm font-semibold text-slate-700">Upload PDF</p>
+                        <p className="text-sm font-semibold text-slate-700">Tải PDF</p>
                         <p className="text-xs text-slate-500">Tối đa 10MB. Suica balance-history.</p>
                         <label className="mt-3 flex cursor-pointer flex-col items-center justify-center rounded-lg bg-slate-50 px-3 py-4 text-sm font-medium text-blue-600 shadow-sm hover:bg-blue-100">
                           {importFile ? importFile.name : "Chọn file"}
@@ -943,32 +947,32 @@ function TransactionsLivePage() {
 
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="text-xs font-semibold text-slate-600">Profile</label>
+                          <label className="text-xs font-semibold text-slate-600">Hồ sơ parse</label>
                           <select
                             value={profileHint}
                             onChange={(e) => setProfileHint(e.target.value)}
                             className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:outline-none"
                           >
-                            <option value="AUTO">Auto</option>
+                            <option value="AUTO">Tự động</option>
                             <option value="SUICA">Suica</option>
                           </select>
                         </div>
                         <div>
-                          <label className="text-xs font-semibold text-slate-600">Dedupe</label>
+                          <label className="text-xs font-semibold text-slate-600">Xử lý trùng</label>
                           <select
                             value={dedupeStrategy}
                             onChange={(e) => setDedupeStrategy(e.target.value)}
                             className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:outline-none"
                           >
-                            <option value="SKIP">Skip duplicates</option>
-                            <option value="ABORT">Abort on duplicates</option>
-                            <option value="ALLOW">Allow all</option>
+                            <option value="SKIP">Bỏ qua dòng trùng</option>
+                            <option value="ABORT">Dừng nếu có dòng trùng</option>
+                            <option value="ALLOW">Cho phép nhập tất cả</option>
                           </select>
                         </div>
                       </div>
 
                       <div>
-                        <label className="text-xs font-semibold text-slate-600">Note template</label>
+                        <label className="text-xs font-semibold text-slate-600">Mẫu ghi chú</label>
                         <input
                           type="text"
                           value={noteTemplate}
@@ -976,7 +980,7 @@ function TransactionsLivePage() {
                           className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:outline-none"
                           placeholder="{description}"
                         />
-                        <p className="mt-1 text-xs text-slate-500">Placeholder: {"{description}"}, {"{rawLine}"}</p>
+                        <p className="mt-1 text-xs text-slate-500">Biến có thể dùng: {"{description}"}, {"{rawLine}"}</p>
                       </div>
 
                       <div className="flex gap-3">
@@ -986,7 +990,7 @@ function TransactionsLivePage() {
                           disabled={loadingPreview}
                           className="flex-1 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          {loadingPreview ? "Đang parse..." : "Tạo preview"}
+                          {loadingPreview ? "Đang phân tích..." : "Tạo preview"}
                         </button>
                         <button
                           type="button"
@@ -994,7 +998,7 @@ function TransactionsLivePage() {
                           disabled={!importPreview || committingImport || selectedImportRows.size === 0}
                           className="flex-1 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          {committingImport ? "Đang import..." : "Import các dòng chọn"}
+                          {committingImport ? "Đang nhập..." : "Nhập các dòng chọn"}
                         </button>
                       </div>
                     </div>
@@ -1003,20 +1007,15 @@ function TransactionsLivePage() {
                       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                         <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                           <div>
-                            <p className="text-sm font-semibold text-slate-700">Preview</p>
-                            <p className="text-xs text-slate-500">Các dòng đã parse từ PDF.</p>
+                            <p className="text-sm font-semibold text-slate-700">Bảng preview</p>
+                            <p className="text-xs text-slate-500">Các dòng đã phân tích từ PDF.</p>
                           </div>
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                            <button
-                              type="button"
-                              onClick={toggleAllImport}
-                              className="rounded-lg border border-slate-200 px-3 py-1 font-semibold hover:bg-slate-50"
-                              disabled={!importPreview}
-                            >
-                              {selectedImportRows.size === (importPreview?.items.length || 0) ? "Bỏ chọn hết" : "Chọn hết"}
-                            </button>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600" aria-live="polite">
                             {importPreview && (
                               <>
+                                <span className="rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-700">
+                                  Đã chọn {importSelectedCount}/{importRowCount}
+                                </span>
                                 <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold">
                                   {importPreview.items.length} dòng
                                 </span>
@@ -1035,70 +1034,146 @@ function TransactionsLivePage() {
                                     {showWarningsPanel ? "Ẩn cảnh báo" : "Xem cảnh báo"}
                                   </button>
                                 )}
+                                {importSelectedCount > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={toggleAllImport}
+                                    className="rounded-lg border border-slate-200 px-3 py-1 font-semibold hover:bg-slate-50"
+                                  >
+                                    {allImportRowsSelected ? "Bỏ chọn hết" : "Chọn tất cả"}
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>
                         </div>
 
-                        {!importPreview && (
+                        {!importPreview && !loadingPreview && (
                           <div className="px-4 py-10 text-center text-sm text-slate-500">
                             Chọn file và bấm “Tạo preview” để xem các dòng.
                           </div>
                         )}
 
+                        {loadingPreview && !importPreview && (
+                          <div className="max-h-[70vh] overflow-auto">
+                            <table className="min-w-[920px] divide-y divide-slate-200 text-sm">
+                              <thead className="sticky top-0 z-10 bg-slate-50 text-xs uppercase text-slate-500 shadow-[0_1px_0_rgba(226,232,240,1)]">
+                                <tr>
+                                  <th className="w-12 px-3 py-3 text-left">Chọn</th>
+                                  <th className="w-28 px-3 py-3 text-left">Ngày</th>
+                                  <th className="min-w-[280px] px-3 py-3 text-left">Mô tả</th>
+                                  <th className="w-32 px-3 py-3 text-right">Số tiền</th>
+                                  <th className="w-28 px-3 py-3 text-left">Loại</th>
+                                  <th className="w-32 px-3 py-3 text-right">Số dư</th>
+                                  <th className="w-32 px-3 py-3 text-left">Cảnh báo</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-200">
+                                {Array.from({ length: 6 }).map((_, index) => (
+                                  <tr key={index} className="animate-pulse">
+                                    <td className="px-3 py-3">
+                                      <span className="block h-4 w-4 rounded bg-slate-200" />
+                                    </td>
+                                    <td className="px-3 py-3">
+                                      <span className="block h-4 w-20 rounded bg-slate-200" />
+                                    </td>
+                                    <td className="px-3 py-3">
+                                      <span className="block h-4 w-56 rounded bg-slate-200" />
+                                    </td>
+                                    <td className="px-3 py-3">
+                                      <span className="ml-auto block h-4 w-20 rounded bg-slate-200" />
+                                    </td>
+                                    <td className="px-3 py-3">
+                                      <span className="block h-5 w-16 rounded-full bg-slate-200" />
+                                    </td>
+                                    <td className="px-3 py-3">
+                                      <span className="ml-auto block h-4 w-20 rounded bg-slate-200" />
+                                    </td>
+                                    <td className="px-3 py-3">
+                                      <span className="block h-5 w-16 rounded-full bg-slate-200" />
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+
                         {importPreview && (
                           <div className="overflow-auto max-h-[70vh]">
-                            <table className="min-w-full divide-y divide-slate-200">
-                              <thead className="sticky top-0 bg-slate-50 text-xs uppercase text-slate-500">
+                            <table className="min-w-[920px] divide-y divide-slate-200 text-sm">
+                              <caption className="sr-only">
+                                Bảng preview PDF với {importRowCount} dòng, {importSelectedCount} dòng đang chọn.
+                              </caption>
+                              <thead className="sticky top-0 z-10 bg-slate-50 text-xs uppercase text-slate-500 shadow-[0_1px_0_rgba(226,232,240,1)]">
                                 <tr>
-                                  <th className="px-3 py-2 text-left">
+                                  <th className="w-12 px-3 py-3 text-left">
+                                    <span className="sr-only">Chọn dòng</span>
                                     <input
+                                      aria-label={allImportRowsSelected ? "Bỏ chọn tất cả dòng import" : "Chọn tất cả dòng import"}
+                                      ref={(node) => {
+                                        if (node) node.indeterminate = someImportRowsSelected;
+                                      }}
                                       type="checkbox"
-                                      checked={selectedImportRows.size === importPreview.items.length}
+                                      checked={allImportRowsSelected}
                                       onChange={toggleAllImport}
                                       className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                                     />
                                   </th>
-                                  <th className="px-3 py-2 text-left">Ngày</th>
-                                  <th className="px-3 py-2 text-left">Mô tả</th>
-                                  <th className="px-3 py-2 text-left">Số tiền</th>
-                                  <th className="px-3 py-2 text-left">Loại</th>
-                                  <th className="px-3 py-2 text-left">Số dư</th>
-                                  <th className="px-3 py-2 text-left">Cảnh báo</th>
+                                  <th className="w-28 px-3 py-3 text-left">Ngày</th>
+                                  <th className="min-w-[280px] px-3 py-3 text-left">Mô tả</th>
+                                  <th className="w-32 px-3 py-3 text-right">Số tiền</th>
+                                  <th className="w-28 px-3 py-3 text-left">Loại</th>
+                                  <th className="w-32 px-3 py-3 text-right">Số dư</th>
+                                  <th className="w-32 px-3 py-3 text-left">Cảnh báo</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-slate-200 text-sm text-slate-700">
+                              <tbody className="divide-y divide-slate-200 text-slate-700">
                                 {importPreview.items.map((item) => {
                                   const idx = Number(item.id.replace("row-", ""));
                                   const itemWarnings = importPreview.warnings.filter((w) => w.rowIndex === idx);
+                                  const rowSelected = selectedImportRows.has(item.id);
+                                  const rowDescription = item.description || item.rawLine || "Không có mô tả";
                                   return (
-                                    <tr key={item.id} className={selectedImportRows.has(item.id) ? "bg-blue-50" : ""}>
-                                      <td className="px-3 py-2">
+                                    <tr key={item.id} className={rowSelected ? "bg-blue-50" : "hover:bg-slate-50"}>
+                                      <td className="px-3 py-3 align-top">
                                         <input
                                           type="checkbox"
-                                          checked={selectedImportRows.has(item.id)}
+                                          aria-label={`${rowSelected ? "Bỏ chọn" : "Chọn"} dòng ${idx + 1}: ${rowDescription}`}
+                                          checked={rowSelected}
                                           onChange={() => toggleImportRow(item.id)}
                                           className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                                         />
                                       </td>
-                                      <td className="px-3 py-2 whitespace-nowrap">{item.txnDate || "—"}</td>
-                                      <td className="px-3 py-2">{item.description || item.rawLine || "—"}</td>
-                                      <td className="px-3 py-2 whitespace-nowrap">
+                                      <td className="whitespace-nowrap px-3 py-3 align-top tabular-nums">{item.txnDate || "—"}</td>
+                                      <td className="px-3 py-3 align-top">
+                                        <p className="max-w-[360px] truncate font-medium text-slate-800" title={rowDescription}>
+                                          {rowDescription}
+                                        </p>
+                                        {item.rawLine && item.description && item.rawLine !== item.description ? (
+                                          <p className="mt-1 max-w-[360px] truncate text-xs text-slate-500" title={item.rawLine}>
+                                            {item.rawLine}
+                                          </p>
+                                        ) : null}
+                                      </td>
+                                      <td className="whitespace-nowrap px-3 py-3 text-right align-top tabular-nums">
                                         <span className={item.amountSigned && item.amountSigned < 0 ? "text-rose-600" : "text-emerald-700"}>
                                           {item.currency || ""} {formatAmount(item.amountSigned as number)}
                                         </span>
                                       </td>
-                                      <td className="px-3 py-2">
+                                      <td className="px-3 py-3 align-top">
                                         <span
                                           className={`rounded-full px-2 py-1 text-xs font-semibold ${
                                             item.type === "EXPENSE" ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"
                                           }`}
                                         >
-                                          {item.type || "—"}
+                                          {item.type === "EXPENSE" ? "Chi" : item.type === "INCOME" ? "Thu" : item.type || "—"}
                                         </span>
                                       </td>
-                                      <td className="px-3 py-2 whitespace-nowrap">{formatAmount(item.runningBalance as number)}</td>
-                                      <td className="px-3 py-2 text-xs text-amber-700">
+                                      <td className="whitespace-nowrap px-3 py-3 text-right align-top tabular-nums">
+                                        {formatAmount(item.runningBalance as number)}
+                                      </td>
+                                      <td className="px-3 py-3 text-xs text-amber-700 align-top">
                                         {itemWarnings.length > 0 ? (
                                           <span
                                             className="inline-flex rounded-full bg-amber-50 px-2 py-1"
@@ -1122,13 +1197,13 @@ function TransactionsLivePage() {
 
                     {importPreview && importPreview.warnings.length > 0 && showWarningsPanel && (
                       <div className="lg:col-span-1 overflow-hidden rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 max-h-[70vh]">
-                        <p className="font-semibold">Warnings</p>
+                        <p className="font-semibold">Cảnh báo phân tích</p>
                         <div className="mt-2 space-y-2 overflow-auto max-h-[62vh] pr-2">
                           {importPreview.warnings.map((w, idx) => (
                             <div key={`${w.code}-${idx}`} className="rounded-lg border border-amber-300 bg-amber-100 px-3 py-2">
                               <div className="text-xs uppercase text-amber-700 font-semibold">{w.code}</div>
                               <div className="text-sm text-amber-900">{w.message}</div>
-                              <div className="text-xs text-amber-700">Row {w.rowIndex}</div>
+                              <div className="text-xs text-amber-700">Dòng {w.rowIndex}</div>
                             </div>
                           ))}
                         </div>

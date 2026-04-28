@@ -9,7 +9,9 @@ import {
   ChevronRight,
   CircleAlert,
   Plus,
+  ReceiptText,
   Wallet,
+  type LucideIcon,
 } from "lucide-react";
 import {
   Area,
@@ -167,22 +169,27 @@ function Card({ children, className = "" }: { children: React.ReactNode; classNa
   );
 }
 
-function HeroStats({ data, currency, locale }: { data: DashboardData; currency: string; locale: string }) {
-  const income = normalizeNumber(data.monthly.totalIncomeInBase);
-  const expense = normalizeNumber(data.monthly.totalExpenseInBase);
-  const savings = income - expense;
+function HeaderIntro({ data, locale }: { data: DashboardData; locale: string }) {
   const name = data.profile.name?.trim();
   return (
-    <div className="border-b border-[var(--color-border-subtle)] pb-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="body-md text-[var(--color-text-muted)]">
-            Dashboard · {todayLabel(locale)}
-          </p>
-          <h1 className="headline-lg mt-2 text-[var(--color-text-strong)]">
-            {name ? `Xin chào, ${name}` : "Tổng quan tài chính"}
-          </h1>
-        </div>
+    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-5">
+      <div>
+        <p className="body-md text-[var(--color-text-muted)]">Dashboard · {todayLabel(locale)}</p>
+        <h1 className="headline-lg mt-2 text-[var(--color-text-strong)]">
+          {name ? `Xin chào, ${name}` : "Tổng quan tài chính"}
+        </h1>
+        <p className="body-md mt-2 max-w-2xl text-[var(--color-text-muted)]">
+          Theo dõi thu chi, ngân sách và các giao dịch cần rà soát trong tháng hiện tại.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/tools/receipt-ocr"
+          className="label-lg inline-flex h-10 items-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)]"
+        >
+          <ReceiptText className="h-4 w-4" />
+          Quét hóa đơn
+        </Link>
         <Link
           href="/transactions/new"
           className="label-lg inline-flex h-10 items-center gap-2 rounded-[12px] bg-[var(--color-primary-700)] px-4 text-white transition hover:bg-[var(--color-primary-800)]"
@@ -191,37 +198,89 @@ function HeroStats({ data, currency, locale }: { data: DashboardData; currency: 
           Thêm giao dịch
         </Link>
       </div>
-
-      <div className="mt-5">
-        <p className="label-md text-[var(--color-text-muted)]">Tổng tài sản ròng</p>
-        <p className="mt-1 text-[34px] font-extrabold leading-tight text-[var(--color-text-strong)] md:text-[42px]">
-          {amountWithCurrency(normalizeNumber(data.netWorth.total), currency)}
-        </p>
-      </div>
-
-      <div className="mt-4 flex flex-wrap gap-2">
-        <MetricChip tone="success" label="Thu" value={`+${amountWithCurrency(income, currency)}`} />
-        <MetricChip tone="danger" label="Chi" value={`-${amountWithCurrency(expense, currency)}`} />
-        <MetricChip
-          tone={savings >= 0 ? "success" : "danger"}
-          label="Tiết kiệm"
-          value={`${savings >= 0 ? "+" : "-"}${amountWithCurrency(Math.abs(savings), currency)}`}
-        />
-      </div>
     </div>
   );
 }
 
-function MetricChip({ label, value, tone }: { label: string; value: string; tone: "success" | "danger" }) {
-  const toneClass =
-    tone === "success"
-      ? "bg-[var(--color-success-50)] text-[var(--color-success-800)]"
-      : "bg-[var(--color-error-50)] text-[var(--color-error-800)]";
+function KpiGrid({ data, currency }: { data: DashboardData; currency: string }) {
+  const income = normalizeNumber(data.monthly.totalIncomeInBase);
+  const expense = normalizeNumber(data.monthly.totalExpenseInBase);
+  const savings = income - expense;
+  const budgetAlerts = data.budgets.filter(
+    (budget) => normalizeNumber(budget.remaining) < 0 || normalizeNumber(budget.percentage) >= 90,
+  ).length;
+  const reviewCount = data.transactions.filter(
+    (transaction) => transaction.type === "expense" && !transaction.categoryId,
+  ).length;
+
   return (
-    <span className={`label-md inline-flex items-center gap-2 rounded-full px-3 py-1.5 ${toneClass}`}>
-      <span className="text-[var(--color-text-muted)]">{label}</span>
-      <span>{value}</span>
-    </span>
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <KpiCard
+        icon={Wallet}
+        label="Tổng tài sản ròng"
+        value={amountWithCurrency(normalizeNumber(data.netWorth.total), currency)}
+        detail={`${data.netWorth.accounts?.length || 0} tài khoản`}
+      />
+      <KpiCard
+        icon={ArrowDownLeft}
+        tone="success"
+        label="Thu tháng này"
+        value={`+${amountWithCurrency(income, currency)}`}
+        detail={savings >= 0 ? "Dòng tiền đang dương" : "Chưa bù được chi tiêu"}
+      />
+      <KpiCard
+        icon={ArrowUpRight}
+        tone="danger"
+        label="Chi tháng này"
+        value={`-${amountWithCurrency(expense, currency)}`}
+        detail={`${reviewCount} giao dịch cần phân loại`}
+      />
+      <KpiCard
+        icon={CircleAlert}
+        tone={budgetAlerts > 0 ? "warning" : "success"}
+        label="Cảnh báo ngân sách"
+        value={budgetAlerts === 0 ? "Ổn định" : `${budgetAlerts} mục`}
+        detail={budgetAlerts === 0 ? "Không có hạn mức sát trần" : "Ưu tiên kiểm tra hôm nay"}
+      />
+    </div>
+  );
+}
+
+function KpiCard({
+  icon: Icon,
+  label,
+  value,
+  detail,
+  tone = "neutral",
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  detail: string;
+  tone?: "neutral" | "success" | "danger" | "warning";
+}) {
+  const toneClass = {
+    neutral: "bg-[var(--color-primary-50)] text-[var(--color-primary-800)]",
+    success: "bg-[var(--color-success-50)] text-[var(--color-success-800)]",
+    danger: "bg-[var(--color-error-50)] text-[var(--color-error-800)]",
+    warning: "bg-[var(--color-accent-50)] text-[var(--color-accent-900)]",
+  }[tone];
+
+  return (
+    <Card className="px-4 py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="label-md text-[var(--color-text-muted)]">{label}</p>
+          <p className="mt-3 break-words text-[24px] font-extrabold leading-tight text-[var(--color-text-strong)] xl:text-[26px]">
+            {value}
+          </p>
+          <p className="supporting-text mt-2 text-[var(--color-text-muted)]">{detail}</p>
+        </div>
+        <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] ${toneClass}`}>
+          <Icon className="h-4 w-4" />
+        </span>
+      </div>
+    </Card>
   );
 }
 
@@ -379,8 +438,15 @@ function CategoryPieCard({
 
   return (
     <Card className="px-4 py-4">
-      <h2 className="title-lg text-[var(--color-text-strong)]">Chi tiêu theo danh mục</h2>
-      <p className="body-sm mt-1 text-[var(--color-text-muted)]">Top danh mục trong tháng hiện tại.</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="title-lg text-[var(--color-text-strong)]">Chi tiêu theo danh mục</h2>
+          <p className="body-sm mt-1 text-[var(--color-text-muted)]">Top danh mục trong tháng hiện tại.</p>
+        </div>
+        <Link href="/categories" className="label-md shrink-0 text-[var(--color-primary-800)]">
+          Danh mục
+        </Link>
+      </div>
       {categories.length === 0 ? (
         <EmptyInline label="Chưa có dữ liệu danh mục." />
       ) : (
@@ -402,10 +468,11 @@ function CategoryPieCard({
             </ResponsiveContainer>
           </div>
           <div className="divide-y divide-[var(--color-border-subtle)]">
-            {categories.map((category) => (
+            {categories.map((category, index) => (
               <div key={category.id} className="flex items-center justify-between gap-3 py-2">
                 <span className="label-md flex min-w-0 items-center gap-2 text-[var(--color-text-base)]">
                   <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: category.color }} />
+                  <span className="w-5 shrink-0 text-[var(--color-text-muted)]">#{index + 1}</span>
                   <span className="truncate">{category.name}</span>
                 </span>
                 <span className="title-sm shrink-0 text-[var(--color-text-strong)]">
@@ -644,12 +711,15 @@ export function DashboardClient() {
   return (
     <ProtectedShell title="Dashboard" hideContentHeader>
       <div className="space-y-4">
-        <HeroStats data={data} currency={currency} locale={locale} />
-        <AccountStrip accounts={data.netWorth.accounts || []} currency={currency} />
-        <CashflowChart days={data.cashflow.days || []} currency={currency} locale={locale} />
+        <HeaderIntro data={data} locale={locale} />
+        <KpiGrid data={data} currency={currency} />
         <div className="grid gap-4 lg:grid-cols-2">
+          <CashflowChart days={data.cashflow.days || []} currency={currency} locale={locale} />
           <CategoryPieCard monthly={data.monthly} currency={currency} />
+        </div>
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <BudgetHighlightsCard budgets={data.budgets} currency={currency} />
+          <AccountStrip accounts={data.netWorth.accounts || []} currency={currency} />
         </div>
         <RecentTransactionsCard transactions={data.transactions} categories={data.categories} locale={locale} />
       </div>

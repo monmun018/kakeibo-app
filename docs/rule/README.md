@@ -16,6 +16,11 @@
   - Source of truth for toast vs inline feedback.
   - Use together with the UI/UX policy when changing save, delete, import, or validation flows.
 
+### Data Tables
+- [frontend-data-table-policy.md](./frontend-data-table-policy.md)
+  - Source of truth for when to use tables, table controls, sorting/filtering, bulk actions, inline edits, export, and responsive table behavior.
+  - Use together with the UI/UX policy before changing transaction review, import/OCR review, budgets, reports, or other table-like screens.
+
 ## Git Rules
 
 ### Commit Messages

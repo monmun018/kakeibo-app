@@ -446,15 +446,18 @@ export default function CategoriesPage() {
             {!isPhone && (
               <div className="overflow-x-auto">
                 <table className="min-w-full text-[14px]">
+                  <caption className="sr-only">{t("categoriesPage.title")}</caption>
                   <thead className="bg-[var(--color-surface-muted)]">
                     <tr>
-                      <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)] md:px-6">
+                      <th scope="col" className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)] md:px-6">
                         {t("accountsPage.table.name")}
                       </th>
-                      <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                      <th scope="col" className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
                         {t("categoriesPage.parentLabel")}
                       </th>
-                      <th className="px-4 py-3 md:px-6"></th>
+                      <th scope="col" className="px-4 py-3 md:px-6">
+                        <span className="sr-only">{t("transactions.buttons.edit")}</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>

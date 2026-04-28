@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
@@ -42,19 +42,54 @@ describe("ProtectedShell", () => {
     );
   });
 
-  it("renders desktop shell with navigation and quick capture CTA", async () => {
+  it("renders desktop shell with synced navigation and header identity", async () => {
     render(
       <I18nProvider>
-        <ProtectedShell title="Dashboard">
+        <ProtectedShell title="Dashboard" hideContentHeader>
           <div>Body</div>
         </ProtectedShell>
       </I18nProvider>,
     );
 
     await waitFor(() => expect(screen.getAllByText("Kakeibo").length).toBeGreaterThan(0));
-    expect(screen.getAllByText("Dashboard").length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { level: 1, name: "Dashboard" })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /new transaction/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: /transaction history/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /^transactions$/i }).length).toBeGreaterThan(0);
+  });
+
+  it("keeps transactions active for nested transaction routes", async () => {
+    mockPathname = "/transactions/new";
+
+    render(
+      <I18nProvider>
+        <ProtectedShell title="New Transaction" hideContentHeader>
+          <div>Body</div>
+        </ProtectedShell>
+      </I18nProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Transactions" })).toBeInTheDocument());
+    expect(screen.getByText("New Transaction")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /^transactions$/i })[0]).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("resolves import history under the import pdf section", async () => {
+    mockPathname = "/tools/import-pdf/history";
+
+    render(
+      <I18nProvider>
+        <ProtectedShell title="Import History" hideContentHeader>
+          <div>Body</div>
+        </ProtectedShell>
+      </I18nProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Import PDF" })).toBeInTheDocument());
+    expect(screen.getByText("Import History")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /import pdf/i })[0]).toHaveAttribute("aria-current", "page");
   });
 
   it("collapses the desktop sidebar without breaking the shell", async () => {
@@ -62,7 +97,7 @@ describe("ProtectedShell", () => {
 
     render(
       <I18nProvider>
-        <ProtectedShell title="Dashboard">
+        <ProtectedShell title="Dashboard" hideContentHeader>
           <div>Body</div>
         </ProtectedShell>
       </I18nProvider>,
@@ -76,23 +111,30 @@ describe("ProtectedShell", () => {
     expect(screen.getByTitle(/dashboard/i)).toHaveClass("gap-0");
   });
 
-  it("opens the mobile more sheet with overflow destinations and utility links", async () => {
+  it("opens and closes the mobile navigation drawer", async () => {
     const user = userEvent.setup();
     mockPathname = "/tools/import-pdf";
 
     render(
       <I18nProvider>
-        <ProtectedShell title="Import PDF">
+        <ProtectedShell title="Import PDF" hideContentHeader>
           <div>Body</div>
         </ProtectedShell>
       </I18nProvider>,
     );
 
-    await waitFor(() => expect(screen.getByRole("button", { name: /more/i })).toBeInTheDocument());
-    await user.click(screen.getByRole("button", { name: /more/i }));
+    const menuButton = await screen.findByRole("button", { name: /toggle navigation/i });
+    await user.click(menuButton);
 
-    expect(screen.getAllByText("Categories").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Settings").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Receipt OCR").length).toBeGreaterThan(0);
+    const drawer = screen.getByRole("button", { name: /cancel/i }).parentElement;
+    expect(drawer).toBeTruthy();
+    expect(within(drawer as HTMLElement).getByRole("link", { name: /receipt ocr/i })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("button", { name: /cancel/i })).not.toBeInTheDocument();
+
+    await user.click(menuButton);
+    await user.click(screen.getByRole("button", { name: /cancel/i }));
+    expect(screen.queryByRole("button", { name: /cancel/i })).not.toBeInTheDocument();
   });
 });

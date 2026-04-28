@@ -2,30 +2,30 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import React, { ReactNode, useEffect, useMemo, useState } from "react";
+import React, { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
+  ChartPie,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   CreditCard,
   FileStack,
-  ChartPie,
   LayoutGrid,
   List,
+  Menu,
   ScanSearch,
   Settings,
   Sparkles,
   Tag,
   UserRound,
   Wrench,
+  X,
 } from "lucide-react";
 import { useI18n } from "./i18n-provider";
 import {
   isNavItemActive,
-  moreMobileNavItems,
   navigationGroups,
-  primaryMobileNavItems,
+  resolveActiveNavItem,
   shellUtilityLinks,
   type NavItem,
 } from "../lib/navigation";
@@ -41,39 +41,35 @@ type Props = {
   children: ReactNode;
 };
 
+type SidebarMode = "desktop" | "mobile";
+
 const SIDEBAR_STORAGE_KEY = "sidebar-collapsed";
-const SIDEBAR_WIDTH_EXPANDED = "240px";
-const SIDEBAR_WIDTH_COLLAPSED = "72px";
+const SIDEBAR_WIDTH_EXPANDED = "260px";
+const SIDEBAR_WIDTH_COLLAPSED = "76px";
 const DESKTOP_NAV_ORDER = [
   "dashboard",
-  "calendar",
   "transactions",
+  "calendar",
   "accounts",
-  "categories",
   "budgets",
+  "categories",
   "tools",
+  "import-pdf",
+  "receipt-ocr",
   "settings",
 ];
 
 function moduleFromPath(pathname: string) {
-  const [segment] = pathname.split("/").filter(Boolean);
-  return segment || "dashboard";
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments[0] === "tools" && segments[1]) return `${segments[0]}/${segments[1]}`;
+  return segments[0] || "dashboard";
 }
 
 function resolveItemTarget(pathname: string, startsWith?: string) {
+  if (!startsWith) return pathname;
   const module = moduleFromPath(pathname);
   const saved = navigationState.getLastRoute(module);
-  if (!saved) return pathname;
-  if (
-    pathname === "/transactions" &&
-    (saved === "/transactions/new" || saved.startsWith("/transactions/new/"))
-  ) {
-    return pathname;
-  }
-  if (startsWith) {
-    return saved.startsWith(startsWith) ? saved : pathname;
-  }
-  return saved.startsWith(pathname) ? saved : pathname;
+  return saved?.startsWith(startsWith) ? saved : pathname;
 }
 
 function isUtilityLinkActive(pathname: string, href: string) {
@@ -103,43 +99,40 @@ function SidebarBrand({
   expandLabel: string;
   collapseLabel: string;
 }) {
-  if (collapsed) {
-    return (
-      <div className="group relative flex justify-center">
-        <BrandMark compact />
+  return (
+    <div
+      className={`flex h-[72px] items-center border-b border-[var(--color-border-subtle)] ${
+        collapsed ? "justify-center px-3" : "px-5"
+      }`}
+    >
+      <div className={`flex min-w-0 items-center ${collapsed ? "justify-center" : "w-full gap-3"}`}>
+        <BrandMark compact={collapsed} />
+        <div
+          className={`min-w-0 flex-1 overflow-hidden transition-[max-width,opacity,transform] duration-200 ease-out ${
+            collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[160px] translate-x-0 opacity-100"
+          }`}
+          aria-hidden={collapsed}
+        >
+          <div className="title-lg truncate font-extrabold leading-tight text-[var(--color-text-strong)]">
+            Kakeibo
+          </div>
+          <div className="supporting-text truncate font-medium leading-tight text-[var(--color-text-muted)]">
+            Quản lý tài chính
+          </div>
+        </div>
         <button
           type="button"
           onClick={onToggle}
-          className="absolute inset-0 inline-flex items-center justify-center rounded-[9px] bg-[var(--color-surface-default)] text-[var(--color-text-base)] opacity-0 transition hover:bg-[var(--color-surface-muted)] group-hover:opacity-100"
-          aria-label={expandLabel}
-          title={expandLabel}
+          className={`app-shell-icon-button shrink-0 ${
+            collapsed ? "absolute -right-4 top-4 h-8 w-8 rounded-full" : ""
+          }`}
+          aria-label={collapsed ? expandLabel : collapseLabel}
+          aria-expanded={!collapsed}
+          title={collapsed ? expandLabel : collapseLabel}
         >
-          <ChevronRight className="h-4 w-4" />
+          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
       </div>
-    );
-  }
-
-  return (
-    <div className="group relative flex items-center gap-3">
-      <BrandMark />
-      <div className="min-w-0 flex-1 overflow-hidden">
-        <div className="title-lg truncate font-extrabold leading-tight text-[var(--color-text-strong)]">
-          Kakeibo
-        </div>
-        <div className="supporting-text truncate font-medium leading-tight text-[var(--color-text-muted)]">
-          Quản lý tài chính
-        </div>
-      </div>
-      <button
-        type="button"
-        onClick={onToggle}
-        className="absolute right-0 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[10px] border border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] opacity-0 shadow-sm transition hover:bg-[var(--color-surface-default)] group-hover:opacity-100 focus:opacity-100"
-        aria-label={collapseLabel}
-        title={collapseLabel}
-      >
-        <ChevronLeft className="h-4 w-4" />
-      </button>
     </div>
   );
 }
@@ -154,12 +147,8 @@ function NavIcon({
   className?: string;
 }) {
   const cls = `${className} ${active ? "text-[var(--brand-strong)]" : "text-[var(--color-text-muted)]"}`;
-  if (icon === "dashboard") {
-    return <LayoutGrid className={cls} aria-hidden="true" strokeWidth={1.9} />;
-  }
-  if (icon === "transactions") {
-    return <List className={cls} aria-hidden="true" strokeWidth={1.9} />;
-  }
+  if (icon === "dashboard") return <LayoutGrid className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  if (icon === "transactions") return <List className={cls} aria-hidden="true" strokeWidth={1.9} />;
   if (icon === "newTransaction") {
     return (
       <svg viewBox="0 0 24 24" className={cls} fill="none" aria-hidden="true">
@@ -168,30 +157,14 @@ function NavIcon({
       </svg>
     );
   }
-  if (icon === "calendar") {
-    return <CalendarDays className={cls} aria-hidden="true" strokeWidth={1.9} />;
-  }
-  if (icon === "accounts") {
-    return <CreditCard className={cls} aria-hidden="true" strokeWidth={1.9} />;
-  }
-  if (icon === "categories") {
-    return <Tag className={cls} aria-hidden="true" strokeWidth={1.9} />;
-  }
-  if (icon === "budgets") {
-    return <ChartPie className={cls} aria-hidden="true" strokeWidth={1.9} />;
-  }
-  if (icon === "tools") {
-    return <Wrench className={cls} aria-hidden="true" strokeWidth={1.9} />;
-  }
-  if (icon === "settings") {
-    return <Settings className={cls} aria-hidden="true" strokeWidth={1.9} />;
-  }
-  if (icon === "importPdf") {
-    return <FileStack className={cls} aria-hidden="true" strokeWidth={1.9} />;
-  }
-  if (icon === "receiptOcr") {
-    return <ScanSearch className={cls} aria-hidden="true" strokeWidth={1.9} />;
-  }
+  if (icon === "calendar") return <CalendarDays className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  if (icon === "accounts") return <CreditCard className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  if (icon === "categories") return <Tag className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  if (icon === "budgets") return <ChartPie className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  if (icon === "tools") return <Wrench className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  if (icon === "settings") return <Settings className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  if (icon === "importPdf") return <FileStack className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  if (icon === "receiptOcr") return <ScanSearch className={cls} aria-hidden="true" strokeWidth={1.9} />;
   return <Wrench className={cls} aria-hidden="true" strokeWidth={1.9} />;
 }
 
@@ -200,11 +173,13 @@ function SidebarNavItem({
   pathname,
   collapsed,
   label,
+  onNavigate,
 }: {
   item: NavItem;
   pathname: string;
   collapsed: boolean;
   label: string;
+  onNavigate?: () => void;
 }) {
   const active = isNavItemActive(pathname, item);
   const target = resolveItemTarget(item.href, item.startsWith);
@@ -212,6 +187,7 @@ function SidebarNavItem({
   return (
     <Link
       href={target}
+      onClick={onNavigate}
       className={`app-sidebar-link relative z-10 ${active ? "app-sidebar-link-active" : ""} ${
         collapsed ? "justify-center gap-0 px-0" : ""
       }`}
@@ -225,10 +201,406 @@ function SidebarNavItem({
         className={`min-w-0 overflow-hidden transition-[max-width,opacity,transform] duration-200 ease-out ${
           collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[190px] translate-x-0 opacity-100"
         }`}
+        aria-hidden={collapsed}
       >
         <span className="block truncate">{label}</span>
       </span>
     </Link>
+  );
+}
+
+function UtilityLink({
+  href,
+  label,
+  active,
+  compact,
+  onNavigate,
+}: {
+  href: string;
+  label: string;
+  active: boolean;
+  compact?: boolean;
+  onNavigate?: () => void;
+}) {
+  return (
+    <Link
+      href={href}
+      onClick={onNavigate}
+      className={`label-lg inline-flex items-center gap-3 rounded-2xl border border-transparent px-3 py-2.5 text-[var(--color-text-base)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
+        active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : ""
+      } ${compact ? "justify-center" : ""}`}
+      aria-current={active ? "page" : undefined}
+      title={compact ? label : undefined}
+    >
+      <UserRound className="h-4 w-4" />
+      {!compact ? <span>{label}</span> : null}
+    </Link>
+  );
+}
+
+function Sidebar({
+  mode,
+  navItems,
+  pathname,
+  collapsed,
+  userName,
+  planTier,
+  onToggleCollapsed,
+  onNavigate,
+  logout,
+}: {
+  mode: SidebarMode;
+  navItems: NavItem[];
+  pathname: string;
+  collapsed: boolean;
+  userName: string;
+  planTier: "free" | "paid";
+  onToggleCollapsed: () => void;
+  onNavigate?: () => void;
+  logout: () => void;
+}) {
+  const { t, lang, setLang, locales } = useI18n();
+  const compact = mode === "desktop" && collapsed;
+
+  return (
+    <aside
+      className={`relative flex h-full flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] ${
+        mode === "desktop"
+          ? `fixed inset-y-0 left-0 z-30 hidden transition-[width] duration-300 ease-out lg:flex ${
+              collapsed ? "w-[76px]" : "w-[260px]"
+            }`
+          : "w-[min(88vw,360px)] shadow-[var(--shadow-raised)]"
+      }`}
+    >
+      {mode === "desktop" ? (
+        <SidebarBrand
+          collapsed={collapsed}
+          onToggle={onToggleCollapsed}
+          expandLabel={t("shell.expandSidebar")}
+          collapseLabel={t("shell.collapseSidebar")}
+        />
+      ) : (
+        <div className="flex h-[72px] items-center justify-between border-b border-[var(--color-border-subtle)] px-4">
+          <div className="flex min-w-0 items-center gap-3 overflow-hidden">
+            <BrandMark compact />
+            <div className="min-w-0 overflow-hidden">
+              <p className="body-lg truncate font-extrabold leading-none text-[var(--color-text-strong)]">
+                Kakeibo
+              </p>
+              <p className="label-sm truncate pt-[3px] font-medium leading-none text-[var(--color-text-muted)]">
+                Quản lý tài chính
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onNavigate}
+            className="app-shell-icon-button"
+            aria-label={t("common.close")}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      <div className={`flex-1 overflow-y-auto ${compact ? "px-2 py-5" : "px-4 py-5"}`}>
+        <nav className="space-y-1.5" aria-label={t("shell.workspace")}>
+          {navItems.map((item) => (
+            <SidebarNavItem
+              key={item.id}
+              item={item}
+              pathname={pathname}
+              collapsed={compact}
+              label={t(item.labelKey)}
+              onNavigate={onNavigate}
+            />
+          ))}
+        </nav>
+      </div>
+
+      <div className={`border-t border-[var(--color-border-subtle)] ${compact ? "px-2 py-3" : "p-4"}`}>
+        {mode === "mobile" ? (
+          <section className="rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-3">
+            <div className="flex items-center gap-3">
+              <span className="label-lg inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white font-extrabold text-[var(--color-primary-900)]">
+                {userName.slice(0, 1).toUpperCase()}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="title-sm truncate text-[var(--color-text-strong)]">{userName}</p>
+                <p className="body-sm mt-1 text-[var(--color-text-muted)]">
+                  {planTier === "paid" ? t("shell.planPaid") : t("shell.planFree")}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-1.5">
+              {shellUtilityLinks.map((item) => (
+                <UtilityLink
+                  key={item.id}
+                  href={item.href}
+                  label={t(item.labelKey)}
+                  active={isUtilityLinkActive(pathname, item.href)}
+                  onNavigate={onNavigate}
+                />
+              ))}
+            </div>
+
+            <div className="mt-4 rounded-2xl border border-[var(--color-border-default)] bg-white px-3 py-3">
+              <p className="eyebrow-label mb-2">{t("common.language")}</p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {locales.map((loc) => (
+                  <button
+                    key={loc}
+                    type="button"
+                    onClick={() => setLang(loc as never)}
+                    className={`label-md rounded-xl px-2 py-2 transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
+                      lang === loc
+                        ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                        : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)]"
+                    }`}
+                  >
+                    {loc.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={logout}
+              className="label-lg mt-4 inline-flex w-full items-center justify-center rounded-2xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-3 text-[var(--color-error-800)] transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+            >
+              {t("common.logout")}
+            </button>
+          </section>
+        ) : (
+          <div className="grid gap-1.5">
+            {shellUtilityLinks.map((item) => (
+              <UtilityLink
+                key={item.id}
+                href={item.href}
+                label={t(item.labelKey)}
+                active={isUtilityLinkActive(pathname, item.href)}
+                compact={compact}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function TopHeader({
+  shellTitle,
+  pageTitle,
+  subtitle,
+  actions,
+  mobileNavOpen,
+  onOpenMobileNav,
+}: {
+  shellTitle: string;
+  pageTitle: string;
+  subtitle?: string;
+  actions?: ReactNode;
+  mobileNavOpen: boolean;
+  onOpenMobileNav: () => void;
+}) {
+  const { t } = useI18n();
+  const secondaryLabel = pageTitle !== shellTitle ? pageTitle : subtitle;
+
+  return (
+    <header className="fixed left-0 right-0 top-0 z-20 flex h-[72px] items-center border-b border-[var(--color-border-subtle)] bg-[rgba(255,255,255,0.92)] px-4 backdrop-blur transition-[left] duration-300 ease-out md:px-5 lg:left-[var(--sidebar-width)] lg:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <button
+          type="button"
+          onClick={onOpenMobileNav}
+          className="app-shell-icon-button lg:hidden"
+          aria-label={t("shell.toggleNavigation")}
+          aria-expanded={mobileNavOpen}
+          aria-controls="mobile-sidebar-drawer"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <p className="eyebrow-label truncate">{t("shell.workspace")}</p>
+          <h1 className="title-lg truncate text-[var(--color-text-strong)]">{shellTitle}</h1>
+          {secondaryLabel ? (
+            <p className="body-sm truncate text-[var(--color-text-muted)]">{secondaryLabel}</p>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
+        {actions ? <div className="hidden flex-wrap items-center gap-2 sm:flex">{actions}</div> : null}
+        <Link
+          href="/transactions/new"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_10px_20px_rgba(29,140,112,0.2)] transition hover:opacity-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+          aria-label={t("nav.newTransaction")}
+          title={t("nav.newTransaction")}
+        >
+          <Sparkles className="h-4 w-4" />
+        </Link>
+      </div>
+    </header>
+  );
+}
+
+function LoadingShell({ status }: { status: "checking" | "redirecting" }) {
+  const { t } = useI18n();
+
+  return (
+    <div className="app-shell-bg flex min-h-screen items-center justify-center px-6">
+      <div className="app-panel flex w-full max-w-sm flex-col items-center gap-4 p-8 text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--brand-soft)] text-[var(--brand)] shadow-[var(--shadow-button-primary)]">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-current/25 border-t-current" />
+        </div>
+        <div className="space-y-1">
+          <p className="eyebrow-label">Kakeibo</p>
+          <p className="title-lg text-[var(--color-text-strong)]">
+            {status === "redirecting" ? t("shell.redirectingToLogin") : t("shell.checkingSession")}
+          </p>
+          <p className="supporting-text">{t("shell.preparingWorkspace")}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MainContent({
+  pathname,
+  title,
+  description,
+  hideContentHeader,
+  showContentHeader,
+  children,
+}: {
+  pathname: string;
+  title: string;
+  description?: string;
+  hideContentHeader: boolean;
+  showContentHeader: boolean;
+  children: ReactNode;
+}) {
+  const scrollRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!scrollRef.current) return;
+    scrollRef.current.scrollTop = 0;
+    scrollRef.current.scrollLeft = 0;
+  }, [pathname]);
+
+  return (
+    <main
+      ref={scrollRef}
+      className="fixed inset-x-0 bottom-0 top-[72px] overflow-y-auto px-4 pb-6 pt-5 transition-[left] duration-300 ease-out md:px-5 lg:left-[var(--sidebar-width)] lg:px-6 lg:pt-6"
+    >
+      <div className="mx-auto max-w-[1680px] space-y-5">
+        {showContentHeader && !hideContentHeader && description ? (
+          <section className="app-card px-5 py-5">
+            <p className="eyebrow-label">{title}</p>
+            <p className="mt-3 headline-sm text-[var(--color-text-strong)]">{description}</p>
+          </section>
+        ) : null}
+
+        {children}
+      </div>
+    </main>
+  );
+}
+
+function AppShell({
+  navItems,
+  pathname,
+  sidebarCollapsed,
+  navOpen,
+  userName,
+  planTier,
+  shellTitle,
+  pageTitle,
+  subtitle,
+  actions,
+  children,
+  onToggleCollapsed,
+  onOpenMobileNav,
+  onCloseMobileNav,
+  logout,
+}: {
+  navItems: NavItem[];
+  pathname: string;
+  sidebarCollapsed: boolean;
+  navOpen: boolean;
+  userName: string;
+  planTier: "free" | "paid";
+  shellTitle: string;
+  pageTitle: string;
+  subtitle?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+  onToggleCollapsed: () => void;
+  onOpenMobileNav: () => void;
+  onCloseMobileNav: () => void;
+  logout: () => void;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <div
+      className="app-shell-bg h-screen overflow-hidden"
+      style={
+        {
+          "--sidebar-width": sidebarCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED,
+        } as React.CSSProperties
+      }
+    >
+      <Sidebar
+        mode="desktop"
+        navItems={navItems}
+        pathname={pathname}
+        collapsed={sidebarCollapsed}
+        userName={userName}
+        planTier={planTier}
+        onToggleCollapsed={onToggleCollapsed}
+        logout={logout}
+      />
+
+      <div className="h-screen min-w-0 transition-[margin] duration-300 ease-out lg:ml-[var(--sidebar-width)]">
+        <TopHeader
+          shellTitle={shellTitle}
+          pageTitle={pageTitle}
+          subtitle={subtitle}
+          actions={actions}
+          mobileNavOpen={navOpen}
+          onOpenMobileNav={onOpenMobileNav}
+        />
+        {children}
+      </div>
+
+      {navOpen ? (
+        <div className="fixed inset-0 z-50 lg:hidden" id="mobile-sidebar-drawer">
+          <button
+            type="button"
+            className="absolute inset-0 bg-[rgba(17,19,18,0.34)]"
+            onClick={onCloseMobileNav}
+            aria-label={t("common.cancel")}
+          />
+          <div className="absolute inset-y-0 left-0">
+            <Sidebar
+              mode="mobile"
+              navItems={navItems}
+              pathname={pathname}
+              collapsed={false}
+              userName={userName}
+              planTier={planTier}
+              onToggleCollapsed={onToggleCollapsed}
+              onNavigate={onCloseMobileNav}
+              logout={logout}
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -245,29 +617,26 @@ export function ProtectedShell({
   const pathname = usePathname();
   const [status, setStatus] = useState<"checking" | "ready" | "redirecting">("checking");
   const [navOpen, setNavOpen] = useState(false);
-  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [userName, setUserName] = useState("User");
   const [planTier, setPlanTier] = useState<"free" | "paid">("free");
-  const { t, lang, setLang, locales } = useI18n();
+  const { t } = useI18n();
   const apiBaseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
-  const sidebarLayoutClasses = sidebarCollapsed
-    ? {
-        width: "w-[72px]",
-        header: "px-3 py-5",
-        body: "px-2 py-4",
-        navGap: "space-y-1.5",
-        footer: "px-3 py-3",
-        cta: "gap-0 px-0 py-2",
-      }
-    : {
-        width: "w-[240px]",
-        header: "px-6 py-6",
-        body: "px-4 py-4",
-        navGap: "space-y-1.5",
-        footer: "px-2 py-2",
-        cta: "gap-2 px-3 py-2",
-      };
+
+  const desktopNavItems = useMemo(() => {
+    const itemsById = new Map(
+      navigationGroups.flatMap((group) => group.items).map((item) => [item.id, item]),
+    );
+    return DESKTOP_NAV_ORDER.map((id) => itemsById.get(id)).filter((item): item is NavItem => Boolean(item));
+  }, []);
+
+  const activeNavItem = useMemo(() => resolveActiveNavItem(pathname, desktopNavItems), [desktopNavItems, pathname]);
+  const activeUtilityLink = shellUtilityLinks.find((item) => isUtilityLinkActive(pathname, item.href));
+  const shellTitle = activeNavItem
+    ? t(activeNavItem.headerTitleKey ?? activeNavItem.labelKey)
+    : activeUtilityLink
+      ? t(activeUtilityLink.labelKey)
+      : title;
 
   const breadcrumbLabel = useMemo(() => {
     const segments = pathname.split("/").filter(Boolean);
@@ -292,13 +661,6 @@ export function ProtectedShell({
     return mapped.join(" / ");
   }, [pathname, t]);
 
-  const desktopNavItems = useMemo(() => {
-    const itemsById = new Map(
-      navigationGroups.flatMap((group) => group.items).map((item) => [item.id, item]),
-    );
-    return DESKTOP_NAV_ORDER.map((id) => itemsById.get(id)).filter((item): item is NavItem => Boolean(item));
-  }, []);
-
   useEffect(() => {
     const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
     if (!token) {
@@ -321,12 +683,20 @@ export function ProtectedShell({
 
   useEffect(() => {
     setNavOpen(false);
-    setMobileMoreOpen(false);
   }, [pathname]);
 
   useEffect(() => {
     navigationState.setLastRoute(moduleFromPath(pathname), pathname);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNavOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navOpen]);
 
   const logout = () => {
     localStorage.removeItem("accessToken");
@@ -367,363 +737,36 @@ export function ProtectedShell({
     void loadUser();
   }, [apiBaseUrl, router, status]);
 
-  const renderUtilityLinks = (compact = false) => (
-    <>
-      {shellUtilityLinks.map((item) => {
-        const active = isUtilityLinkActive(pathname, item.href);
-        return (
-          <Link
-            key={item.id}
-            href={item.href}
-            className={`label-lg inline-flex items-center gap-3 rounded-2xl px-3 py-2.5 transition ${
-              active
-                ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                : "text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
-            } ${compact ? "justify-center" : ""}`}
-            aria-current={active ? "page" : undefined}
-          >
-            <UserRound className="h-4 w-4" />
-            {!compact ? <span>{t(item.labelKey)}</span> : null}
-          </Link>
-        );
-      })}
-    </>
-  );
-
   if (status !== "ready") {
-    return (
-      <div className="app-shell-bg flex min-h-screen items-center justify-center px-6">
-        <div className="app-panel flex w-full max-w-sm flex-col items-center gap-4 p-8 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--brand-soft)] text-[var(--brand)] shadow-[var(--shadow-button-primary)]">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-current/25 border-t-current" />
-          </div>
-          <div className="space-y-1">
-            <p className="eyebrow-label">Kakeibo</p>
-            <p className="title-lg text-[var(--color-text-strong)]">
-              {status === "redirecting" ? t("shell.redirectingToLogin") : t("shell.checkingSession")}
-            </p>
-            <p className="supporting-text">{t("shell.preparingWorkspace")}</p>
-          </div>
-        </div>
-      </div>
-    );
+    return <LoadingShell status={status} />;
   }
 
   return (
-    <div className="app-shell-bg min-h-screen">
-      <div className="flex min-h-screen">
-        <aside
-          className={`fixed inset-y-0 left-0 z-30 hidden border-r border-[rgba(222,226,223,0.9)] bg-white transition-[width] duration-300 ease-out lg:flex lg:flex-col ${
-            sidebarLayoutClasses.width
-          }`}
-        >
-          <div className={`border-b border-[var(--color-border-subtle)] ${sidebarLayoutClasses.header}`}>
-            <SidebarBrand
-              collapsed={sidebarCollapsed}
-              onToggle={() => setSidebarCollapsed((value) => !value)}
-              expandLabel={t("shell.expandSidebar")}
-              collapseLabel={t("shell.collapseSidebar")}
-            />
-          </div>
-
-          <div className={`flex-1 overflow-y-auto ${sidebarLayoutClasses.body}`}>
-            <nav className={sidebarLayoutClasses.navGap} aria-label={t("shell.workspace")}>
-              {desktopNavItems.map((item) => (
-                <SidebarNavItem
-                  key={item.id}
-                  item={item}
-                  pathname={pathname}
-                  collapsed={sidebarCollapsed}
-                  label={t(item.labelKey)}
-                />
-              ))}
-            </nav>
-          </div>
-        </aside>
-
-        <div
-          className="min-w-0 flex-1 lg:ml-[var(--sidebar-width)]"
-          style={
-            {
-              "--sidebar-width": sidebarCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED,
-            } as React.CSSProperties
-          }
-        >
-          <header className="sticky top-0 z-30 border-b border-[var(--color-border-subtle)] bg-[rgba(246,247,245,0.84)] px-4 py-2.5 backdrop-blur md:px-5 lg:hidden">
-            <div className="flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setNavOpen(true)}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--color-border-default)] bg-white text-[var(--color-text-base)]"
-                aria-label={t("shell.toggleNavigation")}
-              >
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
-                  <path
-                    d="M4 7h16M4 12h16M4 17h16"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </button>
-
-              <div className="min-w-0 flex-1">
-                <p className="eyebrow-label truncate">{t("shell.workspace")}</p>
-                <p className="title-lg truncate text-[var(--color-text-strong)]">{title}</p>
-                {showRouteBreadcrumb && breadcrumbLabel && breadcrumbLabel !== title ? (
-                  <p className="body-sm truncate text-[var(--color-text-muted)]">{breadcrumbLabel}</p>
-                ) : null}
-              </div>
-
-              <Link
-                href="/transactions/new"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_12px_24px_rgba(29,140,112,0.25)]"
-                aria-label={t("nav.newTransaction")}
-              >
-                <Sparkles className="h-4 w-4" />
-              </Link>
-            </div>
-          </header>
-
-          <main className="px-4 pb-[104px] pt-5 md:px-5 lg:px-6 lg:pb-6 lg:pt-6">
-            <div className="mx-auto max-w-[1680px] space-y-5">
-              {!hideContentHeader ? (
-                <section className="app-shell-frame rounded-[18px] px-4 py-4 md:px-5">
-                  <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                    <div className="min-w-0">
-                      {showRouteBreadcrumb && breadcrumbLabel && breadcrumbLabel !== title ? (
-                        <p className="eyebrow-label">{breadcrumbLabel}</p>
-                      ) : (
-                        <p className="eyebrow-label">{t("shell.workspace")}</p>
-                      )}
-                      <h1 className="display-sm md:display-md mt-2 text-[var(--color-text-strong)]">
-                        {title}
-                      </h1>
-                      <p className="body-lg mt-2 max-w-3xl text-[var(--color-text-muted)]">
-                        {description ?? t("shell.defaultDescription")}
-                      </p>
-                    </div>
-                    {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
-                  </div>
-                </section>
-              ) : null}
-
-              {showContentHeader && !hideContentHeader && description ? (
-                <section className="app-card px-5 py-5">
-                  <p className="eyebrow-label">{title}</p>
-                  <p className="mt-3 headline-sm text-[var(--color-text-strong)]">{description}</p>
-                </section>
-              ) : null}
-
-              {children}
-            </div>
-          </main>
-        </div>
-      </div>
-
-      {navOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            type="button"
-            className="absolute inset-0 bg-[rgba(17,19,18,0.34)]"
-            onClick={() => setNavOpen(false)}
-            aria-label={t("common.cancel")}
-          />
-          <div className="absolute inset-y-0 left-0 w-[min(88vw,360px)] bg-white p-4 shadow-[var(--shadow-raised)]">
-            <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] pb-4">
-              <div className="flex items-center gap-[10px] overflow-hidden">
-                <BrandMark compact />
-                <div className="overflow-hidden">
-                  <p className="body-lg truncate font-extrabold leading-none text-[var(--color-text-strong)]">
-                    Kakeibo
-                  </p>
-                  <p className="label-sm truncate pt-[3px] font-medium leading-none text-[var(--color-text-muted)]">
-                    Quản lý tài chính
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNavOpen(false)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[var(--color-text-base)]"
-              >
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6 6 18"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <div className="mt-5 space-y-4 overflow-y-auto pb-8">
-              <div className="space-y-1.5">
-                {desktopNavItems.map((item) => (
-                  <SidebarNavItem
-                    key={item.id}
-                    item={item}
-                    pathname={pathname}
-                    collapsed={false}
-                    label={t(item.labelKey)}
-                  />
-                ))}
-              </div>
-
-              <section className="rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-3">
-                <div className="flex items-center gap-3">
-                  <span className="label-lg inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white font-extrabold text-[var(--color-primary-900)]">
-                    {userName.slice(0, 1).toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="title-sm truncate text-[var(--color-text-strong)]">{userName}</p>
-                    <p className="body-sm mt-1 text-[var(--color-text-muted)]">
-                      {planTier === "paid" ? t("shell.planPaid") : t("shell.planFree")}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-4 grid gap-1.5">{renderUtilityLinks()}</div>
-
-                <div className="mt-4 rounded-2xl border border-[var(--color-border-default)] bg-white px-3 py-3">
-                  <p className="eyebrow-label mb-2">{t("common.language")}</p>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {locales.map((loc) => (
-                      <button
-                        key={loc}
-                        type="button"
-                        onClick={() => setLang(loc as never)}
-                        className={`label-md rounded-xl px-2 py-2 transition ${
-                          lang === loc
-                            ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                            : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)]"
-                        }`}
-                      >
-                        {loc.toUpperCase()}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={logout}
-                  className="label-lg mt-4 inline-flex w-full items-center justify-center rounded-2xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-3 text-[var(--color-error-800)]"
-                >
-                  {t("common.logout")}
-                </button>
-              </section>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {mobileMoreOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            type="button"
-            className="absolute inset-0 bg-[rgba(17,19,18,0.34)]"
-            onClick={() => setMobileMoreOpen(false)}
-            aria-label={t("common.cancel")}
-          />
-          <div className="absolute inset-x-3 bottom-3 rounded-[18px] border border-[var(--color-border-default)] bg-white p-3 shadow-[var(--shadow-raised)]">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="eyebrow-label">{t("shell.more")}</p>
-                <p className="title-lg mt-1 text-[var(--color-text-strong)]">{title}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileMoreOpen(false)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[var(--color-text-base)]"
-              >
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6 6 18"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <div className="mt-4 grid gap-2">
-              {moreMobileNavItems.map((item) => {
-                const active = isNavItemActive(pathname, item);
-                const target = resolveItemTarget(item.href, item.startsWith);
-                return (
-                  <Link
-                    key={item.id}
-                    href={target}
-                    className={`label-lg inline-flex items-center gap-3 rounded-2xl px-4 py-3 transition ${
-                      active
-                        ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                        : "bg-[var(--color-surface-muted)] text-[var(--color-text-base)] hover:bg-[var(--color-bg-subtle)]"
-                    }`}
-                  >
-                    <NavIcon icon={item.icon} active={active} />
-                    <span>{t(item.labelKey)}</span>
-                  </Link>
-                );
-              })}
-              {renderUtilityLinks()}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      <nav className="fixed inset-x-3 bottom-3 z-40 rounded-[18px] border border-[var(--color-border-default)] bg-[rgba(255,255,255,0.96)] p-2 shadow-[var(--shadow-raised)] backdrop-blur lg:hidden">
-        <div className="grid grid-cols-5 gap-1">
-          {primaryMobileNavItems.map((item) => {
-            const active = isNavItemActive(pathname, item);
-            const target = resolveItemTarget(item.href, item.startsWith);
-            return (
-              <Link
-                key={item.id}
-                href={target}
-                className={`inline-flex flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 transition ${
-                  active
-                    ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                    : "text-[var(--color-text-muted)]"
-                }`}
-                aria-current={active ? "page" : undefined}
-              >
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--color-border-subtle)] bg-white">
-                  <NavIcon icon={item.icon} active={active} />
-                </span>
-                <span className="label-sm truncate">{t(item.labelKey)}</span>
-              </Link>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={() => setMobileMoreOpen(true)}
-            className={`inline-flex flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 transition ${
-              moreMobileNavItems.some((item) => isNavItemActive(pathname, item)) ||
-              shellUtilityLinks.some((item) => isUtilityLinkActive(pathname, item.href))
-                ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                : "text-[var(--color-text-muted)]"
-            }`}
-            aria-expanded={mobileMoreOpen}
-          >
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--color-border-subtle)] bg-white">
-              <Wrench className="h-4 w-4" />
-            </span>
-            <span className="label-sm">{t("shell.more")}</span>
-          </button>
-        </div>
-
-        <Link
-          href="/transactions/new"
-          className="absolute left-1/2 top-0 inline-flex h-12 w-12 -translate-x-1/2 -translate-y-4 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_10px_18px_rgba(29,140,112,0.24)]"
-          aria-label={t("nav.newTransaction")}
-        >
-          <Sparkles className="h-5 w-5" />
-        </Link>
-      </nav>
-    </div>
+    <AppShell
+      navItems={desktopNavItems}
+      pathname={pathname}
+      sidebarCollapsed={sidebarCollapsed}
+      navOpen={navOpen}
+      userName={userName}
+      planTier={planTier}
+      shellTitle={shellTitle}
+      pageTitle={title}
+      subtitle={showRouteBreadcrumb && breadcrumbLabel !== shellTitle ? breadcrumbLabel : undefined}
+      actions={actions}
+      onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
+      onOpenMobileNav={() => setNavOpen(true)}
+      onCloseMobileNav={() => setNavOpen(false)}
+      logout={logout}
+    >
+      <MainContent
+        pathname={pathname}
+        title={title}
+        description={description}
+        hideContentHeader={hideContentHeader}
+        showContentHeader={showContentHeader}
+      >
+        {children}
+      </MainContent>
+    </AppShell>
   );
 }
