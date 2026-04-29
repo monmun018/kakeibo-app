@@ -34,28 +34,80 @@ env:
   IMAGE_PREFIX: ${{ github.event.repository.name }}
   IMAGE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
   APP_TARGET_PLATFORMS: ${{ github.event.inputs.platforms || 'linux/arm64' }}
-  OCR_TARGET_PLATFORMS: ${{ github.event.inputs.ocr-platforms || 'linux/amd64' }}
+  OCR_TARGET_PLATFORMS: ${{ github.event.inputs['ocr-platforms'] || 'linux/amd64' }}
 
 jobs:
+  changes:
+    name: Detect image changes
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.matrix.outputs.services }}
+      has_changes: ${{ steps.matrix.outputs.has_changes }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect changed paths
+        id: filter
+        if: github.event_name != 'workflow_dispatch' && github.ref_type != 'tag'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - '.github/workflows/ghcr-publish.yml'
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/ghcr-publish.yml'
+            receipt-ocr:
+              - 'ocr-service/**'
+              - '.github/workflows/ghcr-publish.yml'
+
+      - name: Build service matrix
+        id: matrix
+        shell: bash
+        env:
+          BACKEND_CHANGED: ${{ steps.filter.outputs.backend }}
+          FRONTEND_CHANGED: ${{ steps.filter.outputs.frontend }}
+          RECEIPT_OCR_CHANGED: ${{ steps.filter.outputs['receipt-ocr'] }}
+        run: |
+          set -euo pipefail
+          include_all=false
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] || [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            include_all=true
+          fi
+
+          services='[]'
+          add_service() {
+            services="$(jq -c --arg service "$1" --arg image "$2" --arg context "$3" --arg dockerfile "$4" \
+              '. + [{service: $service, image: $image, context: $context, dockerfile: $dockerfile}]' <<< "$services")"
+          }
+
+          if [ "$include_all" = "true" ] || [ "$BACKEND_CHANGED" = "true" ]; then
+            add_service backend backend ./backend ./backend/Dockerfile
+          fi
+          if [ "$include_all" = "true" ] || [ "$FRONTEND_CHANGED" = "true" ]; then
+            add_service frontend frontend ./frontend ./frontend/Dockerfile
+          fi
+          if [ "$include_all" = "true" ] || [ "$RECEIPT_OCR_CHANGED" = "true" ]; then
+            add_service receipt-ocr receipt-ocr ./ocr-service ./ocr-service/Dockerfile
+          fi
+
+          echo "services={\"include\":$services}" >> "$GITHUB_OUTPUT"
+          if [ "$services" = "[]" ]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          fi
+
   publish:
     name: Build and push ${{ matrix.service }}
+    needs: changes
+    if: needs.changes.outputs.has_changes == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - service: backend
-            image: backend
-            context: ./backend
-            dockerfile: ./backend/Dockerfile
-          - service: frontend
-            image: frontend
-            context: ./frontend
-            dockerfile: ./frontend/Dockerfile
-          - service: receipt-ocr
-            image: receipt-ocr
-            context: ./ocr-service
-            dockerfile: ./ocr-service/Dockerfile
+      matrix: ${{ fromJSON(needs.changes.outputs.services) }}
 
     steps:
       - name: Checkout
