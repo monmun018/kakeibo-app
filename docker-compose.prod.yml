@@ -40,6 +40,7 @@ services:
     depends_on:
       - db
       - rabbitmq
+      - receipt-ocr
     environment:
       SPRING_PROFILES_ACTIVE: prod
       HOST_IP: ${HOST_IP:-34.84.213.34}
@@ -58,7 +59,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       JAVA_OPTS: ${JAVA_OPTS:-}
       RECEIPT_OCR_IMAGE_ADAPTER: ${RECEIPT_OCR_IMAGE_ADAPTER:-remote}
-      RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:-http://10.148.0.4:8000/ocr/image}
+      RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:-http://receipt-ocr:8000/ocr/image}
       RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS: ${RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS:-30}
       RECEIPT_OCR_LLM_PROVIDER: ${RECEIPT_OCR_LLM_PROVIDER:-gemini}
       RECEIPT_OCR_LLM_MAX_INPUT_CHARS: ${RECEIPT_OCR_LLM_MAX_INPUT_CHARS:-8000}
@@ -67,6 +68,32 @@ services:
       RECEIPT_OCR_GEMINI_TIMEOUT_SECONDS: ${RECEIPT_OCR_GEMINI_TIMEOUT_SECONDS:-45}
       RECEIPT_OCR_MODEL_NAME: ${RECEIPT_OCR_MODEL_NAME:-gemini-2.5-flash}
       RECEIPT_OCR_PROMPT_VERSION: ${RECEIPT_OCR_PROMPT_VERSION:-gemini-receipt-v1}
+    restart: unless-stopped
+
+  receipt-ocr:
+    image: ${RECEIPT_OCR_IMAGE:-kakeibo/receipt-ocr:prod}
+    container_name: kakeibo-receipt-ocr
+    environment:
+      OCR_SERVICE_WORKERS: ${OCR_SERVICE_WORKERS:-1}
+      PADDLEOCR_LANG: ${PADDLEOCR_LANG:-japan}
+      PADDLEOCR_USE_TEXTLINE_ORIENTATION: ${PADDLEOCR_USE_TEXTLINE_ORIENTATION:-false}
+      PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: ${PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK:-True}
+      PADDLE_OCR_BASE_DIR: ${PADDLE_OCR_BASE_DIR:-/root/.paddlex/official_models}
+      OCR_MAX_INPUT_BYTES: ${OCR_MAX_INPUT_BYTES:-8388608}
+      OCR_MAX_CONCURRENT_REQUESTS: ${OCR_MAX_CONCURRENT_REQUESTS:-2}
+      OCR_REQUEST_QUEUE_TIMEOUT_SECONDS: ${OCR_REQUEST_QUEUE_TIMEOUT_SECONDS:-10}
+      OCR_THREADPOOL_WORKERS: ${OCR_THREADPOOL_WORKERS:-2}
+      OCR_IMAGE_MAX_DIMENSION: ${OCR_IMAGE_MAX_DIMENSION:-1800}
+      OCR_IMAGE_JPEG_QUALITY: ${OCR_IMAGE_JPEG_QUALITY:-85}
+      OCR_IMAGE_SAVE_OPTIMIZE: ${OCR_IMAGE_SAVE_OPTIMIZE:-false}
+    volumes:
+      - receipt_ocr_models:/root/.paddlex/official_models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     restart: unless-stopped
 
   frontend:
@@ -86,3 +113,4 @@ services:
 volumes:
   db_data:
   rabbitmq_data:
+  receipt_ocr_models:

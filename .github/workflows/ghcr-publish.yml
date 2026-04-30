@@ -15,7 +15,7 @@ on:
       ocr-platforms:
         description: Target platform list for receipt OCR.
         required: false
-        default: linux/amd64
+        default: linux/arm64
         type: string
   push:
     branches:
@@ -34,7 +34,7 @@ env:
   IMAGE_PREFIX: ${{ github.event.repository.name }}
   IMAGE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
   APP_TARGET_PLATFORMS: ${{ github.event.inputs.platforms || 'linux/arm64' }}
-  OCR_TARGET_PLATFORMS: ${{ github.event.inputs['ocr-platforms'] || 'linux/amd64' }}
+  OCR_TARGET_PLATFORMS: ${{ github.event.inputs['ocr-platforms'] || 'linux/arm64' }}
 
 jobs:
   changes:
