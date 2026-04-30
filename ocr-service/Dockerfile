@@ -2,6 +2,14 @@ FROM openeuler/paddlepaddle:3.0.0-oe2403sp1
 
 WORKDIR /app
 
+RUN dnf install -y \
+        glib2 \
+        libSM \
+        libXext \
+        mesa-libGL \
+    && dnf clean all \
+    && rm -rf /var/cache/dnf
+
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV PIP_NO_CACHE_DIR=1
