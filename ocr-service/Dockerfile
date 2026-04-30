@@ -1,4 +1,4 @@
-FROM ccr-2vdh3abv-pub.cnc.bj.baidubce.com/paddlepaddle/paddle:3.0.0
+FROM openeuler/paddlepaddle:3.0.0-oe2403sp1
 
 WORKDIR /app
 
@@ -20,10 +20,10 @@ ENV OCR_IMAGE_JPEG_QUALITY=85
 ENV OCR_IMAGE_SAVE_OPTIMIZE=false
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN python3 -m pip install -r requirements.txt
 
 COPY app ./app
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "uvicorn app.main:app --host ${OCR_SERVICE_HOST:-0.0.0.0} --port ${OCR_SERVICE_PORT:-8000} --workers ${OCR_SERVICE_WORKERS:-1}"]
+CMD ["sh", "-c", "python3 -m uvicorn app.main:app --host ${OCR_SERVICE_HOST:-0.0.0.0} --port ${OCR_SERVICE_PORT:-8000} --workers ${OCR_SERVICE_WORKERS:-1}"]
