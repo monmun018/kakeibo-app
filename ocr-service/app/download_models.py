@@ -5,7 +5,7 @@ from app.ocr_engine import configure_runtime_environment, create_ocr_engine, val
 
 def main() -> int:
     configure_runtime_environment()
-    create_ocr_engine()
+    create_ocr_engine(prefer_local_dirs=False)
     validate_preloaded_models()
     print("PaddleOCR models are pre-downloaded and validated.", file=sys.stderr, flush=True)
     return 0

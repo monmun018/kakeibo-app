@@ -18,7 +18,7 @@ from mangum import Mangum
 from pydantic import BaseModel, Field
 from PIL import Image, ImageOps
 
-from app.ocr_engine import configure_runtime_environment, create_ocr_engine, env_bool
+from app.ocr_engine import configure_runtime_environment, create_ocr_engine, env_bool, validate_runtime_model_dirs
 
 
 configure_runtime_environment()
@@ -74,6 +74,7 @@ def warmup_ocr_engine() -> None:
     global _startup_error
     started_at = time.perf_counter()
     try:
+        validate_runtime_model_dirs()
         get_ocr_engine()
         elapsed_ms = (time.perf_counter() - started_at) * 1000
         print(f"PaddleOCR engine warmed up in {elapsed_ms:.1f} ms", file=sys.stderr, flush=True)

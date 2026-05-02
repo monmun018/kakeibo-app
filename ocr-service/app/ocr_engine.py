@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any
 
 
-DEFAULT_MODEL_BASE_DIR = "/opt/kakeibo/paddle-models"
+DEFAULT_MODEL_BASE_DIR = "/opt/kakeibo/.paddlex/official_models"
 DEFAULT_MAX_INPUT_BYTES = "3500000"
 DEFAULT_DETECTION_MODEL = "PP-OCRv5_mobile_det"
 DEFAULT_RECOGNITION_MODEL = "PP-OCRv5_mobile_rec"
@@ -27,23 +27,40 @@ def env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def ocr_engine_options() -> dict[str, Any]:
-    return {
+def env_str(name: str) -> str | None:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return None
+    return raw.strip()
+
+
+def ocr_engine_options(*, prefer_local_dirs: bool = True) -> dict[str, Any]:
+    detection_model_name = os.getenv("PADDLEOCR_TEXT_DETECTION_MODEL_NAME", DEFAULT_DETECTION_MODEL)
+    recognition_model_name = os.getenv("PADDLEOCR_TEXT_RECOGNITION_MODEL_NAME", DEFAULT_RECOGNITION_MODEL)
+    options = {
         "lang": os.getenv("PADDLEOCR_LANG", "japan"),
         "device": os.getenv("PADDLEOCR_DEVICE", "cpu"),
         "use_doc_orientation_classify": env_bool("PADDLEOCR_USE_DOC_ORIENTATION_CLASSIFY", False),
         "use_doc_unwarping": env_bool("PADDLEOCR_USE_DOC_UNWARPING", False),
         "use_textline_orientation": env_bool("PADDLEOCR_USE_TEXTLINE_ORIENTATION", False),
-        "text_detection_model_name": os.getenv("PADDLEOCR_TEXT_DETECTION_MODEL_NAME", DEFAULT_DETECTION_MODEL),
-        "text_recognition_model_name": os.getenv("PADDLEOCR_TEXT_RECOGNITION_MODEL_NAME", DEFAULT_RECOGNITION_MODEL),
+        "text_detection_model_name": detection_model_name,
+        "text_recognition_model_name": recognition_model_name,
     }
+    if prefer_local_dirs:
+        detection_model_dir = env_str("PADDLEOCR_TEXT_DETECTION_MODEL_DIR")
+        recognition_model_dir = env_str("PADDLEOCR_TEXT_RECOGNITION_MODEL_DIR")
+        if detection_model_dir:
+            options["text_detection_model_dir"] = detection_model_dir
+        if recognition_model_dir:
+            options["text_recognition_model_dir"] = recognition_model_dir
+    return options
 
 
-def create_ocr_engine() -> Any:
+def create_ocr_engine(*, prefer_local_dirs: bool = True) -> Any:
     from paddleocr import PaddleOCR
 
     configure_runtime_environment()
-    return PaddleOCR(**ocr_engine_options())
+    return PaddleOCR(**ocr_engine_options(prefer_local_dirs=prefer_local_dirs))
 
 
 def expected_model_names() -> list[str]:
@@ -75,3 +92,17 @@ def validate_preloaded_models(base_dir: str | None = None) -> None:
             + ", ".join(missing)
             + f" under {root}"
         )
+
+
+def validate_runtime_model_dirs() -> None:
+    for model_dir in (
+        env_str("PADDLEOCR_TEXT_DETECTION_MODEL_DIR"),
+        env_str("PADDLEOCR_TEXT_RECOGNITION_MODEL_DIR"),
+    ):
+        if model_dir is None:
+            continue
+        path = Path(model_dir)
+        if not path.exists():
+            raise RuntimeError(f"PaddleOCR runtime model directory does not exist: {path}")
+        if not any(path.rglob("*")):
+            raise RuntimeError(f"PaddleOCR runtime model directory is empty: {path}")

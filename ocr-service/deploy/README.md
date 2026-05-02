@@ -26,7 +26,7 @@ docker buildx build \
   ocr-service
 ```
 
-The Dockerfile pre-downloads PaddleOCR detection and recognition models into `/opt/kakeibo/paddle-models`.
+The Dockerfile pre-downloads PaddleOCR detection and recognition models into `/opt/kakeibo/.paddlex/official_models`.
 
 ## Lambda Configuration
 
