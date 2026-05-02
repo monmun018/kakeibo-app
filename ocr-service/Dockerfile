@@ -1,6 +1,6 @@
 FROM openeuler/paddlepaddle:3.0.0-oe2403sp1
 
-WORKDIR /app
+WORKDIR /var/task
 
 RUN dnf install -y \
         glib2 \
@@ -13,16 +13,25 @@ RUN dnf install -y \
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV PIP_NO_CACHE_DIR=1
+ENV HOME=/tmp
+ENV TMPDIR=/tmp
+ENV XDG_CACHE_HOME=/tmp/.cache
+ENV PADDLE_HOME=/tmp/.paddle
+ENV OMP_NUM_THREADS=1
+ENV FLAGS_cpu_math_library_num_threads=1
 ENV PADDLEOCR_LANG=japan
-ENV OCR_SERVICE_HOST=0.0.0.0
-ENV OCR_SERVICE_PORT=8000
-ENV OCR_SERVICE_WORKERS=1
+ENV PADDLEOCR_DEVICE=cpu
+ENV PADDLEOCR_TEXT_DETECTION_MODEL_NAME=PP-OCRv5_mobile_det
+ENV PADDLEOCR_TEXT_RECOGNITION_MODEL_NAME=PP-OCRv5_mobile_rec
+ENV PADDLEOCR_USE_DOC_ORIENTATION_CLASSIFY=false
+ENV PADDLEOCR_USE_DOC_UNWARPING=false
+ENV PADDLEOCR_USE_TEXTLINE_ORIENTATION=false
 ENV PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
-ENV PADDLE_OCR_BASE_DIR=/root/.paddlex/official_models
-ENV OCR_MAX_INPUT_BYTES=8388608
-ENV OCR_MAX_CONCURRENT_REQUESTS=2
+ENV PADDLE_OCR_BASE_DIR=/opt/kakeibo/paddle-models
+ENV OCR_MAX_INPUT_BYTES=3500000
+ENV OCR_MAX_CONCURRENT_REQUESTS=1
 ENV OCR_REQUEST_QUEUE_TIMEOUT_SECONDS=10
-ENV OCR_THREADPOOL_WORKERS=2
+ENV OCR_THREADPOOL_WORKERS=1
 ENV OCR_IMAGE_MAX_DIMENSION=1800
 ENV OCR_IMAGE_JPEG_QUALITY=85
 ENV OCR_IMAGE_SAVE_OPTIMIZE=false
@@ -32,6 +41,10 @@ RUN python3 -m pip install -r requirements.txt
 
 COPY app ./app
 
-EXPOSE 8000
+RUN mkdir -p "${PADDLE_OCR_BASE_DIR}" /tmp/.cache /tmp/.paddle \
+    && python3 -m app.download_models \
+    && chmod -R a+rX /opt/kakeibo /var/task \
+    && rm -rf /tmp/.cache /tmp/.paddle
 
-CMD ["sh", "-c", "python3 -m uvicorn app.main:app --host ${OCR_SERVICE_HOST:-0.0.0.0} --port ${OCR_SERVICE_PORT:-8000} --workers ${OCR_SERVICE_WORKERS:-1}"]
+ENTRYPOINT ["python3", "-m", "awslambdaric"]
+CMD ["app.main.handler"]

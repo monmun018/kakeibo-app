@@ -71,6 +71,8 @@ class DeployCommandTest(unittest.TestCase):
                 "kakeibo_ops.commands.deploy.push_images",
                 side_effect=fake_push_images,
             ), mock.patch(
+                "kakeibo_ops.commands.deploy.authenticate_registry_if_needed_with_options",
+            ), mock.patch(
                 "kakeibo_ops.commands.deploy._run_deploy_ocr_phase",
                 side_effect=fake_run_deploy_ocr_phase,
             ), mock.patch(

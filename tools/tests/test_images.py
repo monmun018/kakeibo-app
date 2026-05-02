@@ -135,12 +135,47 @@ class ImageHelpersTest(unittest.TestCase):
                 publish_commands = publish_image_commands(config, "receipt-ocr", "v3")
             self.assertEqual(len(publish_commands), 1)
             self.assertEqual(
-                publish_commands[0][:6],
-                ["docker-buildx", "build", "--platform", "linux/amd64", "--push", "-t"],
+                publish_commands[0][:7],
+                ["docker-buildx", "build", "--platform", "linux/amd64", "--provenance=false", "--push", "-t"],
             )
-            self.assertEqual(publish_commands[0][6], "registry.example.com/team/receipt-ocr:v3")
+            self.assertEqual(publish_commands[0][7], "registry.example.com/team/receipt-ocr:v3")
 
-    def test_publish_commands_use_docker_build_then_push_on_linux(self) -> None:
+    def test_publish_commands_use_buildx_for_lambda_ocr_on_linux(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = self._config(root)
+            with mock.patch("platform.system", return_value="Linux"), mock.patch(
+                "shutil.which",
+                side_effect=lambda name: "docker-buildx" if name == "docker-buildx" else "docker",
+            ), mock.patch.dict(
+                os.environ,
+                {
+                    "OCI_REGISTRY": "registry.example.com",
+                    "OCI_NAMESPACE": "team",
+                },
+                clear=False,
+            ):
+                publish_commands = publish_image_commands(config, "receipt-ocr", "v3")
+            self.assertEqual(
+                publish_commands,
+                [
+                    [
+                        "docker-buildx",
+                        "build",
+                        "--platform",
+                        "linux/amd64",
+                        "--provenance=false",
+                        "--push",
+                        "-t",
+                        "registry.example.com/team/receipt-ocr:v3",
+                        "-f",
+                        str(root / "ocr-service" / "Dockerfile"),
+                        str(root / "ocr-service"),
+                    ],
+                ],
+            )
+
+    def test_publish_commands_use_docker_build_then_push_on_linux_for_non_lambda(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             config = self._config(root)
@@ -155,7 +190,7 @@ class ImageHelpersTest(unittest.TestCase):
                 },
                 clear=False,
             ):
-                publish_commands = publish_image_commands(config, "receipt-ocr", "v3")
+                publish_commands = publish_image_commands(config, "frontend", "v3")
             self.assertEqual(
                 publish_commands,
                 [
@@ -163,12 +198,12 @@ class ImageHelpersTest(unittest.TestCase):
                         "docker",
                         "build",
                         "-t",
-                        "registry.example.com/team/receipt-ocr:v3",
+                        "registry.example.com/team/frontend:v3",
                         "-f",
-                        str(root / "ocr-service" / "Dockerfile"),
-                        str(root / "ocr-service"),
+                        str(root / "frontend" / "Dockerfile"),
+                        str(root / "frontend"),
                     ],
-                    ["docker", "push", "registry.example.com/team/receipt-ocr:v3"],
+                    ["docker", "push", "registry.example.com/team/frontend:v3"],
                 ],
             )
 

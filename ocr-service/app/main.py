@@ -14,10 +14,14 @@ from threading import Lock
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
+from mangum import Mangum
 from pydantic import BaseModel, Field
 from PIL import Image, ImageOps
 
-from paddleocr import PaddleOCR
+from app.ocr_engine import configure_runtime_environment, create_ocr_engine, env_bool
+
+
+configure_runtime_environment()
 
 
 class OcrWarning(BaseModel):
@@ -62,10 +66,8 @@ app = FastAPI(title="Kakeibo PaddleOCR Service", lifespan=lifespan)
 
 
 @lru_cache(maxsize=1)
-def get_ocr_engine() -> PaddleOCR:
-    lang = os.getenv("PADDLEOCR_LANG", "japan")
-    use_textline_orientation = os.getenv("PADDLEOCR_USE_TEXTLINE_ORIENTATION", "false").lower() == "true"
-    return PaddleOCR(lang=lang, use_textline_orientation=use_textline_orientation)
+def get_ocr_engine() -> Any:
+    return create_ocr_engine()
 
 
 def warmup_ocr_engine() -> None:
@@ -328,13 +330,6 @@ def env_int(name: str, default: int, minimum: int = 1) -> int:
     return max(minimum, value)
 
 
-def env_bool(name: str, default: bool) -> bool:
-    raw = os.getenv(name)
-    if raw is None:
-        return default
-    return raw.strip().lower() in {"1", "true", "yes", "on"}
-
-
 def get_threadpool_workers() -> int:
     cpu_count = os.cpu_count() or 1
     default = min(4, cpu_count)
@@ -469,3 +464,7 @@ def process_ocr_request(
         )
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Failed to normalize OCR output: {exc}") from exc
+
+
+warmup_ocr_engine()
+handler = Mangum(app, lifespan="off")

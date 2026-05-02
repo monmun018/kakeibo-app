@@ -1,42 +1,37 @@
-# OCR VM Deploy
+# OCR Lambda Deploy
 
-This directory contains the standalone deploy assets for the OCR VM.
+This directory contains the stable runtime environment template for the OCR Lambda container image.
 
 ## Files
-- `docker-compose.vm.yml`: Docker Compose file for the OCR-only VM
-- `ocr.env.example`: Stable OCR runtime env template
+- `ocr.env.example`: OCR Lambda runtime env template
 
 ## Expected Runtime
-- Fixed internal IP: `10.148.0.4`
+- AWS Lambda container image
+- Architecture: `x86_64`
+- Invocation: Function URL or API Gateway HTTP API
 - Public app stack calls OCR through:
-  - `http://10.148.0.4:8000/ocr/image`
+  - `https://<lambda-endpoint>/ocr/image`
 
-## PoC Sizing
-- Recommended VM: `n4-standard-4`
-- 4 vCPU / 16 GB RAM
-- 50-100 GB SSD
+## Image Build
 
-## Basic Flow
-1. Copy `ocr.env.example` to `ocr.env` on the OCR VM.
-2. Set `RECEIPT_OCR_IMAGE` to the published OCR image tag.
-3. Run:
+Build a single-architecture Lambda image and disable provenance metadata:
 
 ```bash
-docker compose --env-file ocr.env -f docker-compose.vm.yml pull
-docker compose --env-file ocr.env -f docker-compose.vm.yml up -d
+docker buildx build \
+  --platform linux/amd64 \
+  --provenance=false \
+  -t <aws-account-id>.dkr.ecr.<region>.amazonaws.com/kakeibo-receipt-ocr:<tag> \
+  -f ocr-service/Dockerfile \
+  ocr-service
 ```
 
-## Daily Deploy
-- After the VM is bootstrapped, normal OCR deploys should use:
+The Dockerfile pre-downloads PaddleOCR detection and recognition models into `/opt/kakeibo/paddle-models`.
 
-```bash
-PYTHONPATH=tools/sre/src python3 -m kakeibo_sre deploy ocr-release --tag <tag>
-```
+## Lambda Configuration
 
-- This command:
-  - renders `.release/ocr.release.env`
-  - creates `/opt/kakeibo-ocr` if needed
-  - syncs `docker-compose.vm.yml`, `ocr.env.example`, and the OCR release env to `/opt/kakeibo-ocr`
-  - syncs local `ocr.env` too when `ocr-service/deploy/ocr.env` exists
-  - bootstraps `ocr.env` from `ocr.env.example` only when no local `ocr.env` was synced and `ocr.env` does not exist yet
-  - runs remote `docker compose pull && up -d`
+- Package type: container image
+- Architecture: `x86_64`
+- Handler: provided by image `CMD`, `app.main.handler`
+- Writable storage: `/tmp`
+- Recommended memory: start from 4096 MB and tune from CloudWatch duration/memory metrics.
+- Backend must set `RECEIPT_OCR_IMAGE_ADAPTER_URL` to the Lambda `/ocr/image` URL.

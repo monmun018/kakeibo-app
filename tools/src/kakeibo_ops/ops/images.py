@@ -21,6 +21,7 @@ class ImageTarget:
     dockerfile: Path
     context_dir: Path
     image_name: str
+    lambda_container: bool = False
 
 
 def supported_targets(config: AppConfig) -> dict[str, ImageTarget]:
@@ -28,7 +29,13 @@ def supported_targets(config: AppConfig) -> dict[str, ImageTarget]:
     return {
         "backend": ImageTarget("backend", root / "backend" / "Dockerfile", root / "backend", "backend"),
         "frontend": ImageTarget("frontend", root / "frontend" / "Dockerfile", root / "frontend", "frontend"),
-        "receipt-ocr": ImageTarget("receipt-ocr", root / "ocr-service" / "Dockerfile", root / "ocr-service", "receipt-ocr"),
+        "receipt-ocr": ImageTarget(
+            "receipt-ocr",
+            root / "ocr-service" / "Dockerfile",
+            root / "ocr-service",
+            "receipt-ocr",
+            lambda_container=True,
+        ),
     }
 
 
@@ -75,6 +82,20 @@ def resolve_docker_command() -> list[str]:
 
 def should_use_buildx() -> bool:
     return platform.system() == "Darwin"
+
+
+def should_use_buildx_for_target(target: ImageTarget) -> bool:
+    return target.lambda_container or should_use_buildx()
+
+
+def resolve_target_platform_for_target(target: ImageTarget) -> str:
+    if target.lambda_container:
+        return "linux/amd64"
+    return resolve_target_platform()
+
+
+def lambda_build_flags(target: ImageTarget) -> list[str]:
+    return ["--provenance=false"] if target.lambda_container else []
 
 
 def resolve_buildx_command() -> list[str]:
@@ -183,12 +204,13 @@ def build_image_command(config: AppConfig, service: str, tag: str) -> list[str]:
     target = supported_targets(config).get(service)
     if target is None:
         raise ImageConfigError(f"Unsupported service: {service}")
-    if should_use_buildx():
+    if should_use_buildx_for_target(target):
         return [
             *resolve_buildx_command(),
             "build",
             "--platform",
-            resolve_target_platform(),
+            resolve_target_platform_for_target(target),
+            *lambda_build_flags(target),
             "--load",
             "-t",
             image_ref(config, service, tag),
@@ -215,12 +237,13 @@ def publish_image_commands(config: AppConfig, service: str, tag: str) -> list[li
     target = supported_targets(config).get(service)
     if target is None:
         raise ImageConfigError(f"Unsupported service: {service}")
-    if should_use_buildx():
+    if should_use_buildx_for_target(target):
         return [[
             *resolve_buildx_command(),
             "build",
             "--platform",
-            resolve_target_platform(),
+            resolve_target_platform_for_target(target),
+            *lambda_build_flags(target),
             "--push",
             "-t",
             image_ref(config, service, tag),

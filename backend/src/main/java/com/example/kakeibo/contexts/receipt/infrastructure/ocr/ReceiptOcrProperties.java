@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 public class ReceiptOcrProperties {
 
     private int maxFilesPerReceipt = 5;
-    private long maxFileSizeBytes = 10_485_760L;
+    private long maxFileSizeBytes = 3_500_000L;
     private List<String> allowedContentTypes = new ArrayList<>(List.of("image/jpeg", "image/png", "application/pdf"));
     private String storageRoot = "/tmp/kakeibo-receipts";
     private int maxParseRetries = 2;
@@ -36,7 +36,7 @@ public class ReceiptOcrProperties {
     private String geminiEndpoint = "https://generativelanguage.googleapis.com/v1beta/models";
     private int geminiTimeoutSeconds = 45;
     private String imageAdapter = "noop";
-    private String imageAdapterUrl = "http://receipt-ocr:8000/ocr/image";
+    private String imageAdapterUrl = "";
     private int imageAdapterTimeoutSeconds = 30;
 
     public int getMaxFilesPerReceipt() {
