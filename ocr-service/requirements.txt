@@ -1,6 +1,5 @@
 fastapi
 mangum
-awslambdaric
 paddleocr
 python-multipart
 Pillow

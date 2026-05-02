@@ -7,6 +7,7 @@ This directory contains the stable runtime environment template for the OCR Lamb
 
 ## Expected Runtime
 - AWS Lambda container image
+- Base image: `public.ecr.aws/lambda/python:3.12`
 - Architecture: `x86_64`
 - Invocation: Function URL or API Gateway HTTP API
 - Public app stack calls OCR through:

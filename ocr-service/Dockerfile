@@ -1,6 +1,6 @@
-FROM openeuler/paddlepaddle:3.0.0-oe2403sp1
+FROM public.ecr.aws/lambda/python:3.12
 
-WORKDIR /var/task
+WORKDIR ${LAMBDA_TASK_ROOT}
 
 RUN dnf install -y \
         glib2 \
@@ -37,14 +37,14 @@ ENV OCR_IMAGE_JPEG_QUALITY=85
 ENV OCR_IMAGE_SAVE_OPTIMIZE=false
 
 COPY requirements.txt .
-RUN python3 -m pip install -r requirements.txt
+RUN python -m pip install paddlepaddle==3.2.0 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/ \
+    && python -m pip install -r requirements.txt
 
 COPY app ./app
 
 RUN mkdir -p "${PADDLE_OCR_BASE_DIR}" /tmp/.cache /tmp/.paddle \
-    && python3 -m app.download_models \
-    && chmod -R a+rX /opt/kakeibo /var/task \
+    && python -m app.download_models \
+    && chmod -R a+rX /opt/kakeibo "${LAMBDA_TASK_ROOT}" \
     && rm -rf /tmp/.cache /tmp/.paddle
 
-ENTRYPOINT ["python3", "-m", "awslambdaric"]
 CMD ["app.main.handler"]
