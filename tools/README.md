@@ -149,6 +149,8 @@ What the one-shot flow does:
 
 `bootstrap-vm` is idempotent and safe to run repeatedly on Ubuntu or Debian style hosts.
 
+The GHCR workflow publishes OCR as two variant tags on the same `receipt-ocr` image package: `<tag>-arm` for self-hosted ARM Compose and `<tag>-lambda` for AWS Lambda.
+
 Note:
 - for one-shot deploy, `main.host` in `tools/deploy.targets.yaml` is the source of truth for the staged `HOST_IP`
 - if local `.env.prod` still contains an old IP, the tool rewrites the staged deploy copy to match `main.host` during main-app deploy

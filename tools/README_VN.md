@@ -149,6 +149,8 @@ One-shot flow sẽ làm:
 
 `bootstrap-vm` là lệnh idempotent và có thể chạy lặp lại an toàn trên Ubuntu hoặc Debian.
 
+Workflow GHCR publish OCR thành hai variant tag trên cùng package image `receipt-ocr`: `<tag>-arm` cho self-hosted ARM Compose và `<tag>-lambda` cho AWS Lambda.
+
 Lưu ý:
 - với one-shot deploy, `main.host` trong `tools/deploy.targets.yaml` là nguồn sự thật cho `HOST_IP` được stage sang VM
 - nếu local `.env.prod` đang chứa IP cũ, tool sẽ normalize lại file staged theo `main.host` khi deploy main app

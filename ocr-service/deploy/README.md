@@ -28,6 +28,10 @@ docker buildx build \
 
 The Dockerfile pre-downloads PaddleOCR detection and recognition models into `/opt/kakeibo/.paddlex/official_models`.
 
+The GHCR publish workflow builds two OCR variants:
+- `receipt-ocr:<tag>-lambda` from `ocr-service/Dockerfile` for AWS Lambda.
+- `receipt-ocr:<tag>-arm` from `ocr-service/Dockerfile.arm` for self-hosted ARM Compose deployments.
+
 ## Lambda Configuration
 
 - Package type: container image
