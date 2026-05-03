@@ -112,6 +112,7 @@ RECEIPT_OCR_IMAGE_ADAPTER_URL=http://localhost:8000/ocr/image
 - Be careful to use the exact key `RABBITMQ_PASSWORD`; a typo such as `RABBITMQ_PASSWOR` will cause RabbitMQ authentication to fail.
 - OCR adapter modes are exactly `noop`, `lambda`, and `self-host`.
 - If you do not set `RECEIPT_OCR_IMAGE_ADAPTER=self-host` or `lambda`, the backend will stay on the `noop` OCR adapter and image OCR requests will return empty text.
+- The `lambda` adapter always stages image bytes in S3 before calling `/ocr/image`; set `RECEIPT_OCR_LAMBDA_S3_BUCKET` and `RECEIPT_OCR_LAMBDA_S3_REGION` in production.
 
 ## Production Release
 The recommended production path is the one-shot release command.

@@ -4,3 +4,4 @@ paddleocr
 python-multipart
 Pillow
 uvicorn
+boto3

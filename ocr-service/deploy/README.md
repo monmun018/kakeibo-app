@@ -36,3 +36,5 @@ The Dockerfile pre-downloads PaddleOCR detection and recognition models into `/o
 - Writable storage: `/tmp`
 - Recommended memory: start from 4096 MB and tune from CloudWatch duration/memory metrics.
 - Backend must set `RECEIPT_OCR_IMAGE_ADAPTER=lambda` and `RECEIPT_OCR_IMAGE_ADAPTER_URL` to the Lambda `/ocr/image` URL.
+- Backend uploads Lambda OCR images to S3 and sends a JSON S3 reference to `/ocr/image`; configure `RECEIPT_OCR_LAMBDA_S3_BUCKET`, `RECEIPT_OCR_LAMBDA_S3_REGION`, and optional `RECEIPT_OCR_LAMBDA_S3_PREFIX`.
+- Backend runtime IAM needs `s3:PutObject` and `s3:DeleteObject` on the staging prefix. Lambda runtime IAM needs `s3:GetObject` on the same prefix.

@@ -18,7 +18,7 @@ class ImageOcrAdapterConfigurationTest {
     @Test
     void selectsNoopAdapter() {
         ReceiptOcrProperties properties = properties("noop");
-        RemoteImageOcrAdapter remoteAdapter = new RemoteImageOcrAdapter(properties, objectMapper);
+        RemoteImageOcrAdapter remoteAdapter = remoteAdapter(properties);
 
         ImageOcrAdapter adapter = configuration.imageOcrAdapter(properties, noopAdapter, remoteAdapter);
 
@@ -28,7 +28,9 @@ class ImageOcrAdapterConfigurationTest {
     @Test
     void selectsLambdaAdapterAsRemoteHttpAdapter() {
         ReceiptOcrProperties properties = properties("lambda");
-        RemoteImageOcrAdapter remoteAdapter = new RemoteImageOcrAdapter(properties, objectMapper);
+        properties.setLambdaS3Bucket("receipt-ocr-staging");
+        properties.setLambdaS3Region("ap-northeast-1");
+        RemoteImageOcrAdapter remoteAdapter = remoteAdapter(properties);
 
         ImageOcrAdapter adapter = configuration.imageOcrAdapter(properties, noopAdapter, remoteAdapter);
 
@@ -40,7 +42,7 @@ class ImageOcrAdapterConfigurationTest {
     @Test
     void selectsSelfHostAdapterAsRemoteHttpAdapter() {
         ReceiptOcrProperties properties = properties("self-host");
-        RemoteImageOcrAdapter remoteAdapter = new RemoteImageOcrAdapter(properties, objectMapper);
+        RemoteImageOcrAdapter remoteAdapter = remoteAdapter(properties);
 
         ImageOcrAdapter adapter = configuration.imageOcrAdapter(properties, noopAdapter, remoteAdapter);
 
@@ -49,11 +51,21 @@ class ImageOcrAdapterConfigurationTest {
         assertThat(adapter.auditMetadata().engine()).isEqualTo("self-host-http-image-ocr");
     }
 
+    @Test
+    void rejectsLambdaAdapterWithoutS3Config() {
+        ReceiptOcrProperties properties = properties("lambda");
+        RemoteImageOcrAdapter remoteAdapter = remoteAdapter(properties);
+
+        assertThatThrownBy(() -> configuration.imageOcrAdapter(properties, noopAdapter, remoteAdapter))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("RECEIPT_OCR_LAMBDA_S3_BUCKET is required");
+    }
+
     @ParameterizedTest
     @MethodSource("unsupportedAdapters")
     void rejectsUnsupportedAdapter(String adapterName) {
         ReceiptOcrProperties properties = properties(adapterName);
-        RemoteImageOcrAdapter remoteAdapter = new RemoteImageOcrAdapter(properties, objectMapper);
+        RemoteImageOcrAdapter remoteAdapter = remoteAdapter(properties);
 
         assertThatThrownBy(() -> configuration.imageOcrAdapter(properties, noopAdapter, remoteAdapter))
                 .isInstanceOf(IllegalStateException.class)
@@ -69,5 +81,9 @@ class ImageOcrAdapterConfigurationTest {
         properties.setImageAdapter(adapter);
         properties.setImageAdapterUrl("http://receipt-ocr:8000/ocr/image");
         return properties;
+    }
+
+    private RemoteImageOcrAdapter remoteAdapter(ReceiptOcrProperties properties) {
+        return new RemoteImageOcrAdapter(properties, objectMapper, new LambdaOcrS3Storage(properties));
     }
 }

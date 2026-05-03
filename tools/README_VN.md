@@ -113,6 +113,7 @@ RECEIPT_OCR_IMAGE_ADAPTER_URL=http://localhost:8000/ocr/image
 - Cần dùng đúng key `RABBITMQ_PASSWORD`; nếu gõ nhầm như `RABBITMQ_PASSWOR` thì RabbitMQ sẽ báo sai mật khẩu.
 - OCR adapter chỉ có đúng 3 mode `noop`, `lambda`, và `self-host`.
 - Nếu không set `RECEIPT_OCR_IMAGE_ADAPTER=self-host` hoặc `lambda` thì backend vẫn dùng adapter `noop`, và OCR ảnh sẽ trả về text rỗng.
+- Adapter `lambda` luôn staging bytes ảnh lên S3 trước khi gọi `/ocr/image`; production cần set `RECEIPT_OCR_LAMBDA_S3_BUCKET` và `RECEIPT_OCR_LAMBDA_S3_REGION`.
 
 ## Production Release
 Luồng production được khuyến nghị là one-shot release.
