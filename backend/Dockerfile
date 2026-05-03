@@ -1,4 +1,6 @@
-FROM eclipse-temurin:21-jdk AS build
+# syntax=docker/dockerfile:1.7
+
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS build
 WORKDIR /app
 
 # Copy build scripts and metadata first for better layer caching
@@ -9,12 +11,12 @@ COPY gradle ./gradle
 RUN chmod +x gradlew
 
 # Resolve dependencies before source copy to improve cache hit rate
-RUN ./gradlew --no-daemon dependencies
+RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon dependencies
 
 COPY src ./src
 
 # Build the bootable jar and normalize output name for the runtime stage
-RUN ./gradlew --no-daemon bootJar \
+RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon bootJar \
     && JAR_PATH="$(find build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -n 1)" \
     && test -n "$JAR_PATH" \
     && cp "$JAR_PATH" build/libs/app.jar
