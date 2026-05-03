@@ -41,6 +41,8 @@ dependencies {
     // Utils
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
+    implementation platform('software.amazon.awssdk:bom:2.29.52')
+    implementation 'software.amazon.awssdk:s3'
     implementation('org.apache.pdfbox:pdfbox:3.0.2') {
         exclude group: 'commons-logging', module: 'commons-logging'
     }

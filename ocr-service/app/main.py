@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from PIL import Image, ImageOps
 
 from app.ocr_engine import configure_runtime_environment, create_ocr_engine, env_bool, validate_runtime_model_dirs
+from app.s3_payload import download_s3_payload
 
 
 configure_runtime_environment()
@@ -32,7 +33,10 @@ class OcrWarning(BaseModel):
 class ImageOcrRequest(BaseModel):
     fileName: str | None = None
     contentType: str | None = None
-    imageBase64: str = Field(min_length=1)
+    imageBase64: str | None = Field(default=None, min_length=1)
+    s3Uri: str | None = Field(default=None, min_length=1)
+    bucket: str | None = Field(default=None, min_length=1)
+    key: str | None = Field(default=None, min_length=1)
 
 
 class ImageOcrResponse(BaseModel):
@@ -143,6 +147,11 @@ async def extract_request_payload(request: Request) -> tuple[bytes, str | None, 
 
     try:
         payload = ImageOcrRequest.model_validate(await request.json())
+        if payload.s3Uri or (payload.bucket and payload.key):
+            image_bytes = download_s3_payload(payload.s3Uri, payload.bucket, payload.key)
+            return image_bytes, payload.fileName, payload.contentType
+        if not payload.imageBase64:
+            raise HTTPException(status_code=400, detail="JSON payload must include imageBase64 or S3 reference")
         image_bytes = base64.b64decode(payload.imageBase64, validate=True)
         return image_bytes, payload.fileName, payload.contentType
     except HTTPException:

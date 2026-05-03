@@ -105,12 +105,14 @@ RABBITMQ_VHOST=/
 JWT_SECRET=change-me-dev-secret
 JWT_EXP_SECONDS=3600
 JWT_REFRESH_EXP_SECONDS=604800
-RECEIPT_OCR_IMAGE_ADAPTER=remote
+RECEIPT_OCR_IMAGE_ADAPTER=self-host
 RECEIPT_OCR_IMAGE_ADAPTER_URL=http://localhost:8000/ocr/image
 ```
 
 - Be careful to use the exact key `RABBITMQ_PASSWORD`; a typo such as `RABBITMQ_PASSWOR` will cause RabbitMQ authentication to fail.
-- If you do not set `RECEIPT_OCR_IMAGE_ADAPTER=remote`, the backend will stay on the `noop` OCR adapter and image OCR requests will return empty text.
+- OCR adapter modes are exactly `noop`, `lambda`, and `self-host`.
+- If you do not set `RECEIPT_OCR_IMAGE_ADAPTER=self-host` or `lambda`, the backend will stay on the `noop` OCR adapter and image OCR requests will return empty text.
+- The `lambda` adapter always stages image bytes in S3 before calling `/ocr/image`; set `RECEIPT_OCR_LAMBDA_S3_BUCKET` and `RECEIPT_OCR_LAMBDA_S3_REGION` in production.
 
 ## Production Release
 The recommended production path is the one-shot release command.
@@ -146,6 +148,8 @@ What the one-shot flow does:
 8. Sync main assets, log the main VM into OCI if `oci.service_account_key_file` is configured, then pull and restart the main stack.
 
 `bootstrap-vm` is idempotent and safe to run repeatedly on Ubuntu or Debian style hosts.
+
+The GHCR workflow publishes OCR as two variant tags on the same `receipt-ocr` image package: `<tag>-arm` for self-hosted ARM Compose and `<tag>-lambda` for AWS Lambda.
 
 Note:
 - for one-shot deploy, `main.host` in `tools/deploy.targets.yaml` is the source of truth for the staged `HOST_IP`

@@ -50,8 +50,27 @@ services:
       JWT_EXP_SECONDS: 3600
       JWT_REFRESH_EXP_SECONDS: 604800
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      RECEIPT_OCR_IMAGE_ADAPTER: ${RECEIPT_OCR_IMAGE_ADAPTER:-noop}
+      RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:-http://receipt-ocr:8000/ocr/image}
+      RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS: ${RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS:-30}
     ports:
       - "8080:8080"
+    restart: unless-stopped
+
+  receipt-ocr:
+    build: ./ocr-service
+    container_name: kakeibo-receipt-ocr
+    profiles:
+      - ocr
+    entrypoint: ["python", "-m", "uvicorn"]
+    command: ["app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
     restart: unless-stopped
 
   frontend:

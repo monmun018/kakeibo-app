@@ -38,6 +38,9 @@ public class ReceiptOcrProperties {
     private String imageAdapter = "noop";
     private String imageAdapterUrl = "";
     private int imageAdapterTimeoutSeconds = 30;
+    private String lambdaS3Bucket = "";
+    private String lambdaS3Region = "";
+    private String lambdaS3Prefix = "receipt-ocr/lambda-staging";
 
     public int getMaxFilesPerReceipt() {
         return maxFilesPerReceipt;
@@ -269,5 +272,29 @@ public class ReceiptOcrProperties {
 
     public void setImageAdapterTimeoutSeconds(int imageAdapterTimeoutSeconds) {
         this.imageAdapterTimeoutSeconds = imageAdapterTimeoutSeconds;
+    }
+
+    public String getLambdaS3Bucket() {
+        return lambdaS3Bucket;
+    }
+
+    public void setLambdaS3Bucket(String lambdaS3Bucket) {
+        this.lambdaS3Bucket = lambdaS3Bucket;
+    }
+
+    public String getLambdaS3Region() {
+        return lambdaS3Region;
+    }
+
+    public void setLambdaS3Region(String lambdaS3Region) {
+        this.lambdaS3Region = lambdaS3Region;
+    }
+
+    public String getLambdaS3Prefix() {
+        return lambdaS3Prefix;
+    }
+
+    public void setLambdaS3Prefix(String lambdaS3Prefix) {
+        this.lambdaS3Prefix = lambdaS3Prefix;
     }
 }

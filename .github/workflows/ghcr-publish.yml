@@ -12,10 +12,15 @@ on:
         required: false
         default: linux/arm64
         type: string
-      ocr-platforms:
-        description: Target platform list for receipt OCR.
+      ocr-arm-platforms:
+        description: Target platform list for self-hosted ARM receipt OCR.
         required: false
         default: linux/arm64
+        type: string
+      ocr-lambda-platforms:
+        description: Target platform list for Lambda receipt OCR.
+        required: false
+        default: linux/amd64
         type: string
   push:
     branches:
@@ -34,7 +39,8 @@ env:
   IMAGE_PREFIX: ${{ github.event.repository.name }}
   IMAGE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
   APP_TARGET_PLATFORMS: ${{ github.event.inputs.platforms || 'linux/arm64' }}
-  OCR_TARGET_PLATFORMS: ${{ github.event.inputs['ocr-platforms'] || 'linux/arm64' }}
+  OCR_ARM_TARGET_PLATFORMS: ${{ github.event.inputs['ocr-arm-platforms'] || 'linux/arm64' }}
+  OCR_LAMBDA_TARGET_PLATFORMS: ${{ github.event.inputs['ocr-lambda-platforms'] || 'linux/amd64' }}
 
 jobs:
   changes:
@@ -79,8 +85,8 @@ jobs:
 
           services='[]'
           add_service() {
-            services="$(jq -c --arg service "$1" --arg image "$2" --arg context "$3" --arg dockerfile "$4" \
-              '. + [{service: $service, image: $image, context: $context, dockerfile: $dockerfile}]' <<< "$services")"
+            services="$(jq -c --arg service "$1" --arg image "$2" --arg context "$3" --arg dockerfile "$4" --arg variant "${5:-}" \
+              '. + [{service: $service, image: $image, context: $context, dockerfile: $dockerfile, variant: $variant}]' <<< "$services")"
           }
 
           if [ "$include_all" = "true" ] || [ "$BACKEND_CHANGED" = "true" ]; then
@@ -90,7 +96,8 @@ jobs:
             add_service frontend frontend ./frontend ./frontend/Dockerfile
           fi
           if [ "$include_all" = "true" ] || [ "$RECEIPT_OCR_CHANGED" = "true" ]; then
-            add_service receipt-ocr receipt-ocr ./ocr-service ./ocr-service/Dockerfile
+            add_service receipt-ocr-arm receipt-ocr ./ocr-service ./ocr-service/Dockerfile.arm arm
+            add_service receipt-ocr-lambda receipt-ocr ./ocr-service ./ocr-service/Dockerfile lambda
           fi
 
           echo "services={\"include\":$services}" >> "$GITHUB_OUTPUT"
@@ -128,10 +135,17 @@ jobs:
           if [ -z "$tag" ]; then
             tag="${GITHUB_SHA::7}"
           fi
+          variant="${{ matrix.variant }}"
+          tag_suffix=""
+          if [ -n "$variant" ]; then
+            tag_suffix="-$variant"
+          fi
           image="$REGISTRY/$owner/$repo-${{ matrix.image }}"
           {
             echo "image=$image"
-            echo "tag=$tag"
+            echo "tag=$tag$tag_suffix"
+            echo "sha_tag=sha-${GITHUB_SHA}$tag_suffix"
+            echo "latest_tag=latest$tag_suffix"
             echo "created=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           } >> "$GITHUB_OUTPUT"
 
@@ -140,8 +154,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ matrix.service }}" = "receipt-ocr" ]; then
-            platforms="$OCR_TARGET_PLATFORMS"
+          if [ "${{ matrix.variant }}" = "arm" ]; then
+            platforms="$OCR_ARM_TARGET_PLATFORMS"
+          elif [ "${{ matrix.variant }}" = "lambda" ]; then
+            platforms="$OCR_LAMBDA_TARGET_PLATFORMS"
           else
             platforms="$APP_TARGET_PLATFORMS"
           fi
@@ -166,8 +182,8 @@ jobs:
           push: true
           tags: |
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
-            ${{ steps.meta.outputs.image }}:sha-${{ github.sha }}
-            ${{ steps.meta.outputs.image }}:latest
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha_tag }}
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.latest_tag }}
           labels: |
             org.opencontainers.image.created=${{ steps.meta.outputs.created }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -175,3 +191,5 @@ jobs:
             org.opencontainers.image.title=kakeibo-${{ matrix.service }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          provenance: false
+          sbom: false

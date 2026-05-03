@@ -106,12 +106,14 @@ RABBITMQ_VHOST=/
 JWT_SECRET=change-me-dev-secret
 JWT_EXP_SECONDS=3600
 JWT_REFRESH_EXP_SECONDS=604800
-RECEIPT_OCR_IMAGE_ADAPTER=remote
+RECEIPT_OCR_IMAGE_ADAPTER=self-host
 RECEIPT_OCR_IMAGE_ADAPTER_URL=http://localhost:8000/ocr/image
 ```
 
 - Cần dùng đúng key `RABBITMQ_PASSWORD`; nếu gõ nhầm như `RABBITMQ_PASSWOR` thì RabbitMQ sẽ báo sai mật khẩu.
-- Nếu không set `RECEIPT_OCR_IMAGE_ADAPTER=remote` thì backend vẫn dùng adapter `noop`, và OCR ảnh sẽ trả về text rỗng.
+- OCR adapter chỉ có đúng 3 mode `noop`, `lambda`, và `self-host`.
+- Nếu không set `RECEIPT_OCR_IMAGE_ADAPTER=self-host` hoặc `lambda` thì backend vẫn dùng adapter `noop`, và OCR ảnh sẽ trả về text rỗng.
+- Adapter `lambda` luôn staging bytes ảnh lên S3 trước khi gọi `/ocr/image`; production cần set `RECEIPT_OCR_LAMBDA_S3_BUCKET` và `RECEIPT_OCR_LAMBDA_S3_REGION`.
 
 ## Production Release
 Luồng production được khuyến nghị là one-shot release.
@@ -146,6 +148,8 @@ One-shot flow sẽ làm:
 8. Sync asset main app, login OCI trên main VM nếu có `oci.service_account_key_file`, rồi pull image và restart toàn bộ main stack.
 
 `bootstrap-vm` là lệnh idempotent và có thể chạy lặp lại an toàn trên Ubuntu hoặc Debian.
+
+Workflow GHCR publish OCR thành hai variant tag trên cùng package image `receipt-ocr`: `<tag>-arm` cho self-hosted ARM Compose và `<tag>-lambda` cho AWS Lambda.
 
 Lưu ý:
 - với one-shot deploy, `main.host` trong `tools/deploy.targets.yaml` là nguồn sự thật cho `HOST_IP` được stage sang VM
