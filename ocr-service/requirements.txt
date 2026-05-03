@@ -3,3 +3,4 @@ mangum
 paddleocr
 python-multipart
 Pillow
+uvicorn

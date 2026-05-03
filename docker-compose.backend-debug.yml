@@ -82,7 +82,7 @@ services:
 # Backend debug mode:
 # - Run backend from IntelliJ/IDE on the host machine.
 # - Point the backend OCR client to the OCR service started above:
-#   RECEIPT_OCR_IMAGE_ADAPTER=remote
+#   RECEIPT_OCR_IMAGE_ADAPTER=self-host
 #   RECEIPT_OCR_IMAGE_ADAPTER_URL=http://localhost:8000/ocr/image
 
 volumes:

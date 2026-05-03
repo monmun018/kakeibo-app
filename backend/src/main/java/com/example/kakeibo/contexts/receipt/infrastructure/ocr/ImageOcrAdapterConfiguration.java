@@ -19,7 +19,7 @@ public class ImageOcrAdapterConfiguration {
                 : properties.getImageAdapter().trim().toLowerCase(Locale.ROOT);
         return switch (adapter) {
             case "noop" -> noopImageOcrAdapter;
-            case "remote", "http", "paddleocr" -> remoteImageOcrAdapter;
+            case "lambda", "self-host" -> remoteImageOcrAdapter;
             default -> throw new IllegalStateException("Unsupported receipt OCR image adapter: " + adapter);
         };
     }

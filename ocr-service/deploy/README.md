@@ -35,4 +35,4 @@ The Dockerfile pre-downloads PaddleOCR detection and recognition models into `/o
 - Handler: provided by image `CMD`, `app.main.handler`
 - Writable storage: `/tmp`
 - Recommended memory: start from 4096 MB and tune from CloudWatch duration/memory metrics.
-- Backend must set `RECEIPT_OCR_IMAGE_ADAPTER_URL` to the Lambda `/ocr/image` URL.
+- Backend must set `RECEIPT_OCR_IMAGE_ADAPTER=lambda` and `RECEIPT_OCR_IMAGE_ADAPTER_URL` to the Lambda `/ocr/image` URL.

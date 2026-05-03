@@ -57,8 +57,8 @@ services:
       JWT_REFRESH_EXP_SECONDS: ${JWT_REFRESH_EXP_SECONDS:-604800}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       JAVA_OPTS: ${JAVA_OPTS:-}
-      RECEIPT_OCR_IMAGE_ADAPTER: ${RECEIPT_OCR_IMAGE_ADAPTER:-remote}
-      RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:?Set RECEIPT_OCR_IMAGE_ADAPTER_URL to the Lambda OCR /ocr/image endpoint}
+      RECEIPT_OCR_IMAGE_ADAPTER: ${RECEIPT_OCR_IMAGE_ADAPTER:-lambda}
+      RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:?Set RECEIPT_OCR_IMAGE_ADAPTER_URL to the selected OCR /ocr/image endpoint}
       RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS: ${RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS:-30}
       RECEIPT_OCR_LLM_PROVIDER: ${RECEIPT_OCR_LLM_PROVIDER:-gemini}
       RECEIPT_OCR_LLM_MAX_INPUT_CHARS: ${RECEIPT_OCR_LLM_MAX_INPUT_CHARS:-8000}
@@ -67,6 +67,30 @@ services:
       RECEIPT_OCR_GEMINI_TIMEOUT_SECONDS: ${RECEIPT_OCR_GEMINI_TIMEOUT_SECONDS:-45}
       RECEIPT_OCR_MODEL_NAME: ${RECEIPT_OCR_MODEL_NAME:-gemini-2.5-flash}
       RECEIPT_OCR_PROMPT_VERSION: ${RECEIPT_OCR_PROMPT_VERSION:-gemini-receipt-v1}
+    restart: unless-stopped
+
+  receipt-ocr:
+    image: ${RECEIPT_OCR_IMAGE:-kakeibo/receipt-ocr:prod}
+    container_name: kakeibo-receipt-ocr
+    profiles:
+      - ocr
+    entrypoint: ["python", "-m", "uvicorn"]
+    command: ["app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      PADDLEOCR_LANG: ${PADDLEOCR_LANG:-japan}
+      PADDLEOCR_DEVICE: ${PADDLEOCR_DEVICE:-cpu}
+      OCR_MAX_INPUT_BYTES: ${OCR_MAX_INPUT_BYTES:-3500000}
+      OCR_MAX_CONCURRENT_REQUESTS: ${OCR_MAX_CONCURRENT_REQUESTS:-1}
+      OCR_REQUEST_QUEUE_TIMEOUT_SECONDS: ${OCR_REQUEST_QUEUE_TIMEOUT_SECONDS:-10}
+      OCR_THREADPOOL_WORKERS: ${OCR_THREADPOOL_WORKERS:-1}
+      OCR_IMAGE_MAX_DIMENSION: ${OCR_IMAGE_MAX_DIMENSION:-1800}
+      OCR_IMAGE_JPEG_QUALITY: ${OCR_IMAGE_JPEG_QUALITY:-85}
+      OCR_IMAGE_SAVE_OPTIMIZE: ${OCR_IMAGE_SAVE_OPTIMIZE:-false}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
     restart: unless-stopped
 
   frontend:

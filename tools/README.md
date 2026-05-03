@@ -105,12 +105,13 @@ RABBITMQ_VHOST=/
 JWT_SECRET=change-me-dev-secret
 JWT_EXP_SECONDS=3600
 JWT_REFRESH_EXP_SECONDS=604800
-RECEIPT_OCR_IMAGE_ADAPTER=remote
+RECEIPT_OCR_IMAGE_ADAPTER=self-host
 RECEIPT_OCR_IMAGE_ADAPTER_URL=http://localhost:8000/ocr/image
 ```
 
 - Be careful to use the exact key `RABBITMQ_PASSWORD`; a typo such as `RABBITMQ_PASSWOR` will cause RabbitMQ authentication to fail.
-- If you do not set `RECEIPT_OCR_IMAGE_ADAPTER=remote`, the backend will stay on the `noop` OCR adapter and image OCR requests will return empty text.
+- OCR adapter modes are exactly `noop`, `lambda`, and `self-host`.
+- If you do not set `RECEIPT_OCR_IMAGE_ADAPTER=self-host` or `lambda`, the backend will stay on the `noop` OCR adapter and image OCR requests will return empty text.
 
 ## Production Release
 The recommended production path is the one-shot release command.

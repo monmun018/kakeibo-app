@@ -16,6 +16,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,7 +42,17 @@ public class RemoteImageOcrAdapter implements ImageOcrAdapter {
 
     @Override
     public ImageOcrAuditMetadata auditMetadata() {
-        return new ImageOcrAuditMetadata("remote", "remote-http-image-ocr");
+        return switch (normalizedAdapter()) {
+            case "lambda" -> new ImageOcrAuditMetadata("aws-lambda", "lambda-http-image-ocr");
+            case "self-host" -> new ImageOcrAuditMetadata("self-host", "self-host-http-image-ocr");
+            default -> new ImageOcrAuditMetadata("remote", "remote-http-image-ocr");
+        };
+    }
+
+    private String normalizedAdapter() {
+        return properties.getImageAdapter() == null
+                ? "remote"
+                : properties.getImageAdapter().trim().toLowerCase(Locale.ROOT);
     }
 
     @Override
