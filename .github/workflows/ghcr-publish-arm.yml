@@ -1,4 +1,4 @@
-name: Publish Docker images to GHCR
+name: Publish ARM Docker images to GHCR
 
 on:
   workflow_dispatch:
@@ -8,19 +8,9 @@ on:
         required: false
         type: string
       platforms:
-        description: Target platform list for backend and frontend.
+        description: Target ARM platform list.
         required: false
         default: linux/arm64
-        type: string
-      ocr-arm-platforms:
-        description: Target platform list for self-hosted ARM receipt OCR.
-        required: false
-        default: linux/arm64
-        type: string
-      ocr-lambda-platforms:
-        description: Target platform list for Lambda receipt OCR.
-        required: false
-        default: linux/amd64
         type: string
   push:
     branches:
@@ -38,14 +28,12 @@ env:
   IMAGE_NAMESPACE: ${{ github.repository_owner }}
   IMAGE_PREFIX: ${{ github.event.repository.name }}
   IMAGE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-  APP_TARGET_PLATFORMS: ${{ github.event.inputs.platforms || 'linux/arm64' }}
-  OCR_ARM_TARGET_PLATFORMS: ${{ github.event.inputs['ocr-arm-platforms'] || 'linux/arm64' }}
-  OCR_LAMBDA_TARGET_PLATFORMS: ${{ github.event.inputs['ocr-lambda-platforms'] || 'linux/amd64' }}
+  TARGET_PLATFORMS: ${{ github.event.inputs.platforms || 'linux/arm64' }}
 
 jobs:
   changes:
-    name: Detect image changes
-    runs-on: ubuntu-latest
+    name: Detect ARM image changes
+    runs-on: ubuntu-24.04-arm
     outputs:
       services: ${{ steps.matrix.outputs.services }}
       has_changes: ${{ steps.matrix.outputs.has_changes }}
@@ -61,13 +49,13 @@ jobs:
           filters: |
             backend:
               - 'backend/**'
-              - '.github/workflows/ghcr-publish.yml'
+              - '.github/workflows/ghcr-publish-arm.yml'
             frontend:
               - 'frontend/**'
-              - '.github/workflows/ghcr-publish.yml'
-            receipt-ocr:
+              - '.github/workflows/ghcr-publish-arm.yml'
+            receipt-ocr-arm:
               - 'ocr-service/**'
-              - '.github/workflows/ghcr-publish.yml'
+              - '.github/workflows/ghcr-publish-arm.yml'
 
       - name: Build service matrix
         id: matrix
@@ -75,7 +63,7 @@ jobs:
         env:
           BACKEND_CHANGED: ${{ steps.filter.outputs.backend }}
           FRONTEND_CHANGED: ${{ steps.filter.outputs.frontend }}
-          RECEIPT_OCR_CHANGED: ${{ steps.filter.outputs['receipt-ocr'] }}
+          RECEIPT_OCR_ARM_CHANGED: ${{ steps.filter.outputs['receipt-ocr-arm'] }}
         run: |
           set -euo pipefail
           include_all=false
@@ -95,9 +83,8 @@ jobs:
           if [ "$include_all" = "true" ] || [ "$FRONTEND_CHANGED" = "true" ]; then
             add_service frontend frontend ./frontend ./frontend/Dockerfile
           fi
-          if [ "$include_all" = "true" ] || [ "$RECEIPT_OCR_CHANGED" = "true" ]; then
+          if [ "$include_all" = "true" ] || [ "$RECEIPT_OCR_ARM_CHANGED" = "true" ]; then
             add_service receipt-ocr-arm receipt-ocr ./ocr-service ./ocr-service/Dockerfile.arm arm
-            add_service receipt-ocr-lambda receipt-ocr ./ocr-service ./ocr-service/Dockerfile lambda
           fi
 
           echo "services={\"include\":$services}" >> "$GITHUB_OUTPUT"
@@ -111,7 +98,7 @@ jobs:
     name: Build and push ${{ matrix.service }}
     needs: changes
     if: needs.changes.outputs.has_changes == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.services) }}
@@ -128,7 +115,7 @@ jobs:
           owner="$(printf '%s' "$IMAGE_NAMESPACE" | tr '[:upper:]' '[:lower:]')"
           repo="$(printf '%s' "$IMAGE_PREFIX" | tr '[:upper:]' '[:lower:]')"
           raw_tag="$IMAGE_TAG"
-          if [ "$raw_tag" = "main" ]; then
+          if [ "$raw_tag" = "main" ] || [ "$raw_tag" = "master" ]; then
             raw_tag="${GITHUB_SHA::7}"
           fi
           tag="$(printf '%s' "$raw_tag" | sed -E 's/[^A-Za-z0-9_.-]+/-/g; s/^-+//; s/-+$//')"
@@ -149,20 +136,6 @@ jobs:
             echo "created=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Resolve target platforms
-        id: platforms
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ matrix.variant }}" = "arm" ]; then
-            platforms="$OCR_ARM_TARGET_PLATFORMS"
-          elif [ "${{ matrix.variant }}" = "lambda" ]; then
-            platforms="$OCR_LAMBDA_TARGET_PLATFORMS"
-          else
-            platforms="$APP_TARGET_PLATFORMS"
-          fi
-          echo "platforms=$platforms" >> "$GITHUB_OUTPUT"
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -173,12 +146,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push image
+      - name: Build and push ARM image
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
-          platforms: ${{ steps.platforms.outputs.platforms }}
+          platforms: ${{ env.TARGET_PLATFORMS }}
           push: true
           tags: |
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
