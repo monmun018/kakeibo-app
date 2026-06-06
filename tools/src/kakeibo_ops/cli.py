@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from typing import Sequence
 
-from .commands import compose, deploy, env, health, image, ocr, release, service
+from .commands import deploy
 from .output import format_error
 from .repo import RepoRootError
 
@@ -13,14 +13,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--repo-root", help="Override repository root discovery")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    env.register(subparsers)
-    compose.register(subparsers)
     deploy.register(subparsers)
-    image.register(subparsers)
-    release.register(subparsers)
-    service.register(subparsers)
-    health.register(subparsers)
-    ocr.register(subparsers)
     return parser
 
 

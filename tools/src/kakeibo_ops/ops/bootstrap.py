@@ -51,7 +51,7 @@ def build_bootstrap_vm_command() -> str:
               sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
           fi
           sudo apt-get update
-          sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+          sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
           sudo systemctl enable --now docker
         fi
 
