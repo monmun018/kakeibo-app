@@ -1,0 +1,188 @@
+name: Docker build check
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "ocr-service/**"
+      - "deploy/observability/**"
+      - ".github/workflows/docker-build-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Detect image build inputs
+    runs-on: ubuntu-latest
+    outputs:
+      arm_services: ${{ steps.matrix.outputs.arm_services }}
+      has_arm_changes: ${{ steps.matrix.outputs.has_arm_changes }}
+      amd_services: ${{ steps.matrix.outputs.amd_services }}
+      has_amd_changes: ${{ steps.matrix.outputs.has_amd_changes }}
+      observability_changed: ${{ steps.matrix.outputs.observability_changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect changed paths
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            backend:
+              - "backend/**"
+              - ".github/workflows/docker-build-check.yml"
+            frontend:
+              - "frontend/**"
+              - ".github/workflows/docker-build-check.yml"
+            receipt-ocr:
+              - "ocr-service/**"
+              - ".github/workflows/docker-build-check.yml"
+            observability:
+              - "deploy/observability/**"
+              - ".github/workflows/docker-build-check.yml"
+
+      - name: Build matrices
+        id: matrix
+        shell: bash
+        env:
+          BACKEND_CHANGED: ${{ steps.filter.outputs.backend }}
+          FRONTEND_CHANGED: ${{ steps.filter.outputs.frontend }}
+          RECEIPT_OCR_CHANGED: ${{ steps.filter.outputs['receipt-ocr'] }}
+          OBSERVABILITY_CHANGED: ${{ steps.filter.outputs.observability }}
+        run: |
+          set -euo pipefail
+          include_all=false
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            include_all=true
+          fi
+
+          arm_services='[]'
+          amd_services='[]'
+
+          add_arm_service() {
+            arm_services="$(jq -c --arg service "$1" --arg context "$2" --arg dockerfile "$3" \
+              '. + [{service: $service, context: $context, dockerfile: $dockerfile}]' <<< "$arm_services")"
+          }
+
+          add_amd_service() {
+            amd_services="$(jq -c --arg service "$1" --arg context "$2" --arg dockerfile "$3" \
+              '. + [{service: $service, context: $context, dockerfile: $dockerfile}]' <<< "$amd_services")"
+          }
+
+          if [ "$include_all" = "true" ] || [ "${BACKEND_CHANGED:-false}" = "true" ]; then
+            add_arm_service backend ./backend ./backend/Dockerfile
+          fi
+          if [ "$include_all" = "true" ] || [ "${FRONTEND_CHANGED:-false}" = "true" ]; then
+            add_arm_service frontend ./frontend ./frontend/Dockerfile
+          fi
+          if [ "$include_all" = "true" ] || [ "${RECEIPT_OCR_CHANGED:-false}" = "true" ]; then
+            add_arm_service receipt-ocr-arm ./ocr-service ./ocr-service/Dockerfile.arm
+            add_amd_service receipt-ocr-lambda ./ocr-service ./ocr-service/Dockerfile
+          fi
+
+          echo "arm_services={\"include\":$arm_services}" >> "$GITHUB_OUTPUT"
+          echo "amd_services={\"include\":$amd_services}" >> "$GITHUB_OUTPUT"
+
+          if [ "$arm_services" = "[]" ]; then
+            echo "has_arm_changes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_arm_changes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ "$amd_services" = "[]" ]; then
+            echo "has_amd_changes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_amd_changes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ "$include_all" = "true" ] || [ "${OBSERVABILITY_CHANGED:-false}" = "true" ]; then
+            echo "observability_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "observability_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-arm:
+    name: Build ARM image ${{ matrix.service }}
+    needs: changes
+    if: needs.changes.outputs.has_arm_changes == 'true'
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.arm_services) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image without push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/arm64
+          push: false
+          tags: kakeibo/${{ matrix.service }}:build-check
+          cache-from: type=gha,scope=build-check-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=build-check-${{ matrix.service }}
+          provenance: false
+          sbom: false
+
+  build-amd:
+    name: Build AMD64 image ${{ matrix.service }}
+    needs: changes
+    if: needs.changes.outputs.has_amd_changes == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.amd_services) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image without push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: false
+          tags: kakeibo/${{ matrix.service }}:build-check
+          cache-from: type=gha,scope=build-check-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=build-check-${{ matrix.service }}
+          provenance: false
+          sbom: false
+
+  validate-observability:
+    name: Validate observability config
+    needs: changes
+    if: needs.changes.outputs.observability_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose config
+        run: GRAFANA_ADMIN_PASSWORD=dummy docker compose -f deploy/observability/docker-compose.yml config
+
+      - name: Validate Grafana dashboard JSON
+        run: jq empty deploy/observability/grafana/dashboards/kakeibo-logs.json
+
+      - name: Validate YAML files
+        run: |
+          ruby -e 'require "yaml"; ARGV.each { |f| YAML.load_file(f); puts "ok #{f}" }' \
+            deploy/observability/docker-compose.yml \
+            deploy/observability/loki-config.yml \
+            deploy/observability/grafana/provisioning/datasources/loki.yml \
+            deploy/observability/grafana/provisioning/dashboards/kakeibo.yml
