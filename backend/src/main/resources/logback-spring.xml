@@ -2,7 +2,7 @@
 <configuration>
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
     <property name="DEV_LOG_PATTERN"
-              value="%clr(%d{HH:mm:ss.SSS}){faint} %clr(%-5level) [%thread] %clr(%logger{36}){cyan} %clr(req=%X{requestId:-none}){yellow} %clr(%X{httpMethod:-?} %X{httpPath:-?}){faint} %clr(auth=%X{authStatus:-anonymous}){magenta} %clr(user=%X{authUserId:--}){blue} %msg%n%wEx"/>
+              value="%clr(%d{HH:mm:ss.SSS}){faint} %clr(%-5level) [%thread] %clr(%-32logger{0}){cyan} %clr(req=%X{requestId:-none}){yellow} %clr(%X{httpMethod:-?} %X{httpPath:-?}){faint} %clr(auth=%X{authStatus:-anonymous}){magenta} %clr(user=%X{authUserId:--}){blue} %msg%n%wEx"/>
 
     <!-- Default/Local/Dev profile: Readable Color Logs -->
     <springProfile name="default,local,dev">
@@ -23,27 +23,34 @@
             <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
                 <providers>
                     <timestamp>
+                        <fieldName>@timestamp</fieldName>
                         <timeZone>UTC</timeZone>
                     </timestamp>
-                    <pattern>
-                        <pattern>
-                            {
-                            "level": "%level",
-                            "logger": "%logger",
-                            "thread": "%thread",
-                            "message": "%message",
-                            "requestId": "%mdc{requestId}",
-                            "httpMethod": "%mdc{httpMethod}",
-                            "httpPath": "%mdc{httpPath}",
-                            "authStatus": "%mdc{authStatus}",
-                            "authUserId": "%mdc{authUserId}",
-                            "authRole": "%mdc{authRole}",
-                            "authJwtType": "%mdc{authJwtType}",
-                            "authFailureReason": "%mdc{authFailureReason}",
-                            "exception": "%ex{full}"
-                            }
-                        </pattern>
-                    </pattern>
+                    <logLevel>
+                        <fieldName>level</fieldName>
+                    </logLevel>
+                    <loggerName>
+                        <fieldName>logger</fieldName>
+                    </loggerName>
+                    <threadName>
+                        <fieldName>thread</fieldName>
+                    </threadName>
+                    <message>
+                        <fieldName>message</fieldName>
+                    </message>
+                    <mdc>
+                        <includeMdcKeyName>requestId</includeMdcKeyName>
+                        <includeMdcKeyName>httpMethod</includeMdcKeyName>
+                        <includeMdcKeyName>httpPath</includeMdcKeyName>
+                        <includeMdcKeyName>authStatus</includeMdcKeyName>
+                        <includeMdcKeyName>authUserId</includeMdcKeyName>
+                        <includeMdcKeyName>authRole</includeMdcKeyName>
+                        <includeMdcKeyName>authJwtType</includeMdcKeyName>
+                        <includeMdcKeyName>authFailureReason</includeMdcKeyName>
+                    </mdc>
+                    <stackTrace>
+                        <fieldName>exception</fieldName>
+                    </stackTrace>
                 </providers>
             </encoder>
         </appender>
