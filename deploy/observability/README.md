@@ -1,0 +1,107 @@
+# Kakeibo Observability
+
+This stack runs Grafana, Loki, and Grafana Alloy on the production host to inspect Docker container logs for Kakeibo.
+
+## Layout
+
+```text
+kakeibo prod host
+  |-- kakeibo containers
+  |-- Docker daemon
+  `-- observability stack
+      |-- Grafana
+      |-- Loki
+      `-- Alloy -> /var/run/docker.sock -> Loki
+```
+
+Alloy reads Docker logs through the host Docker socket and forwards logs to Loki. Grafana provisions Loki as the default data source and includes a starter dashboard for Kakeibo container logs.
+
+## Deploy
+
+Run this on the production host from the repository checkout:
+
+```bash
+cd ~/dev/kakeibo-app/deploy/observability
+cp .env.example .env
+vi .env
+docker compose up -d
+```
+
+Set a real `GRAFANA_ADMIN_PASSWORD` before starting the stack.
+
+## Access
+
+Grafana binds to localhost by default to avoid exposing the UI publicly:
+
+```text
+127.0.0.1:3001 -> grafana:3000
+```
+
+Use an SSH tunnel from your local machine:
+
+```bash
+ssh -L 3001:127.0.0.1:3001 kakeibo
+```
+
+Then open:
+
+```text
+http://127.0.0.1:3001
+```
+
+## Useful commands
+
+```bash
+docker compose ps
+docker compose logs -f grafana
+docker compose logs -f loki
+docker compose logs -f alloy
+docker compose down
+```
+
+Check that Alloy can read the Docker socket:
+
+```bash
+docker compose logs alloy
+```
+
+Check Loki from inside the Docker network:
+
+```bash
+curl http://127.0.0.1:3100/ready
+```
+
+Loki binds to localhost by default, so it is reachable from the host but not exposed publicly.
+
+## Labels
+
+Alloy keeps containers named `kakeibo-*` and `observability-*`. Logs are labeled with:
+
+- `stack="kakeibo"`
+- `env="prod"`
+- `job="docker"`
+- `host="kakeibo-prod"`
+- `container="<container-name>"`
+- `service="<container name without kakeibo- prefix>"`
+
+Example LogQL:
+
+```logql
+{stack="kakeibo"}
+{container="kakeibo-backend"} |= "ERROR"
+{service="backend"} | json
+```
+
+## Retention
+
+Loki retention is configured for 14 days in `loki-config.yml`:
+
+```yaml
+retention_period: 336h
+```
+
+Keep retention short unless the production disk has a dedicated budget for logs.
+
+## Security notes
+
+Alloy mounts `/var/run/docker.sock` read-only. This is still a privileged integration because Docker socket access can expose host-level control paths. Keep this stack restricted to the production host and do not expose Grafana without authentication and network controls.
