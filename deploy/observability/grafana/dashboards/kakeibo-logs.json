@@ -50,7 +50,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "{stack=\"kakeibo\"}",
+          "expr": "{stack=\"kakeibo\"} | json",
           "queryType": "range",
           "refId": "A"
         }
