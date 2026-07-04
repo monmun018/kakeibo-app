@@ -30,7 +30,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: ${GRAFANA_IMAGE:-grafana/grafana:13.0.0}
+    image: ${GRAFANA_IMAGE:-grafana/grafana:12.2.0}
     container_name: observability-grafana
     depends_on:
       - loki
