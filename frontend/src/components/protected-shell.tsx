@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import React, { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   CalendarDays,
   ChartPie,
   ChevronLeft,
@@ -22,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { useI18n } from "./i18n-provider";
+import { Button } from "./ui/button";
 import {
   isNavItemActive,
   navigationGroups,
@@ -42,6 +44,7 @@ type Props = {
 };
 
 type SidebarMode = "desktop" | "mobile";
+type ShellStatus = "checking" | "ready" | "redirecting" | "unavailable";
 
 const SIDEBAR_STORAGE_KEY = "sidebar-collapsed";
 const SIDEBAR_WIDTH_EXPANDED = "260px";
@@ -468,6 +471,39 @@ function LoadingShell({ status }: { status: "checking" | "redirecting" }) {
   );
 }
 
+function ServiceUnavailableShell({
+  onRetry,
+  onBackToLogin,
+}: {
+  onRetry: () => void;
+  onBackToLogin: () => void;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <div className="app-shell-bg flex min-h-screen items-center justify-center px-6">
+      <div className="app-panel flex w-full max-w-md flex-col items-center gap-5 p-8 text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 shadow-[var(--shadow-button-primary)]">
+          <AlertTriangle className="h-7 w-7" aria-hidden="true" strokeWidth={1.8} />
+        </div>
+        <div className="space-y-2">
+          <p className="eyebrow-label">Kakeibo</p>
+          <h1 className="title-lg text-[var(--color-text-strong)]">{t("shell.serviceUnavailableTitle")}</h1>
+          <p className="supporting-text">{t("shell.serviceUnavailableDescription")}</p>
+        </div>
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
+          <Button type="button" onClick={onRetry} size="lg">
+            {t("shell.retryConnection")}
+          </Button>
+          <Button type="button" onClick={onBackToLogin} variant="secondary" size="lg">
+            {t("shell.backToLogin")}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function MainContent({
   pathname,
   title,
@@ -614,8 +650,10 @@ export function ProtectedShell({
   children,
 }: Props) {
   const router = useRouter();
+  const replaceRoute = router.replace;
   const pathname = usePathname();
-  const [status, setStatus] = useState<"checking" | "ready" | "redirecting">("checking");
+  const [status, setStatus] = useState<ShellStatus>("checking");
+  const [retryKey, setRetryKey] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [userName, setUserName] = useState("User");
@@ -665,11 +703,48 @@ export function ProtectedShell({
     const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
     if (!token) {
       setStatus("redirecting");
-      router.replace("/");
+      replaceRoute("/");
       return;
     }
-    setStatus("ready");
-  }, [router]);
+
+    let cancelled = false;
+    const localPlan = typeof window !== "undefined" ? localStorage.getItem("planTier") : null;
+    if (localPlan === "paid") setPlanTier("paid");
+    if (localPlan === "free") setPlanTier("free");
+
+    const loadUser = async () => {
+      try {
+        const res = await fetch(`${apiBaseUrl}/users/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (cancelled) return;
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            localStorage.removeItem("accessToken");
+            localStorage.removeItem("refreshToken");
+            setStatus("redirecting");
+            replaceRoute("/");
+            return;
+          }
+          setStatus("unavailable");
+          return;
+        }
+        const profile = (await res.json()) as { name?: string; email?: string };
+        if (cancelled) return;
+        const display = profile.name?.trim() || profile.email?.trim();
+        if (display) setUserName(display);
+        setStatus("ready");
+      } catch {
+        if (!cancelled) setStatus("unavailable");
+      }
+    };
+
+    void loadUser();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBaseUrl, replaceRoute, retryKey]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -701,41 +776,24 @@ export function ProtectedShell({
   const logout = () => {
     localStorage.removeItem("accessToken");
     localStorage.removeItem("refreshToken");
-    router.replace("/");
+    replaceRoute("/");
   };
 
-  useEffect(() => {
-    if (status !== "ready") return;
-    const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
-    if (!token) return;
-    const localPlan = typeof window !== "undefined" ? localStorage.getItem("planTier") : null;
-    if (localPlan === "paid") setPlanTier("paid");
-    if (localPlan === "free") setPlanTier("free");
+  const retryConnection = () => {
+    setStatus("checking");
+    setRetryKey((value) => value + 1);
+  };
 
-    const loadUser = async () => {
-      try {
-        const res = await fetch(`${apiBaseUrl}/users/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) {
-          if (res.status === 401 || res.status === 403) {
-            localStorage.removeItem("accessToken");
-            localStorage.removeItem("refreshToken");
-            setStatus("redirecting");
-            router.replace("/");
-          }
-          return;
-        }
-        const profile = (await res.json()) as { name?: string; email?: string };
-        const display = profile.name?.trim() || profile.email?.trim();
-        if (display) setUserName(display);
-      } catch {
-        // Keep the fallback name in shell-only mode.
-      }
-    };
+  const backToLogin = () => {
+    localStorage.removeItem("accessToken");
+    localStorage.removeItem("refreshToken");
+    setStatus("redirecting");
+    replaceRoute("/");
+  };
 
-    void loadUser();
-  }, [apiBaseUrl, router, status]);
+  if (status === "unavailable") {
+    return <ServiceUnavailableShell onRetry={retryConnection} onBackToLogin={backToLogin} />;
+  }
 
   if (status !== "ready") {
     return <LoadingShell status={status} />;

@@ -92,6 +92,23 @@ describe("ProtectedShell", () => {
     expect(screen.getAllByRole("link", { name: /import pdf/i })[0]).toHaveAttribute("aria-current", "page");
   });
 
+  it("shows service unavailable instead of protected content when the backend is unreachable", async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    render(
+      <I18nProvider>
+        <ProtectedShell title="Dashboard" hideContentHeader>
+          <div>Body</div>
+        </ProtectedShell>
+      </I18nProvider>,
+    );
+
+    expect(await screen.findByRole("heading", { name: /service unavailable/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /retry connection/i })).toBeInTheDocument();
+    expect(screen.queryByText("Body")).not.toBeInTheDocument();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
   it("collapses the desktop sidebar without breaking the shell", async () => {
     const user = userEvent.setup();
 
