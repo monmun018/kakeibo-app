@@ -13,6 +13,7 @@ import {
   FileStack,
   LayoutGrid,
   List,
+  LogOut,
   Menu,
   ScanSearch,
   Settings,
@@ -241,6 +242,30 @@ function UtilityLink({
   );
 }
 
+function LogoutButton({
+  label,
+  compact,
+  onLogout,
+}: {
+  label: string;
+  compact?: boolean;
+  onLogout: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onLogout}
+      className={`label-lg inline-flex items-center gap-3 rounded-2xl border border-transparent px-3 py-2.5 text-[var(--color-error-800)] transition hover:bg-[var(--color-error-50)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
+        compact ? "justify-center" : ""
+      }`}
+      title={compact ? label : undefined}
+    >
+      <LogOut className="h-4 w-4" />
+      {!compact ? <span>{label}</span> : null}
+    </button>
+  );
+}
+
 function Sidebar({
   mode,
   navItems,
@@ -387,6 +412,7 @@ function Sidebar({
                 compact={compact}
               />
             ))}
+            <LogoutButton label={t("common.logout")} compact={compact} onLogout={logout} />
           </div>
         )}
       </div>
