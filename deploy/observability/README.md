@@ -87,12 +87,12 @@ Alloy keeps containers named `kakeibo-*` and `observability-*`. Logs are labeled
 Example LogQL:
 
 ```logql
-{stack="kakeibo"} | json
+{stack="kakeibo"}
 {container="kakeibo-backend"} | json | level = "ERROR"
 {service="backend"} | json | requestId = "replace-with-request-id"
 ```
 
-The backend `prod` Logback profile writes JSON to stdout with fields such as `level`, `logger`, `message`, `requestId`, `httpMethod`, `httpPath`, and authentication MDC values. Loki labels should stay low-cardinality; request-specific fields stay inside the JSON log body and are parsed at query time with `| json`.
+Use `| json` only on containers that emit JSON logs. The backend `prod` Logback profile writes JSON to stdout with fields such as `level`, `logger`, `message`, `requestId`, `httpMethod`, `httpPath`, and authentication MDC values. Loki labels should stay low-cardinality; request-specific fields stay inside the JSON log body and are parsed at query time with `| json`.
 
 ## Retention
 
