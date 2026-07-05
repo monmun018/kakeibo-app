@@ -3,6 +3,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import LoginPage from "../app/page";
+import { clearAuth, getAccessToken } from "../lib/auth-client";
 
 const replaceMock = vi.fn();
 
@@ -20,8 +21,17 @@ describe("LoginPage", () => {
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "";
     replaceMock.mockReset();
     localStorage.clear();
+    clearAuth();
     delete window.google;
     vi.restoreAllMocks();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        text: async () => "",
+      }),
+    );
   });
 
   afterEach(() => {
@@ -98,9 +108,19 @@ describe("LoginPage", () => {
   it("stores tokens and redirects after successful Google auth", async () => {
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "google-client-id";
     let callback: ((response: { credential?: string }) => Promise<void> | void) | undefined;
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => JSON.stringify({ accessToken: "access", refreshToken: "refresh", tokenType: "Bearer" }),
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/auth/refresh")) {
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          text: async () => "",
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        text: async () => JSON.stringify({ accessToken: "access", tokenType: "Bearer" }),
+      });
     });
     window.google = {
       accounts: {
@@ -125,9 +145,13 @@ describe("LoginPage", () => {
       void callback?.({ credential: "google-id-token" });
     });
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    await waitFor(() => expect(localStorage.getItem("accessToken")).toBe("access"));
-    expect(localStorage.getItem("refreshToken")).toBe("refresh");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/auth/google"),
+      expect.objectContaining({ credentials: "include" }),
+    ));
+    await waitFor(() => expect(getAccessToken()).toBe("access"));
+    expect(localStorage.getItem("accessToken")).toBeNull();
+    expect(localStorage.getItem("refreshToken")).toBeNull();
     expect(replaceMock).toHaveBeenCalledWith("/transactions/new");
   });
 });

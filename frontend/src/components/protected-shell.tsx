@@ -32,6 +32,7 @@ import {
   shellUtilityLinks,
   type NavItem,
 } from "../lib/navigation";
+import { authFetch, clearAuth, getAccessToken, logoutAuth, refreshAuth } from "../lib/auth-client";
 import { navigationState } from "../lib/navigation-state";
 
 type Props = {
@@ -726,13 +727,6 @@ export function ProtectedShell({
   }, [pathname, t]);
 
   useEffect(() => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
-    if (!token) {
-      setStatus("redirecting");
-      replaceRoute("/");
-      return;
-    }
-
     let cancelled = false;
     const localPlan = typeof window !== "undefined" ? localStorage.getItem("planTier") : null;
     if (localPlan === "paid") setPlanTier("paid");
@@ -740,14 +734,31 @@ export function ProtectedShell({
 
     const loadUser = async () => {
       try {
-        const res = await fetch(`${apiBaseUrl}/users/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        let token = getAccessToken();
+        if (!token) {
+          const refreshResult = await refreshAuth();
+          if (cancelled) return;
+          if (refreshResult === "unauthenticated") {
+            setStatus("redirecting");
+            replaceRoute("/");
+            return;
+          }
+          if (refreshResult === "unavailable") {
+            setStatus("unavailable");
+            return;
+          }
+          token = getAccessToken();
+        }
+        if (!token) {
+          setStatus("redirecting");
+          replaceRoute("/");
+          return;
+        }
+        const res = await authFetch(`${apiBaseUrl}/users/me`);
         if (cancelled) return;
         if (!res.ok) {
           if (res.status === 401 || res.status === 403) {
-            localStorage.removeItem("accessToken");
-            localStorage.removeItem("refreshToken");
+            clearAuth();
             setStatus("redirecting");
             replaceRoute("/");
             return;
@@ -799,9 +810,8 @@ export function ProtectedShell({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [navOpen]);
 
-  const logout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
+  const logout = async () => {
+    await logoutAuth();
     replaceRoute("/");
   };
 
@@ -811,8 +821,7 @@ export function ProtectedShell({
   };
 
   const backToLogin = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
+    clearAuth();
     setStatus("redirecting");
     replaceRoute("/");
   };

@@ -13,6 +13,7 @@ import {
   TransactionType,
 } from "../../../components/transaction-form-fields";
 import { formatNumberAmount } from "../../../lib/money-format";
+import { getAccessToken } from "../../../lib/auth-client";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { Surface } from "../../../components/ui/surface";
 import { EmptyState } from "../../../components/ui/empty-state";
@@ -117,7 +118,7 @@ export default function NewTransactionPage() {
   const [recentCaptures, setRecentCaptures] = useState<RapidCaptureItem[]>([]);
   const [showHint, setShowHint] = useState(false);
 
-  const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
+  const token = useMemo(() => (getAccessToken()), []);
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {

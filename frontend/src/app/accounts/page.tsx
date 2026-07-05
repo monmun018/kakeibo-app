@@ -10,6 +10,7 @@ import { Skeleton } from "../../components/skeleton";
 import { useIsPhone } from "../../hooks/use-is-phone";
 import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
 import { formatNumberAmount } from "../../lib/money-format";
+import { getAccessToken } from "../../lib/auth-client";
 import { Button } from "../../components/button";
 import { EmptyState, LoadingState } from "../../components/ui/empty-state";
 
@@ -72,7 +73,7 @@ export default function AccountsPage() {
     color: `var(--color-primary-500)`,
   });
 
-  const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
+  const token = useMemo(() => (getAccessToken()), []);
   const isPhone = useIsPhone();
   const notification = useNotification();
 
