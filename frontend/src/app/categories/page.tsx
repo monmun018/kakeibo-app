@@ -9,6 +9,7 @@ import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
 import { useIsPhone } from "../../hooks/use-is-phone";
+import { getAccessToken } from "../../lib/auth-client";
 import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
 import { EmptyState, LoadingState } from "../../components/ui/empty-state";
 
@@ -57,7 +58,7 @@ export default function CategoriesPage() {
     color: "#9ca3af",
   });
 
-  const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
+  const token = useMemo(() => (getAccessToken()), []);
   const isPhone = useIsPhone();
   const notification = useNotification();
 

@@ -7,6 +7,7 @@ import { FileStack } from "lucide-react";
 import { ProtectedShell } from "../../../../../components/protected-shell";
 import { Breadcrumb } from "../../../../../components/breadcrumb";
 import { TransactionsSecondaryNav } from "../../../../../components/transactions-secondary-nav";
+import { getAccessToken } from "../../../../../lib/auth-client";
 import { importPdfBreadcrumb } from "../../../../../lib/route-context";
 import { Button } from "../../../../../components/button";
 import { PageHeader } from "../../../../../components/ui/page-header";
@@ -45,7 +46,7 @@ export default function ImportPdfHistoryDetailPage() {
   const [detail, setDetail] = useState<ImportHistoryDetailResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
+  const token = useMemo(() => (getAccessToken()), []);
 
   const request = useCallback(
     async <T,>(path: string): Promise<T> => {

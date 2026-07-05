@@ -8,6 +8,7 @@ import { ProtectedShell } from "../../components/protected-shell";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { TransactionsFilter } from "../../components/transactions-filter";
+import { getAccessToken } from "../../lib/auth-client";
 import { navigationState } from "../../lib/navigation-state";
 import { formatNumberAmount } from "../../lib/money-format";
 import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
@@ -173,7 +174,7 @@ function TransactionsLivePage() {
     note: "",
   });
 
-  const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
+  const token = useMemo(() => (getAccessToken()), []);
   const { t } = useI18n();
   const notification = useNotification();
 

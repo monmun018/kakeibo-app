@@ -1,3 +1,5 @@
+import { getAccessToken } from "../../../lib/auth-client";
+
 export type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
 
 export type ReceiptListItem = {
@@ -113,7 +115,7 @@ export function extractErrorMessage(payload: unknown): string {
 
 export function getAuthToken(): string {
   if (typeof window === "undefined") return "";
-  return localStorage.getItem("accessToken") || "";
+  return getAccessToken();
 }
 
 export async function requestJson<T>(path: string, options?: RequestInit): Promise<T> {

@@ -3,6 +3,7 @@ import { render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import ProfilePage from "../app/profile/page";
+import { clearAuth, setAccessToken } from "../lib/auth-client";
 
 vi.mock("../components/protected-shell", () => ({
   ProtectedShell: ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -22,7 +23,8 @@ vi.mock("../components/notification-provider", () => ({
 describe("ProfilePage", () => {
   beforeEach(() => {
     localStorage.clear();
-    localStorage.setItem("accessToken", "token");
+    clearAuth();
+    setAccessToken("token");
   });
 
   it("shows set password state for Google-only users", async () => {
