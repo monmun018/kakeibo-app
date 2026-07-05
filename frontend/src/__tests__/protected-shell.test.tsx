@@ -55,6 +55,7 @@ describe("ProtectedShell", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Dashboard" })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /new transaction/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: /^transactions$/i }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /logout/i })).toBeInTheDocument();
   });
 
   it("keeps transactions active for nested transaction routes", async () => {
