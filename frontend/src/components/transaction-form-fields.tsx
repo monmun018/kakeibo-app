@@ -19,6 +19,8 @@ export type TransactionFormModel = {
   txnDate: string;
   note: string;
 };
+export type TransactionFormFieldKey = "amount" | "accountId" | "toAccountId" | "categoryId";
+export type TransactionFormErrors = Partial<Record<TransactionFormFieldKey, string>>;
 
 type Props = {
   form: TransactionFormModel;
@@ -27,11 +29,13 @@ type Props = {
   categories: TransactionFormCategory[];
   className?: string;
   showManageCategories?: boolean;
+  errors?: TransactionFormErrors;
+  variant?: "default" | "entry";
 };
 
 function pillClass(selected: boolean, tone: TransactionType | "neutral") {
   if (!selected) {
-    return "border-[var(--color-border-default)] bg-transparent text-[var(--color-text-base)]";
+    return "border-[var(--color-border-default)] bg-transparent text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]";
   }
   if (tone === "expense") {
     return "border-[var(--color-error-300)] bg-[var(--color-error-50)] text-[var(--color-error-900)]";
@@ -42,6 +46,10 @@ function pillClass(selected: boolean, tone: TransactionType | "neutral") {
   return "border-[var(--color-info-300)] bg-[var(--color-info-50)] text-[var(--color-info-900)]";
 }
 
+function fieldBorder(error?: string) {
+  return error ? "border-[var(--color-error-300)]" : "border-[var(--color-border-default)]";
+}
+
 export function TransactionFormFields({
   form,
   setForm,
@@ -49,9 +57,12 @@ export function TransactionFormFields({
   categories,
   className,
   showManageCategories = true,
+  errors = {},
+  variant = "default",
 }: Props) {
   const { t } = useI18n();
   const typeOptions: TransactionType[] = ["expense", "income", "transfer"];
+  const compactChoices = variant === "entry";
   const availableCategories = useMemo(() => {
     if (form.type === "transfer") return [];
     return categories.filter((category) => (form.type === "income" ? category.type === "income" : category.type === "expense"));
@@ -107,6 +118,219 @@ export function TransactionFormFields({
     }
   };
 
+  const renderError = (field: TransactionFormFieldKey) => {
+    const message = errors[field];
+    if (!message) return null;
+    return (
+      <p className="mt-2 text-xs font-medium text-[var(--color-error-700)]" role="alert">
+        {message}
+      </p>
+    );
+  };
+
+  const selectClass = (field: TransactionFormFieldKey) =>
+    `h-11 w-full min-w-0 rounded-lg border bg-[var(--color-surface-default)] px-3 text-sm font-semibold text-[var(--color-text-base)] outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)] ${fieldBorder(errors[field])}`;
+
+  const renderAccountChoices = () => {
+    if (compactChoices) {
+      return (
+        <div className="grid gap-2 px-5 py-4 md:grid-cols-[112px_minmax(0,1fr)] md:items-start">
+          <label className="pt-2 text-xs font-semibold text-[var(--color-text-muted)]" htmlFor="transaction-account">
+            {t("transactions.modal.account")}
+          </label>
+          <div>
+            <select
+              id="transaction-account"
+              value={form.accountId}
+              onChange={(event) =>
+                setForm((prev) => ({
+                  ...prev,
+                  accountId: event.target.value,
+                  toAccountId: prev.toAccountId === event.target.value ? "" : prev.toAccountId,
+                }))
+              }
+              disabled={accounts.length === 0}
+              aria-invalid={Boolean(errors.accountId) || undefined}
+              data-error-field={errors.accountId ? "accountId" : undefined}
+              className={selectClass("accountId")}
+            >
+              {accounts.length === 0 ? <option value="">{t("transactions.modal.account")}</option> : null}
+              {accounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name} {account.currency ? `(${account.currency.toUpperCase()})` : ""}
+                </option>
+              ))}
+            </select>
+            {renderError("accountId")}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex min-h-[52px] items-center px-5 py-1">
+        <span className="w-[100px] shrink-0 text-xs font-semibold text-[var(--color-text-muted)]">
+          {t("transactions.modal.account")}
+        </span>
+        <div className="flex flex-1 flex-wrap gap-2 py-2">
+          {accounts.map((account) => {
+            const selected = form.accountId === account.id;
+            return (
+              <button
+                key={account.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() =>
+                  setForm((prev) => ({
+                    ...prev,
+                    accountId: account.id,
+                    toAccountId: prev.toAccountId === account.id ? "" : prev.toAccountId,
+                  }))
+                }
+                className={`min-h-9 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${pillClass(selected, "transfer")}`}
+              >
+                {account.name}
+              </button>
+            );
+          })}
+          {renderError("accountId")}
+        </div>
+      </div>
+    );
+  };
+
+  const renderTransferChoices = () => {
+    if (compactChoices) {
+      return (
+        <div className="grid gap-2 px-5 py-4 md:grid-cols-[112px_minmax(0,1fr)] md:items-start">
+          <label className="pt-2 text-xs font-semibold text-[var(--color-text-muted)]" htmlFor="transaction-to-account">
+            {t("transactions.modal.toAccount")}
+          </label>
+          <div>
+            <select
+              id="transaction-to-account"
+              value={form.toAccountId}
+              onChange={(event) => setForm((prev) => ({ ...prev, toAccountId: event.target.value }))}
+              disabled={transferAccounts.length === 0}
+              aria-invalid={Boolean(errors.toAccountId) || undefined}
+              data-error-field={errors.toAccountId ? "toAccountId" : undefined}
+              className={selectClass("toAccountId")}
+            >
+              <option value="">{t("transactions.modal.toAccountPlaceholder")}</option>
+              {transferAccounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name} {account.currency ? `(${account.currency.toUpperCase()})` : ""}
+                </option>
+              ))}
+            </select>
+            {renderError("toAccountId")}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex items-start px-5 py-1">
+        <span className="w-[100px] shrink-0 pt-3.5 text-xs font-semibold text-[var(--color-text-muted)]">
+          {t("transactions.modal.toAccount")}
+        </span>
+        <div className="flex flex-1 flex-wrap gap-2 py-2">
+          {transferAccounts.map((account) => {
+            const selected = form.toAccountId === account.id;
+            return (
+              <button
+                key={account.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setForm((prev) => ({ ...prev, toAccountId: account.id }))}
+                className={`min-h-9 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${pillClass(selected, "transfer")}`}
+              >
+                {account.name}
+              </button>
+            );
+          })}
+          {renderError("toAccountId")}
+        </div>
+      </div>
+    );
+  };
+
+  const renderCategoryChoices = () => {
+    if (compactChoices) {
+      return (
+        <div className="grid gap-2 px-5 py-4 md:grid-cols-[112px_minmax(0,1fr)] md:items-start">
+          <label className="pt-2 text-xs font-semibold text-[var(--color-text-muted)]" htmlFor="transaction-category">
+            {t("transactions.modal.category")}
+          </label>
+          <div>
+            <div className="flex gap-2">
+              <select
+                id="transaction-category"
+                value={form.categoryId}
+                onChange={(event) => setForm((prev) => ({ ...prev, categoryId: event.target.value }))}
+                disabled={availableCategories.length === 0}
+                aria-invalid={Boolean(errors.categoryId) || undefined}
+                data-error-field={errors.categoryId ? "categoryId" : undefined}
+                className={selectClass("categoryId")}
+              >
+                <option value="">{t("transactions.modal.categoryPlaceholder")}</option>
+                {availableCategories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+              {showManageCategories ? (
+                <Link
+                  href="/categories"
+                  className="inline-flex h-11 shrink-0 items-center justify-center rounded-lg border border-[var(--color-border-default)] px-3 text-xs font-semibold text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+                >
+                  {t("transactions.modal.manageCategories")}
+                </Link>
+              ) : null}
+            </div>
+            {renderError("categoryId")}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex items-start px-5 py-1">
+        <div className="w-[100px] shrink-0 pt-3.5">
+          <span className="text-xs font-semibold text-[var(--color-text-muted)]">
+            {t("transactions.modal.category")}
+          </span>
+        </div>
+        <div className="flex flex-1 flex-wrap gap-2 py-2">
+          {availableCategories.map((category) => {
+            const selected = form.categoryId === category.id;
+            return (
+              <button
+                key={category.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setForm((prev) => ({ ...prev, categoryId: category.id }))}
+                className={`min-h-9 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${pillClass(selected, form.type)}`}
+              >
+                {category.name}
+              </button>
+            );
+          })}
+          {showManageCategories ? (
+            <Link
+              href="/categories"
+              className="inline-flex min-h-9 items-center rounded-full border border-[var(--color-border-default)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+            >
+              {t("transactions.modal.manageCategories")}
+            </Link>
+          ) : null}
+          {renderError("categoryId")}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className={className}>
       <div className="grid grid-cols-3 border-b border-[var(--color-border-subtle)]">
@@ -117,6 +341,7 @@ export function TransactionFormFields({
             <button
               key={option}
               type="button"
+              aria-pressed={active}
               onClick={() =>
                 setForm((prev) => ({
                   ...prev,
@@ -124,14 +349,14 @@ export function TransactionFormFields({
                   toAccountId: option === "transfer" ? prev.toAccountId : "",
                 }))
               }
-              className={`relative flex items-center justify-center gap-2 border-r border-[var(--color-border-subtle)] px-3 py-4 text-[13px] font-semibold transition last:border-r-0 ${
+              className={`relative flex min-h-12 items-center justify-center gap-2 border-r border-[var(--color-border-subtle)] px-3 py-3 text-[13px] font-semibold transition last:border-r-0 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
                 active
                   ? tone === "expense"
-                    ? "bg-[#fff0f0] text-[var(--color-error-700)]"
+                    ? "bg-[var(--color-error-50)] text-[var(--color-error-700)]"
                     : tone === "income"
-                      ? "bg-[#f0fdf4] text-[var(--color-success-700)]"
+                      ? "bg-[var(--color-success-50)] text-[var(--color-success-700)]"
                       : "bg-[var(--color-info-50)] text-[var(--color-info-900)]"
-                  : "bg-transparent text-[var(--color-text-muted)]"
+                  : "bg-transparent text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)]"
               }`}
             >
               {active ? (
@@ -156,18 +381,8 @@ export function TransactionFormFields({
         })}
       </div>
 
-      <div
-        className="border-b border-[var(--color-border-subtle)] px-6 py-7 text-center"
-        style={{
-          background:
-            form.type === "expense"
-              ? "linear-gradient(180deg, #fff8f8 0%, #fff 60%)"
-              : form.type === "income"
-                ? "linear-gradient(180deg, #f5fdf7 0%, #fff 60%)"
-                : "linear-gradient(180deg, var(--color-info-50) 0%, #fff 60%)",
-        }}
-      >
-        <div className="mb-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--color-text-muted)]">
+      <div className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-5 py-7 text-center sm:px-6">
+        <div className="mb-3 text-xs font-semibold text-[var(--color-text-muted)]">
           {`${t("transactions.modal.amount")}${accountCurrency(form.accountId) ? ` (${accountCurrency(form.accountId).toUpperCase()})` : ""}`}
         </div>
         <div className="flex items-center justify-center">
@@ -189,20 +404,24 @@ export function TransactionFormFields({
             type="number"
             step="any"
             min="0"
+            inputMode="decimal"
             value={form.amount}
             onChange={(event) => setForm((prev) => ({ ...prev, amount: event.target.value }))}
             onKeyDown={handleAmountKeyDown}
             placeholder="0"
-            className="w-full max-w-[340px] border-none bg-transparent text-center text-[44px] font-extrabold tracking-[-0.04em] outline-none placeholder:text-[var(--color-border-default)]"
+            aria-invalid={Boolean(errors.amount) || undefined}
+            data-error-field={errors.amount ? "amount" : undefined}
+            className="w-full max-w-[340px] border-none bg-transparent text-center text-[44px] font-extrabold outline-none placeholder:text-[var(--color-border-default)] max-[420px]:text-[38px]"
             style={{ color: form.amount ? amountColor : "var(--color-border-default)" }}
           />
         </div>
         {amountDisplay ? <div className="mt-1.5 text-[13px] font-medium text-[var(--color-text-muted)]">{amountDisplay}</div> : null}
+        {renderError("amount")}
       </div>
 
       <div className="grid border-b border-[var(--color-border-subtle)] md:grid-cols-2">
-        <div className="border-r border-[var(--color-border-subtle)] px-5 py-4">
-          <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-muted)]">
+        <div className="border-b border-[var(--color-border-subtle)] px-5 py-4 md:border-b-0 md:border-r">
+          <label className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]">
             {t("transactions.modal.date")}
           </label>
           <input
@@ -210,103 +429,27 @@ export function TransactionFormFields({
             value={form.txnDate}
             onChange={(event) => setForm((prev) => ({ ...prev, txnDate: event.target.value }))}
             onClick={(event) => openNativeDatePicker(event.currentTarget)}
-            className="w-full cursor-pointer border-none bg-transparent text-sm font-semibold text-[var(--color-text-base)] outline-none"
+            className="h-9 w-full cursor-pointer border-none bg-transparent text-sm font-semibold text-[var(--color-text-base)] outline-none"
           />
         </div>
         <div className="px-5 py-4">
-          <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-muted)]">
+          <label className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]">
             {t("transactions.modal.note")}
           </label>
           <input
             type="text"
             value={form.note}
             onChange={(event) => setForm((prev) => ({ ...prev, note: event.target.value }))}
-            placeholder={t("transactions.modal.notePlaceholder") || "Mô tả giao dịch..."}
-            className="w-full border-none bg-transparent text-sm text-[var(--color-text-base)] outline-none placeholder:text-[var(--color-text-muted)]"
+            placeholder={t("transactions.modal.notePlaceholder")}
+            className="h-9 w-full border-none bg-transparent text-sm text-[var(--color-text-base)] outline-none placeholder:text-[var(--color-text-muted)]"
           />
         </div>
       </div>
 
-      <div className="flex min-h-[52px] items-center border-b border-[var(--color-border-subtle)] px-5 py-1">
-        <span className="w-[100px] shrink-0 text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-muted)]">
-          {t("transactions.modal.account")}
-        </span>
-        <div className="flex flex-1 flex-wrap gap-2 py-2">
-          {accounts.map((account) => {
-            const selected = form.accountId === account.id;
-            return (
-              <button
-                key={account.id}
-                type="button"
-                onClick={() =>
-                  setForm((prev) => ({
-                    ...prev,
-                    accountId: account.id,
-                    toAccountId: prev.toAccountId === account.id ? "" : prev.toAccountId,
-                  }))
-                }
-                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${pillClass(selected, "transfer")}`}
-              >
-                {account.name}
-              </button>
-            );
-          })}
-        </div>
+      <div className="divide-y divide-[var(--color-border-subtle)]">
+        {renderAccountChoices()}
+        {form.type === "transfer" ? renderTransferChoices() : renderCategoryChoices()}
       </div>
-
-      {form.type === "transfer" ? (
-        <div className="flex items-start border-b border-[var(--color-border-subtle)] px-5 py-1">
-          <span className="w-[100px] shrink-0 pt-3.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-muted)]">
-            {t("transactions.modal.toAccount")}
-          </span>
-          <div className="flex flex-1 flex-wrap gap-2 py-2">
-            {transferAccounts.map((account) => {
-              const selected = form.toAccountId === account.id;
-              return (
-                <button
-                  key={account.id}
-                  type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, toAccountId: account.id }))}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${pillClass(selected, "transfer")}`}
-                >
-                  {account.name}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
-        <div className="flex items-start border-b border-[var(--color-border-subtle)] px-5 py-1">
-          <div className="w-[100px] shrink-0 pt-3.5">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-muted)]">
-              {t("transactions.modal.category")}
-            </span>
-          </div>
-          <div className="flex flex-1 flex-wrap gap-2 py-2">
-            {availableCategories.map((category) => {
-              const selected = form.categoryId === category.id;
-              return (
-                <button
-                  key={category.id}
-                  type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, categoryId: category.id }))}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${pillClass(selected, form.type)}`}
-                >
-                  {category.name}
-                </button>
-              );
-            })}
-            {showManageCategories ? (
-              <Link
-                href="/categories"
-                className="rounded-full border border-[var(--color-border-default)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)]"
-              >
-                Manage
-              </Link>
-            ) : null}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
