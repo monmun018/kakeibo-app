@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import React, { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
   CalendarDays,
   ChartPie,
   ChevronLeft,
@@ -15,7 +14,9 @@ import {
   List,
   LogOut,
   Menu,
+  RefreshCw,
   ScanSearch,
+  ServerCog,
   Settings,
   Sparkles,
   Tag,
@@ -508,26 +509,69 @@ function ServiceUnavailableShell({
   const { t } = useI18n();
 
   return (
-    <div className="app-shell-bg flex min-h-screen items-center justify-center px-6">
-      <div className="app-panel flex w-full max-w-md flex-col items-center gap-5 p-8 text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 shadow-[var(--shadow-button-primary)]">
-          <AlertTriangle className="h-7 w-7" aria-hidden="true" strokeWidth={1.8} />
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[var(--color-bg-canvas)] px-5 py-10 sm:px-8">
+      <div className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-[var(--color-primary-100)] opacity-70 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-32 -right-20 h-96 w-96 rounded-full bg-[var(--color-accent-100)] opacity-60 blur-3xl" />
+
+      <section className="relative w-full max-w-[920px] overflow-hidden rounded-[28px] border border-[var(--color-border-subtle)] bg-[color:var(--color-surface-default)] shadow-[0_24px_80px_rgba(17,19,18,0.10)]">
+        <div className="grid md:grid-cols-[0.9fr_1.1fr]">
+          <div className="relative hidden min-h-[520px] overflow-hidden bg-[linear-gradient(145deg,var(--color-primary-950),var(--color-primary-700))] p-10 text-white md:flex md:flex-col md:justify-between">
+            <div className="flex items-center gap-3">
+              <BrandMark />
+              <span className="text-lg font-extrabold tracking-[-0.03em]">Kakeibo</span>
+            </div>
+
+            <div className="relative flex items-center justify-center" aria-hidden="true">
+              <div className="absolute h-56 w-56 rounded-full border border-white/10" />
+              <div className="absolute h-40 w-40 rounded-full border border-white/15" />
+              <div className="relative flex h-28 w-28 items-center justify-center rounded-[32px] border border-white/20 bg-white/10 shadow-2xl backdrop-blur-sm">
+                <ServerCog className="h-12 w-12 text-[var(--color-primary-200)]" strokeWidth={1.5} />
+              </div>
+              <span className="absolute right-12 top-2 h-3 w-3 animate-pulse rounded-full bg-[var(--color-accent-300)] motion-reduce:animate-none" />
+              <span className="absolute bottom-4 left-10 h-2 w-2 rounded-full bg-[var(--color-primary-300)]" />
+            </div>
+
+            <p className="max-w-[260px] text-sm leading-6 text-white/70">
+              {t("shell.serviceUnavailableReassurance")}
+            </p>
+          </div>
+
+          <div className="flex min-h-[520px] flex-col justify-center p-7 sm:p-12 lg:p-14">
+            <div className="mb-8 flex items-center gap-3 md:hidden">
+              <BrandMark />
+              <span className="text-lg font-extrabold tracking-[-0.03em] text-[var(--color-text-strong)]">
+                Kakeibo
+              </span>
+            </div>
+
+            <div className="mb-5 inline-flex w-fit items-center gap-2 rounded-full border border-[var(--color-accent-200)] bg-[var(--color-accent-50)] px-3 py-1.5 text-xs font-bold text-[var(--color-accent-900)]">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--color-accent-600)] motion-reduce:animate-none" />
+              {t("shell.serviceUnavailableStatus")}
+            </div>
+
+            <h1 className="max-w-md text-[28px] font-extrabold leading-[1.2] tracking-[-0.035em] text-[var(--color-text-strong)] sm:text-[34px]">
+              {t("shell.serviceUnavailableTitle")}
+            </h1>
+            <p className="mt-4 max-w-md text-[15px] leading-7 text-[var(--color-text-muted)]">
+              {t("shell.serviceUnavailableDescription")}
+            </p>
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Button type="button" onClick={onRetry} size="lg" leftIcon={<RefreshCw className="h-4 w-4" />}>
+                {t("shell.retryConnection")}
+              </Button>
+              <Button type="button" onClick={onBackToLogin} variant="ghost" size="lg">
+                {t("shell.backToLogin")}
+              </Button>
+            </div>
+
+            <p className="mt-7 border-t border-[var(--color-border-subtle)] pt-5 text-xs leading-5 text-[var(--color-text-muted)] md:hidden">
+              {t("shell.serviceUnavailableReassurance")}
+            </p>
+          </div>
         </div>
-        <div className="space-y-2">
-          <p className="eyebrow-label">Kakeibo</p>
-          <h1 className="title-lg text-[var(--color-text-strong)]">{t("shell.serviceUnavailableTitle")}</h1>
-          <p className="supporting-text">{t("shell.serviceUnavailableDescription")}</p>
-        </div>
-        <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
-          <Button type="button" onClick={onRetry} size="lg">
-            {t("shell.retryConnection")}
-          </Button>
-          <Button type="button" onClick={onBackToLogin} variant="secondary" size="lg">
-            {t("shell.backToLogin")}
-          </Button>
-        </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
 
@@ -695,7 +739,10 @@ export function ProtectedShell({
     return DESKTOP_NAV_ORDER.map((id) => itemsById.get(id)).filter((item): item is NavItem => Boolean(item));
   }, []);
 
-  const activeNavItem = useMemo(() => resolveActiveNavItem(pathname, desktopNavItems), [desktopNavItems, pathname]);
+  const activeNavItem = useMemo(
+    () => resolveActiveNavItem(pathname, desktopNavItems),
+    [desktopNavItems, pathname],
+  );
   const activeUtilityLink = shellUtilityLinks.find((item) => isUtilityLinkActive(pathname, item.href));
   const shellTitle = activeNavItem
     ? t(activeNavItem.headerTitleKey ?? activeNavItem.labelKey)
