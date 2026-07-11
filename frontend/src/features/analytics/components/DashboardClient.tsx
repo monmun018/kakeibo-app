@@ -30,6 +30,7 @@ import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
 import { formatCompactAmount, formatCurrencyAmount, formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
+import { extractErrorMessage, localizedFetch, type Translate } from "../../../lib/api-error";
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
 const CATEGORY_COLORS = [
@@ -148,13 +149,12 @@ function requestHeaders() {
   return headers;
 }
 
-async function request<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, { headers: requestHeaders() });
+async function request<T>(path: string, t: Translate): Promise<T> {
+  const res = await localizedFetch(t, `${API_BASE_URL}${path}`, { headers: requestHeaders() });
   const text = await res.text();
   const payload = text ? JSON.parse(text) : null;
   if (!res.ok) {
-    const message = payload?.error?.message || payload?.message || "Request failed.";
-    throw new Error(message);
+    throw new Error(extractErrorMessage(payload, t));
   }
   return payload as T;
 }
@@ -639,7 +639,7 @@ function DashboardSkeleton() {
 }
 
 export function DashboardClient() {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -658,13 +658,13 @@ export function DashboardClient() {
       setError(null);
       try {
         const [profile, netWorth, monthly, cashflow, budgets, txns, categories] = await Promise.all([
-          request<UserProfile>("/users/me"),
-          request<NetWorthResponse>("/reports/net-worth"),
-          request<MonthlySummaryResponse>(`/reports/monthly-summary?month=${range.month}`),
-          request<CashflowRangeResponse>(`/reports/cashflow-range?from=${range.from}&to=${range.to}`),
-          request<ApiListResponse<BudgetResponse> | BudgetResponse[]>(`/budgets?month=${range.month}-01`),
-          request<PageResponse<TransactionResponse>>("/transactions?page=0&size=6"),
-          request<ApiListResponse<CategoryResponse> | CategoryResponse[]>("/categories"),
+          request<UserProfile>("/users/me", t),
+          request<NetWorthResponse>("/reports/net-worth", t),
+          request<MonthlySummaryResponse>(`/reports/monthly-summary?month=${range.month}`, t),
+          request<CashflowRangeResponse>(`/reports/cashflow-range?from=${range.from}&to=${range.to}`, t),
+          request<ApiListResponse<BudgetResponse> | BudgetResponse[]>(`/budgets?month=${range.month}-01`, t),
+          request<PageResponse<TransactionResponse>>("/transactions?page=0&size=6", t),
+          request<ApiListResponse<CategoryResponse> | CategoryResponse[]>("/categories", t),
         ]);
         if (cancelled) return;
         setData({
@@ -686,7 +686,7 @@ export function DashboardClient() {
     return () => {
       cancelled = true;
     };
-  }, [range]);
+  }, [range, t]);
 
   if (loading) return <DashboardSkeleton />;
 

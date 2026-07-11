@@ -1,5 +1,7 @@
 "use client";
 
+import { extractErrorMessage, localizedFetch } from "../../../lib/api-error";
+
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, Loader2, Sparkles, X } from "lucide-react";
 import { Button } from "../../../components/button";
@@ -18,7 +20,6 @@ import { Surface } from "../../../components/ui/surface";
 import { EmptyState } from "../../../components/ui/empty-state";
 
 type ApiListResponse<T> = { items?: T[] };
-type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
 type RapidCaptureState = "processing" | "saved" | "error";
 
 type RapidCaptureItem = {
@@ -54,17 +55,6 @@ function currentDateInput() {
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
-}
-
-function extractErrorMessage(payload: unknown): string {
-  if (!payload) return "Request failed. The server did not return a response.";
-  if (typeof payload === "string") return payload;
-  if (typeof payload === "object") {
-    const err = payload as ApiError;
-    if (err.error) return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
-    return [err.code, err.message].filter(Boolean).join(" — ") || "Request failed.";
-  }
-  return "Request failed.";
 }
 
 function createRowId() {
@@ -126,7 +116,7 @@ export default function NewTransactionPage() {
       if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
       }
-      const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+      const res = await localizedFetch(t, `${API_BASE_URL}${path}`, { ...options, headers });
       const text = await res.text();
       let payload: unknown = null;
       try {
@@ -134,10 +124,10 @@ export default function NewTransactionPage() {
       } catch {
         payload = text;
       }
-      if (!res.ok) throw new Error(extractErrorMessage(payload));
+      if (!res.ok) throw new Error(extractErrorMessage(payload, t));
       return payload as T;
     },
-    [token],
+    [t, token],
   );
 
   useEffect(() => {
@@ -158,7 +148,9 @@ export default function NewTransactionPage() {
           request<ApiListResponse<TransactionFormCategory> | TransactionFormCategory[]>("/categories"),
         ]);
         const acctItems = Array.isArray(acctRes) ? acctRes : acctRes.items || [];
-        const catItemsRaw = (Array.isArray(catRes) ? catRes : catRes.items || (catRes as any).data || []) as TransactionFormCategory[];
+        const catItemsRaw = (
+          Array.isArray(catRes) ? catRes : catRes.items || (catRes as any).data || []
+        ) as TransactionFormCategory[];
         const catItems = catItemsRaw.map((cat) => {
           const normalizedType = typeof cat.type === "string" ? cat.type.toLowerCase() : cat.type;
           const safeType: TransactionFormCategory["type"] =
@@ -300,7 +292,8 @@ export default function NewTransactionPage() {
 
   const typeLabel = (value: TransactionType) => t(`calendar.type.${value}`);
   const accountName = (id: string) => accounts.find((account) => account.id === id)?.name || id;
-  const categoryName = (id: string) => categories.find((category) => category.id === id)?.name || t("calendar.labels.uncategorized");
+  const categoryName = (id: string) =>
+    categories.find((category) => category.id === id)?.name || t("calendar.labels.uncategorized");
   const locale = lang === "vi" ? "vi-VN" : lang === "ja" ? "ja-JP" : "en-US";
   const displayDate = formatDisplayDate(rapidForm.txnDate, locale);
   const hintCards = [
@@ -317,11 +310,14 @@ export default function NewTransactionPage() {
       description: t("transactions.rapid.habit3"),
     },
   ];
-  const summaryIncome = recentCaptures.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
+  const summaryIncome = recentCaptures
+    .filter((item) => item.type === "income")
+    .reduce((sum, item) => sum + item.amount, 0);
   const summaryExpense = recentCaptures
     .filter((item) => item.type === "expense" || item.type === "transfer")
     .reduce((sum, item) => sum + item.amount, 0);
-  const summaryProgress = summaryIncome > 0 ? Math.min(100, Math.round((Math.abs(summaryExpense) / summaryIncome) * 100)) : 0;
+  const summaryProgress =
+    summaryIncome > 0 ? Math.min(100, Math.round((Math.abs(summaryExpense) / summaryIncome) * 100)) : 0;
 
   const rapidStateBadge = (item: RapidCaptureItem) => {
     if (item.saveState === "processing") {
@@ -389,9 +385,21 @@ export default function NewTransactionPage() {
             </div>
           ) : null}
 
-          {loadingRefs ? <div className="rounded-xl border border-[var(--color-border-default)] bg-white px-4 py-3 text-sm text-slate-500">{t("common.loading")}</div> : null}
-          {rapidError ? <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{rapidError}</div> : null}
-          {rapidStatus && !rapidError ? <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{rapidStatus}</div> : null}
+          {loadingRefs ? (
+            <div className="rounded-xl border border-[var(--color-border-default)] bg-white px-4 py-3 text-sm text-slate-500">
+              {t("common.loading")}
+            </div>
+          ) : null}
+          {rapidError ? (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              {rapidError}
+            </div>
+          ) : null}
+          {rapidStatus && !rapidError ? (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+              {rapidStatus}
+            </div>
+          ) : null}
 
           <form onSubmit={handleRapidSubmit}>
             <section className="overflow-hidden rounded-[20px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] shadow-[0_8px_28px_rgba(17,19,18,0.06)]">
@@ -452,7 +460,9 @@ export default function NewTransactionPage() {
                 <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]">
                   <Sparkles className="h-4.5 w-4.5 text-[var(--color-primary-400)]" />
                 </div>
-                <div className="text-sm font-bold text-[var(--color-text-base)]">{t("transactions.rapid.recentEmptyTitle")}</div>
+                <div className="text-sm font-bold text-[var(--color-text-base)]">
+                  {t("transactions.rapid.recentEmptyTitle")}
+                </div>
                 <div className="mt-1 text-xs leading-5">{t("transactions.rapid.recentEmpty")}</div>
               </div>
             ) : (
@@ -505,7 +515,9 @@ export default function NewTransactionPage() {
                           <div className="mt-1">{rapidStateBadge(item)}</div>
                         </div>
                       </div>
-                      {item.error ? <p className="mt-2 rounded-lg bg-rose-50 px-2.5 py-2 text-xs text-rose-700">{item.error}</p> : null}
+                      {item.error ? (
+                        <p className="mt-2 rounded-lg bg-rose-50 px-2.5 py-2 text-xs text-rose-700">{item.error}</p>
+                      ) : null}
                     </div>
                   </div>
                 );
@@ -529,7 +541,10 @@ export default function NewTransactionPage() {
                 </div>
               </div>
               <div className="mt-4 h-1.5 rounded-full bg-white">
-                <div className="h-full rounded-full bg-[linear-gradient(90deg,#2cb896_0%,#9de0c8_100%)]" style={{ width: `${summaryProgress}%` }} />
+                <div
+                  className="h-full rounded-full bg-[linear-gradient(90deg,#2cb896_0%,#9de0c8_100%)]"
+                  style={{ width: `${summaryProgress}%` }}
+                />
               </div>
               <p className="mt-2 text-[11px] text-[var(--color-text-muted)]">
                 {lang === "vi" ? `${summaryProgress}% thu nhập đã chi` : `${summaryProgress}% income spent`}

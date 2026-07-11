@@ -6,6 +6,7 @@ import { Button } from "../components/button";
 import { NotificationProvider, useNotification } from "../components/notification-provider";
 import { Skeleton } from "../components/skeleton";
 import { SelectField, TextField, TextareaField } from "../components/ui/field";
+import { I18nProvider } from "../components/i18n-provider";
 
 function NotificationHarness({ onAction }: { onAction: () => Promise<void> | void }) {
   const notification = useNotification();
@@ -73,14 +74,17 @@ describe("ui foundation primitives", () => {
     const onAction = vi.fn();
 
     render(
-      <NotificationProvider>
-        <NotificationHarness onAction={onAction} />
-      </NotificationProvider>,
+      <I18nProvider>
+        <NotificationProvider>
+          <NotificationHarness onAction={onAction} />
+        </NotificationProvider>
+      </I18nProvider>,
     );
 
     await user.click(screen.getByRole("button", { name: "Trigger notification" }));
 
     await waitFor(() => expect(screen.getByText("Saved successfully")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Dismiss notification" })).toHaveClass("h-11", "w-11");
     await user.click(screen.getByRole("button", { name: "Undo" }));
 
     await waitFor(() => expect(onAction).toHaveBeenCalledTimes(1));

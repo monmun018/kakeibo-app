@@ -1,14 +1,13 @@
 "use client";
 
+import { extractErrorMessage, localizedFetch } from "../../lib/api-error";
+
 import { Dialog, Popover, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { Button } from "../../components/button";
 import { ProtectedShell } from "../../components/protected-shell";
-import {
-  TransactionFormFields,
-  TransactionFormModel,
-} from "../../components/transaction-form-fields";
+import { TransactionFormFields, TransactionFormModel } from "../../components/transaction-form-fields";
 import { navigationState } from "../../lib/navigation-state";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -20,7 +19,6 @@ import { DayDetailPanel, DayDetailItem } from "../../components/calendar/DayDeta
 type Account = { id: string; name: string; currency: string };
 type Category = { id: string; name: string; type: "income" | "expense"; icon?: string; color?: string };
 type ApiListResponse<T> = { items?: T[] };
-type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
 type ViewMode = "month" | "week" | "day";
 type TypeFilter = "" | "income" | "expense" | "transfer";
 
@@ -75,17 +73,6 @@ type CalendarDayResponse = {
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
 const STATE_PATH = "/calendar";
 const HINT_KEY = "calendar:hint:dblclick";
-
-function extractErrorMessage(payload: unknown): string {
-  if (!payload) return "Request failed. The server did not return a response.";
-  if (typeof payload === "string") return payload;
-  if (typeof payload === "object") {
-    const err = payload as ApiError;
-    if (err.error) return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
-    return [err.code, err.message].filter(Boolean).join(" — ") || "Request failed.";
-  }
-  return "Request failed.";
-}
 
 function toMonthKey(date: Date) {
   const y = date.getFullYear();
@@ -189,12 +176,7 @@ type MonthYearPickerPanelProps = {
   locale: string;
 };
 
-function MonthYearPickerPanel({
-  currentMonth,
-  monthShortNames,
-  onPick,
-  locale,
-}: MonthYearPickerPanelProps) {
+function MonthYearPickerPanel({ currentMonth, monthShortNames, onPick, locale }: MonthYearPickerPanelProps) {
   const [viewYear, setViewYear] = useState(currentMonth.getFullYear());
   const currentYear = currentMonth.getFullYear();
   const currentMonthIdx = currentMonth.getMonth();
@@ -294,8 +276,9 @@ export default function CalendarPage() {
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
       const headers = new Headers(options?.headers || {});
       if (token) headers.set("Authorization", `Bearer ${token}`);
-      if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-      const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+      if (!(options?.body instanceof FormData) && !headers.has("Content-Type"))
+        headers.set("Content-Type", "application/json");
+      const res = await localizedFetch(t, `${API_BASE_URL}${path}`, { ...options, headers });
       const text = await res.text();
       let payload: unknown = null;
       try {
@@ -303,10 +286,10 @@ export default function CalendarPage() {
       } catch {
         payload = text;
       }
-      if (!res.ok) throw new Error(extractErrorMessage(payload));
+      if (!res.ok) throw new Error(extractErrorMessage(payload, t));
       return payload as T;
     },
-    [token],
+    [t, token],
   );
 
   const loadRefs = useCallback(async () => {
@@ -323,48 +306,54 @@ export default function CalendarPage() {
     }
   }, [request, t]);
 
-  const loadMonthForDate = useCallback(async (monthDate: Date) => {
-    setMonthLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({ month: toMonthKey(monthDate) });
-      if (accountId) params.set("accountId", accountId);
-      if (type) params.set("type", type);
-      if (categoryId) params.set("categoryId", categoryId);
-      const data = await request<CalendarMonthResponse>(`/reports/calendar-month?${params.toString()}`);
-      const mapped = Object.fromEntries(data.days.map((day) => [day.date, day]));
-      setMonthData(mapped);
-    } catch (err: any) {
-      setError(err?.message || t("calendar.errors.loadMonth"));
-    } finally {
-      setMonthLoading(false);
-    }
-  }, [accountId, categoryId, request, t, type]);
+  const loadMonthForDate = useCallback(
+    async (monthDate: Date) => {
+      setMonthLoading(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams({ month: toMonthKey(monthDate) });
+        if (accountId) params.set("accountId", accountId);
+        if (type) params.set("type", type);
+        if (categoryId) params.set("categoryId", categoryId);
+        const data = await request<CalendarMonthResponse>(`/reports/calendar-month?${params.toString()}`);
+        const mapped = Object.fromEntries(data.days.map((day) => [day.date, day]));
+        setMonthData(mapped);
+      } catch (err: any) {
+        setError(err?.message || t("calendar.errors.loadMonth"));
+      } finally {
+        setMonthLoading(false);
+      }
+    },
+    [accountId, categoryId, request, t, type],
+  );
 
   const loadMonth = useCallback(async () => loadMonthForDate(currentMonth), [currentMonth, loadMonthForDate]);
 
-  const loadDayForDate = useCallback(async (dateKey: string) => {
-    setDayLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({ date: dateKey });
-      if (accountId) params.set("accountId", accountId);
-      if (type) params.set("type", type);
-      if (categoryId) params.set("categoryId", categoryId);
-      const data = await request<CalendarDayResponse>(`/reports/calendar-day?${params.toString()}`);
-      setDayData({
-        ...data,
-        items: data.items.map((item) => ({
-          ...item,
-          toAccountId: item.toAccountId,
-        })),
-      });
-    } catch (err: any) {
-      setError(err?.message || t("calendar.errors.loadDay"));
-    } finally {
-      setDayLoading(false);
-    }
-  }, [accountId, categoryId, request, t, type]);
+  const loadDayForDate = useCallback(
+    async (dateKey: string) => {
+      setDayLoading(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams({ date: dateKey });
+        if (accountId) params.set("accountId", accountId);
+        if (type) params.set("type", type);
+        if (categoryId) params.set("categoryId", categoryId);
+        const data = await request<CalendarDayResponse>(`/reports/calendar-day?${params.toString()}`);
+        setDayData({
+          ...data,
+          items: data.items.map((item) => ({
+            ...item,
+            toAccountId: item.toAccountId,
+          })),
+        });
+      } catch (err: any) {
+        setError(err?.message || t("calendar.errors.loadDay"));
+      } finally {
+        setDayLoading(false);
+      }
+    },
+    [accountId, categoryId, request, t, type],
+  );
 
   const loadDay = useCallback(async () => loadDayForDate(selectedDate), [loadDayForDate, selectedDate]);
 
@@ -457,7 +446,8 @@ export default function CalendarPage() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (showCreateDialog || Boolean(editing) || Boolean(pendingDeleteTxn)) return;
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT"))
+        return;
       if (event.key === "ArrowLeft") {
         const next = shiftDate(selectedDate, -1);
         setSelectedDate(next);
@@ -529,9 +519,7 @@ export default function CalendarPage() {
   const weekdayLabels = useMemo(() => weekdayNames(locale), [locale]);
   const monthShortNames = useMemo(
     () =>
-      Array.from({ length: 12 }).map((_, idx) =>
-        new Date(2024, idx, 1).toLocaleDateString(locale, { month: "short" }),
-      ),
+      Array.from({ length: 12 }).map((_, idx) => new Date(2024, idx, 1).toLocaleDateString(locale, { month: "short" })),
     [locale],
   );
   const monthTotals = useMemo(() => {
@@ -595,8 +583,10 @@ export default function CalendarPage() {
       const currency = accountCurrency(createForm.accountId).trim().toUpperCase();
       if (!createForm.accountId) throw new Error(t("transactions.errors.accountRequired"));
       if (!currency && createForm.type !== "transfer") throw new Error(t("transactions.errors.accountCurrencyMissing"));
-      if (createForm.type === "transfer" && !createForm.toAccountId) throw new Error(t("transactions.errors.toAccountRequired"));
-      if (createForm.type !== "transfer" && !createForm.categoryId) throw new Error(t("transactions.errors.categoryRequired"));
+      if (createForm.type === "transfer" && !createForm.toAccountId)
+        throw new Error(t("transactions.errors.toAccountRequired"));
+      if (createForm.type !== "transfer" && !createForm.categoryId)
+        throw new Error(t("transactions.errors.categoryRequired"));
       if (!Number.isFinite(amount) || amount <= 0) throw new Error(t("transactions.errors.amountInvalid"));
 
       if (createForm.type === "transfer") {
@@ -663,7 +653,9 @@ export default function CalendarPage() {
     setError(null);
     try {
       if (editing.type === "transfer") {
-        throw new Error("Transfer entry cannot be edited from calendar detail. Move it directly on calendar or recreate it.");
+        throw new Error(
+          "Transfer entry cannot be edited from calendar detail. Move it directly on calendar or recreate it.",
+        );
       }
       const amount = Number(editAmount || 0);
       if (!Number.isFinite(amount) || amount <= 0) throw new Error(t("calendar.errors.amountInvalid"));
@@ -808,10 +800,7 @@ export default function CalendarPage() {
       onEdit={(item) => openEdit(item as CalendarDayItem)}
       onDeleteRequest={(item) => setPendingDeleteTxn(item as CalendarDayItem)}
       onDragStart={(event, item) => {
-        event.dataTransfer.setData(
-          "application/kakeibo-txn",
-          JSON.stringify({ id: item.id, fromDate: item.txnDate }),
-        );
+        event.dataTransfer.setData("application/kakeibo-txn", JSON.stringify({ id: item.id, fromDate: item.txnDate }));
         event.dataTransfer.effectAllowed = "move";
       }}
     />
@@ -962,7 +951,7 @@ export default function CalendarPage() {
                 </option>
               ))}
             </select>
-            {(accountId || type || categoryId) ? (
+            {accountId || type || categoryId ? (
               <button
                 type="button"
                 onClick={clearFilters}
@@ -995,11 +984,7 @@ export default function CalendarPage() {
         <div className="mx-auto mt-4 w-full max-w-6xl rounded-[16px] border border-[var(--color-info-200)] bg-[var(--color-info-50)] px-4 py-3 text-[var(--color-info-800)]">
           <div className="flex items-center justify-between gap-3">
             <p className="body-md">{t("calendar.hint.doubleClick")}</p>
-            <button
-              type="button"
-              onClick={dismissHint}
-              className="label-sm underline underline-offset-2"
-            >
+            <button type="button" onClick={dismissHint} className="label-sm underline underline-offset-2">
               {t("calendar.actions.dismiss")}
             </button>
           </div>
@@ -1013,13 +998,15 @@ export default function CalendarPage() {
       ) : null}
 
       <div className="mx-auto mt-4 w-full max-w-6xl space-y-4">
-
         {viewMode === "month" && (
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
             <div className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
               <div className="grid grid-cols-7 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
                 {weekdayLabels.map((name) => (
-                  <p key={name} className="px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                  <p
+                    key={name}
+                    className="px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+                  >
                     {name}
                   </p>
                 ))}
@@ -1094,35 +1081,21 @@ export default function CalendarPage() {
                 </span>
                 {weekTotals.income > 0 ? (
                   <span className="text-[13px] font-bold">
-                    <span className="text-[var(--color-text-muted)]">
-                      {t("calendar.labels.income")}
-                    </span>{" "}
-                    <span className="text-[var(--color-success-600)]">
-                      +{formatAmount(weekTotals.income)}
-                    </span>
+                    <span className="text-[var(--color-text-muted)]">{t("calendar.labels.income")}</span>{" "}
+                    <span className="text-[var(--color-success-600)]">+{formatAmount(weekTotals.income)}</span>
                   </span>
                 ) : null}
                 {weekTotals.expense > 0 ? (
                   <span className="text-[13px] font-bold">
-                    <span className="text-[var(--color-text-muted)]">
-                      {t("calendar.labels.expense")}
-                    </span>{" "}
-                    <span className="text-[var(--color-error-700)]">
-                      -{formatAmount(weekTotals.expense)}
-                    </span>
+                    <span className="text-[var(--color-text-muted)]">{t("calendar.labels.expense")}</span>{" "}
+                    <span className="text-[var(--color-error-700)]">-{formatAmount(weekTotals.expense)}</span>
                   </span>
                 ) : null}
                 {weekTotals.income > 0 || weekTotals.expense > 0 ? (
                   <span className="text-[13px] font-bold">
-                    <span className="text-[var(--color-text-muted)]">
-                      {t("calendar.labels.net")}
-                    </span>{" "}
+                    <span className="text-[var(--color-text-muted)]">{t("calendar.labels.net")}</span>{" "}
                     <span
-                      className={
-                        weekNet >= 0
-                          ? "text-[var(--color-success-600)]"
-                          : "text-[var(--color-error-700)]"
-                      }
+                      className={weekNet >= 0 ? "text-[var(--color-success-600)]" : "text-[var(--color-error-700)]"}
                     >
                       {weekNet >= 0 ? "+" : "-"}
                       {formatAmount(Math.abs(weekNet))}
@@ -1132,9 +1105,7 @@ export default function CalendarPage() {
                 {weekTotals.expense > 0 ? (
                   <span className="ml-auto text-[13px] font-medium text-[var(--color-text-muted)]">
                     {t("calendar.week.avgPerDay")}{" "}
-                    <span className="font-bold text-[var(--color-text-strong)]">
-                      {formatAmount(weekAvgExpense)}
-                    </span>
+                    <span className="font-bold text-[var(--color-text-strong)]">{formatAmount(weekAvgExpense)}</span>
                   </span>
                 ) : null}
               </div>
@@ -1173,9 +1144,7 @@ export default function CalendarPage() {
 
         {viewMode === "day" && <div>{renderDayDetail()}</div>}
 
-        {monthLoading ? (
-          <p className="body-md text-[var(--color-text-muted)]">{t("calendar.loading.month")}</p>
-        ) : null}
+        {monthLoading ? <p className="body-md text-[var(--color-text-muted)]">{t("calendar.loading.month")}</p> : null}
       </div>
 
       <Transition show={dayPanelOpen} as={Fragment}>
@@ -1206,10 +1175,7 @@ export default function CalendarPage() {
             >
               <Dialog.Panel className="relative flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-[18px] bg-[var(--color-surface-default)] shadow-[var(--shadow-raised)]">
                 <div className="flex justify-center pt-2">
-                  <span
-                    aria-hidden
-                    className="h-1.5 w-10 rounded-full bg-[var(--color-border-default)]"
-                  />
+                  <span aria-hidden className="h-1.5 w-10 rounded-full bg-[var(--color-border-default)]" />
                 </div>
                 <button
                   type="button"
@@ -1412,12 +1378,7 @@ export default function CalendarPage() {
                   {t("calendar.confirm.delete")}
                 </Dialog.Description>
                 <div className="mt-5 flex justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="md"
-                    onClick={() => setPendingDeleteTxn(null)}
-                  >
+                  <Button type="button" variant="secondary" size="md" onClick={() => setPendingDeleteTxn(null)}>
                     {t("common.cancel")}
                   </Button>
                   <Button type="button" variant="danger" size="md" onClick={confirmDeleteTxn}>

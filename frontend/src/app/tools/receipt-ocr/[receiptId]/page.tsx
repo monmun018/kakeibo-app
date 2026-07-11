@@ -67,8 +67,8 @@ export default function ReceiptOcrDetailPage() {
 
   const loadReferences = useCallback(async () => {
     const [accountsRes, categoriesRes] = await Promise.all([
-      requestJson<ApiListResponse<Account> | Account[]>("/accounts"),
-      requestJson<ApiListResponse<Category> | Category[]>("/categories"),
+      requestJson<ApiListResponse<Account> | Account[]>("/accounts", t),
+      requestJson<ApiListResponse<Category> | Category[]>("/categories", t),
     ]);
     const accountItems = Array.isArray(accountsRes) ? accountsRes : accountsRes.items || [];
     const categoryItems = Array.isArray(categoriesRes) ? categoriesRes : categoriesRes.items || [];
@@ -77,11 +77,11 @@ export default function ReceiptOcrDetailPage() {
     if (!confirmAccountId && accountItems.length > 0) {
       setConfirmAccountId(accountItems[0].id);
     }
-  }, [confirmAccountId]);
+  }, [confirmAccountId, t]);
 
   const loadDraft = useCallback(async () => {
     if (!receiptId) return;
-    const loaded = await requestJson<ReceiptDraftResponse>(`/receipts/${receiptId}/draft`);
+    const loaded = await requestJson<ReceiptDraftResponse>(`/receipts/${receiptId}/draft`, t);
     setDraft(loaded);
     setMerchantName(loaded.merchantName || "");
     setPurchasedAt(loaded.purchasedAt || "");
@@ -91,16 +91,16 @@ export default function ReceiptOcrDetailPage() {
     setTotal(loaded.total != null ? String(loaded.total) : "");
     setDraftCategoryId(loaded.categoryId || "");
     setConfirmCategoryId((current) => current || loaded.categoryId || "");
-  }, [receiptId]);
+  }, [receiptId, t]);
 
   const loadReceipt = useCallback(async () => {
     if (!receiptId) return;
-    const nextReceipt = await requestJson<ReceiptDetailResponse>(`/receipts/${receiptId}`);
+    const nextReceipt = await requestJson<ReceiptDetailResponse>(`/receipts/${receiptId}`, t);
     setReceipt(nextReceipt);
     if (nextReceipt.receiptStatus === "READY_FOR_REVIEW" || nextReceipt.receiptStatus === "CONFIRMED") {
       await loadDraft();
     }
-  }, [loadDraft, receiptId]);
+  }, [loadDraft, receiptId, t]);
 
   useEffect(() => {
     if (!receiptId) return;
@@ -184,7 +184,7 @@ export default function ReceiptOcrDetailPage() {
         }));
       }
 
-      const updated = await requestJson<ReceiptDraftResponse>(`/drafts/${draft.draftId}`, {
+      const updated = await requestJson<ReceiptDraftResponse>(`/drafts/${draft.draftId}`, t, {
         method: "PATCH",
         body: JSON.stringify(payload),
       });
@@ -223,7 +223,7 @@ export default function ReceiptOcrDetailPage() {
       if (confirmNoteTemplate.trim()) payload.noteTemplate = confirmNoteTemplate.trim();
       if (confirmTxnDateOverride.trim()) payload.txnDateOverride = confirmTxnDateOverride.trim();
 
-      const res = await requestJson<ConfirmDraftResponse>(`/drafts/${draft.draftId}/confirm`, {
+      const res = await requestJson<ConfirmDraftResponse>(`/drafts/${draft.draftId}/confirm`, t, {
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKey },
         body: JSON.stringify(payload),
@@ -245,7 +245,7 @@ export default function ReceiptOcrDetailPage() {
     setRetrying(true);
     setError("");
     try {
-      await requestJson(`/receipts/${receiptId}/retry`, { method: "POST" });
+      await requestJson(`/receipts/${receiptId}/retry`, t, { method: "POST" });
       notification.info(t("receiptOcr.detail.retry.queued"));
       await loadReceipt();
     } catch (err) {

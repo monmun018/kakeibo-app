@@ -1,5 +1,7 @@
 "use client";
 
+import { extractErrorMessage, localizedFetch } from "../../lib/api-error";
+
 import { Dialog, Transition } from "@headlessui/react";
 import { ChangeEvent, Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -34,7 +36,6 @@ type Transaction = ServerTransaction;
 
 type ApiListResponse<T> = { items?: T[] };
 type PageResponse<T> = { items: T[]; page: number; size: number; total: number };
-type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
 
 type ImportItem = {
   id: string;
@@ -50,29 +51,35 @@ type ImportWarning = { code?: string; message?: string; rowIndex?: number; rawLi
 type ImportPreview = {
   previewId: string;
   parserVersion: string;
-  metadata?: { accountLast4?: string; currency?: string; periodFrom?: string; periodTo?: string; rawTitle?: string };
-  stats?: { pageCount: number; rawLines: number; bodyLines: number; parsedRows: number; warningsCount: number };
+  metadata?: {
+    accountLast4?: string;
+    currency?: string;
+    periodFrom?: string;
+    periodTo?: string;
+    rawTitle?: string;
+  };
+  stats?: {
+    pageCount: number;
+    rawLines: number;
+    bodyLines: number;
+    parsedRows: number;
+    warningsCount: number;
+  };
   items: ImportItem[];
   warnings: ImportWarning[];
 };
-type ImportCommitResponse = { created: number; skipped: number; warnings: number; skippedReasons: { rowId: string; reason: string }[] };
+type ImportCommitResponse = {
+  created: number;
+  skipped: number;
+  warnings: number;
+  skippedReasons: { rowId: string; reason: string }[];
+};
 
 const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
 const API_BASE_URL = sanitizeBaseUrl(DEFAULT_API_BASE_URL);
 
 function sanitizeBaseUrl(url: string) {
   return url.trim().replace(/\/+$/, "");
-}
-
-function extractErrorMessage(payload: unknown): string {
-  if (!payload) return "Request failed. The server did not return a response.";
-  if (typeof payload === "string") return payload;
-  if (typeof payload === "object") {
-    const err = payload as ApiError;
-    if (err.error) return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
-    return [err.code, err.message].filter(Boolean).join(" — ") || "Request failed.";
-  }
-  return "Request failed. Check API base URL and token.";
 }
 
 function formatAmount(value?: number | string) {
@@ -177,28 +184,31 @@ function TransactionsLivePage() {
   const { t } = useI18n();
   const notification = useNotification();
 
-  const request = useCallback(async <T,>(path: string, options?: RequestInit): Promise<T> => {
-    const endpoint = API_BASE_URL;
-    const headers = new Headers(options?.headers || {});
-    if (token) {
-      headers.set("Authorization", `Bearer ${token}`);
-    }
-    if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
-    }
-    const res = await fetch(`${endpoint}${path}`, { ...options, headers });
-    const text = await res.text();
-    let payload: any = null;
-    try {
-      payload = text ? JSON.parse(text) : null;
-    } catch {
-      payload = text;
-    }
-    if (!res.ok) {
-      throw new Error(extractErrorMessage(payload));
-    }
-    return payload;
-  }, [token]);
+  const request = useCallback(
+    async <T,>(path: string, options?: RequestInit): Promise<T> => {
+      const endpoint = API_BASE_URL;
+      const headers = new Headers(options?.headers || {});
+      if (token) {
+        headers.set("Authorization", `Bearer ${token}`);
+      }
+      if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) {
+        headers.set("Content-Type", "application/json");
+      }
+      const res = await localizedFetch(t, `${endpoint}${path}`, { ...options, headers });
+      const text = await res.text();
+      let payload: any = null;
+      try {
+        payload = text ? JSON.parse(text) : null;
+      } catch {
+        payload = text;
+      }
+      if (!res.ok) {
+        throw new Error(extractErrorMessage(payload, t));
+      }
+      return payload;
+    },
+    [t, token],
+  );
 
   const loadRefs = useCallback(async () => {
     try {
@@ -210,7 +220,8 @@ function TransactionsLivePage() {
       const catItemsRaw = (Array.isArray(catRes) ? catRes : catRes.items || (catRes as any).data || []) as Category[];
       const catItems = catItemsRaw.map((cat) => {
         const normalizedType = typeof cat.type === "string" ? cat.type.toLowerCase() : cat.type;
-        const safeType: Category["type"] = normalizedType === "income" || normalizedType === "expense" ? normalizedType : "expense";
+        const safeType: Category["type"] =
+          normalizedType === "income" || normalizedType === "expense" ? normalizedType : "expense";
         return { ...cat, type: safeType };
       });
       setAccounts(acctItems);
@@ -303,7 +314,10 @@ function TransactionsLivePage() {
         .join("&");
 
       const res = await request<
-        PageResponse<ServerTransaction> | ApiListResponse<ServerTransaction> | ServerTransaction[] | { data?: ServerTransaction[] }
+        | PageResponse<ServerTransaction>
+        | ApiListResponse<ServerTransaction>
+        | ServerTransaction[]
+        | { data?: ServerTransaction[] }
       >(`/transactions?${queryParams}`);
       const items = (Array.isArray(res) ? res : (res as any).items || (res as any).data || []) as ServerTransaction[];
       const totalCount = (res as any).total ?? items.length;
@@ -408,7 +422,10 @@ function TransactionsLivePage() {
           note: form.note || null,
         };
         if (editing) {
-          await request(`/transactions/${editing.transactionId}`, { method: "PATCH", body: JSON.stringify(body) });
+          await request(`/transactions/${editing.transactionId}`, {
+            method: "PATCH",
+            body: JSON.stringify(body),
+          });
         } else {
           await request("/transactions", { method: "POST", body: JSON.stringify(body) });
         }
@@ -692,10 +709,14 @@ function TransactionsLivePage() {
             {filteredTransactions.length} {t("transactions.list.countSuffix")}
           </span>
           {summaryIncome > 0 && (
-            <span className="text-[14px] font-bold text-[var(--color-success-600)]">+{formatAmount(summaryIncome)}đ</span>
+            <span className="text-[14px] font-bold text-[var(--color-success-600)]">
+              +{formatAmount(summaryIncome)}đ
+            </span>
           )}
           {summaryExpense > 0 && (
-            <span className="text-[14px] font-bold text-[var(--color-error-700)]">-{formatAmount(summaryExpense)}đ</span>
+            <span className="text-[14px] font-bold text-[var(--color-error-700)]">
+              -{formatAmount(summaryExpense)}đ
+            </span>
           )}
           {(activeFilterChoice !== "all" || activeFrom || activeTo || activeType) && (
             <button
@@ -731,10 +752,10 @@ function TransactionsLivePage() {
         <div className="mx-auto mt-4 w-full max-w-6xl overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
           {groupedTransactions.map(([dateKey, items], groupIndex) => (
             <section key={dateKey}>
-              <div className={`flex items-center justify-between px-4 pb-2 pt-4 md:px-6 ${groupIndex > 0 ? "border-t border-[var(--color-border-subtle)]" : ""}`}>
-                <p className="label-lg text-[var(--color-text-muted)]">
-                  {dateGroupLabel(dateKey)}
-                </p>
+              <div
+                className={`flex items-center justify-between px-4 pb-2 pt-4 md:px-6 ${groupIndex > 0 ? "border-t border-[var(--color-border-subtle)]" : ""}`}
+              >
+                <p className="label-lg text-[var(--color-text-muted)]">{dateGroupLabel(dateKey)}</p>
                 <div className="flex items-center gap-3 text-[13px] font-bold">
                   {items.some((txn) => txn.type === "income") ? (
                     <span className="text-[var(--color-success-600)]">
@@ -794,22 +815,14 @@ function TransactionsLivePage() {
                         <TypeIcon className="h-5 w-5" strokeWidth={2.25} />
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => openEdit(txn)}
-                        className="min-w-0 text-left"
-                      >
+                      <button type="button" onClick={() => openEdit(txn)} className="min-w-0 text-left">
                         <p className="truncate text-[15px] font-bold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
                           {title}
                         </p>
                         <p className="mt-1 truncate text-[13px] text-[var(--color-text-muted)]">{subtitle}</p>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => openEdit(txn)}
-                        className="text-right"
-                      >
+                      <button type="button" onClick={() => openEdit(txn)} className="text-right">
                         <p className={`text-[15px] font-extrabold tracking-[var(--tracking-medium)] ${amountClass}`}>
                           {amountPrefix}
                           {formatAmount(txn.amount)}đ
@@ -900,7 +913,9 @@ function TransactionsLivePage() {
                   </Dialog.Description>
 
                   {importError && (
-                    <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{importError}</div>
+                    <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                      {importError}
+                    </div>
                   )}
 
                   <div className={`mt-4 grid grid-cols-1 gap-4 ${importGridCols}`}>
@@ -910,7 +925,12 @@ function TransactionsLivePage() {
                         <p className="text-xs text-slate-500">Tối đa 10MB. Suica balance-history.</p>
                         <label className="mt-3 flex cursor-pointer flex-col items-center justify-center rounded-lg bg-slate-50 px-3 py-4 text-sm font-medium text-blue-600 shadow-sm hover:bg-blue-100">
                           {importFile ? importFile.name : "Chọn file"}
-                          <input type="file" accept="application/pdf" className="hidden" onChange={onImportFileChange} />
+                          <input
+                            type="file"
+                            accept="application/pdf"
+                            className="hidden"
+                            onChange={onImportFileChange}
+                          />
                         </label>
                       </div>
 
@@ -980,7 +1000,9 @@ function TransactionsLivePage() {
                           className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:outline-none"
                           placeholder="{description}"
                         />
-                        <p className="mt-1 text-xs text-slate-500">Biến có thể dùng: {"{description}"}, {"{rawLine}"}</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Biến có thể dùng: {"{description}"}, {"{rawLine}"}
+                        </p>
                       </div>
 
                       <div className="flex gap-3">
@@ -1110,7 +1132,9 @@ function TransactionsLivePage() {
                                   <th className="w-12 px-3 py-3 text-left">
                                     <span className="sr-only">Chọn dòng</span>
                                     <input
-                                      aria-label={allImportRowsSelected ? "Bỏ chọn tất cả dòng import" : "Chọn tất cả dòng import"}
+                                      aria-label={
+                                        allImportRowsSelected ? "Bỏ chọn tất cả dòng import" : "Chọn tất cả dòng import"
+                                      }
                                       ref={(node) => {
                                         if (node) node.indeterminate = someImportRowsSelected;
                                       }}
@@ -1145,29 +1169,49 @@ function TransactionsLivePage() {
                                           className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                                         />
                                       </td>
-                                      <td className="whitespace-nowrap px-3 py-3 align-top tabular-nums">{item.txnDate || "—"}</td>
+                                      <td className="whitespace-nowrap px-3 py-3 align-top tabular-nums">
+                                        {item.txnDate || "—"}
+                                      </td>
                                       <td className="px-3 py-3 align-top">
-                                        <p className="max-w-[360px] truncate font-medium text-slate-800" title={rowDescription}>
+                                        <p
+                                          className="max-w-[360px] truncate font-medium text-slate-800"
+                                          title={rowDescription}
+                                        >
                                           {rowDescription}
                                         </p>
                                         {item.rawLine && item.description && item.rawLine !== item.description ? (
-                                          <p className="mt-1 max-w-[360px] truncate text-xs text-slate-500" title={item.rawLine}>
+                                          <p
+                                            className="mt-1 max-w-[360px] truncate text-xs text-slate-500"
+                                            title={item.rawLine}
+                                          >
                                             {item.rawLine}
                                           </p>
                                         ) : null}
                                       </td>
                                       <td className="whitespace-nowrap px-3 py-3 text-right align-top tabular-nums">
-                                        <span className={item.amountSigned && item.amountSigned < 0 ? "text-rose-600" : "text-emerald-700"}>
+                                        <span
+                                          className={
+                                            item.amountSigned && item.amountSigned < 0
+                                              ? "text-rose-600"
+                                              : "text-emerald-700"
+                                          }
+                                        >
                                           {item.currency || ""} {formatAmount(item.amountSigned as number)}
                                         </span>
                                       </td>
                                       <td className="px-3 py-3 align-top">
                                         <span
                                           className={`rounded-full px-2 py-1 text-xs font-semibold ${
-                                            item.type === "EXPENSE" ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"
+                                            item.type === "EXPENSE"
+                                              ? "bg-rose-100 text-rose-700"
+                                              : "bg-emerald-100 text-emerald-700"
                                           }`}
                                         >
-                                          {item.type === "EXPENSE" ? "Chi" : item.type === "INCOME" ? "Thu" : item.type || "—"}
+                                          {item.type === "EXPENSE"
+                                            ? "Chi"
+                                            : item.type === "INCOME"
+                                              ? "Thu"
+                                              : item.type || "—"}
                                         </span>
                                       </td>
                                       <td className="whitespace-nowrap px-3 py-3 text-right align-top tabular-nums">
@@ -1200,7 +1244,10 @@ function TransactionsLivePage() {
                         <p className="font-semibold">Cảnh báo phân tích</p>
                         <div className="mt-2 space-y-2 overflow-auto max-h-[62vh] pr-2">
                           {importPreview.warnings.map((w, idx) => (
-                            <div key={`${w.code}-${idx}`} className="rounded-lg border border-amber-300 bg-amber-100 px-3 py-2">
+                            <div
+                              key={`${w.code}-${idx}`}
+                              className="rounded-lg border border-amber-300 bg-amber-100 px-3 py-2"
+                            >
                               <div className="text-xs uppercase text-amber-700 font-semibold">{w.code}</div>
                               <div className="text-sm text-amber-900">{w.message}</div>
                               <div className="text-xs text-amber-700">Dòng {w.rowIndex}</div>
@@ -1251,7 +1298,9 @@ function TransactionsLivePage() {
               leaveTo="opacity-0 scale-95"
             >
               <Dialog.Panel className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-                <Dialog.Title className="text-lg font-bold text-slate-900">{t("transactions.confirm.deleteTitle")}</Dialog.Title>
+                <Dialog.Title className="text-lg font-bold text-slate-900">
+                  {t("transactions.confirm.deleteTitle")}
+                </Dialog.Title>
                 <Dialog.Description className="mt-2 text-sm text-slate-600">
                   {t("transactions.confirm.deleteDescription")}
                 </Dialog.Description>
@@ -1302,7 +1351,9 @@ function TransactionsLivePage() {
                 leaveTo="opacity-0 scale-95"
               >
                 <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-[var(--color-border-default)] bg-white p-6 shadow-xl">
-                  <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">Lọc giao dịch</Dialog.Title>
+                  <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
+                    Lọc giao dịch
+                  </Dialog.Title>
                   <Dialog.Description className="text-sm text-[var(--color-text-muted)]">
                     Chọn khoảng thời gian và loại giao dịch. Để trống để xem toàn bộ.
                   </Dialog.Description>
@@ -1370,7 +1421,9 @@ function TransactionsLivePage() {
                         value={form.type}
                         onChange={(e) => {
                           const nextType = e.target.value as TransactionType;
-                          const firstMatch = categories.find((c) => (nextType === "income" ? c.type === "income" : c.type === "expense"));
+                          const firstMatch = categories.find((c) =>
+                            nextType === "income" ? c.type === "income" : c.type === "expense",
+                          );
                           setForm((f) => ({
                             ...f,
                             type: nextType,
@@ -1415,7 +1468,9 @@ function TransactionsLivePage() {
 
                     {form.type === "transfer" && (
                       <label className="flex flex-col gap-2">
-                        <span className="text-sm font-semibold text-slate-700">{t("transactions.modal.toAccount")}</span>
+                        <span className="text-sm font-semibold text-slate-700">
+                          {t("transactions.modal.toAccount")}
+                        </span>
                         <select
                           value={form.toAccountId}
                           onChange={(e) => setForm((f) => ({ ...f, toAccountId: e.target.value }))}
@@ -1427,10 +1482,10 @@ function TransactionsLivePage() {
                             .map((a) => (
                               <option key={a.id} value={a.id}>
                                 {a.name}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
+                              </option>
+                            ))}
+                        </select>
+                      </label>
                     )}
 
                     {form.type !== "transfer" && (
@@ -1494,7 +1549,9 @@ function TransactionsLivePage() {
                     </label>
 
                     {error && (
-                      <div className="md:col-span-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>
+                      <div className="md:col-span-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                        {error}
+                      </div>
                     )}
 
                     <div className="md:col-span-2 flex justify-end gap-3">

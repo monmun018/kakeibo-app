@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -10,8 +10,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { useI18n } from "./i18n-provider";
 
-type NotificationTone = "success" | "error" | "info";
+type NotificationTone = "success" | "error" | "warning" | "info";
 
 type NotifyInput = {
   tone: NotificationTone;
@@ -40,6 +41,7 @@ type NotificationContextValue = {
   notify: (input: NotifyInput) => string;
   success: (message: string, durationMs?: number) => string;
   error: (message: string, durationMs?: number) => string;
+  warning: (message: string, durationMs?: number) => string;
   info: (message: string, durationMs?: number) => string;
   close: (id: string) => void;
 };
@@ -48,7 +50,12 @@ const NotificationContext = createContext<NotificationContextValue | undefined>(
 
 const ENTER_DELAY_MS = 10;
 const LEAVE_DURATION_MS = 200;
-const DEFAULT_DURATION_MS = 4000;
+const DEFAULT_DURATION_MS: Record<NotificationTone, number> = {
+  success: 3500,
+  info: 5000,
+  warning: 6000,
+  error: 8000,
+};
 const MAX_VISIBLE = 3;
 
 function generateId() {
@@ -61,28 +68,43 @@ function generateId() {
 const TONE_ICON = {
   success: CheckCircle2,
   error: AlertCircle,
+  warning: TriangleAlert,
   info: Info,
 } as const;
 
-function toneIconColor(tone: NotificationTone) {
-  if (tone === "success") return "text-[var(--color-success-600)]";
-  if (tone === "error") return "text-[var(--color-error-600)]";
-  return "text-[var(--color-info-600)]";
-}
-
-function toneProgressColor(tone: NotificationTone) {
-  if (tone === "success") return "bg-[var(--color-success-500)]";
-  if (tone === "error") return "bg-[var(--color-error-500)]";
-  return "bg-[var(--color-info-500)]";
-}
-
-function toneActionColor(tone: NotificationTone) {
-  if (tone === "success") return "text-[var(--color-success-700)] hover:text-[var(--color-success-800)]";
-  if (tone === "error") return "text-[var(--color-error-700)] hover:text-[var(--color-error-800)]";
-  return "text-[var(--color-info-700)] hover:text-[var(--color-info-800)]";
-}
+const TONE_STYLES: Record<NotificationTone, { accent: string; icon: string; iconSurface: string; progress: string; action: string }> = {
+  success: {
+    accent: "bg-[var(--color-success-500)]",
+    icon: "text-[var(--color-success-700)]",
+    iconSurface: "bg-[var(--color-success-50)] ring-[var(--color-success-200)]",
+    progress: "bg-[var(--color-success-500)]",
+    action: "bg-[var(--color-success-50)] text-[var(--color-success-800)] hover:bg-[var(--color-success-100)]",
+  },
+  error: {
+    accent: "bg-[var(--color-error-500)]",
+    icon: "text-[var(--color-error-700)]",
+    iconSurface: "bg-[var(--color-error-50)] ring-[var(--color-error-200)]",
+    progress: "bg-[var(--color-error-500)]",
+    action: "bg-[var(--color-error-50)] text-[var(--color-error-800)] hover:bg-[var(--color-error-100)]",
+  },
+  warning: {
+    accent: "bg-[var(--color-accent-500)]",
+    icon: "text-[var(--color-accent-800)]",
+    iconSurface: "bg-[var(--color-accent-50)] ring-[var(--color-accent-200)]",
+    progress: "bg-[var(--color-accent-500)]",
+    action: "bg-[var(--color-accent-50)] text-[var(--color-accent-900)] hover:bg-[var(--color-accent-100)]",
+  },
+  info: {
+    accent: "bg-[var(--color-info-500)]",
+    icon: "text-[var(--color-info-700)]",
+    iconSurface: "bg-[var(--color-info-50)] ring-[var(--color-info-200)]",
+    progress: "bg-[var(--color-info-500)]",
+    action: "bg-[var(--color-info-50)] text-[var(--color-info-800)] hover:bg-[var(--color-info-100)]",
+  },
+};
 
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [paused, setPaused] = useState(false);
   const timersRef = useRef<Map<string, number[]>>(new Map());
@@ -127,7 +149,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const notify = useCallback(
     (input: NotifyInput) => {
       const id = generateId();
-      const durationMs = input.durationMs ?? DEFAULT_DURATION_MS;
+      const durationMs = input.durationMs ?? DEFAULT_DURATION_MS[input.tone];
       const nextItem: NotificationItem = {
         id,
         tone: input.tone,
@@ -172,6 +194,10 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     (message: string, durationMs?: number) => notify({ tone: "error", message, durationMs }),
     [notify],
   );
+  const warning = useCallback(
+    (message: string, durationMs?: number) => notify({ tone: "warning", message, durationMs }),
+    [notify],
+  );
   const info = useCallback(
     (message: string, durationMs?: number) => notify({ tone: "info", message, durationMs }),
     [notify],
@@ -180,6 +206,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const onAction = useCallback(
     async (id: string) => {
       const action = itemsRef.current.find((item) => item.id === id)?.onAction;
+      clearTimers(id);
       setItems((prev) =>
         prev.map((item) => {
           if (item.id !== id) return item;
@@ -192,11 +219,12 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       }
       try {
         await action();
-      } finally {
         close(id);
+      } catch {
+        setItems((prev) => prev.map((item) => (item.id === id ? { ...item, actionLoading: false } : item)));
       }
     },
-    [close],
+    [clearTimers, close],
   );
 
   const handlePauseEnter = useCallback(() => {
@@ -241,8 +269,8 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const value = useMemo<NotificationContextValue>(
-    () => ({ notify, success, error, info, close }),
-    [close, error, info, notify, success],
+    () => ({ notify, success, error, warning, info, close }),
+    [close, error, info, notify, success, warning],
   );
 
   const visibleItems = items.slice(-MAX_VISIBLE);
@@ -252,7 +280,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       {children}
       {visibleItems.length > 0 ? (
         <div
-          className="pointer-events-none fixed inset-x-4 bottom-4 z-[120] flex flex-col items-stretch gap-2 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:items-end"
+          className="pointer-events-none fixed inset-x-3 top-[max(12px,env(safe-area-inset-top))] z-[120] flex flex-col items-stretch gap-2.5 sm:inset-x-auto sm:right-6 sm:top-6 sm:items-end"
           onMouseEnter={handlePauseEnter}
           onMouseLeave={handlePauseLeave}
           onFocus={handlePauseEnter}
@@ -260,9 +288,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         >
           {visibleItems.map((item) => {
             const Icon = TONE_ICON[item.tone];
-            const iconColor = toneIconColor(item.tone);
-            const progressColor = toneProgressColor(item.tone);
-            const actionColor = toneActionColor(item.tone);
+            const tone = TONE_STYLES[item.tone];
             const isAutoDismiss = item.durationMs > 0 && !item.leaving;
             const showProgress = isAutoDismiss;
             return (
@@ -272,22 +298,24 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
                 role={item.tone === "error" ? "alert" : "status"}
                 data-entered={item.entered}
                 data-leaving={item.leaving}
-                className={`pointer-events-auto relative w-full overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-raised)] transition-all duration-200 ease-out will-change-transform sm:w-[360px] ${
+                aria-atomic="true"
+                className={`pointer-events-auto relative w-full overflow-hidden rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] shadow-[var(--shadow-raised)] transition-[transform,opacity] duration-200 ease-out will-change-transform motion-reduce:transform-none motion-reduce:transition-none sm:w-[390px] ${
                   item.entered && !item.leaving
                     ? "translate-x-0 translate-y-0 scale-100 opacity-100"
                     : "translate-x-2 translate-y-2 scale-[0.98] opacity-0"
                 }`}
               >
-                <div className="flex items-start gap-3 px-4 py-3">
-                  <span className={`mt-0.5 inline-flex shrink-0 ${iconColor}`}>
-                    <Icon className="h-[18px] w-[18px]" strokeWidth={2.25} />
+                <span className={`absolute inset-y-0 left-0 w-1 ${tone.accent}`} aria-hidden="true" />
+                <div className="flex items-start gap-3 py-3 pl-4 pr-2 sm:py-3.5">
+                  <span className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full ring-1 ${tone.icon} ${tone.iconSurface}`}>
+                    <Icon className="h-[17px] w-[17px]" strokeWidth={2.25} aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-semibold leading-5 tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                    <p className="text-[14px] font-semibold leading-5 text-[var(--color-text-strong)]">
                       {item.message}
                     </p>
                     {item.description ? (
-                      <p className="mt-0.5 text-[13px] leading-5 text-[var(--color-text-muted)]">
+                      <p className="mt-1 text-[13px] leading-5 text-[var(--color-text-muted)]">
                         {item.description}
                       </p>
                     ) : null}
@@ -296,17 +324,19 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
                         type="button"
                         disabled={item.actionLoading}
                         onClick={() => void onAction(item.id)}
-                        className={`mt-2 inline-flex text-[13px] font-semibold underline underline-offset-[3px] transition disabled:opacity-60 ${actionColor}`}
+                        aria-busy={item.actionLoading || undefined}
+                        className={`mt-2.5 inline-flex min-h-9 items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] disabled:cursor-wait disabled:opacity-60 ${tone.action}`}
                       >
-                        {item.actionLoading ? "…" : item.actionLabel}
+                        {item.actionLoading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
+                        {item.actionLabel}
                       </button>
                     ) : null}
                   </div>
                   <button
                     type="button"
                     onClick={() => close(item.id)}
-                    aria-label="Dismiss"
-                    className="-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary-400)]"
+                    aria-label={t("notifications.dismiss")}
+                    className="-mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -314,7 +344,8 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
                 {showProgress ? (
                   <div className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--color-border-subtle)]">
                     <div
-                      className={`h-full origin-right ${progressColor}`}
+                      aria-hidden="true"
+                      className={`h-full origin-right motion-reduce:hidden ${tone.progress}`}
                       style={{
                         animation: `notification-progress ${item.durationMs}ms linear forwards`,
                         animationPlayState: paused ? "paused" : "running",
