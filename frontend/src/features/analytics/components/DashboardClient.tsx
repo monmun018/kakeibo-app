@@ -28,6 +28,7 @@ import {
 import { ProtectedShell } from "../../../components/protected-shell";
 import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
+import { getAccessToken } from "../../../lib/auth-client";
 import { formatCompactAmount, formatCurrencyAmount, formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { extractErrorMessage, localizedFetch, type Translate } from "../../../lib/api-error";
@@ -143,7 +144,7 @@ function amountWithCurrency(value: number, currency: string) {
 function requestHeaders() {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (typeof window !== "undefined") {
-    const token = localStorage.getItem("accessToken");
+    const token = getAccessToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
   }
   return headers;

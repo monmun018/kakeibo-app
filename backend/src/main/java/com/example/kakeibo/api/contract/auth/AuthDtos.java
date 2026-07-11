@@ -18,9 +18,9 @@ public class AuthDtos {
 
     public record RefreshRequest(@NotBlank String refreshToken) {}
 
-    public record AuthResponse(String accessToken, String refreshToken, String tokenType) {
-        public AuthResponse(String accessToken, String refreshToken) {
-            this(accessToken, refreshToken, "Bearer");
+    public record AuthResponse(String accessToken, String tokenType) {
+        public AuthResponse(String accessToken) {
+            this(accessToken, "Bearer");
         }
     }
 }

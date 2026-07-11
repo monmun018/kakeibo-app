@@ -1,4 +1,5 @@
 import { extractErrorMessage, localizedFetch, type Translate } from "../../../lib/api-error";
+import { getAccessToken } from "../../../lib/auth-client";
 
 export type ReceiptListItem = {
   receiptId: string;
@@ -102,7 +103,7 @@ export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").tri
 
 export function getAuthToken(): string {
   if (typeof window === "undefined") return "";
-  return localStorage.getItem("accessToken") || "";
+  return getAccessToken();
 }
 
 export async function requestJson<T>(path: string, t: Translate, options?: RequestInit): Promise<T> {

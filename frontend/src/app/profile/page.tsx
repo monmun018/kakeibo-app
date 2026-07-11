@@ -9,6 +9,7 @@ import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
 import { Button } from "../../components/button";
+import { getAccessToken } from "../../lib/auth-client";
 
 type Profile = {
   id: string;
@@ -49,7 +50,7 @@ export default function ProfilePage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
+  const token = useMemo(() => getAccessToken(), []);
   // notification already initialized above
   const isSettingPassword = Boolean(profile?.googleLinked && !profile?.hasPassword);
 

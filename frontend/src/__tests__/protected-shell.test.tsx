@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import { ProtectedShell } from "../components/protected-shell";
+import { clearAuth, setAccessToken } from "../lib/auth-client";
 
 let mockPathname = "/dashboard";
 const replaceMock = vi.fn();
@@ -32,7 +33,8 @@ describe("ProtectedShell", () => {
     mockPathname = "/dashboard";
     replaceMock.mockReset();
     localStorage.clear();
-    localStorage.setItem("accessToken", "test-token");
+    clearAuth();
+    setAccessToken("test-token");
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({

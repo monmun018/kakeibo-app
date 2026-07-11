@@ -11,6 +11,7 @@ import { TransactionFormFields, TransactionFormModel } from "../../components/tr
 import { navigationState } from "../../lib/navigation-state";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
+import { getAccessToken } from "../../lib/auth-client";
 import { formatNumberAmount } from "../../lib/money-format";
 import { CalendarDayCell } from "../../components/calendar/CalendarDayCell";
 import { CalendarWeekRow } from "../../components/calendar/CalendarWeekRow";
@@ -237,7 +238,7 @@ function MonthYearPickerPanel({ currentMonth, monthShortNames, onPick, locale }:
 export default function CalendarPage() {
   const { t, lang } = useI18n();
   const notification = useNotification();
-  const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
+  const token = useMemo(() => (getAccessToken()), []);
   const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);

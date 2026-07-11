@@ -99,7 +99,7 @@ public class AuthService {
         return issueTokens(user);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AuthResult refresh(RefreshCommand command) {
         var claims = jwtService.parseRefreshClaims(command.refreshToken());
         var userId = claims.getSubject();
@@ -114,6 +114,14 @@ public class AuthService {
         }
         refreshTokenStorePort.delete(command.refreshToken());
         return issueTokens(user);
+    }
+
+    @Transactional
+    public void logout(AuthApplicationService.LogoutCommand command) {
+        if (command.refreshToken() == null || command.refreshToken().isBlank()) {
+            return;
+        }
+        refreshTokenStorePort.delete(command.refreshToken());
     }
 
     @Transactional

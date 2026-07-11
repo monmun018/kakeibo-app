@@ -11,6 +11,7 @@ import {
   getMoneyFractionDigits,
   getMoneyFractionMode,
 } from "../../lib/money-format";
+import { getAccessToken } from "../../lib/auth-client";
 import { EmptyState, LoadingState } from "../../components/ui/empty-state";
 import { extractErrorMessage, localizedFetch } from "../../lib/api-error";
 
@@ -62,7 +63,7 @@ export default function BudgetsPage() {
   const [error, setError] = useState<string | null>(null);
   const rowTimersRef = useRef<Record<string, number[]>>({});
 
-  const token = useMemo(() => (typeof window !== "undefined" ? localStorage.getItem("accessToken") || "" : ""), []);
+  const token = useMemo(() => (getAccessToken()), []);
   const fractionDigits = useMemo(() => getMoneyFractionDigits(moneyFractionMode), [moneyFractionMode]);
   const inputPlaceholder = fractionDigits === 0 ? "0" : "0.00";
   const quickAdjustValues = useMemo(

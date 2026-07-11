@@ -5,8 +5,9 @@ import { Noto_Sans_JP, Plus_Jakarta_Sans } from "next/font/google";
 import { useRouter } from "next/navigation";
 import { useI18n } from "../components/i18n-provider";
 import { extractErrorMessage, localizedFetch } from "../lib/api-error";
+import { clearLegacyTokenStorage, persistAuth, refreshAuth } from "../lib/auth-client";
 
-type AuthResponse = { accessToken: string; refreshToken?: string; tokenType?: string };
+type AuthResponse = { accessToken: string; tokenType?: string };
 type AuthMode = "login" | "register";
 
 const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
@@ -56,11 +57,6 @@ let googleScriptPromise: Promise<void> | null = null;
 
 function sanitizeBaseUrl(url: string) {
   return url.trim().replace(/\/+$/, "");
-}
-
-function persistAuth(auth: AuthResponse) {
-  localStorage.setItem("accessToken", auth.accessToken);
-  if (auth.refreshToken) localStorage.setItem("refreshToken", auth.refreshToken);
 }
 
 function loadGoogleScript(): Promise<void> {
@@ -134,8 +130,16 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const savedToken = localStorage.getItem("accessToken");
-    if (savedToken) setHasToken(true);
+    clearLegacyTokenStorage();
+    let cancelled = false;
+    const restoreSession = async () => {
+      const result = await refreshAuth();
+      if (!cancelled && result === "authenticated") setHasToken(true);
+    };
+    void restoreSession();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -165,6 +169,7 @@ export default function LoginPage() {
             try {
               const response = await localizedFetch(t, `${API_BASE_URL}/auth/google`, {
                 method: "POST",
+                credentials: "include",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ idToken: credential, locale: lang }),
               });
@@ -250,6 +255,7 @@ export default function LoginPage() {
           : { email, password };
       const response = await localizedFetch(t, `${endpoint}${path}`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });

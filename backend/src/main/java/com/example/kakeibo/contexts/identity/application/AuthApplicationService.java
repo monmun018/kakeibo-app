@@ -27,6 +27,10 @@ public class AuthApplicationService {
         return authService.refresh(command);
     }
 
+    public void logout(LogoutCommand command) {
+        authService.logout(command);
+    }
+
     public ForgotPasswordResult forgotPassword(ForgotPasswordCommand command) {
         return authService.forgotPassword(command);
     }
@@ -42,6 +46,8 @@ public class AuthApplicationService {
     public record GoogleLoginCommand(String idToken, String locale) {}
 
     public record RefreshCommand(String refreshToken) {}
+
+    public record LogoutCommand(String refreshToken) {}
 
     public record ForgotPasswordCommand(String email) {}
 

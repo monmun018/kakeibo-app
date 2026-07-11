@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.kakeibo.api.controller.GlobalExceptionHandler;
@@ -32,7 +33,7 @@ class MutationObservabilityMockMvcTest {
         meterRegistry = new SimpleMeterRegistry();
         observabilityProperties = new HttpObservabilityProperties();
 
-        AuthController target = new AuthController(authApplicationService);
+        AuthController target = new AuthController(authApplicationService, 604800, false);
         AspectJProxyFactory factory = new AspectJProxyFactory(target);
         factory.addAspect(new MutationMetricsAspect(meterRegistry));
         AuthController proxied = factory.getProxy();
@@ -51,9 +52,12 @@ class MutationObservabilityMockMvcTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email":"user@example.com","password":"password123"}
-                                """))
+                """))
                 .andExpect(status().isOk())
-                .andExpect(header().exists(RequestCorrelationFilter.REQUEST_ID_HEADER));
+                .andExpect(header().exists(RequestCorrelationFilter.REQUEST_ID_HEADER))
+                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("HttpOnly")))
+                .andExpect(jsonPath("$.accessToken").value("access"))
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
 
         assertThat(meterRegistry.get("kakeibo_mutation_total")
                 .tag("action", "auth.login")
