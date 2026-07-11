@@ -25,6 +25,7 @@ import { ToggleSwitch } from "../../components/ui/toggle-switch";
 import { getAccessToken } from "../../lib/auth-client";
 import { applyThemeToDocument, loadAppSettings, saveAppSettings, type AppSettings, type ThemeMode } from "../../lib/app-settings";
 import type { Locale } from "../../i18n/translations";
+import { extractErrorMessage, localizedFetch } from "../../lib/api-error";
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
 const currencyOptions = ["VND", "JPY", "USD"];
@@ -150,7 +151,7 @@ export default function SettingsPage() {
       const token = getAccessToken();
       if (!token) return;
       try {
-        const res = await fetch(`${API_BASE_URL}/users/me`, {
+        const res = await localizedFetch(t, `${API_BASE_URL}/users/me`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) return;
@@ -168,14 +169,14 @@ export default function SettingsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   const saveBaseCurrency = async (currency: string) => {
     const normalized = currency.trim().toUpperCase();
     setSavingCurrency(true);
     try {
       const token = getAccessToken();
-      const res = await fetch(`${API_BASE_URL}/users/me`, {
+      const res = await localizedFetch(t, `${API_BASE_URL}/users/me`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -185,7 +186,7 @@ export default function SettingsPage() {
       });
       if (!res.ok) {
         const payload = await res.json().catch(() => null);
-        throw new Error(payload?.error?.message || payload?.message || "Không lưu được tiền tệ cơ sở.");
+        throw new Error(extractErrorMessage(payload, t));
       }
       setBaseCurrency(normalized);
       setSettings((prev) => ({ ...prev, preferredCurrency: normalized }));

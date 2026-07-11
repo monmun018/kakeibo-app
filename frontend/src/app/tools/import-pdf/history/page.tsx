@@ -1,5 +1,7 @@
 "use client";
 
+import { extractErrorMessage, localizedFetch } from "../../../../lib/api-error";
+
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FileStack, ShieldAlert, TriangleAlert } from "lucide-react";
@@ -13,6 +15,7 @@ import { PageHeader } from "../../../../components/ui/page-header";
 import { EmptyState, ErrorState, LoadingState } from "../../../../components/ui/empty-state";
 import { Surface } from "../../../../components/ui/surface";
 import { Badge } from "../../../../components/ui/badge";
+import { useI18n } from "../../../../components/i18n-provider";
 
 type ImportHistoryItem = {
   id: string;
@@ -34,21 +37,8 @@ type ImportHistoryPageResponse = {
   total: number;
 };
 
-type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
-
 const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
 const API_BASE_URL = DEFAULT_API_BASE_URL.trim().replace(/\/+$/, "");
-
-function extractErrorMessage(payload: unknown): string {
-  if (!payload) return "Request failed. The server did not return a response.";
-  if (typeof payload === "string") return payload;
-  if (typeof payload === "object") {
-    const err = payload as ApiError;
-    if (err.error) return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
-    return [err.code, err.message].filter(Boolean).join(" — ") || "Request failed.";
-  }
-  return "Request failed.";
-}
 
 function shortId(value: string) {
   if (!value) return "—";
@@ -62,6 +52,7 @@ function formatDateTime(value: string) {
 }
 
 export default function ImportPdfHistoryPage() {
+  const { t } = useI18n();
   const [items, setItems] = useState<ImportHistoryItem[]>([]);
   const [page, setPage] = useState(0);
   const [size] = useState(20);
@@ -72,7 +63,7 @@ export default function ImportPdfHistoryPage() {
 
   const request = useCallback(
     async <T,>(path: string): Promise<T> => {
-      const res = await fetch(`${API_BASE_URL}${path}`, {
+      const res = await localizedFetch(t, `${API_BASE_URL}${path}`, {
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -85,17 +76,19 @@ export default function ImportPdfHistoryPage() {
       } catch {
         payload = text;
       }
-      if (!res.ok) throw new Error(extractErrorMessage(payload));
+      if (!res.ok) throw new Error(extractErrorMessage(payload, t));
       return payload as T;
     },
-    [token],
+    [t, token],
   );
 
   const loadHistory = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await request<ImportHistoryPageResponse>(`/transactions/import/pdf/history?page=${page}&size=${size}`);
+      const response = await request<ImportHistoryPageResponse>(
+        `/transactions/import/pdf/history?page=${page}&size=${size}`,
+      );
       setItems(response.items || []);
       setTotal(response.total || 0);
     } catch (err: any) {

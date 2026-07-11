@@ -4,10 +4,10 @@ import React, { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "re
 import { Noto_Sans_JP, Plus_Jakarta_Sans } from "next/font/google";
 import { useRouter } from "next/navigation";
 import { useI18n } from "../components/i18n-provider";
+import { extractErrorMessage, localizedFetch } from "../lib/api-error";
 import { clearLegacyTokenStorage, persistAuth, refreshAuth } from "../lib/auth-client";
 
 type AuthResponse = { accessToken: string; tokenType?: string };
-type ErrorEnvelope = { error?: { code?: string; message?: string; details?: unknown }; code?: string; message?: string };
 type AuthMode = "login" | "register";
 
 const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
@@ -57,22 +57,6 @@ let googleScriptPromise: Promise<void> | null = null;
 
 function sanitizeBaseUrl(url: string) {
   return url.trim().replace(/\/+$/, "");
-}
-
-function extractErrorMessage(payload: unknown, t: (key: string) => string): string {
-  if (!payload) return t("auth.requestFailedNoResponse");
-  if (typeof payload === "string") return payload;
-  if (typeof payload === "object") {
-    const envelope = payload as ErrorEnvelope;
-    if (envelope.error) {
-      const { code, message } = envelope.error;
-      return [code, message].filter(Boolean).join(" — ") || t("auth.requestFailed");
-    }
-    if (envelope.message || envelope.code) {
-      return [envelope.code, envelope.message].filter(Boolean).join(" — ");
-    }
-  }
-  return t("auth.requestFailedCredentials");
 }
 
 function loadGoogleScript(): Promise<void> {
@@ -183,7 +167,7 @@ export default function LoginPage() {
             setError(null);
             setIsGoogleSubmitting(true);
             try {
-              const response = await fetch(`${API_BASE_URL}/auth/google`, {
+              const response = await localizedFetch(t, `${API_BASE_URL}/auth/google`, {
                 method: "POST",
                 credentials: "include",
                 headers: { "Content-Type": "application/json" },
@@ -269,7 +253,7 @@ export default function LoginPage() {
               gender,
             }
           : { email, password };
-      const response = await fetch(`${endpoint}${path}`, {
+      const response = await localizedFetch(t, `${endpoint}${path}`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

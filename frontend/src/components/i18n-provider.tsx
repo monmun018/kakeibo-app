@@ -6,7 +6,7 @@ import { Locale, defaultLocale, translations } from "../i18n/translations";
 type I18nContextValue = {
   lang: Locale;
   setLang: (lang: Locale) => void;
-  t: (key: string) => string;
+  t: (key: string, params?: Record<string, string | number>) => string;
   locales: Locale[];
 };
 
@@ -16,6 +16,14 @@ const STORAGE_KEY = "lang";
 function resolveKey(lang: Locale, key: string): string | undefined {
   const dict = translations[lang];
   return key.split(".").reduce<any>((acc, part) => (acc && acc[part] !== undefined ? acc[part] : undefined), dict);
+}
+
+export function translate(lang: Locale, key: string, params?: Record<string, string | number>) {
+  const value = resolveKey(lang, key) ?? resolveKey(defaultLocale, key);
+  if (typeof value !== "string") return key;
+  return value.replace(/\{(\w+)\}/g, (match, name: string) =>
+    params?.[name] === undefined ? match : String(params[name]),
+  );
 }
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
@@ -44,10 +52,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   };
 
   const t = useCallback(
-    (key: string) => {
-      const value = resolveKey(lang, key) ?? resolveKey(defaultLocale, key);
-      if (typeof value === "string") return value;
-      return key;
+    (key: string, params?: Record<string, string | number>) => {
+      return translate(lang, key, params);
     },
     [lang],
   );

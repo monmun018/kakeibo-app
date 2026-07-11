@@ -12,28 +12,26 @@ import { useIsPhone } from "../../hooks/use-is-phone";
 import { getAccessToken } from "../../lib/auth-client";
 import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
 import { EmptyState, LoadingState } from "../../components/ui/empty-state";
+import { extractErrorMessage, localizedFetch } from "../../lib/api-error";
 
 type CategoryType = "income" | "expense";
-type Category = { id: string; name: string; type: CategoryType; parentId?: string; sortOrder?: number; icon?: string; color?: string; createdAt?: string };
+type Category = {
+  id: string;
+  name: string;
+  type: CategoryType;
+  parentId?: string;
+  sortOrder?: number;
+  icon?: string;
+  color?: string;
+  createdAt?: string;
+};
 type ApiListResponse<T> = { items?: T[] };
-type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
 
 const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
 const API_BASE_URL = sanitizeBaseUrl(DEFAULT_API_BASE_URL);
 
 function sanitizeBaseUrl(url: string) {
   return url.trim().replace(/\/+$/, "");
-}
-
-function extractErrorMessage(payload: unknown): string {
-  if (!payload) return "Request failed. The server did not return a response.";
-  if (typeof payload === "string") return payload;
-  if (typeof payload === "object") {
-    const err = payload as ApiError;
-    if (err.error) return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
-    return [err.code, err.message].filter(Boolean).join(" — ") || "Request failed.";
-  }
-  return "Request failed. Check API base URL and token.";
 }
 
 export default function CategoriesPage() {
@@ -50,7 +48,13 @@ export default function CategoriesPage() {
   const [savingOrder, setSavingOrder] = useState(false);
   const [draggingCategoryId, setDraggingCategoryId] = useState<string | null>(null);
   const [dragOverCategoryId, setDragOverCategoryId] = useState<string | null>(null);
-  const [form, setForm] = useState<{ name: string; type: CategoryType; parentId: string; icon: string; color: string }>({
+  const [form, setForm] = useState<{
+    name: string;
+    type: CategoryType;
+    parentId: string;
+    icon: string;
+    color: string;
+  }>({
     name: "",
     type: "expense",
     parentId: "",
@@ -62,28 +66,31 @@ export default function CategoriesPage() {
   const isPhone = useIsPhone();
   const notification = useNotification();
 
-  const request = useCallback(async <T,>(path: string, options?: RequestInit): Promise<T> => {
-    const endpoint = API_BASE_URL;
-    const res = await fetch(`${endpoint}${path}`, {
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(options?.headers || {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    });
-    const text = await res.text();
-    let payload: any = null;
-    try {
-      payload = text ? JSON.parse(text) : null;
-    } catch {
-      payload = text;
-    }
-    if (!res.ok) {
-      throw new Error(extractErrorMessage(payload));
-    }
-    return payload;
-  }, [token]);
+  const request = useCallback(
+    async <T,>(path: string, options?: RequestInit): Promise<T> => {
+      const endpoint = API_BASE_URL;
+      const res = await localizedFetch(t, `${endpoint}${path}`, {
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          ...(options?.headers || {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      const text = await res.text();
+      let payload: any = null;
+      try {
+        payload = text ? JSON.parse(text) : null;
+      } catch {
+        payload = text;
+      }
+      if (!res.ok) {
+        throw new Error(extractErrorMessage(payload, t));
+      }
+      return payload;
+    },
+    [t, token],
+  );
 
   const loadCategories = useCallback(async () => {
     setLoading(true);
@@ -225,7 +232,11 @@ export default function CategoriesPage() {
         .filter((category) => category.type === activeType)
         .sort((a, b) => toSortOrder(a) - toSortOrder(b) || a.name.localeCompare(b.name));
       const updates = ordered
-        .map((category, index) => ({ id: category.id, sortOrder: index, changed: category.sortOrder !== index }))
+        .map((category, index) => ({
+          id: category.id,
+          sortOrder: index,
+          changed: category.sortOrder !== index,
+        }))
         .filter((item) => item.changed);
 
       await Promise.all(
@@ -288,7 +299,12 @@ export default function CategoriesPage() {
                 </>
               ) : (
                 <>
-                  <Button type="button" variant="secondary" onClick={() => void handleCancelSortMode()} disabled={savingOrder}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => void handleCancelSortMode()}
+                    disabled={savingOrder}
+                  >
                     {t("common.cancel")}
                   </Button>
                   <Button
@@ -349,10 +365,7 @@ export default function CategoriesPage() {
             {loading && visibleCategories.length === 0 && (
               <>
                 {Array.from({ length: 3 }).map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-[12px] border border-[var(--color-border-subtle)] bg-white p-3"
-                  >
+                  <div key={idx} className="rounded-[12px] border border-[var(--color-border-subtle)] bg-white p-3">
                     <Skeleton className="h-6 w-full" />
                   </div>
                 ))}
@@ -415,15 +428,14 @@ export default function CategoriesPage() {
                       </span>
                       <span
                         className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
-                        style={{ backgroundColor: category.color ? `${category.color}1A` : "var(--color-surface-muted)" }}
+                        style={{
+                          backgroundColor: category.color ? `${category.color}1A` : "var(--color-surface-muted)",
+                        }}
                       >
                         {(() => {
                           const Icon = getCategoryIcon(category.icon || "dots");
                           return (
-                            <Icon
-                              className="h-4 w-4"
-                              style={{ color: category.color || "var(--color-text-muted)" }}
-                            />
+                            <Icon className="h-4 w-4" style={{ color: category.color || "var(--color-text-muted)" }} />
                           );
                         })()}
                       </span>
@@ -450,10 +462,16 @@ export default function CategoriesPage() {
                   <caption className="sr-only">{t("categoriesPage.title")}</caption>
                   <thead className="bg-[var(--color-surface-muted)]">
                     <tr>
-                      <th scope="col" className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)] md:px-6">
+                      <th
+                        scope="col"
+                        className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)] md:px-6"
+                      >
                         {t("accountsPage.table.name")}
                       </th>
-                      <th scope="col" className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                      <th
+                        scope="col"
+                        className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+                      >
                         {t("categoriesPage.parentLabel")}
                       </th>
                       <th scope="col" className="px-4 py-3 md:px-6">
@@ -502,7 +520,9 @@ export default function CategoriesPage() {
                           <span className="inline-flex items-center gap-2">
                             <span
                               className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
-                              style={{ backgroundColor: category.color ? `${category.color}1A` : "var(--color-surface-muted)" }}
+                              style={{
+                                backgroundColor: category.color ? `${category.color}1A` : "var(--color-surface-muted)",
+                              }}
                             >
                               {(() => {
                                 const Icon = getCategoryIcon(category.icon || "dots");
@@ -520,7 +540,9 @@ export default function CategoriesPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-[14px] text-[var(--color-text-base)]">
-                          {category.parentId ? categories.find((c) => c.id === category.parentId)?.name || category.parentId : "—"}
+                          {category.parentId
+                            ? categories.find((c) => c.id === category.parentId)?.name || category.parentId
+                            : "—"}
                         </td>
                         <td className="px-4 py-3 text-right md:px-6">
                           <div className="flex justify-end gap-2">
@@ -566,15 +588,14 @@ export default function CategoriesPage() {
                     <div className="flex items-start gap-3">
                       <span
                         className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] border border-[var(--color-border-subtle)]"
-                        style={{ backgroundColor: category.color ? `${category.color}1A` : "var(--color-surface-muted)" }}
+                        style={{
+                          backgroundColor: category.color ? `${category.color}1A` : "var(--color-surface-muted)",
+                        }}
                       >
                         {(() => {
                           const Icon = getCategoryIcon(category.icon || "dots");
                           return (
-                            <Icon
-                              className="h-5 w-5"
-                              style={{ color: category.color || "var(--color-text-muted)" }}
-                            />
+                            <Icon className="h-5 w-5" style={{ color: category.color || "var(--color-text-muted)" }} />
                           );
                         })()}
                       </span>
@@ -583,16 +604,30 @@ export default function CategoriesPage() {
                           {category.name}
                         </p>
                         <p className="mt-0.5 text-[13px] text-[var(--color-text-muted)]">
-                          {category.parentId ? categories.find((c) => c.id === category.parentId)?.name || category.parentId : t("categoriesPage.noParent")}
+                          {category.parentId
+                            ? categories.find((c) => c.id === category.parentId)?.name || category.parentId
+                            : t("categoriesPage.noParent")}
                         </p>
                       </div>
                     </div>
 
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <Button type="button" variant="secondary" size="md" className="flex-1" onClick={() => openEdit(category)}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="md"
+                        className="flex-1"
+                        onClick={() => openEdit(category)}
+                      >
                         {t("transactions.buttons.edit")}
                       </Button>
-                      <Button type="button" variant="danger" size="md" className="flex-1" onClick={() => handleDelete(category)}>
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="md"
+                        className="flex-1"
+                        onClick={() => handleDelete(category)}
+                      >
                         {t("transactions.buttons.delete")}
                       </Button>
                     </div>
@@ -642,7 +677,9 @@ export default function CategoriesPage() {
 
                   <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
                     <label className="block space-y-2">
-                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("accountsPage.table.name")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                        {t("accountsPage.table.name")}
+                      </span>
                       <input
                         value={form.name}
                         onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -652,7 +689,9 @@ export default function CategoriesPage() {
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("accountsPage.table.type")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                        {t("accountsPage.table.type")}
+                      </span>
                       <select
                         value={form.type}
                         onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as CategoryType }))}
@@ -664,7 +703,9 @@ export default function CategoriesPage() {
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("categoriesPage.parentOptional")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                        {t("categoriesPage.parentOptional")}
+                      </span>
                       <select
                         value={form.parentId}
                         onChange={(e) => setForm((f) => ({ ...f, parentId: e.target.value }))}
@@ -677,12 +718,14 @@ export default function CategoriesPage() {
                             <option key={c.id} value={c.id}>
                               {c.name}
                             </option>
-                        ))}
+                          ))}
                       </select>
                     </label>
 
                     <div className="relative space-y-2">
-                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("categoriesPage.iconLabel")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                        {t("categoriesPage.iconLabel")}
+                      </span>
                       <button
                         type="button"
                         onClick={() => setShowIconPicker((open) => !open)}
@@ -691,7 +734,9 @@ export default function CategoriesPage() {
                         <span className="inline-flex items-center gap-2">
                           {(() => {
                             const Icon = getCategoryIcon(form.icon);
-                            return <Icon className="h-4 w-4" style={{ color: form.color || "var(--color-text-muted)" }} />;
+                            return (
+                              <Icon className="h-4 w-4" style={{ color: form.color || "var(--color-text-muted)" }} />
+                            );
                           })()}
                           <span>{form.icon}</span>
                         </span>
@@ -718,7 +763,12 @@ export default function CategoriesPage() {
                                 return (
                                   <Icon
                                     className="h-4 w-4"
-                                    style={{ color: form.icon === icon ? form.color || "var(--color-primary-700)" : "var(--color-text-base)" }}
+                                    style={{
+                                      color:
+                                        form.icon === icon
+                                          ? form.color || "var(--color-primary-700)"
+                                          : "var(--color-text-base)",
+                                    }}
                                   />
                                 );
                               })()}
@@ -729,7 +779,9 @@ export default function CategoriesPage() {
                     </div>
 
                     <label className="block space-y-2">
-                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("categoriesPage.colorLabel")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                        {t("categoriesPage.colorLabel")}
+                      </span>
                       <div className="flex items-center gap-2">
                         <input
                           type="color"

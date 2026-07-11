@@ -37,10 +37,10 @@ export default function ReceiptOcrInboxPage() {
     const params = new URLSearchParams();
     params.set("limit", "20");
     if (cursor) params.set("cursor", cursor);
-    const response = await requestJson<ReceiptListResponse>(`/receipts?${params.toString()}`);
+    const response = await requestJson<ReceiptListResponse>(`/receipts?${params.toString()}`, t);
     setItems((current) => (append ? [...current, ...response.items] : response.items));
     setNextCursor(response.nextCursor || null);
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     let active = true;
@@ -74,7 +74,7 @@ export default function ReceiptOcrInboxPage() {
     setUploading(true);
     setError("");
     try {
-      const register = await requestJson<RegisterUploadResponse>("/receipts/uploads/register", {
+      const register = await requestJson<RegisterUploadResponse>("/receipts/uploads/register", t, {
         method: "POST",
         body: JSON.stringify({
           fileName: selectedFile.name,
@@ -85,7 +85,7 @@ export default function ReceiptOcrInboxPage() {
 
       const formData = new FormData();
       formData.append("file", selectedFile);
-      await requestJson(`${register.upload.url}`, {
+      await requestJson(`${register.upload.url}`, t, {
         method: "POST",
         body: formData,
       });

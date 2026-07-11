@@ -1,5 +1,7 @@
 "use client";
 
+import { extractErrorMessage, localizedFetch } from "../../lib/api-error";
+
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronRight, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { useI18n } from "../../components/i18n-provider";
@@ -18,25 +20,12 @@ type Profile = {
   createdAt?: string;
   updatedAt?: string;
 };
-type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
 
 const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
 const API_BASE_URL = sanitizeBaseUrl(DEFAULT_API_BASE_URL);
 
 function sanitizeBaseUrl(url: string) {
   return url.trim().replace(/\/+$/, "");
-}
-
-function extractErrorMessage(payload: unknown): string {
-  if (!payload) return "Request failed. The server did not return a response.";
-  if (typeof payload === "string") return payload;
-  if (typeof payload === "object") {
-    const err = payload as ApiError;
-    if (err.error)
-      return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
-    return [err.code, err.message].filter(Boolean).join(" — ") || "Request failed.";
-  }
-  return "Request failed. Check API base URL and token.";
 }
 
 function formatProfileDate(value?: string) {
@@ -61,17 +50,14 @@ export default function ProfilePage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  const token = useMemo(
-    () => (getAccessToken()),
-    [],
-  );
+  const token = useMemo(() => getAccessToken(), []);
   // notification already initialized above
   const isSettingPassword = Boolean(profile?.googleLinked && !profile?.hasPassword);
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
       const endpoint = API_BASE_URL;
-      const res = await fetch(`${endpoint}${path}`, {
+      const res = await localizedFetch(t, `${endpoint}${path}`, {
         ...options,
         headers: {
           "Content-Type": "application/json",
@@ -87,11 +73,11 @@ export default function ProfilePage() {
         payload = text;
       }
       if (!res.ok) {
-        throw new Error(extractErrorMessage(payload));
+        throw new Error(extractErrorMessage(payload, t));
       }
       return payload;
     },
-    [token],
+    [t, token],
   );
 
   const loadProfile = useCallback(async () => {
@@ -182,9 +168,7 @@ export default function ProfilePage() {
             <button
               type="button"
               onClick={() =>
-                document
-                  .getElementById("profile-display-name")
-                  ?.scrollIntoView({ behavior: "smooth", block: "center" })
+                document.getElementById("profile-display-name")?.scrollIntoView({ behavior: "smooth", block: "center" })
               }
               className="label-lg inline-flex rounded-[10px] border border-white/30 px-3 py-2 text-white transition hover:bg-white/10"
             >
@@ -215,10 +199,7 @@ export default function ProfilePage() {
                     <UserRound className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <label
-                      htmlFor="profile-display-name"
-                      className="title-sm block text-[var(--color-text-base)]"
-                    >
+                    <label htmlFor="profile-display-name" className="title-sm block text-[var(--color-text-base)]">
                       {t("profile.displayName")}
                     </label>
                     <input
@@ -228,9 +209,7 @@ export default function ProfilePage() {
                       placeholder={t("profile.displayNamePlaceholder")}
                       className="body-md mt-2 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2.5 text-slate-900 outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                     />
-                    <p className="body-sm mt-2 text-[var(--color-text-muted)]">
-                      {t("profile.displayNameHint")}
-                    </p>
+                    <p className="body-sm mt-2 text-[var(--color-text-muted)]">{t("profile.displayNameHint")}</p>
                   </div>
                 </div>
               </div>
@@ -239,21 +218,13 @@ export default function ProfilePage() {
                 <div className="rounded-[10px] bg-[var(--color-surface-muted)] px-3 py-2.5">
                   <p className="eyebrow-label">{t("profile.createdAt")}</p>
                   <div className="body-md mt-1 text-[var(--color-text-base)]">
-                    {loadingProfile ? (
-                      <Skeleton className="h-4 w-24" />
-                    ) : (
-                      formatProfileDate(profile?.createdAt)
-                    )}
+                    {loadingProfile ? <Skeleton className="h-4 w-24" /> : formatProfileDate(profile?.createdAt)}
                   </div>
                 </div>
                 <div className="rounded-[10px] bg-[var(--color-surface-muted)] px-3 py-2.5">
                   <p className="eyebrow-label">{t("profile.updatedAt")}</p>
                   <div className="body-md mt-1 text-[var(--color-text-base)]">
-                    {loadingProfile ? (
-                      <Skeleton className="h-4 w-24" />
-                    ) : (
-                      formatProfileDate(profile?.updatedAt)
-                    )}
+                    {loadingProfile ? <Skeleton className="h-4 w-24" /> : formatProfileDate(profile?.updatedAt)}
                   </div>
                 </div>
               </div>

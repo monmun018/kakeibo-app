@@ -1,5 +1,7 @@
 "use client";
 
+import { extractErrorMessage, localizedFetch } from "../../../../../lib/api-error";
+
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -13,6 +15,7 @@ import { Button } from "../../../../../components/button";
 import { PageHeader } from "../../../../../components/ui/page-header";
 import { ErrorState, LoadingState } from "../../../../../components/ui/empty-state";
 import { Surface } from "../../../../../components/ui/surface";
+import { useI18n } from "../../../../../components/i18n-provider";
 
 type ImportHistoryDetailResponse = {
   id: string;
@@ -24,23 +27,11 @@ type ImportHistoryDetailResponse = {
   preview: unknown;
 };
 
-type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
-
 const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
 const API_BASE_URL = DEFAULT_API_BASE_URL.trim().replace(/\/+$/, "");
 
-function extractErrorMessage(payload: unknown): string {
-  if (!payload) return "Request failed. The server did not return a response.";
-  if (typeof payload === "string") return payload;
-  if (typeof payload === "object") {
-    const err = payload as ApiError;
-    if (err.error) return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
-    return [err.code, err.message].filter(Boolean).join(" — ") || "Request failed.";
-  }
-  return "Request failed.";
-}
-
 export default function ImportPdfHistoryDetailPage() {
+  const { t } = useI18n();
   const params = useParams<{ fileId: string }>();
   const fileId = typeof params?.fileId === "string" ? params.fileId : "";
   const [detail, setDetail] = useState<ImportHistoryDetailResponse | null>(null);
@@ -50,7 +41,7 @@ export default function ImportPdfHistoryDetailPage() {
 
   const request = useCallback(
     async <T,>(path: string): Promise<T> => {
-      const res = await fetch(`${API_BASE_URL}${path}`, {
+      const res = await localizedFetch(t, `${API_BASE_URL}${path}`, {
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -63,10 +54,10 @@ export default function ImportPdfHistoryDetailPage() {
       } catch {
         payload = text;
       }
-      if (!res.ok) throw new Error(extractErrorMessage(payload));
+      if (!res.ok) throw new Error(extractErrorMessage(payload, t));
       return payload as T;
     },
-    [token],
+    [t, token],
   );
 
   useEffect(() => {
@@ -158,11 +149,15 @@ export default function ImportPdfHistoryDetailPage() {
               </div>
               <div>
                 <dt className="eyebrow-label">Created At</dt>
-                <dd className="mt-1 body-md text-[var(--color-text-base)]">{new Date(detail.createdAt).toLocaleString()}</dd>
+                <dd className="mt-1 body-md text-[var(--color-text-base)]">
+                  {new Date(detail.createdAt).toLocaleString()}
+                </dd>
               </div>
               <div>
                 <dt className="eyebrow-label">Expires At</dt>
-                <dd className="mt-1 body-md text-[var(--color-text-base)]">{new Date(detail.expiresAt).toLocaleString()}</dd>
+                <dd className="mt-1 body-md text-[var(--color-text-base)]">
+                  {new Date(detail.expiresAt).toLocaleString()}
+                </dd>
               </div>
             </dl>
           </Surface>

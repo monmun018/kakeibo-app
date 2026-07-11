@@ -10,6 +10,7 @@ import { Skeleton } from "../../components/skeleton";
 import { useIsPhone } from "../../hooks/use-is-phone";
 import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
 import { formatNumberAmount } from "../../lib/money-format";
+import { extractErrorMessage, localizedFetch } from "../../lib/api-error";
 import { getAccessToken } from "../../lib/auth-client";
 import { Button } from "../../components/button";
 import { EmptyState, LoadingState } from "../../components/ui/empty-state";
@@ -30,24 +31,12 @@ type Account = {
 };
 
 type ApiListResponse<T> = { items?: T[] };
-type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
 
 const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
 const API_BASE_URL = sanitizeBaseUrl(DEFAULT_API_BASE_URL);
 
 function sanitizeBaseUrl(url: string) {
   return url.trim().replace(/\/+$/, "");
-}
-
-function extractErrorMessage(payload: unknown): string {
-  if (!payload) return "Request failed. The server did not return a response.";
-  if (typeof payload === "string") return payload;
-  if (typeof payload === "object") {
-    const err = payload as ApiError;
-    if (err.error) return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
-    return [err.code, err.message].filter(Boolean).join(" — ") || "Request failed.";
-  }
-  return "Request failed. Check API base URL and token.";
 }
 
 function formatAmount(value?: number) {
@@ -64,7 +53,14 @@ export default function AccountsPage() {
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
-  const [form, setForm] = useState<{ name: string; type: AccountType; currency: string; startingBalance: string; icon: string; color: string }>({
+  const [form, setForm] = useState<{
+    name: string;
+    type: AccountType;
+    currency: string;
+    startingBalance: string;
+    icon: string;
+    color: string;
+  }>({
     name: "",
     type: "cash",
     currency: "USD",
@@ -77,28 +73,31 @@ export default function AccountsPage() {
   const isPhone = useIsPhone();
   const notification = useNotification();
 
-  const request = useCallback(async <T,>(path: string, options?: RequestInit): Promise<T> => {
-    const endpoint = API_BASE_URL;
-    const res = await fetch(`${endpoint}${path}`, {
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(options?.headers || {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    });
-    const text = await res.text();
-    let payload: any = null;
-    try {
-      payload = text ? JSON.parse(text) : null;
-    } catch {
-      payload = text;
-    }
-    if (!res.ok) {
-      throw new Error(extractErrorMessage(payload));
-    }
-    return payload;
-  }, [token]);
+  const request = useCallback(
+    async <T,>(path: string, options?: RequestInit): Promise<T> => {
+      const endpoint = API_BASE_URL;
+      const res = await localizedFetch(t, `${endpoint}${path}`, {
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          ...(options?.headers || {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      const text = await res.text();
+      let payload: any = null;
+      try {
+        payload = text ? JSON.parse(text) : null;
+      } catch {
+        payload = text;
+      }
+      if (!res.ok) {
+        throw new Error(extractErrorMessage(payload, t));
+      }
+      return payload;
+    },
+    [t, token],
+  );
 
   const loadAccounts = useCallback(async () => {
     setLoading(true);
@@ -120,7 +119,14 @@ export default function AccountsPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ name: "", type: "cash", currency: "USD", startingBalance: "0", icon: "wallet", color: `var(--color-primary-500)` });
+    setForm({
+      name: "",
+      type: "cash",
+      currency: "USD",
+      startingBalance: "0",
+      icon: "wallet",
+      color: `var(--color-primary-500)`,
+    });
     setError(null);
     setShowModal(true);
   };
@@ -259,16 +265,28 @@ export default function AccountsPage() {
               <caption className="sr-only">{t("accountsPage.title")}</caption>
               <thead className="bg-[var(--color-surface-muted)]">
                 <tr>
-                  <th scope="col" className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)] md:px-6">
+                  <th
+                    scope="col"
+                    className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)] md:px-6"
+                  >
                     {t("accountsPage.table.name")}
                   </th>
-                  <th scope="col" className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                  <th
+                    scope="col"
+                    className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+                  >
                     {t("accountsPage.table.type")}
                   </th>
-                  <th scope="col" className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                  <th
+                    scope="col"
+                    className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+                  >
                     {t("accountsPage.table.currency")}
                   </th>
-                  <th scope="col" className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                  <th
+                    scope="col"
+                    className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+                  >
                     {t("dashboard.cards.balance")}
                   </th>
                   <th scope="col" className="px-4 py-3 md:px-6"></th>
@@ -318,14 +336,23 @@ export default function AccountsPage() {
                       <span className="inline-flex items-center gap-2">
                         <span
                           className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
-                          style={{ backgroundColor: account.color ? `${account.color}1A` : "var(--color-surface-muted)" }}
+                          style={{
+                            backgroundColor: account.color ? `${account.color}1A` : "var(--color-surface-muted)",
+                          }}
                         >
                           {(() => {
                             const Icon = getCategoryIcon(account.icon || "wallet");
-                            return <Icon className="h-4 w-4" style={{ color: account.color || `var(--color-primary-500)` }} />;
+                            return (
+                              <Icon
+                                className="h-4 w-4"
+                                style={{ color: account.color || `var(--color-primary-500)` }}
+                              />
+                            );
                           })()}
                         </span>
-                        <span className="text-[14px] font-semibold text-[var(--color-text-strong)]">{account.name}</span>
+                        <span className="text-[14px] font-semibold text-[var(--color-text-strong)]">
+                          {account.name}
+                        </span>
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -380,11 +407,15 @@ export default function AccountsPage() {
                   <div className="flex items-start gap-3">
                     <span
                       className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] border border-[var(--color-border-subtle)]"
-                      style={{ backgroundColor: account.color ? `${account.color}1A` : "var(--color-surface-muted)" }}
+                      style={{
+                        backgroundColor: account.color ? `${account.color}1A` : "var(--color-surface-muted)",
+                      }}
                     >
                       {(() => {
                         const Icon = getCategoryIcon(account.icon || "wallet");
-                        return <Icon className="h-5 w-5" style={{ color: account.color || `var(--color-primary-500)` }} />;
+                        return (
+                          <Icon className="h-5 w-5" style={{ color: account.color || `var(--color-primary-500)` }} />
+                        );
                       })()}
                     </span>
                     <div>
@@ -408,7 +439,9 @@ export default function AccountsPage() {
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-[var(--color-text-muted)]">{t("accountsPage.table.initialBalance")}</dt>
-                    <dd className="text-right text-[var(--color-text-base)]">{formatAmount(account.startingBalance)}</dd>
+                    <dd className="text-right text-[var(--color-text-base)]">
+                      {formatAmount(account.startingBalance)}
+                    </dd>
                   </div>
                 </dl>
 
@@ -470,7 +503,9 @@ export default function AccountsPage() {
 
                   <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
                     <label className="block space-y-2">
-                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("accountsPage.table.name")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                        {t("accountsPage.table.name")}
+                      </span>
                       <input
                         value={form.name}
                         onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -480,7 +515,9 @@ export default function AccountsPage() {
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("accountsPage.table.type")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                        {t("accountsPage.table.type")}
+                      </span>
                       <select
                         value={form.type}
                         onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as AccountType }))}
@@ -494,7 +531,9 @@ export default function AccountsPage() {
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("accountsPage.table.currency")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                        {t("accountsPage.table.currency")}
+                      </span>
                       <input
                         value={form.currency}
                         onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value }))}
@@ -504,7 +543,9 @@ export default function AccountsPage() {
                     </label>
 
                     <label className="block space-y-2">
-                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">{t("accountsPage.table.initialBalance")}</span>
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                        {t("accountsPage.table.initialBalance")}
+                      </span>
                       <input
                         type="number"
                         step="0.01"
@@ -535,7 +576,9 @@ export default function AccountsPage() {
                               >
                                 <Icon
                                   className="h-4 w-4"
-                                  style={{ color: selected ? undefined : form.color || "var(--color-text-muted)" }}
+                                  style={{
+                                    color: selected ? undefined : form.color || "var(--color-text-muted)",
+                                  }}
                                 />
                               </button>
                             );
@@ -569,17 +612,17 @@ export default function AccountsPage() {
                     )}
 
                     <div className="flex justify-end gap-3">
-                    <Button type="button" variant="secondary" onClick={closeModal}>
-                      {t("common.cancel")}
-                    </Button>
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      loading={submitting}
-                      loadingLabel={editing ? t("accountsPage.modal.saving") : t("accountsPage.modal.creating")}
-                    >
-                      {editing ? t("accountsPage.modal.saveChanges") : t("accountsPage.modal.createAccount")}
-                    </Button>
+                      <Button type="button" variant="secondary" onClick={closeModal}>
+                        {t("common.cancel")}
+                      </Button>
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        loading={submitting}
+                        loadingLabel={editing ? t("accountsPage.modal.saving") : t("accountsPage.modal.creating")}
+                      >
+                        {editing ? t("accountsPage.modal.saveChanges") : t("accountsPage.modal.createAccount")}
+                      </Button>
                     </div>
                   </form>
                 </Dialog.Panel>

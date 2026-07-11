@@ -91,9 +91,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiErrorResponse> handleValidation(MethodArgumentNotValidException ex, HttpServletRequest request) {
-        Map<String, String> errors = new HashMap<>();
+        Map<String, Object> errors = new HashMap<>();
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
-            errors.put(fieldError.getField(), fieldError.getDefaultMessage());
+            errors.put(fieldError.getField(), Map.of(
+                    "messageKey", validationMessageKey(fieldError.getCode()),
+                    "constraint", fieldError.getCode() != null ? fieldError.getCode() : "Invalid"));
         }
         Map<String, Object> details = new HashMap<>();
         details.put("fields", errors);
@@ -106,6 +108,20 @@ public class GlobalExceptionHandler {
                 request.getAttribute(RequestCorrelationFilter.ATTR_AUTH_USER_ID),
                 errors);
         return ResponseEntity.badRequest().body(ApiErrorResponse.of("VALIDATION_ERROR", "Validation failed", details));
+    }
+
+    private String validationMessageKey(String constraint) {
+        if (constraint == null) return "apiErrors.validation.invalid";
+        return switch (constraint) {
+            case "NotBlank", "NotEmpty", "NotNull" -> "apiErrors.validation.required";
+            case "Email" -> "apiErrors.validation.email";
+            case "Positive", "PositiveOrZero" -> "apiErrors.validation.positive";
+            case "Size" -> "apiErrors.validation.size";
+            case "Pattern" -> "apiErrors.validation.pattern";
+            case "Min", "DecimalMin" -> "apiErrors.validation.min";
+            case "Max", "DecimalMax" -> "apiErrors.validation.max";
+            default -> "apiErrors.validation.invalid";
+        };
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

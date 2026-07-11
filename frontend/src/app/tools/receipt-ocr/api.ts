@@ -1,6 +1,5 @@
+import { extractErrorMessage, localizedFetch, type Translate } from "../../../lib/api-error";
 import { getAccessToken } from "../../../lib/auth-client";
-
-export type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
 
 export type ReceiptListItem = {
   receiptId: string;
@@ -102,28 +101,17 @@ export type ApiListResponse<T> = { items?: T[] };
 
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
 
-export function extractErrorMessage(payload: unknown): string {
-  if (!payload) return "Request failed. The server did not return a response.";
-  if (typeof payload === "string") return payload;
-  if (typeof payload === "object") {
-    const err = payload as ApiError;
-    if (err.error) return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
-    return [err.code, err.message].filter(Boolean).join(" — ") || "Request failed.";
-  }
-  return "Request failed.";
-}
-
 export function getAuthToken(): string {
   if (typeof window === "undefined") return "";
   return getAccessToken();
 }
 
-export async function requestJson<T>(path: string, options?: RequestInit): Promise<T> {
+export async function requestJson<T>(path: string, t: Translate, options?: RequestInit): Promise<T> {
   const headers = new Headers(options?.headers || {});
   const token = getAuthToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const res = await fetch(toApiUrl(path), { ...options, headers });
+  const res = await localizedFetch(t, toApiUrl(path), { ...options, headers });
   const text = await res.text();
   let payload: unknown = null;
   try {
@@ -131,7 +119,7 @@ export async function requestJson<T>(path: string, options?: RequestInit): Promi
   } catch {
     payload = text;
   }
-  if (!res.ok) throw new Error(extractErrorMessage(payload));
+  if (!res.ok) throw new Error(extractErrorMessage(payload, t));
   return payload as T;
 }
 

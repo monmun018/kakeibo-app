@@ -13,6 +13,7 @@ import {
 } from "../../lib/money-format";
 import { getAccessToken } from "../../lib/auth-client";
 import { EmptyState, LoadingState } from "../../components/ui/empty-state";
+import { extractErrorMessage, localizedFetch } from "../../lib/api-error";
 
 type Budget = {
   id: string;
@@ -24,7 +25,6 @@ type Budget = {
   percentage: number;
 };
 type Category = { id: string; name: string; type: "income" | "expense"; icon?: string; color?: string };
-type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
 
 const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
 const API_BASE_URL = sanitizeBaseUrl(DEFAULT_API_BASE_URL);
@@ -35,17 +35,6 @@ const ROW_SUCCESS_HIGHLIGHT_MS = 3000;
 
 function sanitizeBaseUrl(url: string) {
   return url.trim().replace(/\/+$/, "");
-}
-
-function extractErrorMessage(payload: unknown): string {
-  if (!payload) return "Request failed. The server did not return a response.";
-  if (typeof payload === "string") return payload;
-  if (typeof payload === "object") {
-    const err = payload as ApiError;
-    if (err.error) return [err.error.code, err.error.message].filter(Boolean).join(" — ") || "Request failed.";
-    return [err.code, err.message].filter(Boolean).join(" — ") || "Request failed.";
-  }
-  return "Request failed. Check API base URL and token.";
 }
 
 function currentMonth() {
@@ -77,7 +66,10 @@ export default function BudgetsPage() {
   const token = useMemo(() => (getAccessToken()), []);
   const fractionDigits = useMemo(() => getMoneyFractionDigits(moneyFractionMode), [moneyFractionMode]);
   const inputPlaceholder = fractionDigits === 0 ? "0" : "0.00";
-  const quickAdjustValues = useMemo(() => (fractionDigits === 0 ? [1000, 5000, 10000, 50000] : [10, 50, 100, 500]), [fractionDigits]);
+  const quickAdjustValues = useMemo(
+    () => (fractionDigits === 0 ? [1000, 5000, 10000, 50000] : [10, 50, 100, 500]),
+    [fractionDigits],
+  );
 
   useEffect(() => {
     setMoneyFractionMode(getMoneyFractionMode());
@@ -85,15 +77,17 @@ export default function BudgetsPage() {
 
   useEffect(() => {
     return () => {
-      Object.values(rowTimersRef.current).flat().forEach((timerId) => {
-        window.clearTimeout(timerId);
-      });
+      Object.values(rowTimersRef.current)
+        .flat()
+        .forEach((timerId) => {
+          window.clearTimeout(timerId);
+        });
     };
   }, []);
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
-      const res = await fetch(`${API_BASE_URL}${path}`, {
+      const res = await localizedFetch(t, `${API_BASE_URL}${path}`, {
         ...options,
         headers: {
           "Content-Type": "application/json",
@@ -108,42 +102,45 @@ export default function BudgetsPage() {
       } catch {
         payload = text;
       }
-      if (!res.ok) throw new Error(extractErrorMessage(payload));
+      if (!res.ok) throw new Error(extractErrorMessage(payload, t));
       return payload as T;
     },
-    [token],
+    [t, token],
   );
 
-  const loadData = useCallback(async (options?: { silent?: boolean }) => {
-    const silent = options?.silent === true;
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      const [rawCategories, rawBudgets] = await Promise.all([
-        request<Category[] | { items?: Category[] }>("/categories"),
-        request<Budget[]>(`/budgets?month=${monthToDate(month)}`),
-      ]);
-      const categoryItems = Array.isArray(rawCategories) ? rawCategories : rawCategories.items || [];
-      const expenseCategories = categoryItems.filter((c) => c.type === "expense");
-      const budgetItems = rawBudgets || [];
-      const budgetMap = new Map(budgetItems.map((budget) => [budget.categoryId, budget]));
-      setCategories(expenseCategories);
-      setBudgets(budgetItems);
-      setDraftAmounts(
-        Object.fromEntries(
-          expenseCategories.map((category) => {
-            const amount = Number(budgetMap.get(category.id)?.amount ?? 0);
-            if (!budgetMap.has(category.id)) return [category.id, ""];
-            return [category.id, fractionDigits === 0 ? String(Math.round(amount)) : amount.toFixed(fractionDigits)];
-          }),
-        ),
-      );
-    } catch (err: any) {
-      setError(err?.message || t("budgetsPage.errors.load"));
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, [fractionDigits, month, request, t]);
+  const loadData = useCallback(
+    async (options?: { silent?: boolean }) => {
+      const silent = options?.silent === true;
+      if (!silent) setLoading(true);
+      setError(null);
+      try {
+        const [rawCategories, rawBudgets] = await Promise.all([
+          request<Category[] | { items?: Category[] }>("/categories"),
+          request<Budget[]>(`/budgets?month=${monthToDate(month)}`),
+        ]);
+        const categoryItems = Array.isArray(rawCategories) ? rawCategories : rawCategories.items || [];
+        const expenseCategories = categoryItems.filter((c) => c.type === "expense");
+        const budgetItems = rawBudgets || [];
+        const budgetMap = new Map(budgetItems.map((budget) => [budget.categoryId, budget]));
+        setCategories(expenseCategories);
+        setBudgets(budgetItems);
+        setDraftAmounts(
+          Object.fromEntries(
+            expenseCategories.map((category) => {
+              const amount = Number(budgetMap.get(category.id)?.amount ?? 0);
+              if (!budgetMap.has(category.id)) return [category.id, ""];
+              return [category.id, fractionDigits === 0 ? String(Math.round(amount)) : amount.toFixed(fractionDigits)];
+            }),
+          ),
+        );
+      } catch (err: any) {
+        setError(err?.message || t("budgetsPage.errors.load"));
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [fractionDigits, month, request, t],
+  );
 
   useEffect(() => {
     loadData();
@@ -259,7 +256,10 @@ export default function BudgetsPage() {
     const spent = Number(existingBudget?.spent ?? 0);
     const remaining = numericAmount - spent;
     const percentage = numericAmount > 0 ? (spent / numericAmount) * 100 : 0;
-    const categoryName = categories.find((category) => category.id === categoryId)?.name ?? existingBudget?.categoryName ?? t("budgetsPage.categoryFallback");
+    const categoryName =
+      categories.find((category) => category.id === categoryId)?.name ??
+      existingBudget?.categoryName ??
+      t("budgetsPage.categoryFallback");
     const optimisticBudget: Budget = {
       id: existingBudget?.id ?? `tmp-${categoryId}-${monthToDate(month)}`,
       categoryId,
@@ -289,8 +289,7 @@ export default function BudgetsPage() {
         }),
       });
       const elapsed = performance.now() - requestStartedAt;
-      const processingDelay =
-        elapsed < FAST_SAVE_THRESHOLD_MS ? Math.max(0, MIN_PROCESSING_VISIBLE_MS - elapsed) : 0;
+      const processingDelay = elapsed < FAST_SAVE_THRESHOLD_MS ? Math.max(0, MIN_PROCESSING_VISIBLE_MS - elapsed) : 0;
       const timers: number[] = [];
       const runSuccessState = () => {
         setRowActionState((prev) => ({ ...prev, [categoryId]: "success" }));
@@ -390,9 +389,7 @@ export default function BudgetsPage() {
           {t("budgetsPage.categoryBudgets")}
         </h2>
         {loading ? <LoadingState label={t("common.loading")} /> : null}
-        {!loading && budgetRows.length === 0 ? (
-          <EmptyState title={t("budgetsPage.noCategoriesMsg")} />
-        ) : null}
+        {!loading && budgetRows.length === 0 ? <EmptyState title={t("budgetsPage.noCategoriesMsg")} /> : null}
         {!loading &&
           budgetRows.map((row) => {
             const barPercentage = Math.max(0, Math.min(100, row.percentage));
@@ -436,7 +433,9 @@ export default function BudgetsPage() {
                     <div className="flex items-center gap-2">
                       <span
                         className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
-                        style={{ backgroundColor: row.categoryColor ? `${row.categoryColor}1A` : "var(--color-surface-muted)" }}
+                        style={{
+                          backgroundColor: row.categoryColor ? `${row.categoryColor}1A` : "var(--color-surface-muted)",
+                        }}
                         aria-hidden="true"
                       >
                         <CategoryIcon

@@ -1,5 +1,7 @@
 "use client";
 
+import { extractErrorMessage, localizedFetch } from "../../../lib/api-error";
+
 import { Dispatch, FormEvent, SetStateAction, useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { Button } from "../../../components/button";
@@ -20,7 +22,6 @@ import { getAccessToken } from "../../../lib/auth-client";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 
 type ApiListResponse<T> = { items?: T[] };
-type ApiError = { error?: { code?: string; message?: string }; code?: string; message?: string };
 type RapidCaptureState = "processing" | "saved" | "error";
 
 type RapidCaptureItem = {
@@ -58,17 +59,6 @@ function currentDateInput() {
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
-}
-
-function extractErrorMessage(payload: unknown): string {
-  if (!payload) return "Request failed. The server did not return a response.";
-  if (typeof payload === "string") return payload;
-  if (typeof payload === "object") {
-    const err = payload as ApiError;
-    if (err.error) return [err.error.code, err.error.message].filter(Boolean).join(" - ") || "Request failed.";
-    return [err.code, err.message].filter(Boolean).join(" - ") || "Request failed.";
-  }
-  return "Request failed.";
 }
 
 function createRowId() {
@@ -157,7 +147,7 @@ export default function NewTransactionPage() {
       if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
       }
-      const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+      const res = await localizedFetch(t, `${API_BASE_URL}${path}`, { ...options, headers });
       const text = await res.text();
       let payload: unknown = null;
       try {
@@ -165,10 +155,10 @@ export default function NewTransactionPage() {
       } catch {
         payload = text;
       }
-      if (!res.ok) throw new Error(extractErrorMessage(payload));
+      if (!res.ok) throw new Error(extractErrorMessage(payload, t));
       return payload as T;
     },
-    [token],
+    [t, token],
   );
 
   useEffect(() => {
@@ -189,7 +179,9 @@ export default function NewTransactionPage() {
           request<ApiListResponse<TransactionFormCategory> | TransactionFormCategory[]>("/categories"),
         ]);
         const acctItems = Array.isArray(acctRes) ? acctRes : acctRes.items || [];
-        const catItemsRaw = (Array.isArray(catRes) ? catRes : catRes.items || (catRes as any).data || []) as TransactionFormCategory[];
+        const catItemsRaw = (
+          Array.isArray(catRes) ? catRes : catRes.items || (catRes as any).data || []
+        ) as TransactionFormCategory[];
         const catItems = catItemsRaw.map((cat) => {
           const normalizedType = typeof cat.type === "string" ? cat.type.toLowerCase() : cat.type;
           const safeType: TransactionFormCategory["type"] =
@@ -354,7 +346,8 @@ export default function NewTransactionPage() {
 
   const typeLabel = (value: TransactionType) => t(`calendar.type.${value}`);
   const accountName = (id: string) => accounts.find((account) => account.id === id)?.name || id;
-  const categoryName = (id: string) => categories.find((category) => category.id === id)?.name || t("calendar.labels.uncategorized");
+  const categoryName = (id: string) =>
+    categories.find((category) => category.id === id)?.name || t("calendar.labels.uncategorized");
   const locale = lang === "vi" ? "vi-VN" : lang === "ja" ? "ja-JP" : "en-US";
   const displayDate = formatDisplayDate(rapidForm.txnDate, locale);
   const hintCards = [
@@ -505,7 +498,9 @@ export default function NewTransactionPage() {
                 <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]">
                   <Sparkles className="h-4.5 w-4.5 text-[var(--color-primary-400)]" />
                 </div>
-                <div className="text-sm font-bold text-[var(--color-text-base)]">{t("transactions.rapid.recentEmptyTitle")}</div>
+                <div className="text-sm font-bold text-[var(--color-text-base)]">
+                  {t("transactions.rapid.recentEmptyTitle")}
+                </div>
                 <div className="mt-1 text-xs leading-5">{t("transactions.rapid.recentEmpty")}</div>
               </div>
             ) : (
