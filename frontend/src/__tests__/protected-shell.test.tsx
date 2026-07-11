@@ -71,7 +71,9 @@ describe("ProtectedShell", () => {
       </I18nProvider>,
     );
 
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Transactions" })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Transactions" })).toBeInTheDocument(),
+    );
     expect(screen.getByText("New Transaction")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /^transactions$/i })[0]).toHaveAttribute(
       "aria-current",
@@ -90,7 +92,9 @@ describe("ProtectedShell", () => {
       </I18nProvider>,
     );
 
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Import PDF" })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Import PDF" })).toBeInTheDocument(),
+    );
     expect(screen.getByText("Import History")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /import pdf/i })[0]).toHaveAttribute("aria-current", "page");
   });
@@ -106,7 +110,9 @@ describe("ProtectedShell", () => {
       </I18nProvider>,
     );
 
-    expect(await screen.findByRole("heading", { name: /service unavailable/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /we'll be right back/i })).toBeInTheDocument();
+    expect(screen.getByText(/service is restarting/i)).toBeInTheDocument();
+    expect(screen.getByText(/data and session are safe/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /retry connection/i })).toBeInTheDocument();
     expect(screen.queryByText("Body")).not.toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
