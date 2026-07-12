@@ -1,4 +1,5 @@
 import { navigateToLogin } from "./bff-navigation";
+import { apiRequestError, type Translate } from "./api-error";
 
 let redirectStarted = false;
 const REDIRECT_GUARD_TIMEOUT_MS = 1_500;
@@ -58,4 +59,12 @@ export async function bffFetch(path: string, init: RequestInit = {}) {
   }
 
   return response;
+}
+
+export async function localizedBffFetch(t: Translate, path: string, init: RequestInit = {}) {
+  try {
+    return await bffFetch(path, init);
+  } catch {
+    throw apiRequestError({ error: { code: "NETWORK_ERROR" } }, t);
+  }
 }

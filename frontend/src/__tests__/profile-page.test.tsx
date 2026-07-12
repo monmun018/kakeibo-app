@@ -178,4 +178,36 @@ describe("ProfilePage", () => {
     expect(await view.findByText(/request could not be processed/i)).toBeInTheDocument();
     expect(localStorage.getItem("session-marker")).toBe("preserved");
   });
+
+  it("localizes a rejected profile read without exposing the raw transport error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("raw socket exploded")));
+
+    const view = render(<I18nProvider><ProfilePage /></I18nProvider>);
+
+    expect(await view.findByText(/cannot connect to the system/i)).toBeInTheDocument();
+    expect(view.queryByText(/raw socket exploded/i)).not.toBeInTheDocument();
+  });
+
+  it("localizes a rejected profile mutation without exposing the raw transport error", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          id: "user-id", email: "user@example.com", name: "Before", googleLinked: false, hasPassword: true,
+        }),
+      })
+      .mockRejectedValueOnce(new TypeError("raw patch exploded")));
+
+    const view = render(<I18nProvider><ProfilePage /></I18nProvider>);
+    const name = await view.findByLabelText(/display name/i);
+    await waitFor(() => expect(name).toHaveValue("Before"));
+    await user.clear(name);
+    await user.type(name, "After");
+    await user.click(view.getAllByRole("button", { name: /save profile/i })[1]);
+
+    expect(await view.findByText(/cannot connect to the system/i)).toBeInTheDocument();
+    expect(view.queryByText(/raw patch exploded/i)).not.toBeInTheDocument();
+  });
 });

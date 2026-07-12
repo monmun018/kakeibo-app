@@ -2,15 +2,24 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const pages = ["accounts", "categories", "budgets", "calendar", "profile", "settings"];
+const pages = [
+  { name: "accounts", requestCalls: 1 },
+  { name: "categories", requestCalls: 1 },
+  { name: "budgets", requestCalls: 1 },
+  { name: "calendar", requestCalls: 1 },
+  { name: "profile", requestCalls: 1 },
+  { name: "settings", requestCalls: 2 },
+];
 
 describe("protected core page BFF source contracts", () => {
-  it.each(pages)("routes every %s page request through the token-free BFF helper", (page) => {
-    const source = readFileSync(resolve(process.cwd(), `src/app/(protected)/${page}/page.tsx`), "utf8");
+  it.each(pages)("routes every $name page request through the localized token-free BFF helper", ({ name, requestCalls }) => {
+    const source = readFileSync(resolve(process.cwd(), `src/app/(protected)/${name}/page.tsx`), "utf8");
 
-    expect(source).toContain("bffFetch");
+    expect(source).toMatch(/import\s+\{\s*localizedBffFetch\s*\}\s+from\s+["'][^"']+\/bff-fetch["']/);
     expect(source).toContain("/api/bff");
-    expect(source).not.toMatch(/getAccessToken|Authorization|NEXT_PUBLIC_API_BASE_URL/);
-    expect(source).not.toMatch(/localizedFetch\s*\(/);
+    expect(source.match(/\blocalizedBffFetch\s*\(/g)).toHaveLength(requestCalls);
+    expect(source).not.toMatch(/\bfetch\s*\(|\bbffFetch\s*\(|\blocalizedFetch\s*\(|\bauthFetch\s*\(/);
+    expect(source).not.toMatch(/getAccessToken|Authorization|API_BASE_URL|NEXT_PUBLIC_API_BASE_URL/);
+    expect(source).not.toMatch(/https?:\/\/|localhost:\d+|127\.0\.0\.1/);
   });
 });

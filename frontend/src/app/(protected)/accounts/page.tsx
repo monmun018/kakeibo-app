@@ -11,7 +11,7 @@ import { useIsPhone } from "../../../hooks/use-is-phone";
 import { getCategoryIcon, ICON_OPTIONS } from "../../../lib/category-icons";
 import { formatNumberAmount } from "../../../lib/money-format";
 import { extractErrorMessage } from "../../../lib/api-error";
-import { bffFetch } from "../../../lib/bff-fetch";
+import { localizedBffFetch } from "../../../lib/bff-fetch";
 import { Button } from "../../../components/button";
 import { EmptyState, LoadingState } from "../../../components/ui/empty-state";
 
@@ -67,7 +67,7 @@ export default function AccountsPage() {
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
-      const res = await bffFetch(`/api/bff${path}`, {
+      const res = await localizedBffFetch(t, `/api/bff${path}`, {
         ...options,
         headers: {
           "Content-Type": "application/json",
