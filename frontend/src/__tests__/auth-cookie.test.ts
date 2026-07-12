@@ -5,7 +5,7 @@ import {
   isValidSessionId,
   sessionCookieOptions,
 } from "../auth/cookie";
-import { readAuthConfig } from "../auth/config";
+import { refreshLockLeaseMs, readAuthConfig } from "../auth/config";
 
 describe("session cookie", () => {
   it("creates a host-only production cookie", () => {
@@ -49,6 +49,11 @@ describe("auth configuration", () => {
       backendRequestTimeoutMs: 10_000,
       refreshRequestTimeoutMs: 10_000,
     });
+  });
+
+  it("derives a refresh lock lease beyond the full refresh request timeout", () => {
+    expect(refreshLockLeaseMs(10_000)).toBeGreaterThan(10_000);
+    expect(refreshLockLeaseMs(125)).toBeGreaterThan(125);
   });
 
   it("rejects invalid configuration values", () => {

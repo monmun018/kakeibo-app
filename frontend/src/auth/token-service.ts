@@ -4,7 +4,7 @@ import type { TokenSet, WebSession } from "./auth-types";
 import type { SessionStore, RefreshLockStore } from "./session-store";
 import { RefreshCoordinator, RefreshInfrastructureError } from "./refresh-coordinator";
 import { getSessionStore } from "./redis-session-store";
-import { readAuthConfig } from "./config";
+import { readAuthConfig, refreshLockLeaseMs } from "./config";
 
 export class InvalidRefreshError extends Error { constructor() { super("INVALID_REFRESH"); } }
 export class RefreshUnavailableError extends RefreshInfrastructureError { constructor(cause?: unknown) { super(cause); } }
@@ -16,7 +16,7 @@ export type AccessTokenRequest = { forceRefresh?: boolean; observedVersion?: num
 export class TokenService {
   private readonly now; private readonly fetcher; private readonly skewMs; private readonly coordinator;
   constructor(private readonly sessions: SessionStore, locks: RefreshLockStore, private readonly options: Options) {
-    this.now = options.now ?? Date.now; this.fetcher = options.fetcher ?? fetch; this.skewMs = options.skewMs ?? 60_000; this.coordinator = options.coordinator ?? new RefreshCoordinator(sessions, locks, { now: this.now });
+    this.now = options.now ?? Date.now; this.fetcher = options.fetcher ?? fetch; this.skewMs = options.skewMs ?? 60_000; this.coordinator = options.coordinator ?? new RefreshCoordinator(sessions, locks, { now: this.now, lockLeaseMs: refreshLockLeaseMs(options.refreshTimeoutMs), waitTimeoutMs: options.refreshTimeoutMs });
   }
   async getValidAccessToken(sessionId: string, request: AccessTokenRequest = {}): Promise<AccessTokenSnapshot> {
     let session: WebSession | null;

@@ -44,7 +44,7 @@
 ## Vận hành phiên
 - Production bắt buộc Redis khỏe, `SESSION_STORE_DRIVER=redis`, `REDIS_URL`, `APP_ORIGIN` đúng chính xác origin public, và cùng một `BFF_SHARED_SECRET` mạnh ở frontend/backend. Shared secret cố ý không có giá trị production mặc định.
 - Redis dùng append-only persistence trên volume `redis_data`. Frontend chỉ khởi động sau khi Redis healthy; backend độc lập vì Spring không dùng Redis.
-- `ACCESS_TOKEN_REFRESH_SKEW_SECONDS`, `BACKEND_REQUEST_TIMEOUT_MS`, và `REFRESH_REQUEST_TIMEOUT_MS` là cấu hình runtime do deployment quản lý, với mặc định Compose lần lượt là 60, 10000, và 10000.
+- `ACCESS_TOKEN_REFRESH_SKEW_SECONDS`, `BACKEND_REQUEST_TIMEOUT_MS`, và `REFRESH_REQUEST_TIMEOUT_MS` là cấu hình runtime do deployment quản lý, với mặc định Compose lần lượt là 60, 10000, và 10000. Lease của distributed refresh lock được suy ra tập trung theo công thức `REFRESH_REQUEST_TIMEOUT_MS + 1000 ms`; một giây bổ sung là biên an toàn cho độ trễ lập lịch, Redis và dọn dẹp.
 - Rotate `BFF_SHARED_SECRET` trong cùng một release phối hợp backend/frontend. Rollout lệch secret có thể làm token exchange của phiên hiện tại thất bại; cần thay hai service cùng nhau và yêu cầu đăng nhập lại khi cần.
 - `401` nghĩa là phiên browser thiếu hoặc không còn hợp lệ: xóa cookie và redirect đúng một lần. `503` nghĩa là Redis, Spring, hoặc hạ tầng refresh đang lỗi: hiển thị trạng thái phục hồi ngay trong trang và không logout user.
 - Health gate phải kiểm tra Redis `PING`, frontend readiness, và backend health trước promotion. Cảnh báo khi Redis thiếu dung lượng/persistence lỗi, tỷ lệ BFF `503` cao, refresh lỗi, hoặc redirect `401` lặp lại.

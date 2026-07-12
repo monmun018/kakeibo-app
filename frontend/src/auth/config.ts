@@ -12,6 +12,16 @@ export type AuthConfig = {
 
 type AuthEnvironment = Record<string, string | undefined>;
 
+// The distributed owner must remain valid beyond the entire Spring refresh
+// deadline. One second leaves room for scheduling, Redis, and cleanup latency.
+export const REFRESH_LOCK_SAFETY_MARGIN_MS = 1_000;
+export function refreshLockLeaseMs(refreshRequestTimeoutMs: number): number {
+  return validateMilliseconds(
+    "refresh lock lease",
+    refreshRequestTimeoutMs + REFRESH_LOCK_SAFETY_MARGIN_MS,
+  );
+}
+
 const validateMilliseconds = (name: string, milliseconds: number): number => {
   if (!Number.isSafeInteger(milliseconds) || milliseconds <= 0) {
     throw new Error(`${name} must resolve to positive safe integer milliseconds`);

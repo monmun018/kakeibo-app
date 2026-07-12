@@ -47,4 +47,77 @@ describe("RefreshCoordinator", () => {
     await expect(new RefreshCoordinator(readStore, { acquire: vi.fn().mockResolvedValue(true), extend: vi.fn(), release: vi.fn().mockResolvedValue(true) }).run("s", 0, async () => session(1))).rejects.toThrow("REFRESH_INFRASTRUCTURE_FAILURE");
     await expect(new RefreshCoordinator(stored, { acquire: vi.fn().mockResolvedValue(true), extend: vi.fn(), release: vi.fn().mockRejectedValue(new Error("release")) }).run("s", 0, async () => session(1))).rejects.toThrow("REFRESH_INFRASTRUCTURE_FAILURE");
   });
+
+  it("performs a final deadline reread and returns a newly rotated session", async () => {
+    let now = 0;
+    const get = vi.fn()
+      .mockResolvedValueOnce(session(0))
+      .mockResolvedValueOnce(session(0))
+      .mockResolvedValueOnce(session(1));
+    const locks = { acquire: vi.fn().mockResolvedValue(false), extend: vi.fn(), release: vi.fn() };
+    const coordinator = new RefreshCoordinator({ get } as never, locks, {
+      waitTimeoutMs: 5, pollMs: 5, now: () => now, sleep: async (ms) => { now += ms; },
+    });
+
+    await expect(coordinator.run("s", 0, async () => session(2))).resolves.toEqual(session(1));
+    expect(locks.acquire).toHaveBeenCalledOnce();
+  });
+
+  it("lets a slow successful owner finish without an avoidable waiter failure", async () => {
+    const store = new MemorySessionStore({ now: () => 1 });
+    await store.create("s", session(0));
+    let held = false;
+    const locks = {
+      acquire: vi.fn(async () => { if (held) return false; held = true; return true; }),
+      extend: vi.fn().mockResolvedValue(true),
+      release: vi.fn(async () => { held = false; return true; }),
+    };
+    const ownerDone = deferred<WebSession>();
+    const owner = new RefreshCoordinator(store, locks, { lockLeaseMs: 20, waitTimeoutMs: 10, pollMs: 5, now: () => 1 });
+    const waiter = new RefreshCoordinator(store, locks, {
+      lockLeaseMs: 20, waitTimeoutMs: 10, pollMs: 5, now: () => 1,
+      sleep: async () => {
+        await store.replaceTokens("s", 0, { ...session(1), tokenVersion: undefined } as never);
+        ownerDone.resolve(session(1));
+      },
+    });
+    const ownerResult = owner.run("s", 0, () => ownerDone.promise);
+    await vi.waitFor(() => expect(locks.acquire).toHaveBeenCalledOnce());
+
+    await expect(waiter.run("s", 0, async () => session(2))).resolves.toMatchObject({ tokenVersion: 1 });
+    await expect(ownerResult).resolves.toEqual(session(1));
+  });
+
+  it("makes one bounded acquire attempt after the deadline and refreshes from a reread", async () => {
+    let now = 0;
+    const get = vi.fn().mockResolvedValue(session(0));
+    const stored = { get } as never;
+    const locks = {
+      acquire: vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true),
+      extend: vi.fn().mockResolvedValue(true), release: vi.fn().mockResolvedValue(true),
+    };
+    const refresh = vi.fn().mockResolvedValue(session(1));
+    const coordinator = new RefreshCoordinator(stored, locks, {
+      lockLeaseMs: 20, waitTimeoutMs: 5, pollMs: 5, now: () => now, sleep: async (ms) => { now += ms; },
+    });
+
+    await expect(coordinator.run("s", 0, refresh)).resolves.toEqual(session(1));
+    expect(locks.acquire).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(locks.release).toHaveBeenCalledOnce();
+  });
+
+  it("returns recoverable infrastructure failure after the single bounded retry is exhausted", async () => {
+    let now = 0;
+    const get = vi.fn().mockResolvedValue(session(0));
+    const stored = { get } as never;
+    const locks = { acquire: vi.fn().mockResolvedValue(false), extend: vi.fn(), release: vi.fn() };
+    const coordinator = new RefreshCoordinator(stored, locks, {
+      waitTimeoutMs: 5, pollMs: 5, now: () => now, sleep: async (ms) => { now += ms; },
+    });
+
+    await expect(coordinator.run("s", 0, async () => session(1))).rejects.toThrow("REFRESH_INFRASTRUCTURE_FAILURE");
+    expect(locks.acquire).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledTimes(4);
+  });
 });
