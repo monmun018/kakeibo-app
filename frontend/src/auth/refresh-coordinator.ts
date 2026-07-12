@@ -8,6 +8,10 @@ export class RefreshInfrastructureError extends Error {
   constructor(cause?: unknown) { super("REFRESH_INFRASTRUCTURE_FAILURE", { cause }); }
 }
 
+export class RefreshSessionMissingError extends Error {
+  constructor() { super("REFRESH_SESSION_MISSING"); }
+}
+
 type Options = { lockLeaseMs?: number; waitTimeoutMs?: number; pollMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number };
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -24,7 +28,7 @@ export class RefreshCoordinator {
     let observedVersion: number;
     try {
       const initial = typeof versionOrRefresh === "number" ? null : await this.sessions.get(sessionId);
-      if (typeof versionOrRefresh !== "number" && !initial) throw new Error("SESSION_MISSING");
+      if (typeof versionOrRefresh !== "number" && !initial) throw new RefreshSessionMissingError();
       observedVersion = typeof versionOrRefresh === "number" ? versionOrRefresh : initial!.tokenVersion;
     } catch (error) { throw this.infrastructure(error); }
     const refresh = typeof versionOrRefresh === "number" ? maybeRefresh! : versionOrRefresh;
@@ -94,12 +98,12 @@ export class RefreshCoordinator {
   private async readSession(sessionId: string): Promise<WebSession> {
     let latest: WebSession | null;
     try { latest = await this.sessions.get(sessionId); } catch (error) { throw this.infrastructure(error); }
-    if (!latest) throw new Error("SESSION_MISSING");
+    if (!latest) throw new RefreshSessionMissingError();
     return latest;
   }
   private isNewerUsable(session: WebSession, observedVersion: number): boolean {
     const now = this.now();
     return session.tokenVersion > observedVersion && session.accessTokenExpiresAt > now && session.refreshTokenExpiresAt > now;
   }
-  private infrastructure(error: unknown) { return error instanceof RefreshInfrastructureError ? error : new RefreshInfrastructureError(error); }
+  private infrastructure(error: unknown) { return error instanceof RefreshInfrastructureError || error instanceof RefreshSessionMissingError ? error : new RefreshInfrastructureError(error); }
 }
