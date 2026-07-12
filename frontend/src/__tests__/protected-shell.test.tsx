@@ -300,4 +300,19 @@ describe("ProtectedShell", () => {
     expect(screen.getAllByRole("navigation")).toHaveLength(1);
     expect(replaceMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["malformed success", 200, "{broken"],
+    ["empty success", 200, ""],
+    ["malformed error", 503, "{broken"],
+    ["empty error", 503, ""],
+  ])("sanitizes %s Dashboard response bodies", async (_label, status, body) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { status })));
+
+    render(<I18nProvider><AppShell><DashboardClient /></AppShell></I18nProvider>);
+
+    await waitFor(() => expect(screen.getByText("Không tải được dashboard")).toBeInTheDocument());
+    expect(screen.queryByText(/Unexpected|JSON|SyntaxError/i)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+  });
 });

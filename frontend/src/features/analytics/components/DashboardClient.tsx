@@ -146,10 +146,18 @@ async function request<T>(path: string, t: Translate): Promise<T> {
   } catch {
     throw apiRequestError({ error: { code: "NETWORK_ERROR" } }, t);
   }
-  const text = await res.text();
-  const payload = text ? JSON.parse(text) : null;
+  let payload: unknown;
+  try {
+    const text = await res.text();
+    payload = text ? JSON.parse(text) : null;
+  } catch {
+    throw apiRequestError({ error: { code: "UNKNOWN" } }, t);
+  }
   if (!res.ok) {
-    throw new Error(extractErrorMessage(payload, t));
+    throw new Error(extractErrorMessage(payload ?? { error: { code: "UNKNOWN" } }, t));
+  }
+  if (payload === null || typeof payload !== "object") {
+    throw apiRequestError({ error: { code: "UNKNOWN" } }, t);
   }
   return payload as T;
 }
