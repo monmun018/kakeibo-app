@@ -1,0 +1,243 @@
+vi.mock("server-only", () => ({}));
+
+const sessionMocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  read: vi.fn(),
+  delete: vi.fn(),
+}));
+
+vi.mock("../auth/session-service", () => ({
+  sessionService: sessionMocks,
+}));
+
+import { POST as login } from "../app/api/auth/login/route";
+import { POST as register } from "../app/api/auth/register/route";
+import { POST as google } from "../app/api/auth/google/route";
+import { POST as logout } from "../app/api/auth/logout/route";
+import { GET as session } from "../app/api/auth/session/route";
+import { GET as sessionExpired } from "../app/api/auth/session-expired/route";
+
+const tokenResponse = {
+  userId: "6e7ba9b4-90f0-41cd-9c60-85d870640ede",
+  accessToken: "private-access",
+  refreshToken: "private-refresh",
+  accessTokenExpiresAt: 2_000,
+  refreshTokenExpiresAt: 3_000,
+  tokenType: "Bearer",
+};
+
+const mutation = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  new Request(`https://app.example${path}`, {
+    method: "POST",
+    headers: {
+      Origin: "https://app.example",
+      "Content-Type": "application/json",
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+
+describe("opaque-session auth Route Handlers", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    process.env.INTERNAL_API_BASE_URL = "http://spring:8080/";
+    process.env.BFF_SHARED_SECRET = "bff-secret";
+    process.env.APP_ORIGIN = "https://app.example";
+    vi.spyOn(Date, "now").mockReturnValue(1_000);
+    sessionMocks.create.mockReset().mockResolvedValue({ sessionId: "A".repeat(43) });
+    sessionMocks.read.mockReset();
+    sessionMocks.delete.mockReset().mockResolvedValue(undefined);
+  });
+
+  it.each([
+    ["login", login, { email: "a@example.com", password: "secret" }],
+    ["register", register, { email: "a@example.com", password: "secret", name: "A", locale: "en" }],
+    ["google", google, { idToken: "google-id-token", locale: "vi" }],
+  ] as const)("maps %s to Spring, stores tokens, and returns no tokens", async (name, handler, body) => {
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json(tokenResponse),
+    );
+
+    const response = await handler(mutation(`/api/auth/${name}`, body));
+
+    expect(fetcher).toHaveBeenCalledWith(
+      `http://spring:8080/internal/bff/auth/${name}`,
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          "Content-Type": "application/json",
+          "X-BFF-Secret": "bff-secret",
+        }),
+        body: JSON.stringify(body),
+      }),
+    );
+    expect(sessionMocks.create).toHaveBeenCalledWith(tokenResponse.userId, {
+      accessToken: tokenResponse.accessToken,
+      refreshToken: tokenResponse.refreshToken,
+      accessTokenExpiresAt: tokenResponse.accessTokenExpiresAt,
+      refreshTokenExpiresAt: tokenResponse.refreshTokenExpiresAt,
+      tokenType: "Bearer",
+    });
+    const responseBody = await response.json();
+    expect(responseBody).toEqual({ authenticated: true });
+    expect(JSON.stringify(responseBody)).not.toMatch(/accessToken|refreshToken/);
+    expect(response.headers.get("set-cookie")).toContain(
+      "__Host-kakeibo_session=" + "A".repeat(43),
+    );
+    expect(response.headers.get("set-cookie")).toMatch(/HttpOnly/i);
+    expect(response.headers.get("set-cookie")).toMatch(/Secure/i);
+    expect(response.headers.get("set-cookie")).toMatch(/SameSite=lax/i);
+    expect(response.headers.get("set-cookie")).toMatch(/Path=\//i);
+    expect(response.headers.get("set-cookie")).not.toMatch(/Domain=/i);
+  });
+
+  it("rejects a wrong Origin before reading credentials or contacting Spring", async () => {
+    const fetcher = vi.spyOn(globalThis, "fetch");
+    const request = mutation("/api/auth/login", { password: "secret" }, { Origin: "https://evil.example" });
+    const json = vi.spyOn(request, "json");
+
+    const response = await login(request);
+
+    expect(response.status).toBe(403);
+    expect(json).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("uses the configured origin rather than trusting the incoming request URL", async () => {
+    const fetcher = vi.spyOn(globalThis, "fetch");
+    const request = mutation("/api/auth/login", { password: "secret" }, { Origin: "https://evil.example" });
+    Object.defineProperty(request, "url", { value: "https://evil.example/api/auth/login" });
+
+    const response = await login(request);
+
+    expect(response.status).toBe(403);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("rejects a wrong content type before reading credentials or contacting Spring", async () => {
+    const fetcher = vi.spyOn(globalThis, "fetch");
+    const request = mutation("/api/auth/login", { password: "secret" }, { "Content-Type": "text/plain" });
+    const json = vi.spyOn(request, "json");
+
+    const response = await login(request);
+
+    expect(response.status).toBe(415);
+    expect(json).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("does not create a session or leak a private error on invalid credentials", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ message: "bad", accessToken: "must-not-leak" }, { status: 401 }),
+    );
+
+    const response = await login(mutation("/api/auth/login", { email: "a@example.com", password: "wrong" }));
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ authenticated: false });
+    expect(sessionMocks.create).not.toHaveBeenCalled();
+  });
+
+  it("maps the product registration fields to the private Spring contract", async () => {
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(tokenResponse));
+
+    await register(mutation("/api/auth/register", {
+      email: "ada@example.com",
+      password: "secret",
+      firstName: "Ada",
+      lastName: "Lovelace",
+      phone: "ignored",
+      locale: "en",
+    }));
+
+    expect(fetcher).toHaveBeenCalledWith(
+      "http://spring:8080/internal/bff/auth/register",
+      expect.objectContaining({
+        body: JSON.stringify({
+          email: "ada@example.com",
+          password: "secret",
+          name: "Ada Lovelace",
+          locale: "en",
+        }),
+      }),
+    );
+  });
+
+  it.each([
+    ["login", login, { email: "a@example.com", password: "secret", admin: true }, { email: "a@example.com", password: "secret" }],
+    ["google", google, { idToken: "id-token", locale: "vi", accessToken: "injected" }, { idToken: "id-token", locale: "vi" }],
+  ] as const)("allowlists the %s private request fields", async (name, handler, browserBody, privateBody) => {
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(tokenResponse));
+
+    await handler(mutation(`/api/auth/${name}`, browserBody));
+
+    expect(fetcher).toHaveBeenCalledWith(
+      `http://spring:8080/internal/bff/auth/${name}`,
+      expect.objectContaining({ body: JSON.stringify(privateBody) }),
+    );
+  });
+
+  it("rejects malformed or already expired private token responses", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(5_000);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
+      ...tokenResponse,
+      accessTokenExpiresAt: 4_000,
+      refreshTokenExpiresAt: 4_500,
+    }));
+
+    const response = await login(mutation("/api/auth/login", { email: "a@example.com", password: "secret" }));
+
+    expect(response.status).toBe(502);
+    expect(sessionMocks.create).not.toHaveBeenCalled();
+  });
+
+  it("revokes the stored refresh token and always removes the local session and cookie", async () => {
+    sessionMocks.read.mockResolvedValue({ ...tokenResponse, tokenVersion: 0, createdAt: 1, lastSeenAt: 1 });
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
+    const request = mutation("/api/auth/logout", {} , { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` });
+
+    const response = await logout(request);
+
+    expect(fetcher).toHaveBeenCalledWith(
+      "http://spring:8080/internal/bff/auth/logout",
+      expect.objectContaining({ body: JSON.stringify({ refreshToken: "private-refresh" }) }),
+    );
+    expect(sessionMocks.delete).toHaveBeenCalledWith("A".repeat(43));
+    expect(response.status).toBe(204);
+    expect(response.headers.get("set-cookie")).toMatch(/__Host-kakeibo_session=;/);
+    expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+  });
+
+  it("expires the cookie even when the local session store read fails", async () => {
+    sessionMocks.read.mockRejectedValue(new Error("redis unavailable"));
+    const request = mutation("/api/auth/logout", {}, { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` });
+
+    const response = await logout(request);
+
+    expect(sessionMocks.delete).toHaveBeenCalledWith("A".repeat(43));
+    expect(response.status).toBe(204);
+    expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+  });
+
+  it("reports only authenticated session status", async () => {
+    sessionMocks.read.mockResolvedValueOnce({ userId: "u", refreshToken: "private" }).mockResolvedValueOnce(null);
+    const valid = new Request("https://app.example/api/auth/session", { headers: { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` } });
+    const stale = new Request("https://app.example/api/auth/session", { headers: { Cookie: `__Host-kakeibo_session=${"B".repeat(43)}` } });
+
+    expect(await (await session(valid)).json()).toEqual({ authenticated: true });
+    const invalid = await session(stale);
+    expect(invalid.status).toBe(401);
+    expect(await invalid.json()).toEqual({ authenticated: false });
+  });
+
+  it("session-expired only clears the cookie and redirects safely to the site root", async () => {
+    const fetcher = vi.spyOn(globalThis, "fetch");
+    const response = await sessionExpired(new Request("https://app.example/api/auth/session-expired?next=https://evil.example"));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("https://app.example/");
+    expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+    expect(sessionMocks.delete).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
