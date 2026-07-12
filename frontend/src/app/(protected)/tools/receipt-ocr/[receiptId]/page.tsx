@@ -18,7 +18,7 @@ import {
   generateIdempotencyKey,
   getOrCreateIdempotencyKey,
   requestJson,
-  toApiUrl,
+  toBffUrl,
 } from "../api";
 import { canRetryReceipt, formatProcessingStage, formatReceiptStatus, statusBadgeClass } from "../status";
 import { PageHeader } from "../../../../../components/ui/page-header";
@@ -255,7 +255,7 @@ export default function ReceiptOcrDetailPage() {
     }
   };
 
-  const previewUrl = useMemo(() => (receipt?.preview?.url ? toApiUrl(receipt.preview.url) : ""), [receipt?.preview?.url]);
+  const previewUrl = useMemo(() => (receipt?.preview?.url ? toBffUrl(receipt.preview.url) : ""), [receipt?.preview?.url]);
   const isImagePreview = receipt?.preview?.contentType?.startsWith("image/");
   const isPdfPreview = receipt?.preview?.contentType === "application/pdf";
 
