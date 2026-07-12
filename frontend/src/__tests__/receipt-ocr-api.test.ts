@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getOrCreateIdempotencyKey, requestJson, toBffUrl } from "../app/(protected)/tools/receipt-ocr/api";
 
@@ -8,6 +8,10 @@ const t = (key: string) => key;
 
 beforeEach(() => {
   vi.restoreAllMocks();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("getOrCreateIdempotencyKey", () => {
@@ -73,14 +77,11 @@ describe("receipt OCR BFF requests", () => {
 
 describe("product tools source audit", () => {
   const root = resolve(process.cwd(), "src/app/(protected)");
-  const files = [
-    "tools/receipt-ocr/api.ts",
-    "tools/receipt-ocr/page.tsx",
-    "tools/receipt-ocr/[receiptId]/page.tsx",
-    "tools/import-pdf/history/page.tsx",
-    "tools/import-pdf/history/[fileId]/page.tsx",
-    "import/page.tsx",
-  ];
+  const walk = (directory: string): string[] => readdirSync(resolve(root, directory), { withFileTypes: true }).flatMap((entry) => {
+    const relative = `${directory}/${entry.name}`;
+    return entry.isDirectory() ? walk(relative) : /\.[jt]sx?$/.test(entry.name) ? [relative] : [];
+  });
+  const files = [...walk("tools"), ...walk("import")].sort();
 
   it.each(files)("uses no browser token management in %s", (file) => {
     const source = readFileSync(resolve(root, file), "utf8");

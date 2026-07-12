@@ -23,7 +23,11 @@
 - `/` remains the entrypoint for sign-in and registration.
 - Email/password login remains the baseline flow.
 - Google Sign-In is an additive popup flow backed by Google Identity Services when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is configured.
-- Google sign-in exchanges the Google ID token for the app's existing backend-issued JWT pair, so the rest of the frontend continues to read `accessToken` / `refreshToken` from local storage unchanged.
+- Google sign-in sends the Google ID token to a Next.js Route Handler. Spring validates it and issues the application's JWT pair only to the server-side BFF.
+- The browser receives only an opaque, `HttpOnly`, `SameSite=Lax` session cookie. Tokens are never returned in browser auth JSON and are never stored in `localStorage`, `sessionStorage`, or browser globals.
+- Protected browser requests use same-origin `/api/bff/*` routes. Next.js loads the Redis session, refreshes near-expiry access tokens with single-flight coordination, and calls Spring with `Authorization: Bearer ...` on the private service network.
+- Mutating BFF and auth requests enforce an exact `Origin` match against `APP_ORIGIN`. A missing/expired session returns `401` and triggers one login redirect; a backend, Redis, or refresh infrastructure outage returns `503` and preserves the session for recovery.
+- Logout deletes the Redis session and expires the opaque cookie. Local UI preferences are unrelated to authentication and may remain in browser storage.
 - Profile security UI should distinguish between:
   - password-backed users who can change their password
   - Google-only users who need an initial "set password" action instead
