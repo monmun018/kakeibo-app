@@ -12,7 +12,7 @@ describe("TokenService", () => {
     const store = new MemorySessionStore({ now: () => 1_000 }); await store.create("s", storedSession(60_999));
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ userId: "u", accessToken: "new", refreshToken: "next", accessTokenExpiresAt: 200_000, refreshTokenExpiresAt: 300_000, tokenType: "Bearer" }), { status: 200, headers: { "Content-Type": "application/json" } }));
     const service = new TokenService(store, store, { backendUrl: "http://api", bffSecret: "secret", refreshTimeoutMs: 100, now: () => 1_000, fetcher });
-    await expect(service.getValidAccessToken("s")).resolves.toBe("new"); expect(fetcher).toHaveBeenCalledTimes(1);
+    await expect(service.getValidAccessToken("s")).resolves.toEqual({ accessToken: "new", tokenVersion: 1 }); expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -44,34 +44,52 @@ describe("TokenService", () => {
 
 describe("backendFetch", () => {
   it("uses a valid token without refreshing", async () => {
-    const tokens = { getValidAccessToken: vi.fn().mockResolvedValue("access") };
+    const tokens = { getValidAccessToken: vi.fn().mockResolvedValue({ accessToken: "access", tokenVersion: 0 }) };
     const fetcher = vi.fn().mockResolvedValue(new Response("ok"));
     const response = await createBackendFetch({ tokens, fetcher, deleteSession: vi.fn(), baseUrl: "http://api", timeoutMs: 100 })("s", "/x");
     expect(await response.text()).toBe("ok"); expect(tokens.getValidAccessToken).toHaveBeenCalledWith("s", {}); expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it("force refreshes and replays a mutation body exactly once after 401", async () => {
-    const tokens = { getValidAccessToken: vi.fn().mockResolvedValueOnce("old").mockResolvedValueOnce("new") };
+    const tokens = { getValidAccessToken: vi.fn().mockResolvedValueOnce({ accessToken: "old", tokenVersion: 0 }).mockResolvedValueOnce({ accessToken: "new", tokenVersion: 1 }) };
     const fetcher = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 })).mockResolvedValueOnce(new Response("ok"));
     const client = createBackendFetch({ tokens, fetcher, deleteSession: vi.fn(), baseUrl: "http://api", timeoutMs: 100 });
     expect((await client("s", "/x", { method: "POST", body: JSON.stringify({ x: 1 }) })).status).toBe(200);
-    expect(tokens.getValidAccessToken).toHaveBeenLastCalledWith("s", { forceRefresh: true }); expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(tokens.getValidAccessToken).toHaveBeenLastCalledWith("s", { forceRefresh: true, observedVersion: 0 }); expect(fetcher).toHaveBeenCalledTimes(2);
     expect(new TextDecoder().decode((fetcher.mock.calls[1][1] as RequestInit).body as Uint8Array)).toBe(JSON.stringify({ x: 1 }));
+  });
+
+  it("adopts a concurrently rotated token using the rejected attempt version without private refresh", async () => {
+    const store = new MemorySessionStore({ now: () => 1_000 }); await store.create("s", { ...storedSession(200_000), refreshTokenExpiresAt: 300_000 });
+    const privateRefresh = vi.fn();
+    const tokens = new TokenService(store, store, { backendUrl: "http://api", bffSecret: "secret", refreshTimeoutMs: 100, now: () => 1_000, fetcher: privateRefresh });
+    const authorizations: string[] = [];
+    const fetcher = vi.fn(async (_url, init) => {
+      authorizations.push(new Headers(init?.headers).get("authorization")!);
+      if (authorizations.length === 1) {
+        await store.replaceTokens("s", 0, { accessToken: "v1", refreshToken: "r1", accessTokenExpiresAt: 200_000, refreshTokenExpiresAt: 300_000, tokenType: "Bearer" });
+        return new Response(null, { status: 401 });
+      }
+      return new Response("ok");
+    });
+    const remove = vi.fn(); const client = createBackendFetch({ tokens, fetcher, deleteSession: remove, baseUrl: "http://api", timeoutMs: 100 });
+    expect((await client("s", "/x")).status).toBe(200); expect(authorizations).toEqual(["Bearer old", "Bearer v1"]);
+    expect(fetcher).toHaveBeenCalledTimes(2); expect(privateRefresh).not.toHaveBeenCalled(); expect(remove).not.toHaveBeenCalled(); expect((await store.get("s"))?.tokenVersion).toBe(1);
   });
 
   it("deletes on a second 401 without a third call", async () => {
     const remove = vi.fn(); const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 401 }));
-    const client = createBackendFetch({ tokens: { getValidAccessToken: vi.fn().mockResolvedValue("a") }, fetcher, deleteSession: remove, baseUrl: "http://api", timeoutMs: 100 });
+    const client = createBackendFetch({ tokens: { getValidAccessToken: vi.fn().mockResolvedValue({ accessToken: "a", tokenVersion: 0 }) }, fetcher, deleteSession: remove, baseUrl: "http://api", timeoutMs: 100 });
     expect((await client("s", "/x")).status).toBe(401); expect(fetcher).toHaveBeenCalledTimes(2); expect(remove).toHaveBeenCalledWith("s");
   });
 
   it.each([502, 503])("maps backend %s to recoverable 503 and retains session", async (status) => {
-    const remove = vi.fn(); const client = createBackendFetch({ tokens: { getValidAccessToken: vi.fn().mockResolvedValue("a") }, fetcher: vi.fn().mockResolvedValue(new Response(null, { status })), deleteSession: remove, baseUrl: "http://api", timeoutMs: 100 });
+    const remove = vi.fn(); const client = createBackendFetch({ tokens: { getValidAccessToken: vi.fn().mockResolvedValue({ accessToken: "a", tokenVersion: 0 }) }, fetcher: vi.fn().mockResolvedValue(new Response(null, { status })), deleteSession: remove, baseUrl: "http://api", timeoutMs: 100 });
     expect((await client("s", "/x")).status).toBe(503); expect(remove).not.toHaveBeenCalled();
   });
 
   it("maps network failure to recoverable 503 and retains session", async () => {
-    const remove = vi.fn(); const client = createBackendFetch({ tokens: { getValidAccessToken: vi.fn().mockResolvedValue("a") }, fetcher: vi.fn().mockRejectedValue(new TypeError("network")), deleteSession: remove, baseUrl: "http://api", timeoutMs: 100 });
+    const remove = vi.fn(); const client = createBackendFetch({ tokens: { getValidAccessToken: vi.fn().mockResolvedValue({ accessToken: "a", tokenVersion: 0 }) }, fetcher: vi.fn().mockRejectedValue(new TypeError("network")), deleteSession: remove, baseUrl: "http://api", timeoutMs: 100 });
     expect((await client("s", "/x")).status).toBe(503); expect(remove).not.toHaveBeenCalled();
   });
 
@@ -79,7 +97,7 @@ describe("backendFetch", () => {
     const body = kind === "stream" ? new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode("stream-body")); controller.close(); } }) : (() => { const form = new FormData(); form.set("field", "value"); return form; })();
     const captures: Array<{ bytes: Uint8Array; type: string | null }> = [];
     const fetcher = vi.fn(async (_url, init) => { captures.push({ bytes: new Uint8Array(await new Response(init?.body).arrayBuffer()), type: new Headers(init?.headers).get("content-type") }); return new Response(null, { status: captures.length === 1 ? 401 : 200 }); });
-    const client = createBackendFetch({ tokens: { getValidAccessToken: vi.fn().mockResolvedValue("a") }, fetcher, deleteSession: vi.fn(), baseUrl: "http://api", timeoutMs: 100 });
+    const client = createBackendFetch({ tokens: { getValidAccessToken: vi.fn().mockResolvedValue({ accessToken: "a", tokenVersion: 0 }) }, fetcher, deleteSession: vi.fn(), baseUrl: "http://api", timeoutMs: 100 });
     expect((await client("s", "/x", { method: "POST", body })).status).toBe(200); expect(fetcher).toHaveBeenCalledTimes(2);
     expect(captures[1].bytes).toEqual(captures[0].bytes); expect(captures[1].type).toBe(captures[0].type); if (kind === "form") expect(captures[0].type).toContain("multipart/form-data; boundary=");
   });
@@ -87,7 +105,7 @@ describe("backendFetch", () => {
   it("combines caller cancellation with the attempt timeout", async () => {
     const controller = new AbortController();
     const fetcher = vi.fn((_url, init) => new Promise<Response>((_, reject) => { if (init?.signal?.aborted) reject(init.signal.reason); else init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)); }));
-    const client = createBackendFetch({ tokens: { getValidAccessToken: vi.fn().mockResolvedValue("a") }, fetcher, deleteSession: vi.fn(), baseUrl: "http://api", timeoutMs: 10_000 });
+    const client = createBackendFetch({ tokens: { getValidAccessToken: vi.fn().mockResolvedValue({ accessToken: "a", tokenVersion: 0 }) }, fetcher, deleteSession: vi.fn(), baseUrl: "http://api", timeoutMs: 10_000 });
     const result = client("s", "/x", { signal: controller.signal }); controller.abort(); expect((await result).status).toBe(503); expect(fetcher).toHaveBeenCalledOnce();
   });
 });
