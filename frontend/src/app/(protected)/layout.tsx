@@ -15,7 +15,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
     session = await sessionService.read(sessionId);
   } catch {
     return (
-      <AppShell>
+      <AppShell fallbackPage={{ title: "Session service unavailable" }}>
         <AppShellContent
           pathname=""
           title="Session service unavailable"

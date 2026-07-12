@@ -39,3 +39,29 @@ Integration evidence before final commit:
 
 - Page business requests intentionally retain their current browser-token compatibility for Tasks 8-11.
 - The build emits the existing stale `caniuse-lite` advisory; it does not fail the build.
+
+## Reviewer follow-up
+
+### Root cause and RED evidence
+
+- Logout used a `finally` block, so HTTP 415/503 responses and fetch rejection all navigated to `/`; the request also omitted the JSON content type/body required by the auth mutation guard.
+- Shell metadata was unscoped state initialized to `Kakeibo` and published after paint, allowing a generic first header and prior route actions to survive loading/navigation transitions.
+
+Command: `cd frontend && npm test -- protected-layout.test.tsx protected-shell.test.tsx`
+
+Observed before the follow-up fix: 6 failures plus one unhandled rejection. The failures directly showed the missing JSON request fields, false navigation for 415/503/rejection, stale `Old action` after pathname change, and a `Dashboard` header during the Redis recovery view.
+
+### Follow-up implementation
+
+- Logout now posts same-origin JSON (`Content-Type: application/json`, body `{}`), disables the control while pending, and navigates only after an `ok` response. Failed/rejected requests preserve the shell and re-enable logout.
+- Metadata publications are tagged with pathname and a stable publisher identity, installed with `useLayoutEffect`, and cleared only by their owner. Rendering ignores metadata from a prior pathname immediately, so loading uses the active navigation title with no old subtitle/actions.
+- An explicit synchronous `fallbackPage` supplies the session-service-unavailable header. Loading and same-route error replacements clear page-specific actions without remounting `AppShell`.
+
+### Final verification evidence
+
+- Focused tests: 2 files passed, 19 tests passed.
+- Full `npm test`: 15 files passed, 1 skipped; 210 tests passed, 5 skipped.
+- `npm run lint`: exit 0.
+- `npm run build`: exit 0; all protected public routes remained present.
+- `git diff --check`: exit 0.
+- Self-review: no page business requests were migrated; AppShell/layout remain free of browser-token imports; failed logout does not claim success or remove the active UI.
