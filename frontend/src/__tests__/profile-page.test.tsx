@@ -1,9 +1,13 @@
 import React from "react";
 import { render, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import ProfilePage from "../app/(protected)/profile/page";
-import { clearAuth, setAccessToken } from "../lib/auth-client";
+
+const { navigateToLogin } = vi.hoisted(() => ({ navigateToLogin: vi.fn() }));
+
+vi.mock("../lib/bff-navigation", () => ({ navigateToLogin }));
 
 vi.mock("../components/protected-shell", () => ({
   ProtectedShell: ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -23,8 +27,8 @@ vi.mock("../components/notification-provider", () => ({
 describe("ProfilePage", () => {
   beforeEach(() => {
     localStorage.clear();
-    clearAuth();
-    setAccessToken("token");
+    localStorage.setItem("session-marker", "preserved");
+    navigateToLogin.mockClear();
   });
 
   it("shows set password state for Google-only users", async () => {
@@ -78,5 +82,100 @@ describe("ProfilePage", () => {
 
     await waitFor(() => expect(view.getByRole("heading", { name: /change password/i })).toBeInTheDocument());
     expect(view.getByLabelText(/current password/i)).toBeInTheDocument();
+  });
+
+  it("reads and updates the profile through same-origin BFF requests without browser authorization", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          id: "user-id",
+          email: "user@example.com",
+          name: "Before",
+          googleLinked: false,
+          hasPassword: true,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          id: "user-id",
+          email: "user@example.com",
+          name: "After",
+          googleLinked: false,
+          hasPassword: true,
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const view = render(
+      <I18nProvider>
+        <ProfilePage />
+      </I18nProvider>,
+    );
+
+    const name = await view.findByLabelText(/display name/i);
+    await waitFor(() => expect(name).toHaveValue("Before"));
+    await user.clear(name);
+    await user.type(name, "After");
+    await user.click(view.getAllByRole("button", { name: /save profile/i })[1]);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    for (const [url, init] of fetchMock.mock.calls) {
+      expect(url).toBe("/api/bff/users/me");
+      expect(init).toMatchObject({ credentials: "same-origin" });
+      expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+    }
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+      method: "PATCH",
+      body: JSON.stringify({ name: "After" }),
+    });
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get("Content-Type")).toBe("application/json");
+  });
+
+  it("keeps a 503 profile read as recoverable page content", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      text: async () => JSON.stringify({ error: { code: "FEATURE_TEMP_DISABLED" } }),
+    }));
+
+    const view = render(<I18nProvider><ProfilePage /></I18nProvider>);
+
+    expect(await view.findByText(/feature temporarily unavailable/i)).toBeInTheDocument();
+    expect(navigateToLogin).not.toHaveBeenCalled();
+    expect(localStorage.getItem("session-marker")).toBe("preserved");
+  });
+
+  it("uses the shared redirect for a 401 profile mutation without clearing browser auth state", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          id: "user-id", email: "user@example.com", name: "Before", googleLinked: false, hasPassword: true,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        text: async () => JSON.stringify({ error: { code: "INTERNAL_ERROR" } }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const view = render(<I18nProvider><ProfilePage /></I18nProvider>);
+    const name = await view.findByLabelText(/display name/i);
+    await waitFor(() => expect(name).toHaveValue("Before"));
+    await user.clear(name);
+    await user.type(name, "After");
+    await user.click(view.getAllByRole("button", { name: /save profile/i })[1]);
+
+    await waitFor(() => expect(navigateToLogin).toHaveBeenCalledTimes(1));
+    expect(await view.findByText(/request could not be processed/i)).toBeInTheDocument();
+    expect(localStorage.getItem("session-marker")).toBe("preserved");
   });
 });

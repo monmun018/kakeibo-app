@@ -9,10 +9,10 @@ import { useNotification } from "../../../components/notification-provider";
 import { ProtectedShell } from "../../../components/protected-shell";
 import { Skeleton } from "../../../components/skeleton";
 import { useIsPhone } from "../../../hooks/use-is-phone";
-import { getAccessToken } from "../../../lib/auth-client";
+import { bffFetch } from "../../../lib/bff-fetch";
 import { getCategoryIcon, ICON_OPTIONS } from "../../../lib/category-icons";
 import { EmptyState, LoadingState } from "../../../components/ui/empty-state";
-import { extractErrorMessage, localizedFetch } from "../../../lib/api-error";
+import { extractErrorMessage } from "../../../lib/api-error";
 
 type CategoryType = "income" | "expense";
 type Category = {
@@ -26,13 +26,6 @@ type Category = {
   createdAt?: string;
 };
 type ApiListResponse<T> = { items?: T[] };
-
-const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
-const API_BASE_URL = sanitizeBaseUrl(DEFAULT_API_BASE_URL);
-
-function sanitizeBaseUrl(url: string) {
-  return url.trim().replace(/\/+$/, "");
-}
 
 export default function CategoriesPage() {
   const { t } = useI18n();
@@ -62,19 +55,16 @@ export default function CategoriesPage() {
     color: "#9ca3af",
   });
 
-  const token = useMemo(() => (getAccessToken()), []);
   const isPhone = useIsPhone();
   const notification = useNotification();
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
-      const endpoint = API_BASE_URL;
-      const res = await localizedFetch(t, `${endpoint}${path}`, {
+      const res = await bffFetch(`/api/bff${path}`, {
         ...options,
         headers: {
           "Content-Type": "application/json",
           ...(options?.headers || {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
       const text = await res.text();
@@ -89,7 +79,7 @@ export default function CategoriesPage() {
       }
       return payload;
     },
-    [t, token],
+    [t],
   );
 
   const loadCategories = useCallback(async () => {
