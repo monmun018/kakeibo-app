@@ -16,7 +16,7 @@ export function ProtectedShell({ children, ...metadata }: Props) {
     () => metadata,
     [metadata.actions, metadata.description, metadata.hideContentHeader, metadata.showContentHeader, metadata.showRouteBreadcrumb, metadata.title],
   );
-  useAppShellPage(stableMetadata);
+  useAppShellPage(pathname, stableMetadata);
 
   return (
     <AppShellContent

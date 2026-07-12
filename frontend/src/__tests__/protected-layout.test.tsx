@@ -60,6 +60,7 @@ describe("protected server layout", () => {
     const view = await ProtectedLayout({ children: <div /> });
     render(<I18nProvider>{view}</I18nProvider>);
     expect(screen.getByRole("alert")).toHaveTextContent("could not verify your session");
+    expect(screen.getByRole("heading", { level: 1, name: "Session service unavailable" })).toBeInTheDocument();
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 

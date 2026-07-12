@@ -43,7 +43,7 @@ describe("ProtectedShell", () => {
     );
   });
 
-  it("renders desktop shell with synced navigation and header identity", async () => {
+  it("renders the current route title synchronously without a generic header flash", () => {
     render(
       <I18nProvider>
         <AppShell>
@@ -54,7 +54,6 @@ describe("ProtectedShell", () => {
       </I18nProvider>,
     );
 
-    await waitFor(() => expect(screen.getAllByText("Kakeibo").length).toBeGreaterThan(0));
     expect(screen.getByRole("heading", { level: 1, name: "Dashboard" })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /new transaction/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: /^transactions$/i }).length).toBeGreaterThan(0);
@@ -118,8 +117,76 @@ describe("ProtectedShell", () => {
     );
 
     await user.click(screen.getByRole("button", { name: /logout/i }));
-    expect(fetch).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" });
+    expect(fetch).toHaveBeenCalledWith("/api/auth/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
     expect(replaceMock).toHaveBeenCalledWith("/");
+  });
+
+  it.each([
+    [415, "unsupported media type"],
+    [503, "service unavailable"],
+  ])("keeps the shell active when logout returns %s", async (status, statusText) => {
+    const user = userEvent.setup();
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status, statusText } as Response);
+    render(
+      <I18nProvider><AppShell><ProtectedShell title="Dashboard"><div>Body</div></ProtectedShell></AppShell></I18nProvider>,
+    );
+
+    const button = screen.getByRole("button", { name: /logout/i });
+    await user.click(button);
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(button).toBeEnabled();
+    expect(screen.getByText("Body")).toBeInTheDocument();
+  });
+
+  it("keeps the shell active when logout fetch rejects", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("network down"));
+    render(
+      <I18nProvider><AppShell><ProtectedShell title="Dashboard"><div>Body</div></ProtectedShell></AppShell></I18nProvider>,
+    );
+
+    const button = screen.getByRole("button", { name: /logout/i });
+    await user.click(button);
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(button).toBeEnabled();
+  });
+
+  it("clears stale page metadata synchronously when navigation enters loading content", () => {
+    mockPathname = "/dashboard";
+    const rendered = render(
+      <I18nProvider><AppShell><ProtectedShell title="Dashboard" actions={<button>Old action</button>}><div>Body</div></ProtectedShell></AppShell></I18nProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Old action" })).toBeInTheDocument();
+
+    mockPathname = "/transactions";
+    rendered.rerender(<I18nProvider><AppShell><div>Loading transactions</div></AppShell></I18nProvider>);
+    expect(screen.getByRole("heading", { level: 1, name: "Transactions" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Old action" })).not.toBeInTheDocument();
+  });
+
+  it("removes page actions when an error replaces content on the same route", () => {
+    const rendered = render(
+      <I18nProvider><AppShell><ProtectedShell title="Dashboard" actions={<button>Save dashboard</button>}><div>Body</div></ProtectedShell></AppShell></I18nProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Save dashboard" })).toBeInTheDocument();
+
+    rendered.rerender(<I18nProvider><AppShell><div role="alert">Dashboard failed</div></AppShell></I18nProvider>);
+    expect(screen.getByRole("heading", { level: 1, name: "Dashboard" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save dashboard" })).not.toBeInTheDocument();
+  });
+
+  it("does not let an older metadata cleanup erase the newer publisher", () => {
+    function Pages({ old }: { old: boolean }) {
+      return <>{old ? <ProtectedShell title="Old page"><div /></ProtectedShell> : null}<ProtectedShell title="New page"><div>New content</div></ProtectedShell></>;
+    }
+    const rendered = render(<I18nProvider><AppShell><Pages old /></AppShell></I18nProvider>);
+    expect(screen.getByText("New page")).toBeInTheDocument();
+    rendered.rerender(<I18nProvider><AppShell><Pages old={false} /></AppShell></I18nProvider>);
+    expect(screen.getByText("New page")).toBeInTheDocument();
   });
 
   it("collapses the desktop sidebar without breaking the shell", async () => {
