@@ -49,6 +49,25 @@ describe("MemorySessionStore", () => {
     expect(await store.replaceTokens("missing", 0, tokens())).toBe("missing");
   });
 
+  it("atomically accepts only one concurrent replacement for a version", async () => {
+    const store = new MemorySessionStore({ now: () => 1_000 });
+    await store.create("sid", session());
+    const first = tokens({ accessToken: "first", refreshToken: "first-refresh" });
+    const second = tokens({ accessToken: "second", refreshToken: "second-refresh" });
+
+    const results = await Promise.all([
+      store.replaceTokens("sid", 0, first),
+      store.replaceTokens("sid", 0, second),
+    ]);
+
+    expect(results.sort()).toEqual(["updated", "version-conflict"].sort());
+    expect(await store.get("sid")).toEqual({
+      ...session(),
+      ...first,
+      tokenVersion: 1,
+    });
+  });
+
   it("clones sessions on writes and reads", async () => {
     const store = new MemorySessionStore({ now: () => 1_000 });
     const original = session();
@@ -86,4 +105,17 @@ describe("MemorySessionStore", () => {
     expect(await store.release("sid", "owner-a")).toBe(false);
     expect(await store.release("sid", "owner-b")).toBe(true);
   });
+
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "rejects invalid lock lease %s",
+    async (leaseMs) => {
+      const store = new MemorySessionStore({ now: () => 1_000 });
+      await expect(store.acquire("sid", "owner", leaseMs)).rejects.toThrow(
+        "leaseMs",
+      );
+      await expect(store.extend("sid", "owner", leaseMs)).rejects.toThrow(
+        "leaseMs",
+      );
+    },
+  );
 });
