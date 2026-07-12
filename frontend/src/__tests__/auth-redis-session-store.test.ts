@@ -42,6 +42,7 @@ describeRedis("RedisSessionStore", () => {
   const sessionKey = (id: string) => `web-session:${hashed(id)}`;
   const lockKey = (id: string) => `web-session-lock:${hashed(id)}`;
   const id = (suffix: string) => `${prefix}:${suffix}`;
+  const expirationTime = async (key: string) => Number(await client.sendCommand(["PEXPIRETIME", key]));
 
   beforeEach(async () => {
     prefix = `redis-store-test:${randomUUID()}`;
@@ -51,6 +52,7 @@ describeRedis("RedisSessionStore", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     if (client?.isOpen) {
       if (keys.size) await client.del(Array.from(keys));
       await client.close();
@@ -70,7 +72,59 @@ describeRedis("RedisSessionStore", () => {
     expect(await client.exists(`web-session:${sessionId}`)).toBe(0);
     const ttl = await client.pTTL(sessionKey(sessionId));
     expect(ttl).toBeGreaterThan(0);
-    expect(ttl).toBeLessThanOrEqual(expiry - Date.now());
+    expect(await expirationTime(sessionKey(sessionId))).toBeLessThanOrEqual(expiry);
+  });
+
+  it("uses the refresh token's absolute expiry for create, replacement, and touch", async () => {
+    const realNow = Date.now();
+    const createId = id("absolute-create");
+    const replaceId = id("absolute-replace");
+    const touchId = id("absolute-touch");
+    keys.add(sessionKey(createId));
+    keys.add(sessionKey(replaceId));
+    keys.add(sessionKey(touchId));
+
+    const createExpiry = realNow + 10_000;
+    vi.spyOn(Date, "now").mockReturnValue(realNow - 5_000);
+    await store.create(createId, session(createExpiry));
+    vi.restoreAllMocks();
+    expect(await expirationTime(sessionKey(createId))).toBeLessThanOrEqual(createExpiry);
+
+    await store.create(replaceId, session(realNow + 10_000));
+    const replaceExpiry = realNow + 20_000;
+    vi.spyOn(Date, "now").mockReturnValue(realNow - 5_000);
+    expect(await store.replaceTokens(replaceId, 3, tokens(replaceExpiry))).toBe("updated");
+    vi.restoreAllMocks();
+    expect(await expirationTime(sessionKey(replaceId))).toBeLessThanOrEqual(replaceExpiry);
+
+    const touchExpiry = realNow + 10_000;
+    await store.create(touchId, session(touchExpiry));
+    vi.spyOn(Date, "now").mockReturnValue(realNow - 5_000);
+    await store.touch(touchId);
+    vi.restoreAllMocks();
+    expect(await expirationTime(sessionKey(touchId))).toBeLessThanOrEqual(touchExpiry);
+  });
+
+  it("does not persist sessions whose refresh tokens are already expired", async () => {
+    const createId = id("expired-create");
+    const replaceId = id("expired-replace");
+    const touchId = id("expired-touch");
+    keys.add(sessionKey(createId));
+    keys.add(sessionKey(replaceId));
+    keys.add(sessionKey(touchId));
+    const expiredAt = Date.now() - 1;
+
+    await store.create(createId, session(expiredAt));
+    expect(await store.get(createId)).toBeNull();
+    expect(await client.exists(sessionKey(createId))).toBe(0);
+
+    await store.create(replaceId, session(Date.now() + 10_000));
+    expect(await store.replaceTokens(replaceId, 3, tokens(expiredAt))).toBe("updated");
+    expect(await store.get(replaceId)).toBeNull();
+
+    await client.set(sessionKey(touchId), JSON.stringify(session(expiredAt)));
+    await store.touch(touchId);
+    expect(await store.get(touchId)).toBeNull();
   });
 
   it("atomically replaces the complete token set and increments the version", async () => {
@@ -88,8 +142,8 @@ describeRedis("RedisSessionStore", () => {
       tokenVersion: 4,
     });
     expect(await store.replaceTokens(id("missing"), 0, nextTokens)).toBe("missing");
-    expect(await client.pTTL(sessionKey(sessionId))).toBeLessThanOrEqual(
-      nextTokens.refreshTokenExpiresAt - Date.now(),
+    expect(await expirationTime(sessionKey(sessionId))).toBeLessThanOrEqual(
+      nextTokens.refreshTokenExpiresAt,
     );
   });
 
