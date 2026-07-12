@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import { ProtectedShell } from "../components/protected-shell";
 import { AppShell } from "../components/app-shell";
+import { DashboardClient } from "../features/analytics/components/DashboardClient";
 
 let mockPathname = "/dashboard";
 const replaceMock = vi.fn();
@@ -27,6 +28,19 @@ vi.mock("next/navigation", () => ({
     replace: replaceMock,
     refresh: vi.fn(),
   }),
+}));
+
+vi.mock("recharts", () => ({
+  Area: () => null,
+  AreaChart: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  CartesianGrid: () => null,
+  Cell: () => null,
+  Pie: () => null,
+  PieChart: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  ResponsiveContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  Tooltip: () => null,
+  XAxis: () => null,
+  YAxis: () => null,
 }));
 
 describe("ProtectedShell", () => {
@@ -237,5 +251,53 @@ describe("ProtectedShell", () => {
     await user.click(menuButton);
     await user.click(screen.getByRole("button", { name: /cancel/i }));
     expect(screen.queryByRole("button", { name: /cancel/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps one shared app shell while Dashboard loads BFF content without bearer headers", async () => {
+    const responses: Record<string, unknown> = {
+      "/api/bff/users/me": { name: "Test User", baseCurrency: "VND" },
+      "/api/bff/reports/net-worth": { baseCurrency: "VND", total: 0, accounts: [] },
+      "/api/bff/reports/monthly-summary": { baseCurrency: "VND", totalIncomeInBase: 0, totalExpenseInBase: 0, summaries: [] },
+      "/api/bff/reports/cashflow-range": { baseCurrency: "VND", days: [] },
+      "/api/bff/budgets": { items: [] },
+      "/api/bff/transactions": { items: [], page: 0, size: 6, total: 0 },
+      "/api/bff/categories": { items: [] },
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const key = Object.keys(responses).find((candidate) => url.startsWith(candidate));
+      if (!key) return new Response(JSON.stringify({ error: { code: "NOT_FOUND" } }), { status: 404 });
+      const headers = new Headers(init?.headers);
+      expect(headers.has("Authorization")).toBe(false);
+      return new Response(JSON.stringify(responses[key]), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<I18nProvider><AppShell><DashboardClient /></AppShell></I18nProvider>);
+
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^\/api\/bff\/users\/me$/),
+      expect.stringMatching(/^\/api\/bff\/reports\/net-worth$/),
+      expect.stringMatching(/^\/api\/bff\/budgets\?/),
+      expect.stringMatching(/^\/api\/bff\/transactions\?/),
+      expect.stringMatching(/^\/api\/bff\/categories$/),
+    ]));
+    await waitFor(() => expect(screen.getByText(/Test User/)).toBeInTheDocument());
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+  });
+
+  it("keeps a recoverable Dashboard error inside the shared app shell", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: { code: "SERVICE_UNAVAILABLE" },
+    }), { status: 503 })));
+
+    render(<I18nProvider><AppShell><DashboardClient /></AppShell></I18nProvider>);
+
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+    await waitFor(() => expect(screen.getByText("Không tải được dashboard")).toBeInTheDocument());
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+    expect(replaceMock).not.toHaveBeenCalled();
   });
 });

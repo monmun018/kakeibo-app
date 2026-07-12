@@ -25,15 +25,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ProtectedShell } from "../../../components/protected-shell";
 import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
-import { getAccessToken } from "../../../lib/auth-client";
+import { bffFetch } from "../../../lib/bff-fetch";
 import { formatCompactAmount, formatCurrencyAmount, formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
-import { extractErrorMessage, localizedFetch, type Translate } from "../../../lib/api-error";
+import { apiRequestError, extractErrorMessage, type Translate } from "../../../lib/api-error";
 
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
 const CATEGORY_COLORS = [
   "var(--color-primary-600)",
   "var(--color-error-500)",
@@ -141,17 +139,13 @@ function amountWithCurrency(value: number, currency: string) {
   }
 }
 
-function requestHeaders() {
-  const headers = new Headers({ "Content-Type": "application/json" });
-  if (typeof window !== "undefined") {
-    const token = getAccessToken();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-  }
-  return headers;
-}
-
 async function request<T>(path: string, t: Translate): Promise<T> {
-  const res = await localizedFetch(t, `${API_BASE_URL}${path}`, { headers: requestHeaders() });
+  let res: Response;
+  try {
+    res = await bffFetch(`/api/bff${path}`);
+  } catch {
+    throw apiRequestError({ error: { code: "NETWORK_ERROR" } }, t);
+  }
   const text = await res.text();
   const payload = text ? JSON.parse(text) : null;
   if (!res.ok) {
@@ -626,16 +620,14 @@ function EmptyInline({ label }: { label: string }) {
 
 function DashboardSkeleton() {
   return (
-    <ProtectedShell title="Dashboard" hideContentHeader>
-      <div className="space-y-4">
-        <Skeleton className="h-40 w-full rounded-[18px]" />
-        <Skeleton className="h-32 w-full rounded-[18px]" />
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Skeleton className="h-80 w-full rounded-[18px]" />
-          <Skeleton className="h-80 w-full rounded-[18px]" />
-        </div>
+    <div className="space-y-4">
+      <Skeleton className="h-40 w-full rounded-[18px]" />
+      <Skeleton className="h-32 w-full rounded-[18px]" />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Skeleton className="h-80 w-full rounded-[18px]" />
+        <Skeleton className="h-80 w-full rounded-[18px]" />
       </div>
-    </ProtectedShell>
+    </div>
   );
 }
 
@@ -693,37 +685,33 @@ export function DashboardClient() {
 
   if (error || !data) {
     return (
-      <ProtectedShell title="Dashboard" hideContentHeader>
-        <Card className="px-5 py-5">
-          <div className="flex items-start gap-3">
-            <CircleAlert className="mt-1 h-5 w-5 text-[var(--color-error-700)]" />
-            <div>
-              <h1 className="headline-sm text-[var(--color-text-strong)]">Không tải được dashboard</h1>
-              <p className="body-md mt-2 text-[var(--color-text-muted)]">{error}</p>
-            </div>
+      <Card className="px-5 py-5">
+        <div className="flex items-start gap-3">
+          <CircleAlert className="mt-1 h-5 w-5 text-[var(--color-error-700)]" />
+          <div>
+            <h1 className="headline-sm text-[var(--color-text-strong)]">Không tải được dashboard</h1>
+            <p className="body-md mt-2 text-[var(--color-text-muted)]">{error}</p>
           </div>
-        </Card>
-      </ProtectedShell>
+        </div>
+      </Card>
     );
   }
 
   const currency = data.netWorth.baseCurrency || data.monthly.baseCurrency || data.profile.baseCurrency || "VND";
 
   return (
-    <ProtectedShell title="Dashboard" hideContentHeader>
-      <div className="space-y-4">
-        <HeaderIntro data={data} locale={locale} />
-        <KpiGrid data={data} currency={currency} />
-        <div className="grid gap-4 lg:grid-cols-2">
-          <CashflowChart days={data.cashflow.days || []} currency={currency} locale={locale} />
-          <CategoryPieCard monthly={data.monthly} currency={currency} />
-        </div>
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-          <BudgetHighlightsCard budgets={data.budgets} currency={currency} />
-          <AccountStrip accounts={data.netWorth.accounts || []} currency={currency} />
-        </div>
-        <RecentTransactionsCard transactions={data.transactions} categories={data.categories} locale={locale} />
+    <div className="space-y-4">
+      <HeaderIntro data={data} locale={locale} />
+      <KpiGrid data={data} currency={currency} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <CashflowChart days={data.cashflow.days || []} currency={currency} locale={locale} />
+        <CategoryPieCard monthly={data.monthly} currency={currency} />
       </div>
-    </ProtectedShell>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <BudgetHighlightsCard budgets={data.budgets} currency={currency} />
+        <AccountStrip accounts={data.netWorth.accounts || []} currency={currency} />
+      </div>
+      <RecentTransactionsCard transactions={data.transactions} categories={data.categories} locale={locale} />
+    </div>
   );
 }

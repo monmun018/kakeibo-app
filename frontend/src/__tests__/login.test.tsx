@@ -2,8 +2,7 @@ import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
-import LoginPage from "../app/page";
-import { clearAuth, getAccessToken } from "../lib/auth-client";
+import LoginPage from "../app/(public)/page";
 
 const replaceMock = vi.fn();
 
@@ -21,7 +20,6 @@ describe("LoginPage", () => {
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "";
     replaceMock.mockReset();
     localStorage.clear();
-    clearAuth();
     delete window.google;
     vi.restoreAllMocks();
     vi.stubGlobal(
@@ -105,21 +103,13 @@ describe("LoginPage", () => {
     );
   });
 
-  it("stores tokens and redirects after successful Google auth", async () => {
+  it("uses the token-free BFF route and redirects after successful Google auth", async () => {
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "google-client-id";
     let callback: ((response: { credential?: string }) => Promise<void> | void) | undefined;
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/auth/refresh")) {
-        return Promise.resolve({
-          ok: false,
-          status: 401,
-          text: async () => "",
-        });
-      }
+    const fetchMock = vi.fn(() => {
       return Promise.resolve({
         ok: true,
-        text: async () => JSON.stringify({ accessToken: "access", tokenType: "Bearer" }),
+        text: async () => JSON.stringify({ authenticated: true }),
       });
     });
     window.google = {
@@ -146,12 +136,43 @@ describe("LoginPage", () => {
     });
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/auth/google"),
+      "/api/auth/google",
       expect.objectContaining({ credentials: "include" }),
     ));
-    await waitFor(() => expect(getAccessToken()).toBe("access"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem("accessToken")).toBeNull();
     expect(localStorage.getItem("refreshToken")).toBeNull();
+    expect(replaceMock).toHaveBeenCalledWith("/transactions/new");
+  });
+
+  it.each([
+    ["login", "/api/auth/login"],
+    ["register", "/api/auth/register"],
+  ])("submits %s to the token-free BFF route", async (mode, endpoint) => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      text: async () => JSON.stringify({ authenticated: true }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+
+    if (mode === "register") {
+      fireEvent.click(view.getByRole("button", { name: /create account/i }));
+      fireEvent.change(view.getByLabelText(/^last name$/i), { target: { value: "Doe" } });
+      fireEvent.change(view.getByLabelText(/^first name$/i), { target: { value: "Jane" } });
+      fireEvent.change(view.getByLabelText(/^gender$/i), { target: { value: "female" } });
+      fireEvent.change(view.getByLabelText(/^phone number or email$/i), { target: { value: "jane@example.com" } });
+    } else {
+      fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "jane@example.com" } });
+    }
+    fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "secret123" } });
+    fireEvent.submit(view.getByPlaceholderText("••••••••").closest("form")!);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      endpoint,
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    ));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(replaceMock).toHaveBeenCalledWith("/transactions/new");
   });
 });
