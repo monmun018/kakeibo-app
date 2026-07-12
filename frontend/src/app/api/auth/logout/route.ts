@@ -6,6 +6,7 @@ import {
   expireSessionCookie,
   privateAuthConfig,
   sessionIdFrom,
+  withPrivateNoStore,
 } from "../shared";
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -43,5 +44,5 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const response = new NextResponse(null, { status: 204 });
   expireSessionCookie(response);
-  return response;
+  return withPrivateNoStore(response);
 }

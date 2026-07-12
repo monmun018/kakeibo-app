@@ -1,9 +1,17 @@
 import { NextResponse } from "next/server";
 
-import { expireSessionCookie } from "../shared";
+import {
+  configuredAppOrigin,
+  expireSessionCookie,
+  privateJson,
+  withPrivateNoStore,
+} from "../shared";
 
-export function GET(request: Request): NextResponse {
-  const response = NextResponse.redirect(new URL("/", request.url));
+export function GET(_request: Request): NextResponse {
+  const origin = configuredAppOrigin();
+  const response = origin
+    ? NextResponse.redirect(`${origin}/`)
+    : privateJson({ authenticated: false }, 503);
   expireSessionCookie(response);
-  return response;
+  return withPrivateNoStore(response);
 }

@@ -3,6 +3,13 @@ import "server-only";
 import { NextResponse } from "next/server";
 
 const JSON_CONTENT_TYPE = /^application\/json(?:\s*;\s*charset=[^;\s]+)?$/i;
+const PRIVATE_NO_STORE = "private, no-store";
+
+const securityError = (error: string, status: number) =>
+  NextResponse.json({ error }, {
+    status,
+    headers: { "Cache-Control": PRIVATE_NO_STORE },
+  });
 
 export function assertSameOriginMutation(
   request: Request,
@@ -15,13 +22,13 @@ export function assertSameOriginMutation(
     expected = new URL(allowedOrigin).origin;
     supplied = suppliedOrigin ? new URL(suppliedOrigin).origin : "";
   } catch {
-    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    return securityError("forbidden", 403);
   }
   if (!suppliedOrigin || supplied !== expected || suppliedOrigin !== supplied) {
-    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    return securityError("forbidden", 403);
   }
   if (!JSON_CONTENT_TYPE.test(request.headers.get("content-type") ?? "")) {
-    return NextResponse.json({ error: "unsupported_media_type" }, { status: 415 });
+    return securityError("unsupported_media_type", 415);
   }
   return null;
 }

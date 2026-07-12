@@ -47,8 +47,8 @@ logout, session status, and stale-session cookie cleanup. Removed the broad Next
 - Logout sends the stored refresh token to private Spring, then deletes the local
   session and expires the cookie even when Spring or session-store operations fail.
 - Session status exposes only the authentication boolean.
-- Session-expired ignores redirect input, only expires the cookie, and redirects
-  to `/` on the current origin.
+- Session-expired ignores redirect input, expires the cookie, and redirects only
+  to `/` on the strictly validated configured application origin.
 - Auth/session helpers import `server-only` and contain no mutable test injection
   or module-global service state.
 
@@ -59,3 +59,35 @@ logout, session status, and stale-session cookie cleanup. Removed the broad Next
 - Production deployment must set `APP_ORIGIN` to the exact public application
   origin (scheme, host, and non-default port when applicable); missing configuration
   fails auth mutations closed before credentials are read.
+
+## Reviewer follow-up
+
+All follow-up findings were addressed in a second TDD cycle:
+
+- **RED:** `cd frontend && npm test -- bff-auth-routes.test.ts` produced 25
+  failures out of 28 tests. Failures demonstrated missing no-store headers,
+  request-URL-derived session-expired redirects, permissive/missing APP_ORIGIN
+  handling, uncaught session creation/read errors, and missing cache assertions.
+- **GREEN focused:** `cd frontend && npm test -- bff-auth-routes.test.ts`
+  passed 28/28 tests.
+- **GREEN full suite:** `cd frontend && npm test` passed 121 tests with 5
+  skipped across 13 passed files and 1 skipped file.
+- **TypeScript:** `cd frontend && npm run lint` (`tsc --noEmit`) exited 0.
+- **Production build:** `cd frontend && npm run build` compiled, type checked,
+  generated 28/28 static pages, and emitted all auth handlers as dynamic routes.
+
+Follow-up behavior:
+
+- `APP_ORIGIN` accepts an exact HTTP(S) origin with an optional single trailing
+  slash, normalizing that slash. Missing, malformed, credential-bearing,
+  path-bearing, query-bearing, fragment-bearing, non-HTTP(S), and double-slash
+  values fail closed with sanitized `503` responses.
+- Session-expired redirects only to the validated configured origin root and is
+  unaffected by hostile request URLs, Host values, or query parameters. Invalid
+  configuration returns `503` while still expiring the opaque cookie.
+- Every auth/session response now carries `Cache-Control: private, no-store`,
+  including validation errors, upstream errors, success/Set-Cookie responses,
+  logout, session status, and session-expired redirect/error responses.
+- Session creation and session status store failures return sanitized recoverable
+  `503` responses without cookies or token leakage. Logout remains best-effort and
+  expires its browser cookie through read/delete failures.

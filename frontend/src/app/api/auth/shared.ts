@@ -14,11 +14,41 @@ import { assertSameOriginMutation } from "../security";
 type PrivateAuthResponse = TokenSet & { userId: string };
 
 const cookieOptions = () => sessionCookieOptions("production");
+const PRIVATE_NO_STORE = "private, no-store";
+
+export function withPrivateNoStore<T extends NextResponse>(response: T): T {
+  response.headers.set("Cache-Control", PRIVATE_NO_STORE);
+  return response;
+}
+
+export function privateJson(body: unknown, status = 200): NextResponse {
+  return NextResponse.json(body, {
+    status,
+    headers: { "Cache-Control": PRIVATE_NO_STORE },
+  });
+}
+
+export function configuredAppOrigin(): string | null {
+  const configured = process.env.APP_ORIGIN;
+  if (!configured) return null;
+  try {
+    const parsed = new URL(configured);
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      parsed.username ||
+      parsed.password ||
+      (configured !== parsed.origin && configured !== `${parsed.origin}/`)
+    ) return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
 
 export function authMutationRejection(request: Request): NextResponse | null {
-  const allowedOrigin = process.env.APP_ORIGIN;
+  const allowedOrigin = configuredAppOrigin();
   if (!allowedOrigin) {
-    return NextResponse.json({ authenticated: false }, { status: 500 });
+    return privateJson({ authenticated: false }, 503);
   }
   return assertSameOriginMutation(request, allowedOrigin);
 }
@@ -90,13 +120,13 @@ export async function authenticate(
   try {
     credentials = await request.json();
   } catch {
-    return NextResponse.json({ authenticated: false }, { status: 400 });
+    return privateJson({ authenticated: false }, 400);
   }
 
   const backendUrl = process.env.INTERNAL_API_BASE_URL?.replace(/\/+$/, "");
   const secret = process.env.BFF_SHARED_SECRET;
   if (!backendUrl || !secret) {
-    return NextResponse.json({ authenticated: false }, { status: 500 });
+    return privateJson({ authenticated: false }, 500);
   }
 
   let upstream: Response;
@@ -110,26 +140,31 @@ export async function authenticate(
       body: JSON.stringify(privateRequest(operation, credentials)),
     });
   } catch {
-    return NextResponse.json({ authenticated: false }, { status: 503 });
+    return privateJson({ authenticated: false }, 503);
   }
   if (!upstream.ok) {
     const status = upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502;
-    return NextResponse.json({ authenticated: false }, { status });
+    return privateJson({ authenticated: false }, status);
   }
 
   let bootstrap: unknown;
   try {
     bootstrap = await upstream.json();
   } catch {
-    return NextResponse.json({ authenticated: false }, { status: 502 });
+    return privateJson({ authenticated: false }, 502);
   }
   if (!privateAuthResponse(bootstrap)) {
-    return NextResponse.json({ authenticated: false }, { status: 502 });
+    return privateJson({ authenticated: false }, 502);
   }
 
   const { userId, ...tokens } = bootstrap;
-  const { sessionId } = await sessionService.create(userId, tokens);
-  const response = NextResponse.json({ authenticated: true });
+  let sessionId: string;
+  try {
+    ({ sessionId } = await sessionService.create(userId, tokens));
+  } catch {
+    return privateJson({ authenticated: false }, 503);
+  }
+  const response = privateJson({ authenticated: true });
   response.cookies.set(SESSION_COOKIE_NAME, sessionId, cookieOptions());
   return response;
 }
