@@ -1,6 +1,7 @@
 "use client";
 
-import { extractErrorMessage, localizedFetch } from "../../../lib/api-error";
+import { extractErrorMessage } from "../../../lib/api-error";
+import { bffFetch } from "../../../lib/bff-fetch";
 
 import { Dialog, Popover, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -11,7 +12,6 @@ import { TransactionFormFields, TransactionFormModel } from "../../../components
 import { navigationState } from "../../../lib/navigation-state";
 import { useI18n } from "../../../components/i18n-provider";
 import { useNotification } from "../../../components/notification-provider";
-import { getAccessToken } from "../../../lib/auth-client";
 import { formatNumberAmount } from "../../../lib/money-format";
 import { CalendarDayCell } from "../../../components/calendar/CalendarDayCell";
 import { CalendarWeekRow } from "../../../components/calendar/CalendarWeekRow";
@@ -71,7 +71,6 @@ type CalendarDayResponse = {
   items: CalendarDayItem[];
 };
 
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
 const STATE_PATH = "/calendar";
 const HINT_KEY = "calendar:hint:dblclick";
 
@@ -238,7 +237,6 @@ function MonthYearPickerPanel({ currentMonth, monthShortNames, onPick, locale }:
 export default function CalendarPage() {
   const { t, lang } = useI18n();
   const notification = useNotification();
-  const token = useMemo(() => (getAccessToken()), []);
   const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -276,10 +274,9 @@ export default function CalendarPage() {
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
       const headers = new Headers(options?.headers || {});
-      if (token) headers.set("Authorization", `Bearer ${token}`);
       if (!(options?.body instanceof FormData) && !headers.has("Content-Type"))
         headers.set("Content-Type", "application/json");
-      const res = await localizedFetch(t, `${API_BASE_URL}${path}`, { ...options, headers });
+      const res = await bffFetch(`/api/bff${path}`, { ...options, headers });
       const text = await res.text();
       let payload: unknown = null;
       try {
@@ -290,7 +287,7 @@ export default function CalendarPage() {
       if (!res.ok) throw new Error(extractErrorMessage(payload, t));
       return payload as T;
     },
-    [t, token],
+    [t],
   );
 
   const loadRefs = useCallback(async () => {
