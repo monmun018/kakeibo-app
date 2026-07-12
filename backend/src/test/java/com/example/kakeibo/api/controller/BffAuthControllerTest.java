@@ -1,7 +1,10 @@
 package com.example.kakeibo.api.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,15 +12,28 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.AuthResult;
+import com.example.kakeibo.contexts.identity.application.AuthApplicationService.GoogleLoginCommand;
+import com.example.kakeibo.contexts.identity.application.AuthApplicationService.LoginCommand;
+import com.example.kakeibo.contexts.identity.application.AuthApplicationService.LogoutCommand;
+import com.example.kakeibo.contexts.identity.application.AuthApplicationService.RefreshCommand;
+import com.example.kakeibo.contexts.identity.application.AuthApplicationService.RegisterCommand;
 import java.time.Instant;
+import java.util.stream.Stream;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class BffAuthControllerTest {
+
+    private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final Instant ACCESS_EXPIRES_AT = Instant.parse("2026-07-12T01:00:00Z");
+    private static final Instant REFRESH_EXPIRES_AT = Instant.parse("2026-07-19T00:00:00Z");
 
     private AuthApplicationService authApplicationService;
     private MockMvc mockMvc;
@@ -36,17 +52,38 @@ class BffAuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"user@example.com\",\"password\":\"password123\"}"))
                 .andExpect(status().isUnauthorized());
+        verifyNoInteractions(authApplicationService);
+    }
+
+    @Test
+    void rejectsIncorrectBffSecret() throws Exception {
+        mockMvc.perform(post("/internal/bff/auth/login")
+                        .header("X-BFF-Secret", "wrong-secret")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"user@example.com\",\"password\":\"password123\"}"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(authApplicationService);
+    }
+
+    @ParameterizedTest
+    @MethodSource("protectedOperations")
+    void protectsEveryBffOperation(String path, String body) throws Exception {
+        mockMvc.perform(post(path)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(authApplicationService);
     }
 
     @Test
     void returnsCompleteTokenSetOnlyWithValidBffSecret() throws Exception {
         when(authApplicationService.login(any())).thenReturn(new AuthResult(
-                UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                USER_ID,
                 "access",
                 "refresh",
                 "Bearer",
-                Instant.parse("2026-07-12T01:00:00Z"),
-                Instant.parse("2026-07-19T00:00:00Z")));
+                ACCESS_EXPIRES_AT,
+                REFRESH_EXPIRES_AT));
 
         mockMvc.perform(post("/internal/bff/auth/login")
                         .header("X-BFF-Secret", "test-bff-secret")
@@ -56,7 +93,64 @@ class BffAuthControllerTest {
                 .andExpect(jsonPath("$.userId").value("00000000-0000-0000-0000-000000000001"))
                 .andExpect(jsonPath("$.accessToken").value("access"))
                 .andExpect(jsonPath("$.refreshToken").value("refresh"))
-                .andExpect(jsonPath("$.accessTokenExpiresAt").isNumber())
-                .andExpect(jsonPath("$.refreshTokenExpiresAt").isNumber());
+                .andExpect(jsonPath("$.accessTokenExpiresAt").value(ACCESS_EXPIRES_AT.toEpochMilli()))
+                .andExpect(jsonPath("$.refreshTokenExpiresAt").value(REFRESH_EXPIRES_AT.toEpochMilli()))
+                .andExpect(jsonPath("$.tokenType").value("Bearer"));
+        verify(authApplicationService).login(eq(new LoginCommand("user@example.com", "password123")));
+    }
+
+    @Test
+    void delegatesRegister() throws Exception {
+        when(authApplicationService.register(any())).thenReturn(authResult());
+        mockMvc.perform(authorizedPost("/internal/bff/auth/register", """
+                {"email":"new@example.com","password":"password123","name":"New User","locale":"vi"}
+                """))
+                .andExpect(status().isOk());
+        verify(authApplicationService).register(
+                eq(new RegisterCommand("new@example.com", "password123", "New User", "vi")));
+    }
+
+    @Test
+    void delegatesGoogleLogin() throws Exception {
+        when(authApplicationService.googleLogin(any())).thenReturn(authResult());
+        mockMvc.perform(authorizedPost("/internal/bff/auth/google", "{\"idToken\":\"google-token\",\"locale\":\"ja\"}"))
+                .andExpect(status().isOk());
+        verify(authApplicationService).googleLogin(eq(new GoogleLoginCommand("google-token", "ja")));
+    }
+
+    @Test
+    void delegatesRefresh() throws Exception {
+        when(authApplicationService.refresh(any())).thenReturn(authResult());
+        mockMvc.perform(authorizedPost("/internal/bff/auth/refresh", "{\"refreshToken\":\"refresh-in\"}"))
+                .andExpect(status().isOk());
+        verify(authApplicationService).refresh(eq(new RefreshCommand("refresh-in")));
+    }
+
+    @Test
+    void delegatesLogoutAndReturnsNoContent() throws Exception {
+        mockMvc.perform(authorizedPost("/internal/bff/auth/logout", "{\"refreshToken\":\"refresh-in\"}"))
+                .andExpect(status().isNoContent());
+        verify(authApplicationService).logout(eq(new LogoutCommand("refresh-in")));
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder authorizedPost(
+            String path, String body) {
+        return post(path)
+                .header("X-BFF-Secret", "test-bff-secret")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+    }
+
+    private static AuthResult authResult() {
+        return new AuthResult(USER_ID, "access", "refresh", "Bearer", ACCESS_EXPIRES_AT, REFRESH_EXPIRES_AT);
+    }
+
+    private static Stream<Arguments> protectedOperations() {
+        return Stream.of(
+                Arguments.of("/internal/bff/auth/register",
+                        "{\"email\":\"new@example.com\",\"password\":\"password123\"}"),
+                Arguments.of("/internal/bff/auth/google", "{\"idToken\":\"google-token\"}"),
+                Arguments.of("/internal/bff/auth/refresh", "{\"refreshToken\":\"refresh-in\"}"),
+                Arguments.of("/internal/bff/auth/logout", "{\"refreshToken\":\"refresh-in\"}"));
     }
 }
