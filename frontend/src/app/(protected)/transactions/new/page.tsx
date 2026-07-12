@@ -1,6 +1,7 @@
 "use client";
 
-import { extractErrorMessage, localizedFetch } from "../../../../lib/api-error";
+import { extractErrorMessage } from "../../../../lib/api-error";
+import { localizedBffFetch } from "../../../../lib/bff-fetch";
 
 import { Dispatch, FormEvent, SetStateAction, useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
@@ -18,7 +19,6 @@ import {
   TransactionType,
 } from "../../../../components/transaction-form-fields";
 import { formatNumberAmount } from "../../../../lib/money-format";
-import { getAccessToken } from "../../../../lib/auth-client";
 import { getTransactionTypeIcon } from "../../../../lib/transaction-type-icon";
 
 type ApiListResponse<T> = { items?: T[] };
@@ -48,8 +48,6 @@ type TxnInput = {
   note: string;
 };
 
-const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
-const API_BASE_URL = DEFAULT_API_BASE_URL.trim().replace(/\/+$/, "");
 const RECENT_CAPTURE_LIMIT = 10;
 const FIELD_FOCUS_ORDER: TransactionFormFieldKey[] = ["amount", "accountId", "toAccountId", "categoryId"];
 
@@ -132,8 +130,6 @@ export default function NewTransactionPage() {
   const [recentCaptures, setRecentCaptures] = useState<RapidCaptureItem[]>([]);
   const [showHint, setShowHint] = useState(false);
 
-  const token = useMemo(() => (getAccessToken()), []);
-
   const updateRapidForm: Dispatch<SetStateAction<TransactionFormModel>> = useCallback((next) => {
     setRapidFieldErrors({});
     setRapidError(null);
@@ -143,11 +139,10 @@ export default function NewTransactionPage() {
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
       const headers = new Headers(options?.headers || {});
-      if (token) headers.set("Authorization", `Bearer ${token}`);
       if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
       }
-      const res = await localizedFetch(t, `${API_BASE_URL}${path}`, { ...options, headers });
+      const res = await localizedBffFetch(t, `/api/bff${path}`, { ...options, headers });
       const text = await res.text();
       let payload: unknown = null;
       try {
@@ -158,7 +153,7 @@ export default function NewTransactionPage() {
       if (!res.ok) throw new Error(extractErrorMessage(payload, t));
       return payload as T;
     },
-    [t, token],
+    [t],
   );
 
   useEffect(() => {
