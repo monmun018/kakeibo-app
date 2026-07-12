@@ -20,12 +20,7 @@ session.accessTokenExpiresAt = tokens.accessTokenExpiresAt
 session.refreshTokenExpiresAt = tokens.refreshTokenExpiresAt
 session.tokenType = tokens.tokenType
 session.tokenVersion = session.tokenVersion + 1
-local ttl = tokens.refreshTokenExpiresAt - tonumber(ARGV[3])
-if ttl <= 0 then
-  redis.call('DEL', KEYS[1])
-  return 0
-end
-redis.call('PSETEX', KEYS[1], ttl, cjson.encode(session))
+redis.call('SET', KEYS[1], cjson.encode(session), 'PXAT', tokens.refreshTokenExpiresAt)
 return 2
 `;
 
@@ -33,13 +28,8 @@ const TOUCH_SESSION = `
 local value = redis.call('GET', KEYS[1])
 if not value then return 0 end
 local session = cjson.decode(value)
-local ttl = session.refreshTokenExpiresAt - tonumber(ARGV[1])
-if ttl <= 0 then
-  redis.call('DEL', KEYS[1])
-  return 0
-end
 session.lastSeenAt = tonumber(ARGV[1])
-redis.call('PSETEX', KEYS[1], ttl, cjson.encode(session))
+redis.call('SET', KEYS[1], cjson.encode(session), 'PXAT', session.refreshTokenExpiresAt)
 return 1
 `;
 
@@ -77,13 +67,9 @@ export class RedisSessionStore implements SessionStore, RefreshLockStore {
   }
 
   async create(sessionId: string, session: WebSession): Promise<void> {
-    const ttl = session.refreshTokenExpiresAt - Date.now();
-    const key = this.sessionKey(sessionId);
-    if (ttl <= 0) {
-      await this.client.del(key);
-      return;
-    }
-    await this.client.set(key, JSON.stringify(session), { PX: ttl });
+    await this.client.set(this.sessionKey(sessionId), JSON.stringify(session), {
+      PXAT: session.refreshTokenExpiresAt,
+    });
   }
 
   async get(sessionId: string): Promise<WebSession | null> {
@@ -98,7 +84,7 @@ export class RedisSessionStore implements SessionStore, RefreshLockStore {
   ): Promise<"updated" | "version-conflict" | "missing"> {
     const result = await this.client.eval(REPLACE_TOKENS, {
       keys: [this.sessionKey(sessionId)],
-      arguments: [String(expectedVersion), JSON.stringify(tokens), String(Date.now())],
+      arguments: [String(expectedVersion), JSON.stringify(tokens)],
     });
     if (result === 2) return "updated";
     if (result === 1) return "version-conflict";
