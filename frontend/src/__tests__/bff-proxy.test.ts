@@ -1,0 +1,131 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { backendFetch } = vi.hoisted(() => ({ backendFetch: vi.fn() }));
+vi.mock("server-only", () => ({}));
+vi.mock("../backend/api-client", () => ({ backendFetch }));
+
+import { isAllowed } from "../app/api/bff/proxy-policy";
+import { GET, PATCH, POST } from "../app/api/bff/[...path]/route";
+
+const sessionId = "A".repeat(43);
+const context = (path: string[]) => ({ params: Promise.resolve({ path }) });
+const request = (path: string, init: RequestInit = {}) => new Request(`https://app.example/api/bff/${path}`, {
+  ...init,
+  headers: { Cookie: `__Host-kakeibo_session=${sessionId}`, ...init.headers },
+});
+
+describe("business BFF allowlist", () => {
+  it.each([
+    ["GET", ["accounts"]], ["POST", ["accounts"]], ["PATCH", ["accounts", "id"]], ["POST", ["accounts", "id", "delete"]],
+    ["GET", ["budgets"]], ["POST", ["budgets"]],
+    ["GET", ["categories"]], ["POST", ["categories"]], ["PATCH", ["categories", "id"]], ["POST", ["categories", "id", "delete"]],
+    ["GET", ["transactions"]], ["POST", ["transactions"]], ["PATCH", ["transactions", "id"]], ["POST", ["transactions", "id", "delete"]],
+    ["POST", ["transactions", "import", "pdf", "preview"]], ["POST", ["transactions", "import", "pdf", "commit"]],
+    ["GET", ["transactions", "import", "pdf", "history"]], ["GET", ["transactions", "import", "pdf", "history", "id"]],
+    ["GET", ["reports", "monthly-summary"]], ["GET", ["reports", "calendar-month"]], ["GET", ["reports", "calendar-day"]],
+    ["GET", ["reports", "net-worth"]], ["GET", ["reports", "cashflow-range"]],
+    ["GET", ["users", "me"]], ["PATCH", ["users", "me"]], ["POST", ["users", "me", "password"]],
+    ["GET", ["receipts"]], ["POST", ["receipts", "uploads", "register"]], ["POST", ["receipts", "id", "binary"]],
+    ["GET", ["receipts", "id"]], ["GET", ["receipts", "id", "draft"]], ["GET", ["receipts", "id", "preview"]],
+    ["GET", ["receipts", "id", "preview", "content"]], ["POST", ["receipts", "id", "retry"]],
+    ["PATCH", ["drafts", "id"]], ["POST", ["drafts", "id", "confirm"]],
+  ])("allows %s /%s", (method, path) => expect(isAllowed(method, path)).toBe(true));
+
+  it.each([
+    ["POST", ["auth", "refresh"]], ["GET", ["internal", "bff", "auth"]], ["GET", ["actuator", "health"]],
+    ["GET", ["health", "db"]], ["DELETE", ["transactions", "id"]], ["GET", ["unknown"]],
+    ["POST", ["accounts", "id", "adjust-balance"]],
+    ["GET", ["transactions", "..", "auth"]], ["GET", ["transactions", "%2e%2e", "auth"]],
+    ["GET", ["transactions", "a%252fb"]], ["GET", ["transactions", "a/b"]], ["GET", ["transactions", "a\\b"]],
+  ])("rejects %s /%s", (method, path) => expect(isAllowed(method, path)).toBe(false));
+});
+
+describe("business BFF route", () => {
+  beforeEach(() => {
+    backendFetch.mockReset();
+    process.env.APP_ORIGIN = "https://app.example";
+  });
+
+  it("forwards safe request data and strips browser credentials and hop-by-hop headers", async () => {
+    backendFetch.mockResolvedValue(new Response(JSON.stringify({ ok: true }), {
+      status: 422,
+      headers: { "Content-Type": "application/json", "Set-Cookie": "stolen=1", Connection: "close", "X-Correlation-Id": "corr-response" },
+    }));
+    const body = JSON.stringify({ amount: 12 });
+    const response = await POST(request("transactions?dryRun=true", {
+      method: "POST", body,
+      headers: { Origin: "https://app.example", "Content-Type": "application/json; charset=utf-8", Authorization: "Browser secret", Connection: "keep-alive", Host: "evil", "Accept-Language": "vi-VN", "X-Correlation-Id": "corr-request" },
+    }), context(["transactions"]));
+
+    expect(backendFetch).toHaveBeenCalledOnce();
+    const [forwardedSession, path, init] = backendFetch.mock.calls[0];
+    expect(forwardedSession).toBe(sessionId);
+    expect(path).toBe("/transactions?dryRun=true");
+    expect(await new Response(init.body).text()).toBe(body);
+    expect(Object.fromEntries(new Headers(init.headers))).toEqual({
+      "accept-language": "vi-VN", "content-type": "application/json; charset=utf-8", "x-correlation-id": "corr-request",
+    });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(response.headers.get("connection")).toBeNull();
+    expect(response.headers.get("x-correlation-id")).toBe("corr-response");
+  });
+
+  it("accepts multipart only for the PDF preview and receipt binary upload", async () => {
+    backendFetch.mockResolvedValue(new Response("{}", { headers: { "Content-Type": "application/json" } }));
+    const upload = request("transactions/import/pdf/preview", { method: "POST", body: new FormData(), headers: { Origin: "https://app.example" } });
+    expect((await POST(upload, context(["transactions", "import", "pdf", "preview"]))).status).toBe(200);
+    expect(backendFetch).toHaveBeenCalledOnce();
+
+    const receipt = request("receipts/id/binary", { method: "POST", body: new FormData(), headers: { Origin: "https://app.example" } });
+    expect((await POST(receipt, context(["receipts", "id", "binary"]))).status).toBe(200);
+    expect(backendFetch).toHaveBeenCalledTimes(2);
+
+    const invalid = request("transactions", { method: "POST", body: "plain", headers: { Origin: "https://app.example", "Content-Type": "text/plain" } });
+    expect((await POST(invalid, context(["transactions"]))).status).toBe(415);
+    expect(backendFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("forwards idempotency only to receipt confirmation", async () => {
+    backendFetch.mockResolvedValue(new Response("{}", { headers: { "Content-Type": "application/json" } }));
+    const headers = { Origin: "https://app.example", "Content-Type": "application/json", "Idempotency-Key": "confirm-key" };
+    await POST(request("drafts/id/confirm", { method: "POST", body: "{}", headers }), context(["drafts", "id", "confirm"]));
+    expect(new Headers(backendFetch.mock.calls[0][2].headers).get("idempotency-key")).toBe("confirm-key");
+
+    await POST(request("transactions", { method: "POST", body: "{}", headers }), context(["transactions"]));
+    expect(new Headers(backendFetch.mock.calls[1][2].headers).get("idempotency-key")).toBeNull();
+  });
+
+  it("preserves an upstream business 403 status and JSON body", async () => {
+    backendFetch.mockResolvedValue(new Response(JSON.stringify({ error: "account_locked" }), { status: 403, headers: { "Content-Type": "application/json" } }));
+    const response = await GET(request("accounts"), context(["accounts"]));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "account_locked" });
+  });
+
+  it("rejects wrong-origin mutations before reading the body or calling Spring", async () => {
+    const body = new ReadableStream({ start(controller) { controller.error(new Error("must not read")); } });
+    const response = await PATCH(request("users/me", { method: "PATCH", body, duplex: "half", headers: { Origin: "https://evil.example", "Content-Type": "application/json" } } as RequestInit), context(["users", "me"]));
+    expect(response.status).toBe(403);
+    expect(backendFetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["transactions/%2e%2e/auth", "transactions/a%252fb", "transactions/a%2fb", "transactions//id"])("rejects malformed raw path %s", async (path) => {
+    const response = await GET(request(path), context(path.split("/")));
+    expect(response.status).toBe(404);
+    expect(backendFetch).not.toHaveBeenCalled();
+  });
+
+  it("returns private 401 for an invalid session and 503 for infrastructure failure", async () => {
+    const invalid = await GET(new Request("https://app.example/api/bff/accounts"), context(["accounts"]));
+    expect(invalid.status).toBe(401);
+    expect(invalid.headers.get("cache-control")).toBe("private, no-store");
+
+    backendFetch.mockRejectedValue(new TypeError("network"));
+    const unavailable = await GET(request("accounts"), context(["accounts"]));
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.headers.get("cache-control")).toBe("private, no-store");
+  });
+});
