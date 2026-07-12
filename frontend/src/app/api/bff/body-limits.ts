@@ -1,0 +1,54 @@
+import "server-only";
+
+export const JSON_BODY_LIMIT = 1024 * 1024;
+export const MULTIPART_BODY_LIMIT = 12 * 1024 * 1024;
+
+export type BodyReadResult =
+  | { ok: true; body: ArrayBuffer }
+  | { ok: false; reason: "too_large" | "read_error" };
+
+export function validDeclaredBodyLength(request: Request, limit: number): boolean {
+  const value = request.headers.get("content-length");
+  if (value === null) return true;
+  if (!/^\d+$/.test(value)) return false;
+  const length = Number(value);
+  return Number.isSafeInteger(length) && length <= limit;
+}
+
+export async function readBoundedBody(request: Request, limit: number): Promise<BodyReadResult> {
+  if (!validDeclaredBodyLength(request, limit)) return { ok: false, reason: "too_large" };
+  if (!request.body) return { ok: true, body: new ArrayBuffer(0) };
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        try { await reader.cancel(); } catch { /* size rejection still wins */ }
+        return { ok: false, reason: "too_large" };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    try { await reader.cancel(); } catch { /* already errored */ }
+    return { ok: false, reason: "read_error" };
+  }
+
+  if (chunks.length === 1) {
+    const only = chunks[0];
+    if (only.buffer instanceof ArrayBuffer && only.byteOffset === 0 && only.byteLength === only.buffer.byteLength) {
+      return { ok: true, body: only.buffer };
+    }
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, body: body.buffer };
+}

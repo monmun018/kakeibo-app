@@ -4,7 +4,8 @@ const { backendFetch } = vi.hoisted(() => ({ backendFetch: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("../backend/api-client", () => ({ backendFetch }));
 
-import { isAllowed } from "../app/api/bff/proxy-policy";
+import { JSON_BODY_LIMIT, MULTIPART_BODY_LIMIT } from "../app/api/bff/body-limits";
+import { isAllowed, mutationContentType } from "../app/api/bff/proxy-policy";
 import { GET, PATCH, POST } from "../app/api/bff/[...path]/route";
 
 const sessionId = "A".repeat(43);
@@ -38,6 +39,12 @@ describe("business BFF allowlist", () => {
     ["GET", ["transactions", "..", "auth"]], ["GET", ["transactions", "%2e%2e", "auth"]],
     ["GET", ["transactions", "a%252fb"]], ["GET", ["transactions", "a/b"]], ["GET", ["transactions", "a\\b"]],
   ])("rejects %s /%s", (method, path) => expect(isAllowed(method, path)).toBe(false));
+
+  it("models route-specific mutation content types", () => {
+    expect(mutationContentType(["transactions"])).toBe("json");
+    expect(mutationContentType(["transactions", "import", "pdf", "preview"])).toBe("multipart");
+    expect(mutationContentType(["receipts", "id", "binary"])).toBe("multipart");
+  });
 });
 
 describe("business BFF route", () => {
@@ -88,6 +95,93 @@ describe("business BFF route", () => {
     expect(backendFetch).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    [["transactions", "import", "pdf", "preview"]],
+    [["receipts", "id", "binary"]],
+  ])("rejects JSON before session lookup on multipart-only /%s", async (path) => {
+    const response = await POST(new Request(`https://app.example/api/bff/${path.join("/")}`, {
+      method: "POST", body: "{}", headers: { Origin: "https://app.example", "Content-Type": "application/json" },
+    }), context(path));
+    expect(response.status).toBe(415);
+    expect(backendFetch).not.toHaveBeenCalled();
+  });
+
+  it("accepts the exact JSON limit and rejects limit plus one", async () => {
+    backendFetch.mockResolvedValue(new Response("{}", { headers: { "Content-Type": "application/json" } }));
+    const exact = request("transactions", { method: "POST", body: new Uint8Array(JSON_BODY_LIMIT), headers: { Origin: "https://app.example", "Content-Type": "application/json", "Content-Length": String(JSON_BODY_LIMIT) } });
+    expect((await POST(exact, context(["transactions"]))).status).toBe(200);
+    expect(backendFetch).toHaveBeenCalledOnce();
+
+    const oversized = request("transactions", { method: "POST", body: new Uint8Array(JSON_BODY_LIMIT + 1), headers: { Origin: "https://app.example", "Content-Type": "application/json", "Content-Length": String(JSON_BODY_LIMIT + 1) } });
+    expect((await POST(oversized, context(["transactions"]))).status).toBe(413);
+    expect(backendFetch).toHaveBeenCalledOnce();
+  });
+
+  it("accepts the exact multipart limit and rejects limit plus one", async () => {
+    backendFetch.mockResolvedValue(new Response("{}", { headers: { "Content-Type": "application/json" } }));
+    const headers = { Origin: "https://app.example", "Content-Type": "multipart/form-data; boundary=test" };
+    const exact = request("receipts/id/binary", { method: "POST", body: new Uint8Array(MULTIPART_BODY_LIMIT), headers: { ...headers, "Content-Length": String(MULTIPART_BODY_LIMIT) } });
+    expect((await POST(exact, context(["receipts", "id", "binary"]))).status).toBe(200);
+    expect(backendFetch).toHaveBeenCalledOnce();
+
+    const oversized = request("receipts/id/binary", { method: "POST", body: new Uint8Array(MULTIPART_BODY_LIMIT + 1), headers: { ...headers, "Content-Length": String(MULTIPART_BODY_LIMIT + 1) } });
+    expect((await POST(oversized, context(["receipts", "id", "binary"]))).status).toBe(413);
+    expect(backendFetch).toHaveBeenCalledOnce();
+  });
+
+  it("stops a chunked body when streamed bytes cross the limit", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(JSON_BODY_LIMIT));
+        controller.enqueue(new Uint8Array(1));
+      },
+      cancel() { cancelled = true; },
+    });
+    const response = await POST(request("transactions", { method: "POST", body, duplex: "half", headers: { Origin: "https://app.example", "Content-Type": "application/json" } } as RequestInit), context(["transactions"]));
+    expect(response.status).toBe(413);
+    expect(cancelled).toBe(true);
+    expect(backendFetch).not.toHaveBeenCalled();
+  });
+
+  it("returns 413 even when cancellation of an oversized stream fails", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new Uint8Array(JSON_BODY_LIMIT + 1)); },
+      cancel() { throw new Error("cancel failed"); },
+    });
+    const response = await POST(request("transactions", { method: "POST", body, duplex: "half", headers: { Origin: "https://app.example", "Content-Type": "application/json" } } as RequestInit), context(["transactions"]));
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "payload_too_large" });
+    expect(backendFetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["-1", "invalid", "1.5", String(JSON_BODY_LIMIT + 1)])("rejects invalid or oversized Content-Length %s without reading", async (contentLength) => {
+    let read = false;
+    const body = new ReadableStream<Uint8Array>({ pull() { read = true; } });
+    const oversized = request("transactions", { method: "POST", body, duplex: "half", headers: { Origin: "https://app.example", "Content-Type": "application/json", "Content-Length": contentLength } } as RequestInit);
+    await Promise.resolve();
+    read = false;
+    const response = await POST(oversized, context(["transactions"]));
+    expect(response.status).toBe(413);
+    expect(read).toBe(false);
+    expect(backendFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, "::::", "https://evil.example"])("rejects missing, malformed, or cross-origin Origin %s", async (origin) => {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (origin !== undefined) headers.set("Origin", origin);
+    const response = await POST(request("transactions", { method: "POST", body: "{}", headers }), context(["transactions"]));
+    expect(response.status).toBe(403);
+    expect(backendFetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects a malformed session cookie", async () => {
+    const response = await GET(new Request("https://app.example/api/bff/accounts", { headers: { Cookie: "__Host-kakeibo_session=short" } }), context(["accounts"]));
+    expect(response.status).toBe(401);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(backendFetch).not.toHaveBeenCalled();
+  });
+
   it("forwards idempotency only to receipt confirmation", async () => {
     backendFetch.mockResolvedValue(new Response("{}", { headers: { "Content-Type": "application/json" } }));
     const headers = { Origin: "https://app.example", "Content-Type": "application/json", "Idempotency-Key": "confirm-key" };
@@ -127,5 +221,13 @@ describe("business BFF route", () => {
     const unavailable = await GET(request("accounts"), context(["accounts"]));
     expect(unavailable.status).toBe(503);
     expect(unavailable.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it.each([502, 503, 504])("normalizes recoverable upstream %s with no-store", async (status) => {
+    backendFetch.mockResolvedValue(new Response("upstream detail", { status }));
+    const response = await GET(request("accounts"), context(["accounts"]));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "service_unavailable" });
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 });

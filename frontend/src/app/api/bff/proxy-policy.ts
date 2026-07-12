@@ -51,7 +51,10 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
   return false;
 }
 
-export function acceptsMultipart(path: readonly string[]): boolean {
-  return exact(path, "transactions", "import", "pdf", "preview") ||
-    (path[0] === "receipts" && path.length === 3 && isId(path[1]) && path[2] === "binary");
+export type MutationContentType = "json" | "multipart";
+
+export function mutationContentType(path: readonly string[]): MutationContentType {
+  if (exact(path, "transactions", "import", "pdf", "preview")) return "multipart";
+  if (path[0] === "receipts" && path.length === 3 && isId(path[1]) && path[2] === "binary") return "multipart";
+  return "json";
 }
