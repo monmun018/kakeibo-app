@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { RefreshCoordinator } from "../auth/refresh-coordinator";
+import { RefreshCoordinator, RefreshSessionMissingError } from "../auth/refresh-coordinator";
 import { MemorySessionStore } from "../auth/memory-session-store";
 import type { WebSession } from "../auth/auth-types";
 
@@ -46,6 +46,27 @@ describe("RefreshCoordinator", () => {
     const readStore = { get: vi.fn().mockRejectedValue(new Error("read")) } as never;
     await expect(new RefreshCoordinator(readStore, { acquire: vi.fn().mockResolvedValue(true), extend: vi.fn(), release: vi.fn().mockResolvedValue(true) }).run("s", 0, async () => session(1))).rejects.toThrow("REFRESH_INFRASTRUCTURE_FAILURE");
     await expect(new RefreshCoordinator(stored, { acquire: vi.fn().mockResolvedValue(true), extend: vi.fn(), release: vi.fn().mockRejectedValue(new Error("release")) }).run("s", 0, async () => session(1))).rejects.toThrow("REFRESH_INFRASTRUCTURE_FAILURE");
+  });
+
+  it("classifies a missing session on the owner reread separately from infrastructure failure", async () => {
+    const stored = { get: vi.fn().mockResolvedValue(null) } as never;
+    const locks = { acquire: vi.fn().mockResolvedValue(true), extend: vi.fn(), release: vi.fn().mockResolvedValue(true) };
+
+    await expect(new RefreshCoordinator(stored, locks).run("s", 0, async () => session(1)))
+      .rejects.toBeInstanceOf(RefreshSessionMissingError);
+  });
+
+  it("classifies a missing session on the waiter final reread separately from infrastructure failure", async () => {
+    let now = 0;
+    const stored = { get: vi.fn().mockResolvedValueOnce(session(0)).mockResolvedValueOnce(null) } as never;
+    const locks = { acquire: vi.fn().mockResolvedValue(false), extend: vi.fn(), release: vi.fn() };
+    const coordinator = new RefreshCoordinator(stored, locks, {
+      waitTimeoutMs: 5, pollMs: 5, now: () => now, sleep: async (ms) => { now += ms; },
+    });
+
+    await expect(coordinator.run("s", 0, async () => session(1)))
+      .rejects.toBeInstanceOf(RefreshSessionMissingError);
+    expect(locks.acquire).toHaveBeenCalledOnce();
   });
 
   it("performs a final deadline reread and returns a newly rotated session", async () => {

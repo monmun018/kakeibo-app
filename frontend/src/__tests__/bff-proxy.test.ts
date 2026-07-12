@@ -223,6 +223,17 @@ describe("business BFF route", () => {
     expect(unavailable.headers.get("cache-control")).toBe("private, no-store");
   });
 
+  it("returns a private invalid-session response without issuing cookies from the proxy route", async () => {
+    backendFetch.mockResolvedValue(new Response(null, { status: 401 }));
+
+    const response = await GET(request("accounts"), context(["accounts"]));
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "unauthorized" });
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
   it.each([502, 503, 504])("normalizes recoverable upstream %s with no-store", async (status) => {
     backendFetch.mockResolvedValue(new Response("upstream detail", { status }));
     const response = await GET(request("accounts"), context(["accounts"]));

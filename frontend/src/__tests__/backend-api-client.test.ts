@@ -3,6 +3,7 @@ vi.mock("server-only", () => ({}));
 import { createBackendFetch } from "../backend/api-client";
 import { MemorySessionStore } from "../auth/memory-session-store";
 import { TokenService, InvalidRefreshError, RefreshUnavailableError } from "../auth/token-service";
+import { RefreshCoordinator } from "../auth/refresh-coordinator";
 import type { WebSession } from "../auth/auth-types";
 
 const storedSession = (accessTokenExpiresAt: number): WebSession => ({ userId: "u", accessToken: "old", refreshToken: "refresh", accessTokenExpiresAt, refreshTokenExpiresAt: 100_000, tokenType: "Bearer", tokenVersion: 0, createdAt: 0, lastSeenAt: 0 });
@@ -39,6 +40,37 @@ describe("TokenService", () => {
     const unavailableStore = new MemorySessionStore({ now: () => 1_000 }); await unavailableStore.create("s", storedSession(1_000));
     const unavailable = new TokenService(unavailableStore, unavailableStore, { backendUrl: "http://api", bffSecret: "secret", refreshTimeoutMs: 100, now: () => 1_000, fetcher: vi.fn().mockRejectedValue(new TypeError("network")) });
     await expect(unavailable.getValidAccessToken("s")).rejects.toBeInstanceOf(RefreshUnavailableError); expect(await unavailableStore.get("s")).not.toBeNull();
+  });
+
+  it("returns 401 and cleans up when an owner reread loses the session", async () => {
+    const get = vi.fn().mockResolvedValueOnce(storedSession(1_000)).mockResolvedValueOnce(null);
+    const store = { get, delete: vi.fn(), replaceTokens: vi.fn() } as never;
+    const locks = { acquire: vi.fn().mockResolvedValue(true), extend: vi.fn(), release: vi.fn().mockResolvedValue(true) };
+    const service = new TokenService(store, locks, { backendUrl: "http://api", bffSecret: "secret", refreshTimeoutMs: 100, now: () => 1_000 });
+
+    const remove = vi.fn();
+    const response = await createBackendFetch({ tokens: service, fetcher: vi.fn(), deleteSession: remove, baseUrl: "http://api", timeoutMs: 100 })("s", "/x");
+    expect(response.status).toBe(401);
+    expect(remove).toHaveBeenCalledWith("s");
+  });
+
+  it("returns 401 and cleans up when a waiter final reread loses the session", async () => {
+    let now = 1_000;
+    const get = vi.fn()
+      .mockResolvedValueOnce(storedSession(1_000))
+      .mockResolvedValueOnce(storedSession(1_000))
+      .mockResolvedValueOnce(null);
+    const store = { get, delete: vi.fn(), replaceTokens: vi.fn() } as never;
+    const locks = { acquire: vi.fn().mockResolvedValue(false), extend: vi.fn(), release: vi.fn() };
+    const coordinator = new RefreshCoordinator(store, locks, {
+      waitTimeoutMs: 5, pollMs: 5, now: () => now, sleep: async (ms) => { now += ms; },
+    });
+    const service = new TokenService(store, locks, { backendUrl: "http://api", bffSecret: "secret", refreshTimeoutMs: 100, now: () => now, coordinator });
+
+    const remove = vi.fn();
+    const response = await createBackendFetch({ tokens: service, fetcher: vi.fn(), deleteSession: remove, baseUrl: "http://api", timeoutMs: 100 })("s", "/x");
+    expect(response.status).toBe(401);
+    expect(remove).toHaveBeenCalledWith("s");
   });
 });
 
@@ -91,6 +123,18 @@ describe("backendFetch", () => {
   it("maps network failure to recoverable 503 and retains session", async () => {
     const remove = vi.fn(); const client = createBackendFetch({ tokens: { getValidAccessToken: vi.fn().mockResolvedValue({ accessToken: "a", tokenVersion: 0 }) }, fetcher: vi.fn().mockRejectedValue(new TypeError("network")), deleteSession: remove, baseUrl: "http://api", timeoutMs: 100 });
     expect((await client("s", "/x")).status).toBe(503); expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("maps a session-store get exception to 503 and retains the session", async () => {
+    const remove = vi.fn();
+    const store = { get: vi.fn().mockRejectedValue(new Error("redis get failed")), delete: vi.fn(), replaceTokens: vi.fn() };
+    const locks = { acquire: vi.fn(), extend: vi.fn(), release: vi.fn() };
+    const tokens = new TokenService(store as never, locks, { backendUrl: "http://api", bffSecret: "secret", refreshTimeoutMs: 100 });
+    const client = createBackendFetch({ tokens, fetcher: vi.fn(), deleteSession: remove, baseUrl: "http://api", timeoutMs: 100 });
+
+    expect((await client("s", "/x")).status).toBe(503);
+    expect(remove).not.toHaveBeenCalled();
+    expect(store.delete).not.toHaveBeenCalled();
   });
 
   it.each(["stream", "form"])("buffers a one-shot %s body once and replays identical bytes and content type", async (kind) => {

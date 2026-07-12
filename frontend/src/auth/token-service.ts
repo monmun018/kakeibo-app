@@ -2,7 +2,7 @@ import "server-only";
 
 import type { TokenSet, WebSession } from "./auth-types";
 import type { SessionStore, RefreshLockStore } from "./session-store";
-import { RefreshCoordinator, RefreshInfrastructureError } from "./refresh-coordinator";
+import { RefreshCoordinator, RefreshInfrastructureError, RefreshSessionMissingError } from "./refresh-coordinator";
 import { getSessionStore } from "./redis-session-store";
 import { readAuthConfig, refreshLockLeaseMs } from "./config";
 
@@ -25,7 +25,11 @@ export class TokenService {
     if (!request.forceRefresh && session.accessTokenExpiresAt > this.now() + this.skewMs) return this.snapshot(session);
     const observedVersion = request.forceRefresh && request.observedVersion !== undefined ? request.observedVersion : session.tokenVersion;
     try { const updated = await this.coordinator.run(sessionId, observedVersion, (latest, signal) => this.refresh(sessionId, latest, signal)); return this.snapshot(updated); }
-    catch (error) { if (error instanceof InvalidRefreshError || error instanceof RefreshInfrastructureError) throw error; throw new RefreshUnavailableError(error); }
+    catch (error) {
+      if (error instanceof RefreshSessionMissingError) throw new InvalidRefreshError();
+      if (error instanceof InvalidRefreshError || error instanceof RefreshInfrastructureError) throw error;
+      throw new RefreshUnavailableError(error);
+    }
   }
   private async refresh(sessionId: string, current: WebSession, ownershipSignal: AbortSignal): Promise<WebSession> {
     let response: Response;
