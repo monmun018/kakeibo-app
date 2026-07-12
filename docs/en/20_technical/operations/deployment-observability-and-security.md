@@ -44,7 +44,7 @@
 ## Session Operations
 - Production requires healthy Redis, `SESSION_STORE_DRIVER=redis`, `REDIS_URL`, the exact public `APP_ORIGIN`, and the same strong `BFF_SHARED_SECRET` in frontend and backend. There is deliberately no production default for the shared secret.
 - Redis persistence uses append-only storage on the `redis_data` volume. The frontend starts only after Redis is healthy; backend startup is independent because Spring does not consume Redis.
-- `ACCESS_TOKEN_REFRESH_SKEW_SECONDS`, `BACKEND_REQUEST_TIMEOUT_MS`, and `REFRESH_REQUEST_TIMEOUT_MS` are runtime settings owned by deployment, with Compose defaults of 60, 10000, and 10000 respectively.
+- `ACCESS_TOKEN_REFRESH_SKEW_SECONDS`, `BACKEND_REQUEST_TIMEOUT_MS`, and `REFRESH_REQUEST_TIMEOUT_MS` are runtime settings owned by deployment, with Compose defaults of 60, 10000, and 10000 respectively. The distributed refresh-lock lease is derived centrally as `REFRESH_REQUEST_TIMEOUT_MS + 1000 ms`; the extra second is a safety margin for scheduling, Redis, and cleanup latency.
 - Rotate `BFF_SHARED_SECRET` as one coordinated backend/frontend release. Existing sessions may fail token exchange during a mismatched rollout, so drain or replace both services together and require login again if necessary.
 - `401` means the browser session is absent or no longer valid: expire the cookie and redirect once. `503` means Redis, Spring, or refresh infrastructure is unavailable: show recoverable in-page status and do not log the user out.
 - Health gates must verify Redis `PING`, frontend readiness, and backend health before promotion. Alert on Redis persistence/capacity, BFF `503` rates, refresh failures, and repeated `401` redirects.

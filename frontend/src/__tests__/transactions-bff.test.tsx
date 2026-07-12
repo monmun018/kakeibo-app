@@ -77,7 +77,7 @@ describe("transaction BFF request contracts", () => {
       const url = String(input);
       if (url === "/api/bff/accounts") return json(accounts);
       if (url === "/api/bff/categories") return json(categories);
-      return json({ items: [], page: 2, size: 25, total: 75 });
+      return json({ items: [transaction], page: 2, size: 25, total: 75 });
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -87,6 +87,7 @@ describe("transaction BFF request contracts", () => {
       "/api/bff/transactions?page=2&size=25&from=2026-06-01&to=2026-06-30&type=income",
       expect.anything(),
     ));
+    expect(await screen.findByText("Lunch")).toBeInTheDocument();
   });
 
   it("preserves PATCH and delete request methods and JSON bodies without bearer headers", async () => {

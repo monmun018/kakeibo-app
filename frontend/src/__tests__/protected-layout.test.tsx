@@ -53,15 +53,12 @@ describe("protected server layout", () => {
     await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow("REDIRECT:/api/auth/session-expired");
   });
 
-  it("renders a recoverable protected error without logging out on Redis failure", async () => {
+  it("redirects Redis failure to the trusted 503 handler before rendering AppShell", async () => {
     const { default: ProtectedLayout } = await import("../app/(protected)/layout");
     mocks.cookieValue = "A".repeat(43);
     mocks.read.mockRejectedValueOnce(new Error("redis unavailable"));
-    const view = await ProtectedLayout({ children: <div /> });
-    render(<I18nProvider>{view}</I18nProvider>);
-    expect(screen.getByRole("alert")).toHaveTextContent("could not verify your session");
-    expect(screen.getByRole("heading", { level: 1, name: "Session service unavailable" })).toBeInTheDocument();
-    expect(mocks.redirect).not.toHaveBeenCalled();
+    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow("REDIRECT:/api/auth/session-unavailable");
+    expect(mocks.redirect).toHaveBeenCalledOnce();
   });
 
   it("renders one stable app shell for a valid session", async () => {

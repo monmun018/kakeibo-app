@@ -27,6 +27,7 @@ export async function POST(request: Request): Promise<NextResponse> {
               "X-BFF-Secret": config.secret,
             },
             body: JSON.stringify({ refreshToken: current.refreshToken }),
+            signal: AbortSignal.any([request.signal, AbortSignal.timeout(config.timeoutMs)]),
           });
         } catch {
           // Spring logout is best effort; local logout must still complete.

@@ -34,20 +34,24 @@ export class RefreshCoordinator {
   }
 
   private async distributed(sessionId: string, observedVersion: number, refresh: (latest: WebSession, signal: AbortSignal) => Promise<WebSession>): Promise<WebSession> {
-    const owner = randomUUID(); let acquired = false; let primary: unknown;
+    const owner = randomUUID();
+    let acquired: boolean;
+    try { acquired = await this.locks.acquire(sessionId, owner, this.lockLeaseMs); }
+    catch (error) { throw this.infrastructure(error); }
+    if (!acquired) return await this.waitForNewer(sessionId, observedVersion, refresh);
+    return await this.refreshAsOwner(sessionId, owner, observedVersion, refresh);
+  }
+
+  private async refreshAsOwner(sessionId: string, owner: string, observedVersion: number, refresh: (latest: WebSession, signal: AbortSignal) => Promise<WebSession>): Promise<WebSession> {
+    let primary: unknown;
     try {
-      try { acquired = await this.locks.acquire(sessionId, owner, this.lockLeaseMs); } catch (error) { throw this.infrastructure(error); }
-      if (!acquired) return await this.waitForNewer(sessionId, observedVersion);
-      let latest: WebSession | null; try { latest = await this.sessions.get(sessionId); } catch (error) { throw this.infrastructure(error); }
-      if (!latest) throw new Error("SESSION_MISSING");
-      if (latest.tokenVersion > observedVersion && latest.refreshTokenExpiresAt > this.now()) return latest;
+      const latest = await this.readSession(sessionId);
+      if (this.isNewerUsable(latest, observedVersion)) return latest;
       return await this.refreshWhileOwned(sessionId, owner, latest, refresh);
     } catch (error) { primary = error; throw error; }
     finally {
-      if (acquired) {
-        try { if (!(await this.locks.release(sessionId, owner))) throw new Error("REFRESH_LOCK_RELEASE_LOST"); }
-        catch (error) { if (!primary) throw this.infrastructure(error); }
-      }
+      try { if (!(await this.locks.release(sessionId, owner))) throw new Error("REFRESH_LOCK_RELEASE_LOST"); }
+      catch (error) { if (!primary) throw this.infrastructure(error); }
     }
   }
 
@@ -65,16 +69,37 @@ export class RefreshCoordinator {
     finally { if (timer) clearInterval(timer); controller.abort(); }
   }
 
-  private async waitForNewer(sessionId: string, observedVersion: number): Promise<WebSession> {
+  private async waitForNewer(sessionId: string, observedVersion: number, refresh: (latest: WebSession, signal: AbortSignal) => Promise<WebSession>): Promise<WebSession> {
     const deadline = this.now() + this.waitTimeoutMs;
     while (true) {
-      let latest: WebSession | null; try { latest = await this.sessions.get(sessionId); } catch (error) { throw this.infrastructure(error); }
-      if (!latest) throw new Error("SESSION_MISSING");
-      if (latest.tokenVersion > observedVersion) return latest;
+      const latest = await this.readSession(sessionId);
+      if (this.isNewerUsable(latest, observedVersion)) return latest;
       const remaining = deadline - this.now();
-      if (remaining <= 0) throw this.infrastructure(new Error("REFRESH_WAIT_TIMEOUT"));
+      if (remaining <= 0) break;
       try { await this.sleep(Math.min(this.pollMs, remaining)); } catch (error) { throw this.infrastructure(error); }
     }
+    const final = await this.readSession(sessionId);
+    if (this.isNewerUsable(final, observedVersion)) return final;
+
+    const retryOwner = randomUUID();
+    let acquired: boolean;
+    try { acquired = await this.locks.acquire(sessionId, retryOwner, this.lockLeaseMs); }
+    catch (error) { throw this.infrastructure(error); }
+    if (acquired) return this.refreshAsOwner(sessionId, retryOwner, observedVersion, refresh);
+
+    const afterRetry = await this.readSession(sessionId);
+    if (this.isNewerUsable(afterRetry, observedVersion)) return afterRetry;
+    throw this.infrastructure(new Error("REFRESH_WAIT_TIMEOUT"));
+  }
+  private async readSession(sessionId: string): Promise<WebSession> {
+    let latest: WebSession | null;
+    try { latest = await this.sessions.get(sessionId); } catch (error) { throw this.infrastructure(error); }
+    if (!latest) throw new Error("SESSION_MISSING");
+    return latest;
+  }
+  private isNewerUsable(session: WebSession, observedVersion: number): boolean {
+    const now = this.now();
+    return session.tokenVersion > observedVersion && session.accessTokenExpiresAt > now && session.refreshTokenExpiresAt > now;
   }
   private infrastructure(error: unknown) { return error instanceof RefreshInfrastructureError ? error : new RefreshInfrastructureError(error); }
 }

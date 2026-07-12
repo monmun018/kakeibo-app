@@ -10,13 +10,15 @@ import {
 } from "../../../auth/cookie";
 import { sessionService } from "../../../auth/session-service";
 import { assertSameOriginMutation } from "../security";
+import { JSON_BODY_LIMIT, readBoundedBody } from "../bff/body-limits";
+import { readAuthConfig } from "../../../auth/config";
 
 type PrivateAuthResponse = TokenSet & { userId: string };
 
 const cookieOptions = () => sessionCookieOptions("production");
 const PRIVATE_NO_STORE = "private, no-store";
 
-export function withPrivateNoStore<T extends NextResponse>(response: T): T {
+export function withPrivateNoStore<T extends Response>(response: T): T {
   response.headers.set("Cache-Control", PRIVATE_NO_STORE);
   return response;
 }
@@ -116,9 +118,13 @@ export async function authenticate(
   const rejected = authMutationRejection(request);
   if (rejected) return rejected;
 
+  const body = await readBoundedBody(request, JSON_BODY_LIMIT);
+  if (!body.ok) {
+    return privateJson({ authenticated: false }, body.reason === "too_large" ? 413 : 400);
+  }
   let credentials: unknown;
   try {
-    credentials = await request.json();
+    credentials = JSON.parse(new TextDecoder().decode(body.body));
   } catch {
     return privateJson({ authenticated: false }, 400);
   }
@@ -131,6 +137,7 @@ export async function authenticate(
 
   let upstream: Response;
   try {
+    const timeout = AbortSignal.timeout(readAuthConfig().backendRequestTimeoutMs);
     upstream = await fetch(`${backendUrl}/internal/bff/auth/${operation}`, {
       method: "POST",
       headers: {
@@ -138,6 +145,7 @@ export async function authenticate(
         "X-BFF-Secret": secret,
       },
       body: JSON.stringify(privateRequest(operation, credentials)),
+      signal: AbortSignal.any([request.signal, timeout]),
     });
   } catch {
     return privateJson({ authenticated: false }, 503);
@@ -169,8 +177,8 @@ export async function authenticate(
   return response;
 }
 
-export function privateAuthConfig(): { backendUrl: string; secret: string } | null {
+export function privateAuthConfig(): { backendUrl: string; secret: string; timeoutMs: number } | null {
   const backendUrl = process.env.INTERNAL_API_BASE_URL?.replace(/\/+$/, "");
   const secret = process.env.BFF_SHARED_SECRET;
-  return backendUrl && secret ? { backendUrl, secret } : null;
+  return backendUrl && secret ? { backendUrl, secret, timeoutMs: readAuthConfig().backendRequestTimeoutMs } : null;
 }

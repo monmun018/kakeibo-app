@@ -16,6 +16,7 @@ import { POST as google } from "../app/api/auth/google/route";
 import { POST as logout } from "../app/api/auth/logout/route";
 import { GET as session } from "../app/api/auth/session/route";
 import { GET as sessionExpired } from "../app/api/auth/session-expired/route";
+import { GET as sessionUnavailable } from "../app/api/auth/session-unavailable/route";
 
 const tokenResponse = {
   userId: "6e7ba9b4-90f0-41cd-9c60-85d870640ede",
@@ -46,10 +47,73 @@ describe("opaque-session auth Route Handlers", () => {
     process.env.INTERNAL_API_BASE_URL = "http://spring:8080/";
     process.env.BFF_SHARED_SECRET = "bff-secret";
     process.env.APP_ORIGIN = "https://app.example";
+    process.env.BACKEND_REQUEST_TIMEOUT_MS = "10000";
     vi.spyOn(Date, "now").mockReturnValue(1_000);
     sessionMocks.create.mockReset().mockResolvedValue({ sessionId: "A".repeat(43) });
     sessionMocks.read.mockReset();
     sessionMocks.delete.mockReset().mockResolvedValue(undefined);
+  });
+
+  it.each([["login", login], ["register", register], ["google", google]] as const)("rejects declared and chunked oversized %s bodies before Spring", async (name, handler) => {
+    const fetcher = vi.spyOn(globalThis, "fetch");
+    const declared = mutation(`/api/auth/${name}`, {}, { "Content-Length": String(1024 * 1024 + 1) });
+    expect((await handler(declared)).status).toBe(413);
+
+    const chunked = new Request(`https://app.example/api/auth/${name}`, {
+      method: "POST", headers: { Origin: "https://app.example", "Content-Type": "application/json" },
+      body: new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(1024 * 1024)); controller.enqueue(new Uint8Array([1])); controller.close(); } }),
+      duplex: "half",
+    } as RequestInit);
+    const response = await handler(chunked);
+    expect(response.status).toBe(413);
+    expectNoStore(response);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed JSON before Spring", async () => {
+    const fetcher = vi.spyOn(globalThis, "fetch");
+    const request = new Request("https://app.example/api/auth/login", { method: "POST", headers: { Origin: "https://app.example", "Content-Type": "application/json" }, body: "{" });
+    const response = await login(request);
+    expect(response.status).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+    expectNoStore(response);
+  });
+
+  it("maps a stalled or aborted Spring authentication request to sanitized 503 without session or cookie", async () => {
+    process.env.BACKEND_REQUEST_TIMEOUT_MS = "1";
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+    }));
+    const response = await login(mutation("/api/auth/login", { email: "a@example.com", password: "secret" }));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ authenticated: false });
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(sessionMocks.create).not.toHaveBeenCalled();
+    expectNoStore(response);
+  });
+
+  it("bounds Spring logout revoke while always deleting locally and expiring the cookie", async () => {
+    process.env.BACKEND_REQUEST_TIMEOUT_MS = "1";
+    sessionMocks.read.mockResolvedValue({ ...tokenResponse, tokenVersion: 0, createdAt: 1, lastSeenAt: 1 });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+    }));
+    const response = await logout(mutation("/api/auth/logout", {}, { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` }));
+    expect(response.status).toBe(204);
+    expect(sessionMocks.delete).toHaveBeenCalledWith("A".repeat(43));
+    expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+    expectNoStore(response);
+  });
+
+  it("serves a non-sensitive exact 503 page without expiring a session cookie", async () => {
+    const response = await sessionUnavailable(new Request("https://evil.example/api/auth/session-unavailable?next=https://evil.example"));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expectNoStore(response);
+    const html = await response.text();
+    expect(html).toContain("Service temporarily unavailable");
+    expect(html).not.toMatch(/AppShell|private-access|private-refresh|navigation/i);
   });
 
   it.each([
