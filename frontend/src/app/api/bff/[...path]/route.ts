@@ -1,7 +1,8 @@
 import { backendFetch } from "../../../../backend/api-client";
 import { assertSameOriginMutation } from "../../security";
 import { configuredAppOrigin, privateJson, sessionIdFrom } from "../../auth/shared";
-import { acceptsMultipart, isAllowed } from "../proxy-policy";
+import { JSON_BODY_LIMIT, MULTIPART_BODY_LIMIT, readBoundedBody, validDeclaredBodyLength } from "../body-limits";
+import { isAllowed, mutationContentType } from "../proxy-policy";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 type Handler = (request: Request, context: RouteContext) => Promise<Response>;
@@ -47,9 +48,11 @@ const handle: Handler = async (request, context) => {
   if (request.method !== "GET") {
     const appOrigin = configuredAppOrigin();
     if (!appOrigin) return privateJson({ error: "service_unavailable" }, 503);
-    const accepted = acceptsMultipart(path) ? ["json", "multipart"] as const : ["json"] as const;
-    const rejected = assertSameOriginMutation(request, appOrigin, accepted);
+    const contentPolicy = mutationContentType(path);
+    const rejected = assertSameOriginMutation(request, appOrigin, [contentPolicy]);
     if (rejected) return rejected;
+    const limit = contentPolicy === "multipart" ? MULTIPART_BODY_LIMIT : JSON_BODY_LIMIT;
+    if (!validDeclaredBodyLength(request, limit)) return privateJson({ error: "payload_too_large" }, 413);
   }
 
   const sessionId = sessionIdFrom(request);
@@ -59,11 +62,10 @@ const handle: Handler = async (request, context) => {
   const backendPath = `/${path.join("/")}${url.search}`;
   let body: ArrayBuffer | undefined;
   if (request.method !== "GET") {
-    try {
-      body = await request.arrayBuffer();
-    } catch {
-      return privateJson({ error: "bad_request" }, 400);
-    }
+    const limit = mutationContentType(path) === "multipart" ? MULTIPART_BODY_LIMIT : JSON_BODY_LIMIT;
+    const result = await readBoundedBody(request, limit);
+    if (!result.ok) return privateJson({ error: result.reason === "too_large" ? "payload_too_large" : "bad_request" }, result.reason === "too_large" ? 413 : 400);
+    body = result.body;
   }
 
   try {
