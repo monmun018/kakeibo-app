@@ -37,6 +37,9 @@ const mutation = (path: string, body: unknown, headers: Record<string, string> =
     body: JSON.stringify(body),
   });
 
+const expectNoStore = (response: Response) =>
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+
 describe("opaque-session auth Route Handlers", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -89,6 +92,7 @@ describe("opaque-session auth Route Handlers", () => {
     expect(response.headers.get("set-cookie")).toMatch(/SameSite=lax/i);
     expect(response.headers.get("set-cookie")).toMatch(/Path=\//i);
     expect(response.headers.get("set-cookie")).not.toMatch(/Domain=/i);
+    expectNoStore(response);
   });
 
   it("rejects a wrong Origin before reading credentials or contacting Spring", async () => {
@@ -101,6 +105,7 @@ describe("opaque-session auth Route Handlers", () => {
     expect(response.status).toBe(403);
     expect(json).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
+    expectNoStore(response);
   });
 
   it("uses the configured origin rather than trusting the incoming request URL", async () => {
@@ -112,6 +117,7 @@ describe("opaque-session auth Route Handlers", () => {
 
     expect(response.status).toBe(403);
     expect(fetcher).not.toHaveBeenCalled();
+    expectNoStore(response);
   });
 
   it("rejects a wrong content type before reading credentials or contacting Spring", async () => {
@@ -124,6 +130,7 @@ describe("opaque-session auth Route Handlers", () => {
     expect(response.status).toBe(415);
     expect(json).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
+    expectNoStore(response);
   });
 
   it("does not create a session or leak a private error on invalid credentials", async () => {
@@ -136,6 +143,7 @@ describe("opaque-session auth Route Handlers", () => {
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ authenticated: false });
     expect(sessionMocks.create).not.toHaveBeenCalled();
+    expectNoStore(response);
   });
 
   it("maps the product registration fields to the private Spring contract", async () => {
@@ -189,6 +197,19 @@ describe("opaque-session auth Route Handlers", () => {
 
     expect(response.status).toBe(502);
     expect(sessionMocks.create).not.toHaveBeenCalled();
+    expectNoStore(response);
+  });
+
+  it("returns a sanitized recoverable error without a cookie when session creation fails", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(tokenResponse));
+    sessionMocks.create.mockRejectedValue(new Error("redis unavailable private-access"));
+
+    const response = await login(mutation("/api/auth/login", { email: "a@example.com", password: "secret" }));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ authenticated: false });
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expectNoStore(response);
   });
 
   it("revokes the stored refresh token and always removes the local session and cookie", async () => {
@@ -206,6 +227,7 @@ describe("opaque-session auth Route Handlers", () => {
     expect(response.status).toBe(204);
     expect(response.headers.get("set-cookie")).toMatch(/__Host-kakeibo_session=;/);
     expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+    expectNoStore(response);
   });
 
   it("expires the cookie even when the local session store read fails", async () => {
@@ -217,6 +239,7 @@ describe("opaque-session auth Route Handlers", () => {
     expect(sessionMocks.delete).toHaveBeenCalledWith("A".repeat(43));
     expect(response.status).toBe(204);
     expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+    expectNoStore(response);
   });
 
   it("reports only authenticated session status", async () => {
@@ -224,10 +247,25 @@ describe("opaque-session auth Route Handlers", () => {
     const valid = new Request("https://app.example/api/auth/session", { headers: { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` } });
     const stale = new Request("https://app.example/api/auth/session", { headers: { Cookie: `__Host-kakeibo_session=${"B".repeat(43)}` } });
 
-    expect(await (await session(valid)).json()).toEqual({ authenticated: true });
+    const authenticated = await session(valid);
+    expect(await authenticated.json()).toEqual({ authenticated: true });
+    expectNoStore(authenticated);
     const invalid = await session(stale);
     expect(invalid.status).toBe(401);
     expect(await invalid.json()).toEqual({ authenticated: false });
+    expectNoStore(invalid);
+  });
+
+  it("returns a sanitized recoverable session status on store failure", async () => {
+    sessionMocks.read.mockRejectedValue(new Error("redis details"));
+    const request = new Request("https://app.example/api/auth/session", { headers: { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` } });
+
+    const response = await session(request);
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ authenticated: false });
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expectNoStore(response);
   });
 
   it("session-expired only clears the cookie and redirects safely to the site root", async () => {
@@ -239,5 +277,56 @@ describe("opaque-session auth Route Handlers", () => {
     expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
     expect(sessionMocks.delete).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
+    expectNoStore(response);
+  });
+
+  it("redirects session-expired to configured origin despite hostile request URL", async () => {
+    const response = await sessionExpired(new Request("https://evil.example/api/auth/session-expired?next=https://evil.example"));
+
+    expect(response.headers.get("location")).toBe("https://app.example/");
+    expectNoStore(response);
+  });
+
+  it("normalizes one APP_ORIGIN trailing slash", async () => {
+    process.env.APP_ORIGIN = "https://app.example/";
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(tokenResponse));
+
+    const response = await login(mutation("/api/auth/login", { email: "a@example.com", password: "secret" }));
+
+    expect(response.status).toBe(200);
+    expectNoStore(response);
+  });
+
+  it.each([
+    undefined,
+    "not a URL",
+    "ftp://app.example",
+    "https://user:password@app.example",
+    "https://app.example/path",
+    "https://app.example/?query=1",
+    "https://app.example/#fragment",
+    "https://app.example//",
+  ])("fails closed for invalid APP_ORIGIN %s", async (configured) => {
+    if (configured === undefined) delete process.env.APP_ORIGIN;
+    else process.env.APP_ORIGIN = configured;
+    const fetcher = vi.spyOn(globalThis, "fetch");
+
+    const response = await login(mutation("/api/auth/login", { password: "secret" }));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ authenticated: false });
+    expect(fetcher).not.toHaveBeenCalled();
+    expectNoStore(response);
+  });
+
+  it("expires its cookie on session-expired when APP_ORIGIN is invalid", async () => {
+    process.env.APP_ORIGIN = "https://app.example/path";
+
+    const response = await sessionExpired(new Request("https://evil.example/api/auth/session-expired"));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+    expectNoStore(response);
   });
 });
