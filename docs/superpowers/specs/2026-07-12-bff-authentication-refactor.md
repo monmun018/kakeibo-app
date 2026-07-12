@@ -4,7 +4,7 @@
 
 **Scope:** Next.js authentication, Spring Boot token contract, Redis-backed web sessions, protected-route UX
 
-**Status:** Design approved from supplied requirements, spec pending user review
+**Status:** Approved
 
 ---
 
@@ -106,15 +106,18 @@ All token-handling modules are server-only. Import boundaries must prevent them 
 
 ## Spring Boot Token Contract
 
-The server-to-server login and refresh response supplies one complete token set:
+The server-to-server login and refresh response supplies the authenticated user ID and one complete token set:
 
 ```ts
-type TokenSet = {
-  accessToken: string;
-  refreshToken: string;
-  accessTokenExpiresAt: number;
-  refreshTokenExpiresAt: number;
-  tokenType: "Bearer";
+type AuthSessionBootstrap = {
+  userId: string;
+  tokenSet: {
+    accessToken: string;
+    refreshToken: string;
+    accessTokenExpiresAt: number;
+    refreshTokenExpiresAt: number;
+    tokenType: "Bearer";
+  };
 };
 ```
 
