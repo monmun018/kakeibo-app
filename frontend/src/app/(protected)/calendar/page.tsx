@@ -1,7 +1,7 @@
 "use client";
 
 import { extractErrorMessage } from "../../../lib/api-error";
-import { bffFetch } from "../../../lib/bff-fetch";
+import { localizedBffFetch } from "../../../lib/bff-fetch";
 
 import { Dialog, Popover, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -276,7 +276,7 @@ export default function CalendarPage() {
       const headers = new Headers(options?.headers || {});
       if (!(options?.body instanceof FormData) && !headers.has("Content-Type"))
         headers.set("Content-Type", "application/json");
-      const res = await bffFetch(`/api/bff${path}`, { ...options, headers });
+      const res = await localizedBffFetch(t, `/api/bff${path}`, { ...options, headers });
       const text = await res.text();
       let payload: unknown = null;
       try {
