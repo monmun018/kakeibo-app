@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-const { navigateToLogin, translate, notification } = vi.hoisted(() => ({
-  navigateToLogin: vi.fn(),
+const { navigateToSessionExpired, translate, notification } = vi.hoisted(() => ({
+  navigateToSessionExpired: vi.fn(),
   translate: (key: string) => key,
   notification: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("../lib/bff-navigation", () => ({ navigateToLogin }));
+vi.mock("../lib/bff-navigation", () => ({ navigateToSessionExpired }));
 vi.mock("../components/protected-shell", () => ({
   ProtectedShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
@@ -172,13 +172,13 @@ describe("transaction BFF request contracts", () => {
   it("shares one login redirect across concurrent transaction 401s while 503 remains in-page", async () => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(json({ error: { code: "SERVICE_UNAVAILABLE" } }, 401))));
     const first = render(<TransactionsPage />);
-    await waitFor(() => expect(navigateToLogin).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(navigateToSessionExpired).toHaveBeenCalledTimes(1));
     first.unmount();
 
     vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(json({ error: { code: "SERVICE_UNAVAILABLE" } }, 503))));
     render(<TransactionsPage />);
     await screen.findByText(/apiErrors\.fallback\.title/);
-    expect(navigateToLogin).toHaveBeenCalledTimes(1);
+    expect(navigateToSessionExpired).toHaveBeenCalledTimes(1);
   });
 });
 

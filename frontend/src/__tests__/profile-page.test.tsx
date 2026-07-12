@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import ProfilePage from "../app/(protected)/profile/page";
 
-const { navigateToLogin } = vi.hoisted(() => ({ navigateToLogin: vi.fn() }));
+const { navigateToSessionExpired } = vi.hoisted(() => ({ navigateToSessionExpired: vi.fn() }));
 
-vi.mock("../lib/bff-navigation", () => ({ navigateToLogin }));
+vi.mock("../lib/bff-navigation", () => ({ navigateToSessionExpired }));
 
 vi.mock("../components/protected-shell", () => ({
   ProtectedShell: ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -28,7 +28,7 @@ describe("ProfilePage", () => {
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem("session-marker", "preserved");
-    navigateToLogin.mockClear();
+    navigateToSessionExpired.mockClear();
   });
 
   it("shows set password state for Google-only users", async () => {
@@ -146,7 +146,7 @@ describe("ProfilePage", () => {
     const view = render(<I18nProvider><ProfilePage /></I18nProvider>);
 
     expect(await view.findByText(/feature temporarily unavailable/i)).toBeInTheDocument();
-    expect(navigateToLogin).not.toHaveBeenCalled();
+    expect(navigateToSessionExpired).not.toHaveBeenCalled();
     expect(localStorage.getItem("session-marker")).toBe("preserved");
   });
 
@@ -174,7 +174,7 @@ describe("ProfilePage", () => {
     await user.type(name, "After");
     await user.click(view.getAllByRole("button", { name: /save profile/i })[1]);
 
-    await waitFor(() => expect(navigateToLogin).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(navigateToSessionExpired).toHaveBeenCalledTimes(1));
     expect(await view.findByText(/request could not be processed/i)).toBeInTheDocument();
     expect(localStorage.getItem("session-marker")).toBe("preserved");
   });

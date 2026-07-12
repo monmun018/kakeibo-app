@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const navigateToLogin = vi.hoisted(() => vi.fn());
+const navigateToSessionExpired = vi.hoisted(() => vi.fn());
 
-vi.mock("../lib/bff-navigation", () => ({ navigateToLogin }));
+vi.mock("../lib/bff-navigation", () => ({ navigateToSessionExpired }));
 
 async function loadBffFetch() {
   return (await import("../lib/bff-fetch")).bffFetch;
@@ -13,7 +13,7 @@ describe("bffFetch", () => {
     vi.useRealTimers();
     vi.resetModules();
     vi.restoreAllMocks();
-    navigateToLogin.mockReset();
+    navigateToSessionExpired.mockReset();
   });
 
   it("uses same-origin credentials while preserving caller headers and body", async () => {
@@ -76,24 +76,24 @@ describe("bffFetch", () => {
     await expect(bffFetch(url.href)).rejects.toThrow(/same-origin \/api/i);
   });
 
-  it("redirects once when concurrent requests receive 401", async () => {
+  it("navigates once through session-expired when concurrent requests receive 401", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
     const bffFetch = await loadBffFetch();
 
     await Promise.all([bffFetch("/api/bff/a"), bffFetch("/api/bff/b")]);
 
-    expect(navigateToLogin).toHaveBeenCalledTimes(1);
+    expect(navigateToSessionExpired).toHaveBeenCalledTimes(1);
   });
 
   it("releases the guard immediately when navigation throws", async () => {
-    navigateToLogin.mockImplementationOnce(() => { throw new Error("navigation blocked"); });
+    navigateToSessionExpired.mockImplementationOnce(() => { throw new Error("navigation blocked"); });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
     const bffFetch = await loadBffFetch();
 
     await expect(bffFetch("/api/bff/a")).resolves.toHaveProperty("status", 401);
     await bffFetch("/api/bff/b");
 
-    expect(navigateToLogin).toHaveBeenCalledTimes(2);
+    expect(navigateToSessionExpired).toHaveBeenCalledTimes(2);
   });
 
   it("releases the guard after canceled navigation timeout", async () => {
@@ -103,11 +103,11 @@ describe("bffFetch", () => {
 
     await bffFetch("/api/bff/a");
     await bffFetch("/api/bff/b");
-    expect(navigateToLogin).toHaveBeenCalledTimes(1);
+    expect(navigateToSessionExpired).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(2_000);
     await bffFetch("/api/bff/c");
-    expect(navigateToLogin).toHaveBeenCalledTimes(2);
+    expect(navigateToSessionExpired).toHaveBeenCalledTimes(2);
   });
 
   it("returns 503 unchanged without redirecting", async () => {
@@ -116,6 +116,6 @@ describe("bffFetch", () => {
     const bffFetch = await loadBffFetch();
 
     await expect(bffFetch("/api/bff/users/me")).resolves.toBe(response);
-    expect(navigateToLogin).not.toHaveBeenCalled();
+    expect(navigateToSessionExpired).not.toHaveBeenCalled();
   });
 });
