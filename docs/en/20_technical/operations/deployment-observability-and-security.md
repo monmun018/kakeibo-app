@@ -20,9 +20,9 @@
   - one OCR VM running only `receipt-ocr`
 - OCR calls use the fixed internal endpoint `http://10.148.0.4:8000/ocr/image`
 - Production deploy flow is artifact-first:
-  1. GitHub Actions builds and publishes container images to GHCR/GitHub Packages
+  1. Jenkins builds and publishes container images
   2. VM release env files point at the image refs to run
-  3. The deploy tool pulls and restarts the VM stacks without rebuilding from source
+  3. Jenkins deploys the selected images with the checked-in Compose runtime manifests
 
 ## CI/CD Summary
 - Build and test backend/frontend
@@ -46,45 +46,17 @@
 - Alerts and deeper tracing remain areas for continued hardening
 
 ## Production Tooling
-- Canonical operations tooling now lives under `tools/`.
-- Main CLI surfaces:
-  - `python3 -m kakeibo_ops deploy bootstrap-vm`
-  - `python3 -m kakeibo_ops deploy update-vm --scope all`
-  - `python3 -m kakeibo_ops deploy update-vm --scope ocr-only`
-  - `python3 -m kakeibo_ops deploy ui`
-- `scripts/` has been removed. `tools/` is the only supported operational entrypoint.
-- Image build/publish is handled by GitHub Actions, not the VM deploy tool.
+- Jenkins is the only supported build and deployment orchestrator.
+- `docker-compose.yml`, `docker-compose.prod.yml`, and the OCR VM Compose file remain checked-in runtime manifests consumed by the deployment process.
+- Runtime configuration and secrets are supplied through the Jenkins-managed deployment environment; they are not committed to the repository.
 
 ## Release Flow
-The recommended path is now GitHub Actions artifact publishing plus VM pull/restart:
+The supported release path is Jenkins-owned artifact publishing and deployment:
 
-1. GitHub Actions publishes container images to GHCR/GitHub Packages.
-2. Confirm the VM release env files point at the image tags to run.
-3. Start the local Deploy UI:
-
-```bash
-PYTHONPATH=tools/src python3 -m kakeibo_ops deploy ui
-```
-
-Deploy UI flow:
-1. Select Update VM scope: `ALL` or `OCR only`.
-2. Run dry-run first.
-3. Run the selected operation against the target VM.
-
-Manual fallback remains available:
-
-1. Bootstrap each VM once:
-
-```bash
-export REMOTE_USER=gcp-vm
-export SSH_KEY=~/.ssh/dev_env
-
-export REMOTE_HOST=<vm-public-ip>
-PYTHONPATH=tools/src python3 -m kakeibo_ops deploy bootstrap-vm
-```
-
-2. Update the main VM with `python3 -m kakeibo_ops deploy update-vm --scope all --remote-dir /opt/kakeibo`.
-3. Update OCR only with `python3 -m kakeibo_ops deploy update-vm --scope ocr-only --remote-dir /opt/kakeibo-ocr`.
+1. Jenkins runs the required build and test stages and publishes the selected container images.
+2. Jenkins supplies the release environment, including image references and runtime secrets.
+3. Jenkins deploys the main application and OCR stacks from the checked-in Compose manifests.
+4. The pipeline runs the required smoke checks before promotion is considered complete.
 
 ## PoC Infrastructure
 - Main app VM:
@@ -102,13 +74,10 @@ PYTHONPATH=tools/src python3 -m kakeibo_ops deploy bootstrap-vm
 ## Environment Split
 - `.env.prod` stores stable runtime settings and secrets.
 - The VM release env stores mutable image refs such as `BACKEND_IMAGE`, `FRONTEND_IMAGE`, and `RECEIPT_OCR_IMAGE`.
-- GitHub Actions is the source of published images; the VM deploy path pulls from GHCR.
+- Jenkins is the source of published images and owns deployment of those images.
 - On the main app VM, `.env.prod` also stores the fixed OCR endpoint `http://10.148.0.4:8000/ocr/image`.
 - When Google Sign-In is enabled, `.env.prod` should also carry matching `GOOGLE_CLIENT_ID` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` values.
 - On the OCR VM, `ocr.env` stores only OCR runtime settings.
-
-## Need Confirmation
-- Whether VM release env updates should eventually be managed by a separate GitHub Actions workflow or remain manual.
 
 ## Related Documents
 - [system-overview.md](../architecture/system-overview.md)

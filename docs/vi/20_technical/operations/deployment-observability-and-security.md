@@ -20,9 +20,9 @@
   - một VM OCR chỉ chạy `receipt-ocr`
 - Lời gọi OCR dùng endpoint nội bộ cố định `http://10.148.0.4:8000/ocr/image`
 - Flow deploy production theo hướng artifact-first:
-  1. GitHub Actions build và publish container image lên GHCR/GitHub Packages
+  1. Jenkins build và publish container image
   2. Release env trên VM trỏ tới image ref cần chạy
-  3. Deploy tool pull và restart VM stack mà không rebuild từ source
+  3. Jenkins deploy các image đã chọn bằng các runtime manifest Compose được commit trong repository
 
 ## Tóm tắt CI/CD
 - Build và test backend/frontend
@@ -46,45 +46,17 @@
 - Alerts và tracing sâu hơn vẫn là khu vực cần hardening thêm
 
 ## Tooling production
-- Tooling vận hành canonical hiện nằm dưới `tools/`.
-- Các bề mặt CLI chính:
-  - `python3 -m kakeibo_ops deploy bootstrap-vm`
-  - `python3 -m kakeibo_ops deploy update-vm --scope all`
-  - `python3 -m kakeibo_ops deploy update-vm --scope ocr-only`
-  - `python3 -m kakeibo_ops deploy ui`
-- `scripts/` has been removed. `tools/` is the only supported operational entrypoint.
-- Build/publish image do GitHub Actions xử lý, không nằm trong deploy tool trên VM.
+- Jenkins là orchestrator duy nhất được hỗ trợ cho build và deployment.
+- `docker-compose.yml`, `docker-compose.prod.yml`, và Compose file của OCR VM vẫn là các runtime manifest được commit để quy trình deployment sử dụng.
+- Runtime configuration và secret do môi trường deployment được Jenkins quản lý cung cấp; các giá trị này không được commit vào repository.
 
 ## Luồng release
-Hướng đi khuyến nghị hiện là GitHub Actions publish image, sau đó VM pull/restart:
+Luồng release được hỗ trợ là Jenkins publish artifact và thực hiện deployment:
 
-1. GitHub Actions publish container image lên GHCR/GitHub Packages.
-2. Xác nhận release env trên VM đang trỏ tới tag image cần chạy.
-3. Khởi động Deploy UI local:
-
-```bash
-PYTHONPATH=tools/src python3 -m kakeibo_ops deploy ui
-```
-
-Luồng Deploy UI:
-1. Chọn scope Update VM: `ALL` hoặc `OCR only`.
-2. Chạy dry-run trước.
-3. Chạy operation đã chọn trên VM target.
-
-Fallback thủ công vẫn khả dụng:
-
-1. Bootstrap each VM once:
-
-```bash
-export REMOTE_USER=gcp-vm
-export SSH_KEY=~/.ssh/dev_env
-
-export REMOTE_HOST=<vm-public-ip>
-PYTHONPATH=tools/src python3 -m kakeibo_ops deploy bootstrap-vm
-```
-
-2. Update main VM bằng `python3 -m kakeibo_ops deploy update-vm --scope all --remote-dir /opt/kakeibo`.
-3. Update riêng OCR bằng `python3 -m kakeibo_ops deploy update-vm --scope ocr-only --remote-dir /opt/kakeibo-ocr`.
+1. Jenkins chạy các stage build và test bắt buộc, sau đó publish các container image đã chọn.
+2. Jenkins cung cấp release environment, gồm image reference và runtime secret.
+3. Jenkins deploy stack ứng dụng chính và OCR từ các Compose manifest được commit trong repository.
+4. Pipeline chạy các smoke check bắt buộc trước khi xem promotion là hoàn tất.
 
 ## Hạ tầng PoC
 - Main app VM:
@@ -102,13 +74,10 @@ PYTHONPATH=tools/src python3 -m kakeibo_ops deploy bootstrap-vm
 ## Phân tách môi trường
 - `.env.prod` stores stable runtime settings and secrets.
 - Release env trên VM stores mutable image refs such as `BACKEND_IMAGE`, `FRONTEND_IMAGE`, and `RECEIPT_OCR_IMAGE`.
-- GitHub Actions là nguồn publish image; deploy trên VM pull image từ GHCR.
+- Jenkins là nguồn publish image và sở hữu việc deployment các image đó.
 - On the main app VM, `.env.prod` also stores the fixed OCR endpoint `http://10.148.0.4:8000/ocr/image`.
 - Khi bật Google Sign-In, `.env.prod` cũng nên mang cùng giá trị cho `GOOGLE_CLIENT_ID` và `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
 - On the OCR VM, `ocr.env` stores only OCR runtime settings.
-
-## Cần xác nhận
-- Có nên quản lý update release env trên VM bằng một GitHub Actions workflow riêng, hay tiếp tục thủ công.
 
 ## Tài liệu liên quan
 - [system-overview.md](../architecture/system-overview.md)
