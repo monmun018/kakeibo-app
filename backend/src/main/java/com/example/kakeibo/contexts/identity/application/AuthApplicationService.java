@@ -1,5 +1,7 @@
 package com.example.kakeibo.contexts.identity.application;
 
+import java.time.Instant;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -53,7 +55,8 @@ public class AuthApplicationService {
 
     public record ResetPasswordCommand(String token, String newPassword) {}
 
-    public record AuthResult(String accessToken, String refreshToken, String tokenType) {}
+    public record AuthResult(UUID userId, String accessToken, String refreshToken, String tokenType,
+            Instant accessTokenExpiresAt, Instant refreshTokenExpiresAt) {}
 
     public record ForgotPasswordResult(String resetToken) {}
 }

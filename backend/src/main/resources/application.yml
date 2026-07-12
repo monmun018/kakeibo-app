@@ -48,6 +48,8 @@ app:
       slow-request-threshold-ms: ${APP_OBSERVABILITY_HTTP_SLOW_REQUEST_THRESHOLD_MS:1500}
       skip-path-prefixes: ${APP_OBSERVABILITY_HTTP_SKIP_PATH_PREFIXES:/health,/actuator/health}
   security:
+    bff:
+      shared-secret: ${BFF_SHARED_SECRET:change-me-dev-bff-secret}
     jwt:
       secret: ${JWT_SECRET:change-me-dev-secret}
       access-expiration-seconds: ${JWT_EXP_SECONDS:3600}

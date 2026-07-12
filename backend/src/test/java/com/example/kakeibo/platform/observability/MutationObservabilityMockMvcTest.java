@@ -13,6 +13,8 @@ import com.example.kakeibo.api.controller.AuthController;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.AuthResult;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Instant;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
@@ -46,7 +48,13 @@ class MutationObservabilityMockMvcTest {
 
     @Test
     void loginSuccessAddsRequestIdHeaderAndRecordsSuccessMetric() throws Exception {
-        when(authApplicationService.login(any())).thenReturn(new AuthResult("access", "refresh", "Bearer"));
+        when(authApplicationService.login(any())).thenReturn(new AuthResult(
+                UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                "access",
+                "refresh",
+                "Bearer",
+                Instant.parse("2026-07-12T01:00:00Z"),
+                Instant.parse("2026-07-19T00:00:00Z")));
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

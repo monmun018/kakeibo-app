@@ -18,6 +18,7 @@ import com.example.kakeibo.contexts.identity.application.port.RefreshTokenStoreP
 import com.example.kakeibo.platform.security.GoogleIdTokenVerifier;
 import com.example.kakeibo.platform.security.GoogleIdTokenVerifier.GoogleIdentity;
 import com.example.kakeibo.platform.security.JwtService;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -177,18 +178,21 @@ public class AuthService {
         UUID jti = UUID.randomUUID();
         String access = jwtService.generateAccessToken(user.id(), user.email(), user.role());
         String refresh = jwtService.generateRefreshToken(user.id(), user.email(), user.role(), jti);
-        var claims = jwtService.parseRefreshClaims(refresh);
+        var accessClaims = jwtService.parseAccessClaims(access);
+        var refreshClaims = jwtService.parseRefreshClaims(refresh);
+        Instant accessExpiresAt = accessClaims.getExpiration().toInstant();
+        Instant refreshExpiresAt = refreshClaims.getExpiration().toInstant();
 
         refreshTokenStorePort.save(new StoredRefreshToken(
                 null,
                 user.id(),
                 refresh,
                 jti,
-                OffsetDateTime.ofInstant(claims.getExpiration().toInstant(), ZoneOffset.UTC),
+                OffsetDateTime.ofInstant(refreshExpiresAt, ZoneOffset.UTC),
                 false,
                 now));
 
-        return new AuthResult(access, refresh, "Bearer");
+        return new AuthResult(user.id(), access, refresh, "Bearer", accessExpiresAt, refreshExpiresAt);
     }
 
     private IdentityUser findOrCreateGoogleUser(GoogleIdentity googleIdentity, String locale) {
