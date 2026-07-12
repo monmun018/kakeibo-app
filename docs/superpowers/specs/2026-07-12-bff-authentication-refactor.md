@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-12
 
-**Scope:** Next.js authentication, Spring Boot token contract, Redis-backed web sessions, protected-route UX
+**Scope:** Next.js authentication, Spring Boot token contract, Redis-backed web sessions, protected-route UX, Jenkins operations cutover
 
 **Status:** Approved
 
@@ -31,6 +31,12 @@ This creates visible flashes, duplicate refresh/profile requests, false logout r
 - Caching financial data in a browser cookie or public cache.
 - Preserving legacy browser sessions during cutover.
 - Introducing offline access or stale protected-data snapshots.
+
+## Jenkins Operations Cutover
+
+Jenkins is the only supported deployment orchestrator. The repository-local Python operations package under root `tools/` is retired completely. This removal includes its source, tests, packaging metadata, deploy-target configuration, and documentation references. `AGENTS.md` and bilingual operations documentation must describe Jenkins-owned deployment rather than `kakeiboctl` or `kakeibo_ops` commands.
+
+Frontend product routes under `frontend/src/app/tools/` are unrelated OCR/import features and remain in scope for the BFF migration; they must not be removed as part of the operations-tool cleanup.
 
 ## Chosen Architecture
 
@@ -331,6 +337,7 @@ The refactor is complete only when:
 - Concurrent refresh and rotation tests pass for same-session and multi-session cases.
 - `401` and `503` have distinct, verified behavior.
 - Redis is present in production composition and deployment configuration.
+- Root `tools/` no longer exists and repository guidance contains no `kakeiboctl`, `kakeibo_ops`, or `tools/deploy.targets` references.
 - Frontend type-check, frontend tests, backend tests, and relevant integration/security tests pass.
 
 The final source audit must classify every remaining match from:
