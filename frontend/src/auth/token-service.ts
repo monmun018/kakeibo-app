@@ -10,18 +10,21 @@ export class InvalidRefreshError extends Error { constructor() { super("INVALID_
 export class RefreshUnavailableError extends RefreshInfrastructureError { constructor(cause?: unknown) { super(cause); } }
 type Fetch = typeof fetch;
 type Options = { backendUrl: string; bffSecret: string; refreshTimeoutMs: number; skewMs?: number; now?: () => number; fetcher?: Fetch; coordinator?: RefreshCoordinator };
+export type AccessTokenSnapshot = { accessToken: string; tokenVersion: number };
+export type AccessTokenRequest = { forceRefresh?: boolean; observedVersion?: number };
 
 export class TokenService {
   private readonly now; private readonly fetcher; private readonly skewMs; private readonly coordinator;
   constructor(private readonly sessions: SessionStore, locks: RefreshLockStore, private readonly options: Options) {
-    this.now = options.now ?? Date.now; this.fetcher = options.fetcher ?? fetch; this.skewMs = options.skewMs ?? 60_000; this.coordinator = options.coordinator ?? new RefreshCoordinator(sessions, locks);
+    this.now = options.now ?? Date.now; this.fetcher = options.fetcher ?? fetch; this.skewMs = options.skewMs ?? 60_000; this.coordinator = options.coordinator ?? new RefreshCoordinator(sessions, locks, { now: this.now });
   }
-  async getValidAccessToken(sessionId: string, request: { forceRefresh?: boolean } = {}): Promise<string> {
+  async getValidAccessToken(sessionId: string, request: AccessTokenRequest = {}): Promise<AccessTokenSnapshot> {
     let session: WebSession | null;
     try { session = await this.sessions.get(sessionId); } catch (error) { throw new RefreshUnavailableError(error); }
     if (!session) throw new InvalidRefreshError();
-    if (!request.forceRefresh && session.accessTokenExpiresAt > this.now() + this.skewMs) return session.accessToken;
-    try { const updated = await this.coordinator.run(sessionId, session.tokenVersion, (latest, signal) => this.refresh(sessionId, latest, signal)); return updated.accessToken; }
+    if (!request.forceRefresh && session.accessTokenExpiresAt > this.now() + this.skewMs) return this.snapshot(session);
+    const observedVersion = request.forceRefresh && request.observedVersion !== undefined ? request.observedVersion : session.tokenVersion;
+    try { const updated = await this.coordinator.run(sessionId, observedVersion, (latest, signal) => this.refresh(sessionId, latest, signal)); return this.snapshot(updated); }
     catch (error) { if (error instanceof InvalidRefreshError || error instanceof RefreshInfrastructureError) throw error; throw new RefreshUnavailableError(error); }
   }
   private async refresh(sessionId: string, current: WebSession, ownershipSignal: AbortSignal): Promise<WebSession> {
@@ -49,6 +52,7 @@ export class TokenService {
       && Number.isSafeInteger(candidate.accessTokenExpiresAt) && (candidate.accessTokenExpiresAt as number) > now
       && Number.isSafeInteger(candidate.refreshTokenExpiresAt) && (candidate.refreshTokenExpiresAt as number) > (candidate.accessTokenExpiresAt as number);
   }
+  private snapshot(session: WebSession): AccessTokenSnapshot { return { accessToken: session.accessToken, tokenVersion: session.tokenVersion }; }
 }
 
 let defaultService: Promise<TokenService> | undefined;
@@ -60,5 +64,5 @@ const getDefault = () => defaultService ??= getSessionStore().then((store) => {
   return new TokenService(store, store, { backendUrl, bffSecret, refreshTimeoutMs: config.refreshRequestTimeoutMs, skewMs: config.accessTokenRefreshSkewMs });
 });
 export const tokenService = {
-  getValidAccessToken: async (sessionId: string, options: { forceRefresh?: boolean } = {}) => (await getDefault()).getValidAccessToken(sessionId, options),
+  getValidAccessToken: async (sessionId: string, options: AccessTokenRequest = {}) => (await getDefault()).getValidAccessToken(sessionId, options),
 };
