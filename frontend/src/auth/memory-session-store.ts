@@ -61,13 +61,17 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
   }
 
   async touch(sessionId: string): Promise<void> {
-    const session = await this.get(sessionId);
-    if (session) {
-      this.sessions.set(sessionId, {
-        ...session,
-        lastSeenAt: this.clock.now(),
-      });
+    const session = this.sessions.get(sessionId);
+    if (!session) return;
+    const now = this.clock.now();
+    if (session.refreshTokenExpiresAt <= now) {
+      this.sessions.delete(sessionId);
+      return;
     }
+    this.sessions.set(sessionId, {
+      ...session,
+      lastSeenAt: now,
+    });
   }
 
   async delete(sessionId: string): Promise<void> {

@@ -91,6 +91,31 @@ describe("MemorySessionStore", () => {
     expect(await store.get("sid")).toBeNull();
   });
 
+  it("preserves a concurrent token replacement when touching a session", async () => {
+    const clock = { now: () => 1_000 };
+    const store = new MemorySessionStore(clock);
+    await store.create("sid", session());
+    clock.now = () => 1_100;
+    const refreshed = tokens({
+      accessToken: "refreshed-access",
+      refreshToken: "refreshed-refresh",
+      accessTokenExpiresAt: 2_500,
+      refreshTokenExpiresAt: 4_000,
+    });
+
+    await Promise.all([
+      store.touch("sid"),
+      store.replaceTokens("sid", 0, refreshed),
+    ]);
+
+    expect(await store.get("sid")).toEqual({
+      ...session(),
+      ...refreshed,
+      tokenVersion: 1,
+      lastSeenAt: 1_100,
+    });
+  });
+
   it("only extends or releases locks for their owner", async () => {
     const clock = { now: () => 1_000 };
     const store = new MemorySessionStore(clock);
