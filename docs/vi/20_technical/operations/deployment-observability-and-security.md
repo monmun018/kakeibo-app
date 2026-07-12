@@ -14,9 +14,9 @@
 - Frontend và backend là hai deployable tách biệt
 - Backend Spring Boot dưới dạng artifact/container
 - Frontend Next.js dưới dạng artifact
-- PostgreSQL là data store chính
+- PostgreSQL là data store chính và Redis 7 là kho phiên BFF ở production
 - Runtime PoC hiện tại được tách thành:
-  - một VM ứng dụng chính chạy `frontend`, `backend`, `db`, và `rabbitmq` bằng Docker Compose
+  - một VM ứng dụng chính chạy `frontend`, `backend`, `db`, `rabbitmq`, và `redis` bằng Docker Compose
   - một VM OCR chỉ chạy `receipt-ocr`
 - Lời gọi OCR dùng endpoint nội bộ cố định `http://10.148.0.4:8000/ocr/image`
 - Flow deploy production theo hướng artifact-first:
@@ -32,12 +32,23 @@
 - Promote lên production với rollout có kiểm soát
 
 ## Tóm tắt security
-- Auth dựa trên JWT
+- Spring tiếp tục sở hữu credential, JWT, authorization, và business API. Next.js là BFF public: cookie opaque ở trình duyệt -> Next BFF/phiên Redis -> Bearer request nội bộ -> Spring.
+- Access/refresh JWT chỉ tồn tại phía server. Không đưa token vào browser storage, auth response, biến `NEXT_PUBLIC_*`, Docker build argument, hoặc lớp ENV của image.
 - Có thể bật Google Sign-In bằng cách cấu hình đồng thời `GOOGLE_CLIENT_ID` cho backend verify token và `NEXT_PUBLIC_GOOGLE_CLIENT_ID` cho nút ở frontend.
 - OAuth web app của Google phải khai báo frontend origin trong Authorized JavaScript Origins; popup sign-in vẫn được đổi sang cặp JWT nội bộ của ứng dụng trước khi gọi API bảo vệ.
 - Validation input và authorization ở backend
 - Quản lý secret qua biến môi trường ở local, và secret storage được quản lý ở môi trường cloud
 - TLS và hardening hạ tầng được quản lý ở môi trường triển khai
+- Chống CSRF yêu cầu `Origin` khớp chính xác `APP_ORIGIN` cho mutation. Giữ Spring riêng trong mạng Compose để trình duyệt không thể bỏ qua BFF.
+
+## Vận hành phiên
+- Production bắt buộc Redis khỏe, `SESSION_STORE_DRIVER=redis`, `REDIS_URL`, `APP_ORIGIN` đúng chính xác origin public, và cùng một `BFF_SHARED_SECRET` mạnh ở frontend/backend. Shared secret cố ý không có giá trị production mặc định.
+- Redis dùng append-only persistence trên volume `redis_data`. Frontend chỉ khởi động sau khi Redis healthy; backend độc lập vì Spring không dùng Redis.
+- `ACCESS_TOKEN_REFRESH_SKEW_SECONDS`, `BACKEND_REQUEST_TIMEOUT_MS`, và `REFRESH_REQUEST_TIMEOUT_MS` là cấu hình runtime do deployment quản lý, với mặc định Compose lần lượt là 60, 10000, và 10000.
+- Rotate `BFF_SHARED_SECRET` trong cùng một release phối hợp backend/frontend. Rollout lệch secret có thể làm token exchange của phiên hiện tại thất bại; cần thay hai service cùng nhau và yêu cầu đăng nhập lại khi cần.
+- `401` nghĩa là phiên browser thiếu hoặc không còn hợp lệ: xóa cookie và redirect đúng một lần. `503` nghĩa là Redis, Spring, hoặc hạ tầng refresh đang lỗi: hiển thị trạng thái phục hồi ngay trong trang và không logout user.
+- Health gate phải kiểm tra Redis `PING`, frontend readiness, và backend health trước promotion. Cảnh báo khi Redis thiếu dung lượng/persistence lỗi, tỷ lệ BFF `503` cao, refresh lỗi, hoặc redirect `401` lặp lại.
+- Thứ tự cutover là Redis, Spring backend tương thích, rồi BFF frontend. JWT cũ trong browser không được migrate; mỗi user cần đăng nhập lại một lần sau cutover.
 
 ## Tóm tắt observability
 - Structured JSON logs
@@ -57,6 +68,7 @@ Luồng release được hỗ trợ là Jenkins publish artifact và thực hi�
 2. Jenkins cung cấp release environment, gồm image reference và runtime secret.
 3. Jenkins deploy stack ứng dụng chính và OCR từ các Compose manifest được commit trong repository.
 4. Pipeline chạy các smoke check bắt buộc trước khi xem promotion là hoàn tất.
+5. Jenkins lưu bằng chứng smoke cho login/cookie, reload protected route, backend outage trả `503`, xóa phiên trả `401`, concurrent refresh, và mutation cross-origin trả `403`. Source test local không thay thế các kiểm tra này.
 
 ## Hạ tầng PoC
 - Main app VM:
@@ -77,6 +89,7 @@ Luồng release được hỗ trợ là Jenkins publish artifact và thực hi�
 - Jenkins là nguồn publish image và sở hữu việc deployment các image đó.
 - On the main app VM, `.env.prod` also stores the fixed OCR endpoint `http://10.148.0.4:8000/ocr/image`.
 - Khi bật Google Sign-In, `.env.prod` cũng nên mang cùng giá trị cho `GOOGLE_CLIENT_ID` và `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
+- Runtime environment do Jenkins quản lý cũng cung cấp `APP_ORIGIN`, `BFF_SHARED_SECRET`, `REDIS_URL`, refresh skew, và request timeout. Secret chỉ tồn tại lúc runtime; Jenkins không bake secret vào frontend image.
 - On the OCR VM, `ocr.env` stores only OCR runtime settings.
 
 ## Tài liệu liên quan

@@ -14,9 +14,9 @@
 - Separate frontend and backend deployables
 - Spring Boot backend artifact/container
 - Next.js frontend artifact
-- PostgreSQL as the primary data store
+- PostgreSQL as the primary data store and Redis 7 as the production BFF session store
 - Current PoC runtime is split into:
-  - one main app VM running `frontend`, `backend`, `db`, and `rabbitmq` via Docker Compose
+  - one main app VM running `frontend`, `backend`, `db`, `rabbitmq`, and `redis` via Docker Compose
   - one OCR VM running only `receipt-ocr`
 - OCR calls use the fixed internal endpoint `http://10.148.0.4:8000/ocr/image`
 - Production deploy flow is artifact-first:
@@ -32,12 +32,23 @@
 - Promote to production with controlled rollout
 
 ## Security Summary
-- JWT-based auth
+- Spring remains the credential, JWT, authorization, and business-API authority. Next.js is the public BFF: browser opaque cookie -> Next BFF/Redis session -> private Bearer request -> Spring.
+- JWT access and refresh tokens are server-only. They must not be placed in browser storage, auth responses, `NEXT_PUBLIC_*` variables, Docker build arguments, or image environment layers.
 - Google Sign-In can be enabled by configuring both `GOOGLE_CLIENT_ID` for backend token verification and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` for the frontend button.
 - The Google OAuth web app must include the frontend origin in Authorized JavaScript Origins; popup sign-in still exchanges into the app's own JWT pair before protected API calls.
 - Input validation and authorization in backend
 - Env-based secret handling locally, managed secret storage in cloud environments
 - TLS and managed infrastructure hardening in deployed environments
+- CSRF protection requires an exact `Origin` match to `APP_ORIGIN` for mutations. Keep Spring private to the Compose network so browsers cannot bypass the BFF.
+
+## Session Operations
+- Production requires healthy Redis, `SESSION_STORE_DRIVER=redis`, `REDIS_URL`, the exact public `APP_ORIGIN`, and the same strong `BFF_SHARED_SECRET` in frontend and backend. There is deliberately no production default for the shared secret.
+- Redis persistence uses append-only storage on the `redis_data` volume. The frontend starts only after Redis is healthy; backend startup is independent because Spring does not consume Redis.
+- `ACCESS_TOKEN_REFRESH_SKEW_SECONDS`, `BACKEND_REQUEST_TIMEOUT_MS`, and `REFRESH_REQUEST_TIMEOUT_MS` are runtime settings owned by deployment, with Compose defaults of 60, 10000, and 10000 respectively.
+- Rotate `BFF_SHARED_SECRET` as one coordinated backend/frontend release. Existing sessions may fail token exchange during a mismatched rollout, so drain or replace both services together and require login again if necessary.
+- `401` means the browser session is absent or no longer valid: expire the cookie and redirect once. `503` means Redis, Spring, or refresh infrastructure is unavailable: show recoverable in-page status and do not log the user out.
+- Health gates must verify Redis `PING`, frontend readiness, and backend health before promotion. Alert on Redis persistence/capacity, BFF `503` rates, refresh failures, and repeated `401` redirects.
+- Cutover order is Redis, compatible Spring backend, then BFF frontend. Legacy browser JWTs are not migrated; every user signs in once after cutover.
 
 ## Observability Summary
 - Structured JSON logs
@@ -57,6 +68,7 @@ The supported release path is Jenkins-owned artifact publishing and deployment:
 2. Jenkins supplies the release environment, including image references and runtime secrets.
 3. Jenkins deploys the main application and OCR stacks from the checked-in Compose manifests.
 4. The pipeline runs the required smoke checks before promotion is considered complete.
+5. Jenkins records login/cookie, protected-route reload, backend-outage `503`, deleted-session `401`, concurrent refresh, and cross-origin mutation `403` smoke evidence. These checks are not replaced by local source tests.
 
 ## PoC Infrastructure
 - Main app VM:
@@ -77,6 +89,7 @@ The supported release path is Jenkins-owned artifact publishing and deployment:
 - Jenkins is the source of published images and owns deployment of those images.
 - On the main app VM, `.env.prod` also stores the fixed OCR endpoint `http://10.148.0.4:8000/ocr/image`.
 - When Google Sign-In is enabled, `.env.prod` should also carry matching `GOOGLE_CLIENT_ID` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` values.
+- The Jenkins-managed runtime environment also supplies `APP_ORIGIN`, `BFF_SHARED_SECRET`, `REDIS_URL`, refresh skew, and request timeouts. Secrets remain runtime-only; Jenkins does not bake them into frontend images.
 - On the OCR VM, `ocr.env` stores only OCR runtime settings.
 
 ## Related Documents

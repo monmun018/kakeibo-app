@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -42,7 +42,12 @@ function requestHeaders(call: unknown[]) {
 describe("transaction BFF request contracts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     window.history.replaceState({}, "", "/transactions");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("loads references and the filtered transaction page through exact token-free BFF URLs", async () => {
@@ -62,6 +67,26 @@ describe("transaction BFF request contracts", () => {
       "/api/bff/accounts", "/api/bff/categories", "/api/bff/transactions?page=0&size=10",
     ]);
     for (const call of fetchMock.mock.calls) expect(requestHeaders(call).has("Authorization")).toBe(false);
+  });
+
+  it("preserves non-default filter and pagination query contracts", async () => {
+    localStorage.setItem("nav:filters:/transactions", JSON.stringify({
+      activeFilterChoice: "custom", activeFrom: "2026-06-01", activeTo: "2026-06-30", activeType: "income", page: 2, pageSize: 25,
+    }));
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/bff/accounts") return json(accounts);
+      if (url === "/api/bff/categories") return json(categories);
+      return json({ items: [], page: 2, size: 25, total: 75 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<TransactionsPage />);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      "/api/bff/transactions?page=2&size=25&from=2026-06-01&to=2026-06-30&type=income",
+      expect.anything(),
+    ));
   });
 
   it("preserves PATCH and delete request methods and JSON bodies without bearer headers", async () => {
@@ -109,7 +134,7 @@ describe("transaction BFF request contracts", () => {
     expect(requestHeaders(createCall).has("Authorization")).toBe(false);
   });
 
-  it("uploads PDF preview as untouched FormData without Content-Type or Authorization", async () => {
+  it("preserves PDF preview upload and selected-row commit contracts", async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, "", "/transactions?import=1");
     const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
@@ -117,7 +142,9 @@ describe("transaction BFF request contracts", () => {
       if (url === "/api/bff/accounts") return json(accounts);
       if (url === "/api/bff/categories") return json(categories);
       if (url.startsWith("/api/bff/transactions?")) return json({ items: [], page: 0, size: 10, total: 0 });
-      return json({ previewId: "preview-1", parserVersion: "1", items: [], warnings: [] });
+      if (url.endsWith("/preview")) return json({ previewId: "preview-1", parserVersion: "1", items: [{ id: "row-0", description: "Train", amountSigned: -180, currency: "JPY", type: "EXPENSE" }], warnings: [] });
+      if (url.endsWith("/commit")) return json({ created: 1, skipped: 0, warnings: 0, skippedReasons: [] });
+      return json({}, 404);
     });
     vi.stubGlobal("fetch", fetchMock);
     render(<TransactionsPage />);
@@ -131,6 +158,14 @@ describe("transaction BFF request contracts", () => {
     expect((init.body as FormData).get("file")).toBe(file);
     expect(requestHeaders(uploadCall).has("Content-Type")).toBe(false);
     expect(requestHeaders(uploadCall).has("Authorization")).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Nhập các dòng chọn" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/bff/transactions/import/pdf/commit", expect.objectContaining({ method: "POST" })));
+    const commitCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/import/pdf/commit"))!;
+    expect(JSON.parse(String((commitCall[1] as RequestInit).body))).toEqual({
+      previewId: "preview-1", accountId: "acct-1", categoryId: null, noteTemplate: "{description}", dedupeStrategy: "SKIP", selectedRowIds: ["row-0"],
+    });
+    expect(requestHeaders(commitCall).has("Authorization")).toBe(false);
   });
 
   it("shares one login redirect across concurrent transaction 401s while 503 remains in-page", async () => {

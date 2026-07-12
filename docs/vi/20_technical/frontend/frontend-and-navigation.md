@@ -23,7 +23,11 @@
 - `/` tiếp tục là entrypoint cho đăng nhập và đăng ký.
 - Đăng nhập email/password vẫn là flow nền.
 - Google Sign-In là flow popup bổ sung dùng Google Identity Services khi có cấu hình `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
-- Đăng nhập Google sẽ đổi Google ID token lấy cặp JWT nội bộ hiện có của ứng dụng ở backend, nên phần còn lại của frontend vẫn giữ nguyên cách đọc `accessToken` / `refreshToken` từ local storage.
+- Google Sign-In gửi Google ID token đến Next.js Route Handler. Spring xác thực token này và chỉ trả cặp JWT của ứng dụng cho BFF phía server.
+- Trình duyệt chỉ nhận cookie phiên opaque với `HttpOnly`, `SameSite=Lax`. Auth JSON không trả token; token không được lưu trong `localStorage`, `sessionStorage`, hoặc biến global của trình duyệt.
+- Request được bảo vệ từ trình duyệt gọi cùng origin qua `/api/bff/*`. Next.js đọc phiên trong Redis, phối hợp single-flight khi refresh access token sắp hết hạn, rồi gọi Spring qua mạng service riêng với `Authorization: Bearer ...`.
+- Request thay đổi dữ liệu tại BFF/auth bắt buộc `Origin` khớp chính xác `APP_ORIGIN`. Phiên thiếu/hết hạn trả `401` và chỉ redirect đăng nhập một lần; sự cố backend, Redis, hoặc refresh trả `503` và giữ phiên để có thể phục hồi.
+- Logout xóa phiên Redis và làm hết hạn cookie opaque. Các tùy chọn UI cục bộ không thuộc auth và vẫn có thể nằm trong browser storage.
 - UI bảo mật ở profile cần phân biệt giữa:
   - user đã có mật khẩu và có thể đổi mật khẩu
   - user chỉ có Google và cần hành động "thiết lập mật khẩu" lần đầu
