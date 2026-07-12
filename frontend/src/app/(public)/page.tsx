@@ -91,15 +91,12 @@ export default function LoginPage() {
   const { lang, setLang, t } = useI18n();
   const router = useRouter();
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
+  const googleAuthLockedRef = useRef(false);
   const [email, setEmail] = useState("");
-  const [registerContact, setRegisterContact] = useState("");
+  const [registerEmail, setRegisterEmail] = useState("");
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [birthDay, setBirthDay] = useState("");
-  const [birthMonth, setBirthMonth] = useState("");
-  const [birthYear, setBirthYear] = useState("");
-  const [gender, setGender] = useState("");
   const [mode, setMode] = useState<AuthMode>("login");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,7 +108,7 @@ export default function LoginPage() {
   const resetRegisterUi = () => {
     setError(null);
     setShowPassword(false);
-    setRegisterContact("");
+    setRegisterEmail("");
   };
 
   const switchToLogin = () => {
@@ -135,6 +132,8 @@ export default function LoginPage() {
               setError(t("auth.googleFailed"));
               return;
             }
+            if (googleAuthLockedRef.current) return;
+            googleAuthLockedRef.current = true;
             setError(null);
             setIsGoogleSubmitting(true);
             try {
@@ -161,6 +160,7 @@ export default function LoginPage() {
               if (auth.authenticated !== true) throw new Error(t("auth.requestFailed"));
               router.replace("/transactions/new");
             } catch (err: any) {
+              googleAuthLockedRef.current = false;
               setError(err?.message || t("auth.googleFailed"));
             } finally {
               setIsGoogleSubmitting(false);
@@ -209,16 +209,10 @@ export default function LoginPage() {
       const body =
         mode === "register"
           ? {
-              email: registerContact,
+              email: registerEmail,
+              name: [firstName, lastName].map((part) => part.trim()).filter(Boolean).join(" "),
               password,
               locale: lang,
-              firstName,
-              lastName,
-              phone: registerContact,
-              birthDay,
-              birthMonth,
-              birthYear,
-              gender,
             }
           : { email, password };
       const response = await localizedFetch(t, path, {
@@ -257,15 +251,6 @@ export default function LoginPage() {
     vi: "Tiếng Việt",
   } as const;
   const languageOptions = Object.keys(languageLabels) as Array<keyof typeof languageLabels>;
-  const birthDays = Array.from({ length: 31 }, (_, index) => String(index + 1));
-  const birthMonths = Array.from({ length: 12 }, (_, index) => String(index + 1));
-  const currentYear = new Date().getFullYear();
-  const birthYears = Array.from({ length: 100 }, (_, index) => String(currentYear - index));
-  const genderOptions = [
-    { value: "female", label: t("auth.genderFemale") },
-    { value: "male", label: t("auth.genderMale") },
-    { value: "other", label: t("auth.genderOther") },
-  ];
   const authSubtitle = mode === "login" ? t("auth.loginSubtitle") : t("auth.registerSubtitle");
 
   const handleFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
@@ -327,81 +312,13 @@ export default function LoginPage() {
             )}
 
             {mode === "register" && (
-              <div className="space-y-2">
-                <span className="block text-sm font-semibold text-slate-800">{t("auth.birthDate")}</span>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <select
-                    value={birthDay}
-                    onChange={(e) => setBirthDay(e.target.value)}
-                    required
-                    className="min-h-14 rounded-2xl border border-slate-300/70 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"
-                  >
-                    <option value="">{t("auth.birthDay")}</option>
-                    {birthDays.map((day) => (
-                      <option key={day} value={day}>
-                        {day}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={birthMonth}
-                    onChange={(e) => setBirthMonth(e.target.value)}
-                    required
-                    className="min-h-14 rounded-2xl border border-slate-300/70 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"
-                  >
-                    <option value="">{t("auth.birthMonth")}</option>
-                    {birthMonths.map((month) => (
-                      <option key={month} value={month}>
-                        {month}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={birthYear}
-                    onChange={(e) => setBirthYear(e.target.value)}
-                    required
-                    className="min-h-14 rounded-2xl border border-slate-300/70 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"
-                  >
-                    <option value="">{t("auth.birthYear")}</option>
-                    {birthYears.map((year) => (
-                      <option key={year} value={year}>
-                        {year}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
-
-            {mode === "register" && (
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">{t("auth.gender")}</span>
-                <select
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value)}
-                  required
-                  className="min-h-14 w-full rounded-2xl border border-slate-300/70 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"
-                >
-                  <option value="">{t("auth.genderPlaceholder")}</option>
-                  {genderOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            {mode === "register" && (
-              <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">{t("auth.phoneOrEmail")}</span>
+                <span className="text-sm font-semibold text-slate-800">{t("auth.email")}</span>
                 <input
-                  type="text"
-                  value={registerContact}
-                  onChange={(e) => setRegisterContact(e.target.value)}
-                  placeholder={t("auth.phoneOrEmailPlaceholder")}
+                  type="email"
+                  value={registerEmail}
+                  onChange={(e) => setRegisterEmail(e.target.value)}
+                  placeholder="you@example.com"
                   autoComplete="email"
                   required
                   className="w-full rounded-2xl border border-slate-300/70 bg-white px-[18px] py-4 text-slate-900 shadow-sm outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"

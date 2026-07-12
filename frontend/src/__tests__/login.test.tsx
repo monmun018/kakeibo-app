@@ -62,8 +62,8 @@ describe("LoginPage", () => {
     expect(view.getByRole("heading", { name: /register/i })).toBeInTheDocument();
     expect(view.getByLabelText(/^last name$/i)).toBeInTheDocument();
     expect(view.getByLabelText(/^first name$/i)).toBeInTheDocument();
-    expect(view.getByLabelText(/^gender$/i)).toBeInTheDocument();
-    expect(view.getByLabelText(/^phone number or email$/i)).toBeInTheDocument();
+    expect(view.queryByLabelText(/^gender$/i)).not.toBeInTheDocument();
+    expect(view.getByLabelText(/^email$/i)).toHaveAttribute("type", "email");
     expect(view.getByRole("button", { name: /back to log in/i })).toBeInTheDocument();
   });
 
@@ -145,6 +145,53 @@ describe("LoginPage", () => {
     expect(replaceMock).toHaveBeenCalledWith("/transactions/new");
   });
 
+  it("deduplicates an in-flight Google callback and keeps success locked", async () => {
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "google-client-id";
+    let callback: ((response: { credential?: string }) => Promise<void> | void) | undefined;
+    let resolveFetch!: (value: { ok: boolean; text: () => Promise<string> }) => void;
+    const fetchMock = vi.fn(() => new Promise<{ ok: boolean; text: () => Promise<string> }>((resolve) => {
+      resolveFetch = resolve;
+    }));
+    window.google = { accounts: { id: {
+      initialize: vi.fn((options) => { callback = options.callback; }),
+      renderButton: vi.fn(),
+    } } };
+    vi.stubGlobal("fetch", fetchMock);
+    render(<I18nProvider><LoginPage /></I18nProvider>);
+    await waitFor(() => expect(callback).toBeTypeOf("function"));
+
+    act(() => {
+      void callback?.({ credential: "first" });
+      void callback?.({ credential: "duplicate" });
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    resolveFetch({ ok: true, text: async () => JSON.stringify({ authenticated: true }) });
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledTimes(1));
+    act(() => { void callback?.({ credential: "after-success" }); });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("unlocks Google auth after failure so the user can retry", async () => {
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "google-client-id";
+    let callback: ((response: { credential?: string }) => Promise<void> | void) | undefined;
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: false, text: async () => JSON.stringify({ error: { code: "UNKNOWN" } }) })
+      .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ authenticated: true }) });
+    window.google = { accounts: { id: {
+      initialize: vi.fn((options) => { callback = options.callback; }),
+      renderButton: vi.fn(),
+    } } };
+    vi.stubGlobal("fetch", fetchMock);
+    render(<I18nProvider><LoginPage /></I18nProvider>);
+    await waitFor(() => expect(callback).toBeTypeOf("function"));
+
+    await act(async () => { await callback?.({ credential: "first" }); });
+    await act(async () => { await callback?.({ credential: "retry" }); });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["login", "/api/auth/login"],
     ["register", "/api/auth/register"],
@@ -160,8 +207,7 @@ describe("LoginPage", () => {
       fireEvent.click(view.getByRole("button", { name: /create account/i }));
       fireEvent.change(view.getByLabelText(/^last name$/i), { target: { value: "Doe" } });
       fireEvent.change(view.getByLabelText(/^first name$/i), { target: { value: "Jane" } });
-      fireEvent.change(view.getByLabelText(/^gender$/i), { target: { value: "female" } });
-      fireEvent.change(view.getByLabelText(/^phone number or email$/i), { target: { value: "jane@example.com" } });
+      fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "jane@example.com" } });
     } else {
       fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "jane@example.com" } });
     }
@@ -173,6 +219,14 @@ describe("LoginPage", () => {
       expect.objectContaining({ method: "POST", credentials: "include" }),
     ));
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    if (mode === "register") {
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+        email: "jane@example.com",
+        name: "Jane Doe",
+        password: "secret123",
+        locale: "en",
+      });
+    }
     expect(replaceMock).toHaveBeenCalledWith("/transactions/new");
   });
 });

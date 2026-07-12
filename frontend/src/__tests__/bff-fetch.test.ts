@@ -1,19 +1,27 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { __resetBffFetchForTests, __setBffRedirectForTests, bffFetch } from "../lib/bff-fetch";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const navigateToLogin = vi.hoisted(() => vi.fn());
+
+vi.mock("../lib/bff-navigation", () => ({ navigateToLogin }));
+
+async function loadBffFetch() {
+  return (await import("../lib/bff-fetch")).bffFetch;
+}
 
 describe("bffFetch", () => {
   beforeEach(() => {
-    __resetBffFetchForTests();
+    vi.useRealTimers();
+    vi.resetModules();
     vi.restoreAllMocks();
+    navigateToLogin.mockReset();
   });
-
-  afterEach(() => __resetBffFetchForTests());
 
   it("uses same-origin credentials while preserving caller headers and body", async () => {
     const response = new Response("{}", { status: 200 });
     const fetchMock = vi.fn().mockResolvedValue(response);
     vi.stubGlobal("fetch", fetchMock);
     const body = JSON.stringify({ value: 1 });
+    const bffFetch = await loadBffFetch();
 
     await expect(bffFetch("/api/bff/items", {
       method: "POST",
@@ -33,28 +41,81 @@ describe("bffFetch", () => {
     expect(headers.has("Authorization")).toBe(false);
   });
 
-  it("rejects cross-origin URLs", async () => {
-    await expect(bffFetch("https://evil.example/api/bff/users/me")).rejects.toThrow(/same-origin/i);
+  it("normalizes a safe same-origin absolute URL", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    const bffFetch = await loadBffFetch();
+
+    await bffFetch(`${window.location.origin}/api/bff/items?q=one`);
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/bff/items?q=one", expect.any(Object));
+  });
+
+  it.each([
+    "https://evil.example/api/bff/users/me",
+    "//evil.example/api/bff/users/me",
+    "/\\evil.example/api/bff/users/me",
+    "/api/bff/items\nnext",
+    "/api/bff/%0aitems",
+    "/api/bff/%5citems",
+    "/api/bff/%7Fitems",
+    "/not-api/items",
+  ])("rejects unsafe URL %s", async (input) => {
+    const bffFetch = await loadBffFetch();
+    await expect(bffFetch(input)).rejects.toThrow(/same-origin \/api/i);
+  });
+
+  it.each([
+    ["username", "user", ""],
+    ["password", "user", "secret"],
+  ])("rejects URL %s even on the current origin", async (_label, username, password) => {
+    const url = new URL("/api/bff/items", window.location.origin);
+    url.username = username;
+    url.password = password;
+    const bffFetch = await loadBffFetch();
+    await expect(bffFetch(url.href)).rejects.toThrow(/same-origin \/api/i);
   });
 
   it("redirects once when concurrent requests receive 401", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 401 }));
-    vi.stubGlobal("fetch", fetchMock);
-    const assign = vi.fn();
-    __setBffRedirectForTests(assign);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
+    const bffFetch = await loadBffFetch();
 
     await Promise.all([bffFetch("/api/bff/a"), bffFetch("/api/bff/b")]);
 
-    expect(assign).toHaveBeenCalledTimes(1);
+    expect(navigateToLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases the guard immediately when navigation throws", async () => {
+    navigateToLogin.mockImplementationOnce(() => { throw new Error("navigation blocked"); });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
+    const bffFetch = await loadBffFetch();
+
+    await expect(bffFetch("/api/bff/a")).resolves.toHaveProperty("status", 401);
+    await bffFetch("/api/bff/b");
+
+    expect(navigateToLogin).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases the guard after canceled navigation timeout", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
+    const bffFetch = await loadBffFetch();
+
+    await bffFetch("/api/bff/a");
+    await bffFetch("/api/bff/b");
+    expect(navigateToLogin).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await bffFetch("/api/bff/c");
+    expect(navigateToLogin).toHaveBeenCalledTimes(2);
   });
 
   it("returns 503 unchanged without redirecting", async () => {
     const response = new Response(null, { status: 503 });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
-    const assign = vi.fn();
-    __setBffRedirectForTests(assign);
+    const bffFetch = await loadBffFetch();
 
     await expect(bffFetch("/api/bff/users/me")).resolves.toBe(response);
-    expect(assign).not.toHaveBeenCalled();
+    expect(navigateToLogin).not.toHaveBeenCalled();
   });
 });
