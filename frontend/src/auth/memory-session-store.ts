@@ -14,6 +14,12 @@ const systemClock: Clock = { now: () => Date.now() };
 
 const cloneSession = (session: WebSession): WebSession => ({ ...session });
 
+const validateLease = (leaseMs: number): void => {
+  if (!Number.isSafeInteger(leaseMs) || leaseMs <= 0) {
+    throw new RangeError("leaseMs must be a positive safe integer");
+  }
+};
+
 export class MemorySessionStore implements SessionStore, RefreshLockStore {
   private readonly sessions = new Map<string, WebSession>();
   private readonly locks = new Map<string, Lock>();
@@ -39,8 +45,12 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
     expectedVersion: number,
     tokens: TokenSet,
   ): Promise<"updated" | "version-conflict" | "missing"> {
-    const session = await this.get(sessionId);
+    const session = this.sessions.get(sessionId);
     if (!session) return "missing";
+    if (session.refreshTokenExpiresAt <= this.clock.now()) {
+      this.sessions.delete(sessionId);
+      return "missing";
+    }
     if (session.tokenVersion !== expectedVersion) return "version-conflict";
     this.sessions.set(sessionId, {
       ...session,
@@ -65,6 +75,7 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
   }
 
   async acquire(sessionId: string, owner: string, leaseMs: number): Promise<boolean> {
+    validateLease(leaseMs);
     const current = this.liveLock(sessionId);
     if (current) return false;
     this.locks.set(sessionId, { owner, expiresAt: this.clock.now() + leaseMs });
@@ -72,6 +83,7 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
   }
 
   async extend(sessionId: string, owner: string, leaseMs: number): Promise<boolean> {
+    validateLease(leaseMs);
     const current = this.liveLock(sessionId);
     if (!current || current.owner !== owner) return false;
     this.locks.set(sessionId, { owner, expiresAt: this.clock.now() + leaseMs });

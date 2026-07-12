@@ -59,4 +59,55 @@ describe("auth configuration", () => {
       readAuthConfig({ BACKEND_REQUEST_TIMEOUT_MS: "0" }),
     ).toThrow("BACKEND_REQUEST_TIMEOUT_MS");
   });
+
+  it.each([
+    { NODE_ENV: "production" },
+    { NODE_ENV: "production", SESSION_STORE_DRIVER: "memory" },
+  ])("rejects memory sessions in production", (environment) => {
+    expect(() => readAuthConfig(environment)).toThrow("production");
+  });
+
+  it.each([undefined, "", "   ", "not-a-url", "https://redis.example.com"])(
+    "rejects invalid Redis URL %s",
+    (redisUrl) => {
+      expect(() =>
+        readAuthConfig({ SESSION_STORE_DRIVER: "redis", REDIS_URL: redisUrl }),
+      ).toThrow("REDIS_URL");
+    },
+  );
+
+  it("accepts valid Redis configuration", () => {
+    expect(
+      readAuthConfig({
+        NODE_ENV: "production",
+        SESSION_STORE_DRIVER: "redis",
+        REDIS_URL: "rediss://redis.example.com:6380/0",
+      }),
+    ).toEqual(
+      expect.objectContaining({
+        sessionStoreDriver: "redis",
+        redisUrl: "rediss://redis.example.com:6380/0",
+      }),
+    );
+  });
+
+  it.each([
+    ["ACCESS_TOKEN_REFRESH_SKEW_SECONDS", "0"],
+    ["ACCESS_TOKEN_REFRESH_SKEW_SECONDS", "-1"],
+    ["ACCESS_TOKEN_REFRESH_SKEW_SECONDS", "0.0015"],
+    ["ACCESS_TOKEN_REFRESH_SKEW_SECONDS", "Infinity"],
+    ["ACCESS_TOKEN_REFRESH_SKEW_SECONDS", String(Number.MAX_SAFE_INTEGER)],
+    ["BACKEND_REQUEST_TIMEOUT_MS", "0"],
+    ["BACKEND_REQUEST_TIMEOUT_MS", "-1"],
+    ["BACKEND_REQUEST_TIMEOUT_MS", "1.5"],
+    ["BACKEND_REQUEST_TIMEOUT_MS", "Infinity"],
+    ["BACKEND_REQUEST_TIMEOUT_MS", String(Number.MAX_SAFE_INTEGER + 1)],
+    ["REFRESH_REQUEST_TIMEOUT_MS", "0"],
+    ["REFRESH_REQUEST_TIMEOUT_MS", "-1"],
+    ["REFRESH_REQUEST_TIMEOUT_MS", "1.5"],
+    ["REFRESH_REQUEST_TIMEOUT_MS", "NaN"],
+    ["REFRESH_REQUEST_TIMEOUT_MS", String(Number.MAX_SAFE_INTEGER + 1)],
+  ])("rejects invalid duration %s=%s", (name, value) => {
+    expect(() => readAuthConfig({ [name]: value })).toThrow(name);
+  });
 });

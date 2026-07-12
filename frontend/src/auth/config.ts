@@ -12,12 +12,20 @@ export type AuthConfig = {
 
 type AuthEnvironment = Record<string, string | undefined>;
 
-const secondsToMilliseconds = (value: string | undefined, fallback: number): number => {
-  const seconds = value === undefined ? fallback : Number(value);
-  if (!Number.isFinite(seconds) || seconds < 0) {
-    throw new Error("ACCESS_TOKEN_REFRESH_SKEW_SECONDS must be a non-negative number");
+const validateMilliseconds = (name: string, milliseconds: number): number => {
+  if (!Number.isSafeInteger(milliseconds) || milliseconds <= 0) {
+    throw new Error(`${name} must resolve to positive safe integer milliseconds`);
   }
-  return seconds * 1_000;
+  return milliseconds;
+};
+
+const secondsToMilliseconds = (
+  name: string,
+  value: string | undefined,
+  fallback: number,
+): number => {
+  const seconds = value === undefined ? fallback : Number(value);
+  return validateMilliseconds(name, seconds * 1_000);
 };
 
 const positiveMilliseconds = (
@@ -26,10 +34,20 @@ const positiveMilliseconds = (
   fallback: number,
 ): number => {
   const milliseconds = value === undefined ? fallback : Number(value);
-  if (!Number.isFinite(milliseconds) || milliseconds <= 0) {
-    throw new Error(`${name} must be a positive number`);
+  return validateMilliseconds(name, milliseconds);
+};
+
+const validRedisUrl = (value: string | undefined): string => {
+  if (!value?.trim()) throw new Error("REDIS_URL is required for Redis sessions");
+  try {
+    const url = new URL(value);
+    if ((url.protocol !== "redis:" && url.protocol !== "rediss:") || !url.hostname) {
+      throw new Error();
+    }
+  } catch {
+    throw new Error("REDIS_URL must be a valid redis:// or rediss:// URL");
   }
-  return milliseconds;
+  return value;
 };
 
 export function readAuthConfig(
@@ -39,11 +57,17 @@ export function readAuthConfig(
   if (driver !== "memory" && driver !== "redis") {
     throw new Error("SESSION_STORE_DRIVER must be either memory or redis");
   }
+  if (environment.NODE_ENV === "production" && driver === "memory") {
+    throw new Error("Memory session storage is not allowed in production");
+  }
+
+  const redisUrl = driver === "redis" ? validRedisUrl(environment.REDIS_URL) : undefined;
 
   return {
     sessionStoreDriver: driver,
-    redisUrl: environment.REDIS_URL,
+    redisUrl,
     accessTokenRefreshSkewMs: secondsToMilliseconds(
+      "ACCESS_TOKEN_REFRESH_SKEW_SECONDS",
       environment.ACCESS_TOKEN_REFRESH_SKEW_SECONDS,
       60,
     ),
