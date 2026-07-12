@@ -1,4 +1,4 @@
-import { navigateToLogin } from "./bff-navigation";
+import { navigateToSessionExpired } from "./bff-navigation";
 import { apiRequestError, type Translate } from "./api-error";
 
 let redirectStarted = false;
@@ -31,7 +31,7 @@ function beginLoginRedirect() {
   if (redirectStarted) return;
   redirectStarted = true;
   try {
-    navigateToLogin();
+    navigateToSessionExpired();
   } catch {
     redirectStarted = false;
     return;
