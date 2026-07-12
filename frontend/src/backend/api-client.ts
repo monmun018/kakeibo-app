@@ -1,6 +1,7 @@
 import "server-only";
 
 import { InvalidRefreshError, RefreshUnavailableError } from "../auth/token-service";
+import { RefreshInfrastructureError } from "../auth/refresh-coordinator";
 import { tokenService } from "../auth/token-service";
 import { sessionService } from "../auth/session-service";
 import { readAuthConfig } from "../auth/config";
@@ -8,14 +9,23 @@ import { readAuthConfig } from "../auth/config";
 type TokenProvider = { getValidAccessToken(sessionId: string, options?: { forceRefresh?: boolean }): Promise<string> };
 type Dependencies = { tokens: TokenProvider; deleteSession(sessionId: string): Promise<void> | void; baseUrl: string; timeoutMs: number; fetcher?: typeof fetch };
 const unavailable = () => new Response(null, { status: 503, headers: { "Retry-After": "1" } });
+const namedError = (error: unknown, ...names: string[]) => error instanceof Error && names.includes(error.name);
 
 export function createBackendFetch(deps: Dependencies) {
   const fetcher = deps.fetcher ?? fetch;
   return async function backendFetch(sessionId: string, path: string, init: RequestInit = {}): Promise<Response> {
+    let normalized: { headers: Headers; bytes?: ArrayBuffer };
+    try {
+      const requestInit = { ...init, ...(init.body instanceof ReadableStream ? { duplex: "half" } : {}) } as RequestInit;
+      const request = new Request(new URL(path, deps.baseUrl), requestInit);
+      normalized = { headers: new Headers(request.headers), bytes: init.body == null ? undefined : await request.arrayBuffer() };
+    } catch (error) { return unavailable(); }
     const call = async (forceRefresh: boolean): Promise<Response> => {
       const token = await deps.tokens.getValidAccessToken(sessionId, forceRefresh ? { forceRefresh: true } : {});
-      const headers = new Headers(init.headers); headers.set("Authorization", `Bearer ${token}`);
-      return fetcher(new URL(path, deps.baseUrl), { ...init, headers, signal: AbortSignal.timeout(deps.timeoutMs) });
+      const headers = new Headers(normalized.headers); headers.set("Authorization", `Bearer ${token}`);
+      const signal = init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(deps.timeoutMs)]) : AbortSignal.timeout(deps.timeoutMs);
+      const body = normalized.bytes === undefined ? undefined : new Uint8Array(normalized.bytes.slice(0));
+      return fetcher(new URL(path, deps.baseUrl), { ...init, body, headers, signal, ...(body && init.body instanceof ReadableStream ? { duplex: "half" } : {}) } as RequestInit);
     };
     try {
       let response = await call(false);
@@ -26,8 +36,8 @@ export function createBackendFetch(deps: Dependencies) {
       if (response.status === 502 || response.status === 503) return unavailable();
       return response;
     } catch (error) {
-      if (error instanceof InvalidRefreshError) { await deps.deleteSession(sessionId); return new Response(null, { status: 401 }); }
-      if (error instanceof RefreshUnavailableError || error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError")) return unavailable();
+      if (error instanceof InvalidRefreshError) { try { await deps.deleteSession(sessionId); } catch { return unavailable(); } return new Response(null, { status: 401 }); }
+      if (error instanceof RefreshInfrastructureError || error instanceof RefreshUnavailableError || error instanceof TypeError || namedError(error, "TimeoutError", "AbortError")) return unavailable();
       throw error;
     }
   };

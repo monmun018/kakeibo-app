@@ -4,53 +4,77 @@ import { randomUUID } from "node:crypto";
 import type { WebSession } from "./auth-types";
 import type { RefreshLockStore, SessionStore } from "./session-store";
 
-type Options = { lockLeaseMs?: number; waitTimeoutMs?: number; pollMs?: number; sleep?: (ms: number) => Promise<void> };
+export class RefreshInfrastructureError extends Error {
+  constructor(cause?: unknown) { super("REFRESH_INFRASTRUCTURE_FAILURE", { cause }); }
+}
+
+type Options = { lockLeaseMs?: number; waitTimeoutMs?: number; pollMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number };
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export class RefreshCoordinator {
   private readonly flights = new Map<string, Promise<WebSession>>();
-  private readonly lockLeaseMs: number; private readonly waitTimeoutMs: number; private readonly pollMs: number; private readonly sleep: (ms: number) => Promise<void>;
-
+  private readonly lockLeaseMs; private readonly waitTimeoutMs; private readonly pollMs; private readonly sleep; private readonly now;
   constructor(private readonly sessions: SessionStore, private readonly locks: RefreshLockStore, options: Options = {}) {
-    this.lockLeaseMs = options.lockLeaseMs ?? 2_000; this.waitTimeoutMs = options.waitTimeoutMs ?? 10_000; this.pollMs = options.pollMs ?? 25; this.sleep = options.sleep ?? delay;
+    this.lockLeaseMs = options.lockLeaseMs ?? 2_000; this.waitTimeoutMs = options.waitTimeoutMs ?? 10_000; this.pollMs = options.pollMs ?? 25; this.sleep = options.sleep ?? delay; this.now = options.now ?? Date.now;
   }
 
-  run(sessionId: string, refresh: (latest: WebSession) => Promise<WebSession>): Promise<WebSession>;
-  run(sessionId: string, observedVersion: number, refresh: (latest: WebSession) => Promise<WebSession>): Promise<WebSession>;
-  async run(sessionId: string, versionOrRefresh: number | ((latest: WebSession) => Promise<WebSession>), maybeRefresh?: (latest: WebSession) => Promise<WebSession>): Promise<WebSession> {
-    const initial = typeof versionOrRefresh === "number" ? null : await this.sessions.get(sessionId);
-    if (typeof versionOrRefresh !== "number" && !initial) throw new Error("SESSION_MISSING");
-    const observedVersion = typeof versionOrRefresh === "number" ? versionOrRefresh : initial!.tokenVersion;
+  run(sessionId: string, refresh: (latest: WebSession, signal: AbortSignal) => Promise<WebSession>): Promise<WebSession>;
+  run(sessionId: string, observedVersion: number, refresh: (latest: WebSession, signal: AbortSignal) => Promise<WebSession>): Promise<WebSession>;
+  async run(sessionId: string, versionOrRefresh: number | ((latest: WebSession, signal: AbortSignal) => Promise<WebSession>), maybeRefresh?: (latest: WebSession, signal: AbortSignal) => Promise<WebSession>): Promise<WebSession> {
+    let observedVersion: number;
+    try {
+      const initial = typeof versionOrRefresh === "number" ? null : await this.sessions.get(sessionId);
+      if (typeof versionOrRefresh !== "number" && !initial) throw new Error("SESSION_MISSING");
+      observedVersion = typeof versionOrRefresh === "number" ? versionOrRefresh : initial!.tokenVersion;
+    } catch (error) { throw this.infrastructure(error); }
     const refresh = typeof versionOrRefresh === "number" ? maybeRefresh! : versionOrRefresh;
     const current = this.flights.get(sessionId); if (current) return current;
     const flight = this.distributed(sessionId, observedVersion, refresh).finally(() => { if (this.flights.get(sessionId) === flight) this.flights.delete(sessionId); });
     this.flights.set(sessionId, flight); return flight;
   }
 
-  private async distributed(sessionId: string, observedVersion: number, refresh: (latest: WebSession) => Promise<WebSession>): Promise<WebSession> {
-    const owner = randomUUID();
-    if (!(await this.locks.acquire(sessionId, owner, this.lockLeaseMs))) return this.waitForNewer(sessionId, observedVersion);
-    let timer: ReturnType<typeof setInterval> | undefined;
+  private async distributed(sessionId: string, observedVersion: number, refresh: (latest: WebSession, signal: AbortSignal) => Promise<WebSession>): Promise<WebSession> {
+    const owner = randomUUID(); let acquired = false; let primary: unknown;
     try {
-      const latest = await this.sessions.get(sessionId);
+      try { acquired = await this.locks.acquire(sessionId, owner, this.lockLeaseMs); } catch (error) { throw this.infrastructure(error); }
+      if (!acquired) return await this.waitForNewer(sessionId, observedVersion);
+      let latest: WebSession | null; try { latest = await this.sessions.get(sessionId); } catch (error) { throw this.infrastructure(error); }
       if (!latest) throw new Error("SESSION_MISSING");
-      if (latest.tokenVersion > observedVersion && latest.refreshTokenExpiresAt > Date.now()) return latest;
-      timer = setInterval(() => { void this.locks.extend(sessionId, owner, this.lockLeaseMs); }, Math.max(1, Math.floor(this.lockLeaseMs / 2)));
-      return await refresh(latest);
-    } finally {
-      if (timer) clearInterval(timer);
-      await this.locks.release(sessionId, owner);
+      if (latest.tokenVersion > observedVersion && latest.refreshTokenExpiresAt > this.now()) return latest;
+      return await this.refreshWhileOwned(sessionId, owner, latest, refresh);
+    } catch (error) { primary = error; throw error; }
+    finally {
+      if (acquired) {
+        try { if (!(await this.locks.release(sessionId, owner))) throw new Error("REFRESH_LOCK_RELEASE_LOST"); }
+        catch (error) { if (!primary) throw this.infrastructure(error); }
+      }
     }
   }
 
+  private async refreshWhileOwned(sessionId: string, owner: string, latest: WebSession, refresh: (latest: WebSession, signal: AbortSignal) => Promise<WebSession>): Promise<WebSession> {
+    const controller = new AbortController(); let timer: ReturnType<typeof setInterval> | undefined; let rejectExtension!: (error: unknown) => void;
+    const extensionFailure = new Promise<never>((_, reject) => { rejectExtension = reject; });
+    let extending = false;
+    timer = setInterval(() => {
+      if (extending) return; extending = true;
+      void this.locks.extend(sessionId, owner, this.lockLeaseMs).then((owned) => {
+        if (!owned) throw new Error("REFRESH_LOCK_OWNERSHIP_LOST");
+      }).catch((error) => { controller.abort(error); rejectExtension(this.infrastructure(error)); }).finally(() => { extending = false; });
+    }, Math.max(1, Math.floor(this.lockLeaseMs / 2)));
+    try { return await Promise.race([refresh(latest, controller.signal), extensionFailure]); }
+    finally { if (timer) clearInterval(timer); controller.abort(); }
+  }
+
   private async waitForNewer(sessionId: string, observedVersion: number): Promise<WebSession> {
-    const deadline = Date.now() + this.waitTimeoutMs;
-    do {
-      const latest = await this.sessions.get(sessionId);
+    const deadline = this.now() + this.waitTimeoutMs;
+    while (true) {
+      let latest: WebSession | null; try { latest = await this.sessions.get(sessionId); } catch (error) { throw this.infrastructure(error); }
       if (!latest) throw new Error("SESSION_MISSING");
       if (latest.tokenVersion > observedVersion) return latest;
-      await this.sleep(this.pollMs);
-    } while (Date.now() < deadline);
-    throw new Error("REFRESH_WAIT_TIMEOUT");
+      const remaining = deadline - this.now();
+      if (remaining <= 0) throw this.infrastructure(new Error("REFRESH_WAIT_TIMEOUT"));
+      try { await this.sleep(Math.min(this.pollMs, remaining)); } catch (error) { throw this.infrastructure(error); }
+    }
   }
+  private infrastructure(error: unknown) { return error instanceof RefreshInfrastructureError ? error : new RefreshInfrastructureError(error); }
 }
