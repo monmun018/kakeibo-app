@@ -37,7 +37,26 @@ vi.mock("recharts", () => ({
   Cell: () => null,
   Pie: () => null,
   PieChart: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
-  ResponsiveContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  ResponsiveContainer: ({
+    children,
+    width,
+    height,
+    minWidth,
+  }: {
+    children?: React.ReactNode;
+    width?: string | number;
+    height?: string | number;
+    minWidth?: string | number;
+  }) => (
+    <div
+      data-testid="responsive-chart"
+      data-chart-width={width}
+      data-chart-height={height}
+      data-chart-min-width={minWidth}
+    >
+      {children}
+    </div>
+  ),
   Tooltip: () => null,
   XAxis: () => null,
   YAxis: () => null,
@@ -286,6 +305,45 @@ describe("ProtectedShell", () => {
     ]));
     await waitFor(() => expect(screen.getByText(/Test User/)).toBeInTheDocument());
     expect(screen.getAllByRole("navigation")).toHaveLength(1);
+  });
+
+  it("gives Dashboard charts valid initial dimensions", async () => {
+    const responses: Record<string, unknown> = {
+      "/api/bff/users/me": { name: "Test User", baseCurrency: "VND" },
+      "/api/bff/reports/net-worth": { baseCurrency: "VND", total: 0, accounts: [] },
+      "/api/bff/reports/monthly-summary": {
+        baseCurrency: "VND",
+        totalIncomeInBase: 0,
+        totalExpenseInBase: 100,
+        summaries: [{
+          currency: "VND",
+          incomeTotal: 0,
+          expenseTotal: 100,
+          balance: -100,
+          byCategory: [{ categoryId: "food", name: "Food", type: "expense", total: 100 }],
+        }],
+      },
+      "/api/bff/reports/cashflow-range": { baseCurrency: "VND", days: [] },
+      "/api/bff/budgets": { items: [] },
+      "/api/bff/transactions": { items: [], page: 0, size: 6, total: 0 },
+      "/api/bff/categories": { items: [] },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const key = Object.keys(responses).find((candidate) => url.startsWith(candidate));
+      return new Response(JSON.stringify(key ? responses[key] : {}), { status: key ? 200 : 404 });
+    }));
+
+    render(<I18nProvider><AppShell><DashboardClient /></AppShell></I18nProvider>);
+
+    await waitFor(() => expect(screen.getAllByTestId("responsive-chart")).toHaveLength(2));
+    const [cashflowChart, categoryChart] = screen.getAllByTestId("responsive-chart");
+    expect(cashflowChart).toHaveAttribute("data-chart-width", "100%");
+    expect(cashflowChart).toHaveAttribute("data-chart-height", "320");
+    expect(cashflowChart).toHaveAttribute("data-chart-min-width", "0");
+    expect(categoryChart).toHaveAttribute("data-chart-width", "100%");
+    expect(categoryChart).toHaveAttribute("data-chart-height", "180");
+    expect(categoryChart).toHaveAttribute("data-chart-min-width", "0");
   });
 
   it("keeps a recoverable Dashboard error inside the shared app shell", async () => {
