@@ -60,3 +60,5 @@ GEMINI.md
 # Local runtime / generated artifacts
 backend/bin/
 ocr-service/deploy/ocr.env
+deploy/nginx/runtime/
+runtime/tls/
