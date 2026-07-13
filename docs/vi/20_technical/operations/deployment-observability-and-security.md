@@ -61,6 +61,15 @@
 - `docker-compose.yml`, `docker-compose.prod.yml`, và Compose file của OCR VM vẫn là các runtime manifest được commit để quy trình deployment sử dụng.
 - Runtime configuration và secret do môi trường deployment được Jenkins quản lý cung cấp; các giá trị này không được commit vào repository.
 
+## HTTPS và layout runtime trên VM chính
+- Endpoint public là `https://${PUBLIC_HOST}`; Nginx trong app Compose chuyển hướng cổng 80 sang 443 và proxy tới frontend nội bộ ở cổng 3000.
+- Production phải đặt `PUBLIC_HOST` thành IP public, sau đó đặt chính xác `APP_ORIGIN=https://<public-host>` và `CORS_ALLOWED_ORIGINS=https://<public-host>`. Không giữ origin HTTP cũ có `:3000`.
+- Certificate cho IP được ký bởi private CA tạo bằng OpenSSL. Trình duyệt sẽ cảnh báo cho đến khi cài `/opt/kakeibo/runtime/tls/ca.crt` làm CA tin cậy; chỉ nên bỏ qua cảnh báo khi test có kiểm soát.
+- Nginx kết thúc TLS và chuyển tiếp scheme gốc. Nginx không cache HTML, BFF, authentication hay API response; HSTS chưa bật trong giai đoạn dùng private CA.
+- Mọi cấu hình runtime trên VM chính nằm dưới `/opt/kakeibo`: app manifest tại `/opt/kakeibo/docker-compose.prod.yml`, Nginx tại `/opt/kakeibo/deploy/nginx`, certificate tại `/opt/kakeibo/runtime/tls`, và observability chạy từ `/opt/kakeibo/observability`.
+- App và observability vẫn là hai Compose project để giữ nguyên project name và persistent volume hiện có. Không dùng `docker compose down --volumes` khi di chuyển hoặc rollback.
+- Khi certificate hết hạn, chỉ chạy `sudo /opt/kakeibo/deploy/nginx/generate-ip-cert.sh "$PUBLIC_HOST" /opt/kakeibo/runtime/tls` sau khi chuyển thư mục TLS cũ sang nơi backup; sau đó chạy `nginx -t` và recreate riêng service Nginx.
+
 ## Luồng release
 Luồng release được hỗ trợ là Jenkins publish artifact và thực hiện deployment:
 

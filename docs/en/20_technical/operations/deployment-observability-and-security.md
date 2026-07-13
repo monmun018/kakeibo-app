@@ -61,6 +61,15 @@
 - `docker-compose.yml`, `docker-compose.prod.yml`, and the OCR VM Compose file remain checked-in runtime manifests consumed by the deployment process.
 - Runtime configuration and secrets are supplied through the Jenkins-managed deployment environment; they are not committed to the repository.
 
+## Main VM HTTPS And Runtime Layout
+- The public application endpoint is `https://${PUBLIC_HOST}`; Nginx in the app Compose project redirects port 80 to 443 and proxies to the internal-only frontend service on port 3000.
+- Production must set `PUBLIC_HOST` to the public IP, then set `APP_ORIGIN=https://<public-host>` and `CORS_ALLOWED_ORIGINS=https://<public-host>` exactly. Do not include the old `:3000` HTTP origin.
+- The IP certificate is signed by a private OpenSSL CA. Browsers show a trust warning until `/opt/kakeibo/runtime/tls/ca.crt` is installed as a trusted CA; bypassing the warning is acceptable only for controlled testing.
+- Nginx terminates TLS and forwards the original scheme. It does not cache HTML, BFF, authentication, or API responses, and HSTS stays disabled during the private-CA rollout.
+- All main-VM runtime configuration lives below `/opt/kakeibo`: the app manifest is `/opt/kakeibo/docker-compose.prod.yml`, Nginx assets are under `/opt/kakeibo/deploy/nginx`, certificates are under `/opt/kakeibo/runtime/tls`, and observability is deployed from `/opt/kakeibo/observability`.
+- The app and observability remain separate Compose projects to retain their existing project names and persistent volumes. Never use `docker compose down --volumes` during relocation or rollback.
+- Regenerate an expired certificate with `sudo /opt/kakeibo/deploy/nginx/generate-ip-cert.sh "$PUBLIC_HOST" /opt/kakeibo/runtime/tls` only after moving the previous TLS directory aside, then validate with `nginx -t` and recreate only the Nginx service.
+
 ## Release Flow
 The supported release path is Jenkins-owned artifact publishing and deployment:
 
