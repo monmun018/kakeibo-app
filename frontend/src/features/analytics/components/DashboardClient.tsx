@@ -358,7 +358,7 @@ function CashflowChart({ days, currency, locale }: { days: CashflowRangeResponse
         </div>
       </div>
       <div className="h-[320px] min-w-0">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height={320} minWidth={0}>
           <AreaChart data={chartData} margin={{ left: 4, right: 16, top: 8, bottom: 8 }}>
             <defs>
               <linearGradient id="incomeFill" x1="0" x2="0" y1="0" y2="1">
@@ -454,8 +454,8 @@ function CategoryPieCard({
         <EmptyInline label="Chưa có dữ liệu danh mục." />
       ) : (
         <div className="mt-4 grid gap-4 sm:grid-cols-[180px_minmax(0,1fr)]">
-          <div className="h-[180px]">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="h-[180px] min-w-0">
+            <ResponsiveContainer width="100%" height={180} minWidth={0}>
               <PieChart>
                 <Pie data={categories} dataKey="value" nameKey="name" innerRadius={52} outerRadius={78} paddingAngle={2}>
                   {categories.map((entry) => (
