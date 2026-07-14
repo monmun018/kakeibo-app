@@ -1,5 +1,5 @@
-import { extractErrorMessage, localizedFetch, type Translate } from "../../../../lib/api-error";
-import { getAccessToken } from "../../../../lib/auth-client";
+import { extractErrorMessage, type Translate } from "../../../../lib/api-error";
+import { bffFetch } from "../../../../lib/bff-fetch";
 
 export type ReceiptListItem = {
   receiptId: string;
@@ -99,19 +99,11 @@ export type Account = { id: string; name: string; currency: string };
 export type Category = { id: string; name: string; type: string };
 export type ApiListResponse<T> = { items?: T[] };
 
-export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
-
-export function getAuthToken(): string {
-  if (typeof window === "undefined") return "";
-  return getAccessToken();
-}
-
 export async function requestJson<T>(path: string, t: Translate, options?: RequestInit): Promise<T> {
   const headers = new Headers(options?.headers || {});
-  const token = getAuthToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
   if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const res = await localizedFetch(t, toApiUrl(path), { ...options, headers });
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  const res = await bffFetch(normalized, { ...options, headers });
   const text = await res.text();
   let payload: unknown = null;
   try {
@@ -126,7 +118,7 @@ export async function requestJson<T>(path: string, t: Translate, options?: Reque
 export function toApiUrl(path: string): string {
   if (path.startsWith("http://") || path.startsWith("https://")) return path;
   const normalized = path.startsWith("/") ? path : `/${path}`;
-  return `${API_BASE_URL}${normalized}`;
+  return `/api/bff${normalized}`;
 }
 
 export function getOrCreateIdempotencyKey(currentKey: string, generator: () => string): string {

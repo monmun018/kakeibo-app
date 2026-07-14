@@ -1,15 +1,15 @@
 "use client";
 
-import { extractErrorMessage, localizedFetch } from "../../../../../../lib/api-error";
+import { extractErrorMessage } from "../../../../../../lib/api-error";
+import { bffFetch } from "../../../../../../lib/bff-fetch";
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FileStack } from "lucide-react";
 import { ProtectedShell } from "../../../../../../components/protected-shell";
 import { Breadcrumb } from "../../../../../../components/breadcrumb";
 import { TransactionsSecondaryNav } from "../../../../../../components/transactions-secondary-nav";
-import { getAccessToken } from "../../../../../../lib/auth-client";
 import { importPdfBreadcrumb } from "../../../../../../lib/route-context";
 import { Button } from "../../../../../../components/button";
 import { PageHeader } from "../../../../../../components/ui/page-header";
@@ -27,9 +27,6 @@ type ImportHistoryDetailResponse = {
   preview: unknown;
 };
 
-const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
-const API_BASE_URL = DEFAULT_API_BASE_URL.trim().replace(/\/+$/, "");
-
 export default function ImportPdfHistoryDetailPage() {
   const { t } = useI18n();
   const params = useParams<{ fileId: string }>();
@@ -37,14 +34,12 @@ export default function ImportPdfHistoryDetailPage() {
   const [detail, setDetail] = useState<ImportHistoryDetailResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const token = useMemo(() => (getAccessToken()), []);
 
   const request = useCallback(
     async <T,>(path: string): Promise<T> => {
-      const res = await localizedFetch(t, `${API_BASE_URL}${path}`, {
+      const res = await bffFetch(path, {
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
       const text = await res.text();
@@ -57,7 +52,7 @@ export default function ImportPdfHistoryDetailPage() {
       if (!res.ok) throw new Error(extractErrorMessage(payload, t));
       return payload as T;
     },
-    [t, token],
+    [t],
   );
 
   useEffect(() => {
