@@ -56,6 +56,9 @@ class AuthServiceTest {
         when(jwtService.generateAccessToken(any(UUID.class), any(String.class), any(String.class))).thenReturn("access-token");
         when(jwtService.generateRefreshToken(any(UUID.class), any(String.class), any(String.class), any(UUID.class)))
                 .thenReturn("refresh-token");
+        Claims accessClaims = Jwts.claims();
+        accessClaims.setExpiration(Date.from(OffsetDateTime.now(ZoneOffset.UTC).plusHours(1).toInstant()));
+        when(jwtService.parseAccessClaims("access-token")).thenReturn(accessClaims);
         Claims refreshClaims = Jwts.claims();
         refreshClaims.setExpiration(Date.from(OffsetDateTime.now(ZoneOffset.UTC).plusDays(7).toInstant()));
         when(jwtService.parseRefreshClaims("refresh-token")).thenReturn(refreshClaims);

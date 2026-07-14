@@ -177,18 +177,25 @@ public class AuthService {
         UUID jti = UUID.randomUUID();
         String access = jwtService.generateAccessToken(user.id(), user.email(), user.role());
         String refresh = jwtService.generateRefreshToken(user.id(), user.email(), user.role(), jti);
-        var claims = jwtService.parseRefreshClaims(refresh);
+        var accessClaims = jwtService.parseAccessClaims(access);
+        var refreshClaims = jwtService.parseRefreshClaims(refresh);
 
         refreshTokenStorePort.save(new StoredRefreshToken(
                 null,
                 user.id(),
                 refresh,
                 jti,
-                OffsetDateTime.ofInstant(claims.getExpiration().toInstant(), ZoneOffset.UTC),
+                OffsetDateTime.ofInstant(refreshClaims.getExpiration().toInstant(), ZoneOffset.UTC),
                 false,
                 now));
 
-        return new AuthResult(access, refresh, "Bearer");
+        return new AuthResult(
+                user.id(),
+                access,
+                refresh,
+                "Bearer",
+                accessClaims.getExpiration().toInstant(),
+                refreshClaims.getExpiration().toInstant());
     }
 
     private IdentityUser findOrCreateGoogleUser(GoogleIdentity googleIdentity, String locale) {

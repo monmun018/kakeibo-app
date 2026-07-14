@@ -1,0 +1,37 @@
+package com.example.kakeibo.platform.config;
+
+import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import org.springframework.stereotype.Component;
+
+@Component
+public class BffSecretStartupValidator {
+
+    private static final String INSECURE_DEFAULT_SECRET = "change-me-dev-bff-secret";
+
+    private final Environment environment;
+    private final String bffSharedSecret;
+
+    public BffSecretStartupValidator(
+            Environment environment,
+            @Value("${app.security.bff.shared-secret}") String bffSharedSecret) {
+        this.environment = environment;
+        this.bffSharedSecret = bffSharedSecret;
+    }
+
+    @PostConstruct
+    void validate() {
+        if (!environment.acceptsProfiles(Profiles.of("prod"))) {
+            return;
+        }
+        if (bffSharedSecret == null
+                || bffSharedSecret.isBlank()
+                || INSECURE_DEFAULT_SECRET.equals(bffSharedSecret)) {
+            throw new IllegalStateException(
+                    "BFF shared secret is not configured securely for prod profile. "
+                            + "Set BFF_SHARED_SECRET to a strong value.");
+        }
+    }
+}
