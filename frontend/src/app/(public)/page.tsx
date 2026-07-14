@@ -3,15 +3,11 @@
 import React, { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Noto_Sans_JP, Plus_Jakarta_Sans } from "next/font/google";
 import { useRouter } from "next/navigation";
-import { useI18n } from "../components/i18n-provider";
-import { extractErrorMessage, localizedFetch } from "../lib/api-error";
-import { clearLegacyTokenStorage, persistAuth, refreshAuth } from "../lib/auth-client";
+import { useI18n } from "../../components/i18n-provider";
+import { extractErrorMessage, localizedFetch } from "../../lib/api-error";
 
-type AuthResponse = { accessToken: string; tokenType?: string };
+type AuthResponse = { authenticated?: boolean };
 type AuthMode = "login" | "register";
-
-const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
-const API_BASE_URL = sanitizeBaseUrl(DEFAULT_API_BASE_URL);
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -54,10 +50,6 @@ declare global {
 }
 
 let googleScriptPromise: Promise<void> | null = null;
-
-function sanitizeBaseUrl(url: string) {
-  return url.trim().replace(/\/+$/, "");
-}
 
 function loadGoogleScript(): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
@@ -112,7 +104,6 @@ export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [hasToken, setHasToken] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   const googleClientId = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "").trim();
@@ -127,26 +118,6 @@ export default function LoginPage() {
     setMode("login");
     resetRegisterUi();
   };
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    clearLegacyTokenStorage();
-    let cancelled = false;
-    const restoreSession = async () => {
-      const result = await refreshAuth();
-      if (!cancelled && result === "authenticated") setHasToken(true);
-    };
-    void restoreSession();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (hasToken) {
-      router.replace("/transactions/new");
-    }
-  }, [hasToken, router]);
 
   useEffect(() => {
     if (mode !== "login" || !googleClientId || !googleButtonRef.current) return;
@@ -167,7 +138,7 @@ export default function LoginPage() {
             setError(null);
             setIsGoogleSubmitting(true);
             try {
-              const response = await localizedFetch(t, `${API_BASE_URL}/auth/google`, {
+              const response = await localizedFetch(t, "/api/auth/google", {
                 method: "POST",
                 credentials: "include",
                 headers: { "Content-Type": "application/json" },
@@ -187,8 +158,7 @@ export default function LoginPage() {
               }
 
               const auth = payload as AuthResponse;
-              persistAuth(auth);
-              setHasToken(true);
+              if (!auth.authenticated) throw new Error(t("auth.googleFailed"));
               router.replace("/transactions/new");
             } catch (err: any) {
               setError(err?.message || t("auth.googleFailed"));
@@ -233,11 +203,9 @@ export default function LoginPage() {
     event.preventDefault();
     setError(null);
 
-    const endpoint = API_BASE_URL;
-
     setIsSubmitting(true);
     try {
-      const path = mode === "login" ? "/auth/login" : "/auth/register";
+      const path = mode === "login" ? "/api/auth/login" : "/api/auth/register";
       const body =
         mode === "register"
           ? {
@@ -253,7 +221,7 @@ export default function LoginPage() {
               gender,
             }
           : { email, password };
-      const response = await localizedFetch(t, `${endpoint}${path}`, {
+      const response = await localizedFetch(t, path, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -273,8 +241,7 @@ export default function LoginPage() {
       }
 
       const auth = payload as AuthResponse;
-      persistAuth(auth);
-      setHasToken(true);
+      if (!auth.authenticated) throw new Error(t("auth.requestFailed"));
       setPassword("");
       router.replace("/transactions/new");
     } catch (err: any) {

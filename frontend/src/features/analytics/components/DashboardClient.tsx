@@ -28,12 +28,10 @@ import {
 import { ProtectedShell } from "../../../components/protected-shell";
 import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
-import { getAccessToken } from "../../../lib/auth-client";
+import { bffFetch } from "../../../lib/bff-fetch";
 import { formatCompactAmount, formatCurrencyAmount, formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
-import { extractErrorMessage, localizedFetch, type Translate } from "../../../lib/api-error";
-
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
+import { extractErrorMessage, type Translate } from "../../../lib/api-error";
 const CATEGORY_COLORS = [
   "var(--color-primary-600)",
   "var(--color-error-500)",
@@ -141,17 +139,8 @@ function amountWithCurrency(value: number, currency: string) {
   }
 }
 
-function requestHeaders() {
-  const headers = new Headers({ "Content-Type": "application/json" });
-  if (typeof window !== "undefined") {
-    const token = getAccessToken();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-  }
-  return headers;
-}
-
 async function request<T>(path: string, t: Translate): Promise<T> {
-  const res = await localizedFetch(t, `${API_BASE_URL}${path}`, { headers: requestHeaders() });
+  const res = await bffFetch(path);
   const text = await res.text();
   const payload = text ? JSON.parse(text) : null;
   if (!res.ok) {

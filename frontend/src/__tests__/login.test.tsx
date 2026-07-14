@@ -2,8 +2,7 @@ import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
-import LoginPage from "../app/page";
-import { clearAuth, getAccessToken } from "../lib/auth-client";
+import LoginPage from "../app/(public)/page";
 
 const replaceMock = vi.fn();
 
@@ -21,7 +20,6 @@ describe("LoginPage", () => {
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "";
     replaceMock.mockReset();
     localStorage.clear();
-    clearAuth();
     delete window.google;
     vi.restoreAllMocks();
     vi.stubGlobal(
@@ -105,21 +103,14 @@ describe("LoginPage", () => {
     );
   });
 
-  it("stores tokens and redirects after successful Google auth", async () => {
+  it("uses token-free BFF Google auth and redirects after success", async () => {
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "google-client-id";
     let callback: ((response: { credential?: string }) => Promise<void> | void) | undefined;
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("/auth/refresh")) {
-        return Promise.resolve({
-          ok: false,
-          status: 401,
-          text: async () => "",
-        });
-      }
       return Promise.resolve({
         ok: true,
-        text: async () => JSON.stringify({ accessToken: "access", tokenType: "Bearer" }),
+        text: async () => JSON.stringify({ authenticated: true }),
       });
     });
     window.google = {
@@ -146,12 +137,9 @@ describe("LoginPage", () => {
     });
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/auth/google"),
+      "/api/auth/google",
       expect.objectContaining({ credentials: "include" }),
     ));
-    await waitFor(() => expect(getAccessToken()).toBe("access"));
-    expect(localStorage.getItem("accessToken")).toBeNull();
-    expect(localStorage.getItem("refreshToken")).toBeNull();
     expect(replaceMock).toHaveBeenCalledWith("/transactions/new");
   });
 });
