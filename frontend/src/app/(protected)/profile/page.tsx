@@ -1,15 +1,15 @@
 "use client";
 
-import { extractErrorMessage, localizedFetch } from "../../../lib/api-error";
+import { extractErrorMessage } from "../../../lib/api-error";
+import { bffFetch } from "../../../lib/bff-fetch";
 
-import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import React, { FormEvent, useCallback, useEffect, useState } from "react";
 import { ChevronRight, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { useI18n } from "../../../components/i18n-provider";
 import { useNotification } from "../../../components/notification-provider";
 import { ProtectedShell } from "../../../components/protected-shell";
 import { Skeleton } from "../../../components/skeleton";
 import { Button } from "../../../components/button";
-import { getAccessToken } from "../../../lib/auth-client";
 
 type Profile = {
   id: string;
@@ -20,13 +20,6 @@ type Profile = {
   createdAt?: string;
   updatedAt?: string;
 };
-
-const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
-const API_BASE_URL = sanitizeBaseUrl(DEFAULT_API_BASE_URL);
-
-function sanitizeBaseUrl(url: string) {
-  return url.trim().replace(/\/+$/, "");
-}
 
 function formatProfileDate(value?: string) {
   if (!value) return "—";
@@ -50,19 +43,16 @@ export default function ProfilePage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  const token = useMemo(() => getAccessToken(), []);
   // notification already initialized above
   const isSettingPassword = Boolean(profile?.googleLinked && !profile?.hasPassword);
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
-      const endpoint = API_BASE_URL;
-      const res = await localizedFetch(t, `${endpoint}${path}`, {
+      const res = await bffFetch(path, {
         ...options,
         headers: {
           "Content-Type": "application/json",
           ...(options?.headers || {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
       const text = await res.text();
@@ -77,7 +67,7 @@ export default function ProfilePage() {
       }
       return payload;
     },
-    [t, token],
+    [t],
   );
 
   const loadProfile = useCallback(async () => {

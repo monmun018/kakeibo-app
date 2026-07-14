@@ -22,12 +22,10 @@ import { useI18n } from "../../../components/i18n-provider";
 import { Surface } from "../../../components/ui/surface";
 import { useNotification } from "../../../components/notification-provider";
 import { ToggleSwitch } from "../../../components/ui/toggle-switch";
-import { getAccessToken } from "../../../lib/auth-client";
+import { bffFetch } from "../../../lib/bff-fetch";
 import { applyThemeToDocument, loadAppSettings, saveAppSettings, type AppSettings, type ThemeMode } from "../../../lib/app-settings";
 import type { Locale } from "../../../i18n/translations";
-import { extractErrorMessage, localizedFetch } from "../../../lib/api-error";
-
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").trim().replace(/\/+$/, "");
+import { extractErrorMessage } from "../../../lib/api-error";
 const currencyOptions = ["VND", "JPY", "USD"];
 
 function downloadJson(filename: string, data: unknown) {
@@ -148,12 +146,8 @@ export default function SettingsPage() {
   useEffect(() => {
     let cancelled = false;
     async function loadProfileCurrency() {
-      const token = getAccessToken();
-      if (!token) return;
       try {
-        const res = await localizedFetch(t, `${API_BASE_URL}/users/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await bffFetch("/users/me");
         if (!res.ok) return;
         const profile = (await res.json()) as { baseCurrency?: string | null };
         const nextCurrency = profile.baseCurrency?.trim().toUpperCase();
@@ -175,12 +169,10 @@ export default function SettingsPage() {
     const normalized = currency.trim().toUpperCase();
     setSavingCurrency(true);
     try {
-      const token = getAccessToken();
-      const res = await localizedFetch(t, `${API_BASE_URL}/users/me`, {
+      const res = await bffFetch("/users/me", {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ baseCurrency: normalized }),
       });

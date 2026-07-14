@@ -11,9 +11,9 @@ import {
   getMoneyFractionDigits,
   getMoneyFractionMode,
 } from "../../../lib/money-format";
-import { getAccessToken } from "../../../lib/auth-client";
+import { bffFetch } from "../../../lib/bff-fetch";
 import { EmptyState, LoadingState } from "../../../components/ui/empty-state";
-import { extractErrorMessage, localizedFetch } from "../../../lib/api-error";
+import { extractErrorMessage } from "../../../lib/api-error";
 
 type Budget = {
   id: string;
@@ -26,16 +26,10 @@ type Budget = {
 };
 type Category = { id: string; name: string; type: "income" | "expense"; icon?: string; color?: string };
 
-const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
-const API_BASE_URL = sanitizeBaseUrl(DEFAULT_API_BASE_URL);
 const FAST_SAVE_THRESHOLD_MS = 300;
 const MIN_PROCESSING_VISIBLE_MS = 500;
 const SUCCESS_VISIBLE_MS = 800;
 const ROW_SUCCESS_HIGHLIGHT_MS = 3000;
-
-function sanitizeBaseUrl(url: string) {
-  return url.trim().replace(/\/+$/, "");
-}
 
 function currentMonth() {
   const now = new Date();
@@ -63,7 +57,6 @@ export default function BudgetsPage() {
   const [error, setError] = useState<string | null>(null);
   const rowTimersRef = useRef<Record<string, number[]>>({});
 
-  const token = useMemo(() => (getAccessToken()), []);
   const fractionDigits = useMemo(() => getMoneyFractionDigits(moneyFractionMode), [moneyFractionMode]);
   const inputPlaceholder = fractionDigits === 0 ? "0" : "0.00";
   const quickAdjustValues = useMemo(
@@ -87,12 +80,11 @@ export default function BudgetsPage() {
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
-      const res = await localizedFetch(t, `${API_BASE_URL}${path}`, {
+      const res = await bffFetch(path, {
         ...options,
         headers: {
           "Content-Type": "application/json",
           ...(options?.headers || {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
       const text = await res.text();
@@ -105,7 +97,7 @@ export default function BudgetsPage() {
       if (!res.ok) throw new Error(extractErrorMessage(payload, t));
       return payload as T;
     },
-    [t, token],
+    [t],
   );
 
   const loadData = useCallback(

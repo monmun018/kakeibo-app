@@ -3,7 +3,6 @@ import { render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import ProfilePage from "../app/(protected)/profile/page";
-import { clearAuth, setAccessToken } from "../lib/auth-client";
 
 vi.mock("../components/protected-shell", () => ({
   ProtectedShell: ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -23,15 +22,12 @@ vi.mock("../components/notification-provider", () => ({
 describe("ProfilePage", () => {
   beforeEach(() => {
     localStorage.clear();
-    clearAuth();
-    setAccessToken("token");
   });
 
   it("shows set password state for Google-only users", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
+    const fetchMock = vi.fn().mockResolvedValue({
         ok: true,
+        status: 200,
         text: async () =>
           JSON.stringify({
             id: "user-id",
@@ -40,8 +36,8 @@ describe("ProfilePage", () => {
             googleLinked: true,
             hasPassword: false,
           }),
-      }),
-    );
+      });
+    vi.stubGlobal("fetch", fetchMock);
 
     const view = render(
       <I18nProvider>
@@ -52,6 +48,11 @@ describe("ProfilePage", () => {
     await waitFor(() => expect(view.getByRole("heading", { name: /set password/i })).toBeInTheDocument());
     expect(view.queryByLabelText(/current password/i)).not.toBeInTheDocument();
     expect(view.getByText(/currently signs in with google only/i)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/bff/users/me",
+      expect.objectContaining({ credentials: "same-origin" }),
+    );
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has("Authorization")).toBe(false);
   });
 
   it("keeps change password state for users with local password", async () => {

@@ -10,8 +10,8 @@ import { Skeleton } from "../../../components/skeleton";
 import { useIsPhone } from "../../../hooks/use-is-phone";
 import { getCategoryIcon, ICON_OPTIONS } from "../../../lib/category-icons";
 import { formatNumberAmount } from "../../../lib/money-format";
-import { extractErrorMessage, localizedFetch } from "../../../lib/api-error";
-import { getAccessToken } from "../../../lib/auth-client";
+import { extractErrorMessage } from "../../../lib/api-error";
+import { bffFetch } from "../../../lib/bff-fetch";
 import { Button } from "../../../components/button";
 import { EmptyState, LoadingState } from "../../../components/ui/empty-state";
 
@@ -31,13 +31,6 @@ type Account = {
 };
 
 type ApiListResponse<T> = { items?: T[] };
-
-const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
-const API_BASE_URL = sanitizeBaseUrl(DEFAULT_API_BASE_URL);
-
-function sanitizeBaseUrl(url: string) {
-  return url.trim().replace(/\/+$/, "");
-}
 
 function formatAmount(value?: number) {
   if (value === undefined || value === null || Number.isNaN(value)) return formatNumberAmount(0);
@@ -69,19 +62,16 @@ export default function AccountsPage() {
     color: `var(--color-primary-500)`,
   });
 
-  const token = useMemo(() => (getAccessToken()), []);
   const isPhone = useIsPhone();
   const notification = useNotification();
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
-      const endpoint = API_BASE_URL;
-      const res = await localizedFetch(t, `${endpoint}${path}`, {
+      const res = await bffFetch(path, {
         ...options,
         headers: {
           "Content-Type": "application/json",
           ...(options?.headers || {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
       const text = await res.text();
@@ -96,7 +86,7 @@ export default function AccountsPage() {
       }
       return payload;
     },
-    [t, token],
+    [t],
   );
 
   const loadAccounts = useCallback(async () => {
