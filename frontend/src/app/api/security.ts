@@ -1,6 +1,7 @@
 export type MutationSecurityOptions = {
   allowedOrigin: string;
   requireJson?: boolean;
+  allowedContentTypes?: readonly string[];
 };
 
 function errorResponse(status: number, code: string): Response {
@@ -24,7 +25,8 @@ export function assertSameOriginMutation(
 
   if (options.requireJson !== false) {
     const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim();
-    if (contentType !== "application/json") {
+    const allowedContentTypes = options.allowedContentTypes ?? ["application/json"];
+    if (!contentType || !allowedContentTypes.includes(contentType)) {
       return errorResponse(415, "UNSUPPORTED_MEDIA_TYPE");
     }
   }
