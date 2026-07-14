@@ -14,9 +14,9 @@
 - Separate frontend and backend deployables
 - Spring Boot backend artifact/container
 - Next.js frontend artifact
-- PostgreSQL as the primary data store
+- PostgreSQL as the primary business data store and Redis 7 as the Next.js web-session store
 - Current PoC runtime is split into:
-  - one main app VM running `frontend`, `backend`, `db`, and `rabbitmq` via Docker Compose
+  - one main app VM running `frontend`, `backend`, `db`, `rabbitmq`, and `redis` via Docker Compose
   - one OCR VM running only `receipt-ocr`
 - OCR calls use the fixed internal endpoint `http://10.148.0.4:8000/ocr/image`
 - Production deploy flow is artifact-first:
@@ -32,7 +32,9 @@
 - Promote to production with controlled rollout
 
 ## Security Summary
-- JWT-based auth
+- Spring-owned JWT authentication behind a Next.js BFF; browsers receive only an opaque `__Host-kakeibo_session` cookie
+- Redis session keys contain only a SHA-256 hash of the opaque ID and expire no later than the refresh token.
+- Production requires `BFF_SHARED_SECRET`, `APP_ORIGIN`, `REDIS_URL`, and `SESSION_STORE_DRIVER=redis`; the BFF secret must never use a `NEXT_PUBLIC_*` name or Docker build argument.
 - Google Sign-In can be enabled by configuring both `GOOGLE_CLIENT_ID` for backend token verification and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` for the frontend button.
 - The Google OAuth web app must include the frontend origin in Authorized JavaScript Origins; popup sign-in still exchanges into the app's own JWT pair before protected API calls.
 - Input validation and authorization in backend
@@ -105,6 +107,7 @@ PYTHONPATH=tools/src python3 -m kakeibo_ops deploy bootstrap-vm
 - GitHub Actions is the source of published images; the VM deploy path pulls from GHCR.
 - On the main app VM, `.env.prod` also stores the fixed OCR endpoint `http://10.148.0.4:8000/ocr/image`.
 - When Google Sign-In is enabled, `.env.prod` should also carry matching `GOOGLE_CLIENT_ID` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` values.
+- `.env.prod` must provide a strong shared `BFF_SHARED_SECRET` to both frontend and backend plus the public `APP_ORIGIN`; Redis defaults to the private Compose address `redis://redis:6379`.
 - On the OCR VM, `ocr.env` stores only OCR runtime settings.
 
 ## Need Confirmation

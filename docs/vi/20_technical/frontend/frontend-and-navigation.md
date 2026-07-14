@@ -11,7 +11,7 @@
 - Next.js App Router
 - TypeScript
 - Tailwind CSS
-- Layout ứng dụng theo kiểu protected shell
+- Protected layout được xác thực ở server với AppShell client được giữ ổn định
 
 ## Ghi chú triển khai điều hướng
 - Sidebar theo nhóm là mô hình điều hướng desktop chính được định hướng.
@@ -23,7 +23,10 @@
 - `/` tiếp tục là entrypoint cho đăng nhập và đăng ký.
 - Đăng nhập email/password vẫn là flow nền.
 - Google Sign-In là flow popup bổ sung dùng Google Identity Services khi có cấu hình `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
-- Đăng nhập Google sẽ đổi Google ID token lấy cặp JWT nội bộ hiện có của ứng dụng ở backend, nên phần còn lại của frontend vẫn giữ nguyên cách đọc `accessToken` / `refreshToken` từ local storage.
+- Browser chỉ xác thực bằng một opaque session cookie có `HttpOnly`. Next.js giữ cặp access/refresh token do backend cấp trong Redis và là bề mặt API duy nhất browser truy cập.
+- Login, register, Google auth, logout và request nghiệp vụ dùng các handler same-origin `/api/auth/**` và `/api/bff/**` có allowlist. Client không đọc hoặc lưu JWT.
+- Protected server layout kiểm tra Redis session trước khi render AppShell. Khi chuyển trang, shell được giữ nguyên và chỉ content boundary thay đổi.
+- Locale được bootstrap từ cookie không nhạy cảm `kakeibo_locale` ngay trong server render, vì vậy HTML đầu tiên và `I18nProvider` dùng cùng ngôn ngữ, không còn hiển thị EN trước do `useEffect`.
 - UI bảo mật ở profile cần phân biệt giữa:
   - user đã có mật khẩu và có thể đổi mật khẩu
   - user chỉ có Google và cần hành động "thiết lập mật khẩu" lần đầu

@@ -14,9 +14,9 @@
 - Frontend và backend là hai deployable tách biệt
 - Backend Spring Boot dưới dạng artifact/container
 - Frontend Next.js dưới dạng artifact
-- PostgreSQL là data store chính
+- PostgreSQL là business data store chính và Redis 7 là web-session store của Next.js
 - Runtime PoC hiện tại được tách thành:
-  - một VM ứng dụng chính chạy `frontend`, `backend`, `db`, và `rabbitmq` bằng Docker Compose
+  - một VM ứng dụng chính chạy `frontend`, `backend`, `db`, `rabbitmq`, và `redis` bằng Docker Compose
   - một VM OCR chỉ chạy `receipt-ocr`
 - Lời gọi OCR dùng endpoint nội bộ cố định `http://10.148.0.4:8000/ocr/image`
 - Flow deploy production theo hướng artifact-first:
@@ -32,7 +32,9 @@
 - Promote lên production với rollout có kiểm soát
 
 ## Tóm tắt security
-- Auth dựa trên JWT
+- Spring vẫn sở hữu JWT phía sau Next.js BFF; browser chỉ nhận opaque cookie `__Host-kakeibo_session`
+- Redis key chỉ chứa SHA-256 của opaque session ID và hết hạn không muộn hơn refresh token.
+- Production bắt buộc có `BFF_SHARED_SECRET`, `APP_ORIGIN`, `REDIS_URL` và `SESSION_STORE_DRIVER=redis`; BFF secret không được đặt dưới tên `NEXT_PUBLIC_*` hoặc Docker build argument.
 - Có thể bật Google Sign-In bằng cách cấu hình đồng thời `GOOGLE_CLIENT_ID` cho backend verify token và `NEXT_PUBLIC_GOOGLE_CLIENT_ID` cho nút ở frontend.
 - OAuth web app của Google phải khai báo frontend origin trong Authorized JavaScript Origins; popup sign-in vẫn được đổi sang cặp JWT nội bộ của ứng dụng trước khi gọi API bảo vệ.
 - Validation input và authorization ở backend
@@ -105,6 +107,7 @@ PYTHONPATH=tools/src python3 -m kakeibo_ops deploy bootstrap-vm
 - GitHub Actions là nguồn publish image; deploy trên VM pull image từ GHCR.
 - On the main app VM, `.env.prod` also stores the fixed OCR endpoint `http://10.148.0.4:8000/ocr/image`.
 - Khi bật Google Sign-In, `.env.prod` cũng nên mang cùng giá trị cho `GOOGLE_CLIENT_ID` và `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
+- `.env.prod` phải cung cấp `BFF_SHARED_SECRET` mạnh cho cả frontend và backend cùng public `APP_ORIGIN`; Redis mặc định dùng địa chỉ Compose private `redis://redis:6379`.
 - On the OCR VM, `ocr.env` stores only OCR runtime settings.
 
 ## Cần xác nhận

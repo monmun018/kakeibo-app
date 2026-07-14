@@ -10,6 +10,11 @@ services:
       - "5432:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kakeibo -d kakeibo"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     restart: unless-stopped
 
   rabbitmq:
@@ -31,12 +36,31 @@ services:
       retries: 10
     restart: unless-stopped
 
+  redis:
+    image: redis:7-alpine
+    container_name: kakeibo-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   backend:
     build: ./backend
     container_name: kakeibo-backend
     depends_on:
-      - db
-      - rabbitmq
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       DB_URL: jdbc:postgresql://db:5432/kakeibo
       DB_USER: kakeibo
@@ -49,6 +73,7 @@ services:
       JWT_SECRET: change-me-dev-secret
       JWT_EXP_SECONDS: 3600
       JWT_REFRESH_EXP_SECONDS: 604800
+      BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:-change-me-dev-bff-secret}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       RECEIPT_OCR_IMAGE_ADAPTER: ${RECEIPT_OCR_IMAGE_ADAPTER:-noop}
       RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:-http://receipt-ocr:8000/ocr/image}
@@ -77,16 +102,24 @@ services:
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_BASE_URL: /api
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
         INTERNAL_API_BASE_URL: http://backend:8080
     container_name: kakeibo-frontend
     depends_on:
-      - backend
+      backend:
+        condition: service_started
+      redis:
+        condition: service_healthy
     environment:
-      NEXT_PUBLIC_API_BASE_URL: /api
       NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
       INTERNAL_API_BASE_URL: http://backend:8080
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+      REDIS_URL: redis://redis:6379
+      SESSION_STORE_DRIVER: redis
+      BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:-change-me-dev-bff-secret}
+      ACCESS_TOKEN_REFRESH_SKEW_SECONDS: ${ACCESS_TOKEN_REFRESH_SKEW_SECONDS:-60}
+      BACKEND_REQUEST_TIMEOUT_MS: ${BACKEND_REQUEST_TIMEOUT_MS:-10000}
+      REFRESH_REQUEST_TIMEOUT_MS: ${REFRESH_REQUEST_TIMEOUT_MS:-10000}
     ports:
       - "3000:3000"
     restart: unless-stopped
@@ -94,3 +127,4 @@ services:
 volumes:
   db_data:
   rabbitmq_data:
+  redis_data:
