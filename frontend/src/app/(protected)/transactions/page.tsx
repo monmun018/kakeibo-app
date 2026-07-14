@@ -1,6 +1,7 @@
 "use client";
 
-import { extractErrorMessage, localizedFetch } from "../../../lib/api-error";
+import { extractErrorMessage } from "../../../lib/api-error";
+import { bffFetch } from "../../../lib/bff-fetch";
 
 import { Dialog, Transition } from "@headlessui/react";
 import { ChangeEvent, Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -10,7 +11,6 @@ import { ProtectedShell } from "../../../components/protected-shell";
 import { useI18n } from "../../../components/i18n-provider";
 import { useNotification } from "../../../components/notification-provider";
 import { TransactionsFilter } from "../../../components/transactions-filter";
-import { getAccessToken } from "../../../lib/auth-client";
 import { navigationState } from "../../../lib/navigation-state";
 import { formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
@@ -75,13 +75,6 @@ type ImportCommitResponse = {
   warnings: number;
   skippedReasons: { rowId: string; reason: string }[];
 };
-
-const DEFAULT_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
-const API_BASE_URL = sanitizeBaseUrl(DEFAULT_API_BASE_URL);
-
-function sanitizeBaseUrl(url: string) {
-  return url.trim().replace(/\/+$/, "");
-}
 
 function formatAmount(value?: number | string) {
   if (value === undefined || value === null) return formatNumberAmount(0);
@@ -181,21 +174,16 @@ function TransactionsLivePage() {
     note: "",
   });
 
-  const token = useMemo(() => (getAccessToken()), []);
   const { t } = useI18n();
   const notification = useNotification();
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
-      const endpoint = API_BASE_URL;
       const headers = new Headers(options?.headers || {});
-      if (token) {
-        headers.set("Authorization", `Bearer ${token}`);
-      }
       if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
       }
-      const res = await localizedFetch(t, `${endpoint}${path}`, { ...options, headers });
+      const res = await bffFetch(path, { ...options, headers });
       const text = await res.text();
       let payload: any = null;
       try {
@@ -208,7 +196,7 @@ function TransactionsLivePage() {
       }
       return payload;
     },
-    [t, token],
+    [t],
   );
 
   const loadRefs = useCallback(async () => {
