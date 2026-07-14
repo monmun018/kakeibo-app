@@ -57,7 +57,13 @@ export function createBffProxy(dependencies: ProxyDependencies) {
     }
 
     const sessionId = readSessionId(request, dependencies.environment);
-    if (!sessionId || !(await dependencies.sessions.get(sessionId))) {
+    let sessionExists = false;
+    try {
+      sessionExists = Boolean(sessionId && (await dependencies.sessions.get(sessionId)));
+    } catch {
+      return errorResponse(503, "SERVICE_UNAVAILABLE");
+    }
+    if (!sessionId || !sessionExists) {
       return errorResponse(401, "UNAUTHENTICATED");
     }
 

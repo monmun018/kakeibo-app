@@ -102,7 +102,7 @@ export class RefreshCoordinator {
     refresh: RefreshOperation,
   ): Promise<TokenSet> {
     const timer = setInterval(() => {
-      void this.locks.extend(sessionId, owner, this.lockLeaseMs);
+      void this.locks.extend(sessionId, owner, this.lockLeaseMs).catch(() => undefined);
     }, Math.max(100, Math.floor(this.lockLeaseMs / 2)));
     timer.unref?.();
     try {

@@ -17,6 +17,7 @@ export function getDefaultAuthHandlers() {
         bffSharedSecret: config.bffSharedSecret,
         allowedOrigin: process.env.APP_ORIGIN ?? "http://localhost:3000",
         environment: process.env.NODE_ENV ?? "development",
+        timeoutMs: config.backendRequestTimeoutMs,
       });
     })();
   }

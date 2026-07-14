@@ -143,4 +143,19 @@ describe("BFF proxy forwarding", () => {
     expect(wrongOrigin.status).toBe(403);
     expect(backendFetch).not.toHaveBeenCalled();
   });
+
+  it("returns a recoverable 503 instead of logging out when Redis is unavailable", async () => {
+    const { sessionId, sessions, backendFetch, proxy } = await fixture();
+    vi.spyOn(sessions, "get").mockRejectedValueOnce(new Error("redis unavailable"));
+
+    const response = await proxy(
+      new Request("http://localhost/api/bff/accounts", {
+        headers: { Cookie: `${sessionCookieName("test")}=${sessionId}` },
+      }),
+      ["accounts"],
+    );
+
+    expect(response.status).toBe(503);
+    expect(backendFetch).not.toHaveBeenCalled();
+  });
 });

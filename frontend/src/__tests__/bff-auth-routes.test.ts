@@ -167,6 +167,21 @@ describe("opaque-session auth routes", () => {
     expect(unauthenticated.status).toBe(401);
   });
 
+  it("returns 503 without clearing auth state when Redis is unavailable", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const { handlers: auth, store } = handlers(fetchImpl);
+    vi.spyOn(store, "get").mockRejectedValueOnce(new Error("redis unavailable"));
+
+    const response = await auth.session(
+      new Request("http://localhost/api/auth/session", {
+        headers: { Cookie: `${sessionCookieName("test")}=${createSessionId()}` },
+      }),
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
   it("session-expired only clears the cookie and redirects to login", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
     const { handlers: auth } = handlers(fetchImpl);

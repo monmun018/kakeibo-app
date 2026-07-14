@@ -1,7 +1,7 @@
 import "server-only";
 
 import { NextResponse } from "next/server";
-import type { TokenSet } from "../../../auth/auth-types";
+import type { TokenSet, WebSession } from "../../../auth/auth-types";
 import {
   readSessionId,
   sessionCookieName,
@@ -22,6 +22,7 @@ type AuthHandlerDependencies = {
   allowedOrigin: string;
   environment: Environment;
   clock?: Clock;
+  timeoutMs?: number;
 };
 
 type PrivateAuthResponse = TokenSet & { userId: string };
@@ -48,6 +49,7 @@ export function createAuthHandlers(dependencies: AuthHandlerDependencies) {
             "X-BFF-Secret": dependencies.bffSharedSecret,
           },
           body: await request.text(),
+          signal: AbortSignal.timeout(dependencies.timeoutMs ?? 10_000),
           cache: "no-store",
         },
       );
@@ -66,13 +68,18 @@ export function createAuthHandlers(dependencies: AuthHandlerDependencies) {
     }
 
     const payload = (await springResponse.json()) as PrivateAuthResponse;
-    const { sessionId } = await sessionService.create(payload.userId, {
-      accessToken: payload.accessToken,
-      refreshToken: payload.refreshToken,
-      accessTokenExpiresAt: payload.accessTokenExpiresAt,
-      refreshTokenExpiresAt: payload.refreshTokenExpiresAt,
-      tokenType: payload.tokenType,
-    });
+    let sessionId: string;
+    try {
+      ({ sessionId } = await sessionService.create(payload.userId, {
+        accessToken: payload.accessToken,
+        refreshToken: payload.refreshToken,
+        accessTokenExpiresAt: payload.accessTokenExpiresAt,
+        refreshTokenExpiresAt: payload.refreshTokenExpiresAt,
+        tokenType: payload.tokenType,
+      }));
+    } catch {
+      return Response.json({ error: { code: "SERVICE_UNAVAILABLE" } }, { status: 503 });
+    }
     const response = NextResponse.json(
       { authenticated: true },
       { headers: { "Cache-Control": "private, no-store" } },
@@ -93,7 +100,12 @@ export function createAuthHandlers(dependencies: AuthHandlerDependencies) {
       if (rejected) return rejected;
 
       const sessionId = readSessionId(request, dependencies.environment);
-      const session = sessionId ? await dependencies.sessions.get(sessionId) : null;
+      let session: WebSession | null = null;
+      try {
+        session = sessionId ? await dependencies.sessions.get(sessionId) : null;
+      } catch {
+        // The browser cookie is still cleared when Redis is unavailable.
+      }
       if (session) {
         try {
           await dependencies.fetchImpl(
@@ -105,6 +117,7 @@ export function createAuthHandlers(dependencies: AuthHandlerDependencies) {
                 "X-BFF-Secret": dependencies.bffSharedSecret,
               },
               body: JSON.stringify({ refreshToken: session.refreshToken }),
+              signal: AbortSignal.timeout(dependencies.timeoutMs ?? 10_000),
               cache: "no-store",
             },
           );
@@ -112,7 +125,13 @@ export function createAuthHandlers(dependencies: AuthHandlerDependencies) {
           // Local logout remains authoritative when Spring is temporarily unavailable.
         }
       }
-      if (sessionId) await dependencies.sessions.delete(sessionId);
+      if (sessionId) {
+        try {
+          await dependencies.sessions.delete(sessionId);
+        } catch {
+          // Redis TTL remains the final cleanup boundary.
+        }
+      }
 
       const response = new NextResponse(null, {
         status: 204,
@@ -124,7 +143,15 @@ export function createAuthHandlers(dependencies: AuthHandlerDependencies) {
 
     async session(request: Request): Promise<Response> {
       const sessionId = readSessionId(request, dependencies.environment);
-      const session = sessionId ? await dependencies.sessions.get(sessionId) : null;
+      let session: WebSession | null;
+      try {
+        session = sessionId ? await dependencies.sessions.get(sessionId) : null;
+      } catch {
+        return Response.json(
+          { error: { code: "SERVICE_UNAVAILABLE" } },
+          { status: 503, headers: { "Cache-Control": "private, no-store" } },
+        );
+      }
       if (!session) {
         return Response.json(
           { authenticated: false },
