@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { Locale, defaultLocale, translations } from "../i18n/translations";
+import { LOCALE_COOKIE_NAME } from "../i18n/locale-cookie";
 
 type I18nContextValue = {
   lang: Locale;
@@ -26,27 +27,22 @@ export function translate(lang: Locale, key: string, params?: Record<string, str
   );
 }
 
-export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Locale>(defaultLocale);
-
-  useEffect(() => {
-    const saved = typeof window !== "undefined" ? (localStorage.getItem(STORAGE_KEY) as Locale | null) : null;
-    if (saved && translations[saved]) {
-      setLangState(saved);
-      document.documentElement.lang = saved;
-      return;
-    }
-    const browser = typeof navigator !== "undefined" ? navigator.language.slice(0, 2) : "en";
-    const match = (["en", "ja", "vi"] as Locale[]).find((l) => browser.startsWith(l));
-    const initial = match || defaultLocale;
-    setLangState(initial);
-    document.documentElement.lang = initial;
-  }, []);
+export function I18nProvider({
+  children,
+  initialLocale = defaultLocale,
+}: {
+  children: React.ReactNode;
+  initialLocale?: Locale;
+}) {
+  const [lang, setLangState] = useState<Locale>(initialLocale);
 
   const setLang = (next: Locale) => {
     setLangState(next);
     if (typeof window !== "undefined") {
       localStorage.setItem(STORAGE_KEY, next);
+      document.cookie = `${LOCALE_COOKIE_NAME}=${next}; Path=/; Max-Age=31536000; SameSite=Lax${
+        window.location.protocol === "https:" ? "; Secure" : ""
+      }`;
       document.documentElement.lang = next;
     }
   };

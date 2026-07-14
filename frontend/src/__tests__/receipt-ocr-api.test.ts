@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { getOrCreateIdempotencyKey } from "../app/tools/receipt-ocr/api";
+import { getOrCreateIdempotencyKey } from "../app/(protected)/tools/receipt-ocr/api";
 
 describe("getOrCreateIdempotencyKey", () => {
   it("reuses the current key when it already exists", () => {

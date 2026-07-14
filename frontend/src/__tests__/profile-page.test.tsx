@@ -2,7 +2,7 @@ import React from "react";
 import { render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
-import ProfilePage from "../app/profile/page";
+import ProfilePage from "../app/(protected)/profile/page";
 import { clearAuth, setAccessToken } from "../lib/auth-client";
 
 vi.mock("../components/protected-shell", () => ({

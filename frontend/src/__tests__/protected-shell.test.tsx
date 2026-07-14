@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import { ProtectedShell } from "../components/protected-shell";
-import { clearAuth, setAccessToken } from "../lib/auth-client";
+import { AppShell } from "../components/app-shell";
 
 let mockPathname = "/dashboard";
 const replaceMock = vi.fn();
@@ -33,23 +33,17 @@ describe("ProtectedShell", () => {
     mockPathname = "/dashboard";
     replaceMock.mockReset();
     localStorage.clear();
-    clearAuth();
-    setAccessToken("test-token");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ name: "Test User", email: "test@example.com" }),
-      }),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
   });
 
   it("renders desktop shell with synced navigation and header identity", async () => {
     render(
       <I18nProvider>
-        <ProtectedShell title="Dashboard" hideContentHeader>
-          <div>Body</div>
-        </ProtectedShell>
+        <AppShell title="Dashboard">
+          <ProtectedShell title="Dashboard" hideContentHeader>
+            <div>Body</div>
+          </ProtectedShell>
+        </AppShell>
       </I18nProvider>,
     );
 
@@ -65,9 +59,11 @@ describe("ProtectedShell", () => {
 
     render(
       <I18nProvider>
-        <ProtectedShell title="New Transaction" hideContentHeader>
-          <div>Body</div>
-        </ProtectedShell>
+        <AppShell title="New Transaction">
+          <ProtectedShell title="New Transaction" hideContentHeader>
+            <div>Body</div>
+          </ProtectedShell>
+        </AppShell>
       </I18nProvider>,
     );
 
@@ -86,9 +82,11 @@ describe("ProtectedShell", () => {
 
     render(
       <I18nProvider>
-        <ProtectedShell title="Import History" hideContentHeader>
-          <div>Body</div>
-        </ProtectedShell>
+        <AppShell title="Import History">
+          <ProtectedShell title="Import History" hideContentHeader>
+            <div>Body</div>
+          </ProtectedShell>
+        </AppShell>
       </I18nProvider>,
     );
 
@@ -99,22 +97,19 @@ describe("ProtectedShell", () => {
     expect(screen.getAllByRole("link", { name: /import pdf/i })[0]).toHaveAttribute("aria-current", "page");
   });
 
-  it("shows service unavailable instead of protected content when the backend is unreachable", async () => {
-    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-
+  it("does not perform a client-side session check before rendering content", async () => {
     render(
       <I18nProvider>
-        <ProtectedShell title="Dashboard" hideContentHeader>
-          <div>Body</div>
-        </ProtectedShell>
+        <AppShell title="Dashboard">
+          <ProtectedShell title="Dashboard" hideContentHeader>
+            <div>Body</div>
+          </ProtectedShell>
+        </AppShell>
       </I18nProvider>,
     );
 
-    expect(await screen.findByRole("heading", { name: /we'll be right back/i })).toBeInTheDocument();
-    expect(screen.getByText(/service is restarting/i)).toBeInTheDocument();
-    expect(screen.getByText(/data and session are safe/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /retry connection/i })).toBeInTheDocument();
-    expect(screen.queryByText("Body")).not.toBeInTheDocument();
+    expect(screen.getByText("Body")).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -123,9 +118,11 @@ describe("ProtectedShell", () => {
 
     render(
       <I18nProvider>
-        <ProtectedShell title="Dashboard" hideContentHeader>
-          <div>Body</div>
-        </ProtectedShell>
+        <AppShell title="Dashboard">
+          <ProtectedShell title="Dashboard" hideContentHeader>
+            <div>Body</div>
+          </ProtectedShell>
+        </AppShell>
       </I18nProvider>,
     );
 
@@ -143,9 +140,11 @@ describe("ProtectedShell", () => {
 
     render(
       <I18nProvider>
-        <ProtectedShell title="Import PDF" hideContentHeader>
-          <div>Body</div>
-        </ProtectedShell>
+        <AppShell title="Import PDF">
+          <ProtectedShell title="Import PDF" hideContentHeader>
+            <div>Body</div>
+          </ProtectedShell>
+        </AppShell>
       </I18nProvider>,
     );
 
