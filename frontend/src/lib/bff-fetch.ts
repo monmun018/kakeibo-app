@@ -1,37 +1,70 @@
-"use client";
+import { navigateToSessionExpired } from "./bff-navigation";
+import { apiRequestError, type Translate } from "./api-error";
 
-let redirectingToLogin = false;
-const defaultRedirect = () => window.location.assign("/");
-let redirectToLogin = defaultRedirect;
+let redirectStarted = false;
+const REDIRECT_GUARD_TIMEOUT_MS = 1_500;
+const UNSAFE_RAW_URL = /[\\\u0000-\u001f\u007f]/;
+const ENCODED_UNSAFE_BYTE = /%(?:0[0-9a-f]|1[0-9a-f]|2f|5c|7f)/i;
 
-export async function bffFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  if (!path.startsWith("/") || path.startsWith("//")) {
-    throw new TypeError("bffFetch path must be an absolute same-origin path");
+function safeApiUrl(input: string) {
+  if (typeof window === "undefined" || UNSAFE_RAW_URL.test(input) || ENCODED_UNSAFE_BYTE.test(input)) {
+    throw new TypeError("bffFetch only accepts same-origin /api/ URLs");
   }
+  let url: URL;
+  try {
+    url = new URL(input, window.location.origin);
+  } catch {
+    throw new TypeError("bffFetch only accepts same-origin /api/ URLs");
+  }
+  if (
+    url.origin !== window.location.origin ||
+    url.username !== "" ||
+    url.password !== "" ||
+    !url.pathname.startsWith("/api/")
+  ) {
+    throw new TypeError("bffFetch only accepts same-origin /api/ URLs");
+  }
+  return `${url.pathname}${url.search}${url.hash}`;
+}
 
+function beginLoginRedirect() {
+  if (redirectStarted) return;
+  redirectStarted = true;
+  try {
+    navigateToSessionExpired();
+  } catch {
+    redirectStarted = false;
+    return;
+  }
+  window.setTimeout(() => {
+    redirectStarted = false;
+  }, REDIRECT_GUARD_TIMEOUT_MS);
+}
+
+export async function bffFetch(path: string, init: RequestInit = {}) {
+  const url = safeApiUrl(path);
   const headers = new Headers(init.headers);
-  headers.delete("Authorization");
-  if (!headers.has("Accept-Language") && typeof document !== "undefined") {
-    headers.set("Accept-Language", document.documentElement.lang || "en");
+  if (!headers.has("Accept-Language") && typeof navigator !== "undefined" && navigator.language) {
+    headers.set("Accept-Language", navigator.language);
   }
 
-  const response = await fetch(`/api/bff${path}`, {
+  const response = await fetch(url, {
     ...init,
-    headers,
     credentials: "same-origin",
+    headers,
   });
-  if (response.status === 401 && !redirectingToLogin && typeof window !== "undefined") {
-    redirectingToLogin = true;
-    redirectToLogin();
+
+  if (response.status === 401 && !redirectStarted && typeof window !== "undefined") {
+    beginLoginRedirect();
   }
+
   return response;
 }
 
-export function resetBffRedirectForTests() {
-  redirectingToLogin = false;
-  redirectToLogin = defaultRedirect;
-}
-
-export function setBffRedirectForTests(redirect: () => void) {
-  redirectToLogin = redirect;
+export async function localizedBffFetch(t: Translate, path: string, init: RequestInit = {}) {
+  try {
+    return await bffFetch(path, init);
+  } catch {
+    throw apiRequestError({ error: { code: "NETWORK_ERROR" } }, t);
+  }
 }

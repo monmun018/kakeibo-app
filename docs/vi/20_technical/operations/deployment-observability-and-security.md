@@ -14,15 +14,15 @@
 - Frontend và backend là hai deployable tách biệt
 - Backend Spring Boot dưới dạng artifact/container
 - Frontend Next.js dưới dạng artifact
-- PostgreSQL là business data store chính và Redis 7 là web-session store của Next.js
+- PostgreSQL là data store chính và Redis 7 là kho phiên BFF ở production
 - Runtime PoC hiện tại được tách thành:
   - một VM ứng dụng chính chạy `frontend`, `backend`, `db`, `rabbitmq`, và `redis` bằng Docker Compose
   - một VM OCR chỉ chạy `receipt-ocr`
 - Lời gọi OCR dùng endpoint nội bộ cố định `http://10.148.0.4:8000/ocr/image`
 - Flow deploy production theo hướng artifact-first:
-  1. GitHub Actions build và publish container image lên GHCR/GitHub Packages
+  1. Jenkins build và publish container image
   2. Release env trên VM trỏ tới image ref cần chạy
-  3. Deploy tool pull và restart VM stack mà không rebuild từ source
+  3. Jenkins deploy các image đã chọn bằng các runtime manifest Compose được commit trong repository
 
 ## Tóm tắt CI/CD
 - Build và test backend/frontend
@@ -32,14 +32,23 @@
 - Promote lên production với rollout có kiểm soát
 
 ## Tóm tắt security
-- Spring vẫn sở hữu JWT phía sau Next.js BFF; browser chỉ nhận opaque cookie `__Host-kakeibo_session`
-- Redis key chỉ chứa SHA-256 của opaque session ID và hết hạn không muộn hơn refresh token.
-- Production bắt buộc có `BFF_SHARED_SECRET`, `APP_ORIGIN`, `REDIS_URL` và `SESSION_STORE_DRIVER=redis`; BFF secret không được đặt dưới tên `NEXT_PUBLIC_*` hoặc Docker build argument.
+- Spring tiếp tục sở hữu credential, JWT, authorization, và business API. Next.js là BFF public: cookie opaque ở trình duyệt -> Next BFF/phiên Redis -> Bearer request nội bộ -> Spring.
+- Access/refresh JWT chỉ tồn tại phía server. Không đưa token vào browser storage, auth response, biến `NEXT_PUBLIC_*`, Docker build argument, hoặc lớp ENV của image.
 - Có thể bật Google Sign-In bằng cách cấu hình đồng thời `GOOGLE_CLIENT_ID` cho backend verify token và `NEXT_PUBLIC_GOOGLE_CLIENT_ID` cho nút ở frontend.
 - OAuth web app của Google phải khai báo frontend origin trong Authorized JavaScript Origins; popup sign-in vẫn được đổi sang cặp JWT nội bộ của ứng dụng trước khi gọi API bảo vệ.
 - Validation input và authorization ở backend
 - Quản lý secret qua biến môi trường ở local, và secret storage được quản lý ở môi trường cloud
 - TLS và hardening hạ tầng được quản lý ở môi trường triển khai
+- Chống CSRF yêu cầu `Origin` khớp chính xác `APP_ORIGIN` cho mutation. Giữ Spring riêng trong mạng Compose để trình duyệt không thể bỏ qua BFF.
+
+## Vận hành phiên
+- Production bắt buộc Redis khỏe, `SESSION_STORE_DRIVER=redis`, `REDIS_URL`, `APP_ORIGIN` đúng chính xác origin public, và cùng một `BFF_SHARED_SECRET` mạnh ở frontend/backend. Shared secret cố ý không có giá trị production mặc định.
+- Redis dùng append-only persistence trên volume `redis_data`. Frontend chỉ khởi động sau khi Redis healthy; backend độc lập vì Spring không dùng Redis.
+- `ACCESS_TOKEN_REFRESH_SKEW_SECONDS`, `BACKEND_REQUEST_TIMEOUT_MS`, và `REFRESH_REQUEST_TIMEOUT_MS` là cấu hình runtime do deployment quản lý, với mặc định Compose lần lượt là 60, 10000, và 10000. Lease của distributed refresh lock được suy ra tập trung theo công thức `REFRESH_REQUEST_TIMEOUT_MS + 1000 ms`; một giây bổ sung là biên an toàn cho độ trễ lập lịch, Redis và dọn dẹp.
+- Rotate `BFF_SHARED_SECRET` trong cùng một release phối hợp backend/frontend. Rollout lệch secret có thể làm token exchange của phiên hiện tại thất bại; cần thay hai service cùng nhau và yêu cầu đăng nhập lại khi cần.
+- `401` nghĩa là phiên browser thiếu hoặc không còn hợp lệ: xóa cookie và redirect đúng một lần. `503` nghĩa là Redis, Spring, hoặc hạ tầng refresh đang lỗi: hiển thị trạng thái phục hồi ngay trong trang và không logout user.
+- Health gate phải kiểm tra Redis `PING`, frontend readiness, và backend health trước promotion. Cảnh báo khi Redis thiếu dung lượng/persistence lỗi, tỷ lệ BFF `503` cao, refresh lỗi, hoặc redirect `401` lặp lại.
+- Thứ tự cutover là Redis, Spring backend tương thích, rồi BFF frontend. JWT cũ trong browser không được migrate; mỗi user cần đăng nhập lại một lần sau cutover.
 
 ## Tóm tắt observability
 - Structured JSON logs
@@ -48,45 +57,27 @@
 - Alerts và tracing sâu hơn vẫn là khu vực cần hardening thêm
 
 ## Tooling production
-- Tooling vận hành canonical hiện nằm dưới `tools/`.
-- Các bề mặt CLI chính:
-  - `python3 -m kakeibo_ops deploy bootstrap-vm`
-  - `python3 -m kakeibo_ops deploy update-vm --scope all`
-  - `python3 -m kakeibo_ops deploy update-vm --scope ocr-only`
-  - `python3 -m kakeibo_ops deploy ui`
-- `scripts/` has been removed. `tools/` is the only supported operational entrypoint.
-- Build/publish image do GitHub Actions xử lý, không nằm trong deploy tool trên VM.
+- Jenkins là orchestrator duy nhất được hỗ trợ cho build và deployment.
+- `docker-compose.yml`, `docker-compose.prod.yml`, và Compose file của OCR VM vẫn là các runtime manifest được commit để quy trình deployment sử dụng.
+- Runtime configuration và secret do môi trường deployment được Jenkins quản lý cung cấp; các giá trị này không được commit vào repository.
+
+## HTTPS và layout runtime trên VM chính
+- Endpoint public là `https://${PUBLIC_HOST}`; Nginx trong app Compose chuyển hướng cổng 80 sang 443 và proxy tới frontend nội bộ ở cổng 3000.
+- Production phải đặt `PUBLIC_HOST` thành IP public, sau đó đặt chính xác `APP_ORIGIN=https://<public-host>` và `CORS_ALLOWED_ORIGINS=https://<public-host>`. Không giữ origin HTTP cũ có `:3000`.
+- Certificate cho IP được ký bởi private CA tạo bằng OpenSSL. Trình duyệt sẽ cảnh báo cho đến khi cài `/opt/kakeibo/runtime/tls/ca.crt` làm CA tin cậy; chỉ nên bỏ qua cảnh báo khi test có kiểm soát.
+- Nginx kết thúc TLS và chuyển tiếp scheme gốc. Nginx không cache HTML, BFF, authentication hay API response; HSTS chưa bật trong giai đoạn dùng private CA.
+- Mọi cấu hình runtime trên VM chính nằm dưới `/opt/kakeibo`: app manifest tại `/opt/kakeibo/docker-compose.prod.yml`, Nginx tại `/opt/kakeibo/deploy/nginx`, certificate tại `/opt/kakeibo/runtime/tls`, và observability chạy từ `/opt/kakeibo/observability`.
+- App và observability vẫn là hai Compose project để giữ nguyên project name và persistent volume hiện có. Không dùng `docker compose down --volumes` khi di chuyển hoặc rollback.
+- Khi certificate hết hạn, chỉ chạy `sudo /opt/kakeibo/deploy/nginx/generate-ip-cert.sh "$PUBLIC_HOST" /opt/kakeibo/runtime/tls` sau khi chuyển thư mục TLS cũ sang nơi backup; sau đó chạy `nginx -t` và recreate riêng service Nginx.
 
 ## Luồng release
-Hướng đi khuyến nghị hiện là GitHub Actions publish image, sau đó VM pull/restart:
+Luồng release được hỗ trợ là Jenkins publish artifact và thực hiện deployment:
 
-1. GitHub Actions publish container image lên GHCR/GitHub Packages.
-2. Xác nhận release env trên VM đang trỏ tới tag image cần chạy.
-3. Khởi động Deploy UI local:
-
-```bash
-PYTHONPATH=tools/src python3 -m kakeibo_ops deploy ui
-```
-
-Luồng Deploy UI:
-1. Chọn scope Update VM: `ALL` hoặc `OCR only`.
-2. Chạy dry-run trước.
-3. Chạy operation đã chọn trên VM target.
-
-Fallback thủ công vẫn khả dụng:
-
-1. Bootstrap each VM once:
-
-```bash
-export REMOTE_USER=gcp-vm
-export SSH_KEY=~/.ssh/dev_env
-
-export REMOTE_HOST=<vm-public-ip>
-PYTHONPATH=tools/src python3 -m kakeibo_ops deploy bootstrap-vm
-```
-
-2. Update main VM bằng `python3 -m kakeibo_ops deploy update-vm --scope all --remote-dir /opt/kakeibo`.
-3. Update riêng OCR bằng `python3 -m kakeibo_ops deploy update-vm --scope ocr-only --remote-dir /opt/kakeibo-ocr`.
+1. Jenkins chạy các stage build và test bắt buộc, sau đó publish các container image đã chọn.
+2. Jenkins cung cấp release environment, gồm image reference và runtime secret.
+3. Jenkins deploy stack ứng dụng chính và OCR từ các Compose manifest được commit trong repository.
+4. Pipeline chạy các smoke check bắt buộc trước khi xem promotion là hoàn tất.
+5. Jenkins lưu bằng chứng smoke cho login/cookie, reload protected route, backend outage trả `503`, xóa phiên trả `401`, concurrent refresh, và mutation cross-origin trả `403`. Source test local không thay thế các kiểm tra này.
 
 ## Hạ tầng PoC
 - Main app VM:
@@ -104,14 +95,11 @@ PYTHONPATH=tools/src python3 -m kakeibo_ops deploy bootstrap-vm
 ## Phân tách môi trường
 - `.env.prod` stores stable runtime settings and secrets.
 - Release env trên VM stores mutable image refs such as `BACKEND_IMAGE`, `FRONTEND_IMAGE`, and `RECEIPT_OCR_IMAGE`.
-- GitHub Actions là nguồn publish image; deploy trên VM pull image từ GHCR.
+- Jenkins là nguồn publish image và sở hữu việc deployment các image đó.
 - On the main app VM, `.env.prod` also stores the fixed OCR endpoint `http://10.148.0.4:8000/ocr/image`.
 - Khi bật Google Sign-In, `.env.prod` cũng nên mang cùng giá trị cho `GOOGLE_CLIENT_ID` và `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
-- `.env.prod` phải cung cấp `BFF_SHARED_SECRET` mạnh cho cả frontend và backend cùng public `APP_ORIGIN`; Redis mặc định dùng địa chỉ Compose private `redis://redis:6379`.
+- Runtime environment do Jenkins quản lý cũng cung cấp `APP_ORIGIN`, `BFF_SHARED_SECRET`, `REDIS_URL`, refresh skew, và request timeout. Secret chỉ tồn tại lúc runtime; Jenkins không bake secret vào frontend image.
 - On the OCR VM, `ocr.env` stores only OCR runtime settings.
-
-## Cần xác nhận
-- Có nên quản lý update release env trên VM bằng một GitHub Actions workflow riêng, hay tiếp tục thủ công.
 
 ## Tài liệu liên quan
 - [system-overview.md](../architecture/system-overview.md)

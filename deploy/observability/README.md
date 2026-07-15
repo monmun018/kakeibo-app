@@ -18,16 +18,23 @@ Alloy reads Docker logs through the host Docker socket and forwards logs to Loki
 
 ## Deploy
 
-Run this on the production host from the repository checkout:
+Jenkins copies this directory to the production runtime tree. Run the stack
+from the consolidated host location, not from a source checkout:
 
 ```bash
-cd ~/dev/kakeibo-app/deploy/observability
+cd /opt/kakeibo/observability
 cp .env.example .env
 vi .env
 docker compose up -d
 ```
 
 Set a real `GRAFANA_ADMIN_PASSWORD` before starting the stack.
+
+The application stack remains at `/opt/kakeibo/docker-compose.prod.yml`, while
+its Nginx configuration and host-only certificates live at
+`/opt/kakeibo/deploy/nginx` and `/opt/kakeibo/runtime/tls`. Keeping both Compose
+projects under `/opt/kakeibo` avoids coupling production runtime state to a Git
+checkout while preserving the existing observability project and named volumes.
 
 ## Access
 

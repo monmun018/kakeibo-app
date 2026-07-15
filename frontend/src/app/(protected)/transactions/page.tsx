@@ -1,7 +1,7 @@
 "use client";
 
 import { extractErrorMessage } from "../../../lib/api-error";
-import { bffFetch } from "../../../lib/bff-fetch";
+import { localizedBffFetch } from "../../../lib/bff-fetch";
 
 import { Dialog, Transition } from "@headlessui/react";
 import { ChangeEvent, Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -183,7 +183,7 @@ function TransactionsLivePage() {
       if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
       }
-      const res = await bffFetch(path, { ...options, headers });
+      const res = await localizedBffFetch(t, `/api/bff${path}`, { ...options, headers });
       const text = await res.text();
       let payload: any = null;
       try {

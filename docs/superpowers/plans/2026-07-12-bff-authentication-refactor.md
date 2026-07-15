@@ -21,6 +21,8 @@
 - Production startup rejects a missing or default `BFF_SHARED_SECRET`; the value is never exposed through `NEXT_PUBLIC_*` or baked into the frontend image.
 - Do not release a long-lived mixed browser-token/BFF-token mode.
 - Preserve unrelated user changes already present in `docker-compose.prod.yml`.
+- Jenkins is the only supported deployment orchestrator; delete the root operations package `tools/` and all `kakeiboctl`, `kakeibo_ops`, and `tools/deploy.targets` guidance.
+- Preserve frontend product routes under `frontend/src/app/tools/`; they are OCR/import features, not the retired operations package.
 
 ---
 
@@ -66,8 +68,10 @@
 ### Infrastructure and documentation
 
 - `frontend/package.json` and lockfile: add `redis`.
-- `docker-compose.yml`, `docker-compose.prod.yml`, `tools/deploy.targets.yaml`: Redis and BFF secrets/configuration.
+- `docker-compose.yml` and `docker-compose.prod.yml`: Redis and BFF secrets/configuration consumed by Jenkins deployments.
 - `docs/en/20_technical/frontend/frontend-and-navigation.md` and Vietnamese equivalent: document opaque sessions and BFF calls.
+- `AGENTS.md` and bilingual operations docs: remove repository-local operations CLI guidance and document Jenkins ownership.
+- Root `tools/`: delete the entire retired Python operations package.
 
 ---
 
@@ -800,7 +804,6 @@ git commit -m "refactor(frontend): remove browser token management"
 **Files:**
 - Modify: `docker-compose.yml`
 - Modify: `docker-compose.prod.yml`
-- Modify: `tools/deploy.targets.yaml`
 - Modify: `frontend/Dockerfile` if runtime env validation requires no build-time secret.
 - Modify: `docs/en/20_technical/frontend/frontend-and-navigation.md`
 - Modify: `docs/vi/20_technical/frontend/frontend-and-navigation.md`
@@ -866,15 +869,68 @@ With Redis, backend, and frontend running:
 - [ ] **Step 7: Commit**
 
 ```bash
-git add docker-compose.yml docker-compose.prod.yml tools/deploy.targets.yaml frontend/Dockerfile docs frontend/src/__tests__/auth-source-audit.test.ts
+git add docker-compose.yml docker-compose.prod.yml frontend/Dockerfile docs frontend/src/__tests__/auth-source-audit.test.ts
 git commit -m "chore(auth): deploy and document bff sessions"
+```
+
+---
+
+### Task 13: Retire the repository operations package for Jenkins
+
+**Files:**
+- Delete: `tools/` recursively, including Python source, tests, shell helpers, packaging files, and README files.
+- Modify: `AGENTS.md`
+- Modify: `.gitignore`
+- Modify: `docs/en/20_technical/operations/deployment-observability-and-security.md`
+- Modify: `docs/vi/20_technical/operations/deployment-observability-and-security.md`
+- Modify: any additional tracked file found by the required source audit.
+
+**Interfaces:**
+- Produces: Jenkins-only deployment guidance with no repository-local operations CLI.
+- Preserves: `frontend/src/app/tools/**` OCR/import product routes and their tests.
+
+- [ ] **Step 1: Record the failing retirement audit**
+
+Run:
+
+```bash
+test ! -d tools
+rg -n "kakeiboctl|kakeibo_ops|tools/deploy\.targets|PYTHONPATH=tools|cd tools" . \
+  --glob '!frontend/node_modules/**' --glob '!frontend/.next/**' --glob '!.git/**'
+```
+
+Expected before removal: `test` exits 1 and `rg` reports `AGENTS.md`, bilingual operations docs, and root `tools/` content.
+
+- [ ] **Step 2: Delete the retired package and update repository guidance**
+
+Delete every tracked file under root `tools/` with `apply_patch`. Remove the obsolete `tools/deploy.targets.yaml` ignore rules from `.gitignore`. Remove the root project-structure, setup, test, and deploy-target bullets for the operations package from `AGENTS.md`. Rewrite the operations sections in both locales so Jenkins owns build/deploy orchestration and the checked-in Compose files remain runtime manifests; do not invent Jenkins job names or credentials that are not present in the repository.
+
+- [ ] **Step 3: Run the retirement audit and regression tests**
+
+Run:
+
+```bash
+test ! -d tools
+! rg -n "kakeiboctl|kakeibo_ops|tools/deploy\.targets|PYTHONPATH=tools|cd tools" . \
+  --glob '!frontend/node_modules/**' --glob '!frontend/.next/**' --glob '!.git/**' \
+  --glob '!docs/superpowers/**'
+cd frontend && npm test && npm run lint
+```
+
+Expected: both source-audit commands exit 0, frontend tests PASS, and TypeScript exits 0. Matches inside the historical design/implementation documents are allowed only where they describe the removal requirement.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add -A tools .gitignore AGENTS.md docs/en/20_technical/operations/deployment-observability-and-security.md docs/vi/20_technical/operations/deployment-observability-and-security.md
+git commit -m "chore(ops): retire repository deploy tooling"
 ```
 
 ---
 
 ## Final Review Checklist
 
-- [ ] Compare every design-spec goal and completion gate to Tasks 1-12.
+- [ ] Compare every design-spec goal and completion gate to Tasks 1-13.
 - [ ] Confirm `/auth/**` remains backward compatible until the frontend cutover is deployed.
 - [ ] Confirm the private BFF secret never enters a browser bundle or public environment variable.
 - [ ] Confirm Redis lock ownership and CAS version tests cover refresh-token rotation races.
@@ -883,3 +939,4 @@ git commit -m "chore(auth): deploy and document bff sessions"
 - [ ] Confirm no infrastructure failure path deletes a valid session.
 - [ ] Confirm production Redis/session configuration survives restart and supports multiple Next instances.
 - [ ] Confirm all required commands and manual smoke cases have recorded evidence before claiming completion.
+- [ ] Confirm root `tools/` is absent, Jenkins is the documented deploy owner, and frontend `/tools/*` routes remain intact.

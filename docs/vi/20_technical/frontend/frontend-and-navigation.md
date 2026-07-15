@@ -11,7 +11,7 @@
 - Next.js App Router
 - TypeScript
 - Tailwind CSS
-- Protected layout được xác thực ở server với AppShell client được giữ ổn định
+- Layout ứng dụng theo kiểu protected shell
 
 ## Ghi chú triển khai điều hướng
 - Sidebar theo nhóm là mô hình điều hướng desktop chính được định hướng.
@@ -23,10 +23,11 @@
 - `/` tiếp tục là entrypoint cho đăng nhập và đăng ký.
 - Đăng nhập email/password vẫn là flow nền.
 - Google Sign-In là flow popup bổ sung dùng Google Identity Services khi có cấu hình `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
-- Browser chỉ xác thực bằng một opaque session cookie có `HttpOnly`. Next.js giữ cặp access/refresh token do backend cấp trong Redis và là bề mặt API duy nhất browser truy cập.
-- Login, register, Google auth, logout và request nghiệp vụ dùng các handler same-origin `/api/auth/**` và `/api/bff/**` có allowlist. Client không đọc hoặc lưu JWT.
-- Protected server layout kiểm tra Redis session trước khi render AppShell. Khi chuyển trang, shell được giữ nguyên và chỉ content boundary thay đổi.
-- Locale được bootstrap từ cookie không nhạy cảm `kakeibo_locale` ngay trong server render, vì vậy HTML đầu tiên và `I18nProvider` dùng cùng ngôn ngữ, không còn hiển thị EN trước do `useEffect`.
+- Google Sign-In gửi Google ID token đến Next.js Route Handler. Spring xác thực token này và chỉ trả cặp JWT của ứng dụng cho BFF phía server.
+- Trình duyệt chỉ nhận cookie phiên opaque với `HttpOnly`, `SameSite=Lax`. Auth JSON không trả token; token không được lưu trong `localStorage`, `sessionStorage`, hoặc biến global của trình duyệt.
+- Request được bảo vệ từ trình duyệt gọi cùng origin qua `/api/bff/*`. Next.js đọc phiên trong Redis, phối hợp single-flight khi refresh access token sắp hết hạn, rồi gọi Spring qua mạng service riêng với `Authorization: Bearer ...`.
+- Request thay đổi dữ liệu tại BFF/auth bắt buộc `Origin` khớp chính xác `APP_ORIGIN`. Phiên thiếu/hết hạn trả `401` và chỉ redirect đăng nhập một lần; sự cố backend, Redis, hoặc refresh trả `503` và giữ phiên để có thể phục hồi.
+- Logout xóa phiên Redis và làm hết hạn cookie opaque. Các tùy chọn UI cục bộ không thuộc auth và vẫn có thể nằm trong browser storage.
 - UI bảo mật ở profile cần phân biệt giữa:
   - user đã có mật khẩu và có thể đổi mật khẩu
   - user chỉ có Google và cần hành động "thiết lập mật khẩu" lần đầu

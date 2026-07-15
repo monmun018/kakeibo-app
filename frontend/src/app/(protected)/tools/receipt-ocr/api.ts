@@ -1,5 +1,5 @@
 import { extractErrorMessage, type Translate } from "../../../../lib/api-error";
-import { bffFetch } from "../../../../lib/bff-fetch";
+import { localizedBffFetch } from "../../../../lib/bff-fetch";
 
 export type ReceiptListItem = {
   receiptId: string;
@@ -102,8 +102,7 @@ export type ApiListResponse<T> = { items?: T[] };
 export async function requestJson<T>(path: string, t: Translate, options?: RequestInit): Promise<T> {
   const headers = new Headers(options?.headers || {});
   if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const normalized = path.startsWith("/") ? path : `/${path}`;
-  const res = await bffFetch(normalized, { ...options, headers });
+  const res = await localizedBffFetch(t, toBffUrl(path), { ...options, headers });
   const text = await res.text();
   let payload: unknown = null;
   try {
@@ -115,10 +114,11 @@ export async function requestJson<T>(path: string, t: Translate, options?: Reque
   return payload as T;
 }
 
-export function toApiUrl(path: string): string {
-  if (path.startsWith("http://") || path.startsWith("https://")) return path;
-  const normalized = path.startsWith("/") ? path : `/${path}`;
-  return `/api/bff${normalized}`;
+export function toBffUrl(path: string): string {
+  const parsed = new URL(path, "http://backend.local");
+  const pathname = parsed.pathname.startsWith("/api/") ? parsed.pathname.slice(4) : parsed.pathname;
+  const normalized = pathname.startsWith("/") ? pathname : `/${pathname}`;
+  return `/api/bff${normalized}${parsed.search}${parsed.hash}`;
 }
 
 export function getOrCreateIdempotencyKey(currentKey: string, generator: () => string): string {

@@ -1,0 +1,184 @@
+import "server-only";
+
+import { NextResponse } from "next/server";
+
+import type { TokenSet } from "../../../auth/auth-types";
+import {
+  SESSION_COOKIE_NAME,
+  isValidSessionId,
+  sessionCookieOptions,
+} from "../../../auth/cookie";
+import { sessionService } from "../../../auth/session-service";
+import { assertSameOriginMutation } from "../security";
+import { JSON_BODY_LIMIT, readBoundedBody } from "../bff/body-limits";
+import { readAuthConfig } from "../../../auth/config";
+
+type PrivateAuthResponse = TokenSet & { userId: string };
+
+const cookieOptions = () => sessionCookieOptions("production");
+const PRIVATE_NO_STORE = "private, no-store";
+
+export function withPrivateNoStore<T extends Response>(response: T): T {
+  response.headers.set("Cache-Control", PRIVATE_NO_STORE);
+  return response;
+}
+
+export function privateJson(body: unknown, status = 200): NextResponse {
+  return NextResponse.json(body, {
+    status,
+    headers: { "Cache-Control": PRIVATE_NO_STORE },
+  });
+}
+
+export function configuredAppOrigin(): string | null {
+  const configured = process.env.APP_ORIGIN;
+  if (!configured) return null;
+  try {
+    const parsed = new URL(configured);
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      parsed.username ||
+      parsed.password ||
+      (configured !== parsed.origin && configured !== `${parsed.origin}/`)
+    ) return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function authMutationRejection(request: Request): NextResponse | null {
+  const allowedOrigin = configuredAppOrigin();
+  if (!allowedOrigin) {
+    return privateJson({ authenticated: false }, 503);
+  }
+  return assertSameOriginMutation(request, allowedOrigin);
+}
+
+export function sessionIdFrom(request: Request): string | null {
+  const raw = request.headers.get("cookie")
+    ?.split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${SESSION_COOKIE_NAME}=`))
+    ?.slice(SESSION_COOKIE_NAME.length + 1);
+  return isValidSessionId(raw) ? raw : null;
+}
+
+export function expireSessionCookie(response: NextResponse): void {
+  response.cookies.set(SESSION_COOKIE_NAME, "", {
+    ...cookieOptions(),
+    maxAge: 0,
+  });
+}
+
+function privateAuthResponse(value: unknown): value is PrivateAuthResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.userId === "string" && candidate.userId.length > 0 &&
+    typeof candidate.accessToken === "string" && candidate.accessToken.length > 0 &&
+    typeof candidate.refreshToken === "string" && candidate.refreshToken.length > 0 &&
+    typeof candidate.accessTokenExpiresAt === "number" &&
+    Number.isSafeInteger(candidate.accessTokenExpiresAt) &&
+    candidate.accessTokenExpiresAt > Date.now() &&
+    typeof candidate.refreshTokenExpiresAt === "number" &&
+    Number.isSafeInteger(candidate.refreshTokenExpiresAt) &&
+    candidate.refreshTokenExpiresAt >= candidate.accessTokenExpiresAt &&
+    candidate.tokenType === "Bearer"
+  );
+}
+
+function privateRequest(operation: "register" | "login" | "google", value: unknown): unknown {
+  if (!value || typeof value !== "object") return value;
+  const input = value as Record<string, unknown>;
+  if (operation === "login") {
+    return { email: input.email, password: input.password };
+  }
+  if (operation === "google") {
+    return { idToken: input.idToken, locale: input.locale };
+  }
+  const name = typeof input.name === "string"
+    ? input.name
+    : [input.firstName, input.lastName]
+        .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+        .map((part) => part.trim())
+        .join(" ");
+  return {
+    email: input.email,
+    password: input.password,
+    name,
+    locale: input.locale,
+  };
+}
+
+export async function authenticate(
+  request: Request,
+  operation: "register" | "login" | "google",
+): Promise<NextResponse> {
+  const rejected = authMutationRejection(request);
+  if (rejected) return rejected;
+
+  const body = await readBoundedBody(request, JSON_BODY_LIMIT);
+  if (!body.ok) {
+    return privateJson({ authenticated: false }, body.reason === "too_large" ? 413 : 400);
+  }
+  let credentials: unknown;
+  try {
+    credentials = JSON.parse(new TextDecoder().decode(body.body));
+  } catch {
+    return privateJson({ authenticated: false }, 400);
+  }
+
+  const backendUrl = process.env.INTERNAL_API_BASE_URL?.replace(/\/+$/, "");
+  const secret = process.env.BFF_SHARED_SECRET;
+  if (!backendUrl || !secret) {
+    return privateJson({ authenticated: false }, 500);
+  }
+
+  let upstream: Response;
+  try {
+    const timeout = AbortSignal.timeout(readAuthConfig().backendRequestTimeoutMs);
+    upstream = await fetch(`${backendUrl}/internal/bff/auth/${operation}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-BFF-Secret": secret,
+      },
+      body: JSON.stringify(privateRequest(operation, credentials)),
+      signal: AbortSignal.any([request.signal, timeout]),
+    });
+  } catch {
+    return privateJson({ authenticated: false }, 503);
+  }
+  if (!upstream.ok) {
+    const status = upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502;
+    return privateJson({ authenticated: false }, status);
+  }
+
+  let bootstrap: unknown;
+  try {
+    bootstrap = await upstream.json();
+  } catch {
+    return privateJson({ authenticated: false }, 502);
+  }
+  if (!privateAuthResponse(bootstrap)) {
+    return privateJson({ authenticated: false }, 502);
+  }
+
+  const { userId, ...tokens } = bootstrap;
+  let sessionId: string;
+  try {
+    ({ sessionId } = await sessionService.create(userId, tokens));
+  } catch {
+    return privateJson({ authenticated: false }, 503);
+  }
+  const response = privateJson({ authenticated: true });
+  response.cookies.set(SESSION_COOKIE_NAME, sessionId, cookieOptions());
+  return response;
+}
+
+export function privateAuthConfig(): { backendUrl: string; secret: string; timeoutMs: number } | null {
+  const backendUrl = process.env.INTERNAL_API_BASE_URL?.replace(/\/+$/, "");
+  const secret = process.env.BFF_SHARED_SECRET;
+  return backendUrl && secret ? { backendUrl, secret, timeoutMs: readAuthConfig().backendRequestTimeoutMs } : null;
+}

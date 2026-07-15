@@ -55,13 +55,8 @@ public class AuthApplicationService {
 
     public record ResetPasswordCommand(String token, String newPassword) {}
 
-    public record AuthResult(
-            UUID userId,
-            String accessToken,
-            String refreshToken,
-            String tokenType,
-            Instant accessTokenExpiresAt,
-            Instant refreshTokenExpiresAt) {}
+    public record AuthResult(UUID userId, String accessToken, String refreshToken, String tokenType,
+            Instant accessTokenExpiresAt, Instant refreshTokenExpiresAt) {}
 
     public record ForgotPasswordResult(String resetToken) {}
 }

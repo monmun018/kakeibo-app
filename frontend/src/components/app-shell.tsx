@@ -2,15 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import React, {
-  ReactNode,
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   ChartPie,
@@ -40,40 +32,34 @@ import {
 } from "../lib/navigation";
 import { navigationState } from "../lib/navigation-state";
 
-type Props = {
-  title?: string;
+export type AppShellPageMetadata = {
+  title: string;
   description?: string;
   actions?: ReactNode;
   showRouteBreadcrumb?: boolean;
   showContentHeader?: boolean;
   hideContentHeader?: boolean;
-  children: ReactNode;
 };
 
-export type AppShellPageConfig = Omit<Props, "children">;
+type PublishedPageMetadata = { metadata: AppShellPageMetadata; owner: symbol; pathname: string };
+type AppShellPageRegistry = {
+  publish: (entry: PublishedPageMetadata) => void;
+  clear: (owner: symbol) => void;
+};
 
-const AppShellPageContext = createContext<
-  ((configuration: AppShellPageConfig | null) => void) | null
->(null);
+const AppShellPageContext = createContext<AppShellPageRegistry | null>(null);
 
-export function useAppShellPage(configuration: AppShellPageConfig) {
-  const configure = useContext(AppShellPageContext);
-  useEffect(() => {
-    if (!configure) return;
-    configure(configuration);
-    return () => configure(null);
-  }, [
-    configure,
-    configuration.actions,
-    configuration.description,
-    configuration.hideContentHeader,
-    configuration.showContentHeader,
-    configuration.showRouteBreadcrumb,
-    configuration.title,
-  ]);
+export function useAppShellPage(pathname: string, metadata: AppShellPageMetadata) {
+  const registry = useContext(AppShellPageContext);
+  const owner = useRef(Symbol("app-shell-page"));
+  useLayoutEffect(() => {
+    registry?.publish({ metadata, owner: owner.current, pathname });
+    return () => registry?.clear(owner.current);
+  }, [metadata, pathname, registry]);
 }
 
 type SidebarMode = "desktop" | "mobile";
+
 const SIDEBAR_STORAGE_KEY = "sidebar-collapsed";
 const SIDEBAR_WIDTH_EXPANDED = "260px";
 const SIDEBAR_WIDTH_COLLAPSED = "76px";
@@ -273,15 +259,19 @@ function LogoutButton({
   label,
   compact,
   onLogout,
+  pending,
 }: {
   label: string;
   compact?: boolean;
   onLogout: () => void;
+  pending: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onLogout}
+      disabled={pending}
+      aria-busy={pending}
       className={`label-lg inline-flex items-center gap-3 rounded-2xl border border-transparent px-3 py-2.5 text-[var(--color-error-800)] transition hover:bg-[var(--color-error-50)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
         compact ? "justify-center" : ""
       }`}
@@ -303,6 +293,7 @@ function Sidebar({
   onToggleCollapsed,
   onNavigate,
   logout,
+  logoutPending,
 }: {
   mode: SidebarMode;
   navItems: NavItem[];
@@ -313,6 +304,7 @@ function Sidebar({
   onToggleCollapsed: () => void;
   onNavigate?: () => void;
   logout: () => void;
+  logoutPending: boolean;
 }) {
   const { t, lang, setLang, locales } = useI18n();
   const compact = mode === "desktop" && collapsed;
@@ -423,6 +415,8 @@ function Sidebar({
             <button
               type="button"
               onClick={logout}
+              disabled={logoutPending}
+              aria-busy={logoutPending}
               className="label-lg mt-4 inline-flex w-full items-center justify-center rounded-2xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-3 text-[var(--color-error-800)] transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
             >
               {t("common.logout")}
@@ -439,7 +433,7 @@ function Sidebar({
                 compact={compact}
               />
             ))}
-            <LogoutButton label={t("common.logout")} compact={compact} onLogout={logout} />
+            <LogoutButton label={t("common.logout")} compact={compact} onLogout={logout} pending={logoutPending} />
           </div>
         )}
       </div>
@@ -503,7 +497,7 @@ function TopHeader({
   );
 }
 
-function MainContent({
+export function AppShellContent({
   pathname,
   title,
   description,
@@ -561,6 +555,7 @@ function ShellFrame({
   onOpenMobileNav,
   onCloseMobileNav,
   logout,
+  logoutPending,
 }: {
   navItems: NavItem[];
   pathname: string;
@@ -577,6 +572,7 @@ function ShellFrame({
   onOpenMobileNav: () => void;
   onCloseMobileNav: () => void;
   logout: () => void;
+  logoutPending: boolean;
 }) {
   const { t } = useI18n();
 
@@ -598,6 +594,7 @@ function ShellFrame({
         planTier={planTier}
         onToggleCollapsed={onToggleCollapsed}
         logout={logout}
+        logoutPending={logoutPending}
       />
 
       <div className="h-screen min-w-0 transition-[margin] duration-300 ease-out lg:ml-[var(--sidebar-width)]">
@@ -631,6 +628,7 @@ function ShellFrame({
               onToggleCollapsed={onToggleCollapsed}
               onNavigate={onCloseMobileNav}
               logout={logout}
+              logoutPending={logoutPending}
             />
           </div>
         </div>
@@ -640,30 +638,20 @@ function ShellFrame({
 }
 
 export function AppShell({
-  title = "",
-  description,
-  actions,
-  showRouteBreadcrumb = true,
-  showContentHeader = false,
-  hideContentHeader = false,
   children,
-}: Props) {
+  fallbackPage,
+}: {
+  children: ReactNode;
+  fallbackPage?: AppShellPageMetadata;
+}) {
   const router = useRouter();
-  const replaceRoute = router.replace;
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [userName, setUserName] = useState("User");
   const [planTier, setPlanTier] = useState<"free" | "paid">("free");
-  const [pageConfiguration, setPageConfiguration] = useState<AppShellPageConfig | null>(null);
+  const [publishedPage, setPublishedPage] = useState<PublishedPageMetadata | null>(null);
+  const [logoutPending, setLogoutPending] = useState(false);
   const { t } = useI18n();
-  const configuredTitle = pageConfiguration?.title || title;
-  const configuredDescription = pageConfiguration?.description ?? description;
-  const configuredActions = pageConfiguration?.actions ?? actions;
-  const configuredShowRouteBreadcrumb =
-    pageConfiguration?.showRouteBreadcrumb ?? showRouteBreadcrumb;
-  const configuredShowContentHeader = pageConfiguration?.showContentHeader ?? showContentHeader;
-  const configuredHideContentHeader = pageConfiguration?.hideContentHeader ?? hideContentHeader;
 
   const desktopNavItems = useMemo(() => {
     const itemsById = new Map(
@@ -681,7 +669,13 @@ export function AppShell({
     ? t(activeNavItem.headerTitleKey ?? activeNavItem.labelKey)
     : activeUtilityLink
       ? t(activeUtilityLink.labelKey)
-      : configuredTitle;
+      : "Kakeibo";
+  const page = publishedPage?.pathname === pathname ? publishedPage.metadata : fallbackPage;
+  const displayShellTitle = fallbackPage?.title ?? shellTitle;
+  const pageRegistry = useMemo<AppShellPageRegistry>(() => ({
+    publish: setPublishedPage,
+    clear: (owner) => setPublishedPage((current) => current?.owner === owner ? null : current),
+  }), []);
 
   const breadcrumbLabel = useMemo(() => {
     const segments = pathname.split("/").filter(Boolean);
@@ -707,13 +701,9 @@ export function AppShell({
   }, [pathname, t]);
 
   useEffect(() => {
-    const localPlan = typeof window !== "undefined" ? localStorage.getItem("planTier") : null;
+    const localPlan = localStorage.getItem("planTier");
     if (localPlan === "paid") setPlanTier("paid");
     if (localPlan === "free") setPlanTier("free");
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
     setSidebarCollapsed(localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1");
   }, []);
 
@@ -740,51 +730,45 @@ export function AppShell({
   }, [navOpen]);
 
   const logout = async () => {
+    if (logoutPending) return;
+    setLogoutPending(true);
     try {
-      await fetch("/api/auth/logout", {
+      const response = await fetch("/api/auth/logout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: "{}",
-        credentials: "same-origin",
       });
+      if (!response.ok) return;
+      router.replace("/");
+      router.refresh();
     } catch {
-      // Navigation still completes; the server expires the session when reachable.
+      // Keep the current shell usable when logout could not be confirmed.
+    } finally {
+      setLogoutPending(false);
     }
-    replaceRoute("/");
-  };
+  }
 
   return (
-    <AppShellPageContext.Provider value={setPageConfiguration}>
-      <ShellFrame
+    <AppShellPageContext.Provider value={pageRegistry}>
+    <ShellFrame
       navItems={desktopNavItems}
       pathname={pathname}
       sidebarCollapsed={sidebarCollapsed}
       navOpen={navOpen}
-      userName={userName}
+      userName={t("nav.profile")}
       planTier={planTier}
-      shellTitle={shellTitle}
-      pageTitle={configuredTitle || shellTitle}
-      subtitle={
-        configuredShowRouteBreadcrumb && breadcrumbLabel !== shellTitle
-          ? breadcrumbLabel
-          : undefined
-      }
-      actions={configuredActions}
+      shellTitle={displayShellTitle}
+      pageTitle={page?.title ?? displayShellTitle}
+      subtitle={page ? (page.showRouteBreadcrumb !== false && breadcrumbLabel !== displayShellTitle ? breadcrumbLabel : page.description) : undefined}
+      actions={page?.actions}
       onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
       onOpenMobileNav={() => setNavOpen(true)}
       onCloseMobileNav={() => setNavOpen(false)}
       logout={logout}
+      logoutPending={logoutPending}
     >
-      <MainContent
-        pathname={pathname}
-        title={configuredTitle}
-        description={configuredDescription}
-        hideContentHeader={configuredHideContentHeader}
-        showContentHeader={configuredShowContentHeader}
-      >
-        {children}
-      </MainContent>
-      </ShellFrame>
+      <div data-testid="app-shell">{children}</div>
+    </ShellFrame>
     </AppShellPageContext.Provider>
   );
 }

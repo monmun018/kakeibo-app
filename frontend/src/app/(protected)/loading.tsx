@@ -1,12 +1,10 @@
 export default function ProtectedLoading() {
   return (
-    <div className="space-y-5" aria-label="Loading page">
-      <div className="h-28 animate-pulse rounded-3xl bg-[var(--color-surface-raised)]" />
-      <div className="grid gap-5 md:grid-cols-3">
-        <div className="h-36 animate-pulse rounded-3xl bg-[var(--color-surface-raised)]" />
-        <div className="h-36 animate-pulse rounded-3xl bg-[var(--color-surface-raised)]" />
-        <div className="h-36 animate-pulse rounded-3xl bg-[var(--color-surface-raised)]" />
+    <main className="fixed inset-x-0 bottom-0 top-[72px] overflow-y-auto px-4 pb-6 pt-5 lg:left-[var(--sidebar-width)] lg:px-6 lg:pt-6">
+      <div className="mx-auto max-w-[1680px] space-y-4" aria-label="Loading page">
+        <div className="h-28 animate-pulse rounded-[20px] bg-[var(--color-surface-muted)]" />
+        <div className="h-64 animate-pulse rounded-[20px] bg-[var(--color-surface-muted)]" />
       </div>
-    </div>
+    </main>
   );
 }

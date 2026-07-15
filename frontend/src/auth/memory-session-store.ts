@@ -1,15 +1,9 @@
 import "server-only";
 
 import type { TokenSet, WebSession } from "./auth-types";
-import type {
-  RefreshLockStore,
-  SessionStore,
-  TokenReplacementResult,
-} from "./session-store";
+import type { RefreshLockStore, SessionStore } from "./session-store";
 
-export type Clock = {
-  now(): number;
-};
+export type Clock = { now(): number };
 
 type Lock = {
   owner: string;
@@ -18,9 +12,13 @@ type Lock = {
 
 const systemClock: Clock = { now: () => Date.now() };
 
-function cloneSession(session: WebSession): WebSession {
-  return { ...session };
-}
+const cloneSession = (session: WebSession): WebSession => ({ ...session });
+
+const validateLease = (leaseMs: number): void => {
+  if (!Number.isSafeInteger(leaseMs) || leaseMs <= 0) {
+    throw new RangeError("leaseMs must be a positive safe integer");
+  }
+};
 
 export class MemorySessionStore implements SessionStore, RefreshLockStore {
   private readonly sessions = new Map<string, WebSession>();
@@ -33,19 +31,27 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
   }
 
   async get(sessionId: string): Promise<WebSession | null> {
-    const session = this.activeSession(sessionId);
-    return session ? cloneSession(session) : null;
+    const session = this.sessions.get(sessionId);
+    if (!session) return null;
+    if (session.refreshTokenExpiresAt <= this.clock.now()) {
+      this.sessions.delete(sessionId);
+      return null;
+    }
+    return cloneSession(session);
   }
 
   async replaceTokens(
     sessionId: string,
     expectedVersion: number,
     tokens: TokenSet,
-  ): Promise<TokenReplacementResult> {
-    const session = this.activeSession(sessionId);
+  ): Promise<"updated" | "version-conflict" | "missing"> {
+    const session = this.sessions.get(sessionId);
     if (!session) return "missing";
+    if (session.refreshTokenExpiresAt <= this.clock.now()) {
+      this.sessions.delete(sessionId);
+      return "missing";
+    }
     if (session.tokenVersion !== expectedVersion) return "version-conflict";
-
     this.sessions.set(sessionId, {
       ...session,
       ...tokens,
@@ -55,53 +61,47 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
   }
 
   async touch(sessionId: string): Promise<void> {
-    const session = this.activeSession(sessionId);
-    if (session) session.lastSeenAt = this.clock.now();
+    const session = this.sessions.get(sessionId);
+    if (!session) return;
+    const now = this.clock.now();
+    if (session.refreshTokenExpiresAt <= now) {
+      this.sessions.delete(sessionId);
+      return;
+    }
+    this.sessions.set(sessionId, {
+      ...session,
+      lastSeenAt: now,
+    });
   }
 
   async delete(sessionId: string): Promise<void> {
     this.sessions.delete(sessionId);
-    this.locks.delete(sessionId);
   }
 
   async acquire(sessionId: string, owner: string, leaseMs: number): Promise<boolean> {
-    this.requirePositiveLease(leaseMs);
-    const lock = this.activeLock(sessionId);
-    if (lock) return false;
-
+    validateLease(leaseMs);
+    const current = this.liveLock(sessionId);
+    if (current) return false;
     this.locks.set(sessionId, { owner, expiresAt: this.clock.now() + leaseMs });
     return true;
   }
 
   async extend(sessionId: string, owner: string, leaseMs: number): Promise<boolean> {
-    this.requirePositiveLease(leaseMs);
-    const lock = this.activeLock(sessionId);
-    if (!lock || lock.owner !== owner) return false;
-
-    lock.expiresAt = this.clock.now() + leaseMs;
+    validateLease(leaseMs);
+    const current = this.liveLock(sessionId);
+    if (!current || current.owner !== owner) return false;
+    this.locks.set(sessionId, { owner, expiresAt: this.clock.now() + leaseMs });
     return true;
   }
 
   async release(sessionId: string, owner: string): Promise<boolean> {
-    const lock = this.activeLock(sessionId);
-    if (!lock || lock.owner !== owner) return false;
-
+    const current = this.liveLock(sessionId);
+    if (!current || current.owner !== owner) return false;
     this.locks.delete(sessionId);
     return true;
   }
 
-  private activeSession(sessionId: string): WebSession | null {
-    const session = this.sessions.get(sessionId);
-    if (!session) return null;
-    if (session.refreshTokenExpiresAt <= this.clock.now()) {
-      this.sessions.delete(sessionId);
-      this.locks.delete(sessionId);
-      return null;
-    }
-    return session;
-  }
-
-  private activeLock(sessionId: string): Lock | null {
+  private liveLock(sessionId: string): Lock | null {
     const lock = this.locks.get(sessionId);
     if (!lock) return null;
     if (lock.expiresAt <= this.clock.now()) {
@@ -109,11 +109,5 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
       return null;
     }
     return lock;
-  }
-
-  private requirePositiveLease(leaseMs: number): void {
-    if (!Number.isFinite(leaseMs) || leaseMs <= 0) {
-      throw new RangeError("leaseMs must be positive");
-    }
   }
 }

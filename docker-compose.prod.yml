@@ -6,10 +6,10 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-kakeibo}
       POSTGRES_USER: ${DB_USER:-kakeibo}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-kakeibo}
-    ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-kakeibo} -d ${POSTGRES_DB:-kakeibo}"]
       interval: 10s
@@ -44,8 +44,8 @@ services:
       - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
+      interval: 5s
+      timeout: 3s
       retries: 10
     restart: unless-stopped
 
@@ -53,15 +53,10 @@ services:
     image: ${BACKEND_IMAGE:-kakeibo/backend:prod}
     container_name: kakeibo-backend
     depends_on:
-      db:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      - db
+      - rabbitmq
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      HOST_IP: ${HOST_IP:-34.84.213.34}
       DB_URL: ${DB_URL:-jdbc:postgresql://db:5432/${POSTGRES_DB:-kakeibo}}
       DB_USER: ${DB_USER:-kakeibo}
       DB_PASSWORD: ${DB_PASSWORD:-kakeibo}
@@ -70,7 +65,7 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-kakeibo}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-kakeibo}
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://34.84.213.34:3000}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS to the exact public frontend origin}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_EXP_SECONDS: ${JWT_EXP_SECONDS:-3600}
       JWT_REFRESH_EXP_SECONDS: ${JWT_REFRESH_EXP_SECONDS:-604800}
@@ -132,16 +127,38 @@ services:
     environment:
       NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
       INTERNAL_API_BASE_URL: ${INTERNAL_API_BASE_URL:-http://backend:8080}
-      APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN to the public frontend origin}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      SESSION_STORE_DRIVER: redis
+      APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN to the exact public frontend origin}
       BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:?Set BFF_SHARED_SECRET}
+      SESSION_STORE_DRIVER: redis
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       ACCESS_TOKEN_REFRESH_SKEW_SECONDS: ${ACCESS_TOKEN_REFRESH_SKEW_SECONDS:-60}
       BACKEND_REQUEST_TIMEOUT_MS: ${BACKEND_REQUEST_TIMEOUT_MS:-10000}
       REFRESH_REQUEST_TIMEOUT_MS: ${REFRESH_REQUEST_TIMEOUT_MS:-10000}
       NODE_ENV: production
+    expose:
+      - "3000"
+    restart: unless-stopped
+
+  nginx:
+    image: ${NGINX_IMAGE:-nginx:1.27-alpine}
+    container_name: kakeibo-nginx
+    depends_on:
+      frontend:
+        condition: service_started
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST to the public IP or hostname}
+      NGINX_ENVSUBST_FILTER: ^PUBLIC_HOST$
     ports:
-      - "3000:3000"
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./runtime/tls:/etc/nginx/tls:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider --no-check-certificate https://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     restart: unless-stopped
 
 volumes:

@@ -9,7 +9,7 @@ import { useNotification } from "../../../components/notification-provider";
 import { ProtectedShell } from "../../../components/protected-shell";
 import { Skeleton } from "../../../components/skeleton";
 import { useIsPhone } from "../../../hooks/use-is-phone";
-import { bffFetch } from "../../../lib/bff-fetch";
+import { localizedBffFetch } from "../../../lib/bff-fetch";
 import { getCategoryIcon, ICON_OPTIONS } from "../../../lib/category-icons";
 import { EmptyState, LoadingState } from "../../../components/ui/empty-state";
 import { extractErrorMessage } from "../../../lib/api-error";
@@ -60,7 +60,7 @@ export default function CategoriesPage() {
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
-      const res = await bffFetch(path, {
+      const res = await localizedBffFetch(t, `/api/bff${path}`, {
         ...options,
         headers: {
           "Content-Type": "application/json",

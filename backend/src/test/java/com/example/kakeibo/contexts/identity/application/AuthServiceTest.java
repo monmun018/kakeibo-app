@@ -20,8 +20,8 @@ import com.example.kakeibo.platform.security.GoogleIdTokenVerifier.GoogleIdentit
 import com.example.kakeibo.platform.security.JwtService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
+import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +30,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 class AuthServiceTest {
+
+    private static final Instant ACCESS_EXPIRES_AT = Instant.parse("2026-07-12T01:00:00Z");
+    private static final Instant REFRESH_EXPIRES_AT = Instant.parse("2026-07-19T00:00:00Z");
 
     private final IdentityUserAccessPort identityUserAccessPort = mock(IdentityUserAccessPort.class);
     private final DefaultCategoryProvisioningPort defaultCategoryProvisioningPort = mock(DefaultCategoryProvisioningPort.class);
@@ -57,10 +60,10 @@ class AuthServiceTest {
         when(jwtService.generateRefreshToken(any(UUID.class), any(String.class), any(String.class), any(UUID.class)))
                 .thenReturn("refresh-token");
         Claims accessClaims = Jwts.claims();
-        accessClaims.setExpiration(Date.from(OffsetDateTime.now(ZoneOffset.UTC).plusHours(1).toInstant()));
+        accessClaims.setExpiration(Date.from(ACCESS_EXPIRES_AT));
         when(jwtService.parseAccessClaims("access-token")).thenReturn(accessClaims);
         Claims refreshClaims = Jwts.claims();
-        refreshClaims.setExpiration(Date.from(OffsetDateTime.now(ZoneOffset.UTC).plusDays(7).toInstant()));
+        refreshClaims.setExpiration(Date.from(REFRESH_EXPIRES_AT));
         when(jwtService.parseRefreshClaims("refresh-token")).thenReturn(refreshClaims);
     }
 
@@ -86,6 +89,9 @@ class AuthServiceTest {
 
         assertThat(result.accessToken()).isEqualTo("access-token");
         assertThat(result.refreshToken()).isEqualTo("refresh-token");
+        assertThat(result.userId()).isEqualTo(userId);
+        assertThat(result.accessTokenExpiresAt()).isEqualTo(ACCESS_EXPIRES_AT);
+        assertThat(result.refreshTokenExpiresAt()).isEqualTo(REFRESH_EXPIRES_AT);
         verify(identityUserAccessPort, never()).save(any());
         verify(defaultCategoryProvisioningPort, never()).provisionDefaults(any(), any());
     }

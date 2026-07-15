@@ -16,7 +16,7 @@ import {
   ReceiptListResponse,
   RegisterUploadResponse,
   requestJson,
-  toApiUrl,
+  toBffUrl,
 } from "./api";
 import { formatReceiptStatus, statusBadgeClass } from "./status";
 
@@ -231,7 +231,7 @@ export default function ReceiptOcrInboxPage() {
                       </Link>
                       {item.previewUrl && (
                         <a
-                          href={toApiUrl(item.previewUrl)}
+                          href={toBffUrl(item.previewUrl)}
                           target="_blank"
                           rel="noreferrer"
                           className="text-xs font-semibold text-sky-700 hover:text-sky-800"

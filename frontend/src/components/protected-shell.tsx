@@ -1,20 +1,32 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { useAppShellPage } from "./app-shell";
+import { ReactNode, useMemo } from "react";
+import { usePathname } from "next/navigation";
+import {
+  AppShellContent,
+  type AppShellPageMetadata,
+  useAppShellPage,
+} from "./app-shell";
 
-type Props = {
-  title: string;
-  description?: string;
-  actions?: ReactNode;
-  showRouteBreadcrumb?: boolean;
-  showContentHeader?: boolean;
-  hideContentHeader?: boolean;
-  children: ReactNode;
-};
+type Props = AppShellPageMetadata & { children: ReactNode };
 
-// Page-level metadata bridge for the stable shell owned by the protected layout.
-export function ProtectedShell({ children, ...configuration }: Props) {
-  useAppShellPage(configuration);
-  return <>{children}</>;
+export function ProtectedShell({ children, ...metadata }: Props) {
+  const pathname = usePathname();
+  const stableMetadata = useMemo(
+    () => metadata,
+    [metadata.actions, metadata.description, metadata.hideContentHeader, metadata.showContentHeader, metadata.showRouteBreadcrumb, metadata.title],
+  );
+  useAppShellPage(pathname, stableMetadata);
+
+  return (
+    <AppShellContent
+      pathname={pathname}
+      title={metadata.title}
+      description={metadata.description}
+      hideContentHeader={metadata.hideContentHeader ?? false}
+      showContentHeader={metadata.showContentHeader ?? false}
+    >
+      {children}
+    </AppShellContent>
+  );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { extractErrorMessage } from "../../../../../../lib/api-error";
-import { bffFetch } from "../../../../../../lib/bff-fetch";
+import { localizedBffFetch } from "../../../../../../lib/bff-fetch";
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -34,14 +34,9 @@ export default function ImportPdfHistoryDetailPage() {
   const [detail, setDetail] = useState<ImportHistoryDetailResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
   const request = useCallback(
     async <T,>(path: string): Promise<T> => {
-      const res = await bffFetch(path, {
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
+      const res = await localizedBffFetch(t, `/api/bff${path}`);
       const text = await res.text();
       let payload: unknown = null;
       try {

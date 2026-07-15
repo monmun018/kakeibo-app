@@ -31,21 +31,6 @@ services:
       retries: 10
     restart: unless-stopped
 
-  redis:
-    image: redis:7-alpine
-    container_name: kakeibo-redis
-    command: ["redis-server", "--appendonly", "yes"]
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    restart: unless-stopped
-
   receipt-ocr:
     build:
       context: ./ocr-service
@@ -78,20 +63,15 @@ services:
     build:
       context: ./frontend
       args:
+        NEXT_PUBLIC_API_BASE_URL: /api
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
         # Route frontend proxy traffic to the backend running on the host machine.
         INTERNAL_API_BASE_URL: http://host.docker.internal:8080
     container_name: kakeibo-frontend
-    depends_on:
-      redis:
-        condition: service_healthy
     environment:
+      NEXT_PUBLIC_API_BASE_URL: /api
       NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
       INTERNAL_API_BASE_URL: http://host.docker.internal:8080
-      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
-      REDIS_URL: redis://redis:6379
-      SESSION_STORE_DRIVER: redis
-      BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:-change-me-dev-bff-secret}
       NODE_ENV: production
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -108,4 +88,3 @@ services:
 volumes:
   db_data:
   rabbitmq_data:
-  redis_data:

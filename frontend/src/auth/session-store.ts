@@ -1,6 +1,6 @@
-import type { TokenSet, WebSession } from "./auth-types";
+import "server-only";
 
-export type TokenReplacementResult = "updated" | "version-conflict" | "missing";
+import type { TokenSet, WebSession } from "./auth-types";
 
 export interface SessionStore {
   create(sessionId: string, session: WebSession): Promise<void>;
@@ -9,7 +9,7 @@ export interface SessionStore {
     sessionId: string,
     expectedVersion: number,
     tokens: TokenSet,
-  ): Promise<TokenReplacementResult>;
+  ): Promise<"updated" | "version-conflict" | "missing">;
   touch(sessionId: string): Promise<void>;
   delete(sessionId: string): Promise<void>;
 }

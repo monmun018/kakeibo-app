@@ -1,5 +1,3 @@
-import { getDefaultAuthHandlers } from "../default-handlers";
+import { authenticate } from "../shared";
 
-export async function POST(request: Request) {
-  return (await getDefaultAuthHandlers()).register(request);
-}
+export const POST = (request: Request) => authenticate(request, "register");

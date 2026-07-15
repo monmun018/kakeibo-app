@@ -1,7 +1,7 @@
 "use client";
 
 import { extractErrorMessage } from "../../../../lib/api-error";
-import { bffFetch } from "../../../../lib/bff-fetch";
+import { localizedBffFetch } from "../../../../lib/bff-fetch";
 
 import { Dispatch, FormEvent, SetStateAction, useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
@@ -130,7 +130,6 @@ export default function NewTransactionPage() {
   const [recentCaptures, setRecentCaptures] = useState<RapidCaptureItem[]>([]);
   const [showHint, setShowHint] = useState(false);
 
-
   const updateRapidForm: Dispatch<SetStateAction<TransactionFormModel>> = useCallback((next) => {
     setRapidFieldErrors({});
     setRapidError(null);
@@ -143,7 +142,7 @@ export default function NewTransactionPage() {
       if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
       }
-      const res = await bffFetch(path, { ...options, headers });
+      const res = await localizedBffFetch(t, `/api/bff${path}`, { ...options, headers });
       const text = await res.text();
       let payload: unknown = null;
       try {

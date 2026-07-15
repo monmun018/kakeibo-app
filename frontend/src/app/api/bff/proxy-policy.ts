@@ -1,42 +1,60 @@
-const POLICY: Readonly<Record<string, ReadonlySet<string>>> = {
-  accounts: new Set(["GET", "POST", "PATCH"]),
-  budgets: new Set(["GET", "POST", "PATCH"]),
-  categories: new Set(["GET", "POST", "PATCH"]),
-  drafts: new Set(["GET", "POST", "PATCH"]),
-  receipts: new Set(["GET", "POST", "PATCH"]),
-  reports: new Set(["GET"]),
-  tools: new Set(["GET", "POST", "PATCH"]),
-  transactions: new Set(["GET", "POST", "PATCH"]),
-  users: new Set(["GET", "POST", "PATCH"]),
-};
+const SAFE_SEGMENT = /^[A-Za-z0-9_-]+$/;
 
-export function normalizePath(path: readonly string[]): string[] | null {
-  if (path.length === 0) return null;
-  const normalized: string[] = [];
-  for (const rawSegment of path) {
-    let segment: string;
-    try {
-      segment = decodeURIComponent(rawSegment);
-    } catch {
-      return null;
-    }
-    if (
-      !segment ||
-      segment === "." ||
-      segment === ".." ||
-      segment.includes("/") ||
-      segment.includes("\\") ||
-      segment.includes("\0")
-    ) {
-      return null;
-    }
-    normalized.push(segment);
-  }
-  return normalized;
+type Method = "GET" | "POST" | "PATCH";
+
+function safePath(path: readonly string[]): boolean {
+  return path.length > 0 && path.every((segment) =>
+    SAFE_SEGMENT.test(segment) && segment !== "." && segment !== ".."
+  );
 }
 
+const isId = (value: string | undefined): boolean => Boolean(value && SAFE_SEGMENT.test(value));
+const exact = (path: readonly string[], ...expected: string[]): boolean =>
+  path.length === expected.length && expected.every((value, index) => path[index] === value);
+
 export function isAllowed(method: string, path: readonly string[]): boolean {
-  const normalized = normalizePath(path);
-  if (!normalized) return false;
-  return POLICY[normalized[0]]?.has(method.toUpperCase()) ?? false;
+  if (!safePath(path)) return false;
+  const normalizedMethod = method.toUpperCase() as Method;
+
+  if (exact(path, "accounts")) return normalizedMethod === "GET" || normalizedMethod === "POST";
+  if (path[0] === "accounts" && path.length === 2 && isId(path[1])) return normalizedMethod === "PATCH";
+  if (path[0] === "accounts" && path.length === 3 && isId(path[1]) && path[2] === "delete") return normalizedMethod === "POST";
+
+  if (exact(path, "budgets")) return normalizedMethod === "GET" || normalizedMethod === "POST";
+
+  if (exact(path, "categories")) return normalizedMethod === "GET" || normalizedMethod === "POST";
+  if (path[0] === "categories" && path.length === 2 && isId(path[1])) return normalizedMethod === "PATCH";
+  if (path[0] === "categories" && path.length === 3 && isId(path[1]) && path[2] === "delete") return normalizedMethod === "POST";
+
+  if (exact(path, "transactions")) return normalizedMethod === "GET" || normalizedMethod === "POST";
+  if (path[0] === "transactions" && path.length === 2 && isId(path[1])) return normalizedMethod === "PATCH";
+  if (path[0] === "transactions" && path.length === 3 && isId(path[1]) && path[2] === "delete") return normalizedMethod === "POST";
+  if (exact(path, "transactions", "import", "pdf", "preview") || exact(path, "transactions", "import", "pdf", "commit")) return normalizedMethod === "POST";
+  if (exact(path, "transactions", "import", "pdf", "history")) return normalizedMethod === "GET";
+  if (path.length === 5 && exact(path.slice(0, 4), "transactions", "import", "pdf", "history") && isId(path[4])) return normalizedMethod === "GET";
+
+  if (path[0] === "reports" && path.length === 2 && ["monthly-summary", "calendar-month", "calendar-day", "net-worth", "cashflow-range"].includes(path[1])) return normalizedMethod === "GET";
+
+  if (exact(path, "users", "me")) return normalizedMethod === "GET" || normalizedMethod === "PATCH";
+  if (exact(path, "users", "me", "password")) return normalizedMethod === "POST";
+
+  if (exact(path, "receipts")) return normalizedMethod === "GET";
+  if (exact(path, "receipts", "uploads", "register")) return normalizedMethod === "POST";
+  if (path[0] === "receipts" && path.length === 2 && isId(path[1])) return normalizedMethod === "GET";
+  if (path[0] === "receipts" && path.length === 3 && isId(path[1]) && ["binary", "retry"].includes(path[2])) return normalizedMethod === "POST";
+  if (path[0] === "receipts" && path.length === 3 && isId(path[1]) && ["draft", "preview"].includes(path[2])) return normalizedMethod === "GET";
+  if (path[0] === "receipts" && path.length === 4 && isId(path[1]) && path[2] === "preview" && path[3] === "content") return normalizedMethod === "GET";
+
+  if (path[0] === "drafts" && path.length === 2 && isId(path[1])) return normalizedMethod === "PATCH";
+  if (path[0] === "drafts" && path.length === 3 && isId(path[1]) && path[2] === "confirm") return normalizedMethod === "POST";
+
+  return false;
+}
+
+export type MutationContentType = "json" | "multipart";
+
+export function mutationContentType(path: readonly string[]): MutationContentType {
+  if (exact(path, "transactions", "import", "pdf", "preview")) return "multipart";
+  if (path[0] === "receipts" && path.length === 3 && isId(path[1]) && path[2] === "binary") return "multipart";
+  return "json";
 }

@@ -1,3 +1,5 @@
+import "server-only";
+
 export type TokenSet = {
   accessToken: string;
   refreshToken: string;

@@ -1,7 +1,7 @@
 "use client";
 
 import { extractErrorMessage } from "../../../lib/api-error";
-import { bffFetch } from "../../../lib/bff-fetch";
+import { localizedBffFetch } from "../../../lib/bff-fetch";
 
 import React, { FormEvent, useCallback, useEffect, useState } from "react";
 import { ChevronRight, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-react";
@@ -48,7 +48,7 @@ export default function ProfilePage() {
 
   const request = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {
-      const res = await bffFetch(path, {
+      const res = await localizedBffFetch(t, `/api/bff${path}`, {
         ...options,
         headers: {
           "Content-Type": "application/json",

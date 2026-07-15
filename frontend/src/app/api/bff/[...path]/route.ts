@@ -1,28 +1,84 @@
 import { backendFetch } from "../../../../backend/api-client";
-import { getSessionStore } from "../../../../auth/redis-session-store";
-import { createBffProxy } from "../proxy";
+import { assertSameOriginMutation } from "../../security";
+import { configuredAppOrigin, privateJson, sessionIdFrom } from "../../auth/shared";
+import { JSON_BODY_LIMIT, MULTIPART_BODY_LIMIT, readBoundedBody, validDeclaredBodyLength } from "../body-limits";
+import { isAllowed, mutationContentType } from "../proxy-policy";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
+type Handler = (request: Request, context: RouteContext) => Promise<Response>;
 
-let defaultProxy: Promise<ReturnType<typeof createBffProxy>> | null = null;
+const REQUEST_HEADERS = ["accept-language", "content-type", "x-correlation-id"];
+const RESPONSE_HEADERS = ["content-type", "content-disposition", "content-language", "x-correlation-id"];
 
-function getDefaultProxy() {
-  if (!defaultProxy) {
-    defaultProxy = (async () =>
-      createBffProxy({
-        sessions: await getSessionStore(),
-        backendFetch,
-        allowedOrigin: process.env.APP_ORIGIN ?? "http://localhost:3000",
-        environment: process.env.NODE_ENV ?? "development",
-      }))();
+function rawPathIsSafe(request: Request, path: readonly string[]): boolean {
+  const pathname = new URL(request.url).pathname;
+  const prefix = "/api/bff/";
+  if (!pathname.startsWith(prefix) || pathname.includes("%") || pathname.includes("\\") || pathname.includes("//")) return false;
+  return pathname.slice(prefix.length) === path.join("/");
+}
+
+function safeRequestHeaders(request: Request, path: readonly string[]): Headers {
+  const headers = new Headers();
+  for (const name of REQUEST_HEADERS) {
+    const value = request.headers.get(name);
+    if (value !== null) headers.set(name, value);
   }
-  return defaultProxy;
+  if (path.length === 3 && path[0] === "drafts" && path[2] === "confirm") {
+    const idempotencyKey = request.headers.get("idempotency-key");
+    if (idempotencyKey !== null) headers.set("idempotency-key", idempotencyKey);
+  }
+  return headers;
 }
 
-async function handle(request: Request, context: RouteContext) {
-  const { path } = await context.params;
-  return (await getDefaultProxy())(request, path);
+function privateResponse(upstream: Response): Response {
+  if (upstream.status === 401) return privateJson({ error: "unauthorized" }, 401);
+  if (upstream.status === 502 || upstream.status === 503 || upstream.status === 504) return privateJson({ error: "service_unavailable" }, 503);
+  const headers = new Headers({ "Cache-Control": "private, no-store" });
+  for (const name of RESPONSE_HEADERS) {
+    const value = upstream.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers });
 }
+
+const handle: Handler = async (request, context) => {
+  const { path } = await context.params;
+  if (!Array.isArray(path) || !isAllowed(request.method, path) || !rawPathIsSafe(request, path)) return privateJson({ error: "not_found" }, 404);
+
+  if (request.method !== "GET") {
+    const appOrigin = configuredAppOrigin();
+    if (!appOrigin) return privateJson({ error: "service_unavailable" }, 503);
+    const contentPolicy = mutationContentType(path);
+    const rejected = assertSameOriginMutation(request, appOrigin, [contentPolicy]);
+    if (rejected) return rejected;
+    const limit = contentPolicy === "multipart" ? MULTIPART_BODY_LIMIT : JSON_BODY_LIMIT;
+    if (!validDeclaredBodyLength(request, limit)) return privateJson({ error: "payload_too_large" }, 413);
+  }
+
+  const sessionId = sessionIdFrom(request);
+  if (!sessionId) return privateJson({ error: "unauthorized" }, 401);
+
+  const url = new URL(request.url);
+  const backendPath = `/${path.join("/")}${url.search}`;
+  let body: ArrayBuffer | undefined;
+  if (request.method !== "GET") {
+    const limit = mutationContentType(path) === "multipart" ? MULTIPART_BODY_LIMIT : JSON_BODY_LIMIT;
+    const result = await readBoundedBody(request, limit);
+    if (!result.ok) return privateJson({ error: result.reason === "too_large" ? "payload_too_large" : "bad_request" }, result.reason === "too_large" ? 413 : 400);
+    body = result.body;
+  }
+
+  try {
+    const upstream = await backendFetch(sessionId, backendPath, {
+      method: request.method,
+      headers: safeRequestHeaders(request, path),
+      body,
+    });
+    return privateResponse(upstream);
+  } catch {
+    return privateJson({ error: "service_unavailable" }, 503);
+  }
+};
 
 export const GET = handle;
 export const POST = handle;

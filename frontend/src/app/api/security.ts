@@ -1,34 +1,39 @@
-export type MutationSecurityOptions = {
-  allowedOrigin: string;
-  requireJson?: boolean;
-  allowedContentTypes?: readonly string[];
-};
+import "server-only";
 
-function errorResponse(status: number, code: string): Response {
-  return Response.json({ error: { code } }, { status });
-}
+import { NextResponse } from "next/server";
+
+const JSON_CONTENT_TYPE = /^application\/json(?:\s*;\s*charset=[^;\s]+)?$/i;
+const MULTIPART_CONTENT_TYPE = /^multipart\/form-data;\s*boundary=[^;\s]+$/i;
+const PRIVATE_NO_STORE = "private, no-store";
+
+const securityError = (error: string, status: number) =>
+  NextResponse.json({ error }, {
+    status,
+    headers: { "Cache-Control": PRIVATE_NO_STORE },
+  });
 
 export function assertSameOriginMutation(
   request: Request,
-  options: MutationSecurityOptions,
-): Response | null {
+  allowedOrigin: string,
+  acceptedContentTypes: readonly ("json" | "multipart")[] = ["json"],
+): NextResponse | null {
   const suppliedOrigin = request.headers.get("origin");
   let expected: string;
   let supplied: string;
   try {
-    expected = new URL(options.allowedOrigin).origin;
+    expected = new URL(allowedOrigin).origin;
     supplied = suppliedOrigin ? new URL(suppliedOrigin).origin : "";
   } catch {
-    return errorResponse(403, "INVALID_ORIGIN");
+    return securityError("forbidden", 403);
   }
-  if (!supplied || supplied !== expected) return errorResponse(403, "INVALID_ORIGIN");
-
-  if (options.requireJson !== false) {
-    const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim();
-    const allowedContentTypes = options.allowedContentTypes ?? ["application/json"];
-    if (!contentType || !allowedContentTypes.includes(contentType)) {
-      return errorResponse(415, "UNSUPPORTED_MEDIA_TYPE");
-    }
+  if (!suppliedOrigin || supplied !== expected || suppliedOrigin !== supplied) {
+    return securityError("forbidden", 403);
+  }
+  const contentType = request.headers.get("content-type") ?? "";
+  const accepted = (acceptedContentTypes.includes("json") && JSON_CONTENT_TYPE.test(contentType)) ||
+    (acceptedContentTypes.includes("multipart") && MULTIPART_CONTENT_TYPE.test(contentType));
+  if (!accepted) {
+    return securityError("unsupported_media_type", 415);
   }
   return null;
 }

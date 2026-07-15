@@ -1,5 +1,17 @@
-import { getDefaultAuthHandlers } from "../default-handlers";
+import { NextResponse } from "next/server";
 
-export async function GET(request: Request) {
-  return (await getDefaultAuthHandlers()).sessionExpired(request);
+import {
+  configuredAppOrigin,
+  expireSessionCookie,
+  privateJson,
+  withPrivateNoStore,
+} from "../shared";
+
+export function GET(_request: Request): NextResponse {
+  const origin = configuredAppOrigin();
+  const response = origin
+    ? NextResponse.redirect(`${origin}/`)
+    : privateJson({ authenticated: false }, 503);
+  expireSessionCookie(response);
+  return withPrivateNoStore(response);
 }

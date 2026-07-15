@@ -1,9 +1,9 @@
 vi.mock("server-only", () => ({}));
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createClient, type RedisClientType } from "redis";
-import { RedisSessionStore } from "../auth/redis-session-store";
 import type { TokenSet, WebSession } from "../auth/auth-types";
+import { RedisSessionStore } from "../auth/redis-session-store";
 
 const redisUrl = process.env.REDIS_TEST_URL;
 const describeRedis = redisUrl ? describe : describe.skip;
@@ -12,115 +12,154 @@ if (!redisUrl) {
   console.warn("Skipping Redis session integration tests: REDIS_TEST_URL is not set");
 }
 
-function tokens(now: number, suffix = "next"): TokenSet {
-  return {
-    accessToken: `access-${suffix}`,
-    refreshToken: `refresh-${suffix}`,
-    accessTokenExpiresAt: now + 30_000,
-    refreshTokenExpiresAt: now + 60_000,
-    tokenType: "Bearer",
-  };
-}
+const tokens = (expiresAt: number): TokenSet => ({
+  accessToken: "next-access",
+  refreshToken: "next-refresh",
+  accessTokenExpiresAt: expiresAt - 1_000,
+  refreshTokenExpiresAt: expiresAt,
+  tokenType: "Bearer",
+});
 
-function session(now: number, tokenVersion = 3): WebSession {
-  return {
-    userId: "user-1",
-    ...tokens(now, "initial"),
-    tokenVersion,
-    createdAt: now,
-    lastSeenAt: now,
-  };
-}
+const session = (expiresAt: number): WebSession => ({
+  userId: "user-1",
+  accessToken: "access",
+  refreshToken: "refresh",
+  accessTokenExpiresAt: expiresAt - 1_000,
+  refreshTokenExpiresAt: expiresAt,
+  tokenType: "Bearer",
+  tokenVersion: 3,
+  createdAt: Date.now(),
+  lastSeenAt: Date.now(),
+});
 
 describeRedis("RedisSessionStore", () => {
   let client: RedisClientType;
-  let prefix: string;
   let store: RedisSessionStore;
+  let prefix: string;
+  const keys = new Set<string>();
 
-  beforeAll(async () => {
-    client = createClient({ url: redisUrl });
+  const hashed = (id: string) => createHash("sha256").update(id).digest("hex");
+  const sessionKey = (id: string) => `web-session:${hashed(id)}`;
+  const lockKey = (id: string) => `web-session-lock:${hashed(id)}`;
+  const id = (suffix: string) => `${prefix}:${suffix}`;
+  const expirationTime = async (key: string) => Number(await client.sendCommand(["PEXPIRETIME", key]));
+
+  beforeEach(async () => {
+    prefix = `redis-store-test:${randomUUID()}`;
+    client = createClient({ url: redisUrl! });
     await client.connect();
-  });
-
-  beforeEach(() => {
-    prefix = `test:${randomUUID()}:`;
-    store = new RedisSessionStore(client, { keyPrefix: prefix });
+    store = new RedisSessionStore(client);
   });
 
   afterEach(async () => {
-    for await (const batch of client.scanIterator({ MATCH: `${prefix}*`, COUNT: 100 })) {
-      if (batch.length > 0) await client.sendCommand(["DEL", ...batch]);
+    vi.restoreAllMocks();
+    if (client?.isOpen) {
+      if (keys.size) await client.del(Array.from(keys));
+      await client.close();
     }
+    keys.clear();
   });
 
-  afterAll(async () => {
-    await client?.quit();
+  it("round-trips sessions under hashed keys with TTL bounded by refresh expiry", async () => {
+    const sessionId = id("round-trip");
+    keys.add(sessionKey(sessionId));
+    const expiry = Date.now() + 5_000;
+    const original = session(expiry);
+
+    await store.create(sessionId, original);
+
+    expect(await store.get(sessionId)).toEqual(original);
+    expect(await client.exists(`web-session:${sessionId}`)).toBe(0);
+    const ttl = await client.pTTL(sessionKey(sessionId));
+    expect(ttl).toBeGreaterThan(0);
+    expect(await expirationTime(sessionKey(sessionId))).toBeLessThanOrEqual(expiry);
   });
 
-  it("round-trips a session without exposing the raw id in Redis keys", async () => {
-    const now = Date.now();
-    const id = "raw-session-id-must-not-be-a-key";
-    await store.create(id, session(now));
+  it("uses the refresh token's absolute expiry for create, replacement, and touch", async () => {
+    const realNow = Date.now();
+    const createId = id("absolute-create");
+    const replaceId = id("absolute-replace");
+    const touchId = id("absolute-touch");
+    keys.add(sessionKey(createId));
+    keys.add(sessionKey(replaceId));
+    keys.add(sessionKey(touchId));
 
-    expect(await store.get(id)).toEqual(session(now));
-    const keys: string[] = [];
-    for await (const batch of client.scanIterator({ MATCH: `${prefix}*` })) keys.push(...batch);
-    expect(keys).toHaveLength(1);
-    expect(keys[0]).not.toContain(id);
+    const createExpiry = realNow + 10_000;
+    vi.spyOn(Date, "now").mockReturnValue(realNow - 5_000);
+    await store.create(createId, session(createExpiry));
+    vi.restoreAllMocks();
+    expect(await expirationTime(sessionKey(createId))).toBeLessThanOrEqual(createExpiry);
+
+    await store.create(replaceId, session(realNow + 10_000));
+    const replaceExpiry = realNow + 20_000;
+    vi.spyOn(Date, "now").mockReturnValue(realNow - 5_000);
+    expect(await store.replaceTokens(replaceId, 3, tokens(replaceExpiry))).toBe("updated");
+    vi.restoreAllMocks();
+    expect(await expirationTime(sessionKey(replaceId))).toBeLessThanOrEqual(replaceExpiry);
+
+    const touchExpiry = realNow + 10_000;
+    await store.create(touchId, session(touchExpiry));
+    vi.spyOn(Date, "now").mockReturnValue(realNow - 5_000);
+    await store.touch(touchId);
+    vi.restoreAllMocks();
+    expect(await expirationTime(sessionKey(touchId))).toBeLessThanOrEqual(touchExpiry);
   });
 
-  it("sets TTL no later than the refresh-token expiry", async () => {
-    const now = Date.now();
-    const id = "ttl-session";
-    await store.create(id, session(now));
+  it("does not persist sessions whose refresh tokens are already expired", async () => {
+    const createId = id("expired-create");
+    const replaceId = id("expired-replace");
+    const touchId = id("expired-touch");
+    keys.add(sessionKey(createId));
+    keys.add(sessionKey(replaceId));
+    keys.add(sessionKey(touchId));
+    const expiredAt = Date.now() - 1;
 
-    const ttl = await client.pTTL(store.sessionKey(id));
-    expect(ttl).toBeGreaterThan(55_000);
-    expect(ttl).toBeLessThanOrEqual(60_000);
+    await store.create(createId, session(expiredAt));
+    expect(await store.get(createId)).toBeNull();
+    expect(await client.exists(sessionKey(createId))).toBe(0);
+
+    await store.create(replaceId, session(Date.now() + 10_000));
+    expect(await store.replaceTokens(replaceId, 3, tokens(expiredAt))).toBe("updated");
+    expect(await store.get(replaceId)).toBeNull();
+
+    await client.set(sessionKey(touchId), JSON.stringify(session(expiredAt)));
+    await store.touch(touchId);
+    expect(await store.get(touchId)).toBeNull();
   });
 
-  it("rejects stale CAS and atomically replaces the complete token set", async () => {
-    const now = Date.now();
-    const id = "cas-session";
-    await store.create(id, session(now));
+  it("atomically replaces the complete token set and increments the version", async () => {
+    const sessionId = id("cas");
+    keys.add(sessionKey(sessionId));
+    const original = session(Date.now() + 10_000);
+    await store.create(sessionId, original);
+    const nextTokens = tokens(Date.now() + 20_000);
 
-    expect(await store.replaceTokens(id, 4, tokens(now))).toBe("version-conflict");
-    expect(await store.replaceTokens(id, 3, tokens(now))).toBe("updated");
-    expect(await store.get(id)).toEqual(
-      expect.objectContaining({
-        ...tokens(now),
-        tokenVersion: 4,
-        userId: "user-1",
-      }),
+    expect(await store.replaceTokens(sessionId, 4, nextTokens)).toBe("version-conflict");
+    expect(await store.replaceTokens(sessionId, 3, nextTokens)).toBe("updated");
+    expect(await store.get(sessionId)).toEqual({
+      ...original,
+      ...nextTokens,
+      tokenVersion: 4,
+    });
+    expect(await store.replaceTokens(id("missing"), 0, nextTokens)).toBe("missing");
+    expect(await expirationTime(sessionKey(sessionId))).toBeLessThanOrEqual(
+      nextTokens.refreshTokenExpiresAt,
     );
-    expect(await store.replaceTokens(id, 3, tokens(now, "stale"))).toBe(
-      "version-conflict",
-    );
   });
 
-  it("touches and deletes sessions", async () => {
-    const now = Date.now();
-    const id = "touch-session";
-    await store.create(id, session(now));
-    await store.touch(id);
-    expect((await store.get(id))?.lastSeenAt).toBeGreaterThanOrEqual(now);
+  it("acquires independent locks and only lets the owner extend or release", async () => {
+    const first = id("lock-a");
+    const second = id("lock-b");
+    keys.add(lockKey(first));
+    keys.add(lockKey(second));
 
-    await store.delete(id);
-    expect(await store.get(id)).toBeNull();
-  });
-
-  it("releases and extends locks only for their owner", async () => {
-    expect(await store.acquire("s1", "owner-a", 5_000)).toBe(true);
-    expect(await store.acquire("s1", "owner-b", 5_000)).toBe(false);
-    expect(await store.extend("s1", "owner-b", 5_000)).toBe(false);
-    expect(await store.release("s1", "wrong-owner")).toBe(false);
-    expect(await store.extend("s1", "owner-a", 5_000)).toBe(true);
-    expect(await store.release("s1", "owner-a")).toBe(true);
-  });
-
-  it("uses independent lock keys for independent sessions", async () => {
-    expect(await store.acquire("s1", "owner", 5_000)).toBe(true);
-    expect(await store.acquire("s2", "owner", 5_000)).toBe(true);
-    expect(store.lockKey("s1")).not.toBe(store.lockKey("s2"));
+    expect(await store.acquire(first, "owner-a", 1_000)).toBe(true);
+    expect(await store.acquire(first, "owner-b", 1_000)).toBe(false);
+    expect(await store.acquire(second, "owner-b", 1_000)).toBe(true);
+    expect(await store.extend(first, "wrong-owner", 2_000)).toBe(false);
+    expect(await store.release(first, "wrong-owner")).toBe(false);
+    expect(await store.extend(first, "owner-a", 2_000)).toBe(true);
+    expect(await store.release(first, "owner-a")).toBe(true);
+    expect(await store.release(second, "owner-b")).toBe(true);
   });
 });

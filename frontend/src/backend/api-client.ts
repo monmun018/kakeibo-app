@@ -1,122 +1,56 @@
 import "server-only";
 
-import {
-  InvalidRefreshTokenError,
-  RefreshInfrastructureError,
-  TokenService,
-  createTokenService,
-} from "../auth/token-service";
-import { RefreshLockTimeoutError, SessionNotFoundError } from "../auth/refresh-coordinator";
-import { getSessionStore } from "../auth/redis-session-store";
-import type { SessionStore } from "../auth/session-store";
-import { getAuthConfig } from "../auth/config";
+import { InvalidRefreshError, RefreshUnavailableError } from "../auth/token-service";
+import { RefreshInfrastructureError } from "../auth/refresh-coordinator";
+import { tokenService } from "../auth/token-service";
+import { sessionService } from "../auth/session-service";
+import { readAuthConfig } from "../auth/config";
+import type { AccessTokenRequest, AccessTokenSnapshot } from "../auth/token-service";
 
-type BackendApiClientOptions = {
-  baseUrl: string;
-  sessions: SessionStore;
-  tokenService: TokenService;
-  fetchImpl?: typeof fetch;
-  timeoutMs?: number;
-};
+type TokenProvider = { getValidAccessToken(sessionId: string, options?: AccessTokenRequest): Promise<AccessTokenSnapshot> };
+type Dependencies = { tokens: TokenProvider; deleteSession(sessionId: string): Promise<void> | void; baseUrl: string; timeoutMs: number; fetcher?: typeof fetch };
+const unavailable = () => new Response(null, { status: 503, headers: { "Retry-After": "1" } });
+const namedError = (error: unknown, ...names: string[]) => error instanceof Error && names.includes(error.name);
 
-function authenticationFailure(): Response {
-  return Response.json({ error: { code: "UNAUTHENTICATED" } }, { status: 401 });
-}
-
-function infrastructureFailure(): Response {
-  return Response.json({ error: { code: "SERVICE_UNAVAILABLE" } }, { status: 503 });
-}
-
-export class BackendApiClient {
-  private readonly fetchImpl: typeof fetch;
-  private readonly timeoutMs: number;
-
-  constructor(private readonly options: BackendApiClientOptions) {
-    this.fetchImpl = options.fetchImpl ?? fetch;
-    this.timeoutMs = options.timeoutMs ?? 10_000;
-  }
-
-  async fetch(sessionId: string, path: string, init: RequestInit = {}): Promise<Response> {
-    let token: string;
+export function createBackendFetch(deps: Dependencies) {
+  const fetcher = deps.fetcher ?? fetch;
+  return async function backendFetch(sessionId: string, path: string, init: RequestInit = {}): Promise<Response> {
+    let normalized: { headers: Headers; bytes?: ArrayBuffer };
     try {
-      token = await this.options.tokenService.getValidAccessToken(sessionId);
-    } catch (error) {
-      return this.mapTokenError(error);
-    }
-
-    const first = await this.callBackend(path, init, token);
-    if (first.status !== 401) return first;
-
+      const requestInit = { ...init, ...(init.body instanceof ReadableStream ? { duplex: "half" } : {}) } as RequestInit;
+      const request = new Request(new URL(path, deps.baseUrl), requestInit);
+      normalized = { headers: new Headers(request.headers), bytes: init.body == null ? undefined : await request.arrayBuffer() };
+    } catch (error) { return unavailable(); }
+    const call = async (options: AccessTokenRequest): Promise<{ response: Response; snapshot: AccessTokenSnapshot }> => {
+      const snapshot = await deps.tokens.getValidAccessToken(sessionId, options);
+      const headers = new Headers(normalized.headers); headers.set("Authorization", `Bearer ${snapshot.accessToken}`);
+      const signal = init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(deps.timeoutMs)]) : AbortSignal.timeout(deps.timeoutMs);
+      const body = normalized.bytes === undefined ? undefined : new Uint8Array(normalized.bytes.slice(0));
+      const response = await fetcher(new URL(path, deps.baseUrl), { ...init, body, headers, signal, ...(body && init.body instanceof ReadableStream ? { duplex: "half" } : {}) } as RequestInit);
+      return { response, snapshot };
+    };
     try {
-      token = await this.options.tokenService.getValidAccessToken(sessionId, {
-        forceRefresh: true,
-      });
-    } catch (error) {
-      return this.mapTokenError(error);
-    }
-
-    const second = await this.callBackend(path, init, token);
-    if (second.status === 401) {
-      await this.options.sessions.delete(sessionId);
-      return authenticationFailure();
-    }
-    return second;
-  }
-
-  private async callBackend(path: string, init: RequestInit, token: string): Promise<Response> {
-    const headers = new Headers(init.headers);
-    headers.set("Authorization", `Bearer ${token}`);
-
-    try {
-      const response = await this.fetchImpl(`${this.options.baseUrl}${path}`, {
-        ...init,
-        headers,
-        signal: AbortSignal.timeout(this.timeoutMs),
-        cache: "no-store",
-      });
-      if (response.status === 502 || response.status === 503) return infrastructureFailure();
+      let { response, snapshot } = await call({});
+      if (response.status === 502 || response.status === 503) return unavailable();
+      if (response.status !== 401) return response;
+      ({ response } = await call({ forceRefresh: true, observedVersion: snapshot.tokenVersion }));
+      if (response.status === 401) await deps.deleteSession(sessionId);
+      if (response.status === 502 || response.status === 503) return unavailable();
       return response;
-    } catch {
-      return infrastructureFailure();
+    } catch (error) {
+      if (error instanceof InvalidRefreshError) { try { await deps.deleteSession(sessionId); } catch { return unavailable(); } return new Response(null, { status: 401 }); }
+      if (error instanceof RefreshInfrastructureError || error instanceof RefreshUnavailableError || error instanceof TypeError || namedError(error, "TimeoutError", "AbortError")) return unavailable();
+      throw error;
     }
-  }
-
-  private mapTokenError(error: unknown): Response {
-    if (error instanceof SessionNotFoundError || error instanceof InvalidRefreshTokenError) {
-      return authenticationFailure();
-    }
-    if (
-      error instanceof RefreshInfrastructureError ||
-      error instanceof RefreshLockTimeoutError
-    ) {
-      return infrastructureFailure();
-    }
-    return infrastructureFailure();
-  }
+  };
 }
 
-let defaultClient: Promise<BackendApiClient> | null = null;
-
-async function getDefaultClient(): Promise<BackendApiClient> {
+let defaultClient: ReturnType<typeof createBackendFetch> | undefined;
+export function backendFetch(sessionId: string, path: string, init: RequestInit = {}): Promise<Response> {
   if (!defaultClient) {
-    defaultClient = (async () => {
-      const sessions = await getSessionStore();
-      const config = getAuthConfig();
-      return new BackendApiClient({
-        baseUrl: config.backendApiBaseUrl,
-        sessions,
-        tokenService: createTokenService(sessions, sessions),
-        timeoutMs: config.backendRequestTimeoutMs,
-      });
-    })();
+    const baseUrl = process.env.INTERNAL_API_BASE_URL;
+    if (!baseUrl) throw new Error("INTERNAL_API_BASE_URL is required");
+    defaultClient = createBackendFetch({ tokens: tokenService, deleteSession: sessionService.delete, baseUrl, timeoutMs: readAuthConfig().backendRequestTimeoutMs });
   }
-  return defaultClient;
-}
-
-export async function backendFetch(
-  sessionId: string,
-  path: string,
-  init: RequestInit = {},
-): Promise<Response> {
-  return (await getDefaultClient()).fetch(sessionId, path, init);
+  return defaultClient(sessionId, path, init);
 }

@@ -11,7 +11,7 @@
 - Next.js App Router
 - TypeScript
 - Tailwind CSS
-- Server-verified protected layout with a persistent client AppShell
+- Protected-shell style application layout
 
 ## Navigation Implementation Notes
 - Grouped sidebar is the intended primary desktop navigation model.
@@ -23,10 +23,11 @@
 - `/` remains the entrypoint for sign-in and registration.
 - Email/password login remains the baseline flow.
 - Google Sign-In is an additive popup flow backed by Google Identity Services when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is configured.
-- The browser authenticates with one opaque, HttpOnly session cookie. Next.js stores the backend-issued access/refresh token pair in Redis and is the only browser-facing API surface.
-- Login, registration, Google auth, logout, and protected business requests use same-origin `/api/auth/**` and allowlisted `/api/bff/**` handlers. Client code never reads or stores JWTs.
-- The protected server layout validates the Redis session before rendering AppShell. Navigation preserves that shell and changes only the content boundary.
-- Locale is bootstrapped from the non-sensitive `kakeibo_locale` cookie during server rendering, so the initial HTML and `I18nProvider` use the same language without an EN-first effect.
+- Google sign-in sends the Google ID token to a Next.js Route Handler. Spring validates it and issues the application's JWT pair only to the server-side BFF.
+- The browser receives only an opaque, `HttpOnly`, `SameSite=Lax` session cookie. Tokens are never returned in browser auth JSON and are never stored in `localStorage`, `sessionStorage`, or browser globals.
+- Protected browser requests use same-origin `/api/bff/*` routes. Next.js loads the Redis session, refreshes near-expiry access tokens with single-flight coordination, and calls Spring with `Authorization: Bearer ...` on the private service network.
+- Mutating BFF and auth requests enforce an exact `Origin` match against `APP_ORIGIN`. A missing/expired session returns `401` and triggers one login redirect; a backend, Redis, or refresh infrastructure outage returns `503` and preserves the session for recovery.
+- Logout deletes the Redis session and expires the opaque cookie. Local UI preferences are unrelated to authentication and may remain in browser storage.
 - Profile security UI should distinguish between:
   - password-backed users who can change their password
   - Google-only users who need an initial "set password" action instead
