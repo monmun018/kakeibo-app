@@ -147,17 +147,13 @@ services:
         condition: service_started
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST to the public IP or hostname}
-      GRAFANA_PROXY_PATH: ${GRAFANA_PROXY_PATH:?Set GRAFANA_PROXY_PATH without a trailing slash}
-      NGINX_ENVSUBST_FILTER: ^(PUBLIC_HOST|GRAFANA_PROXY_PATH)$
+      NGINX_ENVSUBST_FILTER: ^PUBLIC_HOST$
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - ./deploy/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./runtime/tls:/etc/nginx/tls:ro
-    networks:
-      - default
-      - observability_proxy
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider --no-check-certificate https://127.0.0.1/ || exit 1"]
       interval: 10s
@@ -169,9 +165,3 @@ volumes:
   db_data:
   rabbitmq_data:
   redis_data:
-
-networks:
-  default:
-  observability_proxy:
-    name: kakeibo-observability-proxy
-    external: true

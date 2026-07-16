@@ -29,23 +29,14 @@ docker compose up -d
 ```
 
 Set a real `GRAFANA_ADMIN_PASSWORD` before starting the stack.
-Set `GRAFANA_ROOT_URL` to the complete public Grafana URL, including the private
-path and trailing slash. Grafana bootstraps the `mao.daoquy` administrator only
-when its database is created for the first time.
-
-The application `.env` must define the matching path without a trailing slash:
+Set `GRAFANA_ROOT_URL` to the tunnel URL with a trailing slash. Grafana
+bootstraps the `mao.daoquy` administrator only when its database is created for
+the first time.
 
 ```dotenv
-# /opt/kakeibo/.env
-GRAFANA_PROXY_PATH=/o11y/replace-with-private-path
-
 # /opt/kakeibo/observability/.env
-GRAFANA_ROOT_URL=https://your-public-host/o11y/replace-with-private-path/
+GRAFANA_ROOT_URL=http://192.168.1.9:3001/
 ```
-
-On a fresh installation, start the observability stack first so it creates the
-shared `kakeibo-observability-proxy` Docker network before starting the
-application stack.
 
 The application stack remains at `/opt/kakeibo/docker-compose.prod.yml`, while
 its Nginx configuration and host-only certificates live at
@@ -55,29 +46,14 @@ checkout while preserving the existing observability project and named volumes.
 
 ## Access
 
-Nginx exposes Grafana at the private path configured by `GRAFANA_PROXY_PATH`:
-
-```text
-https://your-public-host/o11y/replace-with-private-path/
-```
-
-Grafana also binds to localhost by default for maintenance access:
+Grafana has no public Nginx route and binds to localhost on the production host:
 
 ```text
 127.0.0.1:3001 -> grafana:3000
 ```
 
-Use an SSH tunnel from your local machine:
-
-```bash
-ssh -L 3001:127.0.0.1:3001 kakeibo
-```
-
-Then open the local maintenance endpoint:
-
-```text
-http://127.0.0.1:3001
-```
+In Portainer, start `kakeibo-grafana-tunnel`, wait until it is healthy, open
+`http://192.168.1.9:3001/`, and stop the container when finished.
 
 ## Useful commands
 

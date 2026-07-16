@@ -54,7 +54,7 @@ describe("production HTTPS deployment", () => {
     const nginxService = serviceBlock(compose, "nginx");
 
     expect(nginxService).toContain("PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST to the public IP or hostname}");
-    expect(nginxService).toContain("NGINX_ENVSUBST_FILTER: ^(PUBLIC_HOST|GRAFANA_PROXY_PATH)$");
+    expect(nginxService).toContain("NGINX_ENVSUBST_FILTER: ^PUBLIC_HOST$");
     expect(nginx).toContain("server_name ${PUBLIC_HOST};");
     expect(nginx).toContain("return 308 https://${PUBLIC_HOST}$request_uri;");
     expect(nginx).toContain("proxy_set_header X-Forwarded-Proto https;");
@@ -65,27 +65,25 @@ describe("production HTTPS deployment", () => {
     expect(nginx).not.toMatch(/Strict-Transport-Security/i);
   });
 
-  it("proxies Grafana under a private runtime path without publishing its port", () => {
+  it("keeps Grafana on the loopback-only tunnel endpoint", () => {
     const nginxService = serviceBlock(compose, "nginx");
     const grafanaService = serviceBlock(observabilityCompose, "grafana");
 
-    expect(nginx).toContain("resolver 127.0.0.11");
-    expect(nginx).toContain('set $grafana_upstream "observability-grafana:3000";');
-    expect(nginx).toContain("location ${GRAFANA_PROXY_PATH}/");
-    expect(nginx).toContain("proxy_pass http://$grafana_upstream;");
-    expect(nginx).toContain("proxy_set_header X-Forwarded-Prefix ${GRAFANA_PROXY_PATH};");
-    expect(nginxService).toContain("GRAFANA_PROXY_PATH: ${GRAFANA_PROXY_PATH:?Set GRAFANA_PROXY_PATH without a trailing slash}");
-    expect(nginxService).toContain("NGINX_ENVSUBST_FILTER: ^(PUBLIC_HOST|GRAFANA_PROXY_PATH)$");
-    expect(nginxService).toContain("observability_proxy");
-    expect(compose).toContain("name: kakeibo-observability-proxy");
+    expect(nginx).not.toContain("GRAFANA_PROXY_PATH");
+    expect(nginx).not.toContain("observability-grafana");
+    expect(nginxService).not.toContain("GRAFANA_PROXY_PATH");
+    expect(nginxService).not.toContain("observability_proxy");
+    expect(compose).not.toContain("kakeibo-observability-proxy");
     expect(grafanaService).toContain("GF_SECURITY_ADMIN_USER: mao.daoquy");
     expect(grafanaService).toContain("GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}");
-    expect(grafanaService).toContain('GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:?Set GRAFANA_ROOT_URL to the public /o11y/ URL}');
-    expect(grafanaService).toContain('GF_SERVER_SERVE_FROM_SUB_PATH: "true"');
-    expect(grafanaService).toContain("observability_proxy");
-    expect(observabilityCompose).toContain("name: kakeibo-observability-proxy");
+    expect(grafanaService).toContain("grafana/grafana:13.1.0");
+    expect(grafanaService).toContain('GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:?Set GRAFANA_ROOT_URL to the tunnel origin}');
+    expect(grafanaService).toContain('GF_SERVER_SERVE_FROM_SUB_PATH: "false"');
+    expect(grafanaService).toContain('GF_SECURITY_COOKIE_SECURE: "false"');
+    expect(observabilityCompose).not.toContain("kakeibo-observability-proxy");
     expect(observabilityEnvExample).toContain("GRAFANA_ADMIN_PASSWORD=set-a-strong-password");
-    expect(observabilityEnvExample).toContain("GRAFANA_ROOT_URL=https://your-public-host/o11y/replace-with-private-path/");
+    expect(observabilityEnvExample).toContain("GRAFANA_ROOT_URL=http://your-tunnel-host:3001/");
+    expect(observabilityEnvExample).toContain("GRAFANA_IMAGE=grafana/grafana:13.1.0");
     expect(grafanaService).toContain('127.0.0.1}:${GRAFANA_PORT:-3001}:3000');
   });
 });

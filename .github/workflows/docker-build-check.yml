@@ -186,6 +186,7 @@ jobs:
           BFF_SHARED_SECRET: dummy
           CORS_ALLOWED_ORIGINS: https://192.0.2.10
           GRAFANA_ADMIN_PASSWORD: dummy
+          GRAFANA_ROOT_URL: http://192.168.1.9:3001/
           JWT_SECRET: dummy
           PUBLIC_HOST: 192.0.2.10
           RECEIPT_OCR_IMAGE_ADAPTER_URL: http://example.invalid
