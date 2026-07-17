@@ -209,12 +209,22 @@ jobs:
             nginx:1.27-alpine nginx -t
 
       - name: Validate Grafana dashboard JSON
-        run: jq empty deploy/observability/grafana/dashboards/kakeibo-logs.json
+        run: |
+          find deploy/observability/grafana/dashboards -name '*.json' -print0 \
+            | xargs -0 -n1 jq empty
+
+      - name: Validate Prometheus config
+        run: |
+          docker run --rm --entrypoint /bin/promtool \
+            -v "$PWD/deploy/observability/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:v3.12.0 check config /etc/prometheus/prometheus.yml
 
       - name: Validate YAML files
         run: |
           ruby -e 'require "yaml"; ARGV.each { |f| YAML.load_file(f); puts "ok #{f}" }' \
             deploy/observability/docker-compose.yml \
             deploy/observability/loki-config.yml \
+            deploy/observability/prometheus/prometheus.yml \
             deploy/observability/grafana/provisioning/datasources/loki.yml \
+            deploy/observability/grafana/provisioning/datasources/prometheus.yml \
             deploy/observability/grafana/provisioning/dashboards/kakeibo.yml

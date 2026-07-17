@@ -51,10 +51,19 @@
 - Cutover order is Redis, compatible Spring backend, then BFF frontend. Legacy browser JWTs are not migrated; every user signs in once after cutover.
 
 ## Observability Summary
-- Structured JSON logs
-- Health/info/prometheus endpoints
-- Metrics for requests, errors, latency, and business signals
-- Alerts and deeper tracing remain areas for continued hardening
+- Grafana reads metrics from Prometheus and logs from Loki.
+- Prometheus scrapes a host-aware node_exporter container for VM CPU, memory,
+  load, pressure, filesystem, disk, network, and uptime metrics.
+- Prometheus scrapes the private Spring `/actuator/prometheus` endpoint for
+  HTTP histograms, JVM/process metrics, and Kakeibo business metrics.
+- Alloy continues forwarding Docker logs to Loki; backend JSON queries select
+  `container="kakeibo-backend"` before using the JSON parser.
+- `Kakeibo VM / Node Exporter` and `Kakeibo Backend` are provisioned dashboards.
+- Prometheus retention is bounded by `15d` and `5GB`; Loki retention is `336h`.
+- Grafana is tunnel-only, Prometheus is loopback-only, and node_exporter listens
+  only on the dedicated `172.30.0.1:9100` metrics bridge gateway.
+- cAdvisor, Alertmanager, outbound notifications, and tracing are not part of
+  this basic production stack.
 
 ## Production Tooling
 - Jenkins is the only supported build and deployment orchestrator.

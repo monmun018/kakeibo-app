@@ -103,4 +103,14 @@ describe("production metrics observability", () => {
     expect(expressions).toContain('{container="kakeibo-backend"} | json | __error__ = ""');
     expect(expressions).not.toContain('{stack="kakeibo"} | json');
   });
+
+  it("validates every dashboard and Prometheus config in CI", () => {
+    const workflow = read(".github/workflows/docker-build-check.yml");
+
+    expect(workflow).toContain("find deploy/observability/grafana/dashboards -name '*.json' -print0");
+    expect(workflow).toContain("--entrypoint /bin/promtool");
+    expect(workflow).toContain("prom/prometheus:v3.12.0 check config /etc/prometheus/prometheus.yml");
+    expect(workflow).toContain("deploy/observability/prometheus/prometheus.yml");
+    expect(workflow).toContain("deploy/observability/grafana/provisioning/datasources/prometheus.yml");
+  });
 });

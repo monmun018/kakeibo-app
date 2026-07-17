@@ -1,6 +1,8 @@
 # Kakeibo Observability
 
-This stack runs Grafana, Loki, and Grafana Alloy on the production host to inspect Docker container logs for Kakeibo.
+This stack runs Grafana, Prometheus, node_exporter, Loki, and Grafana Alloy on
+the production host. It provides VM metrics, Spring backend metrics, and Docker
+container logs without exposing observability endpoints publicly.
 
 ## Layout
 
@@ -9,12 +11,20 @@ kakeibo prod host
   |-- kakeibo containers
   |-- Docker daemon
   `-- observability stack
-      |-- Grafana
-      |-- Loki
-      `-- Alloy -> /var/run/docker.sock -> Loki
+      |-- Grafana <- Prometheus <- node_exporter (VM metrics)
+      |                 `------ <- Spring Actuator (backend metrics)
+      `-- Grafana <- Loki <- Alloy <- /var/run/docker.sock (Docker logs)
 ```
 
-Alloy reads Docker logs through the host Docker socket and forwards logs to Loki. Grafana provisions Loki as the default data source and includes a starter dashboard for Kakeibo container logs.
+Prometheus scrapes node_exporter and `/actuator/prometheus` every 15 seconds.
+Alloy reads Docker logs through the host Docker socket and forwards them to
+Loki. Grafana provisions both datasources and loads two dashboards:
+
+- `Kakeibo VM / Node Exporter`: dashboard 1860 revision 45, vendored in Git.
+- `Kakeibo Backend`: HTTP, JVM, mutation metrics, and backend JSON logs.
+
+The app and observability projects remain separate. Prometheus joins the
+external `kakeibo_default` network only to scrape `backend:8080`.
 
 ## Deploy
 
@@ -36,6 +46,7 @@ the first time.
 ```dotenv
 # /opt/kakeibo/observability/.env
 GRAFANA_ROOT_URL=http://192.168.1.9:3001/
+KAKEIBO_APP_NETWORK=kakeibo_default
 ```
 
 The application stack remains at `/opt/kakeibo/docker-compose.prod.yml`, while
@@ -62,8 +73,12 @@ docker compose ps
 docker compose logs -f grafana
 docker compose logs -f loki
 docker compose logs -f alloy
-docker compose down
+docker compose logs -f prometheus
+docker compose logs -f node-exporter
 ```
+
+Never use `docker compose down --volumes`; the named volumes contain Grafana,
+Loki, Alloy, and Prometheus state.
 
 Check that Alloy can read the Docker socket:
 
@@ -78,6 +93,27 @@ curl http://127.0.0.1:3100/ready
 ```
 
 Loki binds to localhost by default, so it is reachable from the host but not exposed publicly.
+
+Check Prometheus readiness and scrape targets:
+
+```bash
+curl http://127.0.0.1:9090/-/ready
+curl -s http://127.0.0.1:9090/api/v1/targets \
+  | jq '.data.activeTargets[] | {job: .labels.job, health, lastError}'
+```
+
+Prometheus binds to `127.0.0.1:9090`. node_exporter uses the host PID and
+network namespaces but listens only on the dedicated metrics bridge gateway
+`172.30.0.1:9100`; neither port is available on public or LAN interfaces.
+
+Before the first deployment, abort if the dedicated subnet overlaps an
+existing Docker network:
+
+```bash
+docker network inspect $(docker network ls -q) \
+  --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}' \
+  | grep -Fx '172.30.0.0/24' && echo 'overlap: abort deploy' || true
+```
 
 ## Labels
 
@@ -100,6 +136,16 @@ Example LogQL:
 
 Use `| json` only on containers that emit JSON logs. The backend `prod` Logback profile writes JSON to stdout with fields such as `level`, `logger`, `message`, `requestId`, `httpMethod`, `httpPath`, and authentication MDC values. Loki labels should stay low-cardinality; request-specific fields stay inside the JSON log body and are parsed at query time with `| json`.
 
+## Metrics
+
+Prometheus uses stable scrape jobs:
+
+- `node` -> `172.30.0.1:9100`
+- `kakeibo-backend` -> `backend:8080/actuator/prometheus`
+
+The backend publishes HTTP histogram buckets for p95 latency in addition to
+standard JVM/process metrics and Kakeibo mutation/receipt metrics.
+
 ## Retention
 
 Loki retention is configured for 14 days in `loki-config.yml`:
@@ -110,6 +156,20 @@ retention_period: 336h
 
 Keep retention short unless the production disk has a dedicated budget for logs.
 
+Prometheus is limited by both time and size:
+
+```text
+15d and 5GB
+```
+
 ## Security notes
 
-Alloy mounts `/var/run/docker.sock` read-only. This is still a privileged integration because Docker socket access can expose host-level control paths. Keep this stack restricted to the production host and do not expose Grafana without authentication and network controls.
+Alloy mounts `/var/run/docker.sock` read-only. node_exporter mounts `/` at
+`/host` read-only and joins the host PID/network namespaces so that it measures
+the VM instead of its own container. Both are privileged integrations even
+with read-only mounts. Keep the stack restricted to the production host, keep
+Grafana tunnel-only, and verify with `ss -lnt` that ports 9090 and 9100 do not
+listen on `0.0.0.0` or `[::]`.
+
+cAdvisor, Alertmanager, outbound notifications, and distributed tracing are
+deliberately outside this basic deployment.

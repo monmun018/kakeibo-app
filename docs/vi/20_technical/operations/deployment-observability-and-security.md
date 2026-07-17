@@ -51,10 +51,21 @@
 - Thứ tự cutover là Redis, Spring backend tương thích, rồi BFF frontend. JWT cũ trong browser không được migrate; mỗi user cần đăng nhập lại một lần sau cutover.
 
 ## Tóm tắt observability
-- Structured JSON logs
-- Các endpoint health/info/prometheus
-- Metrics cho request, error, latency, và business signals
-- Alerts và tracing sâu hơn vẫn là khu vực cần hardening thêm
+- Grafana đọc metrics từ Prometheus và logs từ Loki.
+- Prometheus scrape container node_exporter có quyền đọc host để lấy CPU, RAM,
+  load, pressure, filesystem, disk, network và uptime của VM.
+- Prometheus scrape endpoint Spring `/actuator/prometheus` trong mạng Docker nội
+  bộ để lấy HTTP histogram, JVM/process metrics và business metrics Kakeibo.
+- Alloy tiếp tục chuyển Docker logs vào Loki; query JSON backend luôn chọn
+  `container="kakeibo-backend"` trước khi dùng JSON parser.
+- Hai dashboard được provision là `Kakeibo VM / Node Exporter` và
+  `Kakeibo Backend`.
+- Retention Prometheus bị giới hạn đồng thời `15d` và `5GB`; retention Loki là
+  `336h`.
+- Grafana chỉ truy cập qua tunnel, Prometheus chỉ bind loopback, còn
+  node_exporter chỉ lắng nghe tại gateway metrics bridge `172.30.0.1:9100`.
+- cAdvisor, Alertmanager, notification ra ngoài và tracing chưa nằm trong stack
+  production cơ bản này.
 
 ## Tooling production
 - Jenkins là orchestrator duy nhất được hỗ trợ cho build và deployment.
