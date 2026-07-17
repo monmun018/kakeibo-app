@@ -14,6 +14,21 @@ function serviceBlock(compose: string, service: string): string {
   return match?.[0] ?? "";
 }
 
+function readJson(relativePath: string): Record<string, unknown> {
+  const content = read(relativePath);
+  return content ? JSON.parse(content) as Record<string, unknown> : {};
+}
+
+function collectExpressions(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(collectExpressions);
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return [typeof record.expr === "string" ? record.expr : "", ...Object.values(record).flatMap(collectExpressions)]
+      .filter(Boolean);
+  }
+  return [];
+}
+
 describe("production metrics observability", () => {
   const compose = read("deploy/observability/docker-compose.yml");
 
@@ -63,5 +78,29 @@ describe("production metrics observability", () => {
     expect(datasource).toContain("isDefault: false");
     expect(envExample).toContain("PROMETHEUS_IMAGE=prom/prometheus:v3.12.0");
     expect(envExample).toContain("NODE_EXPORTER_IMAGE=quay.io/prometheus/node-exporter:v1.11.1");
+  });
+
+  it("vendors Node Exporter Full revision 45 for the provisioned datasource", () => {
+    const dashboard = readJson("deploy/observability/grafana/dashboards/kakeibo-node-exporter.json");
+    const serialized = JSON.stringify(dashboard);
+
+    expect(dashboard.gnetId).toBe(1860);
+    expect(dashboard.uid).toBe("kakeibo-node-exporter");
+    expect(dashboard.title).toBe("Kakeibo VM / Node Exporter");
+    expect(serialized).not.toContain("${ds_prometheus}");
+    expect(serialized).toContain('"uid":"prometheus"');
+  });
+
+  it("keeps backend metrics and JSON logs on their correct datasources", () => {
+    const dashboard = readJson("deploy/observability/grafana/dashboards/kakeibo-backend.json");
+    const expressions = collectExpressions(dashboard).join("\n");
+
+    expect(dashboard.uid).toBe("kakeibo-backend");
+    expect(expressions).toContain('up{job="kakeibo-backend"}');
+    expect(expressions).toContain("http_server_requests_seconds_bucket");
+    expect(expressions).toContain("jvm_memory_used_bytes");
+    expect(expressions).toContain("kakeibo_mutation_total");
+    expect(expressions).toContain('{container="kakeibo-backend"} | json | __error__ = ""');
+    expect(expressions).not.toContain('{stack="kakeibo"} | json');
   });
 });
