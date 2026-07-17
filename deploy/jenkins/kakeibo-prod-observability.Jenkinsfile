@@ -103,22 +103,30 @@ REMOTE
           set -euo pipefail
 
           backup_dir=''
-          mutated=false
+          config_changed=false
+          services_changed=false
+          previous_had_metrics=false
 
           cleanup() {
             code=$?
             set +e
-            if [ "$code" -ne 0 ] && [ "$mutated" = true ] && [ -n "$backup_dir" ]; then
+            if [ "$code" -ne 0 ] && [ -n "$backup_dir" ]; then
               echo "Deployment verification failed; restoring $backup_dir"
-              rsync -a --delete "$backup_dir/" "$PROD_DIR/"
               cd "$PROD_DIR"
-              if docker compose --env-file .env config --services | grep -qx prometheus; then
-                docker compose --env-file .env up -d prometheus node-exporter
-              else
+              if [ "$services_changed" = true ]; then
                 docker compose --env-file .env stop prometheus node-exporter
                 docker compose --env-file .env rm -f prometheus node-exporter
               fi
-              docker compose --env-file .env up -d --no-deps grafana
+              if [ "$config_changed" = true ]; then
+                rsync -a --delete "$backup_dir/" "$PROD_DIR/"
+              fi
+              cd "$PROD_DIR"
+              if [ "$services_changed" = true ] && [ "$previous_had_metrics" = true ]; then
+                docker compose --env-file .env up -d prometheus node-exporter
+              fi
+              if [ "$services_changed" = true ]; then
+                docker compose --env-file .env up -d --no-deps grafana
+              fi
             fi
             rm -rf "$REMOTE_STAGE"
             exit "$code"
@@ -126,46 +134,47 @@ REMOTE
           trap cleanup EXIT
 
           verify_stack() {
-            curl -fsS http://127.0.0.1:9090/-/ready >/dev/null
+            curl -fsS http://127.0.0.1:9090/-/ready >/dev/null || return 1
             curl -fsS http://127.0.0.1:9090/api/v1/targets | python3 -c '
 import json, sys
 payload = json.load(sys.stdin)
 targets = payload["data"]["activeTargets"]
 health = {target["labels"]["job"]: target["health"] for target in targets}
 assert health == {"node": "up", "kakeibo-backend": "up"}, health
-'
-            curl -fsS http://127.0.0.1:3100/ready >/dev/null
+' || return 1
+            curl -fsS http://127.0.0.1:3100/ready >/dev/null || return 1
             curl -fsS http://127.0.0.1:3001/api/health | python3 -c '
 import json, sys
 assert json.load(sys.stdin)["database"] == "ok"
-'
-            curl -kfsS https://127.0.0.1/ >/dev/null
-            ss -lntH | awk '{print $4}' | grep -qx '127.0.0.1:9090'
-            ss -lntH | awk '{print $4}' | grep -qx '172.30.0.1:9100'
+' || return 1
+            curl -kfsS https://127.0.0.1/ >/dev/null || return 1
+            ss -lntH | awk '{print $4}' | grep -qx '127.0.0.1:9090' || return 1
+            ss -lntH | awk '{print $4}' | grep -qx '172.30.0.1:9100' || return 1
             if ss -lntH | awk '{print $4}' | grep -Eq '^(0\\.0\\.0\\.0|\\[::\\]|\\*):(9090|9100)$'; then
               echo 'Public metrics listener detected' >&2
               return 1
             fi
 
             grafana_user=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' observability-grafana \
-              | sed -n 's/^GF_SECURITY_ADMIN_USER=//p' | head -1)
+              | sed -n 's/^GF_SECURITY_ADMIN_USER=//p' | head -1) || return 1
             grafana_password=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' observability-grafana \
-              | sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' | head -1)
-            test -n "$grafana_user"
-            test -n "$grafana_password"
+              | sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' | head -1) || return 1
+            test -n "$grafana_user" || return 1
+            test -n "$grafana_password" || return 1
             curl -fsS -u "$grafana_user:$grafana_password" http://127.0.0.1:3001/api/datasources \
               | python3 -c '
 import json, sys
 uids = {item["uid"] for item in json.load(sys.stdin)}
 assert {"loki", "prometheus"}.issubset(uids), uids
-'
+' || return 1
             curl -fsS -u "$grafana_user:$grafana_password" 'http://127.0.0.1:3001/api/search?type=dash-db' \
               | python3 -c '
 import json, sys
 uids = {item["uid"] for item in json.load(sys.stdin)}
 assert {"kakeibo-node-exporter", "kakeibo-backend"}.issubset(uids), uids
-'
+' || return 1
             unset grafana_password
+            return 0
           }
 
           cd "$PROD_DIR"
@@ -193,10 +202,14 @@ assert {"kakeibo-node-exporter", "kakeibo-backend"}.issubset(uids), uids
 
             backup_dir="/opt/kakeibo/backups/jenkins-observability-$(date -u +%Y%m%dT%H%M%SZ)"
             install -d -m 0750 "$backup_dir"
+            if docker compose --env-file .env config --services | grep -qx prometheus; then
+              previous_had_metrics=true
+            fi
             rsync -a "$PROD_DIR/" "$backup_dir/"
             echo "Backup: $backup_dir"
 
             rsync -a --delete --exclude=.env "$REMOTE_STAGE/" "$PROD_DIR/"
+            config_changed=true
             cd "$PROD_DIR"
 
             ensure_default() {
@@ -216,13 +229,14 @@ assert {"kakeibo-node-exporter", "kakeibo-backend"}.issubset(uids), uids
             -v "$PROD_DIR/prometheus:/etc/prometheus:ro" \
             prom/prometheus:v3.12.0 check config /etc/prometheus/prometheus.yml
 
-          mutated=true
-          docker compose --env-file .env up -d prometheus node-exporter
-          docker compose --env-file .env up -d --no-deps grafana
+          services_changed=true
+          docker compose --env-file .env up -d --force-recreate prometheus node-exporter
+          docker compose --env-file .env up -d --no-deps --force-recreate grafana
 
           for attempt in $(seq 1 60); do
             if verify_stack; then
-              mutated=false
+              config_changed=false
+              services_changed=false
               echo "Observability ${ACTION} verification passed."
               exit 0
             fi

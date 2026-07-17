@@ -26,14 +26,20 @@ class ObservabilityJobContractTest(unittest.TestCase):
         self.assertIn("jenkins-observability-", text)
         self.assertNotIn("docker compose down", text)
         self.assertNotIn("docker volume rm", text)
+        self.assertIn("config_changed=false", text)
+        self.assertIn('if [ "$config_changed" = true ]', text)
+
+        stop_position = text.index("stop prometheus node-exporter")
+        restore_position = text.index('rsync -a --delete "$backup_dir/" "$PROD_DIR/"')
+        self.assertLess(stop_position, restore_position)
 
     def test_pipeline_enforces_metrics_boundaries(self):
         text = JENKINSFILE.read_text()
 
         self.assertIn("check-network-overlap.py 172.30.0.0/24", text)
         self.assertIn("/actuator/prometheus", text)
-        self.assertIn("up -d prometheus node-exporter", text)
-        self.assertIn("up -d --no-deps grafana", text)
+        self.assertIn("up -d --force-recreate prometheus node-exporter", text)
+        self.assertIn("up -d --no-deps --force-recreate grafana", text)
         self.assertIn("127.0.0.1:9090", text)
         self.assertIn("172.30.0.1:9100", text)
         self.assertIn("KAKEIBO_APP_NETWORK", text)
@@ -53,6 +59,23 @@ class ObservabilityJobContractTest(unittest.TestCase):
         self.assertEqual("flow-definition", root.tag)
         self.assertEqual("true", root.findtext("definition/sandbox"))
         self.assertEqual(JENKINSFILE.read_text(), root.findtext("definition/script"))
+        parameter = root.find(
+            "./properties/hudson.model.ParametersDefinitionProperty/"
+            "parameterDefinitions/hudson.model.ChoiceParameterDefinition"
+        )
+        self.assertIsNotNone(parameter)
+        self.assertEqual("ACTION", parameter.findtext("name"))
+        choices = [
+            item.text
+            for item in parameter.findall("./choices/a/string")
+        ]
+        self.assertEqual(["status", "deploy", "restart"], choices)
+
+    def test_stack_verification_propagates_each_failed_check(self):
+        text = JENKINSFILE.read_text()
+        function = text.split("verify_stack() {", 1)[1].split("\n          }", 1)[0]
+
+        self.assertGreaterEqual(function.count("|| return 1"), 12)
 
     def test_startup_hook_is_marker_gated_and_self_clears_marker(self):
         text = TRIGGER.read_text()

@@ -21,6 +21,25 @@ def render(jenkinsfile: Path) -> ET.ElementTree:
         properties,
         "org.jenkinsci.plugins.workflow.job.properties.DisableConcurrentBuildsJobProperty",
     )
+    parameter_property = ET.SubElement(
+        properties,
+        "hudson.model.ParametersDefinitionProperty",
+    )
+    parameter_definitions = ET.SubElement(parameter_property, "parameterDefinitions")
+    action = ET.SubElement(
+        parameter_definitions,
+        "hudson.model.ChoiceParameterDefinition",
+    )
+    ET.SubElement(action, "name").text = "ACTION"
+    ET.SubElement(action, "description").text = "Production observability action"
+    choices = ET.SubElement(
+        action,
+        "choices",
+        {"class": "java.util.Arrays$ArrayList"},
+    )
+    values = ET.SubElement(choices, "a", {"class": "string-array"})
+    for value in ("status", "deploy", "restart"):
+        ET.SubElement(values, "string").text = value
     definition = ET.SubElement(
         root,
         "definition",
