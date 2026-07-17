@@ -137,7 +137,9 @@ not download dashboard content from the internet.
 This dashboard covers VM CPU, memory, load, pressure, filesystem usage, disk
 I/O, network traffic, uptime, and node_exporter scrape health. Panels that
 require optional collectors not enabled by this deployment are removed rather
-than left permanently empty.
+than left permanently empty. The deployment enables `interrupts`, `processes`,
+`systemd`, and `tcpstat` because the selected Node Exporter Full revision uses
+them.
 
 ### Kakeibo Backend dashboard
 

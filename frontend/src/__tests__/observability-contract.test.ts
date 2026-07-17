@@ -40,6 +40,8 @@ describe("production metrics observability", () => {
     expect(nodeExporter).toContain("pid: host");
     expect(nodeExporter).toContain("--path.rootfs=/host");
     expect(nodeExporter).toContain("--web.listen-address=172.30.0.1:9100");
+    expect(nodeExporter).toContain("--collector.interrupts");
+    expect(nodeExporter).toContain("--collector.tcpstat");
     expect(nodeExporter).toContain("/:/host:ro,rslave");
     expect(nodeExporter).not.toContain("ports:");
   });
@@ -112,5 +114,7 @@ describe("production metrics observability", () => {
     expect(workflow).toContain("prom/prometheus:v3.12.0 check config /etc/prometheus/prometheus.yml");
     expect(workflow).toContain("deploy/observability/prometheus/prometheus.yml");
     expect(workflow).toContain("deploy/observability/grafana/provisioning/datasources/prometheus.yml");
+    expect(workflow).toContain("./gradlew test --tests '*PrometheusActuatorIntegrationTest'");
+    expect(workflow).toContain("npm test -- src/__tests__/observability-contract.test.ts");
   });
 });

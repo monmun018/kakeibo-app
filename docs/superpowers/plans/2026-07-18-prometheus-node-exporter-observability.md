@@ -363,8 +363,10 @@ Add these services before `grafana`:
     command:
       - --path.rootfs=/host
       - --web.listen-address=172.30.0.1:9100
+      - --collector.interrupts
       - --collector.processes
       - --collector.systemd
+      - --collector.tcpstat
       - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+|var/lib/containers/.+)($$|/)
     volumes:
       - /:/host:ro,rslave
@@ -650,8 +652,9 @@ Document:
 
 ```bash
 docker network inspect $(docker network ls -q) \
-  --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}' \
-  | grep -Fx '172.30.0.0/24' && echo 'overlap: abort deploy' || true
+  --format '{{range .IPAM.Config}}{{$.Name}} {{.Subnet}}{{println}}{{end}}' \
+  | python3 deploy/observability/check-network-overlap.py 172.30.0.0/24 \
+      --ignore-name kakeibo-observability_metrics_host
 ```
 
 - safe lifecycle commands that never remove volumes.
@@ -764,8 +767,9 @@ is printed to the terminal.
 
 ```bash
 docker network inspect $(docker network ls -q) \
-  --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}' \
-  | grep -Fx '172.30.0.0/24' && exit 1 || true
+  --format '{{range .IPAM.Config}}{{$.Name}} {{.Subnet}}{{println}}{{end}}' \
+  | python3 deploy/observability/check-network-overlap.py 172.30.0.0/24 \
+      --ignore-name kakeibo-observability_metrics_host
 ss -lnt | grep -E ':(9090|9100)[[:space:]]' && exit 1 || true
 docker network inspect kakeibo_default >/dev/null
 ```

@@ -56,8 +56,10 @@ services:
     command:
       - --path.rootfs=/host
       - --web.listen-address=172.30.0.1:9100
+      - --collector.interrupts
       - --collector.processes
       - --collector.systemd
+      - --collector.tcpstat
       - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+|var/lib/containers/.+)($$|/)
     volumes:
       - /:/host:ro,rslave

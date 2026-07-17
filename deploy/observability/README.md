@@ -106,13 +106,15 @@ Prometheus binds to `127.0.0.1:9090`. node_exporter uses the host PID and
 network namespaces but listens only on the dedicated metrics bridge gateway
 `172.30.0.1:9100`; neither port is available on public or LAN interfaces.
 
-Before the first deployment, abort if the dedicated subnet overlaps an
-existing Docker network:
+Before deployment, abort if the dedicated subnet overlaps another Docker
+network. The observability bridge itself is ignored so repeat deployments are
+safe:
 
 ```bash
 docker network inspect $(docker network ls -q) \
-  --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}' \
-  | grep -Fx '172.30.0.0/24' && echo 'overlap: abort deploy' || true
+  --format '{{range .IPAM.Config}}{{$.Name}} {{.Subnet}}{{println}}{{end}}' \
+  | python3 deploy/observability/check-network-overlap.py 172.30.0.0/24 \
+      --ignore-name kakeibo-observability_metrics_host
 ```
 
 ## Labels
@@ -142,6 +144,9 @@ Prometheus uses stable scrape jobs:
 
 - `node` -> `172.30.0.1:9100`
 - `kakeibo-backend` -> `backend:8080/actuator/prometheus`
+
+node_exporter also enables the `interrupts`, `processes`, `systemd`, and
+`tcpstat` collectors required by the provisioned Node Exporter Full panels.
 
 The backend publishes HTTP histogram buckets for p95 latency in addition to
 standard JVM/process metrics and Kakeibo mutation/receipt metrics.
