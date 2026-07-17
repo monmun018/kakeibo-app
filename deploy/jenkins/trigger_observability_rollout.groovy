@@ -1,5 +1,6 @@
 import hudson.model.BooleanParameterValue
 import hudson.model.Cause
+import hudson.model.CauseAction
 import hudson.model.ParametersAction
 import hudson.model.StringParameterValue
 import jenkins.model.Jenkins
@@ -44,8 +45,8 @@ if (job == null) {
 
 def queued = job.scheduleBuild2(
     0,
-    new Cause.UserIdCause(),
-    new ParametersAction(parameters),
+    new CauseAction(new Cause.UserIdCause()),
+    new ParametersAction(parameters)
 )
 if (queued == null) {
     throw new IllegalStateException("Jenkins rejected schedule request for ${jobName}")

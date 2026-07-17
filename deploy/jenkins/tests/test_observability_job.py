@@ -85,6 +85,7 @@ class ObservabilityJobContractTest(unittest.TestCase):
         self.assertIn("kakeibo-prod-observability-deploy", text)
         self.assertIn("observability-status", text)
         self.assertIn("observability-restart", text)
+        self.assertIn("new CauseAction(new Cause.UserIdCause())", text)
         self.assertIn("marker.delete()", text)
 
     def test_ci_runs_the_jenkins_contract_for_jenkins_changes(self):
