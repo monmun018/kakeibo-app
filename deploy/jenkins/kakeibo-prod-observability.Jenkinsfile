@@ -36,6 +36,10 @@ pipeline {
           test -r "$SOURCE_DIR/REVISION"
           test "$(tr -d '\r\n' < "$SOURCE_DIR/REVISION")" = "$SOURCE_REVISION"
           test ! -e "$SOURCE_DIR/.env"
+          if find "$SOURCE_DIR" -name '._*' -print -quit | grep -q .; then
+            echo 'AppleDouble metadata file detected in Jenkins source bundle' >&2
+            exit 1
+          fi
           ssh -i "$PROD_SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             "$PROD_USER@$PROD_HOST" "test -r '$PROD_DIR/.env' && docker network inspect kakeibo_default >/dev/null"
         '''
@@ -134,6 +138,7 @@ REMOTE
           trap cleanup EXIT
 
           verify_stack() {
+            test "$(docker inspect -f '{{.State.Status}}' observability-grafana)" = running || return 1
             curl -fsS http://127.0.0.1:9090/-/ready >/dev/null || return 1
             curl -fsS http://127.0.0.1:9090/api/v1/targets | python3 -c '
 import json, sys
@@ -183,6 +188,10 @@ assert {"kakeibo-node-exporter", "kakeibo-backend"}.issubset(uids), uids
           if [ "$ACTION" = deploy ]; then
             test "$(tr -d '\r\n' < "$REMOTE_STAGE/REVISION")" = "$SOURCE_REVISION"
             test ! -e "$REMOTE_STAGE/.env"
+            if find "$REMOTE_STAGE" -name '._*' -print -quit | grep -q .; then
+              echo 'AppleDouble metadata file detected in remote staging bundle' >&2
+              exit 1
+            fi
             cd "$REMOTE_STAGE"
             docker network inspect $(docker network ls -q) \
               --format '{{range .IPAM.Config}}{{$.Name}} {{.Subnet}}{{println}}{{end}}' \
@@ -233,14 +242,21 @@ assert {"kakeibo-node-exporter", "kakeibo-backend"}.issubset(uids), uids
           docker compose --env-file .env up -d --force-recreate prometheus node-exporter
           docker compose --env-file .env up -d --no-deps --force-recreate grafana
 
+          required_consecutive_checks=5
+          consecutive_checks=0
           for attempt in $(seq 1 60); do
             if verify_stack; then
-              config_changed=false
-              services_changed=false
-              echo "Observability ${ACTION} verification passed."
-              exit 0
+              consecutive_checks=$((consecutive_checks + 1))
+              if [ "$consecutive_checks" -ge "$required_consecutive_checks" ]; then
+                config_changed=false
+                services_changed=false
+                echo "Observability ${ACTION} verification passed after ${consecutive_checks} consecutive checks."
+                exit 0
+              fi
+            else
+              consecutive_checks=0
             fi
-            echo "Waiting for observability readiness: ${attempt}/60"
+            echo "Waiting for stable observability readiness: ${attempt}/60 (${consecutive_checks}/${required_consecutive_checks})"
             sleep 2
           done
 

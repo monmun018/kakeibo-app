@@ -47,6 +47,24 @@ class ObservabilityJobContractTest(unittest.TestCase):
         self.assertNotIn("up -d loki", text)
         self.assertNotIn("up -d alloy", text)
 
+    def test_pipeline_rejects_appledouble_files_before_deploying(self):
+        text = JENKINSFILE.read_text()
+
+        self.assertIn("find \"$SOURCE_DIR\" -name '._*' -print -quit", text)
+        self.assertIn("find \"$REMOTE_STAGE\" -name '._*' -print -quit", text)
+        self.assertIn("AppleDouble metadata file detected", text)
+
+    def test_pipeline_requires_stable_health_before_succeeding(self):
+        text = JENKINSFILE.read_text()
+
+        self.assertIn("required_consecutive_checks=5", text)
+        self.assertIn("consecutive_checks=$((consecutive_checks + 1))", text)
+        self.assertIn("consecutive_checks=0", text)
+        self.assertIn(
+            'test "$(docker inspect -f \'{{.State.Status}}\' observability-grafana)" = running',
+            text,
+        )
+
     def test_renderer_embeds_pipeline_in_sandboxed_job_xml(self):
         result = subprocess.run(
             ["python3", str(RENDERER), str(JENKINSFILE)],
