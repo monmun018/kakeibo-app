@@ -46,7 +46,7 @@ app:
       completion-log-enabled: ${APP_OBSERVABILITY_HTTP_COMPLETION_LOG_ENABLED:true}
       include-resource-snapshot: ${APP_OBSERVABILITY_HTTP_INCLUDE_RESOURCE_SNAPSHOT:true}
       slow-request-threshold-ms: ${APP_OBSERVABILITY_HTTP_SLOW_REQUEST_THRESHOLD_MS:1500}
-      skip-path-prefixes: ${APP_OBSERVABILITY_HTTP_SKIP_PATH_PREFIXES:/health,/actuator/health}
+      skip-path-prefixes: ${APP_OBSERVABILITY_HTTP_SKIP_PATH_PREFIXES:/health,/actuator/health,/actuator/prometheus}
   security:
     bff:
       shared-secret: ${BFF_SHARED_SECRET:change-me-dev-bff-secret}
@@ -111,3 +111,6 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true

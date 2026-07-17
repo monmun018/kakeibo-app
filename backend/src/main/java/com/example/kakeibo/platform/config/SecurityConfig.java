@@ -38,7 +38,14 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/auth/**", "/internal/bff/auth/**", "/health/**", "/actuator/health/**", "/receipts/*/preview/content").permitAll()
+                        .requestMatchers(
+                                "/auth/**",
+                                "/internal/bff/auth/**",
+                                "/health/**",
+                                "/actuator/health/**",
+                                "/actuator/prometheus",
+                                "/receipts/*/preview/content")
+                        .permitAll()
                         .anyRequest()
                         .authenticated())
                 .exceptionHandling(ex -> ex
