@@ -1,0 +1,67 @@
+import fs from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+const root = path.resolve(__dirname, "../../..");
+const read = (relativePath: string) => {
+  const absolutePath = path.join(root, relativePath);
+  return fs.existsSync(absolutePath) ? fs.readFileSync(absolutePath, "utf8") : "";
+};
+
+function serviceBlock(compose: string, service: string): string {
+  const match = compose.match(new RegExp(`^  ${service}:\\n[\\s\\S]*?(?=^  [a-zA-Z0-9_-]+:\\n|^volumes:\\n|^networks:\\n|\\Z)`, "m"));
+  return match?.[0] ?? "";
+}
+
+describe("production metrics observability", () => {
+  const compose = read("deploy/observability/docker-compose.yml");
+
+  it("runs node_exporter against host namespaces without a public port", () => {
+    const nodeExporter = serviceBlock(compose, "node-exporter");
+
+    expect(nodeExporter).toContain("quay.io/prometheus/node-exporter:v1.11.1");
+    expect(nodeExporter).toContain("network_mode: host");
+    expect(nodeExporter).toContain("pid: host");
+    expect(nodeExporter).toContain("--path.rootfs=/host");
+    expect(nodeExporter).toContain("--web.listen-address=172.30.0.1:9100");
+    expect(nodeExporter).toContain("/:/host:ro,rslave");
+    expect(nodeExporter).not.toContain("ports:");
+  });
+
+  it("keeps Prometheus bounded and internal", () => {
+    const service = serviceBlock(compose, "prometheus");
+
+    expect(service).toContain("prom/prometheus:v3.12.0");
+    expect(service).toContain("--storage.tsdb.retention.time=15d");
+    expect(service).toContain("--storage.tsdb.retention.size=5GB");
+    expect(service).toContain("127.0.0.1}:${PROMETHEUS_PORT:-9090}:9090");
+    expect(service).toContain("metrics_host");
+    expect(service).toContain("kakeibo_app");
+    expect(compose).toContain("subnet: 172.30.0.0/24");
+    expect(compose).toContain("gateway: 172.30.0.1");
+    expect(compose).toContain("name: ${KAKEIBO_APP_NETWORK:-kakeibo_default}");
+  });
+
+  it("scrapes the VM and backend with stable job names", () => {
+    const prometheus = read("deploy/observability/prometheus/prometheus.yml");
+
+    expect(prometheus).toContain("job_name: node");
+    expect(prometheus).toContain('targets: ["172.30.0.1:9100"]');
+    expect(prometheus).toContain("job_name: kakeibo-backend");
+    expect(prometheus).toContain("metrics_path: /actuator/prometheus");
+    expect(prometheus).toContain('targets: ["backend:8080"]');
+  });
+
+  it("provisions Prometheus for Grafana", () => {
+    const datasource = read("deploy/observability/grafana/provisioning/datasources/prometheus.yml");
+    const envExample = read("deploy/observability/.env.example");
+
+    expect(datasource).toContain("uid: prometheus");
+    expect(datasource).toContain("type: prometheus");
+    expect(datasource).toContain("url: http://prometheus:9090");
+    expect(datasource).toContain("isDefault: false");
+    expect(envExample).toContain("PROMETHEUS_IMAGE=prom/prometheus:v3.12.0");
+    expect(envExample).toContain("NODE_EXPORTER_IMAGE=quay.io/prometheus/node-exporter:v1.11.1");
+  });
+});
