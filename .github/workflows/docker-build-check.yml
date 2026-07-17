@@ -10,6 +10,7 @@ on:
       - "ocr-service/**"
       - "docker-compose.prod.yml"
       - "deploy/nginx/**"
+      - "deploy/jenkins/**"
       - "deploy/observability/**"
       - ".github/workflows/docker-build-check.yml"
   workflow_dispatch:
@@ -50,6 +51,7 @@ jobs:
             observability:
               - "docker-compose.prod.yml"
               - "deploy/nginx/**"
+              - "deploy/jenkins/**"
               - "deploy/observability/**"
               - "backend/src/main/java/com/example/kakeibo/platform/config/SecurityConfig.java"
               - "backend/src/main/resources/application.yml"
@@ -212,6 +214,9 @@ jobs:
 
       - name: Validate Docker network overlap check
         run: python3 -m unittest deploy/observability/tests/test_check_network_overlap.py
+
+      - name: Validate Jenkins observability job contract
+        run: python3 -m unittest deploy/jenkins/tests/test_observability_job.py
 
       - name: Validate Docker Compose config
         env:
