@@ -51,7 +51,7 @@ jobs:
               - "docker-compose.prod.yml"
               - "deploy/nginx/**"
               - "deploy/observability/**"
-              - "backend/src/main/java/com/example/kakeibo/platform/security/SecurityConfig.java"
+              - "backend/src/main/java/com/example/kakeibo/platform/config/SecurityConfig.java"
               - "backend/src/main/resources/application.yml"
               - "backend/src/test/java/com/example/kakeibo/platform/observability/PrometheusActuatorIntegrationTest.java"
               - "frontend/src/__tests__/observability-contract.test.ts"

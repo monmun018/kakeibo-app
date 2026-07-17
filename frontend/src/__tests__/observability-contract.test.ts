@@ -108,6 +108,7 @@ describe("production metrics observability", () => {
 
   it("validates every dashboard and Prometheus config in CI", () => {
     const workflow = read(".github/workflows/docker-build-check.yml");
+    const runbook = read("deploy/observability/README.md");
 
     expect(workflow).toContain("find deploy/observability/grafana/dashboards -name '*.json' -print0");
     expect(workflow).toContain("--entrypoint /bin/promtool");
@@ -116,5 +117,7 @@ describe("production metrics observability", () => {
     expect(workflow).toContain("deploy/observability/grafana/provisioning/datasources/prometheus.yml");
     expect(workflow).toContain("./gradlew test --tests '*PrometheusActuatorIntegrationTest'");
     expect(workflow).toContain("npm test -- src/__tests__/observability-contract.test.ts");
+    expect(workflow).toContain("backend/src/main/java/com/example/kakeibo/platform/config/SecurityConfig.java");
+    expect(runbook).toContain("python3 ./check-network-overlap.py 172.30.0.0/24");
   });
 });

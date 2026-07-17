@@ -653,7 +653,7 @@ Document:
 ```bash
 docker network inspect $(docker network ls -q) \
   --format '{{range .IPAM.Config}}{{$.Name}} {{.Subnet}}{{println}}{{end}}' \
-  | python3 deploy/observability/check-network-overlap.py 172.30.0.0/24 \
+  | python3 ./check-network-overlap.py 172.30.0.0/24 \
       --ignore-name kakeibo-observability_metrics_host
 ```
 
@@ -768,7 +768,7 @@ is printed to the terminal.
 ```bash
 docker network inspect $(docker network ls -q) \
   --format '{{range .IPAM.Config}}{{$.Name}} {{.Subnet}}{{println}}{{end}}' \
-  | python3 deploy/observability/check-network-overlap.py 172.30.0.0/24 \
+  | python3 ./check-network-overlap.py 172.30.0.0/24 \
       --ignore-name kakeibo-observability_metrics_host
 ss -lnt | grep -E ':(9090|9100)[[:space:]]' && exit 1 || true
 docker network inspect kakeibo_default >/dev/null
