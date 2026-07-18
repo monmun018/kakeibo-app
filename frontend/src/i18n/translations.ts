@@ -112,6 +112,7 @@ export const translations: Record<Locale, Record<string, any>> = {
       version: "Version", terms: "Terms of use", privacy: "Privacy policy", currencyDescription: "Choose the currency used for totals and reporting.", languageDescription: "Choose the language used in the app.",
       currencySaved: "Base currency updated.", currencyError: "Could not update the base currency.", languageSaved: "Language updated on this device.",
     },
+    toolsPage: { title: "Add financial data", description: "Choose how you want to add records to Kakeibo.", importDescription: "Upload a statement and review every row before importing.", scanDescription: "Scan a receipt and confirm the extracted details.", startImport: "Start import", importHistory: "Import history", openScanner: "Open scanner", importOverviewDescription: "Import statement transactions with a review-first workflow.", historyDescription: "Review past files and their import results." },
     shell: {
       workspace: "Workspace",
       add: "Add",
@@ -982,6 +983,7 @@ export const translations: Record<Locale, Record<string, any>> = {
       version: "バージョン", terms: "利用規約", privacy: "プライバシーポリシー", currencyDescription: "集計とレポートで使用する通貨を選択します。", languageDescription: "アプリで使用する言語を選択します。",
       currencySaved: "基準通貨を更新しました。", currencyError: "基準通貨を更新できませんでした。", languageSaved: "この端末の言語を更新しました。",
     },
+    toolsPage: { title: "家計データを追加", description: "Kakeibo に記録を追加する方法を選択します。", importDescription: "明細をアップロードし、インポート前に各行を確認します。", scanDescription: "レシートをスキャンし、抽出された内容を確認します。", startImport: "インポートを開始", importHistory: "インポート履歴", openScanner: "スキャナーを開く", importOverviewDescription: "確認してから明細の取引をインポートします。", historyDescription: "過去のファイルとインポート結果を確認します。" },
     shell: {
       workspace: "ワークスペース",
       add: "追加",
@@ -1846,6 +1848,7 @@ export const translations: Record<Locale, Record<string, any>> = {
       version: "Phiên bản", terms: "Điều khoản sử dụng", privacy: "Chính sách quyền riêng tư", currencyDescription: "Chọn đơn vị tiền tệ cho tổng số và báo cáo.", languageDescription: "Chọn ngôn ngữ hiển thị trong ứng dụng.",
       currencySaved: "Đã cập nhật tiền tệ cơ sở.", currencyError: "Không thể cập nhật tiền tệ cơ sở.", languageSaved: "Đã cập nhật ngôn ngữ trên thiết bị này.",
     },
+    toolsPage: { title: "Thêm dữ liệu tài chính", description: "Chọn cách bạn muốn thêm dữ liệu vào Kakeibo.", importDescription: "Tải sao kê lên và kiểm tra từng dòng trước khi nhập.", scanDescription: "Quét hóa đơn và xác nhận thông tin được nhận dạng.", startImport: "Bắt đầu nhập", importHistory: "Lịch sử nhập", openScanner: "Mở trình quét", importOverviewDescription: "Nhập giao dịch từ sao kê qua luồng kiểm tra trước.", historyDescription: "Xem các tệp trước đây và kết quả nhập." },
     shell: {
       workspace: "Không gian làm việc",
       add: "Thêm",
