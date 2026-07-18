@@ -212,7 +212,7 @@ export const mobileAddItems: ActionNavItem[] = [
   {
     id: "add-transaction",
     href: "/transactions/new",
-    labelKey: "nav.newTransaction",
+    labelKey: "nav.addTransaction",
     icon: "newTransaction",
   },
   {
