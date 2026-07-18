@@ -15,11 +15,14 @@ export type NavItem = {
     | "budgets"
     | "tools"
     | "settings"
+    | "profile"
     | "importPdf"
     | "receiptOcr";
-  desktopGroup?: "primary" | "tools" | "secondary";
+  desktopGroup?: "primary" | "secondary" | "utility" | "hidden";
   mobileSlot?: "primary" | "more" | "hidden";
 };
+
+export type ActionNavItem = Pick<NavItem, "id" | "href" | "labelKey" | "icon">;
 
 export type NavGroup = {
   id: string;
@@ -61,7 +64,7 @@ export const navigationGroups: NavGroup[] = [
         startsWith: "/transactions/new",
         matchPaths: ["/transactions/new"],
         icon: "newTransaction",
-        desktopGroup: "secondary",
+        desktopGroup: "hidden",
         mobileSlot: "hidden",
       },
       {
@@ -85,6 +88,16 @@ export const navigationGroups: NavGroup[] = [
         mobileSlot: "primary",
       },
       {
+        id: "budgets",
+        href: "/budgets",
+        labelKey: "nav.budgets",
+        headerTitleKey: "nav.budgets",
+        matchPaths: ["/budgets"],
+        icon: "budgets",
+        desktopGroup: "primary",
+        mobileSlot: "more",
+      },
+      {
         id: "accounts",
         href: "/accounts",
         labelKey: "nav.accounts",
@@ -92,7 +105,7 @@ export const navigationGroups: NavGroup[] = [
         matchPaths: ["/accounts"],
         icon: "accounts",
         desktopGroup: "primary",
-        mobileSlot: "primary",
+        mobileSlot: "more",
       },
       {
         id: "categories",
@@ -101,26 +114,6 @@ export const navigationGroups: NavGroup[] = [
         headerTitleKey: "nav.categories",
         matchPaths: ["/categories"],
         icon: "categories",
-        desktopGroup: "secondary",
-        mobileSlot: "more",
-      },
-      {
-        id: "budgets",
-        href: "/budgets",
-        labelKey: "nav.budgets",
-        headerTitleKey: "nav.budgets",
-        matchPaths: ["/budgets"],
-        icon: "budgets",
-        desktopGroup: "secondary",
-        mobileSlot: "more",
-      },
-      {
-        id: "settings",
-        href: "/settings",
-        labelKey: "nav.settings",
-        headerTitleKey: "nav.settings",
-        matchPaths: ["/settings"],
-        icon: "settings",
         desktopGroup: "secondary",
         mobileSlot: "more",
       },
@@ -133,12 +126,12 @@ export const navigationGroups: NavGroup[] = [
       {
         id: "tools",
         href: "/tools",
-        labelKey: "navGroups.tools",
-        headerTitleKey: "navGroups.tools",
+        labelKey: "nav.importAndOcr",
+        headerTitleKey: "nav.importAndOcr",
         matchPaths: ["=/tools"],
         icon: "tools",
         desktopGroup: "secondary",
-        mobileSlot: "hidden",
+        mobileSlot: "more",
       },
       {
         id: "import-pdf",
@@ -148,8 +141,8 @@ export const navigationGroups: NavGroup[] = [
         startsWith: "/tools/import-pdf",
         matchPaths: ["/import", "/tools/import-pdf"],
         icon: "importPdf",
-        desktopGroup: "tools",
-        mobileSlot: "more",
+        desktopGroup: "hidden",
+        mobileSlot: "hidden",
       },
       {
         id: "receipt-ocr",
@@ -159,7 +152,33 @@ export const navigationGroups: NavGroup[] = [
         startsWith: "/tools/receipt-ocr",
         matchPaths: ["/tools/receipt-ocr"],
         icon: "receiptOcr",
-        desktopGroup: "tools",
+        desktopGroup: "hidden",
+        mobileSlot: "hidden",
+      },
+    ],
+  },
+  {
+    id: "system",
+    labelKey: "navGroups.system",
+    items: [
+      {
+        id: "settings",
+        href: "/settings",
+        labelKey: "nav.settings",
+        headerTitleKey: "nav.settings",
+        matchPaths: ["/settings"],
+        icon: "settings",
+        desktopGroup: "utility",
+        mobileSlot: "more",
+      },
+      {
+        id: "profile",
+        href: "/profile",
+        labelKey: "nav.profile",
+        headerTitleKey: "nav.profile",
+        matchPaths: ["/profile"],
+        icon: "profile",
+        desktopGroup: "utility",
         mobileSlot: "more",
       },
     ],
@@ -167,22 +186,54 @@ export const navigationGroups: NavGroup[] = [
 ];
 
 export const primaryDesktopNavItems = navigationGroups.flatMap((group) =>
-  group.items.filter((item) => item.desktopGroup === "primary" || item.desktopGroup === "secondary"),
+  group.items.filter((item) => item.desktopGroup === "primary"),
 );
 
-export const toolsDesktopNavItems = navigationGroups.flatMap((group) =>
-  group.items.filter((item) => item.desktopGroup === "tools"),
+export const secondaryDesktopNavItems = navigationGroups.flatMap((group) =>
+  group.items.filter((item) => item.desktopGroup === "secondary"),
+);
+
+export const utilityDesktopNavItems = navigationGroups.flatMap((group) =>
+  group.items.filter((item) => item.desktopGroup === "utility"),
 );
 
 export const primaryMobileNavItems = navigationGroups.flatMap((group) =>
   group.items.filter((item) => item.mobileSlot === "primary"),
 );
 
-export const moreMobileNavItems = navigationGroups.flatMap((group) =>
-  group.items.filter((item) => item.mobileSlot === "more"),
-);
+const allNavigationItems = navigationGroups.flatMap((group) => group.items);
+const navigationItemsById = new Map(allNavigationItems.map((item) => [item.id, item]));
 
-export const shellUtilityLinks = [{ id: "profile", href: "/profile", labelKey: "nav.profile" }] as const;
+export const moreMobileNavItems = ["accounts", "budgets", "categories", "tools", "settings", "profile"]
+  .map((id) => navigationItemsById.get(id))
+  .filter((item): item is NavItem => Boolean(item));
+
+export const mobileAddItems: ActionNavItem[] = [
+  {
+    id: "add-transaction",
+    href: "/transactions/new",
+    labelKey: "nav.newTransaction",
+    icon: "newTransaction",
+  },
+  {
+    id: "scan-receipt",
+    href: "/tools/receipt-ocr",
+    labelKey: "nav.scanReceipt",
+    icon: "receiptOcr",
+  },
+  {
+    id: "import-statement",
+    href: "/transactions?import=1",
+    labelKey: "nav.importStatement",
+    icon: "importPdf",
+  },
+];
+
+// Compatibility aliases for the current shell. Phase 1 shell integration removes them.
+export const toolsDesktopNavItems = navigationGroups.flatMap((group) =>
+  group.items.filter((item) => item.id === "import-pdf" || item.id === "receipt-ocr"),
+);
+export const shellUtilityLinks = utilityDesktopNavItems;
 
 export function isNavItemActive(pathname: string, item: NavItem) {
   if (item.matchPaths) return item.matchPaths.some((path) => matchesPathname(pathname, path));
@@ -191,7 +242,7 @@ export function isNavItemActive(pathname: string, item: NavItem) {
   return false;
 }
 
-export function resolveActiveNavItem(pathname: string, items = navigationGroups.flatMap((group) => group.items)) {
+export function resolveActiveNavItem(pathname: string, items = allNavigationItems) {
   return items
     .filter((item) => isNavItemActive(pathname, item))
     .sort((left, right) => right.href.length - left.href.length)[0];
