@@ -9,7 +9,7 @@ import { ProtectedShell } from "../../../../components/protected-shell";
 import { useNotification } from "../../../../components/notification-provider";
 import { receiptOcrBreadcrumb } from "../../../../lib/route-context";
 import { Surface } from "../../../../components/ui/surface";
-import { EmptyState, LoadingState } from "../../../../components/ui/empty-state";
+import { EmptyState, ErrorState, LoadingState } from "../../../../components/ui/empty-state";
 import { Button } from "../../../../components/button";
 import {
   ReceiptListItem,
@@ -123,13 +123,9 @@ export default function ReceiptOcrInboxPage() {
       showRouteBreadcrumb={false}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void loadReceipts()}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
-          >
+          <Button variant="secondary" onClick={() => void loadReceipts()}>
             {t("receiptOcr.inbox.refresh")}
-          </button>
+          </Button>
         </div>
       }
     >
@@ -143,66 +139,59 @@ export default function ReceiptOcrInboxPage() {
         })}
       />
 
-      {error && <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+      {error ? <ErrorState variant="compact" className="mb-4" title={error} /> : null}
 
       <div className="space-y-4">
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <Surface as="section" padding="lg">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-xs uppercase tracking-[0.28em] text-slate-400">{t("receiptOcr.title")}</p>
-              <h1 className="mt-2 text-2xl font-semibold text-slate-900">{t("receiptOcr.upload.title")}</h1>
-              <p className="mt-2 text-sm text-slate-500">{t("receiptOcr.upload.description")}</p>
+              <p className="eyebrow-label text-[var(--color-text-muted)]">{t("receiptOcr.title")}</p>
+              <h1 className="headline-md mt-2 text-[var(--color-text-strong)]">{t("receiptOcr.upload.title")}</h1>
+              <p className="body-md mt-2 text-[var(--color-text-muted)]">{t("receiptOcr.upload.description")}</p>
             </div>
-            <div className="rounded-2xl bg-slate-50 px-4 py-3 text-right text-xs text-slate-500">
+            <div className="body-sm rounded-[14px] bg-[var(--color-surface-muted)] px-4 py-3 text-right text-[var(--color-text-muted)]">
               {t("receiptOcr.upload.supportedTypes")}
-              <div className="mt-1 font-semibold text-slate-700">JPEG, PNG, PDF</div>
+              <div className="mt-1 font-semibold text-[var(--color-text-strong)]">JPEG, PNG, PDF</div>
             </div>
           </div>
 
-          <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-5">
+          <div className="mt-6 flex flex-col gap-4 rounded-[16px] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] p-5">
             <input
               type="file"
               accept="image/jpeg,image/png,application/pdf"
               onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
-              className="block w-full text-sm text-slate-700"
+              className="body-md block w-full text-[var(--color-text-base)]"
             />
-            {fileSummary && <p className="text-sm text-slate-600">{fileSummary}</p>}
+            {fileSummary && <p className="body-sm text-[var(--color-text-muted)]">{fileSummary}</p>}
             <div>
-              <button
-                type="button"
-                onClick={() => void handleUpload()}
-                disabled={uploading || !selectedFile}
-                className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-              >
+              <Button onClick={() => void handleUpload()} disabled={uploading || !selectedFile} loading={uploading}>
                 {uploading ? t("receiptOcr.upload.uploading") : t("receiptOcr.upload.submit")}
-              </button>
+              </Button>
             </div>
           </div>
-        </section>
+        </Surface>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <Surface as="section" padding="lg">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <h2 className="text-lg font-semibold text-slate-900">{t("receiptOcr.inbox.title")}</h2>
-              <p className="mt-1 text-sm text-slate-500">{t("receiptOcr.inbox.description")}</p>
+              <h2 className="headline-sm text-[var(--color-text-strong)]">{t("receiptOcr.inbox.title")}</h2>
+              <p className="body-sm mt-1 text-[var(--color-text-muted)]">{t("receiptOcr.inbox.description")}</p>
             </div>
-            <div className="text-xs uppercase tracking-[0.24em] text-slate-400">
+            <div className="eyebrow-label text-[var(--color-text-muted)]">
               {items.length} {t("receiptOcr.inbox.sessionCountSuffix")}
             </div>
           </div>
 
-          {loading && <div className="mt-6 text-sm text-slate-500">{t("receiptOcr.inbox.loading")}</div>}
+          {loading ? <LoadingState variant="compact" className="mt-6" label={t("receiptOcr.inbox.loading")} /> : null}
 
           {!loading && items.length === 0 && (
-            <div className="mt-6 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
-              {t("receiptOcr.inbox.empty")}
-            </div>
+            <EmptyState variant="compact" className="mt-6" title={t("receiptOcr.inbox.empty")} />
           )}
 
           {items.length > 0 && (
             <div className="mt-6 grid gap-4">
               {items.map((item) => (
-                <article key={item.receiptId} className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                <article key={item.receiptId} className="rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-5">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -211,21 +200,21 @@ export default function ReceiptOcrInboxPage() {
                         </span>
                         {item.retryable && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">{t("receiptOcr.inbox.retryAvailable")}</span>}
                       </div>
-                      <p className="font-mono text-xs text-slate-500">{item.receiptId}</p>
-                      <div className="text-sm text-slate-700">
+                      <p className="font-mono text-xs text-[var(--color-text-muted)]">{item.receiptId}</p>
+                      <div className="body-sm text-[var(--color-text-base)]">
                         <div className="font-semibold">{item.merchantPreview || t("receiptOcr.inbox.merchantPending")}</div>
                         <div>{item.totalPreview != null ? `${item.totalPreview} ${item.currencyPreview || ""}`.trim() : t("receiptOcr.inbox.totalPending")}</div>
-                        <div className="text-xs text-slate-500">{item.uploadedAt ? new Date(item.uploadedAt).toLocaleString(lang) : t("receiptOcr.inbox.waitingForUpload")}</div>
+                        <div className="text-xs text-[var(--color-text-muted)]">{item.uploadedAt ? new Date(item.uploadedAt).toLocaleString(lang) : t("receiptOcr.inbox.waitingForUpload")}</div>
                       </div>
                     </div>
 
                     <div className="flex flex-col items-end gap-3">
-                      <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">
+                      <div className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
                         {item.previewUrl ? t("receiptOcr.inbox.previewReady") : t("receiptOcr.inbox.previewPending")}
                       </div>
                       <Link
                         href={`/tools/receipt-ocr/${item.receiptId}`}
-                        className="inline-flex rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
+                        className="label-lg inline-flex h-10 items-center rounded-[14px] bg-[var(--color-primary-700)] px-4 text-white shadow-[var(--shadow-button-primary)]"
                       >
                         {t("receiptOcr.inbox.openDetail")}
                       </Link>
@@ -234,7 +223,7 @@ export default function ReceiptOcrInboxPage() {
                           href={toBffUrl(item.previewUrl)}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-xs font-semibold text-sky-700 hover:text-sky-800"
+                          className="text-xs font-semibold text-[var(--color-primary-800)] hover:underline"
                         >
                           {t("receiptOcr.inbox.openPreview")}
                         </a>
@@ -248,17 +237,12 @@ export default function ReceiptOcrInboxPage() {
 
           {nextCursor && (
             <div className="mt-6">
-              <button
-                type="button"
-                onClick={() => void handleLoadMore()}
-                disabled={loadingMore}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-              >
+              <Button variant="secondary" onClick={() => void handleLoadMore()} disabled={loadingMore} loading={loadingMore}>
                 {loadingMore ? t("common.loading") : t("receiptOcr.inbox.loadMore")}
-              </button>
+              </Button>
             </div>
           )}
-        </section>
+        </Surface>
       </div>
     </ProtectedShell>
   );
