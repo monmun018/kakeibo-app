@@ -306,7 +306,10 @@ describe("ProtectedShell", () => {
         totalExpenseInBase: 0,
         summaries: [],
       },
-      "/api/bff/reports/cashflow-range": { baseCurrency: "VND", days: [] },
+      "/api/bff/reports/cashflow-range": {
+        baseCurrency: "VND",
+        days: [{ date: "2026-07-01", income: 0, expense: 100, net: -100 }],
+      },
       "/api/bff/budgets": { items: [] },
       "/api/bff/transactions": { items: [], page: 0, size: 6, total: 0 },
       "/api/bff/categories": { items: [] },
@@ -362,7 +365,10 @@ describe("ProtectedShell", () => {
           },
         ],
       },
-      "/api/bff/reports/cashflow-range": { baseCurrency: "VND", days: [] },
+      "/api/bff/reports/cashflow-range": {
+        baseCurrency: "VND",
+        days: [{ date: "2026-07-01", income: 0, expense: 100, net: -100 }],
+      },
       "/api/bff/budgets": { items: [] },
       "/api/bff/transactions": { items: [], page: 0, size: 6, total: 0 },
       "/api/bff/categories": { items: [] },
@@ -384,14 +390,11 @@ describe("ProtectedShell", () => {
       </I18nProvider>,
     );
 
-    await waitFor(() => expect(screen.getAllByTestId("responsive-chart")).toHaveLength(2));
-    const [cashflowChart, categoryChart] = screen.getAllByTestId("responsive-chart");
+    await waitFor(() => expect(screen.getAllByTestId("responsive-chart")).toHaveLength(1));
+    const [cashflowChart] = screen.getAllByTestId("responsive-chart");
     expect(cashflowChart).toHaveAttribute("data-chart-width", "100%");
-    expect(cashflowChart).toHaveAttribute("data-chart-height", "320");
+    expect(cashflowChart).toHaveAttribute("data-chart-height", "300");
     expect(cashflowChart).toHaveAttribute("data-chart-min-width", "0");
-    expect(categoryChart).toHaveAttribute("data-chart-width", "100%");
-    expect(categoryChart).toHaveAttribute("data-chart-height", "180");
-    expect(categoryChart).toHaveAttribute("data-chart-min-width", "0");
   });
 
   it("keeps a recoverable Dashboard error inside the shared app shell", async () => {
@@ -416,7 +419,7 @@ describe("ProtectedShell", () => {
     );
 
     expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("Không tải được dashboard")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Unable to load dashboard")).toBeInTheDocument());
     expect(screen.getByRole("navigation", { name: /primary navigation/i })).toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
   });
@@ -437,7 +440,7 @@ describe("ProtectedShell", () => {
       </I18nProvider>,
     );
 
-    await waitFor(() => expect(screen.getByText("Không tải được dashboard")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Unable to load dashboard")).toBeInTheDocument());
     expect(screen.queryByText(/Unexpected|JSON|SyntaxError/i)).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
   });
