@@ -15,7 +15,9 @@ import { navigationState } from "../../../lib/navigation-state";
 import { formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { Button } from "../../../components/button";
-import { EmptyState, LoadingState } from "../../../components/ui/empty-state";
+import { EmptyState, ErrorState, LoadingState } from "../../../components/ui/empty-state";
+import { PageHeader } from "../../../components/ui/page-header";
+import { TransactionRow } from "../../../components/ui/transaction-row";
 
 type Account = { id: string; name: string; currency: string };
 type Category = { id: string; name: string; type: "income" | "expense" };
@@ -638,12 +640,10 @@ function TransactionsLivePage() {
   return (
     <ProtectedShell title={t("transactions.title")} hideContentHeader>
       <div className="mx-auto w-full max-w-6xl">
-        <div className="border-b border-[var(--color-border-subtle)] px-1 py-4 md:px-2">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <h1 className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)] md:text-[20px]">
-              {t("transactions.pageTitle")}
-            </h1>
-            <div className="flex items-center gap-2 self-start md:self-auto">
+        <PageHeader
+          variant="plain"
+          title={t("transactions.pageTitle")}
+          actions={
               <button
                 type="button"
                 onClick={() => router.push("/transactions/new")}
@@ -652,10 +652,9 @@ function TransactionsLivePage() {
                 <Plus className="h-4 w-4" />
                 {t("transactions.buttons.add")}
               </button>
-            </div>
-          </div>
-
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          }
+          controls={
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative min-w-[160px] flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
               <input
@@ -690,8 +689,9 @@ function TransactionsLivePage() {
                 </span>
               ) : null}
             </button>
-          </div>
-        </div>
+            </div>
+          }
+        />
 
         <div className="flex flex-wrap items-center gap-x-8 gap-y-2 px-1 py-3 md:px-2">
           <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
@@ -720,9 +720,7 @@ function TransactionsLivePage() {
       </div>
 
       {error ? (
-        <div className="mx-auto mt-4 w-full max-w-6xl rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
-          {error}
-        </div>
+        <ErrorState className="mx-auto mt-4 w-full max-w-6xl" title={error} />
       ) : null}
 
       {loading && filteredTransactions.length === 0 ? (
@@ -767,12 +765,6 @@ function TransactionsLivePage() {
 
               <div>
                 {items.map((txn) => {
-                  const iconTone =
-                    txn.type === "income"
-                      ? "bg-[var(--color-success-50)] text-[var(--color-success-700)]"
-                      : txn.type === "transfer"
-                        ? "bg-[var(--color-info-50)] text-[var(--color-info-700)]"
-                        : "bg-[var(--color-error-50)] text-[var(--color-error-700)]";
                   const title =
                     txn.note?.trim() ||
                     (txn.type === "transfer"
@@ -782,54 +774,31 @@ function TransactionsLivePage() {
                     txn.type === "transfer"
                       ? `${t("transactions.types.transfer")} · ${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}`
                       : `${categoryName(txn.categoryId)} · ${accountName(txn.accountId)}`;
-                  const amountClass =
-                    txn.type === "income"
-                      ? "text-[var(--color-success-600)]"
-                      : txn.type === "transfer"
-                        ? "text-[var(--color-info-700)]"
-                        : "text-[var(--color-error-700)]";
                   const amountPrefix = txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
                   const TypeIcon = getTransactionTypeIcon(txn.type);
                   return (
-                    <div
+                    <TransactionRow
                       key={txn.transactionId}
-                      className="grid grid-cols-[auto,1fr,auto,auto] items-center gap-4 border-b border-[var(--color-border-subtle)] px-4 py-3 last:border-b-0 hover:bg-[var(--color-surface-muted)] md:px-6"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => openEdit(txn)}
-                        className={`inline-flex h-12 w-12 items-center justify-center rounded-[14px] ${iconTone}`}
-                        aria-label={`Mở giao dịch ${title}`}
-                      >
-                        <TypeIcon className="h-5 w-5" strokeWidth={2.25} />
-                      </button>
-
-                      <button type="button" onClick={() => openEdit(txn)} className="min-w-0 text-left">
-                        <p className="truncate text-[15px] font-bold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
-                          {title}
-                        </p>
-                        <p className="mt-1 truncate text-[13px] text-[var(--color-text-muted)]">{subtitle}</p>
-                      </button>
-
-                      <button type="button" onClick={() => openEdit(txn)} className="text-right">
-                        <p className={`text-[15px] font-extrabold tracking-[var(--tracking-medium)] ${amountClass}`}>
-                          {amountPrefix}
-                          {formatAmount(txn.amount)}đ
-                        </p>
-                        <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
-                          {txn.txnDate ? new Date(txn.txnDate).toLocaleDateString("vi-VN") : "—"}
-                        </p>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setPendingDeleteTxn(txn)}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-error-700)]"
-                        aria-label={t("transactions.buttons.delete")}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                      tone={txn.type}
+                      leading={<TypeIcon className="h-5 w-5" strokeWidth={2.25} />}
+                      title={title}
+                      subtitle={subtitle}
+                      amount={`${amountPrefix}${formatAmount(txn.amount)}đ`}
+                      amountMeta={txn.txnDate ? new Date(txn.txnDate).toLocaleDateString("vi-VN") : "—"}
+                      ariaLabel={`Mở giao dịch ${title}`}
+                      onActivate={() => openEdit(txn)}
+                      className="border-b border-[var(--color-border-subtle)] px-4 last:border-b-0 md:px-6"
+                      actions={
+                        <button
+                          type="button"
+                          onClick={() => setPendingDeleteTxn(txn)}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-error-700)]"
+                          aria-label={t("transactions.buttons.delete")}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      }
+                    />
                   );
                 })}
               </div>
