@@ -10,6 +10,8 @@ public record CalendarDayAggregateResult(
         BigDecimal expense,
         BigDecimal net,
         long transferCount,
+        long incomeCount,
+        long expenseCount,
         int transactionCount,
         List<TopCategoryResult> topCategories) {
 }

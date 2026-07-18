@@ -64,12 +64,18 @@ public class CalendarMonthQueryHandler {
         BigDecimal income = BigDecimal.ZERO;
         BigDecimal expense = BigDecimal.ZERO;
         long transferCount = 0;
+        long incomeCount = 0;
+        long expenseCount = 0;
         Map<UUID, CategoryAccumulator> byCategory = new LinkedHashMap<>();
         for (TransactionReadPort.ReadTransactionRow tx : rows) {
             switch (ReadTransactionType.of(tx.type())) {
-                case INCOME -> income = income.add(tx.amount());
+                case INCOME -> {
+                    income = income.add(tx.amount());
+                    incomeCount++;
+                }
                 case EXPENSE -> {
                     expense = expense.add(tx.amount().abs());
+                    expenseCount++;
                     UUID txCategoryId = tx.categoryId();
                     if (txCategoryId != null) {
                         byCategory
@@ -98,6 +104,8 @@ public class CalendarMonthQueryHandler {
                 expense,
                 income.subtract(expense),
                 transferCount,
+                incomeCount,
+                expenseCount,
                 rows.size(),
                 top);
     }

@@ -39,6 +39,8 @@ public class ReportingDtos {
             BigDecimal expenseTotal,
             BigDecimal net,
             long transferCount,
+            long incomeCount,
+            long expenseCount,
             long transactionCount,
             List<TopCategory> topCategories) {
     }

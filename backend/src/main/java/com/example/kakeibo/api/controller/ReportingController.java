@@ -132,6 +132,8 @@ public class ReportingController {
                                 day.expense(),
                                 day.net(),
                                 day.transferCount(),
+                                day.incomeCount(),
+                                day.expenseCount(),
                                 day.transactionCount(),
                                 day.topCategories().stream()
                                         .map(top -> new TopCategory(
