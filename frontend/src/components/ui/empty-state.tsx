@@ -8,12 +8,16 @@ type Props = {
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  variant?: "card" | "compact";
   className?: string;
 };
 
-export function EmptyState({ icon, title, description, action, className }: Props) {
+export function EmptyState({ icon, title, description, action, variant = "card", className }: Props) {
   return (
-    <div className={cn("app-empty-card px-5 py-6 text-center", className)}>
+    <div
+      data-variant={variant}
+      className={cn(variant === "card" ? "app-empty-card px-5 py-6 text-center" : "px-4 py-8 text-center", className)}
+    >
       {icon ? (
         <div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-[14px] border border-[var(--color-border-default)] bg-white text-[var(--color-primary-700)] shadow-[var(--shadow-soft)]">
           {icon}
@@ -26,9 +30,17 @@ export function EmptyState({ icon, title, description, action, className }: Prop
   );
 }
 
-export function LoadingState({ label, className }: { label?: ReactNode; className?: string }) {
+export function LoadingState({ label, variant = "card", className }: { label?: ReactNode; variant?: "card" | "compact"; className?: string }) {
   return (
-    <div className={cn("app-empty-card flex items-center justify-center gap-3 px-5 py-6", className)}>
+    <div
+      role="status"
+      data-variant={variant}
+      className={cn(
+        variant === "card" ? "app-empty-card px-5 py-6" : "px-4 py-8",
+        "flex items-center justify-center gap-3",
+        className,
+      )}
+    >
       <div
         className="h-5 w-5 animate-spin rounded-full border-2 border-[var(--color-border-strong)]/40 border-t-[var(--color-primary-700)]"
         aria-hidden="true"
@@ -42,15 +54,20 @@ export function ErrorState({
   title,
   description,
   action,
+  variant = "card",
   className,
 }: {
   title?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  variant?: "card" | "compact";
   className?: string;
 }) {
   return (
-    <div className={cn("app-empty-card px-5 py-6 text-center", className)}>
+    <div
+      data-variant={variant}
+      className={cn(variant === "card" ? "app-empty-card px-5 py-6 text-center" : "px-4 py-8 text-center", className)}
+    >
       <div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-[14px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] text-[var(--color-error-800)] shadow-[var(--shadow-soft)]">
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
           <path
@@ -68,4 +85,3 @@ export function ErrorState({
     </div>
   );
 }
-
