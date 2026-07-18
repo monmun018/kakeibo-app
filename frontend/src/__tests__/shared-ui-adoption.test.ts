@@ -17,4 +17,17 @@ describe("Phase 3 shared UI adoption", () => {
     expect(dashboard).toContain('components/ui/empty-state');
     expect(budgets).toContain('components/ui/budget-progress');
   });
+
+  it("uses canonical primitives in Transactions and Calendar", () => {
+    const transactions = source("src/app/(protected)/transactions/page.tsx");
+    const calendar = source("src/app/(protected)/calendar/page.tsx");
+    const dayDetail = source("src/components/calendar/DayDetailPanel.tsx");
+
+    expect(transactions).toContain('components/ui/page-header');
+    expect(transactions).toContain('components/ui/transaction-row');
+    expect(transactions).toContain('components/ui/empty-state');
+    expect(calendar).toContain('components/ui/page-header');
+    expect(dayDetail).toContain('ui/transaction-row');
+    expect(dayDetail).toContain('ui/empty-state');
+  });
 });

@@ -5,6 +5,8 @@ import { useMemo } from "react";
 import { Button } from "../button";
 import { formatNumberAmount } from "../../lib/money-format";
 import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
+import { EmptyState, LoadingState } from "../ui/empty-state";
+import { TransactionRow } from "../ui/transaction-row";
 
 export type DayDetailItem = {
   id: string;
@@ -148,20 +150,23 @@ export function DayDetailPanel({
       </header>
 
       {loading ? (
-        <p className="body-md px-4 py-8 text-center text-[var(--color-text-muted)]">{labels.loading}</p>
+        <LoadingState variant="compact" label={labels.loading} />
       ) : items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 px-4 py-10 text-center md:px-6">
-          <p className="body-md font-semibold text-[var(--color-text-strong)]">{labels.noTransactions}</p>
-          <p className="supporting-text text-[var(--color-text-muted)]">{labels.hint}</p>
-          <button
-            type="button"
-            onClick={onAdd}
-            className="label-lg mt-2 inline-flex h-10 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98]"
-          >
-            <Plus className="h-4 w-4" />
-            {labels.addLabel}
-          </button>
-        </div>
+        <EmptyState
+          variant="compact"
+          title={labels.noTransactions}
+          description={labels.hint}
+          action={
+            <button
+              type="button"
+              onClick={onAdd}
+              className="label-lg inline-flex h-10 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98]"
+            >
+              <Plus className="h-4 w-4" />
+              {labels.addLabel}
+            </button>
+          }
+        />
       ) : (
         <div>
           {groups.map((group, groupIdx) => (
@@ -185,18 +190,6 @@ export function DayDetailPanel({
               </header>
               <div>
                 {group.items.map((item, itemIdx) => {
-                  const iconTone =
-                    item.type === "income"
-                      ? "bg-[var(--color-success-50)] text-[var(--color-success-700)]"
-                      : item.type === "transfer"
-                        ? "bg-[var(--color-info-50)] text-[var(--color-info-700)]"
-                        : "bg-[var(--color-error-50)] text-[var(--color-error-700)]";
-                  const amountClass =
-                    item.type === "income"
-                      ? "text-[var(--color-success-600)]"
-                      : item.type === "transfer"
-                        ? "text-[var(--color-info-700)]"
-                        : "text-[var(--color-error-700)]";
                   const amountPrefix =
                     item.type === "income" ? "+" : item.type === "transfer" ? "" : "-";
                   const TypeIcon = getTransactionTypeIcon(item.type);
@@ -211,46 +204,30 @@ export function DayDetailPanel({
                       ? item.note?.trim() || labels.transferLabel
                       : `${item.accountName}${item.note && item.note.trim() ? ` · ${item.note}` : ""}`;
                   return (
-                    <div
+                    <TransactionRow
                       key={item.id}
+                      tone={item.type}
                       draggable
-                      onDragStart={(event) => onDragStart(event, item)}
-                      title={labels.dragToAnother}
-                      className={`group grid grid-cols-[auto,1fr,auto,auto] items-center gap-4 px-4 py-3 transition hover:bg-[var(--color-surface-muted)] md:px-6 ${
-                        itemIdx > 0 ? "border-t border-[var(--color-border-subtle)]" : ""
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onEdit(item)}
-                        className={`inline-flex h-10 w-10 items-center justify-center rounded-[12px] ${iconTone}`}
-                        aria-label={title}
-                      >
-                        <TypeIcon className="h-4 w-4" strokeWidth={2.25} />
-                      </button>
-
-                      <button type="button" onClick={() => onEdit(item)} className="min-w-0 text-left">
-                        <p className="title-sm truncate text-[var(--color-text-strong)]">{title}</p>
-                        <p className="supporting-text mt-0.5 truncate text-[var(--color-text-muted)]">{subtitle}</p>
-                      </button>
-
-                      <button type="button" onClick={() => onEdit(item)} className="text-right">
-                        <p className={`title-sm ${amountClass}`}>
-                          {amountPrefix}
-                          {formatAmount(Math.abs(item.amount))}
-                        </p>
-                        <p className="supporting-text mt-0.5 text-[var(--color-text-muted)]">{item.currency}</p>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onDeleteRequest(item)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] opacity-100 transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-error-700)] md:opacity-0 md:group-hover:opacity-100"
-                        aria-label={labels.deleteLabel}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                      onDragStart={(event) => onDragStart(event as React.DragEvent<HTMLDivElement>, item)}
+                      ariaLabel={`${labels.editLabel}: ${title}`}
+                      onActivate={() => onEdit(item)}
+                      leading={<TypeIcon className="h-4 w-4" strokeWidth={2.25} />}
+                      title={title}
+                      subtitle={subtitle}
+                      amount={`${amountPrefix}${formatAmount(Math.abs(item.amount))}`}
+                      amountMeta={item.currency}
+                      className={`px-4 md:px-6 ${itemIdx > 0 ? "border-t border-[var(--color-border-subtle)]" : ""}`}
+                      actions={
+                        <button
+                          type="button"
+                          onClick={() => onDeleteRequest(item)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] opacity-100 transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-error-700)] md:opacity-0 md:group-hover:opacity-100"
+                          aria-label={labels.deleteLabel}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      }
+                    />
                   );
                 })}
               </div>

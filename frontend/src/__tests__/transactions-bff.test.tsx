@@ -60,9 +60,11 @@ describe("transaction BFF request contracts", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<TransactionsPage />);
+    const { container } = render(<TransactionsPage />);
 
     await screen.findByText("Lunch");
+    expect(container.querySelector('[data-ui="page-header"]')).toBeInTheDocument();
+    expect(container.querySelector('[data-ui="transaction-row"]')).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
       "/api/bff/accounts", "/api/bff/categories", "/api/bff/transactions?page=0&size=10",
     ]);
@@ -176,8 +178,9 @@ describe("transaction BFF request contracts", () => {
     first.unmount();
 
     vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(json({ error: { code: "SERVICE_UNAVAILABLE" } }, 503))));
-    render(<TransactionsPage />);
+    const { container } = render(<TransactionsPage />);
     await screen.findByText(/apiErrors\.fallback\.title/);
+    expect(container.querySelector('[data-ui="error-state"]')).toBeInTheDocument();
     expect(navigateToSessionExpired).toHaveBeenCalledTimes(1);
   });
 });

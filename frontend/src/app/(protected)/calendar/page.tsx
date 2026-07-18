@@ -16,6 +16,7 @@ import { formatNumberAmount } from "../../../lib/money-format";
 import { CalendarDayCell } from "../../../components/calendar/CalendarDayCell";
 import { CalendarWeekRow } from "../../../components/calendar/CalendarWeekRow";
 import { DayDetailPanel, DayDetailItem } from "../../../components/calendar/DayDetailPanel";
+import { PageHeader } from "../../../components/ui/page-header";
 
 type Account = { id: string; name: string; currency: string };
 type Category = { id: string; name: string; type: "income" | "expense"; icon?: string; color?: string };
@@ -807,7 +808,11 @@ export default function CalendarPage() {
   return (
     <ProtectedShell title={t("calendar.title")} hideContentHeader>
       <div className="mx-auto w-full max-w-6xl">
-        <div className="border-b border-[var(--color-border-subtle)] px-1 py-4 md:px-2">
+        <PageHeader
+          variant="plain"
+          title={t("calendar.title")}
+          controls={
+            <>
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="flex items-center gap-2">
               <button
@@ -959,7 +964,9 @@ export default function CalendarPage() {
               </button>
             ) : null}
           </div>
-        </div>
+            </>
+          }
+        />
 
         <div className="flex flex-wrap items-center gap-x-8 gap-y-2 px-1 py-3 md:px-2">
           <span className="text-[13px] font-medium text-[var(--color-text-muted)]">

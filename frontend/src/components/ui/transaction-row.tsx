@@ -13,6 +13,7 @@ type Props = {
   amount: ReactNode;
   amountMeta?: ReactNode;
   actions?: ReactNode;
+  ariaLabel?: string;
   onActivate?: () => void;
   density?: "default" | "compact";
   contained?: boolean;
@@ -44,6 +45,7 @@ export function TransactionRow({
   amount,
   amountMeta,
   actions,
+  ariaLabel,
   onActivate,
   density = "default",
   contained = false,
@@ -68,6 +70,7 @@ export function TransactionRow({
     <article
       data-ui="transaction-row"
       role={interactive ? "button" : undefined}
+      aria-label={interactive ? ariaLabel : undefined}
       tabIndex={interactive ? 0 : undefined}
       draggable={draggable}
       onDragStart={onDragStart}
