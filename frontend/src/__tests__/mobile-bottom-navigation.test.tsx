@@ -1,0 +1,85 @@
+import React from "react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "../components/i18n-provider";
+import { MobileBottomNavigation } from "../components/mobile-bottom-navigation";
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+describe("MobileBottomNavigation", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem("lang", "en");
+  });
+
+  it("shows the active route and all supported add actions", async () => {
+    const user = userEvent.setup();
+    render(
+      <I18nProvider>
+        <MobileBottomNavigation pathname="/transactions" />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^transactions$/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+
+    await user.click(screen.getByRole("button", { name: /^add$/i }));
+
+    expect(screen.getByRole("dialog", { name: /add data/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /add transaction/i })).toHaveAttribute(
+      "href",
+      "/transactions/new",
+    );
+    expect(screen.getByRole("link", { name: /scan receipt/i })).toHaveAttribute(
+      "href",
+      "/tools/receipt-ocr",
+    );
+    expect(screen.getByRole("link", { name: /import statement/i })).toHaveAttribute(
+      "href",
+      "/transactions?import=1",
+    );
+  });
+
+  it("exposes secondary destinations through More and dismisses with Escape", async () => {
+    const user = userEvent.setup();
+    render(
+      <I18nProvider>
+        <MobileBottomNavigation pathname="/accounts" />
+      </I18nProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: /^more$/i }));
+
+    const dialog = screen.getByRole("dialog", { name: /^more$/i });
+    for (const label of [
+      "Accounts",
+      "Budgets",
+      "Categories",
+      "Import & OCR",
+      "Settings",
+      "Profile",
+    ]) {
+      expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    }
+    expect(dialog).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /^more$/i })).not.toBeInTheDocument(),
+    );
+  });
+});

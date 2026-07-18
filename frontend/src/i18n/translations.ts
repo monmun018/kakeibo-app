@@ -50,6 +50,7 @@ export const translations: Record<Locale, Record<string, any>> = {
     nav: {
       dashboard: "Overview",
       home: "Home",
+      addTransaction: "Add transaction",
       newTransaction: "New Transaction",
       transactionHistory: "Transaction History",
       calendar: "Calendar",
@@ -885,6 +886,7 @@ export const translations: Record<Locale, Record<string, any>> = {
     nav: {
       dashboard: "概要",
       home: "ホーム",
+      addTransaction: "取引を追加",
       newTransaction: "新規取引",
       transactionHistory: "取引履歴",
       calendar: "カレンダー",
@@ -1714,6 +1716,7 @@ export const translations: Record<Locale, Record<string, any>> = {
     nav: {
       dashboard: "Tổng quan",
       home: "Trang chủ",
+      addTransaction: "Thêm giao dịch",
       newTransaction: "Giao dịch mới",
       transactionHistory: "Lịch sử",
       calendar: "Lịch",
