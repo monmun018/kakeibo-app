@@ -238,8 +238,7 @@ function TransactionsLivePage() {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("import") !== "1") return;
-    setShowImportModal(true);
-    router.replace("/transactions", { scroll: false });
+    router.replace("/tools/import-pdf/start");
   }, [router]);
 
   useEffect(() => {

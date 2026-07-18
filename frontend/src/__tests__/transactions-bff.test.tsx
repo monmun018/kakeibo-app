@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-const { navigateToSessionExpired, translate, notification } = vi.hoisted(() => ({
+const { navigateToSessionExpired, translate, notification, routerReplace } = vi.hoisted(() => ({
   navigateToSessionExpired: vi.fn(),
   translate: (key: string) => key,
   notification: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
+  routerReplace: vi.fn(),
 }));
 
 vi.mock("../lib/bff-navigation", () => ({ navigateToSessionExpired }));
@@ -19,6 +20,10 @@ vi.mock("../components/i18n-provider", () => ({
 }));
 vi.mock("../components/notification-provider", () => ({
   useNotification: () => notification,
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: routerReplace, push: vi.fn() }),
+  usePathname: () => "/transactions",
 }));
 
 import TransactionsPage from "../app/(protected)/transactions/page";
@@ -137,38 +142,19 @@ describe("transaction BFF request contracts", () => {
     expect(requestHeaders(createCall).has("Authorization")).toBe(false);
   });
 
-  it("preserves PDF preview upload and selected-row commit contracts", async () => {
-    const user = userEvent.setup();
+  it("forwards the legacy import query to the dedicated import flow", async () => {
     window.history.replaceState({}, "", "/transactions?import=1");
     const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(input);
       if (url === "/api/bff/accounts") return json(accounts);
       if (url === "/api/bff/categories") return json(categories);
       if (url.startsWith("/api/bff/transactions?")) return json({ items: [], page: 0, size: 10, total: 0 });
-      if (url.endsWith("/preview")) return json({ previewId: "preview-1", parserVersion: "1", items: [{ id: "row-0", description: "Train", amountSigned: -180, currency: "JPY", type: "EXPENSE" }], warnings: [] });
-      if (url.endsWith("/commit")) return json({ created: 1, skipped: 0, warnings: 0, skippedReasons: [] });
       return json({}, 404);
     });
     vi.stubGlobal("fetch", fetchMock);
     render(<TransactionsPage />);
-    const file = new File(["pdf"], "history.pdf", { type: "application/pdf" });
-    await user.upload(await screen.findByLabelText(/Chọn file/), file);
-    await user.click(screen.getByRole("button", { name: "Tạo preview" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/bff/transactions/import/pdf/preview", expect.objectContaining({ method: "POST" })));
-    const uploadCall = fetchMock.mock.calls.find(([url]) => String(url).includes("/import/pdf/preview"))!;
-    const init = uploadCall[1] as RequestInit;
-    expect(init.body).toBeInstanceOf(FormData);
-    expect((init.body as FormData).get("file")).toBe(file);
-    expect(requestHeaders(uploadCall).has("Content-Type")).toBe(false);
-    expect(requestHeaders(uploadCall).has("Authorization")).toBe(false);
-
-    await user.click(screen.getByRole("button", { name: "Nhập các dòng chọn" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/bff/transactions/import/pdf/commit", expect.objectContaining({ method: "POST" })));
-    const commitCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/import/pdf/commit"))!;
-    expect(JSON.parse(String((commitCall[1] as RequestInit).body))).toEqual({
-      previewId: "preview-1", accountId: "acct-1", categoryId: null, noteTemplate: "{description}", dedupeStrategy: "SKIP", selectedRowIds: ["row-0"],
-    });
-    expect(requestHeaders(commitCall).has("Authorization")).toBe(false);
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/tools/import-pdf/start"));
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/import/pdf/"))).toBe(false);
   });
 
   it("shares one login redirect across concurrent transaction 401s while 503 remains in-page", async () => {
