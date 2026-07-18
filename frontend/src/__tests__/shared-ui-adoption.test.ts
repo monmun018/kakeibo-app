@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -29,5 +29,24 @@ describe("Phase 3 shared UI adoption", () => {
     expect(calendar).toContain('components/ui/page-header');
     expect(dayDetail).toContain('ui/transaction-row');
     expect(dayDetail).toContain('ui/empty-state');
+  });
+
+  it("does not keep the legacy analytics implementation", () => {
+    const legacyPaths = [
+      "src/features/analytics/components/AccountBalances.tsx",
+      "src/features/analytics/components/BudgetProgressCard.tsx",
+      "src/features/analytics/components/CategoryDonut.tsx",
+      "src/features/analytics/components/DailyCashflowChart.tsx",
+      "src/features/analytics/components/DashboardFilters.tsx",
+      "src/features/analytics/components/DashboardSummaryStrip.tsx",
+      "src/features/analytics/components/KpiRow.tsx",
+      "src/features/analytics/components/RecentActivityPanel.tsx",
+      "src/features/analytics/components/UpcomingPanel.tsx",
+      "src/features/analytics/dashboard-view-model.ts",
+      "src/features/analytics/types.ts",
+      "src/__tests__/dashboard-view-model.test.ts",
+    ];
+
+    expect(legacyPaths.filter((path) => existsSync(join(process.cwd(), path)))).toEqual([]);
   });
 });
