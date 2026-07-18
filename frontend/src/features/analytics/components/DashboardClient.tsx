@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowRight, CircleAlert, Plus, Tags } from "lucide-react";
+import { AlertTriangle, ArrowRight, Plus, Tags } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
@@ -10,13 +10,16 @@ import { bffFetch } from "../../../lib/bff-fetch";
 import { formatCompactAmount, formatCurrencyAmount, formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { apiRequestError, extractErrorMessage, type Translate } from "../../../lib/api-error";
+import { PageHeader } from "../../../components/ui/page-header";
+import { TransactionRow } from "../../../components/ui/transaction-row";
+import { BudgetProgress } from "../../../components/ui/budget-progress";
+import { EmptyState, ErrorState } from "../../../components/ui/empty-state";
 import {
   buildAttentionItems,
   buildBudgetRisks,
   buildCategoryRanking,
   buildCumulativeExpense,
   getMonthRange,
-  type DashboardBudgetStatus,
 } from "../dashboard-overview-model";
 
 type ApiListResponse<T> = { items?: T[] };
@@ -142,15 +145,19 @@ function DashboardHeader({ name, month, maxMonth, onMonthChange, t }: {
   t: Translate;
 }) {
   return (
-    <header data-dashboard-section="header" className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-5">
-      <div>
-        <p className="label-md text-[var(--color-primary-700)]">{t("dashboardOverview.eyebrow")}</p>
-        <h1 className="headline-lg mt-2 text-[var(--color-text-strong)]">
-          {name?.trim() ? t("dashboardOverview.greeting", { name: name.trim() }) : t("dashboardOverview.title")}
-        </h1>
-        <p className="body-md mt-2 max-w-2xl text-[var(--color-text-muted)]">{t("dashboardOverview.description")}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
+    <div data-dashboard-section="header">
+      <PageHeader
+        variant="plain"
+        eyebrow={t("dashboardOverview.eyebrow")}
+        title={name?.trim() ? t("dashboardOverview.greeting", { name: name.trim() }) : t("dashboardOverview.title")}
+        description={t("dashboardOverview.description")}
+        actions={
+          <Link href="/transactions/new" className="label-lg inline-flex h-10 items-center gap-2 rounded-[12px] bg-[var(--color-primary-700)] px-4 text-white transition hover:bg-[var(--color-primary-800)]">
+            <Plus className="h-4 w-4" /> {t("dashboardOverview.addTransaction")}
+          </Link>
+        }
+        controls={
+          <div className="flex justify-end">
         <label className="sr-only" htmlFor="dashboard-month">{t("dashboardOverview.monthLabel")}</label>
         <input
           id="dashboard-month"
@@ -160,11 +167,10 @@ function DashboardHeader({ name, month, maxMonth, onMonthChange, t }: {
           onChange={(event) => event.target.value && event.target.value <= maxMonth && onMonthChange(event.target.value)}
           className="h-10 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-sm font-semibold text-[var(--color-text-strong)]"
         />
-        <Link href="/transactions/new" className="label-lg inline-flex h-10 items-center gap-2 rounded-[12px] bg-[var(--color-primary-700)] px-4 text-white transition hover:bg-[var(--color-primary-800)]">
-          <Plus className="h-4 w-4" /> {t("dashboardOverview.addTransaction")}
-        </Link>
-      </div>
-    </header>
+          </div>
+        }
+      />
+    </div>
   );
 }
 
@@ -279,12 +285,6 @@ function CategoryRanking({ data, currency, t }: { data: DashboardData; currency:
   );
 }
 
-const statusTone: Record<DashboardBudgetStatus, string> = {
-  over: "bg-[var(--color-error-50)] text-[var(--color-error-700)]",
-  warning: "bg-[var(--color-accent-50)] text-[var(--color-accent-900)]",
-  healthy: "bg-[var(--color-success-50)] text-[var(--color-success-700)]",
-};
-
 function BudgetOverview({ budgets, currency, t }: { budgets: BudgetResponse[]; currency: string; t: Translate }) {
   const items = buildBudgetRisks(budgets);
   return (
@@ -294,9 +294,13 @@ function BudgetOverview({ budgets, currency, t }: { budgets: BudgetResponse[]; c
         <div className="mt-4 divide-y divide-[var(--color-border-subtle)]">
           {items.map((budget) => (
             <div key={budget.id} className="py-3 first:pt-0 last:pb-0">
-              <div className="flex items-center justify-between gap-3"><p className="title-sm truncate text-[var(--color-text-strong)]">{budget.categoryName}</p><span className={`supporting-text rounded-full px-2 py-1 font-bold ${statusTone[budget.status]}`}>{t(`dashboardOverview.status.${budget.status}`)}</span></div>
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--color-surface-muted)]"><div className={`h-full rounded-full ${budget.status === "over" ? "bg-[var(--color-error-600)]" : budget.status === "warning" ? "bg-[var(--color-accent-600)]" : "bg-[var(--color-success-600)]"}`} style={{ width: `${Math.min(100, Math.max(0, finite(budget.percentage)))}%` }} /></div>
-              <p className="supporting-text mt-1 text-[var(--color-text-muted)]">{amount(finite(budget.spent), currency)} / {amount(finite(budget.amount), currency)} · {Math.round(finite(budget.percentage))}%</p>
+              <BudgetProgress
+                percentage={finite(budget.percentage)}
+                status={budget.status}
+                label={budget.categoryName}
+                statusLabel={t(`dashboardOverview.status.${budget.status}`)}
+                meta={`${amount(finite(budget.spent), currency)} / ${amount(finite(budget.amount), currency)} · ${Math.round(finite(budget.percentage))}%`}
+              />
             </div>
           ))}
         </div>
@@ -314,9 +318,19 @@ function RecentTransactions({ data, locale, t }: { data: DashboardData; locale: 
         <div className="divide-y divide-[var(--color-border-subtle)]">
           {data.transactions.slice(0, 6).map((transaction) => {
             const Icon = getTransactionTypeIcon(transaction.type);
-            const positive = transaction.type === "income";
             const label = transaction.type === "transfer" ? t("dashboardOverview.transfer") : categoryName(transaction.categoryId);
-            return <Link key={transaction.transactionId} href="/transactions" className="flex items-center gap-3 px-4 py-3 transition hover:bg-[var(--color-surface-muted)] sm:px-5"><span className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] ${positive ? "bg-[var(--color-success-50)] text-[var(--color-success-700)]" : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"}`}><Icon className="h-4 w-4" /></span><div className="min-w-0 flex-1"><p className="title-sm truncate text-[var(--color-text-strong)]">{label}</p><p className="supporting-text truncate text-[var(--color-text-muted)]">{friendlyDate(transaction.txnDate, locale)}{transaction.note ? ` · ${transaction.note}` : ""}</p></div><p className={`title-sm shrink-0 ${positive ? "text-[var(--color-success-700)]" : "text-[var(--color-text-strong)]"}`}>{positive ? "+" : transaction.type === "expense" ? "-" : ""}{amount(Math.abs(finite(transaction.amount)), transaction.currency)}</p></Link>;
+            return (
+              <Link key={transaction.transactionId} href="/transactions" className="block">
+                <TransactionRow
+                  tone={transaction.type}
+                  density="compact"
+                  leading={<Icon className="h-4 w-4" />}
+                  title={label}
+                  subtitle={<>{friendlyDate(transaction.txnDate, locale)}{transaction.note ? ` · ${transaction.note}` : ""}</>}
+                  amount={`${transaction.type === "income" ? "+" : transaction.type === "expense" ? "-" : ""}${amount(Math.abs(finite(transaction.amount)), transaction.currency)}`}
+                />
+              </Link>
+            );
           })}
         </div>
       )}
@@ -325,7 +339,7 @@ function RecentTransactions({ data, locale, t }: { data: DashboardData; locale: 
 }
 
 function Empty({ label }: { label: string }) {
-  return <div className="body-sm mt-4 rounded-[14px] border border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-4 py-6 text-center text-[var(--color-text-muted)]">{label}</div>;
+  return <EmptyState variant="compact" className="mt-4 rounded-[14px] border border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-muted)]" title={label} />;
 }
 
 function DashboardSkeleton() {
@@ -370,7 +384,7 @@ export function DashboardClient() {
   }, [month, range, t]);
 
   if (loading) return <DashboardSkeleton />;
-  if (error || !data) return <Card className="px-5 py-5"><div className="flex items-start gap-3"><CircleAlert className="mt-1 h-5 w-5 text-[var(--color-error-700)]" /><div><h1 className="headline-sm text-[var(--color-text-strong)]">{t("dashboardOverview.loadError")}</h1><p className="body-md mt-2 text-[var(--color-text-muted)]">{error ?? t("dashboardOverview.loadErrorDescription")}</p></div></div></Card>;
+  if (error || !data) return <ErrorState title={t("dashboardOverview.loadError")} description={error ?? t("dashboardOverview.loadErrorDescription")} />;
 
   const currency = data.netWorth.baseCurrency || data.monthly.baseCurrency || data.profile.baseCurrency || "VND";
   return (

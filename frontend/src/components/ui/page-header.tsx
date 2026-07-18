@@ -16,6 +16,7 @@ type Props = {
 export function PageHeader({ eyebrow, title, description, actions, controls, variant = "framed", className }: Props) {
   return (
     <section
+      data-ui="page-header"
       data-variant={variant}
       className={cn(
         variant === "framed"

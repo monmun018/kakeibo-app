@@ -15,6 +15,7 @@ type Props = {
 export function EmptyState({ icon, title, description, action, variant = "card", className }: Props) {
   return (
     <div
+      data-ui="empty-state"
       data-variant={variant}
       className={cn(variant === "card" ? "app-empty-card px-5 py-6 text-center" : "px-4 py-8 text-center", className)}
     >
@@ -33,6 +34,7 @@ export function EmptyState({ icon, title, description, action, variant = "card",
 export function LoadingState({ label, variant = "card", className }: { label?: ReactNode; variant?: "card" | "compact"; className?: string }) {
   return (
     <div
+      data-ui="loading-state"
       role="status"
       data-variant={variant}
       className={cn(
@@ -65,6 +67,7 @@ export function ErrorState({
 }) {
   return (
     <div
+      data-ui="error-state"
       data-variant={variant}
       className={cn(variant === "card" ? "app-empty-card px-5 py-6 text-center" : "px-4 py-8 text-center", className)}
     >

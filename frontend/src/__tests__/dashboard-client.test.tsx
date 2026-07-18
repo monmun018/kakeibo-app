@@ -79,6 +79,9 @@ describe("DashboardClient Phase 2", () => {
     expect(screen.queryByText(/account balances|upcoming|scan receipt/i)).not.toBeInTheDocument();
     expect(screen.getAllByTestId("responsive-chart")).toHaveLength(1);
     expect(screen.getByTestId("responsive-chart")).toHaveAttribute("data-chart-height", "300");
+    expect(container.querySelector('[data-ui="page-header"]')).toBeInTheDocument();
+    expect(container.querySelector('[data-ui="transaction-row"]')).toBeInTheDocument();
+    expect(container.querySelectorAll('[data-ui="budget-progress"]')).toHaveLength(4);
   });
 
   it("shows budget status and compact recent activity", async () => {

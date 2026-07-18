@@ -13,6 +13,7 @@ import {
 } from "../../../lib/money-format";
 import { localizedBffFetch } from "../../../lib/bff-fetch";
 import { EmptyState, LoadingState } from "../../../components/ui/empty-state";
+import { BudgetProgress, type BudgetProgressStatus } from "../../../components/ui/budget-progress";
 import { extractErrorMessage } from "../../../lib/api-error";
 
 type Budget = {
@@ -384,23 +385,11 @@ export default function BudgetsPage() {
         {!loading && budgetRows.length === 0 ? <EmptyState title={t("budgetsPage.noCategoriesMsg")} /> : null}
         {!loading &&
           budgetRows.map((row) => {
-            const barPercentage = Math.max(0, Math.min(100, row.percentage));
-            const barClass =
-              row.percentage > 100
-                ? "bg-[var(--color-error-500)]"
-                : row.percentage > 70
-                  ? "bg-[var(--color-accent-500)]"
-                  : "bg-[var(--color-success-500)]";
             const rowState = rowActionState[row.categoryId] ?? "idle";
             const isSaving = rowState === "saving";
             const isHighlighted = rowSuccessHighlight[row.categoryId] === true;
             const CategoryIcon = getCategoryIcon(row.categoryIcon);
-            const statusBadgeClass =
-              row.percentage > 100
-                ? "bg-[var(--color-error-50)] text-[var(--color-error-700)]"
-                : row.percentage > 70
-                  ? "bg-[var(--color-accent-50)] text-[var(--color-accent-900)]"
-                  : "bg-[var(--color-success-50)] text-[var(--color-success-700)]";
+            const status: BudgetProgressStatus = row.percentage > 100 ? "over" : row.percentage > 70 ? "warning" : "healthy";
             const statusLabel =
               row.percentage > 100
                 ? t("budgetsPage.status.overBudget")
@@ -438,9 +427,6 @@ export default function BudgetsPage() {
                       <p className="text-[15px] font-bold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
                         {row.categoryName}
                       </p>
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass}`}>
-                        {statusLabel}
-                      </span>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                       <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
@@ -468,20 +454,19 @@ export default function BudgetsPage() {
                         </p>
                       </div>
                     </div>
-                    <div>
-                      <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[var(--color-text-muted)]">
-                        <span>{t("budgetsPage.usage")}</span>
-                        <span>{row.percentage.toFixed(1)}%</span>
-                      </div>
-                      <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface-muted)]">
-                        <div className={`h-full ${barClass} transition-all`} style={{ width: `${barPercentage}%` }} />
-                      </div>
-                      <div className="mt-1 flex items-center justify-between text-[10px] font-medium text-[var(--color-text-muted)]">
-                        <span>0%</span>
-                        <span>50%</span>
-                        <span>100%</span>
-                      </div>
-                    </div>
+                    <BudgetProgress
+                      percentage={row.percentage}
+                      status={status}
+                      label={t("budgetsPage.usage")}
+                      statusLabel={statusLabel}
+                      meta={
+                        <div className="flex items-center justify-between text-[10px] font-medium">
+                          <span>0%</span>
+                          <span>{row.percentage.toFixed(1)}%</span>
+                          <span>100%</span>
+                        </div>
+                      }
+                    />
                   </div>
                   <div className="min-w-64 rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">

@@ -66,6 +66,7 @@ export function TransactionRow({
 
   return (
     <article
+      data-ui="transaction-row"
       role={interactive ? "button" : undefined}
       tabIndex={interactive ? 0 : undefined}
       draggable={draggable}

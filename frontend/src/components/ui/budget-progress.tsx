@@ -23,7 +23,7 @@ export function BudgetProgress({ percentage, status, label, statusLabel, meta, c
   const width = Math.min(100, Math.max(0, safePercentage));
   const accessibleLabel = typeof label === "string" ? label : undefined;
   return (
-    <div className={className}>
+    <div data-ui="budget-progress" className={className}>
       {label || statusLabel ? (
         <div className="flex items-center justify-between gap-3">
           {label ? <div className="title-sm min-w-0 truncate text-[var(--color-text-strong)]">{label}</div> : <span />}
