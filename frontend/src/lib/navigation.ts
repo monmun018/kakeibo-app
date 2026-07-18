@@ -128,7 +128,7 @@ export const navigationGroups: NavGroup[] = [
         href: "/tools",
         labelKey: "nav.importAndOcr",
         headerTitleKey: "nav.importAndOcr",
-        matchPaths: ["=/tools"],
+        matchPaths: ["/tools"],
         icon: "tools",
         desktopGroup: "secondary",
         mobileSlot: "more",

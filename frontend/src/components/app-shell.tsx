@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import React, { ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { ReactNode, useEffect, useRef, useState } from "react";
 import {
   CalendarDays,
   ChartPie,
@@ -13,24 +13,21 @@ import {
   LayoutGrid,
   List,
   LogOut,
-  Menu,
   ScanSearch,
   Settings,
-  Sparkles,
   Tag,
   UserRound,
   Wrench,
-  X,
 } from "lucide-react";
 import { useI18n } from "./i18n-provider";
 import {
   isNavItemActive,
-  navigationGroups,
-  resolveActiveNavItem,
-  shellUtilityLinks,
+  primaryDesktopNavItems,
+  secondaryDesktopNavItems,
+  utilityDesktopNavItems,
   type NavItem,
 } from "../lib/navigation";
-import { navigationState } from "../lib/navigation-state";
+import { MobileBottomNavigation } from "./mobile-bottom-navigation";
 
 export type AppShellPageMetadata = {
   title: string;
@@ -41,57 +38,9 @@ export type AppShellPageMetadata = {
   hideContentHeader?: boolean;
 };
 
-type PublishedPageMetadata = { metadata: AppShellPageMetadata; owner: symbol; pathname: string };
-type AppShellPageRegistry = {
-  publish: (entry: PublishedPageMetadata) => void;
-  clear: (owner: symbol) => void;
-};
-
-const AppShellPageContext = createContext<AppShellPageRegistry | null>(null);
-
-export function useAppShellPage(pathname: string, metadata: AppShellPageMetadata) {
-  const registry = useContext(AppShellPageContext);
-  const owner = useRef(Symbol("app-shell-page"));
-  useLayoutEffect(() => {
-    registry?.publish({ metadata, owner: owner.current, pathname });
-    return () => registry?.clear(owner.current);
-  }, [metadata, pathname, registry]);
-}
-
-type SidebarMode = "desktop" | "mobile";
-
 const SIDEBAR_STORAGE_KEY = "sidebar-collapsed";
 const SIDEBAR_WIDTH_EXPANDED = "260px";
 const SIDEBAR_WIDTH_COLLAPSED = "76px";
-const DESKTOP_NAV_ORDER = [
-  "dashboard",
-  "transactions",
-  "calendar",
-  "accounts",
-  "budgets",
-  "categories",
-  "tools",
-  "import-pdf",
-  "receipt-ocr",
-  "settings",
-];
-
-function moduleFromPath(pathname: string) {
-  const segments = pathname.split("/").filter(Boolean);
-  if (segments[0] === "tools" && segments[1]) return `${segments[0]}/${segments[1]}`;
-  return segments[0] || "dashboard";
-}
-
-function resolveItemTarget(pathname: string, startsWith?: string) {
-  if (!startsWith) return pathname;
-  const module = moduleFromPath(pathname);
-  const saved = navigationState.getLastRoute(module);
-  return saved?.startsWith(startsWith) ? saved : pathname;
-}
-
-function isUtilityLinkActive(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
 
 function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
@@ -180,6 +129,7 @@ function NavIcon({
   if (icon === "budgets") return <ChartPie className={cls} aria-hidden="true" strokeWidth={1.9} />;
   if (icon === "tools") return <Wrench className={cls} aria-hidden="true" strokeWidth={1.9} />;
   if (icon === "settings") return <Settings className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  if (icon === "profile") return <UserRound className={cls} aria-hidden="true" strokeWidth={1.9} />;
   if (icon === "importPdf") return <FileStack className={cls} aria-hidden="true" strokeWidth={1.9} />;
   if (icon === "receiptOcr") return <ScanSearch className={cls} aria-hidden="true" strokeWidth={1.9} />;
   return <Wrench className={cls} aria-hidden="true" strokeWidth={1.9} />;
@@ -190,21 +140,17 @@ function SidebarNavItem({
   pathname,
   collapsed,
   label,
-  onNavigate,
 }: {
   item: NavItem;
   pathname: string;
   collapsed: boolean;
   label: string;
-  onNavigate?: () => void;
 }) {
   const active = isNavItemActive(pathname, item);
-  const target = resolveItemTarget(item.href, item.startsWith);
 
   return (
     <Link
-      href={target}
-      onClick={onNavigate}
+      href={item.href}
       className={`app-sidebar-link relative z-10 ${active ? "app-sidebar-link-active" : ""} ${
         collapsed ? "justify-center gap-0 px-0" : ""
       }`}
@@ -222,35 +168,6 @@ function SidebarNavItem({
       >
         <span className="block truncate">{label}</span>
       </span>
-    </Link>
-  );
-}
-
-function UtilityLink({
-  href,
-  label,
-  active,
-  compact,
-  onNavigate,
-}: {
-  href: string;
-  label: string;
-  active: boolean;
-  compact?: boolean;
-  onNavigate?: () => void;
-}) {
-  return (
-    <Link
-      href={href}
-      onClick={onNavigate}
-      className={`label-lg inline-flex items-center gap-3 rounded-2xl border border-transparent px-3 py-2.5 text-[var(--color-text-base)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
-        active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : ""
-      } ${compact ? "justify-center" : ""}`}
-      aria-current={active ? "page" : undefined}
-      title={compact ? label : undefined}
-    >
-      <UserRound className="h-4 w-4" />
-      {!compact ? <span>{label}</span> : null}
     </Link>
   );
 }
@@ -284,216 +201,89 @@ function LogoutButton({
 }
 
 function Sidebar({
-  mode,
-  navItems,
+  primaryItems,
+  secondaryItems,
+  utilityItems,
   pathname,
   collapsed,
-  userName,
-  planTier,
   onToggleCollapsed,
-  onNavigate,
   logout,
   logoutPending,
 }: {
-  mode: SidebarMode;
-  navItems: NavItem[];
+  primaryItems: NavItem[];
+  secondaryItems: NavItem[];
+  utilityItems: NavItem[];
   pathname: string;
   collapsed: boolean;
-  userName: string;
-  planTier: "free" | "paid";
   onToggleCollapsed: () => void;
-  onNavigate?: () => void;
   logout: () => void;
   logoutPending: boolean;
 }) {
-  const { t, lang, setLang, locales } = useI18n();
-  const compact = mode === "desktop" && collapsed;
+  const { t } = useI18n();
 
   return (
     <aside
-      className={`relative flex h-full flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] ${
-        mode === "desktop"
-          ? `fixed inset-y-0 left-0 z-30 hidden transition-[width] duration-300 ease-out lg:flex ${
-              collapsed ? "w-[76px]" : "w-[260px]"
-            }`
-          : "w-[min(88vw,360px)] shadow-[var(--shadow-raised)]"
+      className={`fixed inset-y-0 left-0 z-30 hidden h-full flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] transition-[width] duration-300 ease-out lg:flex ${
+        collapsed ? "w-[76px]" : "w-[260px]"
       }`}
     >
-      {mode === "desktop" ? (
-        <SidebarBrand
-          collapsed={collapsed}
-          onToggle={onToggleCollapsed}
-          expandLabel={t("shell.expandSidebar")}
-          collapseLabel={t("shell.collapseSidebar")}
-        />
-      ) : (
-        <div className="flex h-[72px] items-center justify-between border-b border-[var(--color-border-subtle)] px-4">
-          <div className="flex min-w-0 items-center gap-3 overflow-hidden">
-            <BrandMark compact />
-            <div className="min-w-0 overflow-hidden">
-              <p className="body-lg truncate font-extrabold leading-none text-[var(--color-text-strong)]">
-                Kakeibo
-              </p>
-              <p className="label-sm truncate pt-[3px] font-medium leading-none text-[var(--color-text-muted)]">
-                Quản lý tài chính
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onNavigate}
-            className="app-shell-icon-button"
-            aria-label={t("common.close")}
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+      <SidebarBrand
+        collapsed={collapsed}
+        onToggle={onToggleCollapsed}
+        expandLabel={t("shell.expandSidebar")}
+        collapseLabel={t("shell.collapseSidebar")}
+      />
 
-      <div className={`flex-1 overflow-y-auto ${compact ? "px-2 py-5" : "px-4 py-5"}`}>
-        <nav className="space-y-1.5" aria-label={t("shell.workspace")}>
-          {navItems.map((item) => (
+      <div className={`flex-1 overflow-y-auto ${collapsed ? "px-2 py-5" : "px-4 py-5"}`}>
+        <nav className="space-y-1.5" aria-label={t("shell.primaryNavigation")}>
+          {primaryItems.map((item) => (
             <SidebarNavItem
               key={item.id}
               item={item}
               pathname={pathname}
-              collapsed={compact}
+              collapsed={collapsed}
               label={t(item.labelKey)}
-              onNavigate={onNavigate}
+            />
+          ))}
+        </nav>
+
+        <div className="my-5 border-t border-[var(--color-border-subtle)]" aria-hidden="true" />
+        {!collapsed ? <p className="eyebrow-label mb-2 px-3">{t("shell.secondaryNavigation")}</p> : null}
+        <nav className="space-y-1.5" aria-label={t("shell.secondaryNavigation")}>
+          {secondaryItems.map((item) => (
+            <SidebarNavItem
+              key={item.id}
+              item={item}
+              pathname={pathname}
+              collapsed={collapsed}
+              label={t(item.labelKey)}
             />
           ))}
         </nav>
       </div>
 
-      <div className={`border-t border-[var(--color-border-subtle)] ${compact ? "px-2 py-3" : "p-4"}`}>
-        {mode === "mobile" ? (
-          <section className="rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-3">
-            <div className="flex items-center gap-3">
-              <span className="label-lg inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white font-extrabold text-[var(--color-primary-900)]">
-                {userName.slice(0, 1).toUpperCase()}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="title-sm truncate text-[var(--color-text-strong)]">{userName}</p>
-                <p className="body-sm mt-1 text-[var(--color-text-muted)]">
-                  {planTier === "paid" ? t("shell.planPaid") : t("shell.planFree")}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 grid gap-1.5">
-              {shellUtilityLinks.map((item) => (
-                <UtilityLink
-                  key={item.id}
-                  href={item.href}
-                  label={t(item.labelKey)}
-                  active={isUtilityLinkActive(pathname, item.href)}
-                  onNavigate={onNavigate}
-                />
-              ))}
-            </div>
-
-            <div className="mt-4 rounded-2xl border border-[var(--color-border-default)] bg-white px-3 py-3">
-              <p className="eyebrow-label mb-2">{t("common.language")}</p>
-              <div className="grid grid-cols-3 gap-1.5">
-                {locales.map((loc) => (
-                  <button
-                    key={loc}
-                    type="button"
-                    onClick={() => setLang(loc as never)}
-                    className={`label-md rounded-xl px-2 py-2 transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
-                      lang === loc
-                        ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                        : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)]"
-                    }`}
-                  >
-                    {loc.toUpperCase()}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={logout}
-              disabled={logoutPending}
-              aria-busy={logoutPending}
-              className="label-lg mt-4 inline-flex w-full items-center justify-center rounded-2xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-3 text-[var(--color-error-800)] transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
-            >
-              {t("common.logout")}
-            </button>
-          </section>
-        ) : (
-          <div className="grid gap-1.5">
-            {shellUtilityLinks.map((item) => (
-              <UtilityLink
-                key={item.id}
-                href={item.href}
-                label={t(item.labelKey)}
-                active={isUtilityLinkActive(pathname, item.href)}
-                compact={compact}
-              />
-            ))}
-            <LogoutButton label={t("common.logout")} compact={compact} onLogout={logout} pending={logoutPending} />
-          </div>
-        )}
-      </div>
-    </aside>
-  );
-}
-
-function TopHeader({
-  shellTitle,
-  pageTitle,
-  subtitle,
-  actions,
-  mobileNavOpen,
-  onOpenMobileNav,
-}: {
-  shellTitle: string;
-  pageTitle: string;
-  subtitle?: string;
-  actions?: ReactNode;
-  mobileNavOpen: boolean;
-  onOpenMobileNav: () => void;
-}) {
-  const { t } = useI18n();
-  const secondaryLabel = pageTitle !== shellTitle ? pageTitle : subtitle;
-
-  return (
-    <header className="fixed left-0 right-0 top-0 z-20 flex h-[72px] items-center border-b border-[var(--color-border-subtle)] bg-[rgba(255,255,255,0.92)] px-4 backdrop-blur transition-[left] duration-300 ease-out md:px-5 lg:left-[var(--sidebar-width)] lg:px-6">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <button
-          type="button"
-          onClick={onOpenMobileNav}
-          className="app-shell-icon-button lg:hidden"
-          aria-label={t("shell.toggleNavigation")}
-          aria-expanded={mobileNavOpen}
-          aria-controls="mobile-sidebar-drawer"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
-
-        <div className="min-w-0 flex-1">
-          <p className="eyebrow-label truncate">{t("shell.workspace")}</p>
-          <h1 className="title-lg truncate text-[var(--color-text-strong)]">{shellTitle}</h1>
-          {secondaryLabel ? (
-            <p className="body-sm truncate text-[var(--color-text-muted)]">{secondaryLabel}</p>
-          ) : null}
+      <div className={`border-t border-[var(--color-border-subtle)] ${collapsed ? "px-2 py-3" : "p-4"}`}>
+        <nav className="grid gap-1.5" aria-label={t("navGroups.system")}>
+          {utilityItems.map((item) => (
+            <SidebarNavItem
+              key={item.id}
+              item={item}
+              pathname={pathname}
+              collapsed={collapsed}
+              label={t(item.labelKey)}
+            />
+          ))}
+        </nav>
+        <div className="mt-1.5 grid">
+          <LogoutButton
+            label={t("common.logout")}
+            compact={collapsed}
+            onLogout={logout}
+            pending={logoutPending}
+          />
         </div>
       </div>
-
-      <div className="flex shrink-0 items-center gap-2">
-        {actions ? <div className="hidden flex-wrap items-center gap-2 sm:flex">{actions}</div> : null}
-        <Link
-          href="/transactions/new"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_10px_20px_rgba(29,140,112,0.2)] transition hover:opacity-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
-          aria-label={t("nav.newTransaction")}
-          title={t("nav.newTransaction")}
-        >
-          <Sparkles className="h-4 w-4" />
-        </Link>
-      </div>
-    </header>
+    </aside>
   );
 }
 
@@ -501,6 +291,7 @@ export function AppShellContent({
   pathname,
   title,
   description,
+  actions,
   hideContentHeader,
   showContentHeader,
   children,
@@ -508,6 +299,7 @@ export function AppShellContent({
   pathname: string;
   title: string;
   description?: string;
+  actions?: ReactNode;
   hideContentHeader: boolean;
   showContentHeader: boolean;
   children: ReactNode;
@@ -523,13 +315,20 @@ export function AppShellContent({
   return (
     <main
       ref={scrollRef}
-      className="fixed inset-x-0 bottom-0 top-[72px] overflow-y-auto px-4 pb-6 pt-5 transition-[left] duration-300 ease-out md:px-5 lg:left-[var(--sidebar-width)] lg:px-6 lg:pt-6"
+      className="fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] top-0 overflow-y-auto px-4 pb-6 pt-5 transition-[left] duration-300 ease-out md:px-5 lg:bottom-0 lg:left-[var(--sidebar-width)] lg:px-6 lg:pt-6"
     >
       <div className="mx-auto max-w-[1680px] space-y-5">
-        {showContentHeader && !hideContentHeader && description ? (
+        {!hideContentHeader && ((showContentHeader && description) || actions) ? (
           <section className="app-card px-5 py-5">
-            <p className="eyebrow-label">{title}</p>
-            <p className="mt-3 headline-sm text-[var(--color-text-strong)]">{description}</p>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0">
+                <h1 className="title-lg text-[var(--color-text-strong)]">{title}</h1>
+                {description ? (
+                  <p className="body-md mt-2 max-w-3xl text-[var(--color-text-muted)]">{description}</p>
+                ) : null}
+              </div>
+              {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+            </div>
           </section>
         ) : null}
 
@@ -540,42 +339,20 @@ export function AppShellContent({
 }
 
 function ShellFrame({
-  navItems,
   pathname,
   sidebarCollapsed,
-  navOpen,
-  userName,
-  planTier,
-  shellTitle,
-  pageTitle,
-  subtitle,
-  actions,
   children,
   onToggleCollapsed,
-  onOpenMobileNav,
-  onCloseMobileNav,
   logout,
   logoutPending,
 }: {
-  navItems: NavItem[];
   pathname: string;
   sidebarCollapsed: boolean;
-  navOpen: boolean;
-  userName: string;
-  planTier: "free" | "paid";
-  shellTitle: string;
-  pageTitle: string;
-  subtitle?: string;
-  actions?: ReactNode;
   children: ReactNode;
   onToggleCollapsed: () => void;
-  onOpenMobileNav: () => void;
-  onCloseMobileNav: () => void;
   logout: () => void;
   logoutPending: boolean;
 }) {
-  const { t } = useI18n();
-
   return (
     <div
       className="app-shell-bg h-screen overflow-hidden"
@@ -586,124 +363,31 @@ function ShellFrame({
       }
     >
       <Sidebar
-        mode="desktop"
-        navItems={navItems}
+        primaryItems={primaryDesktopNavItems}
+        secondaryItems={secondaryDesktopNavItems}
+        utilityItems={utilityDesktopNavItems}
         pathname={pathname}
         collapsed={sidebarCollapsed}
-        userName={userName}
-        planTier={planTier}
         onToggleCollapsed={onToggleCollapsed}
         logout={logout}
         logoutPending={logoutPending}
       />
 
       <div className="h-screen min-w-0 transition-[margin] duration-300 ease-out lg:ml-[var(--sidebar-width)]">
-        <TopHeader
-          shellTitle={shellTitle}
-          pageTitle={pageTitle}
-          subtitle={subtitle}
-          actions={actions}
-          mobileNavOpen={navOpen}
-          onOpenMobileNav={onOpenMobileNav}
-        />
         {children}
       </div>
-
-      {navOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden" id="mobile-sidebar-drawer">
-          <button
-            type="button"
-            className="absolute inset-0 bg-[rgba(17,19,18,0.34)]"
-            onClick={onCloseMobileNav}
-            aria-label={t("common.cancel")}
-          />
-          <div className="absolute inset-y-0 left-0">
-            <Sidebar
-              mode="mobile"
-              navItems={navItems}
-              pathname={pathname}
-              collapsed={false}
-              userName={userName}
-              planTier={planTier}
-              onToggleCollapsed={onToggleCollapsed}
-              onNavigate={onCloseMobileNav}
-              logout={logout}
-              logoutPending={logoutPending}
-            />
-          </div>
-        </div>
-      ) : null}
+      <MobileBottomNavigation pathname={pathname} />
     </div>
   );
 }
 
-export function AppShell({
-  children,
-  fallbackPage,
-}: {
-  children: ReactNode;
-  fallbackPage?: AppShellPageMetadata;
-}) {
+export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [navOpen, setNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [planTier, setPlanTier] = useState<"free" | "paid">("free");
-  const [publishedPage, setPublishedPage] = useState<PublishedPageMetadata | null>(null);
   const [logoutPending, setLogoutPending] = useState(false);
-  const { t } = useI18n();
-
-  const desktopNavItems = useMemo(() => {
-    const itemsById = new Map(
-      navigationGroups.flatMap((group) => group.items).map((item) => [item.id, item]),
-    );
-    return DESKTOP_NAV_ORDER.map((id) => itemsById.get(id)).filter((item): item is NavItem => Boolean(item));
-  }, []);
-
-  const activeNavItem = useMemo(
-    () => resolveActiveNavItem(pathname, desktopNavItems),
-    [desktopNavItems, pathname],
-  );
-  const activeUtilityLink = shellUtilityLinks.find((item) => isUtilityLinkActive(pathname, item.href));
-  const shellTitle = activeNavItem
-    ? t(activeNavItem.headerTitleKey ?? activeNavItem.labelKey)
-    : activeUtilityLink
-      ? t(activeUtilityLink.labelKey)
-      : "Kakeibo";
-  const page = publishedPage?.pathname === pathname ? publishedPage.metadata : fallbackPage;
-  const displayShellTitle = fallbackPage?.title ?? shellTitle;
-  const pageRegistry = useMemo<AppShellPageRegistry>(() => ({
-    publish: setPublishedPage,
-    clear: (owner) => setPublishedPage((current) => current?.owner === owner ? null : current),
-  }), []);
-
-  const breadcrumbLabel = useMemo(() => {
-    const segments = pathname.split("/").filter(Boolean);
-    if (!segments.length) return "";
-    const mapped = segments.map((segment, index) => {
-      if (segment === "dashboard") return t("nav.dashboard");
-      if (segment === "tools") return t("navGroups.tools");
-      if (segment === "transactions") return t("nav.transactions");
-      if (segment === "calendar") return t("nav.calendar");
-      if (segment === "accounts") return t("nav.accounts");
-      if (segment === "categories") return t("nav.categories");
-      if (segment === "budgets") return t("nav.budgets");
-      if (segment === "settings") return t("nav.settings");
-      if (segment === "profile") return t("nav.profile");
-      if (segment === "import") return t("nav.importPdf");
-      if (segment === "import-pdf") return t("nav.importPdf");
-      if (segment === "receipt-ocr") return t("nav.receiptOcr");
-      if (segment === "history") return t("shell.history");
-      if (index > 0 && segments[index - 1] === "history") return t("shell.detail");
-      return segment.charAt(0).toUpperCase() + segment.slice(1);
-    });
-    return mapped.join(" / ");
-  }, [pathname, t]);
 
   useEffect(() => {
-    const localPlan = localStorage.getItem("planTier");
-    if (localPlan === "paid") setPlanTier("paid");
-    if (localPlan === "free") setPlanTier("free");
     setSidebarCollapsed(localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1");
   }, []);
 
@@ -711,23 +395,6 @@ export function AppShell({
     if (typeof window === "undefined") return;
     localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed ? "1" : "0");
   }, [sidebarCollapsed]);
-
-  useEffect(() => {
-    setNavOpen(false);
-  }, [pathname]);
-
-  useEffect(() => {
-    navigationState.setLastRoute(moduleFromPath(pathname), pathname);
-  }, [pathname]);
-
-  useEffect(() => {
-    if (!navOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setNavOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [navOpen]);
 
   const logout = async () => {
     if (logoutPending) return;
@@ -746,29 +413,17 @@ export function AppShell({
     } finally {
       setLogoutPending(false);
     }
-  }
+  };
 
   return (
-    <AppShellPageContext.Provider value={pageRegistry}>
     <ShellFrame
-      navItems={desktopNavItems}
       pathname={pathname}
       sidebarCollapsed={sidebarCollapsed}
-      navOpen={navOpen}
-      userName={t("nav.profile")}
-      planTier={planTier}
-      shellTitle={displayShellTitle}
-      pageTitle={page?.title ?? displayShellTitle}
-      subtitle={page ? (page.showRouteBreadcrumb !== false && breadcrumbLabel !== displayShellTitle ? breadcrumbLabel : page.description) : undefined}
-      actions={page?.actions}
       onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
-      onOpenMobileNav={() => setNavOpen(true)}
-      onCloseMobileNav={() => setNavOpen(false)}
       logout={logout}
       logoutPending={logoutPending}
     >
       <div data-testid="app-shell">{children}</div>
     </ShellFrame>
-    </AppShellPageContext.Provider>
   );
 }
