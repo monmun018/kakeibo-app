@@ -18,7 +18,7 @@ pipeline {
     PROD_SSH_KEY = '/var/jenkins_home/.ssh/kakeibo'
     PROD_DIR = '/opt/kakeibo/observability'
     SOURCE_DIR = '/var/jenkins_home/kakeibo-observability-source'
-    SOURCE_REVISION = 'd35a6d2ba6f3bb5bdb5d93aaa6c86d26d80302ca'
+    SOURCE_REVISION = '8658e67cbe9f23923584924c2a84e045e3179ec2'
   }
 
   stages {
