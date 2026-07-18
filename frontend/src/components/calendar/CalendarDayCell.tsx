@@ -9,8 +9,8 @@ export type CalendarDayCellAggregate = {
   expenseTotal: number;
   net: number;
   transferCount: number;
-  incomeCount?: number;
-  expenseCount?: number;
+  incomeCount: number;
+  expenseCount: number;
   transactionCount: number;
   topCategories?: {
     categoryId: string;
@@ -30,9 +30,9 @@ type CalendarDayCellProps = {
   isTopExpense: boolean;
   isIncomePositive: boolean;
   isDragOver: boolean;
-  locale?: string;
+  locale: string;
   currency?: string;
-  ariaLabel?: string;
+  ariaLabel: string;
   txnsLabel: string;
   addLabel: string;
   onSelect: () => void;
@@ -57,7 +57,7 @@ export function CalendarDayCell({
   isTopExpense,
   isIncomePositive,
   isDragOver,
-  locale = "en-US",
+  locale,
   currency,
   ariaLabel,
   txnsLabel,
@@ -95,7 +95,6 @@ export function CalendarDayCell({
   const hasIncome = incomeCount > 0;
   const hasExpense = expenseCount > 0;
   const hasMixedIncomeAndExpense = hasIncome && hasExpense;
-  const resolvedAriaLabel = ariaLabel || date.toLocaleDateString(locale);
   const dayNumberClass = `inline-flex items-center justify-center rounded-full font-bold tracking-[var(--tracking-medium)] ${
     isToday
       ? "bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[var(--shadow-button-primary)]"
@@ -108,7 +107,7 @@ export function CalendarDayCell({
       role="button"
       tabIndex={0}
       aria-pressed={isSelected}
-      aria-label={resolvedAriaLabel}
+      aria-label={ariaLabel}
       onClick={onSelect}
       onDoubleClick={onAdd}
       onKeyDown={onKeyDown}
