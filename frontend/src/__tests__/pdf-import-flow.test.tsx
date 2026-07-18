@@ -29,7 +29,7 @@ describe("PdfImportFlow", () => {
 
   it("preserves preview and commit contracts across the four-step responsive flow", async () => {
     const user = userEvent.setup();
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(input);
       if (url === "/api/bff/accounts") return json(accounts);
       if (url === "/api/bff/categories") return json(categories);

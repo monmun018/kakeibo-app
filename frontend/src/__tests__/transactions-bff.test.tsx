@@ -179,6 +179,11 @@ describe("transaction source transport audit", () => {
     expect(source).not.toMatch(/getAccessToken|Authorization|API_BASE_URL|NEXT_PUBLIC_API_BASE_URL/);
     expect(source).not.toMatch(/\bfetch\s*\(|\bbffFetch\s*\(|\blocalizedFetch\s*\(|\bauthFetch\s*\(/);
     expect(source).not.toMatch(/https?:\/\/|localhost:\d+|127\.0\.0\.1/);
+    if (relative === "transactions/page.tsx") {
+      expect(source).not.toContain("/transactions/import/pdf/");
+      expect(source).not.toContain("min-w-[920px]");
+      expect(source).not.toContain("showImportModal");
+    }
   });
 
   it.each([
