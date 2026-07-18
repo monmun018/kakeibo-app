@@ -13,6 +13,7 @@ import { navigationState } from "../../../lib/navigation-state";
 import { useI18n } from "../../../components/i18n-provider";
 import { useNotification } from "../../../components/notification-provider";
 import { formatNumberAmount } from "../../../lib/money-format";
+import { formatCalendarCompactAmount } from "../../../lib/calendar-compact-amount";
 import { CalendarDayCell } from "../../../components/calendar/CalendarDayCell";
 import { CalendarWeekRow } from "../../../components/calendar/CalendarWeekRow";
 import { DayDetailPanel, DayDetailItem } from "../../../components/calendar/DayDetailPanel";
@@ -38,6 +39,8 @@ type CalendarDayAggregate = {
   expenseTotal: number;
   net: number;
   transferCount: number;
+  incomeCount: number;
+  expenseCount: number;
   transactionCount: number;
   topCategories?: TopCategory[];
 };
@@ -119,10 +122,14 @@ function summarizeDayItems(items: CalendarDayItem[]) {
     .filter((item) => item.type === "expense")
     .reduce((sum, item) => sum + Math.abs(Number(item.amount || 0)), 0);
   const transferCount = items.filter((item) => item.type === "transfer").length;
+  const incomeCount = items.filter((item) => item.type === "income").length;
+  const expenseCount = items.filter((item) => item.type === "expense").length;
   return {
     incomeTotal,
     expenseTotal,
     transferCount,
+    incomeCount,
+    expenseCount,
     transactionCount: items.length,
     net: incomeTotal - expenseTotal,
   };
@@ -549,6 +556,12 @@ export default function CalendarPage() {
     if (!type || type === "transfer") return categories;
     return categories.filter((category) => category.type === type);
   }, [categories, type]);
+
+  const calendarCurrency = useMemo(() => {
+    if (accountId) return accounts.find((account) => account.id === accountId)?.currency;
+    const currencies = new Set(accounts.map((account) => account.currency).filter(Boolean));
+    return currencies.size === 1 ? currencies.values().next().value : undefined;
+  }, [accountId, accounts]);
 
   useEffect(() => {
     if (!categoryId) return;
@@ -1004,19 +1017,19 @@ export default function CalendarPage() {
 
       <div className="mx-auto mt-4 w-full max-w-6xl space-y-4">
         {viewMode === "month" && (
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
-              <div className="grid grid-cols-7 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
+          <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="min-w-0 overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
+              <div className="grid min-w-0 grid-cols-7 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
                 {weekdayLabels.map((name) => (
                   <p
                     key={name}
-                    className="px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+                    className="min-w-0 px-0.5 py-2 text-center text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-muted)] md:px-3 md:text-left md:text-[11px] md:tracking-[0.08em]"
                   >
                     {name}
                   </p>
                 ))}
               </div>
-              <div className="grid grid-cols-7">
+              <div data-ui="calendar-month-grid" className="grid min-w-0 grid-cols-7">
                 {gridDates.map((date) => {
                   const key = toDateKey(date);
                   const isCurrentMonth = date.getMonth() === currentMonth.getMonth();
@@ -1026,6 +1039,33 @@ export default function CalendarPage() {
                   const isTopExpense = isCurrentMonth && topExpenseDates.has(key);
                   const isIncomePositive =
                     isCurrentMonth && !!aggregate && aggregate.net > 0 && aggregate.incomeTotal > 0;
+                  const dayAriaLabel = [
+                    date.toLocaleDateString(locale, {
+                      weekday: "long",
+                      year: "numeric",
+                      month: "long",
+                      day: "numeric",
+                    }),
+                    aggregate?.expenseCount
+                      ? `${aggregate.expenseCount} ${t("calendar.type.expense")}, ${formatCalendarCompactAmount(
+                          aggregate.expenseTotal,
+                          locale,
+                          calendarCurrency,
+                        )}`
+                      : null,
+                    aggregate?.incomeCount
+                      ? `${aggregate.incomeCount} ${t("calendar.type.income")}${
+                          aggregate.expenseCount
+                            ? `, ${formatCalendarCompactAmount(aggregate.incomeTotal, locale, calendarCurrency)}`
+                            : ""
+                        }`
+                      : null,
+                    aggregate?.transferCount
+                      ? `${aggregate.transferCount} ${t("calendar.type.transfer")}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(", ");
                   return (
                     <CalendarDayCell
                       key={key}
@@ -1038,6 +1078,9 @@ export default function CalendarPage() {
                       isTopExpense={isTopExpense}
                       isIncomePositive={isIncomePositive}
                       isDragOver={dragOverDate === key}
+                      locale={locale}
+                      currency={calendarCurrency}
+                      ariaLabel={dayAriaLabel}
                       txnsLabel={t("calendar.labels.txns")}
                       addLabel={t("calendar.actions.add")}
                       onSelect={() => selectDay(key)}
