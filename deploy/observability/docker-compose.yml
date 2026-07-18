@@ -55,6 +55,7 @@ services:
     pid: host
     command:
       - --path.rootfs=/host
+      - --path.procfs=/host/proc
       - --web.listen-address=172.30.0.1:9100
       - --collector.interrupts
       - --collector.processes
