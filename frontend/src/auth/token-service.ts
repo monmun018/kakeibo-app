@@ -40,7 +40,17 @@ export class TokenService {
     if (!response.ok) throw new RefreshUnavailableError();
     let value: unknown; try { value = await response.json(); } catch (error) { throw new RefreshUnavailableError(error); }
     if (!this.validTokenResponse(value, current.userId)) throw new RefreshUnavailableError();
-    const tokens: TokenSet = { accessToken: value.accessToken, refreshToken: value.refreshToken, accessTokenExpiresAt: value.accessTokenExpiresAt, refreshTokenExpiresAt: value.refreshTokenExpiresAt, tokenType: value.tokenType };
+    const tokens: TokenSet = {
+      accessToken: value.accessToken,
+      refreshToken: value.refreshToken,
+      accessTokenExpiresAt: value.accessTokenExpiresAt,
+      refreshTokenExpiresAt: value.refreshTokenExpiresAt,
+      familyId: value.familyId,
+      refreshTokenGeneration: value.refreshTokenGeneration,
+      idleExpiresAt: value.idleExpiresAt,
+      absoluteExpiresAt: value.absoluteExpiresAt,
+      tokenType: value.tokenType,
+    };
     let result: Awaited<ReturnType<SessionStore["replaceTokens"]>>;
     try { result = await this.sessions.replaceTokens(sessionId, current.tokenVersion, tokens); } catch (error) { throw new RefreshUnavailableError(error); }
     if (result === "missing") throw new InvalidRefreshError();

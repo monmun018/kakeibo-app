@@ -17,6 +17,10 @@ const tokens = (expiresAt: number): TokenSet => ({
   refreshToken: "next-refresh",
   accessTokenExpiresAt: expiresAt - 1_000,
   refreshTokenExpiresAt: expiresAt,
+  familyId: "family-1",
+  refreshTokenGeneration: 4,
+  idleExpiresAt: expiresAt,
+  absoluteExpiresAt: expiresAt + 30_000,
   tokenType: "Bearer",
 });
 
@@ -26,8 +30,13 @@ const session = (expiresAt: number): WebSession => ({
   refreshToken: "refresh",
   accessTokenExpiresAt: expiresAt - 1_000,
   refreshTokenExpiresAt: expiresAt,
+  familyId: "family-1",
+  refreshTokenGeneration: 3,
+  idleExpiresAt: expiresAt,
+  absoluteExpiresAt: expiresAt + 30_000,
   tokenType: "Bearer",
   tokenVersion: 3,
+  pendingRotationId: null,
   createdAt: Date.now(),
   lastSeenAt: Date.now(),
 });
@@ -145,6 +154,64 @@ describeRedis("RedisSessionStore", () => {
     expect(await expirationTime(sessionKey(sessionId))).toBeLessThanOrEqual(
       nextTokens.refreshTokenExpiresAt,
     );
+  });
+
+  it("atomically prepares and completes rotation with family version and pending CAS", async () => {
+    const sessionId = id("rotation-cas");
+    keys.add(sessionKey(sessionId));
+    const original = session(Date.now() + 10_000);
+    await store.create(sessionId, original);
+
+    expect(await store.prepareRotation(sessionId, 3, "rotation-a")).toEqual({
+      status: "prepared",
+      rotationRequestId: "rotation-a",
+    });
+    expect(await store.prepareRotation(sessionId, 3, "rotation-b")).toEqual({
+      status: "prepared",
+      rotationRequestId: "rotation-a",
+    });
+    expect(await store.prepareRotation(sessionId, 4, "rotation-c")).toEqual({ status: "version-conflict" });
+
+    const next = tokens(Date.now() + 20_000);
+    expect(await store.completeRotation(sessionId, {
+      expectedFamilyId: "family-1",
+      expectedVersion: 3,
+      pendingRotationId: "stale-id",
+    }, next)).toBe("pending-conflict");
+    expect(await store.completeRotation(sessionId, {
+      expectedFamilyId: "family-1",
+      expectedVersion: 3,
+      pendingRotationId: "rotation-a",
+    }, next)).toBe("updated");
+    expect(await store.get(sessionId)).toEqual({
+      ...original,
+      ...next,
+      tokenVersion: 4,
+      pendingRotationId: null,
+    });
+    expect(await expirationTime(sessionKey(sessionId))).toBeLessThanOrEqual(
+      Math.min(next.idleExpiresAt, next.absoluteExpiresAt),
+    );
+  });
+
+  it("normalizes legacy sessions without inventing an authoritative family", async () => {
+    const sessionId = id("legacy");
+    keys.add(sessionKey(sessionId));
+    const legacy = session(Date.now() + 10_000) as Partial<WebSession>;
+    delete legacy.familyId;
+    delete legacy.refreshTokenGeneration;
+    delete legacy.idleExpiresAt;
+    delete legacy.absoluteExpiresAt;
+    delete legacy.pendingRotationId;
+    await client.set(sessionKey(sessionId), JSON.stringify(legacy), { PXAT: legacy.refreshTokenExpiresAt! });
+
+    expect(await store.get(sessionId)).toMatchObject({
+      familyId: null,
+      refreshTokenGeneration: 0,
+      idleExpiresAt: legacy.refreshTokenExpiresAt,
+      absoluteExpiresAt: legacy.refreshTokenExpiresAt,
+      pendingRotationId: null,
+    });
   });
 
   it("acquires independent locks and only lets the owner extend or release", async () => {

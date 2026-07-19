@@ -1,7 +1,13 @@
 import "server-only";
 
 import type { TokenSet, WebSession } from "./auth-types";
-import type { RefreshLockStore, SessionStore } from "./session-store";
+import type {
+  CompleteRotationResult,
+  PrepareRotationResult,
+  RefreshLockStore,
+  RotationExpectation,
+  SessionStore,
+} from "./session-store";
 
 export type Clock = { now(): number };
 
@@ -12,7 +18,19 @@ type Lock = {
 
 const systemClock: Clock = { now: () => Date.now() };
 
-const cloneSession = (session: WebSession): WebSession => ({ ...session });
+const normalizeSession = (session: WebSession): WebSession => ({
+  ...session,
+  familyId: session.familyId ?? null,
+  refreshTokenGeneration: session.refreshTokenGeneration ?? 0,
+  idleExpiresAt: session.idleExpiresAt ?? session.refreshTokenExpiresAt,
+  absoluteExpiresAt: session.absoluteExpiresAt ?? session.refreshTokenExpiresAt,
+  pendingRotationId: session.pendingRotationId ?? null,
+});
+
+const cloneSession = (session: WebSession): WebSession => normalizeSession({ ...session });
+
+const sessionExpiry = (session: WebSession): number =>
+  Math.min(session.idleExpiresAt, session.absoluteExpiresAt);
 
 const validateLease = (leaseMs: number): void => {
   if (!Number.isSafeInteger(leaseMs) || leaseMs <= 0) {
@@ -27,13 +45,13 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
   constructor(private readonly clock: Clock = systemClock) {}
 
   async create(sessionId: string, session: WebSession): Promise<void> {
-    this.sessions.set(sessionId, cloneSession(session));
+    this.sessions.set(sessionId, normalizeSession(cloneSession(session)));
   }
 
   async get(sessionId: string): Promise<WebSession | null> {
     const session = this.sessions.get(sessionId);
     if (!session) return null;
-    if (session.refreshTokenExpiresAt <= this.clock.now()) {
+    if (sessionExpiry(session) <= this.clock.now()) {
       this.sessions.delete(sessionId);
       return null;
     }
@@ -47,7 +65,7 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
   ): Promise<"updated" | "version-conflict" | "missing"> {
     const session = this.sessions.get(sessionId);
     if (!session) return "missing";
-    if (session.refreshTokenExpiresAt <= this.clock.now()) {
+    if (sessionExpiry(session) <= this.clock.now()) {
       this.sessions.delete(sessionId);
       return "missing";
     }
@@ -56,6 +74,48 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
       ...session,
       ...tokens,
       tokenVersion: session.tokenVersion + 1,
+      pendingRotationId: null,
+    });
+    return "updated";
+  }
+
+  async prepareRotation(
+    sessionId: string,
+    expectedVersion: number,
+    proposedId: string,
+  ): Promise<PrepareRotationResult> {
+    const session = this.sessions.get(sessionId);
+    if (!session || sessionExpiry(session) <= this.clock.now()) {
+      this.sessions.delete(sessionId);
+      return { status: "missing" };
+    }
+    if (session.tokenVersion !== expectedVersion) return { status: "version-conflict" };
+    const rotationRequestId = session.pendingRotationId ?? proposedId;
+    this.sessions.set(sessionId, { ...session, pendingRotationId: rotationRequestId });
+    return { status: "prepared", rotationRequestId };
+  }
+
+  async completeRotation(
+    sessionId: string,
+    expectation: RotationExpectation,
+    tokens: TokenSet,
+  ): Promise<CompleteRotationResult> {
+    const session = this.sessions.get(sessionId);
+    if (!session || sessionExpiry(session) <= this.clock.now()) {
+      this.sessions.delete(sessionId);
+      return "missing";
+    }
+    if (session.tokenVersion !== expectation.expectedVersion) return "version-conflict";
+    if (session.pendingRotationId !== expectation.pendingRotationId) return "pending-conflict";
+    if (session.familyId !== expectation.expectedFamilyId) return "family-conflict";
+    if (expectation.expectedFamilyId !== null && tokens.familyId !== expectation.expectedFamilyId) {
+      return "family-conflict";
+    }
+    this.sessions.set(sessionId, {
+      ...session,
+      ...tokens,
+      tokenVersion: session.tokenVersion + 1,
+      pendingRotationId: null,
     });
     return "updated";
   }
@@ -64,7 +124,7 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
     const session = this.sessions.get(sessionId);
     if (!session) return;
     const now = this.clock.now();
-    if (session.refreshTokenExpiresAt <= now) {
+    if (sessionExpiry(session) <= now) {
       this.sessions.delete(sessionId);
       return;
     }

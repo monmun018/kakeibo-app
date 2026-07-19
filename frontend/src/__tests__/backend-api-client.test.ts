@@ -6,7 +6,7 @@ import { TokenService, InvalidRefreshError, RefreshUnavailableError } from "../a
 import { RefreshCoordinator } from "../auth/refresh-coordinator";
 import type { WebSession } from "../auth/auth-types";
 
-const storedSession = (accessTokenExpiresAt: number): WebSession => ({ userId: "u", accessToken: "old", refreshToken: "refresh", accessTokenExpiresAt, refreshTokenExpiresAt: 100_000, tokenType: "Bearer", tokenVersion: 0, createdAt: 0, lastSeenAt: 0 });
+const storedSession = (accessTokenExpiresAt: number): WebSession => ({ userId: "u", accessToken: "old", refreshToken: "refresh", accessTokenExpiresAt, refreshTokenExpiresAt: 100_000, familyId: "family-1", refreshTokenGeneration: 0, idleExpiresAt: 100_000, absoluteExpiresAt: 200_000, tokenType: "Bearer", tokenVersion: 0, pendingRotationId: null, createdAt: 0, lastSeenAt: 0 });
 
 describe("TokenService", () => {
   it("proactively refreshes within the configured 60 second skew", async () => {
@@ -99,7 +99,7 @@ describe("backendFetch", () => {
     const fetcher = vi.fn(async (_url, init) => {
       authorizations.push(new Headers(init?.headers).get("authorization")!);
       if (authorizations.length === 1) {
-        await store.replaceTokens("s", 0, { accessToken: "v1", refreshToken: "r1", accessTokenExpiresAt: 200_000, refreshTokenExpiresAt: 300_000, tokenType: "Bearer" });
+        await store.replaceTokens("s", 0, { accessToken: "v1", refreshToken: "r1", accessTokenExpiresAt: 200_000, refreshTokenExpiresAt: 300_000, familyId: "family-1", refreshTokenGeneration: 1, idleExpiresAt: 300_000, absoluteExpiresAt: 400_000, tokenType: "Bearer" });
         return new Response(null, { status: 401 });
       }
       return new Response("ok");
