@@ -148,6 +148,27 @@ export const translations: Record<Locale, Record<string, any>> = {
       register: "Register",
       loginSubtitle: "Enter your credentials to continue",
       registerSubtitle: "Create your account to continue",
+      feedback: {
+        emailAlreadyRegistered: {
+          title: "This email is already in use",
+          description: "This email is linked to an account. You can log in or use a different email.",
+          logIn: "Log in",
+          useAnotherEmail: "Use another email",
+        },
+        invalidCredentials: {
+          title: "Unable to log in",
+          description: "The email or password is incorrect. Check your details and try again.",
+        },
+        rateLimited: {
+          title: "Too many attempts",
+          description: "Wait {minutes} minutes before trying again.",
+        },
+        googleFailed: {
+          title: "Unable to log in with Google",
+          description: "Google sign-in could not be completed. Try again.",
+        },
+        retry: "Retry",
+      },
       haveAccount: "I have an account",
       needAccount: "I need an account",
       firstName: "First name",
@@ -1019,6 +1040,27 @@ export const translations: Record<Locale, Record<string, any>> = {
       register: "登録",
       loginSubtitle: "認証情報を入力して続行",
       registerSubtitle: "アカウントを作成して続行",
+      feedback: {
+        emailAlreadyRegistered: {
+          title: "このメールアドレスは使用されています",
+          description: "このメールアドレスはアカウントに登録されています。ログインするか、別のメールアドレスを使用してください。",
+          logIn: "ログイン",
+          useAnotherEmail: "別のメールアドレスを使う",
+        },
+        invalidCredentials: {
+          title: "ログインできません",
+          description: "メールアドレスまたはパスワードが正しくありません。入力内容を確認して、もう一度お試しください。",
+        },
+        rateLimited: {
+          title: "試行回数が多すぎます",
+          description: "{minutes}分待ってから、もう一度お試しください。",
+        },
+        googleFailed: {
+          title: "Googleでログインできません",
+          description: "Googleでのログインを完了できませんでした。もう一度お試しください。",
+        },
+        retry: "再試行",
+      },
       haveAccount: "アカウントを持っています",
       needAccount: "アカウントを作成したい",
       firstName: "名",
@@ -1884,6 +1926,27 @@ export const translations: Record<Locale, Record<string, any>> = {
       register: "Đăng ký",
       loginSubtitle: "Nhập thông tin đăng nhập để tiếp tục",
       registerSubtitle: "Tạo tài khoản để tiếp tục",
+      feedback: {
+        emailAlreadyRegistered: {
+          title: "Email này đã được sử dụng",
+          description: "Địa chỉ email này đã gắn với một tài khoản. Bạn có thể đăng nhập hoặc dùng một email khác.",
+          logIn: "Đăng nhập",
+          useAnotherEmail: "Dùng email khác",
+        },
+        invalidCredentials: {
+          title: "Không thể đăng nhập",
+          description: "Email hoặc mật khẩu chưa đúng. Hãy kiểm tra lại thông tin rồi thử lại.",
+        },
+        rateLimited: {
+          title: "Bạn đã thử quá nhiều lần",
+          description: "Vui lòng chờ {minutes} phút trước khi thử lại.",
+        },
+        googleFailed: {
+          title: "Không thể đăng nhập bằng Google",
+          description: "Không thể hoàn tất đăng nhập bằng Google. Vui lòng thử lại.",
+        },
+        retry: "Thử lại",
+      },
       haveAccount: "Tôi đã có tài khoản",
       needAccount: "Tôi cần tạo tài khoản",
       firstName: "Tên",
