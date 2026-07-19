@@ -60,6 +60,10 @@
 - Rollback to the old images is supported only before V29 starts. After schema migration, do not start the old backend; keep traffic closed and roll forward with a corrected new backend or restore both PostgreSQL and Redis from the coordinated pre-release backups.
 - To rotate the encryption key, first enter maintenance and stop every refresh writer. Wait at least the full 120-second encrypted replay TTL so no row still requires the old key, then replace the key, increment `AUTH_TOKEN_ENCRYPTION_KEY_VERSION`, start the backend and BFF in the order above, and repeat the smoke checks.
 
+### Authentication Throttling
+
+Login and registration throttling is process-local. Each backend instance keeps independent 10-minute counters, so a multi-instance deployment permits the configured allowance per instance and a request routed to another instance can enter a fresh bucket. This release does not provide cluster-wide enforcement; use a shared limiter store in a separate hardening change when aggregate limits are required.
+
 ## Observability Summary
 - Grafana reads metrics from Prometheus and logs from Loki.
 - Prometheus scrapes a host-aware node_exporter container for VM CPU, memory,
