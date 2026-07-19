@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import LoginPage from "../app/(public)/page";
@@ -48,6 +48,8 @@ describe("LoginPage", () => {
     expect(view.getByPlaceholderText("••••••••")).toBeInTheDocument();
     expect(view.getByRole("button", { name: /create account/i })).toBeInTheDocument();
     expect(view.getByRole("button", { name: /log in/i })).toBeInTheDocument();
+    expect(view.queryByRole("link", { name: /forgot password/i })).not.toBeInTheDocument();
+    expect(view.container.querySelector('a[href="#"]')).not.toBeInTheDocument();
   });
 
   it("shows registration-only fields when switching to register mode", () => {
@@ -229,4 +231,84 @@ describe("LoginPage", () => {
     }
     expect(replaceMock).toHaveBeenCalledWith("/transactions/new");
   });
+
+  it("offers both duplicate-email recovery actions and preserves the email for login", async () => {
+    vi.stubGlobal("fetch", authFetch(409, { error: { code: "AUTH_EMAIL_ALREADY_REGISTERED" } }));
+    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+    fireEvent.click(view.getByRole("button", { name: /create account/i }));
+    const registrationEmail = view.getByLabelText(/^email$/i) as HTMLInputElement;
+    fireEvent.change(registrationEmail, { target: { value: "user@example.com" } });
+    fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "secret-password" } });
+    fireEvent.submit(view.container.querySelector("form")!);
+
+    const alert = await view.findByRole("alert");
+    expect(alert).toHaveTextContent("This email is already in use");
+    const useAnother = within(alert).getByRole("button", { name: "Use another email" });
+    const select = vi.spyOn(registrationEmail, "select");
+    fireEvent.click(useAnother);
+    await waitFor(() => expect(registrationEmail).toHaveFocus());
+    expect(select).toHaveBeenCalled();
+
+    fireEvent.submit(view.container.querySelector("form")!);
+    const nextAlert = await view.findByRole("alert");
+    fireEvent.click(within(nextAlert).getByRole("button", { name: "Log in" }));
+    expect(view.getByLabelText(/^email$/i)).toHaveValue("user@example.com");
+    const password = view.getByPlaceholderText("••••••••");
+    expect(password).toHaveValue("");
+    await waitFor(() => expect(password).toHaveFocus());
+  });
+
+  it("uses privacy-preserving credential copy and focuses the accessible alert", async () => {
+    vi.stubGlobal("fetch", authFetch(401, { error: { code: "AUTH_INVALID_CREDENTIALS" } }));
+    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+    const email = view.getByLabelText(/^email$/i);
+    fireEvent.change(email, { target: { value: "unknown@example.com" } });
+    fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "wrong" } });
+    fireEvent.submit(view.container.querySelector("form")!);
+
+    const alert = await view.findByRole("alert");
+    expect(alert).toHaveTextContent("Unable to log in");
+    expect(alert).toHaveTextContent("The email or password is incorrect. Check your details and try again.");
+    expect(alert).not.toHaveTextContent(/account exists|not registered/i);
+    expect(alert).toHaveAttribute("aria-live", "assertive");
+    await waitFor(() => expect(alert).toHaveFocus());
+
+    fireEvent.change(email, { target: { value: "corrected@example.com" } });
+    expect(view.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each([[317, "Wait 6 minutes"], ["invalid", "Wait 10 minutes"]])(
+    "formats retry duration %s with fallback",
+    async (retryAfterSeconds, expected) => {
+      vi.stubGlobal("fetch", authFetch(429, { error: { code: "AUTH_RATE_LIMITED", details: { retryAfterSeconds } } }));
+      const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+      fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "user@example.com" } });
+      fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "wrong" } });
+      fireEvent.submit(view.container.querySelector("form")!);
+      expect(await view.findByRole("alert")).toHaveTextContent(expected);
+    },
+  );
+
+  it("retries a network failure only when Retry is clicked", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+    fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "user@example.com" } });
+    fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "password" } });
+    fireEvent.submit(view.container.querySelector("form")!);
+    const retry = within(await view.findByRole("alert")).getByRole("button", { name: "Retry" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => Promise.resolve());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(retry);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  });
 });
+
+function authFetch(status: number, payload: unknown) {
+  return vi.fn().mockResolvedValue({
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => JSON.stringify(payload),
+  });
+}

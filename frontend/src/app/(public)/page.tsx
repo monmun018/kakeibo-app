@@ -4,10 +4,17 @@ import React, { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "re
 import { Noto_Sans_JP, Plus_Jakarta_Sans } from "next/font/google";
 import { useRouter } from "next/navigation";
 import { useI18n } from "../../components/i18n-provider";
-import { extractErrorMessage, localizedFetch } from "../../lib/api-error";
+import { ApiRequestError, apiRequestError, localizedFetch } from "../../lib/api-error";
 
 type AuthResponse = { authenticated: true };
 type AuthMode = "login" | "register";
+type AuthFeedback =
+  | { kind: "email-already-registered" }
+  | { kind: "invalid-credentials" }
+  | { kind: "rate-limited"; retryAfterSeconds: number }
+  | { kind: "google-failed" }
+  | { kind: "network"; retry: "password" | "google" }
+  | { kind: "generic" };
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -51,6 +58,39 @@ declare global {
 
 let googleScriptPromise: Promise<void> | null = null;
 
+async function readResponsePayload(response: Response) {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+}
+
+function toAuthFeedback(error: unknown, retry: "password" | "google"): AuthFeedback {
+  if (!(error instanceof ApiRequestError)) return { kind: "generic" };
+  switch (error.code) {
+    case "AUTH_EMAIL_ALREADY_REGISTERED":
+      return { kind: "email-already-registered" };
+    case "AUTH_INVALID_CREDENTIALS":
+      return { kind: "invalid-credentials" };
+    case "AUTH_RATE_LIMITED": {
+      const value = error.details.retryAfterSeconds;
+      return {
+        kind: "rate-limited",
+        retryAfterSeconds: typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.ceil(value) : 600,
+      };
+    }
+    case "AUTH_GOOGLE_FAILED":
+      return { kind: "google-failed" };
+    case "NETWORK_ERROR":
+      return { kind: "network", retry };
+    default:
+      return { kind: "generic" };
+  }
+}
+
 function loadGoogleScript(): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   if (window.google?.accounts?.id) return Promise.resolve();
@@ -92,6 +132,10 @@ export default function LoginPage() {
   const router = useRouter();
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
   const googleAuthLockedRef = useRef(false);
+  const alertRef = useRef<HTMLDivElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const registrationEmailRef = useRef<HTMLInputElement | null>(null);
+  const passwordRef = useRef<HTMLInputElement | null>(null);
   const [email, setEmail] = useState("");
   const [registerEmail, setRegisterEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -99,17 +143,24 @@ export default function LoginPage() {
   const [lastName, setLastName] = useState("");
   const [mode, setMode] = useState<AuthMode>("login");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<AuthFeedback | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
+  const [googleRetryVersion, setGoogleRetryVersion] = useState(0);
   const googleClientId = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "").trim();
 
   const resetRegisterUi = () => {
-    setError(null);
+    setFeedback(null);
     setShowPassword(false);
     setRegisterEmail("");
   };
+
+  useEffect(() => {
+    if (!feedback) return;
+    const frame = requestAnimationFrame(() => alertRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [feedback]);
 
   const switchToLogin = () => {
     setMode("login");
@@ -129,12 +180,12 @@ export default function LoginPage() {
           client_id: googleClientId,
           callback: async ({ credential }) => {
             if (!credential) {
-              setError(t("auth.googleFailed"));
+              setFeedback({ kind: "google-failed" });
               return;
             }
             if (googleAuthLockedRef.current) return;
             googleAuthLockedRef.current = true;
-            setError(null);
+            setFeedback(null);
             setIsGoogleSubmitting(true);
             try {
               const response = await localizedFetch(t, "/api/auth/google", {
@@ -144,24 +195,18 @@ export default function LoginPage() {
                 body: JSON.stringify({ idToken: credential, locale: lang }),
               });
 
-              const text = await response.text();
-              let payload: unknown = null;
-              try {
-                payload = text ? JSON.parse(text) : null;
-              } catch {
-                payload = text;
-              }
+              const payload = await readResponsePayload(response);
 
               if (!response.ok) {
-                throw new Error(extractErrorMessage(payload, t));
+                throw apiRequestError(payload, t);
               }
 
               const auth = payload as Partial<AuthResponse>;
               if (auth.authenticated !== true) throw new Error(t("auth.requestFailed"));
               router.replace("/transactions/new");
-            } catch (err: any) {
+            } catch (error: unknown) {
               googleAuthLockedRef.current = false;
-              setError(err?.message || t("auth.googleFailed"));
+              setFeedback(toAuthFeedback(error, "google"));
             } finally {
               setIsGoogleSubmitting(false);
             }
@@ -183,10 +228,10 @@ export default function LoginPage() {
           });
           setGoogleReady(true);
         });
-      } catch (err: any) {
+      } catch {
         if (!cancelled) {
           setGoogleReady(false);
-          setError((current) => current ?? err?.message ?? t("auth.googleFailed"));
+          setFeedback((current) => current ?? { kind: "network", retry: "google" });
         }
       }
     };
@@ -197,11 +242,11 @@ export default function LoginPage() {
     return () => {
       cancelled = true;
     };
-  }, [googleClientId, lang, mode, router, t]);
+  }, [googleClientId, googleRetryVersion, lang, mode, router, t]);
 
   const handleAuth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError(null);
+    setFeedback(null);
 
     setIsSubmitting(true);
     try {
@@ -222,28 +267,56 @@ export default function LoginPage() {
         body: JSON.stringify(body),
       });
 
-      const text = await response.text();
-      let payload: unknown = null;
-      try {
-        payload = text ? JSON.parse(text) : null;
-      } catch {
-        payload = text;
-      }
+      const payload = await readResponsePayload(response);
 
       if (!response.ok) {
-        throw new Error(extractErrorMessage(payload, t));
+        throw apiRequestError(payload, t);
       }
 
       const auth = payload as Partial<AuthResponse>;
       if (auth.authenticated !== true) throw new Error(t("auth.requestFailed"));
       setPassword("");
       router.replace("/transactions/new");
-    } catch (err: any) {
-      setError(err?.message || t("auth.requestFailed"));
+    } catch (error: unknown) {
+      setFeedback(toAuthFeedback(error, "password"));
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const logInFromDuplicate = () => {
+    setEmail(registerEmail);
+    setPassword("");
+    setFeedback(null);
+    setMode("login");
+    requestAnimationFrame(() => passwordRef.current?.focus());
+  };
+
+  const useAnotherEmail = () => {
+    setFeedback(null);
+    requestAnimationFrame(() => {
+      registrationEmailRef.current?.focus();
+      registrationEmailRef.current?.select();
+    });
+  };
+
+  const retryNetwork = () => {
+    if (feedback?.kind !== "network") return;
+    const retry = feedback.retry;
+    setFeedback(null);
+    if (retry === "password") {
+      formRef.current?.requestSubmit();
+      return;
+    }
+    googleAuthLockedRef.current = false;
+    googleScriptPromise = null;
+    setGoogleRetryVersion((version) => version + 1);
+  };
+
+  const clearRelatedFeedback = () => setFeedback((current) => {
+    if (!current || current.kind === "google-failed") return current;
+    return null;
+  });
 
   const languageLabels = {
     en: "English",
@@ -252,6 +325,26 @@ export default function LoginPage() {
   } as const;
   const languageOptions = Object.keys(languageLabels) as Array<keyof typeof languageLabels>;
   const authSubtitle = mode === "login" ? t("auth.loginSubtitle") : t("auth.registerSubtitle");
+  const feedbackCopy = (() => {
+    if (!feedback) return null;
+    switch (feedback.kind) {
+      case "email-already-registered":
+        return { title: t("auth.feedback.emailAlreadyRegistered.title"), description: t("auth.feedback.emailAlreadyRegistered.description") };
+      case "invalid-credentials":
+        return { title: t("auth.feedback.invalidCredentials.title"), description: t("auth.feedback.invalidCredentials.description") };
+      case "rate-limited":
+        return {
+          title: t("auth.feedback.rateLimited.title"),
+          description: t("auth.feedback.rateLimited.description", { minutes: Math.max(1, Math.ceil(feedback.retryAfterSeconds / 60)) }),
+        };
+      case "google-failed":
+        return { title: t("auth.feedback.googleFailed.title"), description: t("auth.feedback.googleFailed.description") };
+      case "network":
+        return { title: t("apiErrors.codes.NETWORK_ERROR.title"), description: t("apiErrors.codes.NETWORK_ERROR.description") };
+      case "generic":
+        return { title: t("apiErrors.fallback.title"), description: t("apiErrors.fallback.description") };
+    }
+  })();
 
   const handleFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key !== "Enter") return;
@@ -280,7 +373,7 @@ export default function LoginPage() {
                 <p className="mt-2 text-sm leading-6 text-slate-500">{authSubtitle}</p>
               </header>
 
-              <form onSubmit={handleAuth} onKeyDown={handleFormKeyDown} className="space-y-4">
+              <form ref={formRef} onSubmit={handleAuth} onKeyDown={handleFormKeyDown} className="space-y-4">
             {mode === "register" && (
               <div className="grid gap-[18px] sm:grid-cols-2">
                 <label className="block space-y-2">
@@ -315,9 +408,13 @@ export default function LoginPage() {
               <label className="block space-y-2">
                 <span className="text-sm font-semibold text-slate-800">{t("auth.email")}</span>
                 <input
+                  ref={registrationEmailRef}
                   type="email"
                   value={registerEmail}
-                  onChange={(e) => setRegisterEmail(e.target.value)}
+                  onChange={(e) => {
+                    setRegisterEmail(e.target.value);
+                    clearRelatedFeedback();
+                  }}
                   placeholder="you@example.com"
                   autoComplete="email"
                   required
@@ -332,7 +429,10 @@ export default function LoginPage() {
                 <input
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearRelatedFeedback();
+                  }}
                   placeholder="you@example.com"
                   autoComplete="email"
                   required
@@ -342,19 +442,18 @@ export default function LoginPage() {
             )}
 
             <label className="block space-y-2">
-              <span className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-3">
                 <span className="text-sm font-semibold text-slate-800">{t("auth.password")}</span>
-                {mode === "login" && (
-                  <a href="#" className="text-[13px] font-bold text-[var(--brand)] transition hover:text-[var(--brand-strong)]">
-                    {t("auth.forgotPassword")}
-                  </a>
-                )}
               </span>
               <span className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-2xl border border-slate-300/70 bg-white pr-3 shadow-sm transition focus-within:border-[rgba(40,84,232,0.48)] focus-within:ring-4 focus-within:ring-[rgba(40,84,232,0.12)]">
                 <input
+                  ref={passwordRef}
                   type={showPassword ? "text" : "password"}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    clearRelatedFeedback();
+                  }}
                   placeholder="••••••••"
                   autoComplete={mode === "login" ? "current-password" : "new-password"}
                   required
@@ -379,7 +478,34 @@ export default function LoginPage() {
               </span>
             </label>
 
-            {error && <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+            {feedback && feedbackCopy && (
+              <div
+                ref={alertRef}
+                role="alert"
+                aria-live="assertive"
+                aria-atomic="true"
+                tabIndex={-1}
+                className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-rose-950 outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+              >
+                <p className="text-sm font-bold">{feedbackCopy.title}</p>
+                <p className="mt-1 text-sm leading-6 text-rose-800">{feedbackCopy.description}</p>
+                {feedback.kind === "email-already-registered" && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" onClick={logInFromDuplicate} className="rounded-full bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800">
+                      {t("auth.feedback.emailAlreadyRegistered.logIn")}
+                    </button>
+                    <button type="button" onClick={useAnotherEmail} className="rounded-full border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-800 hover:bg-rose-100">
+                      {t("auth.feedback.emailAlreadyRegistered.useAnotherEmail")}
+                    </button>
+                  </div>
+                )}
+                {feedback.kind === "network" && (
+                  <button type="button" onClick={retryNetwork} className="mt-3 rounded-full bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800">
+                    {t("auth.feedback.retry")}
+                  </button>
+                )}
+              </div>
+            )}
 
             <button
               type="submit"
