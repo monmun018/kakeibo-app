@@ -405,3 +405,27 @@ describe("opaque-session auth Route Handlers", () => {
     expectNoStore(response);
   });
 });
+
+  it("preserves safe actionable Spring auth failures", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
+      error: {
+        code: "AUTH_EMAIL_ALREADY_REGISTERED",
+        message: "Authentication failed",
+      },
+    }, { status: 409 }));
+
+    const response = await register(mutation("/api/auth/register", {
+      email: "taken@example.com", password: "secret", name: "Taken", locale: "en",
+    }));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: {
+        code: "AUTH_EMAIL_ALREADY_REGISTERED",
+        message: "Authentication failed",
+      },
+    });
+    expect(sessionMocks.create).not.toHaveBeenCalled();
+    expectNoStore(response);
+  });
+\n});\n
