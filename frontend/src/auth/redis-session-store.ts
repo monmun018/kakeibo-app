@@ -14,6 +14,19 @@ import type {
   SessionStore,
 } from "./session-store";
 
+const CREATE_SESSION = `
+local expiry = tonumber(ARGV[2])
+local time = redis.call('TIME')
+local redisNow = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+local now = math.max(redisNow, tonumber(ARGV[3]))
+if expiry <= now then
+  redis.call('DEL', KEYS[1])
+  return 0
+end
+redis.call('SET', KEYS[1], ARGV[1], 'PXAT', expiry)
+return 1
+`;
+
 const REPLACE_TOKENS = `
 local value = redis.call('GET', KEYS[1])
 if not value then return 0 end
@@ -31,7 +44,15 @@ session.absoluteExpiresAt = tokens.absoluteExpiresAt
 session.tokenType = tokens.tokenType
 session.tokenVersion = session.tokenVersion + 1
 session.pendingRotationId = cjson.null
-redis.call('SET', KEYS[1], cjson.encode(session), 'PXAT', math.min(tokens.idleExpiresAt, tokens.absoluteExpiresAt))
+local expiry = math.min(tokens.idleExpiresAt, tokens.absoluteExpiresAt)
+local time = redis.call('TIME')
+local redisNow = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+local now = math.max(redisNow, tonumber(ARGV[3]))
+if expiry <= now then
+  redis.call('DEL', KEYS[1])
+else
+  redis.call('SET', KEYS[1], cjson.encode(session), 'PXAT', expiry)
+end
 return 2
 `;
 
@@ -47,7 +68,15 @@ if pending == nil or pending == cjson.null then
 end
 local idleExpiry = session.idleExpiresAt or session.refreshTokenExpiresAt
 local absoluteExpiry = session.absoluteExpiresAt or session.refreshTokenExpiresAt
-redis.call('SET', KEYS[1], cjson.encode(session), 'PXAT', math.min(idleExpiry, absoluteExpiry))
+local expiry = math.min(idleExpiry, absoluteExpiry)
+local time = redis.call('TIME')
+local redisNow = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+local now = math.max(redisNow, tonumber(ARGV[3]))
+if expiry <= now then
+  redis.call('DEL', KEYS[1])
+  return {0, ''}
+end
+redis.call('SET', KEYS[1], cjson.encode(session), 'PXAT', expiry)
 return {2, pending}
 `;
 
@@ -74,7 +103,15 @@ session.absoluteExpiresAt = tokens.absoluteExpiresAt
 session.tokenType = tokens.tokenType
 session.tokenVersion = session.tokenVersion + 1
 session.pendingRotationId = cjson.null
-redis.call('SET', KEYS[1], cjson.encode(session), 'PXAT', math.min(tokens.idleExpiresAt, tokens.absoluteExpiresAt))
+local expiry = math.min(tokens.idleExpiresAt, tokens.absoluteExpiresAt)
+local time = redis.call('TIME')
+local redisNow = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+local now = math.max(redisNow, tonumber(ARGV[5]))
+if expiry <= now then
+  redis.call('DEL', KEYS[1])
+else
+  redis.call('SET', KEYS[1], cjson.encode(session), 'PXAT', expiry)
+end
 return 4
 `;
 
@@ -85,7 +122,15 @@ local session = cjson.decode(value)
 session.lastSeenAt = tonumber(ARGV[1])
 local idleExpiry = session.idleExpiresAt or session.refreshTokenExpiresAt
 local absoluteExpiry = session.absoluteExpiresAt or session.refreshTokenExpiresAt
-redis.call('SET', KEYS[1], cjson.encode(session), 'PXAT', math.min(idleExpiry, absoluteExpiry))
+local expiry = math.min(idleExpiry, absoluteExpiry)
+local time = redis.call('TIME')
+local redisNow = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+local now = math.max(redisNow, tonumber(ARGV[1]))
+if expiry <= now then
+  redis.call('DEL', KEYS[1])
+else
+  redis.call('SET', KEYS[1], cjson.encode(session), 'PXAT', expiry)
+end
 return 1
 `;
 
@@ -136,8 +181,9 @@ export class RedisSessionStore implements SessionStore, RefreshLockStore {
 
   async create(sessionId: string, session: WebSession): Promise<void> {
     const normalized = normalizeSession(session);
-    await this.client.set(this.sessionKey(sessionId), JSON.stringify(normalized), {
-      PXAT: expiry(normalized),
+    await this.client.eval(CREATE_SESSION, {
+      keys: [this.sessionKey(sessionId)],
+      arguments: [JSON.stringify(normalized), String(expiry(normalized)), String(Date.now())],
     });
   }
 
@@ -153,7 +199,7 @@ export class RedisSessionStore implements SessionStore, RefreshLockStore {
   ): Promise<"updated" | "version-conflict" | "missing"> {
     const result = await this.client.eval(REPLACE_TOKENS, {
       keys: [this.sessionKey(sessionId)],
-      arguments: [String(expectedVersion), JSON.stringify(tokens)],
+      arguments: [String(expectedVersion), JSON.stringify(tokens), String(Date.now())],
     });
     if (result === 2) return "updated";
     if (result === 1) return "version-conflict";
@@ -167,7 +213,7 @@ export class RedisSessionStore implements SessionStore, RefreshLockStore {
   ): Promise<PrepareRotationResult> {
     const result = await this.client.eval(PREPARE_ROTATION, {
       keys: [this.sessionKey(sessionId)],
-      arguments: [String(expectedVersion), proposedId],
+      arguments: [String(expectedVersion), proposedId, String(Date.now())],
     }) as [number, string];
     if (Number(result[0]) === 2) {
       return { status: "prepared", rotationRequestId: String(result[1]) };
@@ -188,6 +234,7 @@ export class RedisSessionStore implements SessionStore, RefreshLockStore {
         expectation.pendingRotationId,
         expectation.expectedFamilyId ?? "",
         JSON.stringify(tokens),
+        String(Date.now()),
       ],
     });
     if (result === 4) return "updated";
