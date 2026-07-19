@@ -10,6 +10,7 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -23,6 +24,7 @@ public final class RefreshReplayCipher {
     private final String keyVersion;
     private final SecureRandom secureRandom;
 
+    @Autowired
     public RefreshReplayCipher(
             @Value("${app.security.refresh-token.encryption-key}") String encodedKey,
             @Value("${app.security.refresh-token.encryption-key-version}") String keyVersion) {

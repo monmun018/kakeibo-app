@@ -22,4 +22,12 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity
     @Query("update RefreshTokenEntity t set t.revokedAt = :now, t.revocationReason = 'legacy_bulk_revoke' "
             + "where t.user.id = :userId or t.expiresAt < :now")
     int revokeByUserOrExpired(@Param("userId") UUID userId, @Param("now") OffsetDateTime now);
+
+    @Modifying
+    @Query("update RefreshTokenEntity t set t.revokedAt = :now, t.revocationReason = :reason "
+            + "where t.family.id = :familyId and t.consumedAt is null and t.revokedAt is null")
+    int revokeActiveByFamily(
+            @Param("familyId") UUID familyId,
+            @Param("now") OffsetDateTime now,
+            @Param("reason") String reason);
 }
