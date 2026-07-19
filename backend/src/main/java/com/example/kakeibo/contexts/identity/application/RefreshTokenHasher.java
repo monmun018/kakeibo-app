@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
+@org.springframework.stereotype.Component
 public final class RefreshTokenHasher {
 
     private static final byte[] DOMAIN_PREFIX = "refresh-token:v1:".getBytes(StandardCharsets.UTF_8);
