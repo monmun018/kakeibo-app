@@ -54,6 +54,12 @@ app:
       secret: ${JWT_SECRET:change-me-dev-secret}
       access-expiration-seconds: ${JWT_EXP_SECONDS:3600}
       refresh-expiration-seconds: ${JWT_REFRESH_EXP_SECONDS:604800}
+    refresh-token:
+      encryption-key: ${AUTH_TOKEN_ENCRYPTION_KEY}
+      encryption-key-version: ${AUTH_TOKEN_ENCRYPTION_KEY_VERSION:v1}
+      idle-expiration-seconds: ${AUTH_REFRESH_IDLE_EXP_SECONDS:86400}
+      absolute-expiration-seconds: ${AUTH_REFRESH_ABSOLUTE_EXP_SECONDS:604800}
+      replay-ttl-seconds: ${AUTH_REFRESH_REPLAY_TTL_SECONDS:120}
     refresh-cookie:
       max-age-seconds: ${JWT_REFRESH_EXP_SECONDS:604800}
       secure: ${AUTH_COOKIE_SECURE:false}
