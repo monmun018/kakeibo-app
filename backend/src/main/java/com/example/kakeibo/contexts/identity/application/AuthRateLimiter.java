@@ -42,7 +42,7 @@ public class AuthRateLimiter {
         if (isFull(bucket, LOGIN_EMAIL_LIMIT)) {
             throw new AuthRateLimitedException(retryAfterSeconds(bucket, now));
         }
-        buckets.put(key, increment(bucket, now));
+        buckets.compute(key, (ignored, current) -> increment(current, now));
     }
 
     public synchronized void resetLogin(String email) {
@@ -68,8 +68,8 @@ public class AuthRateLimiter {
             throw new AuthRateLimitedException(retryAfterSeconds);
         }
 
-        buckets.put(emailKey, increment(emailBucket, now));
-        buckets.put(clientKey, increment(clientBucket, now));
+        buckets.compute(emailKey, (ignored, current) -> increment(current, now));
+        buckets.compute(clientKey, (ignored, current) -> increment(current, now));
     }
 
     private String emailKey(String flow, String email) {

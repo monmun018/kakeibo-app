@@ -1,11 +1,14 @@
 package com.example.kakeibo.contexts.identity.infrastructure.external;
 
 import com.example.kakeibo.contexts.identity.application.port.IdentityUserAccessPort;
+import com.example.kakeibo.contexts.identity.application.port.DuplicateIdentityEmailException;
 import com.example.kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
 import com.example.kakeibo.contexts.identity.infrastructure.persistence.UserRepository;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.hibernate.exception.ConstraintViolationException;
 
 @Component
 public class PersistenceIdentityUserAdapter implements IdentityUserAccessPort {
@@ -46,12 +49,31 @@ public class PersistenceIdentityUserAdapter implements IdentityUserAccessPort {
         }
         entity.setCreatedAt(user.createdAt());
         entity.setUpdatedAt(user.updatedAt());
-        return toIdentityUser(userRepository.save(entity));
+        try {
+            return toIdentityUser(userRepository.saveAndFlush(entity));
+        } catch (DataIntegrityViolationException ex) {
+            if (hasConstraint(ex, "users_email_key")) {
+                throw new DuplicateIdentityEmailException();
+            }
+            throw ex;
+        }
     }
 
     @Override
     public long countUsers() {
         return userRepository.count();
+    }
+
+    private boolean hasConstraint(Throwable failure, String expectedConstraint) {
+        Throwable current = failure;
+        while (current != null) {
+            if (current instanceof ConstraintViolationException constraintViolation
+                    && expectedConstraint.equals(constraintViolation.getConstraintName())) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private IdentityUser toIdentityUser(UserEntity entity) {

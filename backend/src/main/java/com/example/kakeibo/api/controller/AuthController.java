@@ -21,6 +21,7 @@ import com.example.kakeibo.api.contract.auth.PasswordResetDtos.ForgotPasswordRes
 import com.example.kakeibo.api.contract.auth.PasswordResetDtos.ResetPasswordRequest;
 import com.example.kakeibo.platform.observability.MutationAction;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -57,12 +58,15 @@ public class AuthController {
 
     @PostMapping("/register")
     @MutationAction("auth.register")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<AuthResponse> register(
+            @Valid @RequestBody RegisterRequest request,
+            HttpServletRequest servletRequest) {
         return authResponse(authApplicationService.register(new RegisterCommand(
                 request.email(),
                 request.password(),
                 request.name(),
-                request.locale())));
+                request.locale(),
+                servletRequest.getRemoteAddr())));
     }
 
     @PostMapping("/login")
