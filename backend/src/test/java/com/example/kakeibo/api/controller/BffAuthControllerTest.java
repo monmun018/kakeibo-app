@@ -116,11 +116,11 @@ class BffAuthControllerTest {
     void delegatesRegister() throws Exception {
         when(authApplicationService.register(any())).thenReturn(authResult());
         mockMvc.perform(authorizedPost("/internal/bff/auth/register", """
-                {"email":"new@example.com","password":"password123","name":"New User","locale":"vi"}
+                {"email":"new@example.com","password":"password123","name":"New User","locale":"vi","clientIdentifier":"203.0.113.9"}
                 """))
                 .andExpect(status().isOk());
         verify(authApplicationService).register(
-                eq(new RegisterCommand("new@example.com", "password123", "New User", "vi")));
+                eq(new RegisterCommand("new@example.com", "password123", "New User", "vi", "203.0.113.9")));
     }
 
     @Test
@@ -186,7 +186,7 @@ class BffAuthControllerTest {
     private static Stream<Arguments> protectedOperations() {
         return Stream.of(
                 Arguments.of("/internal/bff/auth/register",
-                        "{\"email\":\"new@example.com\",\"password\":\"password123\"}"),
+                        "{\"email\":\"new@example.com\",\"password\":\"password123\",\"clientIdentifier\":\"unknown\"}"),
                 Arguments.of("/internal/bff/auth/google", "{\"idToken\":\"google-token\"}"),
                 Arguments.of("/internal/bff/auth/refresh", """
                         {"refreshToken":"refresh-in","rotationRequestId":"00000000-0000-0000-0000-000000000003"}

@@ -47,7 +47,8 @@ public class BffAuthController {
             @Valid @RequestBody BffRegisterRequest request) {
         requireBffSecret(secret);
         return toResponse(authApplicationService.register(
-                new RegisterCommand(request.email(), request.password(), request.name(), request.locale())));
+                new RegisterCommand(request.email(), request.password(), request.name(), request.locale(),
+                        request.clientIdentifier())));
     }
 
     @PostMapping("/login")

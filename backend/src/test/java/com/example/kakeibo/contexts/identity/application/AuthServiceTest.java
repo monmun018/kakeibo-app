@@ -250,6 +250,19 @@ class AuthServiceTest {
     }
 
     @Test
+    void tokenIssuanceFailureDoesNotResetLoginBucket() {
+        IdentityUser user = localUser();
+        when(identityUserAccessPort.findByEmail("user@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("password", user.passwordHash())).thenReturn(true);
+        when(refreshTokenRotationService.createFamily(user)).thenThrow(new IllegalStateException("token store unavailable"));
+
+        assertThatThrownBy(() -> authService.login(new LoginCommand("user@example.com", "password")))
+                .isExactlyInstanceOf(IllegalStateException.class);
+
+        verify(authRateLimiter, never()).resetLogin(any());
+    }
+
+    @Test
     void googleVerifierFailureUsesTypedPublicFailure() {
         when(googleIdTokenVerifier.verify("secret-google-token"))
                 .thenThrow(new IllegalArgumentException("provider token detail"));

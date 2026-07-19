@@ -94,8 +94,9 @@ public class AuthService {
         if (!passwordEncoder.matches(command.password(), user.passwordHash())) {
             throw new AuthInvalidCredentialsException();
         }
+        AuthResult result = issueTokens(user);
         authRateLimiter.resetLogin(normalizedEmail);
-        return issueTokens(user);
+        return result;
     }
 
     @Transactional
