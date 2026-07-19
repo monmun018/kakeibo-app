@@ -50,6 +50,16 @@
 - Health gates must verify Redis `PING`, frontend readiness, and backend health before promotion. Alert on Redis persistence/capacity, BFF `503` rates, refresh failures, and repeated `401` redirects.
 - Cutover order is Redis, compatible Spring backend, then BFF frontend. Legacy browser JWTs are not migrated; every user signs in once after cutover.
 
+## Refresh Rotation Maintenance Release
+
+- Production requires backend-only `AUTH_TOKEN_ENCRYPTION_KEY` containing exactly 32 random bytes encoded as base64 and `AUTH_TOKEN_ENCRYPTION_KEY_VERSION` (initially `v1`). Store both as Jenkins-managed runtime secrets; never use `NEXT_PUBLIC_*`, a Docker build argument, image ENV, logs, shell history, or the repository.
+- Prefer generating the value directly in the managed secret store. If an operator must use OpenSSL, redirect `openssl rand -base64 32` directly into a mode-`600` staging file with `umask 077`, import it as a Jenkins secret-text credential without displaying it, and securely remove the staging file. Do not copy the value through the terminal or clipboard.
+- Before the maintenance window, back up PostgreSQL with a verified `pg_dump` and snapshot the persistent Redis AOF/`redis_data` volume. Confirm both backups can be restored and record the image digests and the pre-migration database version.
+- This release is a maintenance deployment, not a rolling deployment. Close public traffic, stop the old BFF/frontend refresh writer, and stop the old backend before applying Flyway V29 from the approved new artifact. Never let the old backend write to the migrated schema.
+- After V29 succeeds, start only the new backend and require database migration plus backend health to pass. Then start the new BFF/frontend, verify Redis health, and run smoke checks for login, protected reload, one refresh, exact retry of the same rotation request, concurrent refresh, logout, and a second device remaining signed in after the first device family is revoked. Reopen Nginx/public traffic only after every gate passes.
+- Rollback to the old images is supported only before V29 starts. After schema migration, do not start the old backend; keep traffic closed and roll forward with a corrected new backend or restore both PostgreSQL and Redis from the coordinated pre-release backups.
+- To rotate the encryption key, first enter maintenance and stop every refresh writer. Wait at least the full 120-second encrypted replay TTL so no row still requires the old key, then replace the key, increment `AUTH_TOKEN_ENCRYPTION_KEY_VERSION`, start the backend and BFF in the order above, and repeat the smoke checks.
+
 ## Observability Summary
 - Grafana reads metrics from Prometheus and logs from Loki.
 - Prometheus scrapes a host-aware node_exporter container for VM CPU, memory,

@@ -5,7 +5,11 @@ import { describe, expect, it } from "vitest";
 
 const repositoryRoot = path.resolve(__dirname, "../../..");
 const composePath = path.join(repositoryRoot, "docker-compose.prod.yml");
+const developmentComposePath = path.join(repositoryRoot, "docker-compose.yml");
+const envExamplePath = path.join(repositoryRoot, ".env.example");
 const nginxPath = path.join(repositoryRoot, "deploy/nginx/default.conf.template");
+const englishOperationsPath = path.join(repositoryRoot, "docs/en/20_technical/operations/deployment-observability-and-security.md");
+const vietnameseOperationsPath = path.join(repositoryRoot, "docs/vi/20_technical/operations/deployment-observability-and-security.md");
 const observabilityComposePath = path.join(repositoryRoot, "deploy/observability/docker-compose.yml");
 const observabilityEnvExamplePath = path.join(repositoryRoot, "deploy/observability/.env.example");
 
@@ -16,9 +20,38 @@ function serviceBlock(compose: string, service: string): string {
 
 describe("production HTTPS deployment", () => {
   const compose = fs.readFileSync(composePath, "utf8");
+  const developmentCompose = fs.readFileSync(developmentComposePath, "utf8");
   const nginx = fs.existsSync(nginxPath) ? fs.readFileSync(nginxPath, "utf8") : "";
   const observabilityCompose = fs.readFileSync(observabilityComposePath, "utf8");
   const observabilityEnvExample = fs.readFileSync(observabilityEnvExamplePath, "utf8");
+
+  it("requires refresh replay encryption only in the backend runtime", () => {
+    const backendService = serviceBlock(compose, "backend");
+    const frontendService = serviceBlock(compose, "frontend");
+    const developmentBackend = serviceBlock(developmentCompose, "backend");
+
+    expect(backendService).toContain("AUTH_TOKEN_ENCRYPTION_KEY: ${AUTH_TOKEN_ENCRYPTION_KEY:?Set AUTH_TOKEN_ENCRYPTION_KEY}");
+    expect(backendService).toContain("AUTH_TOKEN_ENCRYPTION_KEY_VERSION: ${AUTH_TOKEN_ENCRYPTION_KEY_VERSION:-v1}");
+    expect(frontendService).not.toContain("AUTH_TOKEN_ENCRYPTION_KEY");
+    expect(developmentBackend).toContain("AUTH_TOKEN_ENCRYPTION_KEY:");
+  });
+
+  it("documents a secret-free maintenance deployment and bounded key rotation", () => {
+    const envExample = fs.readFileSync(envExamplePath, "utf8");
+    const runbooks = [englishOperationsPath, vietnameseOperationsPath].map((file) => fs.readFileSync(file, "utf8"));
+
+    expect(envExample).toContain("AUTH_TOKEN_ENCRYPTION_KEY=");
+    expect(envExample).toContain("AUTH_TOKEN_ENCRYPTION_KEY_VERSION=v1");
+    expect(envExample).not.toMatch(/AUTH_TOKEN_ENCRYPTION_KEY=[A-Za-z0-9+/]{43}=/);
+    for (const runbook of runbooks) {
+      expect(runbook).toContain("AUTH_TOKEN_ENCRYPTION_KEY");
+      expect(runbook).toMatch(/PostgreSQL/i);
+      expect(runbook).toMatch(/Redis/i);
+      expect(runbook).toContain("120");
+      expect(runbook).toMatch(/rollback/i);
+      expect(runbook).toMatch(/smoke/i);
+    }
+  });
 
   it("makes nginx the only public web entry point", () => {
     const nginxService = serviceBlock(compose, "nginx");

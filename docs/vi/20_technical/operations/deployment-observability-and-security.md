@@ -50,6 +50,16 @@
 - Health gate phải kiểm tra Redis `PING`, frontend readiness, và backend health trước promotion. Cảnh báo khi Redis thiếu dung lượng/persistence lỗi, tỷ lệ BFF `503` cao, refresh lỗi, hoặc redirect `401` lặp lại.
 - Thứ tự cutover là Redis, Spring backend tương thích, rồi BFF frontend. JWT cũ trong browser không được migrate; mỗi user cần đăng nhập lại một lần sau cutover.
 
+## Release maintenance cho refresh rotation
+
+- Production bắt buộc backend có `AUTH_TOKEN_ENCRYPTION_KEY` gồm đúng 32 byte ngẫu nhiên được mã hóa base64 và `AUTH_TOKEN_ENCRYPTION_KEY_VERSION` (ban đầu là `v1`). Chỉ lưu hai giá trị này trong runtime secret do Jenkins quản lý; không dùng `NEXT_PUBLIC_*`, Docker build argument, image ENV, log, shell history hoặc repository.
+- Ưu tiên sinh khóa trực tiếp trong managed secret store. Nếu operator buộc phải dùng OpenSSL, redirect `openssl rand -base64 32` trực tiếp vào staging file mode `600` sau khi đặt `umask 077`, import file đó thành Jenkins secret-text credential mà không hiển thị nội dung, rồi xóa an toàn staging file. Không sao chép khóa qua terminal hoặc clipboard.
+- Trước maintenance window, backup PostgreSQL bằng `pg_dump` đã được kiểm tra và snapshot Redis AOF/persistent volume `redis_data`. Xác nhận có thể restore cả hai backup, đồng thời ghi lại image digest và database version trước migration.
+- Đây là maintenance deployment, không phải rolling deployment. Đóng public traffic, dừng BFF/frontend cũ đang ghi refresh, rồi dừng backend cũ trước khi áp dụng Flyway V29 từ artifact mới đã duyệt. Tuyệt đối không để backend cũ ghi vào schema đã migrate.
+- Khi V29 thành công, chỉ khởi động backend mới và yêu cầu migration database cùng backend health đều pass. Sau đó khởi động BFF/frontend mới, kiểm tra Redis health, rồi chạy smoke check cho login, reload protected route, một lần refresh, retry chính xác cùng rotation request, concurrent refresh, logout, và thiết bị thứ hai vẫn đăng nhập sau khi family của thiết bị thứ nhất bị revoke. Chỉ mở lại Nginx/public traffic khi mọi gate đều pass.
+- Rollback về image cũ chỉ được hỗ trợ trước khi V29 bắt đầu. Sau schema migration, không khởi động backend cũ; giữ traffic đóng và roll forward bằng backend mới đã sửa hoặc restore đồng bộ PostgreSQL và Redis từ backup trước release.
+- Khi rotate encryption key, trước tiên vào maintenance và dừng toàn bộ refresh writer. Chờ ít nhất đủ 120 giây là TTL của encrypted replay để không còn row cần khóa cũ, sau đó thay khóa, tăng `AUTH_TOKEN_ENCRYPTION_KEY_VERSION`, khởi động backend và BFF theo thứ tự trên, rồi chạy lại smoke checks.
+
 ## Tóm tắt observability
 - Grafana đọc metrics từ Prometheus và logs từ Loki.
 - Prometheus scrape container node_exporter có quyền đọc host để lấy CPU, RAM,
