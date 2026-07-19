@@ -230,3 +230,35 @@ describe("LoginPage", () => {
     expect(replaceMock).toHaveBeenCalledWith("/transactions/new");
   });
 });
+
+  it("turns duplicate registration into working recovery actions", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 409,
+      text: async () => JSON.stringify({ error: { code: "AUTH_EMAIL_ALREADY_REGISTERED" } }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+
+    fireEvent.click(view.getByRole("button", { name: /create account/i }));
+    fireEvent.change(view.getByLabelText(/^last name$/i), { target: { value: "Doe" } });
+    fireEvent.change(view.getByLabelText(/^first name$/i), { target: { value: "Jane" } });
+    fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "jane@example.com" } });
+    fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "secret123" } });
+    fireEvent.submit(view.getByPlaceholderText("••••••••").closest("form")!);
+
+    const alert = await view.findByRole("alert");
+    expect(alert).toHaveTextContent(/email is already in use/i);
+    expect(alert).toHaveFocus();
+
+    fireEvent.click(view.getByRole("button", { name: /^log in$/i }));
+    expect(view.getByLabelText(/^email$/i)).toHaveValue("jane@example.com");
+    expect(view.getByPlaceholderText("••••••••")).toHaveValue("");
+    expect(view.getByPlaceholderText("••••••••")).toHaveFocus();
+  });
+
+  it("does not expose a dead password recovery link", () => {
+    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+    expect(view.queryByRole("link", { name: /forgot password/i })).not.toBeInTheDocument();
+  });
+\n});\n
