@@ -4,10 +4,20 @@ import {
   configuredAppOrigin,
   expireSessionCookie,
   privateJson,
+  sessionIdFrom,
   withPrivateNoStore,
 } from "../shared";
+import { sessionService } from "../../../../auth/session-service";
 
-export function GET(_request: Request): NextResponse {
+export async function GET(request: Request): Promise<NextResponse> {
+  const sessionId = sessionIdFrom(request);
+  if (sessionId) {
+    try {
+      await sessionService.delete(sessionId);
+    } catch {
+      // Expiring the opaque browser cookie remains the safe fallback.
+    }
+  }
   const origin = configuredAppOrigin();
   const response = origin
     ? NextResponse.redirect(`${origin}/`)

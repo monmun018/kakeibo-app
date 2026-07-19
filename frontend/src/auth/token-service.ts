@@ -1,5 +1,6 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import type { TokenSet, WebSession } from "./auth-types";
 import type { SessionStore, RefreshLockStore } from "./session-store";
 import { RefreshCoordinator, RefreshInfrastructureError, RefreshSessionMissingError } from "./refresh-coordinator";
@@ -12,6 +13,17 @@ type Fetch = typeof fetch;
 type Options = { backendUrl: string; bffSecret: string; refreshTimeoutMs: number; skewMs?: number; now?: () => number; fetcher?: Fetch; coordinator?: RefreshCoordinator };
 export type AccessTokenSnapshot = { accessToken: string; tokenVersion: number };
 export type AccessTokenRequest = { forceRefresh?: boolean; observedVersion?: number };
+
+const TERMINAL_GRANT_CODES = new Set([
+  "invalid_grant",
+  "family_revoked",
+  "token_reuse_detected",
+  "session_idle_expired",
+  "session_absolute_expired",
+  "idempotency_replay_expired",
+  "rotation_conflict",
+]);
+const MAX_ERROR_BODY_BYTES = 4_096;
 
 export class TokenService {
   private readonly now; private readonly fetcher; private readonly skewMs; private readonly coordinator;
@@ -32,14 +44,26 @@ export class TokenService {
     }
   }
   private async refresh(sessionId: string, current: WebSession, ownershipSignal: AbortSignal): Promise<WebSession> {
+    let prepared: Awaited<ReturnType<SessionStore["prepareRotation"]>>;
+    try {
+      prepared = await this.sessions.prepareRotation(sessionId, current.tokenVersion, randomUUID());
+    } catch (error) {
+      throw new RefreshUnavailableError(error);
+    }
+    if (prepared.status === "missing") throw new InvalidRefreshError();
+    if (prepared.status === "version-conflict") return this.readNewerSession(sessionId, current.tokenVersion);
+    const rotationRequestId = prepared.rotationRequestId;
     let response: Response;
-    try { response = await this.fetcher(`${this.options.backendUrl}/internal/bff/auth/refresh`, { method: "POST", headers: { "Content-Type": "application/json", "X-BFF-Secret": this.options.bffSecret }, body: JSON.stringify({ refreshToken: current.refreshToken }), signal: AbortSignal.any([ownershipSignal, AbortSignal.timeout(this.options.refreshTimeoutMs)]) }); }
+    try { response = await this.fetcher(`${this.options.backendUrl}/internal/bff/auth/refresh`, { method: "POST", headers: { "Content-Type": "application/json", "X-BFF-Secret": this.options.bffSecret }, body: JSON.stringify({ refreshToken: current.refreshToken, rotationRequestId }), signal: AbortSignal.any([ownershipSignal, AbortSignal.timeout(this.options.refreshTimeoutMs)]) }); }
     catch (error) { throw new RefreshUnavailableError(error); }
     if (ownershipSignal.aborted) throw new RefreshUnavailableError(ownershipSignal.reason);
-    if (response.status === 401 || response.status === 403) { try { await this.sessions.delete(sessionId); } catch (error) { throw new RefreshUnavailableError(error); } throw new InvalidRefreshError(); }
+    if (await this.isTerminalGrantFailure(response)) {
+      try { await this.sessions.delete(sessionId); } catch (error) { throw new RefreshUnavailableError(error); }
+      throw new InvalidRefreshError();
+    }
     if (!response.ok) throw new RefreshUnavailableError();
     let value: unknown; try { value = await response.json(); } catch (error) { throw new RefreshUnavailableError(error); }
-    if (!this.validTokenResponse(value, current.userId)) throw new RefreshUnavailableError();
+    if (!this.validTokenResponse(value, current)) throw new RefreshUnavailableError();
     const tokens: TokenSet = {
       accessToken: value.accessToken,
       refreshToken: value.refreshToken,
@@ -51,20 +75,52 @@ export class TokenService {
       absoluteExpiresAt: value.absoluteExpiresAt,
       tokenType: value.tokenType,
     };
-    let result: Awaited<ReturnType<SessionStore["replaceTokens"]>>;
-    try { result = await this.sessions.replaceTokens(sessionId, current.tokenVersion, tokens); } catch (error) { throw new RefreshUnavailableError(error); }
+    let result: Awaited<ReturnType<SessionStore["completeRotation"]>>;
+    try {
+      result = await this.sessions.completeRotation(sessionId, {
+        expectedFamilyId: current.familyId,
+        expectedVersion: current.tokenVersion,
+        pendingRotationId: rotationRequestId,
+      }, tokens);
+    } catch (error) { throw new RefreshUnavailableError(error); }
     if (result === "missing") throw new InvalidRefreshError();
-    let latest: WebSession | null; try { latest = await this.sessions.get(sessionId); } catch (error) { throw new RefreshUnavailableError(error); }
-    if (!latest) throw new InvalidRefreshError();
-    return latest;
+    return this.readNewerSession(sessionId, current.tokenVersion);
   }
-  private validTokenResponse(value: unknown, userId: string): value is TokenSet & { userId: string } {
+  private validTokenResponse(value: unknown, current: WebSession): value is TokenSet & { userId: string } {
     if (!value || typeof value !== "object") return false;
     const candidate = value as Record<string, unknown>; const now = this.now();
-    return candidate.userId === userId && typeof candidate.accessToken === "string" && candidate.accessToken.length > 0
+    return candidate.userId === current.userId && typeof candidate.accessToken === "string" && candidate.accessToken.length > 0
       && typeof candidate.refreshToken === "string" && candidate.refreshToken.length > 0 && candidate.tokenType === "Bearer"
       && Number.isSafeInteger(candidate.accessTokenExpiresAt) && (candidate.accessTokenExpiresAt as number) > now
-      && Number.isSafeInteger(candidate.refreshTokenExpiresAt) && (candidate.refreshTokenExpiresAt as number) > (candidate.accessTokenExpiresAt as number);
+      && Number.isSafeInteger(candidate.refreshTokenExpiresAt) && (candidate.refreshTokenExpiresAt as number) >= (candidate.accessTokenExpiresAt as number)
+      && typeof candidate.familyId === "string" && candidate.familyId.length > 0
+      && (current.familyId === null || candidate.familyId === current.familyId)
+      && Number.isSafeInteger(candidate.refreshTokenGeneration)
+      && candidate.refreshTokenGeneration === current.refreshTokenGeneration + 1
+      && Number.isSafeInteger(candidate.idleExpiresAt)
+      && candidate.idleExpiresAt === candidate.refreshTokenExpiresAt
+      && Number.isSafeInteger(candidate.absoluteExpiresAt)
+      && (candidate.absoluteExpiresAt as number) >= (candidate.idleExpiresAt as number);
+  }
+  private async readNewerSession(sessionId: string, previousVersion: number): Promise<WebSession> {
+    let latest: WebSession | null;
+    try { latest = await this.sessions.get(sessionId); } catch (error) { throw new RefreshUnavailableError(error); }
+    if (!latest) throw new InvalidRefreshError();
+    if (latest.tokenVersion <= previousVersion) throw new RefreshUnavailableError();
+    return latest;
+  }
+  private async isTerminalGrantFailure(response: Response): Promise<boolean> {
+    if (response.status !== 400) return false;
+    const declaredLength = Number(response.headers.get("content-length") ?? "0");
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_ERROR_BODY_BYTES) return false;
+    try {
+      const body = await response.text();
+      if (new TextEncoder().encode(body).byteLength > MAX_ERROR_BODY_BYTES) return false;
+      const value = JSON.parse(body) as { error?: { code?: unknown } };
+      return typeof value.error?.code === "string" && TERMINAL_GRANT_CODES.has(value.error.code);
+    } catch {
+      return false;
+    }
   }
   private snapshot(session: WebSession): AccessTokenSnapshot { return { accessToken: session.accessToken, tokenVersion: session.tokenVersion }; }
 }

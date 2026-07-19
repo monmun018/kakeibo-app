@@ -4,7 +4,8 @@ import type { TokenSet, WebSession } from "./auth-types";
 
 export type PrepareRotationResult =
   | { status: "prepared"; rotationRequestId: string }
-  | { status: "version-conflict" | "missing" };
+  | { status: "version-conflict" }
+  | { status: "missing" };
 
 export type RotationExpectation = {
   expectedFamilyId: string | null;

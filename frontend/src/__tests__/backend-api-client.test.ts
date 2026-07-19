@@ -7,11 +7,29 @@ import { RefreshCoordinator } from "../auth/refresh-coordinator";
 import type { WebSession } from "../auth/auth-types";
 
 const storedSession = (accessTokenExpiresAt: number): WebSession => ({ userId: "u", accessToken: "old", refreshToken: "refresh", accessTokenExpiresAt, refreshTokenExpiresAt: 100_000, familyId: "family-1", refreshTokenGeneration: 0, idleExpiresAt: 100_000, absoluteExpiresAt: 200_000, tokenType: "Bearer", tokenVersion: 0, pendingRotationId: null, createdAt: 0, lastSeenAt: 0 });
+const rotatedResponse = (overrides: Record<string, unknown> = {}) => ({
+  userId: "u",
+  accessToken: "new",
+  refreshToken: "next",
+  accessTokenExpiresAt: 200_000,
+  refreshTokenExpiresAt: 300_000,
+  familyId: "family-1",
+  refreshTokenGeneration: 1,
+  idleExpiresAt: 300_000,
+  absoluteExpiresAt: 400_000,
+  tokenType: "Bearer",
+  ...overrides,
+});
 
 describe("TokenService", () => {
   it("proactively refreshes within the configured 60 second skew", async () => {
     const store = new MemorySessionStore({ now: () => 1_000 }); await store.create("s", storedSession(60_999));
-    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ userId: "u", accessToken: "new", refreshToken: "next", accessTokenExpiresAt: 200_000, refreshTokenExpiresAt: 300_000, tokenType: "Bearer" }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    const fetcher = vi.fn(async (_url, init) => {
+      expect((await store.get("s"))?.pendingRotationId).toBeTruthy();
+      const body = JSON.parse(String(init?.body));
+      expect(body).toEqual({ refreshToken: "refresh", rotationRequestId: expect.any(String) });
+      return new Response(JSON.stringify(rotatedResponse()), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
     const service = new TokenService(store, store, { backendUrl: "http://api", bffSecret: "secret", refreshTimeoutMs: 100, now: () => 1_000, fetcher });
     await expect(service.getValidAccessToken("s")).resolves.toEqual({ accessToken: "new", tokenVersion: 1 }); expect(fetcher).toHaveBeenCalledTimes(1);
   });
@@ -33,13 +51,72 @@ describe("TokenService", () => {
     await expect(service.getValidAccessToken("s")).rejects.toBeInstanceOf(RefreshUnavailableError); expect(await store.get("s")).not.toBeNull();
   });
 
-  it("deletes on invalid refresh but retains the session on unavailable refresh", async () => {
+  it.each([
+    "invalid_grant",
+    "family_revoked",
+    "token_reuse_detected",
+    "session_idle_expired",
+    "session_absolute_expired",
+    "idempotency_replay_expired",
+    "rotation_conflict",
+  ])("deletes on typed terminal grant %s", async (code) => {
     const invalidStore = new MemorySessionStore({ now: () => 1_000 }); await invalidStore.create("s", storedSession(1_000));
-    const invalid = new TokenService(invalidStore, invalidStore, { backendUrl: "http://api", bffSecret: "secret", refreshTimeoutMs: 100, now: () => 1_000, fetcher: vi.fn().mockResolvedValue(new Response(null, { status: 401 })) });
+    const invalid = new TokenService(invalidStore, invalidStore, { backendUrl: "http://api", bffSecret: "secret", refreshTimeoutMs: 100, now: () => 1_000, fetcher: vi.fn().mockResolvedValue(Response.json({ error: { code } }, { status: 400 })) });
     await expect(invalid.getValidAccessToken("s")).rejects.toBeInstanceOf(InvalidRefreshError); expect(await invalidStore.get("s")).toBeNull();
+  });
+
+  it("retains the session on unavailable refresh", async () => {
     const unavailableStore = new MemorySessionStore({ now: () => 1_000 }); await unavailableStore.create("s", storedSession(1_000));
     const unavailable = new TokenService(unavailableStore, unavailableStore, { backendUrl: "http://api", bffSecret: "secret", refreshTimeoutMs: 100, now: () => 1_000, fetcher: vi.fn().mockRejectedValue(new TypeError("network")) });
     await expect(unavailable.getValidAccessToken("s")).rejects.toBeInstanceOf(RefreshUnavailableError); expect(await unavailableStore.get("s")).not.toBeNull();
+  });
+
+  it("adopts the backend family for a migrated null-family session", async () => {
+    const store = new MemorySessionStore({ now: () => 1_000 });
+    await store.create("s", { ...storedSession(1_000), familyId: null });
+    const service = new TokenService(store, store, {
+      backendUrl: "http://api",
+      bffSecret: "secret",
+      refreshTimeoutMs: 100,
+      now: () => 1_000,
+      fetcher: vi.fn().mockResolvedValue(Response.json(rotatedResponse({ familyId: "adopted-family" }))),
+    });
+
+    await service.getValidAccessToken("s");
+    expect((await store.get("s"))?.familyId).toBe("adopted-family");
+  });
+
+  it("retains one pending id after timeout and sends the same id on retry", async () => {
+    const store = new MemorySessionStore({ now: () => 1_000 });
+    await store.create("s", storedSession(1_000));
+    const requestIds: string[] = [];
+    const fetcher = vi.fn(async (_url, init) => {
+      requestIds.push(JSON.parse(String(init?.body)).rotationRequestId);
+      if (requestIds.length === 1) throw new TypeError("response lost");
+      return Response.json(rotatedResponse());
+    });
+    const service = new TokenService(store, store, { backendUrl: "http://api", bffSecret: "secret", refreshTimeoutMs: 100, now: () => 1_000, fetcher });
+
+    await expect(service.getValidAccessToken("s")).rejects.toBeInstanceOf(RefreshUnavailableError);
+    const pending = (await store.get("s"))?.pendingRotationId;
+    expect(pending).toBeTruthy();
+    await expect(service.getValidAccessToken("s")).resolves.toEqual({ accessToken: "new", tokenVersion: 1 });
+    expect(requestIds).toEqual([pending, pending]);
+  });
+
+  it.each([400, 401, 503])("retains the session for untyped backend status %s", async (status) => {
+    const store = new MemorySessionStore({ now: () => 1_000 });
+    await store.create("s", storedSession(1_000));
+    const service = new TokenService(store, store, {
+      backendUrl: "http://api",
+      bffSecret: "secret",
+      refreshTimeoutMs: 100,
+      now: () => 1_000,
+      fetcher: vi.fn().mockResolvedValue(Response.json({ error: { code: "BAD_REQUEST" } }, { status })),
+    });
+
+    await expect(service.getValidAccessToken("s")).rejects.toBeInstanceOf(RefreshUnavailableError);
+    expect(await store.get("s")).not.toBeNull();
   });
 
   it("returns 401 and cleans up when an owner reread loses the session", async () => {
