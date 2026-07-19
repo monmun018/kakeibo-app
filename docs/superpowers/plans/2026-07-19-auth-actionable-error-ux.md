@@ -157,7 +157,7 @@ git commit -m "feat(api): add typed authentication error contract"
 **Interfaces:**
 - Consumes: `AuthRateLimitedException(long retryAfterSeconds)` from Task 1.
 - Produces: `String normalizeEmail(String email)`, `void reserveLogin(String email)`, `void resetLogin(String email)`, and `void reserveRegistration(String email, String clientIdentifier)`.
-- Produces for package-level tests: `String loginKey(String email)`, `String registrationEmailKey(String email)`, and `String registrationClientKey(String clientIdentifier)`.
+- Keeps limiter keys private; package-level tests inspect bucket keys only to verify their prefixes/digest shape and absence of raw identifiers.
 
 - [ ] **Step 1: Add failing fixed-clock tests**
 
@@ -448,7 +448,7 @@ type AuthFeedback =
   | { kind: "generic" };
 ```
 
-Create a pure mapper that accepts `unknown`, recognizes `ApiRequestError`, validates finite positive retry seconds, and falls back to 600. Split password authentication into `submitPasswordAuth()` so form submission and the explicit retry button call the same function. Google retry clears the script promise/control state and reinitializes the Google button; it never retains or replays a credential.
+Create a pure mapper that accepts `unknown`, recognizes `ApiRequestError`, validates finite positive retry seconds, and falls back to 600. The explicit password retry invokes `requestSubmit()` on the same form, so it follows the identical validation and submit path. Google retry clears the script promise/control state and reinitializes the Google button; it never retains or replays a credential.
 
 Use refs for registration email, login password, and alert. Focus the newly rendered alert with `requestAnimationFrame` in an effect keyed by feedback. Duplicate actions use `requestAnimationFrame` after mode changes to focus/select their target inputs.
 
@@ -561,7 +561,7 @@ git commit -m "docs(auth): document process-local throttling"
 - Review all files from Tasks 1–6.
 
 **Interfaces:**
-- Produces: pushed `fix/auth-actionable-error-ux` branch and a draft GitHub pull request targeting `master`.
+- Produces: pushed `fix/auth-actionable-error-ux-latest` branch and a draft GitHub pull request targeting `master`.
 
 - [ ] **Step 1: Re-run the full verification gate after the final commit**
 
