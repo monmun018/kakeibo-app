@@ -34,6 +34,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/auth")
@@ -91,7 +92,7 @@ public class AuthController {
         if (refreshToken == null || refreshToken.isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token is required");
         }
-        AuthResult result = authApplicationService.refresh(new RefreshCommand(refreshToken));
+        AuthResult result = authApplicationService.refresh(new RefreshCommand(refreshToken, UUID.randomUUID(), null));
         return authResponse(result);
     }
 

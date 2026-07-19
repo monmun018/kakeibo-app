@@ -84,6 +84,13 @@ function privateAuthResponse(value: unknown): value is PrivateAuthResponse {
     typeof candidate.refreshTokenExpiresAt === "number" &&
     Number.isSafeInteger(candidate.refreshTokenExpiresAt) &&
     candidate.refreshTokenExpiresAt >= candidate.accessTokenExpiresAt &&
+    typeof candidate.familyId === "string" && candidate.familyId.length > 0 &&
+    Number.isSafeInteger(candidate.refreshTokenGeneration) &&
+    (candidate.refreshTokenGeneration as number) >= 0 &&
+    Number.isSafeInteger(candidate.idleExpiresAt) &&
+    candidate.idleExpiresAt === candidate.refreshTokenExpiresAt &&
+    Number.isSafeInteger(candidate.absoluteExpiresAt) &&
+    (candidate.absoluteExpiresAt as number) >= (candidate.idleExpiresAt as number) &&
     candidate.tokenType === "Bearer"
   );
 }

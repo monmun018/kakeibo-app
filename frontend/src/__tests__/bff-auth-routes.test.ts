@@ -24,6 +24,10 @@ const tokenResponse = {
   refreshToken: "private-refresh",
   accessTokenExpiresAt: 2_000,
   refreshTokenExpiresAt: 3_000,
+  familyId: "00000000-0000-0000-0000-000000000001",
+  refreshTokenGeneration: 0,
+  idleExpiresAt: 3_000,
+  absoluteExpiresAt: 8_000,
   tokenType: "Bearer",
 };
 
@@ -143,6 +147,10 @@ describe("opaque-session auth Route Handlers", () => {
       refreshToken: tokenResponse.refreshToken,
       accessTokenExpiresAt: tokenResponse.accessTokenExpiresAt,
       refreshTokenExpiresAt: tokenResponse.refreshTokenExpiresAt,
+      familyId: tokenResponse.familyId,
+      refreshTokenGeneration: tokenResponse.refreshTokenGeneration,
+      idleExpiresAt: tokenResponse.idleExpiresAt,
+      absoluteExpiresAt: tokenResponse.absoluteExpiresAt,
       tokenType: "Bearer",
     });
     const responseBody = await response.json();
@@ -332,14 +340,17 @@ describe("opaque-session auth Route Handlers", () => {
     expectNoStore(response);
   });
 
-  it("session-expired only clears the cookie and redirects safely to the site root", async () => {
+  it("session-expired deletes Redis state, clears the cookie, and redirects safely", async () => {
     const fetcher = vi.spyOn(globalThis, "fetch");
-    const response = await sessionExpired(new Request("https://app.example/api/auth/session-expired?next=https://evil.example"));
+    const response = await sessionExpired(new Request(
+      "https://app.example/api/auth/session-expired?next=https://evil.example",
+      { headers: { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` } },
+    ));
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe("https://app.example/");
     expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
-    expect(sessionMocks.delete).not.toHaveBeenCalled();
+    expect(sessionMocks.delete).toHaveBeenCalledWith("A".repeat(43));
     expect(fetcher).not.toHaveBeenCalled();
     expectNoStore(response);
   });

@@ -17,6 +17,7 @@ import com.example.kakeibo.contexts.identity.application.AuthApplicationService.
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.LogoutCommand;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.RefreshCommand;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.RegisterCommand;
+import com.example.kakeibo.contexts.identity.application.RefreshGrantException;
 import java.time.Instant;
 import java.util.stream.Stream;
 import java.util.UUID;
@@ -32,8 +33,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class BffAuthControllerTest {
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID FAMILY_ID = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final UUID ROTATION_ID = UUID.fromString("00000000-0000-0000-0000-000000000003");
     private static final Instant ACCESS_EXPIRES_AT = Instant.parse("2026-07-12T01:00:00Z");
     private static final Instant REFRESH_EXPIRES_AT = Instant.parse("2026-07-19T00:00:00Z");
+    private static final Instant ABSOLUTE_EXPIRES_AT = Instant.parse("2026-07-25T00:00:00Z");
 
     private AuthApplicationService authApplicationService;
     private MockMvc mockMvc;
@@ -43,6 +47,7 @@ class BffAuthControllerTest {
         authApplicationService = mock(AuthApplicationService.class);
         mockMvc = MockMvcBuilders.standaloneSetup(
                         new BffAuthController(authApplicationService, "test-bff-secret"))
+                .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
 
@@ -82,8 +87,12 @@ class BffAuthControllerTest {
                 "access",
                 "refresh",
                 "Bearer",
+                FAMILY_ID,
+                0,
                 ACCESS_EXPIRES_AT,
-                REFRESH_EXPIRES_AT));
+                REFRESH_EXPIRES_AT,
+                REFRESH_EXPIRES_AT,
+                ABSOLUTE_EXPIRES_AT));
 
         mockMvc.perform(post("/internal/bff/auth/login")
                         .header("X-BFF-Secret", "test-bff-secret")
@@ -95,6 +104,10 @@ class BffAuthControllerTest {
                 .andExpect(jsonPath("$.refreshToken").value("refresh"))
                 .andExpect(jsonPath("$.accessTokenExpiresAt").value(ACCESS_EXPIRES_AT.toEpochMilli()))
                 .andExpect(jsonPath("$.refreshTokenExpiresAt").value(REFRESH_EXPIRES_AT.toEpochMilli()))
+                .andExpect(jsonPath("$.familyId").value(FAMILY_ID.toString()))
+                .andExpect(jsonPath("$.refreshTokenGeneration").value(0))
+                .andExpect(jsonPath("$.idleExpiresAt").value(REFRESH_EXPIRES_AT.toEpochMilli()))
+                .andExpect(jsonPath("$.absoluteExpiresAt").value(ABSOLUTE_EXPIRES_AT.toEpochMilli()))
                 .andExpect(jsonPath("$.tokenType").value("Bearer"));
         verify(authApplicationService).login(eq(new LoginCommand("user@example.com", "password123")));
     }
@@ -121,9 +134,24 @@ class BffAuthControllerTest {
     @Test
     void delegatesRefresh() throws Exception {
         when(authApplicationService.refresh(any())).thenReturn(authResult());
-        mockMvc.perform(authorizedPost("/internal/bff/auth/refresh", "{\"refreshToken\":\"refresh-in\"}"))
+        mockMvc.perform(authorizedPost("/internal/bff/auth/refresh", """
+                {"refreshToken":"refresh-in","rotationRequestId":"00000000-0000-0000-0000-000000000003"}
+                """))
                 .andExpect(status().isOk());
-        verify(authApplicationService).refresh(eq(new RefreshCommand("refresh-in")));
+        verify(authApplicationService).refresh(eq(new RefreshCommand("refresh-in", ROTATION_ID, null)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("terminalGrantCodes")
+    void mapsTerminalRefreshGrantFailuresToStableBadRequestCodes(RefreshGrantException.Code code) throws Exception {
+        when(authApplicationService.refresh(any())).thenThrow(new RefreshGrantException(code, "Refresh grant rejected"));
+
+        mockMvc.perform(authorizedPost("/internal/bff/auth/refresh", """
+                {"refreshToken":"sensitive-token","rotationRequestId":"00000000-0000-0000-0000-000000000003"}
+                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value(code.wireCode()))
+                .andExpect(jsonPath("$.error.message").value("Refresh grant rejected"));
     }
 
     @Test
@@ -142,7 +170,17 @@ class BffAuthControllerTest {
     }
 
     private static AuthResult authResult() {
-        return new AuthResult(USER_ID, "access", "refresh", "Bearer", ACCESS_EXPIRES_AT, REFRESH_EXPIRES_AT);
+        return new AuthResult(
+                USER_ID,
+                "access",
+                "refresh",
+                "Bearer",
+                FAMILY_ID,
+                1,
+                ACCESS_EXPIRES_AT,
+                REFRESH_EXPIRES_AT,
+                REFRESH_EXPIRES_AT,
+                ABSOLUTE_EXPIRES_AT);
     }
 
     private static Stream<Arguments> protectedOperations() {
@@ -150,7 +188,13 @@ class BffAuthControllerTest {
                 Arguments.of("/internal/bff/auth/register",
                         "{\"email\":\"new@example.com\",\"password\":\"password123\"}"),
                 Arguments.of("/internal/bff/auth/google", "{\"idToken\":\"google-token\"}"),
-                Arguments.of("/internal/bff/auth/refresh", "{\"refreshToken\":\"refresh-in\"}"),
+                Arguments.of("/internal/bff/auth/refresh", """
+                        {"refreshToken":"refresh-in","rotationRequestId":"00000000-0000-0000-0000-000000000003"}
+                        """),
                 Arguments.of("/internal/bff/auth/logout", "{\"refreshToken\":\"refresh-in\"}"));
+    }
+
+    private static Stream<RefreshGrantException.Code> terminalGrantCodes() {
+        return Stream.of(RefreshGrantException.Code.values());
     }
 }

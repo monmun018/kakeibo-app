@@ -31,17 +31,34 @@ public class RefreshTokenEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private UserEntity user;
 
-    @Column(nullable = false, unique = true)
-    private String token;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "family_id", nullable = false)
+    private RefreshTokenFamilyEntity family;
+
+    @Column(name = "token_hash", nullable = false, unique = true, length = 64)
+    private String tokenHash;
 
     @Column(nullable = false, unique = true)
     private UUID jti;
 
+    @Column(nullable = false)
+    private int generation;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_token_id", unique = true)
+    private RefreshTokenEntity parentToken;
+
     @Column(name = "expires_at", nullable = false)
     private OffsetDateTime expiresAt;
 
-    @Column(nullable = false)
-    private boolean revoked = false;
+    @Column(name = "consumed_at")
+    private OffsetDateTime consumedAt;
+
+    @Column(name = "revoked_at")
+    private OffsetDateTime revokedAt;
+
+    @Column(name = "revocation_reason", length = 80)
+    private String revocationReason;
 
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;

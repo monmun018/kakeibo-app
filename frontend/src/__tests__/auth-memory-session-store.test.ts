@@ -8,6 +8,10 @@ const tokens = (overrides: Partial<TokenSet> = {}): TokenSet => ({
   refreshToken: "next-refresh",
   accessTokenExpiresAt: 1_500,
   refreshTokenExpiresAt: 3_000,
+  familyId: "family-1",
+  refreshTokenGeneration: 1,
+  idleExpiresAt: 3_000,
+  absoluteExpiresAt: 8_000,
   tokenType: "Bearer",
   ...overrides,
 });
@@ -18,8 +22,13 @@ const session = (overrides: Partial<WebSession> = {}): WebSession => ({
   refreshToken: "refresh",
   accessTokenExpiresAt: 1_200,
   refreshTokenExpiresAt: 2_000,
+  familyId: "family-1",
+  refreshTokenGeneration: 0,
+  idleExpiresAt: 2_000,
+  absoluteExpiresAt: 8_000,
   tokenType: "Bearer",
   tokenVersion: 0,
+  pendingRotationId: null,
   createdAt: 900,
   lastSeenAt: 900,
   ...overrides,
@@ -66,6 +75,69 @@ describe("MemorySessionStore", () => {
       ...first,
       tokenVersion: 1,
     });
+  });
+
+  it("persists and reuses one pending rotation id for the same token version", async () => {
+    const store = new MemorySessionStore({ now: () => 1_000 });
+    await store.create("sid", session());
+
+    expect(await store.prepareRotation("sid", 0, "rotation-a")).toEqual({
+      status: "prepared",
+      rotationRequestId: "rotation-a",
+    });
+    expect(await store.prepareRotation("sid", 0, "rotation-b")).toEqual({
+      status: "prepared",
+      rotationRequestId: "rotation-a",
+    });
+    expect((await store.get("sid"))?.pendingRotationId).toBe("rotation-a");
+    expect(await store.prepareRotation("sid", 1, "rotation-c")).toEqual({ status: "version-conflict" });
+    expect(await store.prepareRotation("missing", 0, "rotation-c")).toEqual({ status: "missing" });
+  });
+
+  it("completes only the exact family version and pending rotation", async () => {
+    const store = new MemorySessionStore({ now: () => 1_000 });
+    await store.create("sid", session());
+    await store.prepareRotation("sid", 0, "rotation-a");
+
+    expect(await store.completeRotation("sid", {
+      expectedFamilyId: "family-1",
+      expectedVersion: 0,
+      pendingRotationId: "rotation-a",
+    }, tokens())).toBe("updated");
+    expect(await store.get("sid")).toEqual({
+      ...session(),
+      ...tokens(),
+      tokenVersion: 1,
+      pendingRotationId: null,
+    });
+    expect(await store.completeRotation("sid", {
+      expectedFamilyId: "family-1",
+      expectedVersion: 0,
+      pendingRotationId: "rotation-a",
+    }, tokens())).toBe("version-conflict");
+  });
+
+  it("adopts an authoritative family only for a migrated null-family session", async () => {
+    const store = new MemorySessionStore({ now: () => 1_000 });
+    await store.create("sid", session({ familyId: null }));
+    await store.prepareRotation("sid", 0, "rotation-a");
+
+    expect(await store.completeRotation("sid", {
+      expectedFamilyId: null,
+      expectedVersion: 0,
+      pendingRotationId: "stale-id",
+    }, tokens())).toBe("pending-conflict");
+    expect(await store.completeRotation("sid", {
+      expectedFamilyId: "wrong-family",
+      expectedVersion: 0,
+      pendingRotationId: "rotation-a",
+    }, tokens())).toBe("family-conflict");
+    expect(await store.completeRotation("sid", {
+      expectedFamilyId: null,
+      expectedVersion: 0,
+      pendingRotationId: "rotation-a",
+    }, tokens())).toBe("updated");
+    expect((await store.get("sid"))?.familyId).toBe("family-1");
   });
 
   it("clones sessions on writes and reads", async () => {

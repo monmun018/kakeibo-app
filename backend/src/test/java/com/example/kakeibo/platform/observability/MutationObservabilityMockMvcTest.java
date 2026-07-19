@@ -53,8 +53,12 @@ class MutationObservabilityMockMvcTest {
                 "access",
                 "refresh",
                 "Bearer",
+                UUID.fromString("00000000-0000-0000-0000-000000000002"),
+                0,
                 Instant.parse("2026-07-12T01:00:00Z"),
-                Instant.parse("2026-07-19T00:00:00Z")));
+                Instant.parse("2026-07-19T00:00:00Z"),
+                Instant.parse("2026-07-19T00:00:00Z"),
+                Instant.parse("2026-07-25T00:00:00Z")));
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

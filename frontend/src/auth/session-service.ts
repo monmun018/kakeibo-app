@@ -9,7 +9,14 @@ export class SessionService {
   constructor(private readonly store: SessionStore, private readonly now: () => number = Date.now) {}
   async create(userId: string, tokens: TokenSet): Promise<{ sessionId: string; session: WebSession }> {
     const sessionId = createSessionId(); const timestamp = this.now();
-    const session: WebSession = { userId, ...tokens, tokenVersion: 0, createdAt: timestamp, lastSeenAt: timestamp };
+    const session: WebSession = {
+      userId,
+      ...tokens,
+      tokenVersion: 0,
+      pendingRotationId: null,
+      createdAt: timestamp,
+      lastSeenAt: timestamp,
+    };
     await this.store.create(sessionId, session); return { sessionId, session };
   }
   read(sessionId: string) { return this.store.get(sessionId); }

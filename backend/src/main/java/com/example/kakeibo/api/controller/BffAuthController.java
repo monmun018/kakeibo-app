@@ -14,9 +14,11 @@ import com.example.kakeibo.contexts.identity.application.AuthApplicationService.
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.RefreshCommand;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.RegisterCommand;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Optional;
+import com.example.kakeibo.platform.observability.RequestCorrelationFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -64,9 +66,13 @@ public class BffAuthController {
 
     @PostMapping("/refresh")
     public BffAuthResponse refresh(@RequestHeader(name = BFF_SECRET_HEADER, required = false) String secret,
-            @Valid @RequestBody BffRefreshRequest request) {
+            @Valid @RequestBody BffRefreshRequest request,
+            HttpServletRequest servletRequest) {
         requireBffSecret(secret);
-        return toResponse(authApplicationService.refresh(new RefreshCommand(request.refreshToken())));
+        return toResponse(authApplicationService.refresh(new RefreshCommand(
+                request.refreshToken(),
+                request.rotationRequestId(),
+                correlationId(servletRequest))));
     }
 
     @PostMapping("/logout")
@@ -88,6 +94,12 @@ public class BffAuthController {
     private BffAuthResponse toResponse(AuthResult result) {
         return new BffAuthResponse(result.userId(), result.accessToken(), result.refreshToken(),
                 result.accessTokenExpiresAt().toEpochMilli(), result.refreshTokenExpiresAt().toEpochMilli(),
-                result.tokenType());
+                result.tokenType(), result.familyId(), result.refreshTokenGeneration(),
+                result.idleExpiresAt().toEpochMilli(), result.absoluteExpiresAt().toEpochMilli());
+    }
+
+    private String correlationId(HttpServletRequest request) {
+        Object value = request.getAttribute(RequestCorrelationFilter.ATTR_REQUEST_ID);
+        return value != null ? value.toString() : null;
     }
 }

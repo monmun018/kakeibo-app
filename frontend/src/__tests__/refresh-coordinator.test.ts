@@ -4,7 +4,7 @@ import { RefreshCoordinator, RefreshSessionMissingError } from "../auth/refresh-
 import { MemorySessionStore } from "../auth/memory-session-store";
 import type { WebSession } from "../auth/auth-types";
 
-const session = (version = 0): WebSession => ({ userId: "u", accessToken: `a${version}`, refreshToken: `r${version}`, accessTokenExpiresAt: 10_000, refreshTokenExpiresAt: 20_000, tokenType: "Bearer", tokenVersion: version, createdAt: 0, lastSeenAt: 0 });
+const session = (version = 0): WebSession => ({ userId: "u", accessToken: `a${version}`, refreshToken: `r${version}`, accessTokenExpiresAt: 10_000, refreshTokenExpiresAt: 20_000, familyId: "family-1", refreshTokenGeneration: version, idleExpiresAt: 20_000, absoluteExpiresAt: 30_000, tokenType: "Bearer", tokenVersion: version, pendingRotationId: null, createdAt: 0, lastSeenAt: 0 });
 const deferred = <T>() => { let resolve!: (value: T) => void; let reject!: (reason: unknown) => void; const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; }); return { promise, resolve, reject }; };
 
 describe("RefreshCoordinator", () => {

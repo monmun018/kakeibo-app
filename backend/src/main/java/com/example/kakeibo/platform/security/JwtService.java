@@ -38,7 +38,15 @@ public class JwtService {
     }
 
     public String generateAccessToken(UUID userId, String email, String role) {
-        return createToken(userId, email, role, accessExpirationSeconds, "access", null);
+        return createToken(
+                userId,
+                email,
+                role,
+                "access",
+                null,
+                null,
+                null,
+                Instant.now().plusSeconds(accessExpirationSeconds));
     }
 
     public String generateRefreshToken(UUID userId, String email, UUID jti) {
@@ -46,7 +54,26 @@ public class JwtService {
     }
 
     public String generateRefreshToken(UUID userId, String email, String role, UUID jti) {
-        return createToken(userId, email, role, refreshExpirationSeconds, "refresh", jti);
+        return createToken(
+                userId,
+                email,
+                role,
+                "refresh",
+                jti,
+                null,
+                null,
+                Instant.now().plusSeconds(refreshExpirationSeconds));
+    }
+
+    public String generateRefreshToken(
+            UUID userId,
+            String email,
+            String role,
+            UUID jti,
+            UUID familyId,
+            int generation,
+            Instant expiresAt) {
+        return createToken(userId, email, role, "refresh", jti, familyId, generation, expiresAt);
     }
 
     public Claims parseAccessClaims(String token) {
@@ -104,15 +131,24 @@ public class JwtService {
         }
     }
 
-    private String createToken(UUID userId, String email, String role, long expSeconds, String type, UUID jti) {
+    private String createToken(
+            UUID userId,
+            String email,
+            String role,
+            String type,
+            UUID jti,
+            UUID familyId,
+            Integer generation,
+            Instant expiry) {
         Instant now = Instant.now();
-        Instant expiry = now.plusSeconds(expSeconds);
         return Jwts.builder()
                 .setSubject(userId.toString())
                 .claim("email", email)
                 .claim("role", role)
                 .claim("typ", type)
                 .claim("jti", jti != null ? jti.toString() : null)
+                .claim("fid", familyId != null ? familyId.toString() : null)
+                .claim("gen", generation)
                 .setIssuedAt(Date.from(now))
                 .setExpiration(Date.from(expiry))
                 .signWith(secretKey)

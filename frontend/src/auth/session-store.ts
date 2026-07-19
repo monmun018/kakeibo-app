@@ -2,6 +2,24 @@ import "server-only";
 
 import type { TokenSet, WebSession } from "./auth-types";
 
+export type PrepareRotationResult =
+  | { status: "prepared"; rotationRequestId: string }
+  | { status: "version-conflict" }
+  | { status: "missing" };
+
+export type RotationExpectation = {
+  expectedFamilyId: string | null;
+  expectedVersion: number;
+  pendingRotationId: string;
+};
+
+export type CompleteRotationResult =
+  | "updated"
+  | "family-conflict"
+  | "version-conflict"
+  | "pending-conflict"
+  | "missing";
+
 export interface SessionStore {
   create(sessionId: string, session: WebSession): Promise<void>;
   get(sessionId: string): Promise<WebSession | null>;
@@ -10,6 +28,16 @@ export interface SessionStore {
     expectedVersion: number,
     tokens: TokenSet,
   ): Promise<"updated" | "version-conflict" | "missing">;
+  prepareRotation(
+    sessionId: string,
+    expectedVersion: number,
+    proposedId: string,
+  ): Promise<PrepareRotationResult>;
+  completeRotation(
+    sessionId: string,
+    expectation: RotationExpectation,
+    tokens: TokenSet,
+  ): Promise<CompleteRotationResult>;
   touch(sessionId: string): Promise<void>;
   delete(sessionId: string): Promise<void>;
 }

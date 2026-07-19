@@ -6,6 +6,9 @@ import { describe, expect, it } from "vitest";
 const SRC = path.resolve(__dirname, "..");
 const FRONTEND_ROOT = path.resolve(SRC, "..");
 const REPOSITORY_ROOT = path.resolve(FRONTEND_ROOT, "..");
+const REFRESH_TOKEN_ENTITY = path.join(REPOSITORY_ROOT, "backend/src/main/java/com/example/kakeibo/contexts/identity/infrastructure/persistence/RefreshTokenEntity.java");
+const REFRESH_TOKEN_REPOSITORY = path.join(REPOSITORY_ROOT, "backend/src/main/java/com/example/kakeibo/contexts/identity/infrastructure/persistence/RefreshTokenRepository.java");
+const REFRESH_TOKEN_MIGRATION = path.join(REPOSITORY_ROOT, "backend/src/main/resources/db/migration/V29__add_refresh_token_families.sql");
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx"]);
 const TOKEN_IDENTIFIERS = new Set(["accessToken", "refreshToken", "getAccessToken", "refreshAuth", "authHeaders", "Authorization"]);
 const TOKEN_SERVER_MODULES = new Set([
@@ -203,5 +206,18 @@ describe("browser authentication source audit", () => {
     const violations = productionTokenViolations(allSource);
     expect(violations, violations.join("\n")).toEqual([]);
     for (const module of Array.from(TOKEN_SERVER_MODULES)) expect(fs.existsSync(path.join(SRC, module)), module).toBe(true);
+  });
+
+  it("stores and looks up refresh grants only by domain-separated hash", () => {
+    const entity = fs.readFileSync(REFRESH_TOKEN_ENTITY, "utf8");
+    const repository = fs.readFileSync(REFRESH_TOKEN_REPOSITORY, "utf8");
+    const migration = fs.readFileSync(REFRESH_TOKEN_MIGRATION, "utf8");
+
+    expect(entity).toContain('name = "token_hash"');
+    expect(entity).not.toMatch(/private String token;/);
+    expect(repository).toContain("findByTokenHash");
+    expect(repository).not.toMatch(/findByToken\s*\(/);
+    expect(migration).toContain("'refresh-token:v1:' || legacy.token");
+    expect(migration).toMatch(/DROP COLUMN token/i);
   });
 });
