@@ -4,7 +4,7 @@
 
 **Goal:** Deliver typed, privacy-aware authentication failures and an accessible inline login/registration recovery experience in English, Japanese, and Vietnamese.
 
-**Architecture:** The identity application layer will normalize authentication emails, enforce process-local fixed-window limits, and raise typed auth exceptions. The API advice will own the stable HTTP contract, while the Next.js auth page will map machine codes and safe details into structured localized feedback with explicit recovery actions and focus management.
+**Architecture:** The identity application layer normalizes authentication emails, enforces process-local fixed-window limits, and raises typed auth exceptions. API advice owns the stable Spring contract. The Next.js BFF forwards only allowlisted auth failures, derives registration client identity from nginx-overwritten `X-Real-IP`, and keeps tokens private; the public auth page maps machine codes and safe details into structured localized feedback.
 
 **Tech Stack:** Java 21, Spring Boot 3.3, Spring Data JPA, JUnit 5, Mockito, AssertJ, Next.js App Router, React 19, TypeScript, Tailwind CSS, Vitest, Testing Library.
 
@@ -15,14 +15,14 @@
 - Login allows 5 attempts per normalized-email digest in 10 minutes and clears that bucket after successful password verification.
 - Registration allows 5 attempts per normalized-email digest and 20 attempts per server-resolved client digest in 10 minutes.
 - Normalize email with `trim()` and lowercase using `Locale.ROOT`; limiter keys and logs never contain raw email.
-- The registration client identifier comes only from `HttpServletRequest.getRemoteAddr()`; auth code never parses forwarding headers.
+- The registration client identifier comes from `getRemoteAddr()` on the direct Spring path or nginx-overwritten `X-Real-IP` on the BFF path; browser body values and `X-Forwarded-For` are ignored.
 - Rate limiting is process-local; do not add Redis, CAPTCHA, distributed locking, or a countdown.
 - `AUTH_RATE_LIMITED` returns HTTP 429, positive integer `details.retryAfterSeconds`, and the same delta-seconds value in `Retry-After`.
 - `AUTH_GOOGLE_FAILED` reveals no Google token, claim, issuer, audience, provider response, or verifier message.
 - Validation remains `VALIDATION_ERROR`, and the frontend never renders raw server or exception messages.
 - The feedback is an inline form alert with title, description, contextual actions, `role="alert"`, assertive live announcement, and focus after failed submit.
 - Remove the dead forgot-password anchor; do not add password-reset UI until email delivery exists.
-- Preserve successful token persistence, refresh-cookie behavior, Google success handling, and redirect to `/transactions/new`.
+- Preserve opaque BFF session creation, private token storage, Google success handling, and redirect to `/transactions/new`.
 - Localize all added copy in English, Japanese, and Vietnamese.
 - Do not modify, stage, or commit `docker-compose.prod.yml`.
 
@@ -42,6 +42,7 @@
 - Modify `backend/src/main/java/com/example/kakeibo/contexts/identity/application/AuthService.java`: normalized lookup/persistence, limiter calls, typed failures, race translation, and narrow Google failure wrapping.
 - Modify `backend/src/main/java/com/example/kakeibo/contexts/identity/infrastructure/external/PersistenceIdentityUserAdapter.java`: flush inserts and translate only `users_email_key`.
 - Modify `backend/src/main/java/com/example/kakeibo/api/controller/AuthController.java`: pass `request.getRemoteAddr()` for registration.
+- Modify Spring BFF controller/DTOs and `frontend/src/app/api/auth/shared.ts`: carry the ingress-resolved client identifier and allowlist stable auth error responses.
 - Modify `backend/src/main/java/com/example/kakeibo/api/controller/GlobalExceptionHandler.java`: stable auth error statuses, codes, details, and header.
 
 ### Backend tests and operations docs
@@ -58,7 +59,7 @@
 
 - Modify `frontend/src/lib/api-error.ts`: preserve safe details on parsed/request errors.
 - Modify `frontend/src/i18n/translations.ts`: add complete auth feedback and action copy in all locales.
-- Modify `frontend/src/app/page.tsx`: structured feedback mapping, alert UI, CTA behavior, retry, field-sensitive clearing, and forgot-password removal.
+- Modify `frontend/src/app/(public)/page.tsx`: structured feedback mapping, alert UI, CTA behavior, retry, field-sensitive clearing, and forgot-password removal.
 - Modify `frontend/src/__tests__/api-error.test.ts`: safe detail parsing and raw-message non-presentation.
 - Modify `frontend/src/__tests__/login.test.tsx`: all locale copy, CTA state/focus, privacy, rate duration/fallback, retry, accessibility, stale clearing, dead-link removal, and success regressions.
 
@@ -301,7 +302,7 @@ try {
 
 The adapter uses `saveAndFlush` and traverses causes by type to find Hibernate `ConstraintViolationException`; it compares `getConstraintName()` exactly with `users_email_key`. No exception-message matching is allowed.
 
-The controller signature becomes `register(@Valid @RequestBody RegisterRequest request, HttpServletRequest servletRequest)` and passes only `servletRequest.getRemoteAddr()`.
+The direct controller passes only `servletRequest.getRemoteAddr()`. The BFF route ignores browser `clientIdentifier` and `X-Forwarded-For`, adds only nginx-overwritten `X-Real-IP` (or `unknown`) to its private allowlisted body, and the shared-secret Spring BFF controller passes that value to `RegisterCommand`.
 
 - [ ] **Step 5: Run the focused tests**
 
@@ -400,7 +401,7 @@ git commit -m "feat(frontend): add localized authentication feedback"
 ### Task 5: Build the actionable accessible auth feedback UI
 
 **Files:**
-- Modify: `frontend/src/app/page.tsx`
+- Modify: `frontend/src/app/(public)/page.tsx`
 - Modify: `frontend/src/__tests__/login.test.tsx`
 
 **Interfaces:**
@@ -488,7 +489,7 @@ Expected: all commands exit 0; focused Vitest files have zero failures.
 - [ ] **Step 7: Commit the UI**
 
 ```bash
-git add frontend/src/app/page.tsx frontend/src/__tests__/login.test.tsx
+git add 'frontend/src/app/(public)/page.tsx' frontend/src/__tests__/login.test.tsx
 git commit -m "fix(frontend): add actionable authentication recovery"
 ```
 
@@ -539,8 +540,8 @@ Expected: backend `BUILD SUCCESSFUL`; frontend type-check, all Vitest files, and
 Run:
 
 ```bash
-rg -n 'X-Forwarded-For|X-Real-IP' backend/src/main/java/com/example/kakeibo/api/controller/AuthController.java backend/src/main/java/com/example/kakeibo/contexts/identity
-rg -n 'href="#"|forgotPassword' frontend/src/app/page.tsx
+rg -n 'X-Forwarded-For' backend/src/main/java/com/example/kakeibo/contexts/identity frontend/src/app/api/auth/shared.ts
+rg -n 'href="#"|forgotPassword' 'frontend/src/app/(public)/page.tsx'
 git diff --name-only master...HEAD
 ```
 

@@ -19,7 +19,7 @@ The delivered behavior has these properties:
 - Google credential failures expose no token or provider details;
 - network failures offer an explicit, user-initiated retry;
 - the inline alert is localized, keyboard accessible, announced by assistive technology, and focused after a failed submit;
-- the current success flow, access-token persistence, refresh cookie, and redirect remain unchanged;
+- the current opaque BFF session success flow, private token handling, session cookie, and redirect remain unchanged;
 - the dead forgot-password link is removed until password-reset email delivery exists.
 
 ## 2. Current problem on `master`
@@ -40,7 +40,7 @@ Registration intentionally identifies an already-used email and offers a login C
 
 ### 3.2 Trusted client identifier
 
-Registration's client limit uses the remote address already resolved by the server and exposed as `HttpServletRequest.getRemoteAddr()`. Authentication code must not read or parse `X-Forwarded-For`, `X-Real-IP`, or similar request headers. Proxy trust and forwarded-header resolution remain deployment/server concerns.
+Registration's client limit uses the remote address already resolved at the trusted ingress. In the production path nginx overwrites `X-Real-IP` with `$remote_addr`; the Next.js BFF reads only that server-controlled value, ignores `X-Forwarded-For` and any browser-supplied `clientIdentifier`, then passes it over the shared-secret-protected internal request. The legacy direct Spring endpoint uses `HttpServletRequest.getRemoteAddr()`. No authentication code parses an `X-Forwarded-For` chain.
 
 If the resolved remote address is null or blank, the limiter uses the literal normalized value `unknown`. That fallback is deliberately conservative: unresolved clients share one bucket.
 
@@ -138,7 +138,7 @@ This first version is process-local. In a multi-instance deployment each instanc
 
 ### 5.4 Controller plumbing
 
-`AuthController.register` accepts `HttpServletRequest` and passes `request.getRemoteAddr()` as the registration command's client identifier. It does not inspect forwarding headers.
+The public `AuthController.register` passes `request.getRemoteAddr()`. On the primary BFF path, the Next.js route allowlists registration fields, adds the nginx-overwritten `X-Real-IP` value or `unknown`, and calls `BffAuthController` with `X-BFF-Secret`. `BffAuthController` accepts the resulting private `clientIdentifier`. Neither layer parses `X-Forwarded-For`.
 
 `RegisterCommand` gains a `clientIdentifier` field. Login remains limited only by normalized email and therefore does not require client plumbing.
 
@@ -312,7 +312,7 @@ Successful password and Google authentication continue to:
 - redirect to `/transactions/new`;
 - keep refresh-token cookie behavior unchanged.
 
-Error-state refactoring must not change request endpoints, request bodies, Google button rendering, refresh restoration, or successful redirects except for normalized email sent by the backend service path.
+Error-state refactoring must preserve the browser-facing `/api/auth/*` BFF endpoints, opaque-session response `{ "authenticated": true }`, Google button rendering, and successful redirect. The BFF may extend only its private registration body with the trusted client identifier and may forward only allowlisted stable auth error envelopes.
 
 ## 11. Files expected to change during implementation
 
@@ -323,10 +323,11 @@ The implementation plan may refine exact test-file placement, but the intended o
 | `backend/src/main/java/com/example/kakeibo/contexts/identity/application` | typed auth failures, normalization, limiter integration, success reset, duplicate-race translation, Google failure boundary |
 | `backend/src/main/java/com/example/kakeibo/contexts/identity/application/AuthApplicationService.java` | registration client identifier plumbing |
 | `backend/src/main/java/com/example/kakeibo/contexts/identity/infrastructure/external/PersistenceIdentityUserAdapter.java` | translate the email unique-constraint race only |
-| `backend/src/main/java/com/example/kakeibo/api/controller/AuthController.java` | pass resolved remote address for registration |
+| Spring auth controllers and BFF auth DTOs | pass the server-resolved registration client identifier through the shared-secret internal contract |
 | `backend/src/main/java/com/example/kakeibo/api/controller/GlobalExceptionHandler.java` | status/code/details/header contract |
 | `frontend/src/lib/api-error.ts` | retain safe details and structured request errors |
-| `frontend/src/app/page.tsx` | structured feedback, alert, actions, focus, retry, stale-state clearing, dead-link removal |
+| `frontend/src/app/(public)/page.tsx` | structured feedback, alert, actions, focus, retry, stale-state clearing, dead-link removal |
+| `frontend/src/app/api/auth/shared.ts` | trusted client plumbing and allowlisted auth-error forwarding without exposing tokens |
 | `frontend/src/i18n/translations.ts` | complete EN/JA/VI auth copy |
 | backend and frontend test sources | contract, limiter, interaction, accessibility, and success regressions |
 
@@ -361,7 +362,7 @@ Implementation follows test-driven development: add a focused failing test, obse
 - request DTO validation continues to return HTTP 400 and `VALIDATION_ERROR` with field details;
 - a concurrent email unique-constraint violation is translated to the same duplicate-registration contract as the pre-check;
 - a non-email integrity violation is not translated to duplicate registration;
-- controller registration uses `getRemoteAddr()` and does not read forwarding headers.
+- browser spoofed `clientIdentifier` and `X-Forwarded-For` values are ignored; the BFF uses only ingress-overwritten `X-Real-IP`, while direct Spring registration uses `getRemoteAddr()`.
 
 ### 12.3 Frontend localization and parsing tests
 
@@ -406,7 +407,7 @@ Manual verification covers all three locales, keyboard-only navigation, screen-r
 - CAPTCHA, device fingerprinting, adaptive throttling, or risk scoring;
 - countdown timers;
 - password-reset email delivery or password-reset UI;
-- trusting or parsing forwarding headers in authentication code;
+- parsing `X-Forwarded-For` or trusting browser-supplied client identifiers;
 - a broader redesign of non-authentication errors;
 - changes to success token, cookie, refresh, or redirect behavior;
 - timing equalization work beyond the current password-check behavior.
