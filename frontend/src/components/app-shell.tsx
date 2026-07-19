@@ -2,17 +2,17 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import React, { ReactNode, useEffect, useRef, useState } from "react";
+import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CalendarDays,
   ChartPie,
-  ChevronLeft,
-  ChevronRight,
   CreditCard,
   FileStack,
   LayoutGrid,
   List,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   ScanSearch,
   Settings,
   Tag,
@@ -28,6 +28,7 @@ import {
   type NavItem,
 } from "../lib/navigation";
 import { MobileBottomNavigation } from "./mobile-bottom-navigation";
+import { sidebarPreferenceCookie, SIDEBAR_PREFERENCE_KEY } from "../lib/sidebar-preference";
 
 export type AppShellPageMetadata = {
   title: string;
@@ -38,9 +39,21 @@ export type AppShellPageMetadata = {
   hideContentHeader?: boolean;
 };
 
-const SIDEBAR_STORAGE_KEY = "sidebar-collapsed";
 const SIDEBAR_WIDTH_EXPANDED = "260px";
 const SIDEBAR_WIDTH_COLLAPSED = "76px";
+
+function persistSidebarPreference(collapsed: boolean) {
+  try {
+    localStorage.setItem(SIDEBAR_PREFERENCE_KEY, collapsed ? "1" : "0");
+  } catch {
+    // Preference persistence is best-effort; keep the shell interactive when storage is blocked.
+  }
+  try {
+    document.cookie = sidebarPreferenceCookie(collapsed, window.location.protocol === "https:");
+  } catch {
+    // Cookie policies must not prevent local sidebar interaction.
+  }
+}
 
 function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
@@ -65,40 +78,74 @@ function SidebarBrand({
   expandLabel: string;
   collapseLabel: string;
 }) {
+  const label = collapsed ? expandLabel : collapseLabel;
+
   return (
     <div
       className={`flex h-[72px] items-center border-b border-[var(--color-border-subtle)] ${
         collapsed ? "justify-center px-3" : "px-5"
       }`}
     >
-      <div className={`flex min-w-0 items-center ${collapsed ? "justify-center" : "w-full gap-3"}`}>
-        <BrandMark compact={collapsed} />
-        <div
-          className={`min-w-0 flex-1 overflow-hidden transition-[max-width,opacity,transform] duration-200 ease-out ${
-            collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[160px] translate-x-0 opacity-100"
-          }`}
-          aria-hidden={collapsed}
-        >
-          <div className="title-lg truncate font-extrabold leading-tight text-[var(--color-text-strong)]">
-            Kakeibo
-          </div>
-          <div className="supporting-text truncate font-medium leading-tight text-[var(--color-text-muted)]">
-            Quản lý tài chính
-          </div>
-        </div>
+      {collapsed ? (
         <button
           type="button"
           onClick={onToggle}
-          className={`app-shell-icon-button shrink-0 ${
-            collapsed ? "absolute -right-4 top-4 h-8 w-8 rounded-full" : ""
-          }`}
-          aria-label={collapsed ? expandLabel : collapseLabel}
-          aria-expanded={!collapsed}
-          title={collapsed ? expandLabel : collapseLabel}
+          className="group relative inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+          aria-label={label}
+          aria-expanded={false}
+          aria-describedby="sidebar-toggle-tooltip"
         >
-          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+          <span
+            data-testid="sidebar-brand-mark"
+            className="transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0"
+          >
+            <BrandMark compact />
+          </span>
+          <span
+            data-testid="sidebar-expand-icon"
+            className="absolute inset-0 inline-flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+            aria-hidden="true"
+          >
+            <PanelLeftOpen className="h-5 w-5" strokeWidth={1.8} />
+          </span>
+          <span
+            id="sidebar-toggle-tooltip"
+            role="tooltip"
+            className="pointer-events-none invisible absolute left-[calc(100%+12px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-xl border border-white/10 bg-[var(--color-neutral-950)] px-3 py-2 text-sm font-semibold text-white opacity-0 shadow-[var(--shadow-raised)] transition-[opacity,visibility] duration-150 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+          >
+            {label}
+          </span>
         </button>
-      </div>
+      ) : (
+        <div className="flex min-w-0 w-full items-center gap-3">
+          <BrandMark />
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <div className="title-lg truncate font-extrabold leading-tight text-[var(--color-text-strong)]">
+              Kakeibo
+            </div>
+            <div className="supporting-text truncate font-medium leading-tight text-[var(--color-text-muted)]">
+              Quản lý tài chính
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onToggle}
+            className="app-shell-icon-button group relative shrink-0"
+            aria-label={label}
+            aria-expanded={true}
+            aria-describedby="sidebar-toggle-tooltip"
+          >
+            <PanelLeftClose className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
+            <span
+              id="sidebar-toggle-tooltip"
+              role="tooltip"
+              className="pointer-events-none invisible absolute right-0 top-[calc(100%+10px)] z-50 whitespace-nowrap rounded-xl border border-white/10 bg-[var(--color-neutral-950)] px-3 py-2 text-sm font-semibold text-white opacity-0 shadow-[var(--shadow-raised)] transition-[opacity,visibility] duration-150 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+            >
+              {label}
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -206,6 +253,8 @@ function Sidebar({
   utilityItems,
   pathname,
   collapsed,
+  ready,
+  transitionsEnabled,
   onToggleCollapsed,
   logout,
   logoutPending,
@@ -215,6 +264,8 @@ function Sidebar({
   utilityItems: NavItem[];
   pathname: string;
   collapsed: boolean;
+  ready: boolean;
+  transitionsEnabled: boolean;
   onToggleCollapsed: () => void;
   logout: () => void;
   logoutPending: boolean;
@@ -223,8 +274,10 @@ function Sidebar({
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-30 hidden h-full flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] transition-[width] duration-300 ease-out lg:flex ${
+      className={`fixed inset-y-0 left-0 z-30 hidden h-full flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] lg:flex ${
         collapsed ? "w-[76px]" : "w-[260px]"
+      } ${ready ? "" : "lg:invisible"} ${
+        transitionsEnabled ? "transition-[width] duration-300 ease-out" : "transition-none"
       }`}
     >
       <SidebarBrand
@@ -315,7 +368,7 @@ export function AppShellContent({
   return (
     <main
       ref={scrollRef}
-      className="fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] top-0 overflow-y-auto px-4 pb-6 pt-5 transition-[left] duration-300 ease-out md:px-5 lg:bottom-0 lg:left-[var(--sidebar-width)] lg:px-6 lg:pt-6"
+      className="fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] top-0 overflow-y-auto px-4 pb-6 pt-5 transition-[left] duration-[var(--sidebar-transition-duration)] ease-out md:px-5 lg:bottom-0 lg:left-[var(--sidebar-width)] lg:px-6 lg:pt-6"
     >
       <div className="mx-auto max-w-[1680px] space-y-5">
         {!hideContentHeader && ((showContentHeader && description) || actions) ? (
@@ -341,6 +394,8 @@ export function AppShellContent({
 function ShellFrame({
   pathname,
   sidebarCollapsed,
+  sidebarReady,
+  sidebarTransitionsEnabled,
   children,
   onToggleCollapsed,
   logout,
@@ -348,6 +403,8 @@ function ShellFrame({
 }: {
   pathname: string;
   sidebarCollapsed: boolean;
+  sidebarReady: boolean;
+  sidebarTransitionsEnabled: boolean;
   children: ReactNode;
   onToggleCollapsed: () => void;
   logout: () => void;
@@ -356,9 +413,11 @@ function ShellFrame({
   return (
     <div
       className="app-shell-bg h-screen overflow-hidden"
+      data-sidebar-ready={sidebarReady}
       style={
         {
           "--sidebar-width": sidebarCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED,
+          "--sidebar-transition-duration": sidebarTransitionsEnabled ? "300ms" : "0ms",
         } as React.CSSProperties
       }
     >
@@ -368,12 +427,20 @@ function ShellFrame({
         utilityItems={utilityDesktopNavItems}
         pathname={pathname}
         collapsed={sidebarCollapsed}
+        ready={sidebarReady}
+        transitionsEnabled={sidebarTransitionsEnabled}
         onToggleCollapsed={onToggleCollapsed}
         logout={logout}
         logoutPending={logoutPending}
       />
 
-      <div className="h-screen min-w-0 transition-[margin] duration-300 ease-out lg:ml-[var(--sidebar-width)]">
+      <div
+        className={`h-screen min-w-0 lg:ml-[var(--sidebar-width)] ${
+          sidebarReady ? "" : "lg:invisible"
+        } ${
+          sidebarTransitionsEnabled ? "transition-[margin] duration-300 ease-out" : "transition-none"
+        }`}
+      >
         {children}
       </div>
       <MobileBottomNavigation pathname={pathname} />
@@ -381,20 +448,48 @@ function ShellFrame({
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+  initialSidebarCollapsed = false,
+  initialSidebarPreferenceKnown = true,
+}: {
+  children: ReactNode;
+  initialSidebarCollapsed?: boolean;
+  initialSidebarPreferenceKnown?: boolean;
+}) {
   const router = useRouter();
   const pathname = usePathname();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
+  const [sidebarReady, setSidebarReady] = useState(initialSidebarPreferenceKnown);
+  const [sidebarTransitionsEnabled, setSidebarTransitionsEnabled] = useState(initialSidebarPreferenceKnown);
   const [logoutPending, setLogoutPending] = useState(false);
 
-  useEffect(() => {
-    setSidebarCollapsed(localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1");
-  }, []);
+  useLayoutEffect(() => {
+    if (initialSidebarPreferenceKnown) return;
+    let next = false;
+    try {
+      next = localStorage.getItem(SIDEBAR_PREFERENCE_KEY) === "1";
+    } catch {
+      // Fall back to expanded when the legacy preference cannot be read.
+    }
+    persistSidebarPreference(next);
+    setSidebarCollapsed(next);
+    setSidebarReady(true);
+    let secondFrame: number | undefined;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => setSidebarTransitionsEnabled(true));
+    });
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame !== undefined) window.cancelAnimationFrame(secondFrame);
+    };
+  }, [initialSidebarPreferenceKnown]);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed ? "1" : "0");
-  }, [sidebarCollapsed]);
+  const toggleSidebar = () => {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    persistSidebarPreference(next);
+  };
 
   const logout = async () => {
     if (logoutPending) return;
@@ -419,7 +514,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     <ShellFrame
       pathname={pathname}
       sidebarCollapsed={sidebarCollapsed}
-      onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
+      sidebarReady={sidebarReady}
+      sidebarTransitionsEnabled={sidebarTransitionsEnabled}
+      onToggleCollapsed={toggleSidebar}
       logout={logout}
       logoutPending={logoutPending}
     >

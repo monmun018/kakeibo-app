@@ -69,6 +69,7 @@ describe("ProtectedShell", () => {
     mockPathname = "/dashboard";
     replaceMock.mockReset();
     localStorage.clear();
+    document.cookie = "sidebar-collapsed=; Path=/; Max-Age=0";
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -259,12 +260,49 @@ describe("ProtectedShell", () => {
       </I18nProvider>,
     );
 
-    await waitFor(() => expect(screen.getByLabelText(/collapse sidebar/i)).toBeInTheDocument());
-    await user.click(screen.getByLabelText(/collapse sidebar/i));
+    const collapseButton = await screen.findByRole("button", { name: /collapse sidebar/i });
+    const collapseTooltip = screen.getByRole("tooltip", { name: /collapse sidebar/i });
+    expect(collapseTooltip).toHaveClass("invisible", "opacity-0", "group-hover:visible", "group-focus-visible:visible");
+    await user.click(collapseButton);
 
     expect(localStorage.getItem("sidebar-collapsed")).toBe("1");
-    expect(screen.getByLabelText(/expand sidebar/i)).toBeInTheDocument();
+    expect(document.cookie).toContain("sidebar-collapsed=1");
+    const expandButton = screen.getByRole("button", { name: /expand sidebar/i });
+    expect(within(expandButton).getByTestId("sidebar-brand-mark")).toBeInTheDocument();
+    expect(within(expandButton).getByTestId("sidebar-expand-icon")).toBeInTheDocument();
+    expect(expandButton.className).not.toContain("-right-");
+    const expandTooltip = screen.getByRole("tooltip", { name: /expand sidebar/i });
+    expect(expandTooltip).toHaveClass("invisible", "opacity-0", "group-hover:visible", "group-focus-visible:visible");
+    expect(within(expandButton).getByTestId("sidebar-expand-icon")).toHaveClass(
+      "opacity-0",
+      "group-hover:opacity-100",
+      "group-focus-visible:opacity-100",
+    );
     expect(screen.getByTitle(/overview/i)).toHaveClass("gap-0");
+  });
+
+  it("still toggles when browser preference storage is blocked", async () => {
+    const user = userEvent.setup();
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("storage blocked");
+    });
+
+    try {
+      render(
+        <I18nProvider>
+          <AppShell>
+            <ProtectedShell title="Dashboard" hideContentHeader>
+              <div>Body</div>
+            </ProtectedShell>
+          </AppShell>
+        </I18nProvider>,
+      );
+
+      await user.click(screen.getByRole("button", { name: /collapse sidebar/i }));
+      expect(screen.getByRole("button", { name: /expand sidebar/i })).toBeInTheDocument();
+    } finally {
+      setItemSpy.mockRestore();
+    }
   });
 
   it("integrates Add and More sheets without a mobile drawer trigger", async () => {
