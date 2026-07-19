@@ -2,12 +2,14 @@ import React from "react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 
 const mocks = vi.hoisted(() => ({
   cookieValue: undefined as string | undefined,
+  sidebarValue: undefined as string | undefined,
   read: vi.fn(),
   redirect: vi.fn((destination: string) => {
     throw new Error(`REDIRECT:${destination}`);
@@ -15,7 +17,16 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => mocks.cookieValue ? { value: mocks.cookieValue } : undefined }),
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = name === "__Host-kakeibo_session"
+        ? mocks.cookieValue
+        : name === "sidebar-collapsed"
+          ? mocks.sidebarValue
+          : undefined;
+      return value ? { value } : undefined;
+    },
+  }),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({
@@ -33,6 +44,7 @@ describe("protected server layout", () => {
   beforeEach(() => {
     localStorage.clear();
     mocks.cookieValue = undefined;
+    mocks.sidebarValue = undefined;
     mocks.read.mockReset();
     mocks.redirect.mockClear();
   });
@@ -82,6 +94,59 @@ describe("protected server layout", () => {
     expect(screen.getByText("Loaded child")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /expand sidebar/i })).toBeInTheDocument();
     expect(screen.getAllByTestId("app-shell")).toHaveLength(1);
+  });
+
+  it("server-renders the saved collapsed sidebar state on reload", async () => {
+    const { default: ProtectedLayout } = await import("../app/(protected)/layout");
+    mocks.cookieValue = "A".repeat(43);
+    mocks.sidebarValue = "1";
+    mocks.read.mockResolvedValueOnce({ userId: "user-1" });
+
+    const view = await ProtectedLayout({ children: <div>Dashboard</div> });
+    render(<I18nProvider>{view}</I18nProvider>);
+
+    expect(screen.getByRole("button", { name: /expand sidebar/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /collapse sidebar/i })).not.toBeInTheDocument();
+  });
+
+  it("migrates a legacy local-storage preference without exposing expanded server markup", async () => {
+    const { default: ProtectedLayout } = await import("../app/(protected)/layout");
+    mocks.cookieValue = "A".repeat(43);
+    mocks.read.mockResolvedValueOnce({ userId: "user-1" });
+    localStorage.setItem("sidebar-collapsed", "1");
+
+    const view = await ProtectedLayout({ children: <div>Dashboard</div> });
+    const serverHtml = renderToString(<I18nProvider>{view}</I18nProvider>);
+    expect(serverHtml).toContain('data-sidebar-ready="false"');
+    expect(serverHtml).toContain("lg:invisible");
+    expect(serverHtml).toContain("transition-none");
+    expect(serverHtml).toContain("--sidebar-transition-duration:0ms");
+    expect(serverHtml).not.toContain('class="app-shell-bg h-screen overflow-hidden invisible"');
+
+    render(<I18nProvider>{view}</I18nProvider>);
+    const expandButton = screen.getByRole("button", { name: /expand sidebar/i });
+    expect(expandButton.closest("aside")).toHaveClass("transition-none");
+    expect(document.cookie).toContain("sidebar-collapsed=1");
+  });
+
+  it("reveals the shell when legacy local storage cannot be read", async () => {
+    const { default: ProtectedLayout } = await import("../app/(protected)/layout");
+    mocks.cookieValue = "A".repeat(43);
+    mocks.read.mockResolvedValueOnce({ userId: "user-1" });
+    const getItemSpy = vi.spyOn(Storage.prototype, "getItem").mockImplementationOnce(() => {
+      throw new Error("storage blocked");
+    });
+
+    try {
+      const view = await ProtectedLayout({ children: <div>Dashboard</div> });
+      render(<I18nProvider>{view}</I18nProvider>);
+      expect(screen.getByTestId("app-shell").closest("[data-sidebar-ready]")).toHaveAttribute(
+        "data-sidebar-ready",
+        "true",
+      );
+    } finally {
+      getItemSpy.mockRestore();
+    }
   });
 
   it("keeps the app shell and layout free of browser token auth", () => {
