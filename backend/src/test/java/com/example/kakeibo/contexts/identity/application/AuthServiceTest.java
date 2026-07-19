@@ -10,19 +10,15 @@ import static org.mockito.Mockito.when;
 
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.AuthResult;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.GoogleLoginCommand;
+import com.example.kakeibo.contexts.identity.application.AuthApplicationService.LogoutCommand;
 import com.example.kakeibo.contexts.identity.application.port.DefaultCategoryProvisioningPort;
 import com.example.kakeibo.contexts.identity.application.port.IdentityUserAccessPort;
 import com.example.kakeibo.contexts.identity.application.port.IdentityUserAccessPort.IdentityUser;
 import com.example.kakeibo.contexts.identity.application.port.PasswordResetTokenStorePort;
-import com.example.kakeibo.contexts.identity.application.port.RefreshTokenStorePort;
 import com.example.kakeibo.platform.security.GoogleIdTokenVerifier;
 import com.example.kakeibo.platform.security.GoogleIdTokenVerifier.GoogleIdentity;
-import com.example.kakeibo.platform.security.JwtService;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.Date;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,13 +29,14 @@ class AuthServiceTest {
 
     private static final Instant ACCESS_EXPIRES_AT = Instant.parse("2026-07-12T01:00:00Z");
     private static final Instant REFRESH_EXPIRES_AT = Instant.parse("2026-07-19T00:00:00Z");
+    private static final Instant ABSOLUTE_EXPIRES_AT = Instant.parse("2026-07-25T00:00:00Z");
+    private static final UUID FAMILY_ID = UUID.fromString("90000000-0000-0000-0000-000000000009");
 
     private final IdentityUserAccessPort identityUserAccessPort = mock(IdentityUserAccessPort.class);
     private final DefaultCategoryProvisioningPort defaultCategoryProvisioningPort = mock(DefaultCategoryProvisioningPort.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
-    private final JwtService jwtService = mock(JwtService.class);
     private final GoogleIdTokenVerifier googleIdTokenVerifier = mock(GoogleIdTokenVerifier.class);
-    private final RefreshTokenStorePort refreshTokenStorePort = mock(RefreshTokenStorePort.class);
+    private final RefreshTokenRotationService refreshTokenRotationService = mock(RefreshTokenRotationService.class);
     private final PasswordResetTokenStorePort passwordResetTokenStorePort = mock(PasswordResetTokenStorePort.class);
 
     private AuthService authService;
@@ -50,21 +47,24 @@ class AuthServiceTest {
                 identityUserAccessPort,
                 defaultCategoryProvisioningPort,
                 passwordEncoder,
-                jwtService,
                 googleIdTokenVerifier,
-                refreshTokenStorePort,
+                refreshTokenRotationService,
                 passwordResetTokenStorePort,
                 false);
 
-        when(jwtService.generateAccessToken(any(UUID.class), any(String.class), any(String.class))).thenReturn("access-token");
-        when(jwtService.generateRefreshToken(any(UUID.class), any(String.class), any(String.class), any(UUID.class)))
-                .thenReturn("refresh-token");
-        Claims accessClaims = Jwts.claims();
-        accessClaims.setExpiration(Date.from(ACCESS_EXPIRES_AT));
-        when(jwtService.parseAccessClaims("access-token")).thenReturn(accessClaims);
-        Claims refreshClaims = Jwts.claims();
-        refreshClaims.setExpiration(Date.from(REFRESH_EXPIRES_AT));
-        when(jwtService.parseRefreshClaims("refresh-token")).thenReturn(refreshClaims);
+        when(refreshTokenRotationService.createFamily(any(IdentityUser.class))).thenAnswer(invocation -> {
+            IdentityUser user = invocation.getArgument(0);
+            return new RefreshTokenRotationService.IssuedTokenSet(
+                    user.id(),
+                    "access-token",
+                    "refresh-token",
+                    "Bearer",
+                    FAMILY_ID,
+                    0,
+                    ACCESS_EXPIRES_AT,
+                    REFRESH_EXPIRES_AT,
+                    ABSOLUTE_EXPIRES_AT);
+        });
     }
 
     @Test
@@ -157,5 +157,12 @@ class AuthServiceTest {
 
         assertThat(result.accessToken()).isEqualTo("access-token");
         verify(defaultCategoryProvisioningPort).provisionDefaults(eq(userId), eq("ja"));
+    }
+
+    @Test
+    void logoutDelegatesFamilyScopedRevocation() {
+        authService.logout(new LogoutCommand("refresh-token"));
+
+        verify(refreshTokenRotationService).revokeFamily("refresh-token", "logout", null);
     }
 }

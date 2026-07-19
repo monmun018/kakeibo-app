@@ -10,6 +10,7 @@ import com.example.kakeibo.platform.observability.RequestCorrelationFilter;
 import com.example.kakeibo.contexts.imports.EncryptedPdfException;
 import com.example.kakeibo.contexts.imports.ParseFailureException;
 import com.example.kakeibo.contexts.imports.UnsupportedFormatException;
+import com.example.kakeibo.contexts.identity.application.RefreshGrantException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.Map;
@@ -22,6 +23,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -145,6 +147,24 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleBadRequest(IllegalArgumentException ex, HttpServletRequest request) {
         logWarn(request, HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex);
         return ResponseEntity.badRequest().body(ApiErrorResponse.of("BAD_REQUEST", ex.getMessage()));
+    }
+
+    @ExceptionHandler(RefreshGrantException.class)
+    public ResponseEntity<ApiErrorResponse> handleRefreshGrant(
+            RefreshGrantException ex, HttpServletRequest request) {
+        String errorCode = ex.code().wireCode();
+        logWarn(request, HttpStatus.BAD_REQUEST, errorCode, ex);
+        return ResponseEntity.badRequest().body(ApiErrorResponse.of(errorCode, ex.getMessage()));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ApiErrorResponse> handleResponseStatus(
+            ResponseStatusException ex, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+        String errorCode = status.name();
+        String message = ex.getReason() != null ? ex.getReason() : status.getReasonPhrase();
+        logWarn(request, status, errorCode, ex);
+        return ResponseEntity.status(status).body(ApiErrorResponse.of(errorCode, message));
     }
 
     @ExceptionHandler(Exception.class)

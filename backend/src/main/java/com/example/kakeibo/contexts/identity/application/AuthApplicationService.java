@@ -47,7 +47,7 @@ public class AuthApplicationService {
 
     public record GoogleLoginCommand(String idToken, String locale) {}
 
-    public record RefreshCommand(String refreshToken) {}
+    public record RefreshCommand(String refreshToken, UUID rotationRequestId, String correlationId) {}
 
     public record LogoutCommand(String refreshToken) {}
 
@@ -55,8 +55,17 @@ public class AuthApplicationService {
 
     public record ResetPasswordCommand(String token, String newPassword) {}
 
-    public record AuthResult(UUID userId, String accessToken, String refreshToken, String tokenType,
-            Instant accessTokenExpiresAt, Instant refreshTokenExpiresAt) {}
+    public record AuthResult(
+            UUID userId,
+            String accessToken,
+            String refreshToken,
+            String tokenType,
+            UUID familyId,
+            int refreshTokenGeneration,
+            Instant accessTokenExpiresAt,
+            Instant refreshTokenExpiresAt,
+            Instant idleExpiresAt,
+            Instant absoluteExpiresAt) {}
 
     public record ForgotPasswordResult(String resetToken) {}
 }

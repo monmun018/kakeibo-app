@@ -174,6 +174,23 @@ public class RefreshTokenRotationService {
                 absoluteExpiresAt);
     }
 
+    @Transactional(noRollbackFor = RefreshGrantException.class)
+    public void revokeFamily(String rawToken, String reason, String correlationId) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return;
+        }
+        store.lockByTokenHash(hashSafely(rawToken)).ifPresent(token -> {
+            if (token.familyRevokedAt() == null) {
+                store.revokeFamily(new FamilyRevocation(
+                        token.familyId(),
+                        clock.instant(),
+                        reason,
+                        correlationId,
+                        "refresh_family_revoked"));
+            }
+        });
+    }
+
     private IssuedTokenSet replayOrRevoke(
             LockedRefreshToken parent,
             UUID rotationRequestId,

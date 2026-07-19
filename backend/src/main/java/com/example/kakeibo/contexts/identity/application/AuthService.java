@@ -13,12 +13,8 @@ import com.example.kakeibo.contexts.identity.application.port.IdentityUserAccess
 import com.example.kakeibo.contexts.identity.application.port.IdentityUserAccessPort.IdentityUser;
 import com.example.kakeibo.contexts.identity.application.port.PasswordResetTokenStorePort;
 import com.example.kakeibo.contexts.identity.application.port.PasswordResetTokenStorePort.StoredPasswordResetToken;
-import com.example.kakeibo.contexts.identity.application.port.RefreshTokenStorePort;
-import com.example.kakeibo.contexts.identity.application.port.RefreshTokenStorePort.StoredRefreshToken;
 import com.example.kakeibo.platform.security.GoogleIdTokenVerifier;
 import com.example.kakeibo.platform.security.GoogleIdTokenVerifier.GoogleIdentity;
-import com.example.kakeibo.platform.security.JwtService;
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -33,9 +29,8 @@ public class AuthService {
     private final IdentityUserAccessPort identityUserAccessPort;
     private final DefaultCategoryProvisioningPort defaultCategoryProvisioningPort;
     private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
-    private final RefreshTokenStorePort refreshTokenStorePort;
+    private final RefreshTokenRotationService refreshTokenRotationService;
     private final PasswordResetTokenStorePort passwordResetTokenStorePort;
     private final boolean exposeResetToken;
 
@@ -43,17 +38,15 @@ public class AuthService {
             IdentityUserAccessPort identityUserAccessPort,
             DefaultCategoryProvisioningPort defaultCategoryProvisioningPort,
             PasswordEncoder passwordEncoder,
-            JwtService jwtService,
             GoogleIdTokenVerifier googleIdTokenVerifier,
-            RefreshTokenStorePort refreshTokenStorePort,
+            RefreshTokenRotationService refreshTokenRotationService,
             PasswordResetTokenStorePort passwordResetTokenStorePort,
             @Value("${app.security.password-reset.expose-token:false}") boolean exposeResetToken) {
         this.identityUserAccessPort = identityUserAccessPort;
         this.defaultCategoryProvisioningPort = defaultCategoryProvisioningPort;
         this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
         this.googleIdTokenVerifier = googleIdTokenVerifier;
-        this.refreshTokenStorePort = refreshTokenStorePort;
+        this.refreshTokenRotationService = refreshTokenRotationService;
         this.passwordResetTokenStorePort = passwordResetTokenStorePort;
         this.exposeResetToken = exposeResetToken;
     }
@@ -81,7 +74,7 @@ public class AuthService {
         return issueTokens(user);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AuthResult login(LoginCommand command) {
         enforceRateLimit(command.email());
         IdentityUser user = identityUserAccessPort.findByEmail(command.email())
@@ -102,19 +95,8 @@ public class AuthService {
 
     @Transactional
     public AuthResult refresh(RefreshCommand command) {
-        var claims = jwtService.parseRefreshClaims(command.refreshToken());
-        var userId = claims.getSubject();
-        IdentityUser user = identityUserAccessPort.findById(UUID.fromString(userId))
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
-
-        StoredRefreshToken stored = refreshTokenStorePort
-                .findByToken(command.refreshToken())
-                .orElseThrow(() -> new IllegalArgumentException("Refresh token not recognized"));
-        if (stored.revoked() || stored.expiresAt().isBefore(OffsetDateTime.now(ZoneOffset.UTC))) {
-            throw new IllegalArgumentException("Refresh token expired or revoked");
-        }
-        refreshTokenStorePort.delete(command.refreshToken());
-        return issueTokens(user);
+        return toAuthResult(refreshTokenRotationService.rotate(
+                command.refreshToken(), command.rotationRequestId(), command.correlationId()));
     }
 
     @Transactional
@@ -122,7 +104,7 @@ public class AuthService {
         if (command.refreshToken() == null || command.refreshToken().isBlank()) {
             return;
         }
-        refreshTokenStorePort.delete(command.refreshToken());
+        refreshTokenRotationService.revokeFamily(command.refreshToken(), "logout", null);
     }
 
     @Transactional
@@ -174,25 +156,21 @@ public class AuthService {
     }
 
     private AuthResult issueTokens(IdentityUser user) {
-        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        UUID jti = UUID.randomUUID();
-        String access = jwtService.generateAccessToken(user.id(), user.email(), user.role());
-        String refresh = jwtService.generateRefreshToken(user.id(), user.email(), user.role(), jti);
-        var accessClaims = jwtService.parseAccessClaims(access);
-        var refreshClaims = jwtService.parseRefreshClaims(refresh);
-        Instant accessExpiresAt = accessClaims.getExpiration().toInstant();
-        Instant refreshExpiresAt = refreshClaims.getExpiration().toInstant();
+        return toAuthResult(refreshTokenRotationService.createFamily(user));
+    }
 
-        refreshTokenStorePort.save(new StoredRefreshToken(
-                null,
-                user.id(),
-                refresh,
-                jti,
-                OffsetDateTime.ofInstant(refreshExpiresAt, ZoneOffset.UTC),
-                false,
-                now));
-
-        return new AuthResult(user.id(), access, refresh, "Bearer", accessExpiresAt, refreshExpiresAt);
+    private AuthResult toAuthResult(RefreshTokenRotationService.IssuedTokenSet issued) {
+        return new AuthResult(
+                issued.userId(),
+                issued.accessToken(),
+                issued.refreshToken(),
+                issued.tokenType(),
+                issued.familyId(),
+                issued.generation(),
+                issued.accessTokenExpiresAt(),
+                issued.idleExpiresAt(),
+                issued.idleExpiresAt(),
+                issued.absoluteExpiresAt());
     }
 
     private IdentityUser findOrCreateGoogleUser(GoogleIdentity googleIdentity, String locale) {

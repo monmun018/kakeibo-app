@@ -60,6 +60,7 @@ app:
       idle-expiration-seconds: ${AUTH_REFRESH_IDLE_EXP_SECONDS:86400}
       absolute-expiration-seconds: ${AUTH_REFRESH_ABSOLUTE_EXP_SECONDS:604800}
       replay-ttl-seconds: ${AUTH_REFRESH_REPLAY_TTL_SECONDS:120}
+      cleanup-delay-ms: ${AUTH_REFRESH_REPLAY_CLEANUP_DELAY_MS:60000}
     refresh-cookie:
       max-age-seconds: ${JWT_REFRESH_EXP_SECONDS:604800}
       secure: ${AUTH_COOKIE_SECURE:false}

@@ -142,6 +142,16 @@ class RefreshTokenRotationServiceTest {
     }
 
     @Test
+    void logoutRevokesOnlyTheFamilyResolvedFromItsRefreshToken() {
+        service.revokeFamily(rawToken, "logout", "correlation-logout");
+
+        ArgumentCaptor<FamilyRevocation> revocation = ArgumentCaptor.forClass(FamilyRevocation.class);
+        verify(store).revokeFamily(revocation.capture());
+        assertThat(revocation.getValue().familyId()).isEqualTo(FAMILY_ID);
+        assertThat(revocation.getValue().reason()).isEqualTo("logout");
+    }
+
+    @Test
     void returnsTheExactPriorResponseForTheSameRequestWithinReplayTtl() {
         RefreshTokenRotationService.IssuedTokenSet first = service.rotate(rawToken, REQUEST_ID, "correlation-1");
         ArgumentCaptor<RotationCommit> initialCommit = ArgumentCaptor.forClass(RotationCommit.class);
