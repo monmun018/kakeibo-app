@@ -1081,7 +1081,6 @@ export default function CalendarPage() {
                       locale={locale}
                       currency={calendarCurrency}
                       ariaLabel={dayAriaLabel}
-                      txnsLabel={t("calendar.labels.txns")}
                       addLabel={t("calendar.actions.add")}
                       onSelect={() => selectDay(key)}
                       onAdd={() => addWithDate(key)}

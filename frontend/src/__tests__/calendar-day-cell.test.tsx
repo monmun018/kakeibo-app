@@ -34,7 +34,6 @@ function renderCell(
     locale: "en-US",
     currency: "JPY",
     ariaLabel: "July 12, 3 expenses, 2 incomes",
-    txnsLabel: "transactions",
     addLabel: "Add transaction",
     onSelect: vi.fn(),
     onAdd: vi.fn(),
@@ -56,13 +55,13 @@ describe("calendar compact amount", () => {
   });
 });
 
-describe("CalendarDayCell mobile presentation", () => {
+describe("CalendarDayCell shared presentation", () => {
   it("shows only the day for an empty date", () => {
     const { container } = renderCell(baseAggregate);
-    const mobile = container.querySelector('[data-ui="calendar-day-mobile"]') as HTMLElement;
+    const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(mobile).toHaveTextContent("12");
-    expect(mobile).not.toHaveTextContent(/[↓↑↔]/);
+    expect(content).toHaveTextContent("12");
+    expect(content).not.toHaveTextContent(/[↓↑↔]/);
   });
 
   it("shows expense count and amount for an expense-only date", () => {
@@ -73,9 +72,9 @@ describe("CalendarDayCell mobile presentation", () => {
       expenseCount: 3,
       transactionCount: 3,
     });
-    const mobile = container.querySelector('[data-ui="calendar-day-mobile"]') as HTMLElement;
+    const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(mobile).toHaveTextContent("↓3 ¥4.8k");
+    expect(content).toHaveTextContent("↓3 ¥4.8k");
   });
 
   it("shows income count without amount for an income-only date", () => {
@@ -86,13 +85,13 @@ describe("CalendarDayCell mobile presentation", () => {
       incomeCount: 2,
       transactionCount: 2,
     });
-    const mobile = container.querySelector('[data-ui="calendar-day-mobile"]') as HTMLElement;
+    const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(mobile).toHaveTextContent("↑2");
-    expect(mobile).not.toHaveTextContent("1.5k");
+    expect(content).toHaveTextContent("↑2");
+    expect(content).not.toHaveTextContent("1.5k");
   });
 
-  it("shows both compact amounts for a mixed date and preserves desktop details", () => {
+  it("shows one compact summary at every breakpoint", () => {
     const { container } = renderCell({
       ...baseAggregate,
       incomeTotal: 1_500,
@@ -103,18 +102,16 @@ describe("CalendarDayCell mobile presentation", () => {
       transactionCount: 5,
       topCategories: [{ categoryId: "food", categoryName: "Food", amount: 4_800 }],
     });
-    const mobile = container.querySelector('[data-ui="calendar-day-mobile"]') as HTMLElement;
-    const desktop = container.querySelector('[data-ui="calendar-day-desktop"]') as HTMLElement;
+    const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(mobile).toHaveTextContent("↓3 ¥4.8k");
-    expect(mobile).toHaveTextContent("↑2 ¥1.5k");
-    expect(mobile).not.toHaveTextContent("transactions");
-    expect(mobile.querySelector("button")).not.toBeInTheDocument();
-
-    expect(desktop).toHaveTextContent("-3,300");
-    expect(desktop).toHaveTextContent("5 transactions");
-    expect(within(desktop).getByLabelText("Food")).toBeInTheDocument();
-    expect(within(desktop).getByRole("button", { name: "Add transaction" })).toHaveClass("hidden", "md:inline-flex");
+    expect(content).toHaveTextContent("↓3 ¥4.8k");
+    expect(content).toHaveTextContent("↑2 ¥1.5k");
+    expect(content).not.toHaveTextContent("-3,300");
+    expect(content).not.toHaveTextContent("5 transactions");
+    expect(within(content).queryByLabelText("Food")).not.toBeInTheDocument();
+    expect(within(content).getByRole("button", { name: "Add transaction" })).toHaveClass("hidden", "md:inline-flex");
+    expect(container.querySelector('[data-ui="calendar-day-mobile"]')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-ui="calendar-day-desktop"]')).not.toBeInTheDocument();
   });
 
   it("shows transfer activity without making the date look empty", () => {
@@ -123,9 +120,9 @@ describe("CalendarDayCell mobile presentation", () => {
       transferCount: 2,
       transactionCount: 2,
     });
-    const mobile = container.querySelector('[data-ui="calendar-day-mobile"]') as HTMLElement;
+    const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(mobile).toHaveTextContent("↔2");
+    expect(content).toHaveTextContent("↔2");
   });
 
   it("keeps all interactions on the accessible outer cell", () => {
