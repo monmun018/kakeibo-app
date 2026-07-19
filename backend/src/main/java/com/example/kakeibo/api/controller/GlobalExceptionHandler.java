@@ -6,6 +6,10 @@ import com.example.kakeibo.api.error.FeatureTemporarilyDisabledException;
 import com.example.kakeibo.api.error.ImportConflictException;
 import com.example.kakeibo.api.error.NotFoundException;
 import com.example.kakeibo.api.error.UnprocessableException;
+import com.example.kakeibo.contexts.identity.application.AuthEmailAlreadyRegisteredException;
+import com.example.kakeibo.contexts.identity.application.AuthGoogleFailedException;
+import com.example.kakeibo.contexts.identity.application.AuthInvalidCredentialsException;
+import com.example.kakeibo.contexts.identity.application.AuthRateLimitedException;
 import com.example.kakeibo.platform.observability.RequestCorrelationFilter;
 import com.example.kakeibo.contexts.imports.EncryptedPdfException;
 import com.example.kakeibo.contexts.imports.ParseFailureException;
@@ -17,6 +21,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -29,6 +34,42 @@ import org.springframework.web.server.ResponseStatusException;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(AuthEmailAlreadyRegisteredException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuthEmailAlreadyRegistered(
+            AuthEmailAlreadyRegisteredException ex, HttpServletRequest request) {
+        logAuthFailure(request, HttpStatus.CONFLICT, "AUTH_EMAIL_ALREADY_REGISTERED", ex);
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiErrorResponse.of("AUTH_EMAIL_ALREADY_REGISTERED", "Email already registered"));
+    }
+
+    @ExceptionHandler(AuthInvalidCredentialsException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuthInvalidCredentials(
+            AuthInvalidCredentialsException ex, HttpServletRequest request) {
+        logAuthFailure(request, HttpStatus.UNAUTHORIZED, "AUTH_INVALID_CREDENTIALS", ex);
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ApiErrorResponse.of("AUTH_INVALID_CREDENTIALS", "Authentication failed"));
+    }
+
+    @ExceptionHandler(AuthRateLimitedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuthRateLimited(
+            AuthRateLimitedException ex, HttpServletRequest request) {
+        logAuthFailure(request, HttpStatus.TOO_MANY_REQUESTS, "AUTH_RATE_LIMITED", ex);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+                .body(ApiErrorResponse.of(
+                        "AUTH_RATE_LIMITED",
+                        "Too many authentication attempts",
+                        Map.of("retryAfterSeconds", ex.retryAfterSeconds())));
+    }
+
+    @ExceptionHandler(AuthGoogleFailedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuthGoogleFailed(
+            AuthGoogleFailedException ex, HttpServletRequest request) {
+        logAuthFailure(request, HttpStatus.UNAUTHORIZED, "AUTH_GOOGLE_FAILED", ex);
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ApiErrorResponse.of("AUTH_GOOGLE_FAILED", "Google authentication failed"));
+    }
 
     public ResponseEntity<ApiErrorResponse> handleNotFound(NotFoundException ex) {
         return handleNotFound(ex, null);
@@ -184,6 +225,18 @@ public class GlobalExceptionHandler {
                 request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_REQUEST_ID) : "-",
                 request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_AUTH_USER_ID) : "-",
                 ex.getMessage());
+    }
+
+    private void logAuthFailure(HttpServletRequest request, HttpStatus status, String errorCode, Exception ex) {
+        log.warn(
+                "HTTP auth failed method={} path={} status={} errorCode={} requestId={} authUserId={} exceptionType={}",
+                request != null ? request.getMethod() : "-",
+                request != null ? request.getRequestURI() : "-",
+                status.value(),
+                errorCode,
+                request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_REQUEST_ID) : "-",
+                request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_AUTH_USER_ID) : "-",
+                ex.getClass().getSimpleName());
     }
 
     private void logError(HttpServletRequest request, HttpStatus status, String errorCode, Exception ex) {
