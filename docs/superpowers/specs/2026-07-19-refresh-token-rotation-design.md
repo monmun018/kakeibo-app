@@ -1,6 +1,6 @@
 # Refresh Token Rotation Design
 
-**Status:** Pending written-spec review
+**Status:** Approved for implementation planning
 
 **Date:** 2026-07-19
 
