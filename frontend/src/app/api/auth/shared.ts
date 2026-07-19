@@ -138,6 +138,26 @@ async function publicAuthError(upstream: Response): Promise<NextResponse | null>
   if (!error || typeof error !== "object") return null;
   const candidate = error as Record<string, unknown>;
   const code = candidate.code;
+  if (code === "VALIDATION_ERROR" && upstream.status === 400) {
+    const details = candidate.details;
+    const fields = details && typeof details === "object"
+      ? (details as Record<string, unknown>).fields
+      : undefined;
+    const safeFields = fields && typeof fields === "object"
+      ? Object.fromEntries(Object.entries(fields as Record<string, unknown>).flatMap(([field, value]) => {
+          if (!value || typeof value !== "object") return [];
+          const violation = value as Record<string, unknown>;
+          if (typeof violation.messageKey !== "string") return [];
+          return [[field, {
+            messageKey: violation.messageKey,
+            ...(typeof violation.constraint === "string" ? { constraint: violation.constraint } : {}),
+          }]];
+        }))
+      : {};
+    return privateJson({
+      error: { code, message: "Validation failed", details: { fields: safeFields } },
+    }, 400);
+  }
   if (typeof code !== "string" || !(code in AUTH_ERROR_CONTRACTS)) return null;
   const contract = AUTH_ERROR_CONTRACTS[code as keyof typeof AUTH_ERROR_CONTRACTS];
   if (upstream.status !== contract.status) return null;

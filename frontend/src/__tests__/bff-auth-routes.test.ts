@@ -255,6 +255,32 @@ describe("opaque-session auth Route Handlers", () => {
     });
   });
 
+  it("forwards only safe validation field metadata", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "raw validation message",
+        details: {
+          fields: {
+            email: { messageKey: "apiErrors.validation.email", constraint: "Email", rejectedValue: "private" },
+          },
+          internal: "must-not-leak",
+        },
+      },
+    }, { status: 400 }));
+
+    const response = await login(mutation("/api/auth/login", { email: "bad", password: "secret" }));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Validation failed",
+        details: { fields: { email: { messageKey: "apiErrors.validation.email", constraint: "Email" } } },
+      },
+    });
+  });
+
   it("maps the product registration fields to the private Spring contract", async () => {
     const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(tokenResponse));
 
