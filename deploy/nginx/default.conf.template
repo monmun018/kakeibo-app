@@ -1,6 +1,6 @@
 map $http_upgrade $connection_upgrade {
     default upgrade;
-    "" close;
+    "" "";
 }
 
 upstream kakeibo_frontend {
@@ -19,6 +19,7 @@ server {
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
+    http2 on;
     server_name ${PUBLIC_HOST};
 
     ssl_certificate /etc/nginx/tls/server.crt;
