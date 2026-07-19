@@ -154,4 +154,3 @@ gh pr create --draft --base master --head feat/frontend-calendar-cell-parity --t
 ```
 
 The PR body must link PEA-13, describe the shared primitive and removed desktop-only presentation, and list focused tests, full tests, lint, and build results.
-

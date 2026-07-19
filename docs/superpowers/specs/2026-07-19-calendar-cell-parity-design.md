@@ -49,4 +49,3 @@ The previous desktop-only net amount, localized transaction count, and category 
 - A reusable `CalendarCellActivitySummary` primitive owns activity-row rendering.
 - No Calendar data fetch, API, or non-Month behavior changes.
 - Existing interactions remain covered by regression tests.
-
