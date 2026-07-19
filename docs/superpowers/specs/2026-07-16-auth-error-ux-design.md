@@ -128,7 +128,7 @@ Rules:
 
 An incoming request reserves its attempt before credential lookup or duplicate-email lookup. Spring bean validation still runs before the service, so requests rejected by request DTO validation do not consume an application-level bucket.
 
-When a window has expired, the next request starts a new window with count `1`. A successful login removes its email bucket immediately after password verification and before returning tokens. Failed login attempts remain counted. A request rejected by the limiter does not perform credential lookup.
+When a window has expired, the next request starts a new window with count `1`. A successful login removes its email bucket only after token issuance succeeds. Invalid credentials and token/session issuance failures remain counted. A request rejected by the limiter does not perform credential lookup.
 
 Registration checks the email and client buckets for the same request. The operation is synchronized inside the process so a rejected request cannot partially consume one registration bucket while leaving the other unchanged. A successful registration does not reset registration buckets.
 

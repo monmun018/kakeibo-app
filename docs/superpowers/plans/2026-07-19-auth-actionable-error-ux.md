@@ -12,7 +12,7 @@
 
 - Duplicate registration returns HTTP 409 with `AUTH_EMAIL_ALREADY_REGISTERED`; pre-check and `users_email_key` race return the same body.
 - Unknown-email and wrong-password login return identical HTTP 401 responses with `AUTH_INVALID_CREDENTIALS`.
-- Login allows 5 attempts per normalized-email digest in 10 minutes and clears that bucket after successful password verification.
+- Login allows 5 attempts per normalized-email digest in 10 minutes and clears that bucket only after token issuance succeeds.
 - Registration allows 5 attempts per normalized-email digest and 20 attempts per server-resolved client digest in 10 minutes.
 - Normalize email with `trim()` and lowercase using `Locale.ROOT`; limiter keys and logs never contain raw email.
 - The registration client identifier comes from `getRemoteAddr()` on the direct Spring path or nginx-overwritten `X-Real-IP` on the BFF path; browser body values and `X-Forwarded-For` are ignored.
@@ -248,7 +248,7 @@ verify(identityUserAccessPort).findByEmail("user@example.com");
 verify(identityUserAccessPort).save(argThat(user -> user.email().equals("user@example.com")));
 ```
 
-Add duplicate pre-check, `DuplicateIdentityEmailException` race translation, unknown email and wrong password both producing `AuthInvalidCredentialsException`, successful login calling `resetLogin(normalizedEmail)`, failed login never resetting, and verifier `IllegalArgumentException` becoming `AuthGoogleFailedException`. Verify a persistence failure after successful Google verification is not wrapped.
+Add duplicate pre-check, `DuplicateIdentityEmailException` race translation, unknown email and wrong password both producing `AuthInvalidCredentialsException`, successful login calling `resetLogin(normalizedEmail)`, failed credential or token issuance never resetting, and verifier `IllegalArgumentException` becoming `AuthGoogleFailedException`. Verify a persistence failure after successful Google verification is not wrapped.
 
 - [ ] **Step 2: Add failing adapter and controller tests**
 
@@ -287,7 +287,7 @@ try {
 }
 ```
 
-Login reserves before lookup, uses normalized email for lookup, throws the same typed exception for empty lookup and failed password match, then resets the bucket and issues tokens.
+Login reserves before lookup, uses normalized email for lookup, throws the same typed exception for empty lookup and failed password match, issues tokens, and resets the bucket only after issuance succeeds.
 
 Google wraps only the verifier call:
 
