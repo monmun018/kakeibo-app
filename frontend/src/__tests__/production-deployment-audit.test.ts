@@ -10,6 +10,7 @@ const envExamplePath = path.join(repositoryRoot, ".env.example");
 const nginxPath = path.join(repositoryRoot, "deploy/nginx/default.conf.template");
 const englishOperationsPath = path.join(repositoryRoot, "docs/en/20_technical/operations/deployment-observability-and-security.md");
 const vietnameseOperationsPath = path.join(repositoryRoot, "docs/vi/20_technical/operations/deployment-observability-and-security.md");
+const dockerBuildWorkflowPath = path.join(repositoryRoot, ".github/workflows/docker-build-check.yml");
 const observabilityComposePath = path.join(repositoryRoot, "deploy/observability/docker-compose.yml");
 const observabilityEnvExamplePath = path.join(repositoryRoot, "deploy/observability/.env.example");
 
@@ -24,6 +25,7 @@ describe("production HTTPS deployment", () => {
   const nginx = fs.existsSync(nginxPath) ? fs.readFileSync(nginxPath, "utf8") : "";
   const observabilityCompose = fs.readFileSync(observabilityComposePath, "utf8");
   const observabilityEnvExample = fs.readFileSync(observabilityEnvExamplePath, "utf8");
+  const dockerBuildWorkflow = fs.readFileSync(dockerBuildWorkflowPath, "utf8");
 
   it("requires refresh replay encryption only in the backend runtime", () => {
     const backendService = serviceBlock(compose, "backend");
@@ -34,6 +36,7 @@ describe("production HTTPS deployment", () => {
     expect(backendService).toContain("AUTH_TOKEN_ENCRYPTION_KEY_VERSION: ${AUTH_TOKEN_ENCRYPTION_KEY_VERSION:-v1}");
     expect(frontendService).not.toContain("AUTH_TOKEN_ENCRYPTION_KEY");
     expect(developmentBackend).toContain("AUTH_TOKEN_ENCRYPTION_KEY:");
+    expect(dockerBuildWorkflow).toMatch(/AUTH_TOKEN_ENCRYPTION_KEY: [A-Za-z0-9+/]{43}=/);
   });
 
   it("documents a secret-free maintenance deployment and bounded key rotation", () => {

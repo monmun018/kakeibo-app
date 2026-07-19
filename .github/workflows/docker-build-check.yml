@@ -221,6 +221,7 @@ jobs:
       - name: Validate Docker Compose config
         env:
           APP_ORIGIN: https://192.0.2.10
+          AUTH_TOKEN_ENCRYPTION_KEY: QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=
           AWS_ACCESS_KEY_ID: dummy
           AWS_SECRET_ACCESS_KEY: dummy
           BFF_SHARED_SECRET: dummy
