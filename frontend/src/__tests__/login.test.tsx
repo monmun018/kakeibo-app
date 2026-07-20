@@ -45,7 +45,8 @@ describe("LoginPage", () => {
     expect(view.getByRole("heading", { name: /log in/i })).toBeInTheDocument();
     expect(view.getByText(/kakeibo/i)).toBeInTheDocument();
     expect(view.getByLabelText(/^email$/i)).toBeInTheDocument();
-    expect(view.getByPlaceholderText("••••••••")).toBeInTheDocument();
+    expect(view.getByPlaceholderText("••••••••")).not.toHaveAttribute("minlength");
+    expect(view.queryByText("Minimum 6 characters.")).not.toBeInTheDocument();
     expect(view.getByRole("button", { name: /create account/i })).toBeInTheDocument();
     expect(view.getByRole("button", { name: /log in/i })).toBeInTheDocument();
     expect(view.queryByRole("link", { name: /forgot password/i })).not.toBeInTheDocument();
@@ -66,6 +67,8 @@ describe("LoginPage", () => {
     expect(view.getByLabelText(/^first name$/i)).toBeInTheDocument();
     expect(view.queryByLabelText(/^gender$/i)).not.toBeInTheDocument();
     expect(view.getByLabelText(/^email$/i)).toHaveAttribute("type", "email");
+    expect(view.getByPlaceholderText("••••••••")).toHaveAttribute("minlength", "6");
+    expect(view.getByText("Minimum 6 characters.")).toBeInTheDocument();
     expect(view.getByRole("button", { name: /back to log in/i })).toBeInTheDocument();
   });
 
@@ -256,6 +259,75 @@ describe("LoginPage", () => {
     const password = view.getByPlaceholderText("••••••••");
     expect(password).toHaveValue("");
     await waitFor(() => expect(password).toHaveFocus());
+  });
+
+  it("shows localized registration validation details without exposing backend metadata", async () => {
+    vi.stubGlobal("fetch", authFetch(400, {
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Validation failed",
+        details: {
+          fields: {
+            password: { messageKey: "apiErrors.validation.size", constraint: "Size" },
+          },
+        },
+      },
+    }));
+    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+    fireEvent.click(view.getByRole("button", { name: /create account/i }));
+    fireEvent.change(view.getByLabelText(/^last name$/i), { target: { value: "Doe" } });
+    fireEvent.change(view.getByLabelText(/^first name$/i), { target: { value: "Jane" } });
+    fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "jane@example.com" } });
+    fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "short" } });
+    fireEvent.submit(view.container.querySelector("form")!);
+
+    const alert = await view.findByRole("alert");
+    expect(alert).toHaveTextContent("Some information needs attention");
+    expect(alert).toHaveTextContent("Password: The length is invalid.");
+    expect(alert).not.toHaveTextContent("Validation failed");
+    expect(alert).not.toHaveTextContent("Size");
+  });
+
+  it("maps validation feedback generically instead of special-casing passwords", async () => {
+    vi.stubGlobal("fetch", authFetch(400, {
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Validation failed",
+        details: {
+          fields: {
+            email: { messageKey: "apiErrors.validation.email", constraint: "Email" },
+          },
+        },
+      },
+    }));
+    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+    fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "invalid" } });
+    fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "secret" } });
+    fireEvent.submit(view.container.querySelector("form")!);
+
+    const alert = await view.findByRole("alert");
+    expect(alert).toHaveTextContent("Some information needs attention");
+    expect(alert).toHaveTextContent("Email: Enter a valid email address.");
+  });
+
+  it("clears registration name validation when the user edits the name", async () => {
+    vi.stubGlobal("fetch", authFetch(400, {
+      error: {
+        code: "VALIDATION_ERROR",
+        details: {
+          fields: {
+            name: { messageKey: "apiErrors.validation.size", constraint: "Size" },
+          },
+        },
+      },
+    }));
+    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+    fireEvent.click(view.getByRole("button", { name: /create account/i }));
+    fireEvent.submit(view.container.querySelector("form")!);
+    expect(await view.findByRole("alert")).toHaveTextContent("Name: The length is invalid.");
+
+    fireEvent.change(view.getByLabelText(/^first name$/i), { target: { value: "Jane" } });
+    expect(view.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("uses privacy-preserving credential copy and focuses the accessible alert", async () => {

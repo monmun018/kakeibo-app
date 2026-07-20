@@ -45,6 +45,8 @@ describe("API error presentation", () => {
     const error = apiRequestError({ error: { code: "INTERNAL_ERROR", message: "Internal server error" } }, t);
 
     expect(error.message).toContain("Please try again later");
+    expect(error.description).toBe("Your data was not changed. Please try again later.");
+    expect(error.description).not.toContain("Internal server error");
     expect(error.code).toBe("INTERNAL_ERROR");
   });
 
@@ -78,6 +80,7 @@ describe("API error presentation", () => {
   it("has complete actionable auth feedback in every supported locale", () => {
     const expected = {
       en: {
+        "auth.passwordHint": "Minimum 6 characters.",
         "auth.feedback.emailAlreadyRegistered.title": "This email is already in use",
         "auth.feedback.emailAlreadyRegistered.description": "This email is linked to an account. You can log in or use a different email.",
         "auth.feedback.emailAlreadyRegistered.logIn": "Log in",
@@ -91,6 +94,7 @@ describe("API error presentation", () => {
         "auth.feedback.retry": "Retry",
       },
       ja: {
+        "auth.passwordHint": "6文字以上で入力してください。",
         "auth.feedback.emailAlreadyRegistered.title": "このメールアドレスは使用されています",
         "auth.feedback.emailAlreadyRegistered.description": "このメールアドレスはアカウントに登録されています。ログインするか、別のメールアドレスを使用してください。",
         "auth.feedback.emailAlreadyRegistered.logIn": "ログイン",
@@ -104,6 +108,7 @@ describe("API error presentation", () => {
         "auth.feedback.retry": "再試行",
       },
       vi: {
+        "auth.passwordHint": "Tối thiểu 6 ký tự.",
         "auth.feedback.emailAlreadyRegistered.title": "Email này đã được sử dụng",
         "auth.feedback.emailAlreadyRegistered.description": "Địa chỉ email này đã gắn với một tài khoản. Bạn có thể đăng nhập hoặc dùng một email khác.",
         "auth.feedback.emailAlreadyRegistered.logIn": "Đăng nhập",
