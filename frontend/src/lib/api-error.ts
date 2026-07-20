@@ -14,6 +14,7 @@ export type Translate = (key: string, params?: Record<string, string | number>) 
 export type ParsedApiError = {
   code?: string;
   serverMessage?: string;
+  details: Record<string, unknown>;
   fields: Record<string, { messageKey: string; params?: Record<string, string | number> }>;
 };
 
@@ -23,13 +24,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function parseApiError(payload: unknown): ParsedApiError {
   if (!isRecord(payload)) {
-    return { code: "UNKNOWN", fields: {} };
+    return { code: "UNKNOWN", details: {}, fields: {} };
   }
 
   const body = (isRecord(payload.error) ? payload.error : payload) as ApiErrorPayload["error"];
   const code = typeof body?.code === "string" ? body.code : undefined;
   const serverMessage = typeof body?.message === "string" ? body.message.trim() : "";
-  const rawFields = isRecord(body?.details) && isRecord(body.details.fields) ? body.details.fields : {};
+  const details = isRecord(body?.details) ? body.details : {};
+  const rawFields = isRecord(details.fields) ? details.fields : {};
   const fields = Object.fromEntries(Object.entries(rawFields).map(([field, violation]) => {
     if (!isRecord(violation) || typeof violation.messageKey !== "string") {
       return [field, { messageKey: "apiErrors.validation.invalid" }];
@@ -40,7 +42,7 @@ export function parseApiError(payload: unknown): ParsedApiError {
     return [field, { messageKey: violation.messageKey, params }];
   }));
 
-  return { code, serverMessage, fields };
+  return { code, serverMessage, details, fields };
 }
 
 function translatedOrFallback(
@@ -75,6 +77,7 @@ export function presentApiError(payload: unknown, t: Translate) {
 
 export class ApiRequestError extends Error {
   readonly code?: string;
+  readonly details: ParsedApiError["details"];
   readonly fields: ParsedApiError["fields"];
   readonly title: string;
 
@@ -83,6 +86,7 @@ export class ApiRequestError extends Error {
     this.name = "ApiRequestError";
     this.title = error.title;
     this.code = error.code;
+    this.details = error.details;
     this.fields = error.fields;
   }
 }

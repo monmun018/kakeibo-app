@@ -129,7 +129,11 @@ describe("opaque-session auth Route Handlers", () => {
       Response.json(tokenResponse),
     );
 
-    const response = await handler(mutation(`/api/auth/${name}`, body));
+    const response = await handler(mutation(
+      `/api/auth/${name}`,
+      body,
+      name === "register" ? { "X-Real-IP": "203.0.113.9" } : {},
+    ));
 
     expect(fetcher).toHaveBeenCalledWith(
       `http://spring:8080/internal/bff/auth/${name}`,
@@ -139,7 +143,7 @@ describe("opaque-session auth Route Handlers", () => {
           "Content-Type": "application/json",
           "X-BFF-Secret": "bff-secret",
         }),
-        body: JSON.stringify(body),
+        body: JSON.stringify(name === "register" ? { ...body, clientIdentifier: "203.0.113.9" } : body),
       }),
     );
     expect(sessionMocks.create).toHaveBeenCalledWith(tokenResponse.userId, {
@@ -218,6 +222,69 @@ describe("opaque-session auth Route Handlers", () => {
     expectNoStore(response);
   });
 
+  it("forwards only the stable invalid-credentials contract without creating a session", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
+      error: { code: "AUTH_INVALID_CREDENTIALS", message: "Authentication failed" },
+    }, { status: 401 }));
+
+    const response = await login(mutation("/api/auth/login", { email: "a@example.com", password: "wrong" }));
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({
+      error: { code: "AUTH_INVALID_CREDENTIALS", message: "Authentication failed" },
+    });
+    expect(sessionMocks.create).not.toHaveBeenCalled();
+    expectNoStore(response);
+  });
+
+  it("forwards a validated rate-limit duration and Retry-After header", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
+      error: {
+        code: "AUTH_RATE_LIMITED",
+        message: "Too many authentication attempts",
+        details: { retryAfterSeconds: 121 },
+      },
+    }, { status: 429, headers: { "Retry-After": "121" } }));
+
+    const response = await login(mutation("/api/auth/login", { email: "a@example.com", password: "wrong" }));
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("121");
+    expect(await response.json()).toEqual({
+      error: {
+        code: "AUTH_RATE_LIMITED",
+        message: "Too many authentication attempts",
+        details: { retryAfterSeconds: 121 },
+      },
+    });
+  });
+
+  it("forwards only safe validation field metadata", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "raw validation message",
+        details: {
+          fields: {
+            email: { messageKey: "apiErrors.validation.email", constraint: "Email", rejectedValue: "private" },
+          },
+          internal: "must-not-leak",
+        },
+      },
+    }, { status: 400 }));
+
+    const response = await login(mutation("/api/auth/login", { email: "bad", password: "secret" }));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Validation failed",
+        details: { fields: { email: { messageKey: "apiErrors.validation.email", constraint: "Email" } } },
+      },
+    });
+  });
+
   it("maps the product registration fields to the private Spring contract", async () => {
     const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(tokenResponse));
 
@@ -228,7 +295,8 @@ describe("opaque-session auth Route Handlers", () => {
       lastName: "Lovelace",
       phone: "ignored",
       locale: "en",
-    }));
+      clientIdentifier: "browser-spoof",
+    }, { "X-Real-IP": "203.0.113.9", "X-Forwarded-For": "198.51.100.44" }));
 
     expect(fetcher).toHaveBeenCalledWith(
       "http://spring:8080/internal/bff/auth/register",
@@ -238,6 +306,35 @@ describe("opaque-session auth Route Handlers", () => {
           password: "secret",
           name: "Ada Lovelace",
           locale: "en",
+          clientIdentifier: "203.0.113.9",
+        }),
+      }),
+    );
+  });
+
+  it("warns without PII and uses the shared unknown bucket when the trusted client header is missing", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(tokenResponse));
+
+    await register(mutation("/api/auth/register", {
+      email: "ada@example.com",
+      password: "secret",
+      name: "Ada Lovelace",
+      locale: "en",
+      clientIdentifier: "browser-spoof",
+    }, { "X-Forwarded-For": "198.51.100.44" }));
+
+    expect(warn).toHaveBeenCalledWith("Registration client identifier unavailable; using shared unknown rate-limit bucket");
+    expect(warn.mock.calls.flat().join(" ")).not.toMatch(/ada@example\.com|198\.51\.100\.44|browser-spoof/);
+    expect(fetcher).toHaveBeenCalledWith(
+      "http://spring:8080/internal/bff/auth/register",
+      expect.objectContaining({
+        body: JSON.stringify({
+          email: "ada@example.com",
+          password: "secret",
+          name: "Ada Lovelace",
+          locale: "en",
+          clientIdentifier: "unknown",
         }),
       }),
     );

@@ -9,6 +9,7 @@ import com.example.kakeibo.contexts.identity.application.AuthApplicationService.
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.RegisterCommand;
 import com.example.kakeibo.contexts.identity.application.AuthApplicationService.ResetPasswordCommand;
 import com.example.kakeibo.contexts.identity.application.port.DefaultCategoryProvisioningPort;
+import com.example.kakeibo.contexts.identity.application.port.DuplicateIdentityEmailException;
 import com.example.kakeibo.contexts.identity.application.port.IdentityUserAccessPort;
 import com.example.kakeibo.contexts.identity.application.port.IdentityUserAccessPort.IdentityUser;
 import com.example.kakeibo.contexts.identity.application.port.PasswordResetTokenStorePort;
@@ -32,6 +33,7 @@ public class AuthService {
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
     private final RefreshTokenRotationService refreshTokenRotationService;
     private final PasswordResetTokenStorePort passwordResetTokenStorePort;
+    private final AuthRateLimiter authRateLimiter;
     private final boolean exposeResetToken;
 
     public AuthService(
@@ -41,6 +43,7 @@ public class AuthService {
             GoogleIdTokenVerifier googleIdTokenVerifier,
             RefreshTokenRotationService refreshTokenRotationService,
             PasswordResetTokenStorePort passwordResetTokenStorePort,
+            AuthRateLimiter authRateLimiter,
             @Value("${app.security.password-reset.expose-token:false}") boolean exposeResetToken) {
         this.identityUserAccessPort = identityUserAccessPort;
         this.defaultCategoryProvisioningPort = defaultCategoryProvisioningPort;
@@ -48,46 +51,62 @@ public class AuthService {
         this.googleIdTokenVerifier = googleIdTokenVerifier;
         this.refreshTokenRotationService = refreshTokenRotationService;
         this.passwordResetTokenStorePort = passwordResetTokenStorePort;
+        this.authRateLimiter = authRateLimiter;
         this.exposeResetToken = exposeResetToken;
     }
 
     @Transactional
     public AuthResult register(RegisterCommand command) {
-        if (identityUserAccessPort.findByEmail(command.email()).isPresent()) {
-            throw new IllegalArgumentException("Email already registered");
+        authRateLimiter.reserveRegistration(command.email(), command.clientIdentifier());
+        String normalizedEmail = authRateLimiter.normalizeEmail(command.email());
+        if (identityUserAccessPort.findByEmail(normalizedEmail).isPresent()) {
+            throw new AuthEmailAlreadyRegisteredException();
         }
         if (command.password().length() < 6) {
             throw new IllegalArgumentException("Password too short");
         }
         OffsetDateTime now = OffsetDateTime.now();
-        IdentityUser user = identityUserAccessPort.save(new IdentityUser(
-                null,
-                command.email(),
-                command.name(),
-                passwordEncoder.encode(command.password()),
-                null,
-                "USER",
-                "VND",
-                now,
-                now));
+        IdentityUser user;
+        try {
+            user = identityUserAccessPort.save(new IdentityUser(
+                    null,
+                    normalizedEmail,
+                    command.name(),
+                    passwordEncoder.encode(command.password()),
+                    null,
+                    "USER",
+                    "VND",
+                    now,
+                    now));
+        } catch (DuplicateIdentityEmailException ex) {
+            throw new AuthEmailAlreadyRegisteredException();
+        }
         defaultCategoryProvisioningPort.provisionDefaults(user.id(), command.locale());
         return issueTokens(user);
     }
 
     @Transactional
     public AuthResult login(LoginCommand command) {
-        enforceRateLimit(command.email());
-        IdentityUser user = identityUserAccessPort.findByEmail(command.email())
-                .orElseThrow(() -> new IllegalArgumentException("Invalid credentials"));
+        authRateLimiter.reserveLogin(command.email());
+        String normalizedEmail = authRateLimiter.normalizeEmail(command.email());
+        IdentityUser user = identityUserAccessPort.findByEmail(normalizedEmail)
+                .orElseThrow(AuthInvalidCredentialsException::new);
         if (!passwordEncoder.matches(command.password(), user.passwordHash())) {
-            throw new IllegalArgumentException("Invalid credentials");
+            throw new AuthInvalidCredentialsException();
         }
-        return issueTokens(user);
+        AuthResult result = issueTokens(user);
+        authRateLimiter.resetLogin(normalizedEmail);
+        return result;
     }
 
     @Transactional
     public AuthResult googleLogin(GoogleLoginCommand command) {
-        GoogleIdentity googleIdentity = googleIdTokenVerifier.verify(command.idToken());
+        GoogleIdentity googleIdentity;
+        try {
+            googleIdentity = googleIdTokenVerifier.verify(command.idToken());
+        } catch (IllegalArgumentException ex) {
+            throw new AuthGoogleFailedException();
+        }
         IdentityUser user = identityUserAccessPort.findByGoogleSubject(googleIdentity.subject())
                 .orElseGet(() -> findOrCreateGoogleUser(googleIdentity, command.locale()));
         return issueTokens(user);
@@ -214,26 +233,4 @@ public class AuthService {
         return created;
     }
 
-    // simple in-memory rate limit per email
-    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger> attempts =
-            new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.ConcurrentHashMap<String, OffsetDateTime> windowStart =
-            new java.util.concurrent.ConcurrentHashMap<>();
-    private static final int MAX_ATTEMPTS = 5;
-    private static final long WINDOW_MINUTES = 10;
-
-    private void enforceRateLimit(String email) {
-        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        windowStart.putIfAbsent(email, now);
-        attempts.putIfAbsent(email, new java.util.concurrent.atomic.AtomicInteger(0));
-        OffsetDateTime start = windowStart.get(email);
-        if (start.plusMinutes(WINDOW_MINUTES).isBefore(now)) {
-            windowStart.put(email, now);
-            attempts.get(email).set(0);
-        }
-        int count = attempts.get(email).incrementAndGet();
-        if (count > MAX_ATTEMPTS) {
-            throw new IllegalArgumentException("Too many login attempts. Please try again later.");
-        }
-    }
 }

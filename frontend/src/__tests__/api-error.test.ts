@@ -48,6 +48,20 @@ describe("API error presentation", () => {
     expect(error.code).toBe("INTERNAL_ERROR");
   });
 
+  it("preserves safe details without presenting the raw server message", () => {
+    const error = apiRequestError({
+      error: {
+        code: "AUTH_RATE_LIMITED",
+        message: "provider detail that must stay hidden",
+        details: { retryAfterSeconds: 317 },
+      },
+    }, t);
+
+    expect(error.details).toEqual({ retryAfterSeconds: 317 });
+    expect(error.message).not.toContain("provider detail");
+    expect(parseApiError(null).details).toEqual({});
+  });
+
   it("distinguishes fetch failures from HTTP responses without a JSON body", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
@@ -59,6 +73,56 @@ describe("API error presentation", () => {
     expect(translate("en", "apiErrors.fields.amount")).toBe("Amount");
     expect(translate("ja", "apiErrors.fields.amount")).toBe("金額");
     expect(translate("vi", "apiErrors.fields.amount")).toBe("Số tiền");
+  });
+
+  it("has complete actionable auth feedback in every supported locale", () => {
+    const expected = {
+      en: {
+        "auth.feedback.emailAlreadyRegistered.title": "This email is already in use",
+        "auth.feedback.emailAlreadyRegistered.description": "This email is linked to an account. You can log in or use a different email.",
+        "auth.feedback.emailAlreadyRegistered.logIn": "Log in",
+        "auth.feedback.emailAlreadyRegistered.useAnotherEmail": "Use another email",
+        "auth.feedback.invalidCredentials.title": "Unable to log in",
+        "auth.feedback.invalidCredentials.description": "The email or password is incorrect. Check your details and try again.",
+        "auth.feedback.rateLimited.title": "Too many attempts",
+        "auth.feedback.rateLimited.description": "Wait 6 minutes before trying again.",
+        "auth.feedback.googleFailed.title": "Unable to log in with Google",
+        "auth.feedback.googleFailed.description": "Google sign-in could not be completed. Try again.",
+        "auth.feedback.retry": "Retry",
+      },
+      ja: {
+        "auth.feedback.emailAlreadyRegistered.title": "このメールアドレスは使用されています",
+        "auth.feedback.emailAlreadyRegistered.description": "このメールアドレスはアカウントに登録されています。ログインするか、別のメールアドレスを使用してください。",
+        "auth.feedback.emailAlreadyRegistered.logIn": "ログイン",
+        "auth.feedback.emailAlreadyRegistered.useAnotherEmail": "別のメールアドレスを使う",
+        "auth.feedback.invalidCredentials.title": "ログインできません",
+        "auth.feedback.invalidCredentials.description": "メールアドレスまたはパスワードが正しくありません。入力内容を確認して、もう一度お試しください。",
+        "auth.feedback.rateLimited.title": "試行回数が多すぎます",
+        "auth.feedback.rateLimited.description": "6分待ってから、もう一度お試しください。",
+        "auth.feedback.googleFailed.title": "Googleでログインできません",
+        "auth.feedback.googleFailed.description": "Googleでのログインを完了できませんでした。もう一度お試しください。",
+        "auth.feedback.retry": "再試行",
+      },
+      vi: {
+        "auth.feedback.emailAlreadyRegistered.title": "Email này đã được sử dụng",
+        "auth.feedback.emailAlreadyRegistered.description": "Địa chỉ email này đã gắn với một tài khoản. Bạn có thể đăng nhập hoặc dùng một email khác.",
+        "auth.feedback.emailAlreadyRegistered.logIn": "Đăng nhập",
+        "auth.feedback.emailAlreadyRegistered.useAnotherEmail": "Dùng email khác",
+        "auth.feedback.invalidCredentials.title": "Không thể đăng nhập",
+        "auth.feedback.invalidCredentials.description": "Email hoặc mật khẩu chưa đúng. Hãy kiểm tra lại thông tin rồi thử lại.",
+        "auth.feedback.rateLimited.title": "Bạn đã thử quá nhiều lần",
+        "auth.feedback.rateLimited.description": "Vui lòng chờ 6 phút trước khi thử lại.",
+        "auth.feedback.googleFailed.title": "Không thể đăng nhập bằng Google",
+        "auth.feedback.googleFailed.description": "Không thể hoàn tất đăng nhập bằng Google. Vui lòng thử lại.",
+        "auth.feedback.retry": "Thử lại",
+      },
+    } as const;
+
+    for (const locale of ["en", "ja", "vi"] as const) {
+      for (const [key, value] of Object.entries(expected[locale])) {
+        expect(translate(locale, key, { minutes: 6 })).toBe(value);
+      }
+    }
   });
 
   it("has localized labels for every validated API field", () => {

@@ -8,7 +8,8 @@ import java.util.UUID;
 
 public class BffAuthDtos {
     public record BffRegisterRequest(@Email @NotBlank String email, @NotBlank @Size(min = 6) String password,
-            @Size(max = 120) String name, @Size(max = 16) String locale) {}
+            @Size(max = 120) String name, @Size(max = 16) String locale,
+            @NotBlank @Size(max = 255) String clientIdentifier) {}
     public record BffLoginRequest(@Email @NotBlank String email, @NotBlank String password) {}
     public record BffGoogleLoginRequest(@NotBlank String idToken, @Size(max = 16) String locale) {}
     public record BffRefreshRequest(@NotBlank String refreshToken, @NotNull UUID rotationRequestId) {}

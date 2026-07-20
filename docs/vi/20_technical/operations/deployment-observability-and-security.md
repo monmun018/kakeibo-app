@@ -60,6 +60,12 @@
 - Rollback về image cũ chỉ được hỗ trợ trước khi V29 bắt đầu. Sau schema migration, không khởi động backend cũ; giữ traffic đóng và roll forward bằng backend mới đã sửa hoặc restore đồng bộ PostgreSQL và Redis từ backup trước release.
 - Khi rotate encryption key, trước tiên vào maintenance và dừng toàn bộ refresh writer. Chờ ít nhất đủ 120 giây là TTL của encrypted replay để không còn row cần khóa cũ, sau đó thay khóa, tăng `AUTH_TOKEN_ENCRYPTION_KEY_VERSION`, khởi động backend và BFF theo thứ tự trên, rồi chạy lại smoke checks.
 
+### Giới hạn tần suất xác thực
+
+Giới hạn tần suất đăng nhập và đăng ký được lưu cục bộ trong từng process. Mỗi backend instance giữ bộ đếm 10 phút độc lập, vì vậy khi triển khai nhiều instance, hạn mức cấu hình được áp dụng riêng cho từng instance và request được chuyển sang instance khác có thể đi vào một bucket mới. Bản phát hành này chưa giới hạn trên toàn cluster; khi cần hạn mức tổng hợp, hãy triển khai shared limiter store trong một thay đổi hardening riêng.
+
+Giới hạn đăng ký theo client ở production phụ thuộc vào việc Nginx là web entry point public duy nhất. Compose production chỉ expose cổng 3000 của frontend trong mạng nội bộ, còn Nginx publish cổng 80/443 và ghi đè `X-Real-IP` bằng `$remote_addr`. Nếu thiếu trusted header này, BFF ghi warning không chứa PII và dùng bucket chung `unknown`; vì vậy 20 lần đăng ký không xác định trong 10 phút có thể tạm thời throttle những client không xác định khác trên cùng backend instance. Cần xem warning này là lỗi cấu hình ingress và kiểm tra rằng cổng 3000 không bị publish ra public.
+
 ## Tóm tắt observability
 - Grafana đọc metrics từ Prometheus và logs từ Loki.
 - Prometheus scrape container node_exporter có quyền đọc host để lấy CPU, RAM,

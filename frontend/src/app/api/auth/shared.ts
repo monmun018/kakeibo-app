@@ -95,7 +95,7 @@ function privateAuthResponse(value: unknown): value is PrivateAuthResponse {
   );
 }
 
-function privateRequest(operation: "register" | "login" | "google", value: unknown): unknown {
+function privateRequest(request: Request, operation: "register" | "login" | "google", value: unknown): unknown {
   if (!value || typeof value !== "object") return value;
   const input = value as Record<string, unknown>;
   if (operation === "login") {
@@ -110,12 +110,77 @@ function privateRequest(operation: "register" | "login" | "google", value: unkno
         .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
         .map((part) => part.trim())
         .join(" ");
+  const clientIdentifier = request.headers.get("x-real-ip")?.trim() || "unknown";
+  if (clientIdentifier === "unknown") {
+    console.warn("Registration client identifier unavailable; using shared unknown rate-limit bucket");
+  }
   return {
     email: input.email,
     password: input.password,
     name,
     locale: input.locale,
+    clientIdentifier,
   };
+}
+
+const AUTH_ERROR_CONTRACTS = {
+  AUTH_EMAIL_ALREADY_REGISTERED: { status: 409, message: "Email already registered" },
+  AUTH_INVALID_CREDENTIALS: { status: 401, message: "Authentication failed" },
+  AUTH_RATE_LIMITED: { status: 429, message: "Too many authentication attempts" },
+  AUTH_GOOGLE_FAILED: { status: 401, message: "Google authentication failed" },
+} as const;
+
+async function publicAuthError(upstream: Response): Promise<NextResponse | null> {
+  let payload: unknown;
+  try {
+    payload = await upstream.json();
+  } catch {
+    return null;
+  }
+  if (!payload || typeof payload !== "object") return null;
+  const error = (payload as Record<string, unknown>).error;
+  if (!error || typeof error !== "object") return null;
+  const candidate = error as Record<string, unknown>;
+  const code = candidate.code;
+  if (code === "VALIDATION_ERROR" && upstream.status === 400) {
+    const details = candidate.details;
+    const fields = details && typeof details === "object"
+      ? (details as Record<string, unknown>).fields
+      : undefined;
+    const safeFields = fields && typeof fields === "object"
+      ? Object.fromEntries(Object.entries(fields as Record<string, unknown>).flatMap(([field, value]) => {
+          if (!value || typeof value !== "object") return [];
+          const violation = value as Record<string, unknown>;
+          if (typeof violation.messageKey !== "string") return [];
+          return [[field, {
+            messageKey: violation.messageKey,
+            ...(typeof violation.constraint === "string" ? { constraint: violation.constraint } : {}),
+          }]];
+        }))
+      : {};
+    return privateJson({
+      error: { code, message: "Validation failed", details: { fields: safeFields } },
+    }, 400);
+  }
+  if (typeof code !== "string" || !(code in AUTH_ERROR_CONTRACTS)) return null;
+  const contract = AUTH_ERROR_CONTRACTS[code as keyof typeof AUTH_ERROR_CONTRACTS];
+  if (upstream.status !== contract.status) return null;
+
+  const publicError: Record<string, unknown> = { code, message: contract.message };
+  let retryAfterSeconds: number | undefined;
+  if (code === "AUTH_RATE_LIMITED") {
+    const details = candidate.details;
+    const candidateRetryAfter = details && typeof details === "object"
+      ? (details as Record<string, unknown>).retryAfterSeconds
+      : undefined;
+    if (typeof candidateRetryAfter === "number" && Number.isSafeInteger(candidateRetryAfter) && candidateRetryAfter > 0) {
+      retryAfterSeconds = candidateRetryAfter;
+      publicError.details = { retryAfterSeconds };
+    }
+  }
+  const response = privateJson({ error: publicError }, contract.status);
+  if (retryAfterSeconds !== undefined) response.headers.set("Retry-After", String(retryAfterSeconds));
+  return response;
 }
 
 export async function authenticate(
@@ -151,13 +216,15 @@ export async function authenticate(
         "Content-Type": "application/json",
         "X-BFF-Secret": secret,
       },
-      body: JSON.stringify(privateRequest(operation, credentials)),
+      body: JSON.stringify(privateRequest(request, operation, credentials)),
       signal: AbortSignal.any([request.signal, timeout]),
     });
   } catch {
     return privateJson({ authenticated: false }, 503);
   }
   if (!upstream.ok) {
+    const stableError = await publicAuthError(upstream);
+    if (stableError) return stableError;
     const status = upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502;
     return privateJson({ authenticated: false }, status);
   }

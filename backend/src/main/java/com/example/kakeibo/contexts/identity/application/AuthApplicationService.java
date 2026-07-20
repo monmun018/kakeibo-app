@@ -41,7 +41,7 @@ public class AuthApplicationService {
         authService.resetPassword(command);
     }
 
-    public record RegisterCommand(String email, String password, String name, String locale) {}
+    public record RegisterCommand(String email, String password, String name, String locale, String clientIdentifier) {}
 
     public record LoginCommand(String email, String password) {}
 
