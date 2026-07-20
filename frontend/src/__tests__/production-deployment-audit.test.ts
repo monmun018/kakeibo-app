@@ -68,6 +68,12 @@ describe("production HTTPS deployment", () => {
     expect(frontendService).not.toContain('"3000:3000"');
   });
 
+  it("overwrites the trusted client header at nginx instead of forwarding a browser value", () => {
+    expect(nginx).toContain("proxy_set_header X-Real-IP $remote_addr;");
+    expect(nginx).toContain("proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;");
+    expect(nginx).not.toMatch(/proxy_set_header\s+X-Real-IP\s+\$http_x_real_ip/);
+  });
+
   it("mounts host-only TLS material read-only", () => {
     const nginxService = serviceBlock(compose, "nginx");
 

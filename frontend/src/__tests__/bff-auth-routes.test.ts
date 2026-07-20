@@ -129,7 +129,11 @@ describe("opaque-session auth Route Handlers", () => {
       Response.json(tokenResponse),
     );
 
-    const response = await handler(mutation(`/api/auth/${name}`, body));
+    const response = await handler(mutation(
+      `/api/auth/${name}`,
+      body,
+      name === "register" ? { "X-Real-IP": "203.0.113.9" } : {},
+    ));
 
     expect(fetcher).toHaveBeenCalledWith(
       `http://spring:8080/internal/bff/auth/${name}`,
@@ -139,7 +143,7 @@ describe("opaque-session auth Route Handlers", () => {
           "Content-Type": "application/json",
           "X-BFF-Secret": "bff-secret",
         }),
-        body: JSON.stringify(name === "register" ? { ...body, clientIdentifier: "unknown" } : body),
+        body: JSON.stringify(name === "register" ? { ...body, clientIdentifier: "203.0.113.9" } : body),
       }),
     );
     expect(sessionMocks.create).toHaveBeenCalledWith(tokenResponse.userId, {
@@ -303,6 +307,34 @@ describe("opaque-session auth Route Handlers", () => {
           name: "Ada Lovelace",
           locale: "en",
           clientIdentifier: "203.0.113.9",
+        }),
+      }),
+    );
+  });
+
+  it("warns without PII and uses the shared unknown bucket when the trusted client header is missing", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(tokenResponse));
+
+    await register(mutation("/api/auth/register", {
+      email: "ada@example.com",
+      password: "secret",
+      name: "Ada Lovelace",
+      locale: "en",
+      clientIdentifier: "browser-spoof",
+    }, { "X-Forwarded-For": "198.51.100.44" }));
+
+    expect(warn).toHaveBeenCalledWith("Registration client identifier unavailable; using shared unknown rate-limit bucket");
+    expect(warn.mock.calls.flat().join(" ")).not.toMatch(/ada@example\.com|198\.51\.100\.44|browser-spoof/);
+    expect(fetcher).toHaveBeenCalledWith(
+      "http://spring:8080/internal/bff/auth/register",
+      expect.objectContaining({
+        body: JSON.stringify({
+          email: "ada@example.com",
+          password: "secret",
+          name: "Ada Lovelace",
+          locale: "en",
+          clientIdentifier: "unknown",
         }),
       }),
     );

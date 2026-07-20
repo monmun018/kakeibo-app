@@ -110,12 +110,16 @@ function privateRequest(request: Request, operation: "register" | "login" | "goo
         .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
         .map((part) => part.trim())
         .join(" ");
+  const clientIdentifier = request.headers.get("x-real-ip")?.trim() || "unknown";
+  if (clientIdentifier === "unknown") {
+    console.warn("Registration client identifier unavailable; using shared unknown rate-limit bucket");
+  }
   return {
     email: input.email,
     password: input.password,
     name,
     locale: input.locale,
-    clientIdentifier: request.headers.get("x-real-ip")?.trim() || "unknown",
+    clientIdentifier,
   };
 }
 

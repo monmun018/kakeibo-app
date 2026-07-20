@@ -42,7 +42,7 @@ Registration intentionally identifies an already-used email and offers a login C
 
 Registration's client limit uses the remote address already resolved at the trusted ingress. In the production path nginx overwrites `X-Real-IP` with `$remote_addr`; the Next.js BFF reads only that server-controlled value, ignores `X-Forwarded-For` and any browser-supplied `clientIdentifier`, then passes it over the shared-secret-protected internal request. The legacy direct Spring endpoint uses `HttpServletRequest.getRemoteAddr()`. No authentication code parses an `X-Forwarded-For` chain.
 
-If the resolved remote address is null or blank, the limiter uses the literal normalized value `unknown`. That fallback is deliberately conservative: unresolved clients share one bucket.
+If the resolved remote address is null or blank, the limiter uses the literal normalized value `unknown`. That fallback is deliberately conservative: unresolved clients share one bucket, so 20 such attempts can temporarily throttle unrelated registrations on the same backend instance. The BFF emits a PII-free warning whenever this fallback is used; production operators should treat it as an ingress misconfiguration signal.
 
 ### 3.3 Password reset
 
