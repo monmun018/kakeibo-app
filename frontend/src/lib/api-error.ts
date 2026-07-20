@@ -80,11 +80,13 @@ export class ApiRequestError extends Error {
   readonly details: ParsedApiError["details"];
   readonly fields: ParsedApiError["fields"];
   readonly title: string;
+  readonly description: string;
 
   constructor(error: ReturnType<typeof presentApiError>) {
     super(`${error.title}. ${error.description}`);
     this.name = "ApiRequestError";
     this.title = error.title;
+    this.description = error.description;
     this.code = error.code;
     this.details = error.details;
     this.fields = error.fields;

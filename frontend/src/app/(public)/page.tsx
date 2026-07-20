@@ -14,6 +14,7 @@ type AuthFeedback =
   | { kind: "rate-limited"; retryAfterSeconds: number }
   | { kind: "google-failed" }
   | { kind: "network"; retry: "password" | "google" }
+  | { kind: "validation"; title: string; description: string }
   | { kind: "generic" };
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -86,6 +87,8 @@ function toAuthFeedback(error: unknown, retry: "password" | "google"): AuthFeedb
       return { kind: "google-failed" };
     case "NETWORK_ERROR":
       return { kind: "network", retry };
+    case "VALIDATION_ERROR":
+      return { kind: "validation", title: error.title, description: error.description };
     default:
       return { kind: "generic" };
   }
@@ -341,6 +344,8 @@ export default function LoginPage() {
         return { title: t("auth.feedback.googleFailed.title"), description: t("auth.feedback.googleFailed.description") };
       case "network":
         return { title: t("apiErrors.codes.NETWORK_ERROR.title"), description: t("apiErrors.codes.NETWORK_ERROR.description") };
+      case "validation":
+        return { title: feedback.title, description: feedback.description };
       case "generic":
         return { title: t("apiErrors.fallback.title"), description: t("apiErrors.fallback.description") };
     }
@@ -381,7 +386,10 @@ export default function LoginPage() {
                   <input
                     type="text"
                     value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
+                    onChange={(e) => {
+                      setLastName(e.target.value);
+                      clearRelatedFeedback();
+                    }}
                     placeholder={t("auth.lastNamePlaceholder")}
                     autoComplete="family-name"
                     required
@@ -394,7 +402,10 @@ export default function LoginPage() {
                   <input
                     type="text"
                     value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
+                    onChange={(e) => {
+                      setFirstName(e.target.value);
+                      clearRelatedFeedback();
+                    }}
                     placeholder={t("auth.firstNamePlaceholder")}
                     autoComplete="given-name"
                     required
@@ -457,6 +468,7 @@ export default function LoginPage() {
                   placeholder="••••••••"
                   autoComplete={mode === "login" ? "current-password" : "new-password"}
                   required
+                  minLength={mode === "register" ? 6 : undefined}
                   className="min-h-[54px] rounded-2xl border-0 bg-transparent px-[18px] py-4 text-slate-900 outline-none"
                 />
                 <button
@@ -476,6 +488,9 @@ export default function LoginPage() {
                   </svg>
                 </button>
               </span>
+              {mode === "register" && (
+                <span className="block text-sm leading-6 text-slate-500">{t("auth.passwordHint")}</span>
+              )}
             </label>
 
             {feedback && feedbackCopy && (
