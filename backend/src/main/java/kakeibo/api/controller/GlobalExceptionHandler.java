@@ -1,0 +1,277 @@
+package kakeibo.api.controller;
+
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.HashMap;
+import java.util.Map;
+import kakeibo.api.error.ApiErrorResponse;
+import kakeibo.api.error.ConflictException;
+import kakeibo.api.error.FeatureTemporarilyDisabledException;
+import kakeibo.api.error.ImportConflictException;
+import kakeibo.api.error.NotFoundException;
+import kakeibo.api.error.UnprocessableException;
+import kakeibo.contexts.identity.application.AuthEmailAlreadyRegisteredException;
+import kakeibo.contexts.identity.application.AuthGoogleFailedException;
+import kakeibo.contexts.identity.application.AuthInvalidCredentialsException;
+import kakeibo.contexts.identity.application.AuthRateLimitedException;
+import kakeibo.contexts.identity.application.RefreshGrantException;
+import kakeibo.contexts.imports.EncryptedPdfException;
+import kakeibo.contexts.imports.ParseFailureException;
+import kakeibo.contexts.imports.UnsupportedFormatException;
+import kakeibo.platform.observability.RequestCorrelationFilter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+  private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+  @ExceptionHandler(AuthEmailAlreadyRegisteredException.class)
+  public ResponseEntity<ApiErrorResponse> handleAuthEmailAlreadyRegistered(
+      AuthEmailAlreadyRegisteredException ex, HttpServletRequest request) {
+    logAuthFailure(request, HttpStatus.CONFLICT, "AUTH_EMAIL_ALREADY_REGISTERED", ex);
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiErrorResponse.of("AUTH_EMAIL_ALREADY_REGISTERED", "Email already registered"));
+  }
+
+  @ExceptionHandler(AuthInvalidCredentialsException.class)
+  public ResponseEntity<ApiErrorResponse> handleAuthInvalidCredentials(
+      AuthInvalidCredentialsException ex, HttpServletRequest request) {
+    logAuthFailure(request, HttpStatus.UNAUTHORIZED, "AUTH_INVALID_CREDENTIALS", ex);
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .body(ApiErrorResponse.of("AUTH_INVALID_CREDENTIALS", "Authentication failed"));
+  }
+
+  @ExceptionHandler(AuthRateLimitedException.class)
+  public ResponseEntity<ApiErrorResponse> handleAuthRateLimited(
+      AuthRateLimitedException ex, HttpServletRequest request) {
+    logAuthFailure(request, HttpStatus.TOO_MANY_REQUESTS, "AUTH_RATE_LIMITED", ex);
+    return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+        .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+        .body(
+            ApiErrorResponse.of(
+                "AUTH_RATE_LIMITED",
+                "Too many authentication attempts",
+                Map.of("retryAfterSeconds", ex.retryAfterSeconds())));
+  }
+
+  @ExceptionHandler(AuthGoogleFailedException.class)
+  public ResponseEntity<ApiErrorResponse> handleAuthGoogleFailed(
+      AuthGoogleFailedException ex, HttpServletRequest request) {
+    logAuthFailure(request, HttpStatus.UNAUTHORIZED, "AUTH_GOOGLE_FAILED", ex);
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .body(ApiErrorResponse.of("AUTH_GOOGLE_FAILED", "Google authentication failed"));
+  }
+
+  public ResponseEntity<ApiErrorResponse> handleNotFound(NotFoundException ex) {
+    return handleNotFound(ex, null);
+  }
+
+  @ExceptionHandler(NotFoundException.class)
+  public ResponseEntity<ApiErrorResponse> handleNotFound(
+      NotFoundException ex, HttpServletRequest request) {
+    logWarn(request, HttpStatus.NOT_FOUND, "NOT_FOUND", ex);
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(ApiErrorResponse.of("NOT_FOUND", ex.getMessage()));
+  }
+
+  public ResponseEntity<ApiErrorResponse> handleImportConflict(ImportConflictException ex) {
+    return handleImportConflict(ex, null);
+  }
+
+  @ExceptionHandler(ImportConflictException.class)
+  public ResponseEntity<ApiErrorResponse> handleImportConflict(
+      ImportConflictException ex, HttpServletRequest request) {
+    logWarn(request, HttpStatus.CONFLICT, "IMPORT_CONFLICT", ex);
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiErrorResponse.of("IMPORT_CONFLICT", ex.getMessage()));
+  }
+
+  public ResponseEntity<ApiErrorResponse> handleConflict(ConflictException ex) {
+    return handleConflict(ex, null);
+  }
+
+  @ExceptionHandler(ConflictException.class)
+  public ResponseEntity<ApiErrorResponse> handleConflict(
+      ConflictException ex, HttpServletRequest request) {
+    logWarn(request, HttpStatus.CONFLICT, "CONFLICT", ex);
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiErrorResponse.of("CONFLICT", ex.getMessage()));
+  }
+
+  @ExceptionHandler(FeatureTemporarilyDisabledException.class)
+  public ResponseEntity<ApiErrorResponse> handleFeatureDisabled(
+      FeatureTemporarilyDisabledException ex, HttpServletRequest request) {
+    logWarn(request, HttpStatus.SERVICE_UNAVAILABLE, "FEATURE_TEMP_DISABLED", ex);
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .body(ApiErrorResponse.of("FEATURE_TEMP_DISABLED", ex.getMessage()));
+  }
+
+  @ExceptionHandler({UnsupportedFormatException.class, EncryptedPdfException.class})
+  public ResponseEntity<ApiErrorResponse> handleUnsupported(
+      RuntimeException ex, HttpServletRequest request) {
+    logWarn(request, HttpStatus.UNPROCESSABLE_CONTENT, "UNSUPPORTED_FORMAT", ex);
+    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
+        .body(ApiErrorResponse.of("UNSUPPORTED_FORMAT", ex.getMessage()));
+  }
+
+  public ResponseEntity<ApiErrorResponse> handleUnprocessable(UnprocessableException ex) {
+    return handleUnprocessable(ex, null);
+  }
+
+  @ExceptionHandler(UnprocessableException.class)
+  public ResponseEntity<ApiErrorResponse> handleUnprocessable(
+      UnprocessableException ex, HttpServletRequest request) {
+    logWarn(request, HttpStatus.UNPROCESSABLE_CONTENT, "UNPROCESSABLE", ex);
+    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
+        .body(ApiErrorResponse.of("UNPROCESSABLE", ex.getMessage()));
+  }
+
+  @ExceptionHandler(ParseFailureException.class)
+  public ResponseEntity<ApiErrorResponse> handleParseFailure(
+      ParseFailureException ex, HttpServletRequest request) {
+    logError(request, HttpStatus.INTERNAL_SERVER_ERROR, "PARSE_FAILURE", ex);
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .body(ApiErrorResponse.of("PARSE_FAILURE", "Failed to parse PDF"));
+  }
+
+  @ExceptionHandler(MethodArgumentNotValidException.class)
+  public ResponseEntity<ApiErrorResponse> handleValidation(
+      MethodArgumentNotValidException ex, HttpServletRequest request) {
+    Map<String, Object> errors = new HashMap<>();
+    for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
+      errors.put(
+          fieldError.getField(),
+          Map.of(
+              "messageKey",
+              validationMessageKey(fieldError.getCode()),
+              "constraint",
+              fieldError.getCode() != null ? fieldError.getCode() : "Invalid"));
+    }
+    Map<String, Object> details = new HashMap<>();
+    details.put("fields", errors);
+    log.warn(
+        "HTTP validation failed method={} path={} status={} errorCode=VALIDATION_ERROR requestId={} authUserId={} fields={}",
+        request.getMethod(),
+        request.getRequestURI(),
+        HttpStatus.BAD_REQUEST.value(),
+        request.getAttribute(RequestCorrelationFilter.ATTR_REQUEST_ID),
+        request.getAttribute(RequestCorrelationFilter.ATTR_AUTH_USER_ID),
+        errors);
+    return ResponseEntity.badRequest()
+        .body(ApiErrorResponse.of("VALIDATION_ERROR", "Validation failed", details));
+  }
+
+  private String validationMessageKey(String constraint) {
+    if (constraint == null) return "apiErrors.validation.invalid";
+    return switch (constraint) {
+      case "NotBlank", "NotEmpty", "NotNull" -> "apiErrors.validation.required";
+      case "Email" -> "apiErrors.validation.email";
+      case "Positive", "PositiveOrZero" -> "apiErrors.validation.positive";
+      case "Size" -> "apiErrors.validation.size";
+      case "Pattern" -> "apiErrors.validation.pattern";
+      case "Min", "DecimalMin" -> "apiErrors.validation.min";
+      case "Max", "DecimalMax" -> "apiErrors.validation.max";
+      default -> "apiErrors.validation.invalid";
+    };
+  }
+
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  public ResponseEntity<ApiErrorResponse> handleMessageNotReadable(
+      HttpMessageNotReadableException ex, HttpServletRequest request) {
+    Throwable cause = ex.getMostSpecificCause();
+    String message =
+        cause != null && cause.getMessage() != null ? cause.getMessage() : "Malformed JSON request";
+    log.warn(
+        "HTTP request failed method={} path={} status={} errorCode=BAD_REQUEST requestId={} authUserId={} cause={} message={}",
+        request != null ? request.getMethod() : "-",
+        request != null ? request.getRequestURI() : "-",
+        HttpStatus.BAD_REQUEST.value(),
+        request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_REQUEST_ID) : "-",
+        request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_AUTH_USER_ID) : "-",
+        cause != null ? cause.getClass().getSimpleName() : ex.getClass().getSimpleName(),
+        message);
+    return ResponseEntity.badRequest().body(ApiErrorResponse.of("BAD_REQUEST", message));
+  }
+
+  @ExceptionHandler(IllegalArgumentException.class)
+  public ResponseEntity<ApiErrorResponse> handleBadRequest(
+      IllegalArgumentException ex, HttpServletRequest request) {
+    logWarn(request, HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex);
+    return ResponseEntity.badRequest().body(ApiErrorResponse.of("BAD_REQUEST", ex.getMessage()));
+  }
+
+  @ExceptionHandler(RefreshGrantException.class)
+  public ResponseEntity<ApiErrorResponse> handleRefreshGrant(
+      RefreshGrantException ex, HttpServletRequest request) {
+    String errorCode = ex.code().wireCode();
+    logWarn(request, HttpStatus.BAD_REQUEST, errorCode, ex);
+    return ResponseEntity.badRequest().body(ApiErrorResponse.of(errorCode, ex.getMessage()));
+  }
+
+  @ExceptionHandler(ResponseStatusException.class)
+  public ResponseEntity<ApiErrorResponse> handleResponseStatus(
+      ResponseStatusException ex, HttpServletRequest request) {
+    HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+    String errorCode = status.name();
+    String message = ex.getReason() != null ? ex.getReason() : status.getReasonPhrase();
+    logWarn(request, status, errorCode, ex);
+    return ResponseEntity.status(status).body(ApiErrorResponse.of(errorCode, message));
+  }
+
+  @ExceptionHandler(Exception.class)
+  public ResponseEntity<ApiErrorResponse> handleGeneric(Exception ex, HttpServletRequest request) {
+    logError(request, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", ex);
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .body(ApiErrorResponse.of("INTERNAL_ERROR", "Internal server error"));
+  }
+
+  private void logWarn(
+      HttpServletRequest request, HttpStatus status, String errorCode, Exception ex) {
+    log.warn(
+        "HTTP request failed method={} path={} status={} errorCode={} requestId={} authUserId={} message={}",
+        request != null ? request.getMethod() : "-",
+        request != null ? request.getRequestURI() : "-",
+        status.value(),
+        errorCode,
+        request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_REQUEST_ID) : "-",
+        request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_AUTH_USER_ID) : "-",
+        ex.getMessage());
+  }
+
+  private void logAuthFailure(
+      HttpServletRequest request, HttpStatus status, String errorCode, Exception ex) {
+    log.warn(
+        "HTTP auth failed method={} path={} status={} errorCode={} requestId={} authUserId={} exceptionType={}",
+        request != null ? request.getMethod() : "-",
+        request != null ? request.getRequestURI() : "-",
+        status.value(),
+        errorCode,
+        request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_REQUEST_ID) : "-",
+        request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_AUTH_USER_ID) : "-",
+        ex.getClass().getSimpleName());
+  }
+
+  private void logError(
+      HttpServletRequest request, HttpStatus status, String errorCode, Exception ex) {
+    log.error(
+        "HTTP request failed method={} path={} status={} errorCode={} requestId={} authUserId={} message={}",
+        request != null ? request.getMethod() : "-",
+        request != null ? request.getRequestURI() : "-",
+        status.value(),
+        errorCode,
+        request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_REQUEST_ID) : "-",
+        request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_AUTH_USER_ID) : "-",
+        ex.getMessage(),
+        ex);
+  }
+}
