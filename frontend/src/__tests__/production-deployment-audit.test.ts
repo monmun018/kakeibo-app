@@ -8,8 +8,7 @@ const composePath = path.join(repositoryRoot, "docker-compose.prod.yml");
 const developmentComposePath = path.join(repositoryRoot, "docker-compose.yml");
 const envExamplePath = path.join(repositoryRoot, ".env.example");
 const nginxPath = path.join(repositoryRoot, "deploy/nginx/default.conf.template");
-const englishOperationsPath = path.join(repositoryRoot, "docs/en/20_technical/operations/deployment-observability-and-security.md");
-const vietnameseOperationsPath = path.join(repositoryRoot, "docs/vi/20_technical/operations/deployment-observability-and-security.md");
+const operationsPath = path.join(repositoryRoot, "docs/30_operations/deployment-observability-and-security.md");
 const dockerBuildWorkflowPath = path.join(repositoryRoot, ".github/workflows/docker-build-check.yml");
 const observabilityComposePath = path.join(repositoryRoot, "deploy/observability/docker-compose.yml");
 const observabilityEnvExamplePath = path.join(repositoryRoot, "deploy/observability/.env.example");
@@ -41,19 +40,17 @@ describe("production HTTPS deployment", () => {
 
   it("documents a secret-free maintenance deployment and bounded key rotation", () => {
     const envExample = fs.readFileSync(envExamplePath, "utf8");
-    const runbooks = [englishOperationsPath, vietnameseOperationsPath].map((file) => fs.readFileSync(file, "utf8"));
+    const runbook = fs.readFileSync(operationsPath, "utf8");
 
     expect(envExample).toContain("AUTH_TOKEN_ENCRYPTION_KEY=");
     expect(envExample).toContain("AUTH_TOKEN_ENCRYPTION_KEY_VERSION=v1");
     expect(envExample).not.toMatch(/AUTH_TOKEN_ENCRYPTION_KEY=[A-Za-z0-9+/]{43}=/);
-    for (const runbook of runbooks) {
-      expect(runbook).toContain("AUTH_TOKEN_ENCRYPTION_KEY");
-      expect(runbook).toMatch(/PostgreSQL/i);
-      expect(runbook).toMatch(/Redis/i);
-      expect(runbook).toContain("120");
-      expect(runbook).toMatch(/rollback/i);
-      expect(runbook).toMatch(/smoke/i);
-    }
+    expect(runbook).toContain("AUTH_TOKEN_ENCRYPTION_KEY");
+    expect(runbook).toMatch(/PostgreSQL/i);
+    expect(runbook).toMatch(/Redis/i);
+    expect(runbook).toContain("120");
+    expect(runbook).toMatch(/rollback/i);
+    expect(runbook).toMatch(/smoke/i);
   });
 
   it("makes nginx the only public web entry point", () => {

@@ -4,7 +4,7 @@
 - `backend/`: Single-module Spring Boot 3 / Java 21 app. Main code under `src/main/java/com/example/kakeibo` with top-level packages `api`, `bootstrap`, `contexts`, `platform`, and `sharedkernel`; Flyway migrations are in `src/main/resources/db/migration`.
 - `frontend/`: Next.js App Router + TypeScript + Tailwind. Entry at `src/app`, tests in `src/__tests__`.
 - `ocr-service/`: FastAPI + PaddleOCR image OCR service used by receipt OCR workflows.
-- `docs/`: Vietnamese documentation under `docs/vi` (`00_overview`, `10_business`, `20_technical`, `90_archive`), with repository policies under `docs/rule`.
+- `docs/`: Vietnamese canonical docs organized by purpose: `00_overview`, `10_product`, `20_engineering`, `30_operations`, `40_standards`, and `90_archive`.
 
 ## Build, Test, and Development Commands
 - Backend: `cd backend && ./gradlew build`, `./gradlew test`, `./gradlew bootRun`.
@@ -17,7 +17,7 @@
 - TypeScript/React: 2-space indent, PascalCase components/types, camelCase state/handlers. Mark client components with `"use client"`. Favor typed helpers and Tailwind utilities.
 - Frontend typography rule: keep desktop sidebar/navigation labels at 14px by default, with 15-16px reserved for touch-first navigation or explicit accessibility modes. Reserve 18px+ text for page titles, prominent values, or intentional hero/header hierarchy.
 - Frontend notification rule: use `NotificationProvider` / `useNotification()` for transient success and informational feedback. Keep inline alerts only for field/form validation, section-scoped load/save failures, or persistent recovery states that must stay attached to the current screen region.
-- Frontend data table rule: follow `docs/rule/frontend-data-table-policy.md` before adding or changing table-like screens. Use tables only when comparison, sorting/filtering, bulk actions, inline review, or export are central to the workflow; otherwise prefer feed/list rhythm for consumer finance screens.
+- Frontend data table rule: follow `docs/40_standards/frontend/data-table-policy.md` before adding or changing table-like screens. Use tables only when comparison, sorting/filtering, bulk actions, inline review, or export are central to the workflow; otherwise prefer feed/list rhythm for consumer finance screens.
 - Python (`ocr-service`): PEP 8, typed functions where practical, small focused modules.
 - Config: Environment variables in UPPER_SNAKE_CASE; never hardcode secrets.
 
@@ -27,8 +27,8 @@
 - Prioritize auth, ledger/transaction/account/budget mutations, receipt/import workflows, and error handling; add regression tests before fixes.
 
 ## Commit & Pull Request Guidelines
-- Commits follow `docs/rule/commit-message-policy.md`: use Conventional Commit style such as `type(scope): summary` in present tense (e.g., `feat(api): add ledger DTOs`).
-- Branches follow `docs/rule/branch-naming-policy.md`: use `<type>/<scope>-<short-description>` in lowercase kebab-case (for example, `feat/frontend-budget-editor`).
+- Commits follow `docs/40_standards/git/commit-message-policy.md`: use Conventional Commit style such as `type(scope): summary` in present tense (e.g., `feat(api): add ledger DTOs`).
+- Branches follow `docs/40_standards/git/branch-naming-policy.md`: use `<type>/<scope>-<short-description>` in lowercase kebab-case (for example, `feat/frontend-budget-editor`).
 - PRs: include a summary, linked issues, testing notes (`./gradlew test`, `npm run lint`, `npm test`, relevant manual steps), screenshots/GIFs for UI changes, and call out migrations or config impacts.
 
 ## Security & Configuration Tips
