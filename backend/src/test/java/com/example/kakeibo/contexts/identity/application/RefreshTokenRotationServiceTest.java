@@ -43,7 +43,8 @@ class RefreshTokenRotationServiceTest {
     private final RefreshTokenHasher hasher = new RefreshTokenHasher();
     private final RefreshReplayCipher replayCipher = new RefreshReplayCipher(
             Base64.getEncoder().encodeToString(new byte[32]), "v1");
-    private final JwtService jwtService = new JwtService("rotation-test-secret", 3600, 604800);
+    private final JwtService jwtService = new JwtService(
+            "rotation-test-secret", 3600, 604800, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private RefreshTokenRotationService service;
     private String rawToken;

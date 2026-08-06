@@ -3,10 +3,11 @@ package com.example.kakeibo.platform.security;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
-import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -22,15 +23,25 @@ public class JwtService {
     private final SecretKey secretKey;
     private final long accessExpirationSeconds;
     private final long refreshExpirationSeconds;
+    private final Clock clock;
 
     public JwtService(
             @Value("${app.security.jwt.secret}") String secret,
             @Value("${app.security.jwt.access-expiration-seconds}") long accessExpirationSeconds,
             @Value("${app.security.jwt.refresh-expiration-seconds}") long refreshExpirationSeconds) {
+        this(secret, accessExpirationSeconds, refreshExpirationSeconds, Clock.systemUTC());
+    }
+
+    public JwtService(
+            String secret,
+            long accessExpirationSeconds,
+            long refreshExpirationSeconds,
+            Clock clock) {
         byte[] keyBytes = sha256(secret);
         this.secretKey = Keys.hmacShaKeyFor(keyBytes);
         this.accessExpirationSeconds = accessExpirationSeconds;
         this.refreshExpirationSeconds = refreshExpirationSeconds;
+        this.clock = clock;
     }
 
     public String generateAccessToken(UUID userId, String email) {
@@ -46,7 +57,7 @@ public class JwtService {
                 null,
                 null,
                 null,
-                Instant.now().plusSeconds(accessExpirationSeconds));
+                clock.instant().plusSeconds(accessExpirationSeconds));
     }
 
     public String generateRefreshToken(UUID userId, String email, UUID jti) {
@@ -62,7 +73,7 @@ public class JwtService {
                 jti,
                 null,
                 null,
-                Instant.now().plusSeconds(refreshExpirationSeconds));
+                clock.instant().plusSeconds(refreshExpirationSeconds));
     }
 
     public String generateRefreshToken(
@@ -93,7 +104,7 @@ public class JwtService {
     }
 
     public String generateReceiptPreviewToken(UUID userId, UUID receiptId, Duration ttl) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Instant expiry = now.plus(ttl);
         Map<String, Object> claims = new HashMap<>();
         claims.put("rid", receiptId.toString());
@@ -117,6 +128,7 @@ public class JwtService {
 
     private Claims parse(String token) {
         return Jwts.parserBuilder()
+                .setClock(() -> Date.from(clock.instant()))
                 .setSigningKey(secretKey)
                 .build()
                 .parseClaimsJws(token)
@@ -140,7 +152,7 @@ public class JwtService {
             UUID familyId,
             Integer generation,
             Instant expiry) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         return Jwts.builder()
                 .setSubject(userId.toString())
                 .claim("email", email)
