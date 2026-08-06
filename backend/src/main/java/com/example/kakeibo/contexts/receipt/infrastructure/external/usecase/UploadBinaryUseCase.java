@@ -26,63 +26,83 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class UploadBinaryUseCase {
 
-    private final ReceiptOcrUseCaseSupport support;
+  private final ReceiptOcrUseCaseSupport support;
 
-    @Transactional
-    public UploadBinaryResult handle(UploadBinaryCommand command) {
-        ReceiptSessionEntity session = support.receiptSessionRepository().findForUpdate(command.receiptId(), command.userId())
-                .orElseThrow(() -> new NotFoundException("Receipt not found"));
-        if (!STATUS_AWAITING_UPLOAD.equals(session.getReceiptStatus())) {
-            throw new ConflictException(ERROR_INVALID_RECEIPT_STATE);
-        }
-        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        if (session.getAwaitingUploadExpiresAt() != null && !now.isBefore(session.getAwaitingUploadExpiresAt())) {
-            throw new ConflictException(ERROR_UPLOAD_SESSION_EXPIRED);
-        }
-
-        byte[] bytes = command.bytes();
-        if (bytes == null || bytes.length == 0) {
-            throw new IllegalArgumentException(ERROR_EMPTY_FILE);
-        }
-        support.validateDeclaredFile(command.contentType(), bytes.length);
-
-        String actualContentType = support.sniffContentType(bytes, command.fileName(), command.contentType());
-        if (!support.normalizeFileName(command.fileName()).equals(support.normalizeFileName(session.getOriginalFileName()))
-                || !support.normalizeContentType(actualContentType).equals(support.normalizeContentType(session.getOriginalContentType()))
-                || bytes.length != session.getOriginalSizeBytes()) {
-            throw new ConflictException(ERROR_FILE_METADATA_MISMATCH);
-        }
-
-        String objectKey = support.objectStorage()
-                .buildOriginalObjectKey(session.getUser().getId(), session.getId(), session.getOriginalFileName());
-        support.objectStorage().write(objectKey, bytes);
-
-        session.setObjectKey(objectKey);
-        session.setReceiptStatus(STATUS_PROCESSING);
-        session.setProcessingStage(STAGE_QUEUED);
-        session.setUploadedAt(now);
-        session.setLastStageUpdatedAt(now);
-        session.setUpdatedAt(now);
-        session.setErrorCode(null);
-        session.setErrorMessage(null);
-        session.setRetryable(false);
-
-        int nextAttempt = Optional.ofNullable(support.receiptProcessingJobRepository().findMaxAttemptNo(session.getId())).orElse(0) + 1;
-        ReceiptProcessingJobEntity job = new ReceiptProcessingJobEntity();
-        job.setReceipt(session);
-        job.setJobStatus(JOB_QUEUED);
-        job.setStage(STAGE_QUEUED);
-        job.setAttemptNo(nextAttempt);
-        job.setStageAttempt(1);
-        job.setRetryable(false);
-        job.setQueuedAt(now);
-        job.setLastHeartbeatAt(now);
-        job.setCreatedAt(now);
-        job.setUpdatedAt(now);
-        support.receiptProcessingJobRepository().save(job);
-        support.receiptSessionRepository().save(session);
-        support.persistOutbox(job, session, now);
-
-        return new UploadBinaryResult(session.getId(), session.getReceiptStatus(), session.getProcessingStage(), session.getUploadedAt());
+  @Transactional
+  public UploadBinaryResult handle(UploadBinaryCommand command) {
+    ReceiptSessionEntity session =
+        support
+            .receiptSessionRepository()
+            .findForUpdate(command.receiptId(), command.userId())
+            .orElseThrow(() -> new NotFoundException("Receipt not found"));
+    if (!STATUS_AWAITING_UPLOAD.equals(session.getReceiptStatus())) {
+      throw new ConflictException(ERROR_INVALID_RECEIPT_STATE);
     }
+    OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+    if (session.getAwaitingUploadExpiresAt() != null
+        && !now.isBefore(session.getAwaitingUploadExpiresAt())) {
+      throw new ConflictException(ERROR_UPLOAD_SESSION_EXPIRED);
+    }
+
+    byte[] bytes = command.bytes();
+    if (bytes == null || bytes.length == 0) {
+      throw new IllegalArgumentException(ERROR_EMPTY_FILE);
+    }
+    support.validateDeclaredFile(command.contentType(), bytes.length);
+
+    String actualContentType =
+        support.sniffContentType(bytes, command.fileName(), command.contentType());
+    if (!support
+            .normalizeFileName(command.fileName())
+            .equals(support.normalizeFileName(session.getOriginalFileName()))
+        || !support
+            .normalizeContentType(actualContentType)
+            .equals(support.normalizeContentType(session.getOriginalContentType()))
+        || bytes.length != session.getOriginalSizeBytes()) {
+      throw new ConflictException(ERROR_FILE_METADATA_MISMATCH);
+    }
+
+    String objectKey =
+        support
+            .objectStorage()
+            .buildOriginalObjectKey(
+                session.getUser().getId(), session.getId(), session.getOriginalFileName());
+    support.objectStorage().write(objectKey, bytes);
+
+    session.setObjectKey(objectKey);
+    session.setReceiptStatus(STATUS_PROCESSING);
+    session.setProcessingStage(STAGE_QUEUED);
+    session.setUploadedAt(now);
+    session.setLastStageUpdatedAt(now);
+    session.setUpdatedAt(now);
+    session.setErrorCode(null);
+    session.setErrorMessage(null);
+    session.setRetryable(false);
+
+    int nextAttempt =
+        Optional.ofNullable(
+                    support.receiptProcessingJobRepository().findMaxAttemptNo(session.getId()))
+                .orElse(0)
+            + 1;
+    ReceiptProcessingJobEntity job = new ReceiptProcessingJobEntity();
+    job.setReceipt(session);
+    job.setJobStatus(JOB_QUEUED);
+    job.setStage(STAGE_QUEUED);
+    job.setAttemptNo(nextAttempt);
+    job.setStageAttempt(1);
+    job.setRetryable(false);
+    job.setQueuedAt(now);
+    job.setLastHeartbeatAt(now);
+    job.setCreatedAt(now);
+    job.setUpdatedAt(now);
+    support.receiptProcessingJobRepository().save(job);
+    support.receiptSessionRepository().save(session);
+    support.persistOutbox(job, session, now);
+
+    return new UploadBinaryResult(
+        session.getId(),
+        session.getReceiptStatus(),
+        session.getProcessingStage(),
+        session.getUploadedAt());
+  }
 }

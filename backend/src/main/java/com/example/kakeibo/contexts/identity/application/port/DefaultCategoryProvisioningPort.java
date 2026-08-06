@@ -4,5 +4,5 @@ import java.util.UUID;
 
 public interface DefaultCategoryProvisioningPort {
 
-    void provisionDefaults(UUID userId, String localeTag);
+  void provisionDefaults(UUID userId, String localeTag);
 }

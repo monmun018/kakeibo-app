@@ -9,41 +9,39 @@ import java.util.UUID;
 
 public interface TransactionReadPort {
 
-    ReadPage search(
-            UUID userId,
-            LocalDate fromDate,
-            LocalDate toDate,
-            UUID accountId,
-            UUID categoryId,
-            String type,
-            int page,
-            int size);
+  ReadPage search(
+      UUID userId,
+      LocalDate fromDate,
+      LocalDate toDate,
+      UUID accountId,
+      UUID categoryId,
+      String type,
+      int page,
+      int size);
 
-    List<ReadTransactionRow> findForCalendar(
-            UUID userId,
-            LocalDate fromDate,
-            LocalDate toDate,
-            UUID accountId,
-            UUID categoryId,
-            String type);
+  List<ReadTransactionRow> findForCalendar(
+      UUID userId,
+      LocalDate fromDate,
+      LocalDate toDate,
+      UUID accountId,
+      UUID categoryId,
+      String type);
 
-    record ReadPage(List<ReadTransactionRow> items, int page, int size, long total) {
-    }
+  record ReadPage(List<ReadTransactionRow> items, int page, int size, long total) {}
 
-    record ReadTransactionRow(
-            UUID transactionId,
-            UUID userId,
-            UUID accountId,
-            UUID toAccountId,
-            UUID categoryId,
-            String type,
-            BigDecimal amount,
-            Currency currency,
-            LocalDate txnDate,
-            String counterpartyName,
-            String note,
-            String postingStatus,
-            OffsetDateTime createdAt,
-            OffsetDateTime updatedAt) {
-    }
+  record ReadTransactionRow(
+      UUID transactionId,
+      UUID userId,
+      UUID accountId,
+      UUID toAccountId,
+      UUID categoryId,
+      String type,
+      BigDecimal amount,
+      Currency currency,
+      LocalDate txnDate,
+      String counterpartyName,
+      String note,
+      String postingStatus,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt) {}
 }

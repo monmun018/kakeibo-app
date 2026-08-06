@@ -28,78 +28,78 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "receipt_drafts")
 public class ReceiptDraftEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
-    private UUID id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.AUTO)
+  private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "receipt_id", nullable = false)
-    private ReceiptSessionEntity receipt;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "receipt_id", nullable = false)
+  private ReceiptSessionEntity receipt;
 
-    @Column(name = "merchant_name")
-    private String merchantName;
+  @Column(name = "merchant_name")
+  private String merchantName;
 
-    @Column(name = "purchased_at")
-    private LocalDate purchasedAt;
+  @Column(name = "purchased_at")
+  private LocalDate purchasedAt;
 
-    @Column(name = "currency")
-    private String currency;
+  @Column(name = "currency")
+  private String currency;
 
-    @Column(name = "subtotal")
-    private BigDecimal subtotal;
+  @Column(name = "subtotal")
+  private BigDecimal subtotal;
 
-    @Column(name = "tax")
-    private BigDecimal tax;
+  @Column(name = "tax")
+  private BigDecimal tax;
 
-    @Column(name = "total")
-    private BigDecimal total;
+  @Column(name = "total")
+  private BigDecimal total;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "category_id")
-    private CategoryEntity category;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "category_id")
+  private CategoryEntity category;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "warnings_json", nullable = false, columnDefinition = "jsonb")
-    private String warningsJson;
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "warnings_json", nullable = false, columnDefinition = "jsonb")
+  private String warningsJson;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "items_json", nullable = false, columnDefinition = "jsonb")
-    private String itemsJson;
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "items_json", nullable = false, columnDefinition = "jsonb")
+  private String itemsJson;
 
-    @Column(name = "confidence_score")
-    private BigDecimal confidenceScore;
+  @Column(name = "confidence_score")
+  private BigDecimal confidenceScore;
 
-    @Column(name = "ocr_provider")
-    private String ocrProvider;
+  @Column(name = "ocr_provider")
+  private String ocrProvider;
 
-    @Column(name = "ocr_engine")
-    private String ocrEngine;
+  @Column(name = "ocr_engine")
+  private String ocrEngine;
 
-    @Column(name = "parser_provider")
-    private String parserProvider;
+  @Column(name = "parser_provider")
+  private String parserProvider;
 
-    @Column(name = "parser_model")
-    private String parserModel;
+  @Column(name = "parser_model")
+  private String parserModel;
 
-    @Column(name = "parser_prompt_version")
-    private String parserPromptVersion;
+  @Column(name = "parser_prompt_version")
+  private String parserPromptVersion;
 
-    @Column(name = "raw_ocr_text_ref")
-    private String rawOcrTextRef;
+  @Column(name = "raw_ocr_text_ref")
+  private String rawOcrTextRef;
 
-    @Column(name = "raw_ai_output_ref")
-    private String rawAiOutputRef;
+  @Column(name = "raw_ai_output_ref")
+  private String rawAiOutputRef;
 
-    @Column(name = "draft_status", nullable = false)
-    private String draftStatus;
+  @Column(name = "draft_status", nullable = false)
+  private String draftStatus;
 
-    @Version
-    @Column(name = "version", nullable = false)
-    private Long version;
+  @Version
+  @Column(name = "version", nullable = false)
+  private Long version;
 
-    @Column(name = "created_at", nullable = false)
-    private OffsetDateTime createdAt;
+  @Column(name = "created_at", nullable = false)
+  private OffsetDateTime createdAt;
 
-    @Column(name = "updated_at", nullable = false)
-    private OffsetDateTime updatedAt;
+  @Column(name = "updated_at", nullable = false)
+  private OffsetDateTime updatedAt;
 }

@@ -21,34 +21,34 @@ import lombok.Setter;
 @Table(name = "monthly_currency_snapshots")
 public class MonthlyCurrencySnapshotEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
-    private UUID id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.AUTO)
+  private UUID id;
 
-    @Column(name = "user_id", nullable = false)
-    private UUID userId;
+  @Column(name = "user_id", nullable = false)
+  private UUID userId;
 
-    @Column(name = "snapshot_month", nullable = false)
-    private LocalDate snapshotMonth;
+  @Column(name = "snapshot_month", nullable = false)
+  private LocalDate snapshotMonth;
 
-    @Column(name = "currency", nullable = false)
-    private String currency;
+  @Column(name = "currency", nullable = false)
+  private String currency;
 
-    @Column(name = "income_total", nullable = false)
-    private BigDecimal incomeTotal;
+  @Column(name = "income_total", nullable = false)
+  private BigDecimal incomeTotal;
 
-    @Column(name = "expense_total", nullable = false)
-    private BigDecimal expenseTotal;
+  @Column(name = "expense_total", nullable = false)
+  private BigDecimal expenseTotal;
 
-    @Column(name = "transfer_count", nullable = false)
-    private long transferCount;
+  @Column(name = "transfer_count", nullable = false)
+  private long transferCount;
 
-    @Column(name = "transaction_count", nullable = false)
-    private long transactionCount;
+  @Column(name = "transaction_count", nullable = false)
+  private long transactionCount;
 
-    @Column(name = "created_at", nullable = false)
-    private OffsetDateTime createdAt;
+  @Column(name = "created_at", nullable = false)
+  private OffsetDateTime createdAt;
 
-    @Column(name = "updated_at", nullable = false)
-    private OffsetDateTime updatedAt;
+  @Column(name = "updated_at", nullable = false)
+  private OffsetDateTime updatedAt;
 }

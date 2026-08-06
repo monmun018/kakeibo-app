@@ -8,24 +8,24 @@ import java.util.List;
 
 public interface ReceiptTextParser {
 
-    ParsedReceiptResult parse(String rawText, BigDecimal ocrConfidenceScore);
+  ParsedReceiptResult parse(String rawText, BigDecimal ocrConfidenceScore);
 
-    default ParserAuditMetadata auditMetadata() {
-        return new ParserAuditMetadata("unknown", null, null);
-    }
+  default ParserAuditMetadata auditMetadata() {
+    return new ParserAuditMetadata("unknown", null, null);
+  }
 
-    record ParserAuditMetadata(String provider, String modelName, String promptVersion) {}
+  record ParserAuditMetadata(String provider, String modelName, String promptVersion) {}
 
-    record ParsedReceiptResult(
-            String rawLlmOutput,
-            String parsedJson,
-            String merchantName,
-            LocalDate purchasedAt,
-            String currency,
-            BigDecimal subtotal,
-            BigDecimal tax,
-            BigDecimal total,
-            List<DraftItemResult> items,
-            List<WarningResult> warnings,
-            BigDecimal confidenceScore) {}
+  record ParsedReceiptResult(
+      String rawLlmOutput,
+      String parsedJson,
+      String merchantName,
+      LocalDate purchasedAt,
+      String currency,
+      BigDecimal subtotal,
+      BigDecimal tax,
+      BigDecimal total,
+      List<DraftItemResult> items,
+      List<WarningResult> warnings,
+      BigDecimal confidenceScore) {}
 }

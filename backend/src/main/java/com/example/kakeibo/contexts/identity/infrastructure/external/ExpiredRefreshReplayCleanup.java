@@ -14,28 +14,29 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class ExpiredRefreshReplayCleanup {
 
-    private static final Logger log = LoggerFactory.getLogger(ExpiredRefreshReplayCleanup.class);
+  private static final Logger log = LoggerFactory.getLogger(ExpiredRefreshReplayCleanup.class);
 
-    private final RefreshRotationRequestRepository repository;
-    private final Clock clock;
+  private final RefreshRotationRequestRepository repository;
+  private final Clock clock;
 
-    @Autowired
-    public ExpiredRefreshReplayCleanup(RefreshRotationRequestRepository repository) {
-        this(repository, Clock.systemUTC());
+  @Autowired
+  public ExpiredRefreshReplayCleanup(RefreshRotationRequestRepository repository) {
+    this(repository, Clock.systemUTC());
+  }
+
+  ExpiredRefreshReplayCleanup(RefreshRotationRequestRepository repository, Clock clock) {
+    this.repository = repository;
+    this.clock = clock;
+  }
+
+  @Scheduled(fixedDelayString = "${app.security.refresh-token.cleanup-delay-ms:60000}")
+  @Transactional
+  public int deleteExpiredReplays() {
+    int deleted =
+        repository.deleteExpired(OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+    if (deleted > 0) {
+      log.info("Deleted expired refresh rotation replays count={}", deleted);
     }
-
-    ExpiredRefreshReplayCleanup(RefreshRotationRequestRepository repository, Clock clock) {
-        this.repository = repository;
-        this.clock = clock;
-    }
-
-    @Scheduled(fixedDelayString = "${app.security.refresh-token.cleanup-delay-ms:60000}")
-    @Transactional
-    public int deleteExpiredReplays() {
-        int deleted = repository.deleteExpired(OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
-        if (deleted > 0) {
-            log.info("Deleted expired refresh rotation replays count={}", deleted);
-        }
-        return deleted;
-    }
+    return deleted;
+  }
 }

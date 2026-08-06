@@ -1,4 +1,2 @@
-/**
- * DDD package slot for categories context.
- */
+/** DDD package slot for categories context. */
 package com.example.kakeibo.contexts.categories.infrastructure.messaging;

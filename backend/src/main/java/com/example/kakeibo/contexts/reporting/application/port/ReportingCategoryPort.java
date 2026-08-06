@@ -5,8 +5,7 @@ import java.util.UUID;
 
 public interface ReportingCategoryPort {
 
-    List<CategoryView> listByUser(UUID userId);
+  List<CategoryView> listByUser(UUID userId);
 
-    record CategoryView(UUID id, String name, String type, String color) {
-    }
+  record CategoryView(UUID id, String name, String type, String color) {}
 }

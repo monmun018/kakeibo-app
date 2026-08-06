@@ -12,19 +12,20 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CleanupRawPayloadsUseCase {
 
-    private final ReceiptOcrUseCaseSupport support;
+  private final ReceiptOcrUseCaseSupport support;
 
-    @Transactional
-    public int handle(OffsetDateTime cutoff) {
-        List<ReceiptDraftEntity> drafts = support.receiptDraftRepository().findWithRawPayloadsBefore(cutoff);
-        for (ReceiptDraftEntity draft : drafts) {
-            support.objectStorage().delete(draft.getRawOcrTextRef());
-            support.objectStorage().delete(draft.getRawAiOutputRef());
-            draft.setRawOcrTextRef(null);
-            draft.setRawAiOutputRef(null);
-            draft.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
-        }
-        support.receiptDraftRepository().saveAll(drafts);
-        return drafts.size();
+  @Transactional
+  public int handle(OffsetDateTime cutoff) {
+    List<ReceiptDraftEntity> drafts =
+        support.receiptDraftRepository().findWithRawPayloadsBefore(cutoff);
+    for (ReceiptDraftEntity draft : drafts) {
+      support.objectStorage().delete(draft.getRawOcrTextRef());
+      support.objectStorage().delete(draft.getRawAiOutputRef());
+      draft.setRawOcrTextRef(null);
+      draft.setRawAiOutputRef(null);
+      draft.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
     }
+    support.receiptDraftRepository().saveAll(drafts);
+    return drafts.size();
+  }
 }

@@ -5,10 +5,9 @@ import java.time.LocalDate;
 import java.util.List;
 
 public record CalendarDayResult(
-        LocalDate date,
-        BigDecimal income,
-        BigDecimal expense,
-        BigDecimal net,
-        long transferCount,
-        List<CalendarDayTransactionResult> items) {
-}
+    LocalDate date,
+    BigDecimal income,
+    BigDecimal expense,
+    BigDecimal net,
+    long transferCount,
+    List<CalendarDayTransactionResult> items) {}

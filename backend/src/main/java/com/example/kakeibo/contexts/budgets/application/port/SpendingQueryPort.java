@@ -7,5 +7,6 @@ import java.util.UUID;
 
 public interface SpendingQueryPort {
 
-    Map<UUID, BigDecimal> expenseTotalsByCategory(UUID userId, LocalDate startDate, LocalDate endDate);
+  Map<UUID, BigDecimal> expenseTotalsByCategory(
+      UUID userId, LocalDate startDate, LocalDate endDate);
 }

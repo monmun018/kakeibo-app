@@ -20,85 +20,91 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 class GlobalErrorContractTest {
 
-    private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
-    private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/test");
+  private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
+  private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/test");
 
-    @Test
-    void not_found_contract_is_locked() {
-        ResponseEntity<ApiErrorResponse> response = handler.handleNotFound(new NotFoundException("missing"), request);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().error().code()).isEqualTo("NOT_FOUND");
-    }
+  @Test
+  void not_found_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleNotFound(new NotFoundException("missing"), request);
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("NOT_FOUND");
+  }
 
-    @Test
-    void conflict_contract_is_locked() {
-        ResponseEntity<ApiErrorResponse> response = handler.handleConflict(new ConflictException("conflict"), request);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().error().code()).isEqualTo("CONFLICT");
-    }
+  @Test
+  void conflict_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleConflict(new ConflictException("conflict"), request);
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("CONFLICT");
+  }
 
-    @Test
-    void import_conflict_contract_is_locked() {
-        ResponseEntity<ApiErrorResponse> response = handler.handleImportConflict(new ImportConflictException("duplicate"), request);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().error().code()).isEqualTo("IMPORT_CONFLICT");
-    }
+  @Test
+  void import_conflict_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleImportConflict(new ImportConflictException("duplicate"), request);
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("IMPORT_CONFLICT");
+  }
 
-    @Test
-    void unprocessable_contract_is_locked() {
-        ResponseEntity<ApiErrorResponse> response = handler.handleUnprocessable(new UnprocessableException("invalid"), request);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
-        assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().error().code()).isEqualTo("UNPROCESSABLE");
-    }
+  @Test
+  void unprocessable_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleUnprocessable(new UnprocessableException("invalid"), request);
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("UNPROCESSABLE");
+  }
 
-    @Test
-    void duplicate_registration_contract_is_locked() {
-        ResponseEntity<ApiErrorResponse> response = handler.handleAuthEmailAlreadyRegistered(
-                new AuthEmailAlreadyRegisteredException(), request);
+  @Test
+  void duplicate_registration_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleAuthEmailAlreadyRegistered(
+            new AuthEmailAlreadyRegisteredException(), request);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody()).isEqualTo(ApiErrorResponse.of(
-                "AUTH_EMAIL_ALREADY_REGISTERED", "Email already registered"));
-    }
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody())
+        .isEqualTo(
+            ApiErrorResponse.of("AUTH_EMAIL_ALREADY_REGISTERED", "Email already registered"));
+  }
 
-    @Test
-    void invalid_credentials_contract_is_identical_for_every_rejection() {
-        ResponseEntity<ApiErrorResponse> unknownEmail = handler.handleAuthInvalidCredentials(
-                new AuthInvalidCredentialsException(), request);
-        ResponseEntity<ApiErrorResponse> wrongPassword = handler.handleAuthInvalidCredentials(
-                new AuthInvalidCredentialsException(), request);
+  @Test
+  void invalid_credentials_contract_is_identical_for_every_rejection() {
+    ResponseEntity<ApiErrorResponse> unknownEmail =
+        handler.handleAuthInvalidCredentials(new AuthInvalidCredentialsException(), request);
+    ResponseEntity<ApiErrorResponse> wrongPassword =
+        handler.handleAuthInvalidCredentials(new AuthInvalidCredentialsException(), request);
 
-        assertThat(unknownEmail.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(unknownEmail.getBody()).isEqualTo(ApiErrorResponse.of(
-                "AUTH_INVALID_CREDENTIALS", "Authentication failed"));
-        assertThat(wrongPassword).isEqualTo(unknownEmail);
-    }
+    assertThat(unknownEmail.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    assertThat(unknownEmail.getBody())
+        .isEqualTo(ApiErrorResponse.of("AUTH_INVALID_CREDENTIALS", "Authentication failed"));
+    assertThat(wrongPassword).isEqualTo(unknownEmail);
+  }
 
-    @Test
-    void auth_rate_limit_contract_is_locked() {
-        ResponseEntity<ApiErrorResponse> response = handler.handleAuthRateLimited(
-                new AuthRateLimitedException(317), request);
+  @Test
+  void auth_rate_limit_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleAuthRateLimited(new AuthRateLimitedException(317), request);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-        assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("317");
-        assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().error().code()).isEqualTo("AUTH_RATE_LIMITED");
-        assertThat(response.getBody().error().message()).isEqualTo("Too many authentication attempts");
-        assertThat(response.getBody().error().details()).containsEntry("retryAfterSeconds", 317L);
-    }
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+    assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("317");
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("AUTH_RATE_LIMITED");
+    assertThat(response.getBody().error().message()).isEqualTo("Too many authentication attempts");
+    assertThat(response.getBody().error().details()).containsEntry("retryAfterSeconds", 317L);
+  }
 
-    @Test
-    void google_failure_contract_contains_no_provider_details() {
-        ResponseEntity<ApiErrorResponse> response = handler.handleAuthGoogleFailed(
-                new AuthGoogleFailedException(), request);
+  @Test
+  void google_failure_contract_contains_no_provider_details() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleAuthGoogleFailed(new AuthGoogleFailedException(), request);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(response.getBody()).isEqualTo(ApiErrorResponse.of(
-                "AUTH_GOOGLE_FAILED", "Google authentication failed"));
-        assertThat(response.getBody().error().details()).isNull();
-    }
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    assertThat(response.getBody())
+        .isEqualTo(ApiErrorResponse.of("AUTH_GOOGLE_FAILED", "Google authentication failed"));
+    assertThat(response.getBody().error().details()).isNull();
+  }
 }

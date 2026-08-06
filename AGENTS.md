@@ -1,13 +1,13 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-- `backend/`: Single-module Spring Boot 3 / Java 21 app. Main code under `src/main/java/com/example/kakeibo` with top-level packages `api`, `bootstrap`, `contexts`, `platform`, and `sharedkernel`; Flyway migrations are in `src/main/resources/db/migration`.
+- `backend/`: Single-module Spring Boot 4 / Java 25 app. Main code under `src/main/java/com/example/kakeibo` with top-level packages `api`, `bootstrap`, `contexts`, `platform`, and `sharedkernel`; Flyway migrations are in `src/main/resources/db/migration`.
 - `frontend/`: Next.js App Router + TypeScript + Tailwind. Entry at `src/app`, tests in `src/__tests__`.
 - `ocr-service/`: FastAPI + PaddleOCR image OCR service used by receipt OCR workflows.
 - `docs/`: Vietnamese canonical docs organized by purpose: `00_overview`, `10_product`, `20_engineering`, `30_operations`, `40_standards`, and `90_archive`.
 
 ## Build, Test, and Development Commands
-- Backend: `cd backend && ./gradlew build`, `./gradlew test`, `./gradlew bootRun`.
+- Backend: `cd backend && ./gradlew spotlessApply` to format, `./gradlew spotlessCheck` to verify formatting, `./gradlew build`, `./gradlew test`, and `./gradlew bootRun`.
 - Frontend: `cd frontend && npm install` once, then `npm run dev`, `npm run build`, `npm run start`, `npm run lint` (TypeScript type-check), `npm test` (Vitest).
 - OCR service: `cd ocr-service && python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && uvicorn app.main:app --host 0.0.0.0 --port 8000`.
 - Run backend and frontend in separate terminals; point UI to API with `NEXT_PUBLIC_API_BASE_URL`. For local OCR integration, set `RECEIPT_OCR_IMAGE_ADAPTER=remote` and ensure `RECEIPT_OCR_IMAGE_ADAPTER_URL` (backend) matches the OCR service endpoint.

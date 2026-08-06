@@ -11,11 +11,11 @@ import com.example.kakeibo.contexts.imports.application.TransactionImportApplica
 
 public interface ImportWorkflowPort {
 
-    ImportPreviewResult preview(PreviewImportCommand command);
+  ImportPreviewResult preview(PreviewImportCommand command);
 
-    ImportCommitResult commit(CommitImportCommand command);
+  ImportCommitResult commit(CommitImportCommand command);
 
-    ImportHistoryResult history(ImportHistoryQuery query);
+  ImportHistoryResult history(ImportHistoryQuery query);
 
-    ImportHistoryDetailResult historyDetail(ImportHistoryDetailQuery query);
+  ImportHistoryDetailResult historyDetail(ImportHistoryDetailQuery query);
 }

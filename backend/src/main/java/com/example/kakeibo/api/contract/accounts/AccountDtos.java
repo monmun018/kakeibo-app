@@ -13,37 +13,36 @@ import java.util.UUID;
 
 public class AccountDtos {
 
-    public record CreateAccountRequest(
-            @NotBlank @Size(max = 100) String name,
-            @NotNull AccountType type,
-            @NotNull Currency currency,
-            @Size(max = 64) String icon,
-            @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String color,
-            BigDecimal startingBalance) {}
+  public record CreateAccountRequest(
+      @NotBlank @Size(max = 100) String name,
+      @NotNull AccountType type,
+      @NotNull Currency currency,
+      @Size(max = 64) String icon,
+      @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String color,
+      BigDecimal startingBalance) {}
 
-    public record UpdateAccountRequest(
-            @Size(max = 100) String name,
-            AccountType type,
-            Currency currency,
-            @Size(max = 64) String icon,
-            @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String color,
-            BigDecimal startingBalance) {}
+  public record UpdateAccountRequest(
+      @Size(max = 100) String name,
+      AccountType type,
+      Currency currency,
+      @Size(max = 64) String icon,
+      @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String color,
+      BigDecimal startingBalance) {}
 
-    public record AdjustBalanceRequest(
-            @NotNull BigDecimal targetBalance,
-            @Size(max = 500) String note) {}
+  public record AdjustBalanceRequest(
+      @NotNull BigDecimal targetBalance, @Size(max = 500) String note) {}
 
-    public record AccountResponse(
-            UUID id,
-            UUID userId,
-            String name,
-            AccountType type,
-            Currency currency,
-            String icon,
-            String color,
-            BigDecimal startingBalance,
-            LocalDate startingBalanceAt,
-            BigDecimal currentBalance,
-            OffsetDateTime createdAt,
-            OffsetDateTime updatedAt) {}
+  public record AccountResponse(
+      UUID id,
+      UUID userId,
+      String name,
+      AccountType type,
+      Currency currency,
+      String icon,
+      String color,
+      BigDecimal startingBalance,
+      LocalDate startingBalanceAt,
+      BigDecimal currentBalance,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt) {}
 }

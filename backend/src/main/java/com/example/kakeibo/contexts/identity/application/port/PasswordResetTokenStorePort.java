@@ -6,18 +6,17 @@ import java.util.UUID;
 
 public interface PasswordResetTokenStorePort {
 
-    Optional<StoredPasswordResetToken> findByToken(String token);
+  Optional<StoredPasswordResetToken> findByToken(String token);
 
-    void expireOld(UUID userId, OffsetDateTime now);
+  void expireOld(UUID userId, OffsetDateTime now);
 
-    StoredPasswordResetToken save(StoredPasswordResetToken token);
+  StoredPasswordResetToken save(StoredPasswordResetToken token);
 
-    record StoredPasswordResetToken(
-            UUID id,
-            UUID userId,
-            String token,
-            OffsetDateTime expiresAt,
-            boolean used,
-            OffsetDateTime createdAt) {
-    }
+  record StoredPasswordResetToken(
+      UUID id,
+      UUID userId,
+      String token,
+      OffsetDateTime expiresAt,
+      boolean used,
+      OffsetDateTime createdAt) {}
 }

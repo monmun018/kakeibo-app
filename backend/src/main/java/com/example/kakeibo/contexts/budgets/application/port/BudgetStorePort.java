@@ -9,22 +9,22 @@ import java.util.UUID;
 
 public interface BudgetStorePort {
 
-    Optional<BudgetRecord> findByUserCategoryAndMonth(UUID userId, UUID categoryId, LocalDate monthStart);
+  Optional<BudgetRecord> findByUserCategoryAndMonth(
+      UUID userId, UUID categoryId, LocalDate monthStart);
 
-    List<BudgetRecord> findByUserAndMonth(UUID userId, LocalDate monthStart);
+  List<BudgetRecord> findByUserAndMonth(UUID userId, LocalDate monthStart);
 
-    BudgetRecord save(BudgetRecord budget);
+  BudgetRecord save(BudgetRecord budget);
 
-    record BudgetRecord(
-            UUID id,
-            UUID userId,
-            UUID categoryId,
-            String categoryName,
-            BigDecimal amount,
-            String period,
-            LocalDate startDate,
-            LocalDate endDate,
-            OffsetDateTime createdAt,
-            OffsetDateTime updatedAt) {
-    }
+  record BudgetRecord(
+      UUID id,
+      UUID userId,
+      UUID categoryId,
+      String categoryName,
+      BigDecimal amount,
+      String period,
+      LocalDate startDate,
+      LocalDate endDate,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt) {}
 }

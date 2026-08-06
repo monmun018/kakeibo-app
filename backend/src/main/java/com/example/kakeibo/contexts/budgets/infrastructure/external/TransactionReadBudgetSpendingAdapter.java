@@ -12,20 +12,23 @@ import org.springframework.stereotype.Component;
 @Component
 public class TransactionReadBudgetSpendingAdapter implements SpendingQueryPort {
 
-    private final TransactionRepository transactionRepository;
+  private final TransactionRepository transactionRepository;
 
-    public TransactionReadBudgetSpendingAdapter(TransactionRepository transactionRepository) {
-        this.transactionRepository = transactionRepository;
-    }
+  public TransactionReadBudgetSpendingAdapter(TransactionRepository transactionRepository) {
+    this.transactionRepository = transactionRepository;
+  }
 
-    @Override
-    public Map<UUID, BigDecimal> expenseTotalsByCategory(UUID userId, LocalDate startDate, LocalDate endDate) {
-        return transactionRepository.findVisibleByFilters(userId, startDate, endDate, null, null, "expense").stream()
-                .filter(tx -> tx.getCategory() != null)
-                .collect(Collectors.groupingBy(
-                        tx -> tx.getCategory().getId(),
-                        Collectors.mapping(
-                                tx -> tx.getAmount(),
-                                Collectors.reducing(BigDecimal.ZERO, BigDecimal::add))));
-    }
+  @Override
+  public Map<UUID, BigDecimal> expenseTotalsByCategory(
+      UUID userId, LocalDate startDate, LocalDate endDate) {
+    return transactionRepository
+        .findVisibleByFilters(userId, startDate, endDate, null, null, "expense")
+        .stream()
+        .filter(tx -> tx.getCategory() != null)
+        .collect(
+            Collectors.groupingBy(
+                tx -> tx.getCategory().getId(),
+                Collectors.mapping(
+                    tx -> tx.getAmount(), Collectors.reducing(BigDecimal.ZERO, BigDecimal::add))));
+  }
 }

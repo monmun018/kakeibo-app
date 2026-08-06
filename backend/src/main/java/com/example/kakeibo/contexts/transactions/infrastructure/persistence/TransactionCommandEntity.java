@@ -19,22 +19,22 @@ import lombok.Setter;
 @Table(name = "transaction_commands")
 public class TransactionCommandEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
-    private UUID id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.AUTO)
+  private UUID id;
 
-    @Column(name = "user_id", nullable = false)
-    private UUID userId;
+  @Column(name = "user_id", nullable = false)
+  private UUID userId;
 
-    @Column(name = "command_key", nullable = false)
-    private String commandKey;
+  @Column(name = "command_key", nullable = false)
+  private String commandKey;
 
-    @Column(name = "command_type", nullable = false)
-    private String commandType;
+  @Column(name = "command_type", nullable = false)
+  private String commandType;
 
-    @Column(name = "result_transaction_id", nullable = false)
-    private UUID resultTransactionId;
+  @Column(name = "result_transaction_id", nullable = false)
+  private UUID resultTransactionId;
 
-    @Column(name = "created_at", nullable = false)
-    private OffsetDateTime createdAt;
+  @Column(name = "created_at", nullable = false)
+  private OffsetDateTime createdAt;
 }

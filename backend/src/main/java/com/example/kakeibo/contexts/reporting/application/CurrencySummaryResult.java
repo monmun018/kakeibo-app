@@ -5,9 +5,8 @@ import java.math.BigDecimal;
 import java.util.List;
 
 public record CurrencySummaryResult(
-        Currency currency,
-        BigDecimal incomeTotal,
-        BigDecimal expenseTotal,
-        BigDecimal balance,
-        List<CategorySummaryResult> byCategory) {
-}
+    Currency currency,
+    BigDecimal incomeTotal,
+    BigDecimal expenseTotal,
+    BigDecimal balance,
+    List<CategorySummaryResult> byCategory) {}

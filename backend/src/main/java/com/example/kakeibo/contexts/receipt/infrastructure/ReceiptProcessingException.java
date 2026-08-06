@@ -6,12 +6,12 @@ import lombok.Getter;
 @Getter
 public class ReceiptProcessingException extends UnprocessableException {
 
-    private final String stage;
-    private final String errorCode;
+  private final String stage;
+  private final String errorCode;
 
-    public ReceiptProcessingException(String message, String stage, String errorCode) {
-        super(message);
-        this.stage = stage;
-        this.errorCode = errorCode;
-    }
+  public ReceiptProcessingException(String message, String stage, String errorCode) {
+    super(message);
+    this.stage = stage;
+    this.errorCode = errorCode;
+  }
 }

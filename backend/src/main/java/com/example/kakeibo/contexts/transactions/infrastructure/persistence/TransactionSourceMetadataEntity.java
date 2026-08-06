@@ -22,47 +22,47 @@ import lombok.Setter;
 @Table(name = "transaction_source_metadata")
 public class TransactionSourceMetadataEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
-    private UUID id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.AUTO)
+  private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "transaction_id", nullable = false)
-    private TransactionEntity transaction;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "transaction_id", nullable = false)
+  private TransactionEntity transaction;
 
-    @Column(name = "source_type", nullable = false)
-    private String sourceType;
+  @Column(name = "source_type", nullable = false)
+  private String sourceType;
 
-    @Column(name = "provider")
-    private String provider;
+  @Column(name = "provider")
+  private String provider;
 
-    @Column(name = "provider_account_ref")
-    private String providerAccountRef;
+  @Column(name = "provider_account_ref")
+  private String providerAccountRef;
 
-    @Column(name = "provider_transaction_id")
-    private String providerTransactionId;
+  @Column(name = "provider_transaction_id")
+  private String providerTransactionId;
 
-    @Column(name = "provider_pending_id")
-    private String providerPendingId;
+  @Column(name = "provider_pending_id")
+  private String providerPendingId;
 
-    @Column(name = "import_session_id")
-    private UUID importSessionId;
+  @Column(name = "import_session_id")
+  private UUID importSessionId;
 
-    @Column(name = "source_file_hash")
-    private String sourceFileHash;
+  @Column(name = "source_file_hash")
+  private String sourceFileHash;
 
-    @Column(name = "source_row_hash")
-    private String sourceRowHash;
+  @Column(name = "source_row_hash")
+  private String sourceRowHash;
 
-    @Column(name = "dedupe_key")
-    private String dedupeKey;
+  @Column(name = "dedupe_key")
+  private String dedupeKey;
 
-    @Column(name = "raw_payload_json", columnDefinition = "TEXT")
-    private String rawPayloadJson;
+  @Column(name = "raw_payload_json", columnDefinition = "TEXT")
+  private String rawPayloadJson;
 
-    @Column(name = "first_seen_at", nullable = false)
-    private OffsetDateTime firstSeenAt;
+  @Column(name = "first_seen_at", nullable = false)
+  private OffsetDateTime firstSeenAt;
 
-    @Column(name = "last_seen_at", nullable = false)
-    private OffsetDateTime lastSeenAt;
+  @Column(name = "last_seen_at", nullable = false)
+  private OffsetDateTime lastSeenAt;
 }

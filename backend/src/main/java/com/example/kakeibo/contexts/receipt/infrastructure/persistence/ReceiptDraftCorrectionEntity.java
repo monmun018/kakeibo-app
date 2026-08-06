@@ -25,38 +25,38 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "receipt_draft_corrections")
 public class ReceiptDraftCorrectionEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
-    private UUID id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.AUTO)
+  private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "draft_id", nullable = false)
-    private ReceiptDraftEntity draft;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "draft_id", nullable = false)
+  private ReceiptDraftEntity draft;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "receipt_id", nullable = false)
-    private ReceiptSessionEntity receipt;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "receipt_id", nullable = false)
+  private ReceiptSessionEntity receipt;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private UserEntity user;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "user_id", nullable = false)
+  private UserEntity user;
 
-    @Column(name = "source_version", nullable = false)
-    private long sourceVersion;
+  @Column(name = "source_version", nullable = false)
+  private long sourceVersion;
 
-    @Column(name = "target_version", nullable = false)
-    private long targetVersion;
+  @Column(name = "target_version", nullable = false)
+  private long targetVersion;
 
-    @Column(name = "status", nullable = false)
-    private String status;
+  @Column(name = "status", nullable = false)
+  private String status;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "corrections_json", nullable = false, columnDefinition = "jsonb")
-    private String correctionsJson;
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "corrections_json", nullable = false, columnDefinition = "jsonb")
+  private String correctionsJson;
 
-    @Column(name = "created_at", nullable = false)
-    private OffsetDateTime createdAt;
+  @Column(name = "created_at", nullable = false)
+  private OffsetDateTime createdAt;
 
-    @Column(name = "confirmed_at")
-    private OffsetDateTime confirmedAt;
+  @Column(name = "confirmed_at")
+  private OffsetDateTime confirmedAt;
 }

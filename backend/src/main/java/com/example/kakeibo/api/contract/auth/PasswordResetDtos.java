@@ -6,9 +6,10 @@ import jakarta.validation.constraints.Size;
 
 public class PasswordResetDtos {
 
-    public record ForgotPasswordRequest(@Email @NotBlank String email) {}
+  public record ForgotPasswordRequest(@Email @NotBlank String email) {}
 
-    public record ForgotPasswordResponse(String resetToken) {}
+  public record ForgotPasswordResponse(String resetToken) {}
 
-    public record ResetPasswordRequest(@NotBlank String token, @NotBlank @Size(min = 6) String newPassword) {}
+  public record ResetPasswordRequest(
+      @NotBlank String token, @NotBlank @Size(min = 6) String newPassword) {}
 }

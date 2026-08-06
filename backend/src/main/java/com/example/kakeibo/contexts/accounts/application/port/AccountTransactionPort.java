@@ -8,15 +8,15 @@ import java.util.UUID;
 
 public interface AccountTransactionPort {
 
-    void recordEntry(
-            UUID userId,
-            UUID accountId,
-            TransactionType entryType,
-            BigDecimal amount,
-            Currency currency,
-            LocalDate txnDate,
-            String note,
-            String commandPrefix);
+  void recordEntry(
+      UUID userId,
+      UUID accountId,
+      TransactionType entryType,
+      BigDecimal amount,
+      Currency currency,
+      LocalDate txnDate,
+      String note,
+      String commandPrefix);
 
-    BigDecimal currentNetEffect(UUID accountId);
+  BigDecimal currentNetEffect(UUID accountId);
 }

@@ -1,6 +1,5 @@
 package com.example.kakeibo.contexts.identity.infrastructure.persistence;
 
-import com.example.kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -23,23 +22,23 @@ import lombok.Setter;
 @Table(name = "password_reset_tokens")
 public class PasswordResetTokenEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
-    private UUID id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.AUTO)
+  private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private UserEntity user;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "user_id", nullable = false)
+  private UserEntity user;
 
-    @Column(nullable = false, unique = true)
-    private String token;
+  @Column(nullable = false, unique = true)
+  private String token;
 
-    @Column(name = "expires_at", nullable = false)
-    private OffsetDateTime expiresAt;
+  @Column(name = "expires_at", nullable = false)
+  private OffsetDateTime expiresAt;
 
-    @Column(nullable = false)
-    private boolean used = false;
+  @Column(nullable = false)
+  private boolean used = false;
 
-    @Column(name = "created_at", nullable = false)
-    private OffsetDateTime createdAt;
+  @Column(name = "created_at", nullable = false)
+  private OffsetDateTime createdAt;
 }

@@ -7,38 +7,41 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.data.jpa.repository.Modifying;
 
 public interface TransactionRepository extends JpaRepository<TransactionEntity, UUID> {
-        List<TransactionEntity> findByUserId(UUID userId);
+  List<TransactionEntity> findByUserId(UUID userId);
 
-        List<TransactionEntity> findByUserIdAndTxnDateBetween(UUID userId, LocalDate from, LocalDate to);
+  List<TransactionEntity> findByUserIdAndTxnDateBetween(UUID userId, LocalDate from, LocalDate to);
 
-        @Query("""
+  @Query(
+      """
                         select t from TransactionEntity t
                         where t.user.id = :userId
                           and t.txnDate between :from and :to
                         """)
-        List<TransactionEntity> findVisibleByUserIdAndTxnDateBetween(
-                        @Param("userId") UUID userId,
-                        @Param("from") LocalDate from,
-                        @Param("to") LocalDate to);
+  List<TransactionEntity> findVisibleByUserIdAndTxnDateBetween(
+      @Param("userId") UUID userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
 
-        Optional<TransactionEntity> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
+  Optional<TransactionEntity> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
 
-        Optional<TransactionEntity> findByIdAndUserIdAndDeletedAtIsNull(UUID id, UUID userId);
+  Optional<TransactionEntity> findByIdAndUserIdAndDeletedAtIsNull(UUID id, UUID userId);
 
-        @Query("""
+  @Query(
+      """
                         select case when count(t) > 0 then true else false end
                         from TransactionEntity t
                         where t.user.id = :userId
                           and t.deletedAt is null
                           and (t.account.id = :accountId or t.toAccount.id = :accountId)
                         """)
-        boolean existsActiveByUserIdAndAccountId(@Param("userId") UUID userId, @Param("accountId") UUID accountId);
-        @Query("""
+  boolean existsActiveByUserIdAndAccountId(
+      @Param("userId") UUID userId, @Param("accountId") UUID accountId);
+
+  @Query(
+      """
                         select coalesce(sum(
                             case
                                 when t.type = 'income' and t.account.id = :accountId then t.amount
@@ -52,9 +55,10 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
                         where t.deletedAt is null
                           and (t.account.id = :accountId or t.toAccount.id = :accountId)
                         """)
-        java.math.BigDecimal sumNetEffectByAccountId(@Param("accountId") UUID accountId);
+  java.math.BigDecimal sumNetEffectByAccountId(@Param("accountId") UUID accountId);
 
-        @Query("""
+  @Query(
+      """
                         select t from TransactionEntity t
                         where t.user.id = :userId
                           and t.deletedAt is null
@@ -63,16 +67,17 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
                           and (:categoryId is null or t.category.id = :categoryId)
                           and (:type is null or lower(t.type) = :type)
                         """)
-        Page<TransactionEntity> searchByUserWithFilters(
-                        @Param("userId") UUID userId,
-                        @Param("from") LocalDate from,
-                        @Param("to") LocalDate to,
-                        @Param("accountId") UUID accountId,
-                        @Param("categoryId") UUID categoryId,
-                        @Param("type") String type,
-                        Pageable pageable);
+  Page<TransactionEntity> searchByUserWithFilters(
+      @Param("userId") UUID userId,
+      @Param("from") LocalDate from,
+      @Param("to") LocalDate to,
+      @Param("accountId") UUID accountId,
+      @Param("categoryId") UUID categoryId,
+      @Param("type") String type,
+      Pageable pageable);
 
-        @Query("""
+  @Query(
+      """
                         select case when count(t) > 0 then true else false end from TransactionEntity t
                         where t.user.id = :userId
                           and t.deletedAt is null
@@ -81,14 +86,15 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
                           and t.amount = :amount
                           and ((:note is null and t.note is null) or t.note = :note)
                         """)
-        boolean existsDuplicate(
-                        @Param("userId") UUID userId,
-                        @Param("accountId") UUID accountId,
-                        @Param("txnDate") java.time.LocalDate txnDate,
-                        @Param("amount") java.math.BigDecimal amount,
-                        @Param("note") String note);
+  boolean existsDuplicate(
+      @Param("userId") UUID userId,
+      @Param("accountId") UUID accountId,
+      @Param("txnDate") java.time.LocalDate txnDate,
+      @Param("amount") java.math.BigDecimal amount,
+      @Param("note") String note);
 
-        @Query("""
+  @Query(
+      """
                         select t from TransactionEntity t
                         where t.user.id = :userId
                           and t.deletedAt is null
@@ -98,20 +104,22 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
                           and (:type is null or lower(t.type) = :type)
                         order by t.txnDate desc, t.createdAt desc
                         """)
-        List<TransactionEntity> findVisibleByFilters(
-                        @Param("userId") UUID userId,
-                        @Param("from") LocalDate from,
-                        @Param("to") LocalDate to,
-                        @Param("accountId") UUID accountId,
-                        @Param("categoryId") UUID categoryId,
-                        @Param("type") String type);
+  List<TransactionEntity> findVisibleByFilters(
+      @Param("userId") UUID userId,
+      @Param("from") LocalDate from,
+      @Param("to") LocalDate to,
+      @Param("accountId") UUID accountId,
+      @Param("categoryId") UUID categoryId,
+      @Param("type") String type);
 
-        @Modifying
-        @Query("""
+  @Modifying
+  @Query(
+      """
                         delete from TransactionEntity t
                         where t.user.id = :userId
                           and t.deletedAt is not null
                           and (t.account.id = :accountId or t.toAccount.id = :accountId)
                         """)
-        long deleteSoftDeletedByUserIdAndAccountId(@Param("userId") UUID userId, @Param("accountId") UUID accountId);
+  long deleteSoftDeletedByUserIdAndAccountId(
+      @Param("userId") UUID userId, @Param("accountId") UUID accountId);
 }

@@ -6,7 +6,7 @@ import java.util.UUID;
 
 public interface AccountCurrentBalancePort {
 
-    void applyDelta(UUID accountId, BigDecimal delta, OffsetDateTime updatedAt);
+  void applyDelta(UUID accountId, BigDecimal delta, OffsetDateTime updatedAt);
 
-    void replaceCurrentBalance(UUID accountId, BigDecimal balance, OffsetDateTime updatedAt);
+  void replaceCurrentBalance(UUID accountId, BigDecimal balance, OffsetDateTime updatedAt);
 }

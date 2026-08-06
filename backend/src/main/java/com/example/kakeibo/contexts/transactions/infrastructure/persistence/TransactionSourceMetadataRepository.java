@@ -4,7 +4,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface TransactionSourceMetadataRepository extends JpaRepository<TransactionSourceMetadataEntity, UUID> {
+public interface TransactionSourceMetadataRepository
+    extends JpaRepository<TransactionSourceMetadataEntity, UUID> {
 
-    Optional<TransactionSourceMetadataEntity> findByTransactionId(UUID transactionId);
+  Optional<TransactionSourceMetadataEntity> findByTransactionId(UUID transactionId);
 }

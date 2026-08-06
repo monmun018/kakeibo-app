@@ -9,16 +9,17 @@ import org.springframework.stereotype.Component;
 @Component
 public class PersistenceBudgetCategoryAdapter implements BudgetCategoryPort {
 
-    private final CategoryRepository categoryRepository;
+  private final CategoryRepository categoryRepository;
 
-    public PersistenceBudgetCategoryAdapter(CategoryRepository categoryRepository) {
-        this.categoryRepository = categoryRepository;
-    }
+  public PersistenceBudgetCategoryAdapter(CategoryRepository categoryRepository) {
+    this.categoryRepository = categoryRepository;
+  }
 
-    @Override
-    public Optional<OwnedCategory> findOwned(UUID userId, UUID categoryId) {
-        return categoryRepository.findById(categoryId)
-                .filter(category -> category.getUser().getId().equals(userId))
-                .map(category -> new OwnedCategory(category.getId(), category.getName()));
-    }
+  @Override
+  public Optional<OwnedCategory> findOwned(UUID userId, UUID categoryId) {
+    return categoryRepository
+        .findById(categoryId)
+        .filter(category -> category.getUser().getId().equals(userId))
+        .map(category -> new OwnedCategory(category.getId(), category.getName()));
+  }
 }

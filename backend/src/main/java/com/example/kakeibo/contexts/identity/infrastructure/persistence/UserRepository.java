@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserRepository extends JpaRepository<UserEntity, UUID> {
-    Optional<UserEntity> findByEmail(String email);
+  Optional<UserEntity> findByEmail(String email);
 
-    Optional<UserEntity> findByGoogleSubject(String googleSubject);
+  Optional<UserEntity> findByGoogleSubject(String googleSubject);
 }
