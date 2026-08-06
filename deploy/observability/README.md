@@ -28,8 +28,8 @@ external `kakeibo_default` network only to scrape `backend:8080`.
 
 ## Deploy
 
-Jenkins copies this directory to the production runtime tree. Run the stack
-from the consolidated host location, not from a source checkout:
+Copy this reviewed directory to the production runtime tree, then run the stack
+from the consolidated host location rather than from a source checkout:
 
 ```bash
 cd /opt/kakeibo/observability
@@ -79,19 +79,6 @@ docker compose logs -f node-exporter
 
 Never use `docker compose down --volumes`; the named volumes contain Grafana,
 Loki, Alloy, and Prometheus state.
-
-## Jenkins production control
-
-The manual Jenkins job `kakeibo-prod-observability-deploy` controls this stack
-independently from the application deploy job. Its default action is `status`;
-the other actions are `deploy` and `restart`.
-
-Jenkins keeps the non-secret deployment bundle at
-`/var/jenkins_home/kakeibo-observability-source` with a `REVISION` marker.
-`deploy` creates a recoverable backup under
-`/opt/kakeibo/backups/jenkins-observability-<UTC timestamp>` before syncing the
-bundle. The production `.env` and Docker volumes remain production-only and
-are never included in the Jenkins source bundle.
 
 Check that Alloy can read the Docker socket:
 
