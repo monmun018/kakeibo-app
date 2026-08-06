@@ -39,25 +39,6 @@
 - [Deployment, observability và security](../30_operations/deployment-observability-and-security.md)
 - [Tiêu chuẩn repository](../40_standards/README.md)
 
-## Mapping cấu trúc gần nhất
-
-| Vị trí cũ | Hành động | Vị trí canonical mới |
-|---|---|---|
-| `docs/vi/00_overview` | MOVE | `docs/00_overview` |
-| `docs/vi/10_business/domain-overview.md` | MOVE | `docs/10_product/domain/domain-overview.md` |
-| `docs/vi/10_business/glossary` | MOVE | `docs/10_product/domain` |
-| `docs/vi/10_business/use-cases/capability-map.md` | MOVE | `docs/10_product/domain/capability-map.md` |
-| `docs/vi/10_business/use-cases/*roadmap*` | MOVE | `docs/10_product/roadmap` |
-| `docs/vi/10_business/business-rules` | MOVE | `docs/10_product/business-rules` |
-| `docs/vi/10_business/workflows` | MOVE | `docs/10_product/workflows` |
-| `docs/vi/20_technical/{architecture,backend,frontend,api}` | MOVE | `docs/20_engineering` |
-| `docs/vi/20_technical/operations` | MOVE | `docs/30_operations` |
-| `docs/rule` | MOVE + TRANSLATE | `docs/40_standards` |
-| `docs/vi/90_archive` | MOVE | `docs/90_archive` |
-| `docs/en` | DELETE | Nội dung canonical được giữ trong cây tài liệu tiếng Việt |
-| `docs/superpowers` | DELETE | Plan/spec cũ chỉ còn trong Git history |
-| `docs/.DS_Store` | DELETE | Không áp dụng |
-
 ## Quy tắc phân loại file mới
 
 - Hành vi người dùng, business rule, workflow và roadmap → `10_product`.
