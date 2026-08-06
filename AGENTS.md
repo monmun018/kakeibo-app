@@ -1,7 +1,7 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-- `backend/`: Single-module Spring Boot 4 / Java 25 app. Main code under `src/main/java/com/example/kakeibo` with top-level packages `api`, `bootstrap`, `contexts`, `platform`, and `sharedkernel`; Flyway migrations are in `src/main/resources/db/migration`.
+- `backend/`: Single-module Spring Boot 4 / Java 25 app. Main code under `src/main/java/kakeibo` with top-level packages `api`, `bootstrap`, `contexts`, `platform`, and `sharedkernel`; Flyway migrations are in `src/main/resources/db/migration`.
 - `frontend/`: Next.js App Router + TypeScript + Tailwind. Entry at `src/app`, tests in `src/__tests__`.
 - `ocr-service/`: FastAPI + PaddleOCR image OCR service used by receipt OCR workflows.
 - `docs/`: Vietnamese canonical docs organized by purpose: `00_overview`, `10_product`, `20_engineering`, `30_operations`, `40_standards`, and `90_archive`.
@@ -13,7 +13,7 @@
 - Run backend and frontend in separate terminals; point UI to API with `NEXT_PUBLIC_API_BASE_URL`. For local OCR integration, set `RECEIPT_OCR_IMAGE_ADAPTER=remote` and ensure `RECEIPT_OCR_IMAGE_ADAPTER_URL` (backend) matches the OCR service endpoint.
 
 ## Coding Style & Naming Conventions
-- Java: 4-space indent, package `com.example.kakeibo.*`, prefer constructor injection and Spring stereotypes. Keep bounded-context and layer boundaries clear under `contexts/*` and shared cross-cutting concerns under `platform`/`sharedkernel`.
+- Java: 4-space indent, package `kakeibo.*`, prefer constructor injection and Spring stereotypes. Keep bounded-context and layer boundaries clear under `contexts/*` and shared cross-cutting concerns under `platform`/`sharedkernel`.
 - TypeScript/React: 2-space indent, PascalCase components/types, camelCase state/handlers. Mark client components with `"use client"`. Favor typed helpers and Tailwind utilities.
 - Frontend typography rule: keep desktop sidebar/navigation labels at 14px by default, with 15-16px reserved for touch-first navigation or explicit accessibility modes. Reserve 18px+ text for page titles, prominent values, or intentional hero/header hierarchy.
 - Frontend notification rule: use `NotificationProvider` / `useNotification()` for transient success and informational feedback. Keep inline alerts only for field/form validation, section-scoped load/save failures, or persistent recovery states that must stay attached to the current screen region.

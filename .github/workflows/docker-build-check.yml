@@ -53,9 +53,9 @@ jobs:
               - "deploy/nginx/**"
               - "deploy/jenkins/**"
               - "deploy/observability/**"
-              - "backend/src/main/java/com/example/kakeibo/platform/config/SecurityConfig.java"
+              - "backend/src/main/java/kakeibo/platform/config/SecurityConfig.java"
               - "backend/src/main/resources/application.yml"
-              - "backend/src/test/java/com/example/kakeibo/platform/observability/PrometheusActuatorIntegrationTest.java"
+              - "backend/src/test/java/kakeibo/platform/observability/PrometheusActuatorIntegrationTest.java"
               - "frontend/src/__tests__/observability-contract.test.ts"
               - ".github/workflows/docker-build-check.yml"
 

@@ -10,7 +10,7 @@
 ## Layout package backend
 
 ```text
-backend/src/main/java/com/example/kakeibo
+backend/src/main/java/kakeibo
 ├── api
 │   ├── contract
 │   ├── controller
