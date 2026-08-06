@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CategoryRepository extends JpaRepository<CategoryEntity, UUID> {
-    List<CategoryEntity> findByUserIdOrderBySortOrderAscNameAsc(UUID userId);
+  List<CategoryEntity> findByUserIdOrderBySortOrderAscNameAsc(UUID userId);
 
-    boolean existsByUserId(UUID userId);
+  boolean existsByUserId(UUID userId);
 }

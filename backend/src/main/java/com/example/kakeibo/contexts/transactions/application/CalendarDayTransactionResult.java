@@ -7,17 +7,16 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 public record CalendarDayTransactionResult(
-        UUID transactionId,
-        ReadTransactionType type,
-        UUID accountId,
-        String accountName,
-        UUID toAccountId,
-        String toAccountName,
-        UUID categoryId,
-        String categoryName,
-        BigDecimal amount,
-        Currency currency,
-        LocalDate txnDate,
-        String note,
-        String postingStatus) {
-}
+    UUID transactionId,
+    ReadTransactionType type,
+    UUID accountId,
+    String accountName,
+    UUID toAccountId,
+    String toAccountName,
+    UUID categoryId,
+    String categoryName,
+    BigDecimal amount,
+    Currency currency,
+    LocalDate txnDate,
+    String note,
+    String postingStatus) {}

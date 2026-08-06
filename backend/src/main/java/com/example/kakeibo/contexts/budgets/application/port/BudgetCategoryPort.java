@@ -5,8 +5,7 @@ import java.util.UUID;
 
 public interface BudgetCategoryPort {
 
-    Optional<OwnedCategory> findOwned(UUID userId, UUID categoryId);
+  Optional<OwnedCategory> findOwned(UUID userId, UUID categoryId);
 
-    record OwnedCategory(UUID id, String name) {
-    }
+  record OwnedCategory(UUID id, String name) {}
 }

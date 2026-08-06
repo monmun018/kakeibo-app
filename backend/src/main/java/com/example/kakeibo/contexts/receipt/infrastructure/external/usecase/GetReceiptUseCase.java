@@ -23,46 +23,62 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class GetReceiptUseCase {
 
-    private final ReceiptOcrUseCaseSupport support;
+  private final ReceiptOcrUseCaseSupport support;
 
-    @Transactional(readOnly = true)
-    public ReceiptDetailResult handle(GetReceiptQuery query) {
-        ReceiptSessionEntity session = support.receiptSessionRepository().findByIdAndUser_Id(query.receiptId(), query.userId())
-                .orElseThrow(() -> new NotFoundException("Receipt not found"));
-        ReceiptProcessingJobEntity latestJob = support.latestJob(session.getId());
-        ReceiptDraftEntity draft = support.receiptDraftRepository().findByReceiptIdWithReceipt(session.getId()).orElse(null);
-        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        PreviewResult preview = support.buildPreview(session, now);
-        ErrorResult error = session.getErrorCode() == null ? null : new ErrorResult(session.getErrorCode(), session.getErrorMessage());
-        DraftSummaryResult draftSummary = draft == null ? null : new DraftSummaryResult(
+  @Transactional(readOnly = true)
+  public ReceiptDetailResult handle(GetReceiptQuery query) {
+    ReceiptSessionEntity session =
+        support
+            .receiptSessionRepository()
+            .findByIdAndUser_Id(query.receiptId(), query.userId())
+            .orElseThrow(() -> new NotFoundException("Receipt not found"));
+    ReceiptProcessingJobEntity latestJob = support.latestJob(session.getId());
+    ReceiptDraftEntity draft =
+        support.receiptDraftRepository().findByReceiptIdWithReceipt(session.getId()).orElse(null);
+    OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+    PreviewResult preview = support.buildPreview(session, now);
+    ErrorResult error =
+        session.getErrorCode() == null
+            ? null
+            : new ErrorResult(session.getErrorCode(), session.getErrorMessage());
+    DraftSummaryResult draftSummary =
+        draft == null
+            ? null
+            : new DraftSummaryResult(
                 draft.getId(),
                 draft.getMerchantName(),
                 draft.getTotal(),
                 draft.getCurrency(),
                 draft.getUpdatedAt());
-        List<WarningResult> warnings = draft == null ? List.of() : support.readWarnings(draft.getWarningsJson());
-        return new ReceiptDetailResult(
-                session.getId(),
-                session.getReceiptStatus(),
-                session.getProcessingStage(),
-                session.getUploadedAt(),
-                new FileInfoResult(session.getOriginalFileName(), session.getOriginalContentType(), session.getOriginalSizeBytes()),
-                preview,
-                warnings,
-                error,
-                draftSummary,
-                support.toAuditResult(session),
-                session.getConfirmedTransactionId(),
-                session.isRetryable(),
-                latestJob == null ? null : new JobInfoResult(
-                        latestJob.getId(),
-                        latestJob.getJobStatus(),
-                        latestJob.getStage(),
-                        latestJob.getAttemptNo(),
-                        latestJob.getErrorCode(),
-                        latestJob.getErrorMessage(),
-                        support.toAuditResult(latestJob),
-                        latestJob.getStartedAt(),
-                        latestJob.getFinishedAt()));
-    }
+    List<WarningResult> warnings =
+        draft == null ? List.of() : support.readWarnings(draft.getWarningsJson());
+    return new ReceiptDetailResult(
+        session.getId(),
+        session.getReceiptStatus(),
+        session.getProcessingStage(),
+        session.getUploadedAt(),
+        new FileInfoResult(
+            session.getOriginalFileName(),
+            session.getOriginalContentType(),
+            session.getOriginalSizeBytes()),
+        preview,
+        warnings,
+        error,
+        draftSummary,
+        support.toAuditResult(session),
+        session.getConfirmedTransactionId(),
+        session.isRetryable(),
+        latestJob == null
+            ? null
+            : new JobInfoResult(
+                latestJob.getId(),
+                latestJob.getJobStatus(),
+                latestJob.getStage(),
+                latestJob.getAttemptNo(),
+                latestJob.getErrorCode(),
+                latestJob.getErrorMessage(),
+                support.toAuditResult(latestJob),
+                latestJob.getStartedAt(),
+                latestJob.getFinishedAt()));
+  }
 }

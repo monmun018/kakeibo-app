@@ -4,7 +4,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface TransactionCommandRepository extends JpaRepository<TransactionCommandEntity, UUID> {
+public interface TransactionCommandRepository
+    extends JpaRepository<TransactionCommandEntity, UUID> {
 
-    Optional<TransactionCommandEntity> findByUserIdAndCommandKey(UUID userId, String commandKey);
+  Optional<TransactionCommandEntity> findByUserIdAndCommandKey(UUID userId, String commandKey);
 }

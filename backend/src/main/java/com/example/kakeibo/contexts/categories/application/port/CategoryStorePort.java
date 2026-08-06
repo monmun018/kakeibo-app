@@ -8,38 +8,36 @@ import java.util.UUID;
 
 public interface CategoryStorePort {
 
-    CategoryRecord create(NewCategory category);
+  CategoryRecord create(NewCategory category);
 
-    List<CategoryRecord> listByUser(UUID userId);
+  List<CategoryRecord> listByUser(UUID userId);
 
-    Optional<CategoryRecord> findOwned(UUID userId, UUID categoryId);
+  Optional<CategoryRecord> findOwned(UUID userId, UUID categoryId);
 
-    CategoryRecord save(CategoryRecord category);
+  CategoryRecord save(CategoryRecord category);
 
-    void delete(UUID userId, UUID categoryId);
+  void delete(UUID userId, UUID categoryId);
 
-    record NewCategory(
-            UUID userId,
-            String name,
-            CategoryType type,
-            UUID parentId,
-            Integer sortOrder,
-            String icon,
-            String color,
-            OffsetDateTime createdAt,
-            OffsetDateTime updatedAt) {
-    }
+  record NewCategory(
+      UUID userId,
+      String name,
+      CategoryType type,
+      UUID parentId,
+      Integer sortOrder,
+      String icon,
+      String color,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt) {}
 
-    record CategoryRecord(
-            UUID id,
-            UUID userId,
-            String name,
-            CategoryType type,
-            UUID parentId,
-            Integer sortOrder,
-            String icon,
-            String color,
-            OffsetDateTime createdAt,
-            OffsetDateTime updatedAt) {
-    }
+  record CategoryRecord(
+      UUID id,
+      UUID userId,
+      String name,
+      CategoryType type,
+      UUID parentId,
+      Integer sortOrder,
+      String icon,
+      String color,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt) {}
 }

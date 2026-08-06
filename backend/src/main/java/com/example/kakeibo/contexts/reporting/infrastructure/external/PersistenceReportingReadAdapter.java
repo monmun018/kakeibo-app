@@ -10,21 +10,26 @@ import org.springframework.stereotype.Component;
 @Component
 public class PersistenceReportingReadAdapter implements ReportingReadPort {
 
-    private final TransactionRepository transactionRepository;
+  private final TransactionRepository transactionRepository;
 
-    public PersistenceReportingReadAdapter(TransactionRepository transactionRepository) {
-        this.transactionRepository = transactionRepository;
-    }
+  public PersistenceReportingReadAdapter(TransactionRepository transactionRepository) {
+    this.transactionRepository = transactionRepository;
+  }
 
-    @Override
-    public List<ReportingTransactionRow> findForMonth(UUID userId, LocalDate fromDate, LocalDate toDate) {
-        return transactionRepository.findVisibleByFilters(userId, fromDate, toDate, null, null, null).stream()
-                .map(tx -> new ReportingTransactionRow(
-                        tx.getCategory() != null ? tx.getCategory().getId() : null,
-                        tx.getType(),
-                        tx.getAmount(),
-                        com.example.kakeibo.sharedkernel.domain.Currency.of(tx.getCurrency()),
-                        tx.getTxnDate()))
-                .toList();
-    }
+  @Override
+  public List<ReportingTransactionRow> findForMonth(
+      UUID userId, LocalDate fromDate, LocalDate toDate) {
+    return transactionRepository
+        .findVisibleByFilters(userId, fromDate, toDate, null, null, null)
+        .stream()
+        .map(
+            tx ->
+                new ReportingTransactionRow(
+                    tx.getCategory() != null ? tx.getCategory().getId() : null,
+                    tx.getType(),
+                    tx.getAmount(),
+                    com.example.kakeibo.sharedkernel.domain.Currency.of(tx.getCurrency()),
+                    tx.getTxnDate()))
+        .toList();
+  }
 }

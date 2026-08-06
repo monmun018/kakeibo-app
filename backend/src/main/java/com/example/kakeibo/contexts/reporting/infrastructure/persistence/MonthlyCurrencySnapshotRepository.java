@@ -8,17 +8,20 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface MonthlyCurrencySnapshotRepository extends JpaRepository<MonthlyCurrencySnapshotEntity, UUID> {
+public interface MonthlyCurrencySnapshotRepository
+    extends JpaRepository<MonthlyCurrencySnapshotEntity, UUID> {
 
-    List<MonthlyCurrencySnapshotEntity> findByUserIdAndSnapshotMonthOrderByCurrencyAsc(UUID userId, LocalDate snapshotMonth);
+  List<MonthlyCurrencySnapshotEntity> findByUserIdAndSnapshotMonthOrderByCurrencyAsc(
+      UUID userId, LocalDate snapshotMonth);
 
-    boolean existsByUserIdAndSnapshotMonth(UUID userId, LocalDate snapshotMonth);
+  boolean existsByUserIdAndSnapshotMonth(UUID userId, LocalDate snapshotMonth);
 
-    long deleteByUserIdAndSnapshotMonth(UUID userId, LocalDate snapshotMonth);
+  long deleteByUserIdAndSnapshotMonth(UUID userId, LocalDate snapshotMonth);
 
-    @Modifying
-    @Query(
-            value = """
+  @Modifying
+  @Query(
+      value =
+          """
                     INSERT INTO monthly_currency_snapshots (
                         id,
                         user_id,
@@ -67,10 +70,10 @@ public interface MonthlyCurrencySnapshotRepository extends JpaRepository<Monthly
                         transaction_count = EXCLUDED.transaction_count,
                         updated_at = NOW()
                     """,
-            nativeQuery = true)
-    int upsertMonthAggregate(
-            @Param("userId") UUID userId,
-            @Param("snapshotMonth") LocalDate snapshotMonth,
-            @Param("fromDate") LocalDate fromDate,
-            @Param("toDate") LocalDate toDate);
+      nativeQuery = true)
+  int upsertMonthAggregate(
+      @Param("userId") UUID userId,
+      @Param("snapshotMonth") LocalDate snapshotMonth,
+      @Param("fromDate") LocalDate fromDate,
+      @Param("toDate") LocalDate toDate);
 }

@@ -9,19 +9,21 @@ import org.springframework.context.annotation.Primary;
 @Configuration
 public class ReceiptTextParserConfiguration {
 
-    @Bean
-    @Primary
-    public ReceiptTextParser receiptTextParser(
-            ReceiptOcrProperties properties,
-            HeuristicReceiptTextParser heuristicReceiptTextParser,
-            GeminiReceiptTextParser geminiReceiptTextParser) {
-        String provider = properties.getLlmProvider() == null
-                ? "heuristic"
-                : properties.getLlmProvider().trim().toLowerCase(Locale.ROOT);
-        return switch (provider) {
-            case "heuristic", "local" -> heuristicReceiptTextParser;
-            case "gemini" -> geminiReceiptTextParser;
-            default -> throw new IllegalStateException("Unsupported receipt OCR llm provider: " + provider);
-        };
-    }
+  @Bean
+  @Primary
+  public ReceiptTextParser receiptTextParser(
+      ReceiptOcrProperties properties,
+      HeuristicReceiptTextParser heuristicReceiptTextParser,
+      GeminiReceiptTextParser geminiReceiptTextParser) {
+    String provider =
+        properties.getLlmProvider() == null
+            ? "heuristic"
+            : properties.getLlmProvider().trim().toLowerCase(Locale.ROOT);
+    return switch (provider) {
+      case "heuristic", "local" -> heuristicReceiptTextParser;
+      case "gemini" -> geminiReceiptTextParser;
+      default ->
+          throw new IllegalStateException("Unsupported receipt OCR llm provider: " + provider);
+    };
+  }
 }

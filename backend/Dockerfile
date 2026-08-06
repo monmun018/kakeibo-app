@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS build
 WORKDIR /app
 
 # Copy build scripts and metadata first for better layer caching
@@ -21,7 +21,7 @@ RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon bootJar \
     && test -n "$JAR_PATH" \
     && cp "$JAR_PATH" build/libs/app.jar
 
-FROM eclipse-temurin:21-jre AS runner
+FROM eclipse-temurin:25-jre AS runner
 WORKDIR /app
 
 # Copy the built jar

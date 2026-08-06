@@ -4,7 +4,4 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 public record TransactionCommandResult(
-        UUID transactionId,
-        String commandKey,
-        OffsetDateTime acceptedAt) {
-}
+    UUID transactionId, String commandKey, OffsetDateTime acceptedAt) {}

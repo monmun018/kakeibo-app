@@ -5,14 +5,14 @@ import java.util.UUID;
 
 public interface TransactionCommandPort {
 
-    String normalizeCommandKey(String raw);
+  String normalizeCommandKey(String raw);
 
-    TransactionCommandResult existingResult(UUID userId, String commandKey);
+  TransactionCommandResult existingResult(UUID userId, String commandKey);
 
-    TransactionCommandResult persist(
-            UUID userId,
-            String commandType,
-            String commandKey,
-            UUID transactionId,
-            OffsetDateTime acceptedAt);
+  TransactionCommandResult persist(
+      UUID userId,
+      String commandType,
+      String commandKey,
+      UUID transactionId,
+      OffsetDateTime acceptedAt);
 }

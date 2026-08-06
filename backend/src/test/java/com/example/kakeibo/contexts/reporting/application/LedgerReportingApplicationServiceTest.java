@@ -30,91 +30,85 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class ReportingApplicationServiceTest {
 
-    @Mock
-    private MonthlyReportSnapshotApplicationService monthlyReportSnapshotService;
-    @Mock
-    private ReportingReadPort reportingReadPort;
-    @Mock
-    private ReportingCategoryPort reportingCategoryPort;
-    @Mock
-    private CalendarMonthQueryHandler calendarMonthQueryHandler;
-    @Mock
-    private CalendarDayQueryHandler calendarDayQueryHandler;
-    @Mock
-    private NetWorthQueryHandler netWorthQueryHandler;
-    @Mock
-    private com.example.kakeibo.contexts.transactions.application.CashflowRangeQueryHandler cashflowRangeQueryHandler;
-    @Mock
-    private FxConversionService fxConversionService;
-    @Mock
-    private IdentityUserAccessPort identityUserAccessPort;
+  @Mock private MonthlyReportSnapshotApplicationService monthlyReportSnapshotService;
+  @Mock private ReportingReadPort reportingReadPort;
+  @Mock private ReportingCategoryPort reportingCategoryPort;
+  @Mock private CalendarMonthQueryHandler calendarMonthQueryHandler;
+  @Mock private CalendarDayQueryHandler calendarDayQueryHandler;
+  @Mock private NetWorthQueryHandler netWorthQueryHandler;
 
-    @InjectMocks
-    private ReportingApplicationService reportingApplicationService;
+  @Mock
+  private com.example.kakeibo.contexts.transactions.application.CashflowRangeQueryHandler
+      cashflowRangeQueryHandler;
 
-    @Test
-    void monthlySummary_prefersSnapshotsWhenAvailable() {
-        UUID userId = UUID.randomUUID();
-        YearMonth month = YearMonth.of(2026, 3);
+  @Mock private FxConversionService fxConversionService;
+  @Mock private IdentityUserAccessPort identityUserAccessPort;
 
-        CurrencySnapshot currency = new CurrencySnapshot("JPY", new BigDecimal("1200"), new BigDecimal("200"));
-        CategorySnapshot expense = new CategorySnapshot("JPY", UUID.randomUUID(), "An uong", "expense", new BigDecimal("-200"));
-        CategorySnapshot income = new CategorySnapshot("JPY", UUID.randomUUID(), "Luong", "income", new BigDecimal("1200"));
+  @InjectMocks private ReportingApplicationService reportingApplicationService;
 
-        when(monthlyReportSnapshotService.currencySnapshots(userId, month)).thenReturn(List.of(currency));
-        when(monthlyReportSnapshotService.categorySnapshots(userId, month)).thenReturn(List.of(expense, income));
-        stubBaseCurrency(userId);
+  @Test
+  void monthlySummary_prefersSnapshotsWhenAvailable() {
+    UUID userId = UUID.randomUUID();
+    YearMonth month = YearMonth.of(2026, 3);
 
-        MonthlySummaryResult response = reportingApplicationService.monthlySummary(userId, month);
+    CurrencySnapshot currency =
+        new CurrencySnapshot("JPY", new BigDecimal("1200"), new BigDecimal("200"));
+    CategorySnapshot expense =
+        new CategorySnapshot(
+            "JPY", UUID.randomUUID(), "An uong", "expense", new BigDecimal("-200"));
+    CategorySnapshot income =
+        new CategorySnapshot("JPY", UUID.randomUUID(), "Luong", "income", new BigDecimal("1200"));
 
-        assertThat(response.summaries()).hasSize(1);
-        assertThat(response.summaries().getFirst().incomeTotal()).isEqualByComparingTo("1200");
-        assertThat(response.summaries().getFirst().expenseTotal()).isEqualByComparingTo("200");
-        assertThat(response.summaries().getFirst().balance()).isEqualByComparingTo("1000");
-        assertThat(response.summaries().getFirst().byCategory()).hasSize(2);
+    when(monthlyReportSnapshotService.currencySnapshots(userId, month))
+        .thenReturn(List.of(currency));
+    when(monthlyReportSnapshotService.categorySnapshots(userId, month))
+        .thenReturn(List.of(expense, income));
+    stubBaseCurrency(userId);
 
-        verify(reportingReadPort, never()).findForMonth(userId, month.atDay(1), month.atEndOfMonth());
-    }
+    MonthlySummaryResult response = reportingApplicationService.monthlySummary(userId, month);
 
-    @Test
-    void monthlySummary_fallsBackToReadModelWhenSnapshotsMissing() {
-        UUID userId = UUID.randomUUID();
-        YearMonth month = YearMonth.of(2026, 3);
+    assertThat(response.summaries()).hasSize(1);
+    assertThat(response.summaries().getFirst().incomeTotal()).isEqualByComparingTo("1200");
+    assertThat(response.summaries().getFirst().expenseTotal()).isEqualByComparingTo("200");
+    assertThat(response.summaries().getFirst().balance()).isEqualByComparingTo("1000");
+    assertThat(response.summaries().getFirst().byCategory()).hasSize(2);
 
-        ReportingReadPort.ReportingTransactionRow income = new ReportingReadPort.ReportingTransactionRow(
-                null,
-                "income",
-                new BigDecimal("300"),
-                Currency.JPY,
-                LocalDate.of(2026, 3, 1));
+    verify(reportingReadPort, never()).findForMonth(userId, month.atDay(1), month.atEndOfMonth());
+  }
 
-        ReportingReadPort.ReportingTransactionRow expense = new ReportingReadPort.ReportingTransactionRow(
-                null,
-                "expense",
-                new BigDecimal("-100"),
-                Currency.JPY,
-                LocalDate.of(2026, 3, 2));
+  @Test
+  void monthlySummary_fallsBackToReadModelWhenSnapshotsMissing() {
+    UUID userId = UUID.randomUUID();
+    YearMonth month = YearMonth.of(2026, 3);
 
-        when(monthlyReportSnapshotService.currencySnapshots(userId, month)).thenReturn(List.of());
-        when(reportingReadPort.findForMonth(userId, month.atDay(1), month.atEndOfMonth()))
-                .thenReturn(List.of(income, expense));
-        when(reportingCategoryPort.listByUser(userId)).thenReturn(List.of());
-        stubBaseCurrency(userId);
+    ReportingReadPort.ReportingTransactionRow income =
+        new ReportingReadPort.ReportingTransactionRow(
+            null, "income", new BigDecimal("300"), Currency.JPY, LocalDate.of(2026, 3, 1));
 
-        MonthlySummaryResult response = reportingApplicationService.monthlySummary(userId, month);
+    ReportingReadPort.ReportingTransactionRow expense =
+        new ReportingReadPort.ReportingTransactionRow(
+            null, "expense", new BigDecimal("-100"), Currency.JPY, LocalDate.of(2026, 3, 2));
 
-        assertThat(response.summaries()).hasSize(1);
-        assertThat(response.summaries().getFirst().incomeTotal()).isEqualByComparingTo("300");
-        assertThat(response.summaries().getFirst().expenseTotal()).isEqualByComparingTo("100");
-        assertThat(response.summaries().getFirst().balance()).isEqualByComparingTo("200");
+    when(monthlyReportSnapshotService.currencySnapshots(userId, month)).thenReturn(List.of());
+    when(reportingReadPort.findForMonth(userId, month.atDay(1), month.atEndOfMonth()))
+        .thenReturn(List.of(income, expense));
+    when(reportingCategoryPort.listByUser(userId)).thenReturn(List.of());
+    stubBaseCurrency(userId);
 
-        verify(monthlyReportSnapshotService, never()).categorySnapshots(userId, month);
-    }
+    MonthlySummaryResult response = reportingApplicationService.monthlySummary(userId, month);
 
-    private void stubBaseCurrency(UUID userId) {
-        when(identityUserAccessPort.findById(userId)).thenReturn(Optional.empty());
-        when(fxConversionService.baseCurrency()).thenReturn("JPY");
-        when(fxConversionService.convert(any(BigDecimal.class), eq("JPY"), eq("JPY")))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-    }
+    assertThat(response.summaries()).hasSize(1);
+    assertThat(response.summaries().getFirst().incomeTotal()).isEqualByComparingTo("300");
+    assertThat(response.summaries().getFirst().expenseTotal()).isEqualByComparingTo("100");
+    assertThat(response.summaries().getFirst().balance()).isEqualByComparingTo("200");
+
+    verify(monthlyReportSnapshotService, never()).categorySnapshots(userId, month);
+  }
+
+  private void stubBaseCurrency(UUID userId) {
+    when(identityUserAccessPort.findById(userId)).thenReturn(Optional.empty());
+    when(fxConversionService.baseCurrency()).thenReturn("JPY");
+    when(fxConversionService.convert(any(BigDecimal.class), eq("JPY"), eq("JPY")))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+  }
 }

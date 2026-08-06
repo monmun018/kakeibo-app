@@ -6,25 +6,24 @@ import java.util.UUID;
 
 public interface IdentityUserAccessPort {
 
-    Optional<IdentityUser> findByEmail(String email);
+  Optional<IdentityUser> findByEmail(String email);
 
-    Optional<IdentityUser> findByGoogleSubject(String googleSubject);
+  Optional<IdentityUser> findByGoogleSubject(String googleSubject);
 
-    Optional<IdentityUser> findById(UUID userId);
+  Optional<IdentityUser> findById(UUID userId);
 
-    IdentityUser save(IdentityUser user);
+  IdentityUser save(IdentityUser user);
 
-    long countUsers();
+  long countUsers();
 
-    record IdentityUser(
-            UUID id,
-            String email,
-            String name,
-            String passwordHash,
-            String googleSubject,
-            String role,
-            String baseCurrency,
-            OffsetDateTime createdAt,
-            OffsetDateTime updatedAt) {
-    }
+  record IdentityUser(
+      UUID id,
+      String email,
+      String name,
+      String passwordHash,
+      String googleSubject,
+      String role,
+      String baseCurrency,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt) {}
 }

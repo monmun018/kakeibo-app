@@ -24,42 +24,42 @@ import lombok.Setter;
 @Table(name = "transaction_import_sessions")
 public class TransactionImportSessionEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
-    private UUID id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.AUTO)
+  private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private UserEntity user;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "user_id", nullable = false)
+  private UserEntity user;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "account_id")
-    private AccountEntity account;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "account_id")
+  private AccountEntity account;
 
-    @Column(name = "parser_version", nullable = false)
-    private String parserVersion;
+  @Column(name = "parser_version", nullable = false)
+  private String parserVersion;
 
-    @Column(name = "profile")
-    private String profile;
+  @Column(name = "profile")
+  private String profile;
 
-    @Column(name = "metadata_json", nullable = false, columnDefinition = "TEXT")
-    private String metadataJson;
+  @Column(name = "metadata_json", nullable = false, columnDefinition = "TEXT")
+  private String metadataJson;
 
-    @Column(name = "items_json", nullable = false, columnDefinition = "TEXT")
-    private String itemsJson;
+  @Column(name = "items_json", nullable = false, columnDefinition = "TEXT")
+  private String itemsJson;
 
-    @Column(name = "warnings_json", nullable = false, columnDefinition = "TEXT")
-    private String warningsJson;
+  @Column(name = "warnings_json", nullable = false, columnDefinition = "TEXT")
+  private String warningsJson;
 
-    @Column(name = "stats_json", nullable = false, columnDefinition = "TEXT")
-    private String statsJson;
+  @Column(name = "stats_json", nullable = false, columnDefinition = "TEXT")
+  private String statsJson;
 
-    @Column(name = "raw_sha256")
-    private String rawSha256;
+  @Column(name = "raw_sha256")
+  private String rawSha256;
 
-    @Column(name = "created_at", nullable = false)
-    private OffsetDateTime createdAt;
+  @Column(name = "created_at", nullable = false)
+  private OffsetDateTime createdAt;
 
-    @Column(name = "expires_at", nullable = false)
-    private OffsetDateTime expiresAt;
+  @Column(name = "expires_at", nullable = false)
+  private OffsetDateTime expiresAt;
 }

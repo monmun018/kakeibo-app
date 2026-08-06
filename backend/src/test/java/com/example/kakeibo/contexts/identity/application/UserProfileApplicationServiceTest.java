@@ -18,63 +18,67 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 class UserProfileApplicationServiceTest {
 
-    private final IdentityUserAccessPort identityUserAccessPort = mock(IdentityUserAccessPort.class);
-    private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+  private final IdentityUserAccessPort identityUserAccessPort = mock(IdentityUserAccessPort.class);
+  private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
 
-    private UserProfileApplicationService service;
+  private UserProfileApplicationService service;
 
-    @BeforeEach
-    void setUp() {
-        service = new UserProfileApplicationService(identityUserAccessPort, passwordEncoder);
-    }
+  @BeforeEach
+  void setUp() {
+    service = new UserProfileApplicationService(identityUserAccessPort, passwordEncoder);
+  }
 
-    @Test
-    void changePasswordRequiresCurrentPasswordForExistingPasswordUsers() {
-        UUID userId = UUID.randomUUID();
-        IdentityUser user = new IdentityUser(
-                userId,
-                "user@example.com",
-                "User",
-                "hashed-password",
-                null,
-                "USER",
-                "VND",
-                OffsetDateTime.now().minusDays(30),
-                OffsetDateTime.now().minusDays(1));
+  @Test
+  void changePasswordRequiresCurrentPasswordForExistingPasswordUsers() {
+    UUID userId = UUID.randomUUID();
+    IdentityUser user =
+        new IdentityUser(
+            userId,
+            "user@example.com",
+            "User",
+            "hashed-password",
+            null,
+            "USER",
+            "VND",
+            OffsetDateTime.now().minusDays(30),
+            OffsetDateTime.now().minusDays(1));
 
-        when(identityUserAccessPort.findById(userId)).thenReturn(Optional.of(user));
+    when(identityUserAccessPort.findById(userId)).thenReturn(Optional.of(user));
 
-        assertThatThrownBy(() -> service.changePassword(new UserProfileApplicationService.ChangePasswordCommand(
-                        userId,
-                        "",
-                        "new-password")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Current password is incorrect");
-    }
+    assertThatThrownBy(
+            () ->
+                service.changePassword(
+                    new UserProfileApplicationService.ChangePasswordCommand(
+                        userId, "", "new-password")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("Current password is incorrect");
+  }
 
-    @Test
-    void changePasswordAllowsInitialPasswordForGoogleOnlyUsers() {
-        UUID userId = UUID.randomUUID();
-        IdentityUser user = new IdentityUser(
-                userId,
-                "user@example.com",
-                "User",
-                null,
-                "google-subject",
-                "USER",
-                "VND",
-                OffsetDateTime.now().minusDays(30),
-                OffsetDateTime.now().minusDays(1));
+  @Test
+  void changePasswordAllowsInitialPasswordForGoogleOnlyUsers() {
+    UUID userId = UUID.randomUUID();
+    IdentityUser user =
+        new IdentityUser(
+            userId,
+            "user@example.com",
+            "User",
+            null,
+            "google-subject",
+            "USER",
+            "VND",
+            OffsetDateTime.now().minusDays(30),
+            OffsetDateTime.now().minusDays(1));
 
-        when(identityUserAccessPort.findById(userId)).thenReturn(Optional.of(user));
-        when(passwordEncoder.encode("new-password")).thenReturn("encoded-password");
+    when(identityUserAccessPort.findById(userId)).thenReturn(Optional.of(user));
+    when(passwordEncoder.encode("new-password")).thenReturn("encoded-password");
 
-        assertThatCode(() -> service.changePassword(new UserProfileApplicationService.ChangePasswordCommand(
-                        userId,
-                        null,
-                        "new-password")))
-                .doesNotThrowAnyException();
+    assertThatCode(
+            () ->
+                service.changePassword(
+                    new UserProfileApplicationService.ChangePasswordCommand(
+                        userId, null, "new-password")))
+        .doesNotThrowAnyException();
 
-        verify(identityUserAccessPort).save(any(IdentityUser.class));
-    }
+    verify(identityUserAccessPort).save(any(IdentityUser.class));
+  }
 }

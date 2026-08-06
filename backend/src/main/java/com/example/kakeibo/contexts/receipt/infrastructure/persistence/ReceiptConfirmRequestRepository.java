@@ -1,5 +1,6 @@
 package com.example.kakeibo.contexts.receipt.infrastructure.persistence;
 
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -7,16 +8,18 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import jakarta.persistence.LockModeType;
+public interface ReceiptConfirmRequestRepository
+    extends JpaRepository<ReceiptConfirmRequestEntity, UUID> {
 
-public interface ReceiptConfirmRequestRepository extends JpaRepository<ReceiptConfirmRequestEntity, UUID> {
+  Optional<ReceiptConfirmRequestEntity> findByUser_IdAndIdempotencyKey(
+      UUID userId, String idempotencyKey);
 
-    Optional<ReceiptConfirmRequestEntity> findByUser_IdAndIdempotencyKey(UUID userId, String idempotencyKey);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      """
             select r from ReceiptConfirmRequestEntity r
             where r.user.id = :userId and r.idempotencyKey = :idempotencyKey
             """)
-    Optional<ReceiptConfirmRequestEntity> findForUpdate(@Param("userId") UUID userId, @Param("idempotencyKey") String idempotencyKey);
+  Optional<ReceiptConfirmRequestEntity> findForUpdate(
+      @Param("userId") UUID userId, @Param("idempotencyKey") String idempotencyKey);
 }

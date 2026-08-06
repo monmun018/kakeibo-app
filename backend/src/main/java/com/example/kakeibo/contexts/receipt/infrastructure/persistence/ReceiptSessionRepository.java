@@ -1,5 +1,6 @@
 package com.example.kakeibo.contexts.receipt.infrastructure.persistence;
 
+import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -9,20 +10,22 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import jakarta.persistence.LockModeType;
-
 public interface ReceiptSessionRepository extends JpaRepository<ReceiptSessionEntity, UUID> {
 
-    Optional<ReceiptSessionEntity> findByIdAndUser_Id(UUID id, UUID userId);
+  Optional<ReceiptSessionEntity> findByIdAndUser_Id(UUID id, UUID userId);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      """
             select r from ReceiptSessionEntity r
             where r.id = :receiptId and r.user.id = :userId
             """)
-    Optional<ReceiptSessionEntity> findForUpdate(@Param("receiptId") UUID receiptId, @Param("userId") UUID userId);
+  Optional<ReceiptSessionEntity> findForUpdate(
+      @Param("receiptId") UUID receiptId, @Param("userId") UUID userId);
 
-    @Query(value = """
+  @Query(
+      value =
+          """
             select * from receipt_sessions
             where user_id = :userId
               and (:status is null or receipt_status = :status)
@@ -38,19 +41,21 @@ public interface ReceiptSessionRepository extends JpaRepository<ReceiptSessionEn
               )
             order by created_at desc, id desc
             limit :limit
-            """, nativeQuery = true)
-    List<ReceiptSessionEntity> findListPage(
-            @Param("userId") UUID userId,
-            @Param("status") String status,
-            @Param("cursorCreatedAt") OffsetDateTime cursorCreatedAt,
-            @Param("cursorId") UUID cursorId,
-            @Param("limit") int limit);
+            """,
+      nativeQuery = true)
+  List<ReceiptSessionEntity> findListPage(
+      @Param("userId") UUID userId,
+      @Param("status") String status,
+      @Param("cursorCreatedAt") OffsetDateTime cursorCreatedAt,
+      @Param("cursorId") UUID cursorId,
+      @Param("limit") int limit);
 
-    @Query("""
+  @Query(
+      """
             select r from ReceiptSessionEntity r
             where r.receiptStatus = 'AWAITING_UPLOAD'
               and r.awaitingUploadExpiresAt is not null
               and r.awaitingUploadExpiresAt < :now
             """)
-    List<ReceiptSessionEntity> findExpiredAwaitingUpload(@Param("now") OffsetDateTime now);
+  List<ReceiptSessionEntity> findExpiredAwaitingUpload(@Param("now") OffsetDateTime now);
 }

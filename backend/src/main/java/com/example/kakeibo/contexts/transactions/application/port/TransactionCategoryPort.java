@@ -6,10 +6,9 @@ import java.util.UUID;
 
 public interface TransactionCategoryPort {
 
-    OwnedCategory requireOwned(UUID userId, UUID categoryId);
+  OwnedCategory requireOwned(UUID userId, UUID categoryId);
 
-    Map<UUID, String> namesByUser(UUID userId);
+  Map<UUID, String> namesByUser(UUID userId);
 
-    record OwnedCategory(UUID id, CategoryType type) {
-    }
+  record OwnedCategory(UUID id, CategoryType type) {}
 }

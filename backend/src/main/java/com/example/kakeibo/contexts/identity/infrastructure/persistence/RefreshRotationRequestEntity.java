@@ -20,30 +20,30 @@ import lombok.Setter;
 @Table(name = "refresh_rotation_requests")
 public class RefreshRotationRequestEntity {
 
-    @Id
-    @Column(name = "request_id")
-    private UUID requestId;
+  @Id
+  @Column(name = "request_id")
+  private UUID requestId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "consumed_token_id", nullable = false, unique = true)
-    private RefreshTokenEntity consumedToken;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "consumed_token_id", nullable = false, unique = true)
+  private RefreshTokenEntity consumedToken;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "family_id", nullable = false)
-    private RefreshTokenFamilyEntity family;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "family_id", nullable = false)
+  private RefreshTokenFamilyEntity family;
 
-    @Column(name = "key_version", nullable = false, length = 40)
-    private String keyVersion;
+  @Column(name = "key_version", nullable = false, length = 40)
+  private String keyVersion;
 
-    @Column(nullable = false)
-    private byte[] nonce;
+  @Column(nullable = false)
+  private byte[] nonce;
 
-    @Column(nullable = false)
-    private byte[] ciphertext;
+  @Column(nullable = false)
+  private byte[] ciphertext;
 
-    @Column(name = "created_at", nullable = false)
-    private OffsetDateTime createdAt;
+  @Column(name = "created_at", nullable = false)
+  private OffsetDateTime createdAt;
 
-    @Column(name = "expires_at", nullable = false)
-    private OffsetDateTime expiresAt;
+  @Column(name = "expires_at", nullable = false)
+  private OffsetDateTime expiresAt;
 }

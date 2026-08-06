@@ -1,4 +1,2 @@
-/**
- * DDD package slot for reporting context.
- */
+/** DDD package slot for reporting context. */
 package com.example.kakeibo.contexts.reporting.infrastructure.external;

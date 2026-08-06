@@ -25,41 +25,41 @@ import lombok.Setter;
 @Table(name = "accounts")
 public class AccountEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
-    private UUID id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.AUTO)
+  private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private UserEntity user;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "user_id", nullable = false)
+  private UserEntity user;
 
-    @Column(nullable = false)
-    private String name;
+  @Column(nullable = false)
+  private String name;
 
-    @Column(nullable = false)
-    private String type;
+  @Column(nullable = false)
+  private String type;
 
-    @Column(nullable = false)
-    private String currency;
+  @Column(nullable = false)
+  private String currency;
 
-    @Column(name = "icon")
-    private String icon;
+  @Column(name = "icon")
+  private String icon;
 
-    @Column(name = "color")
-    private String color;
+  @Column(name = "color")
+  private String color;
 
-    @Column(name = "starting_balance")
-    private BigDecimal startingBalance = BigDecimal.ZERO;
+  @Column(name = "starting_balance")
+  private BigDecimal startingBalance = BigDecimal.ZERO;
 
-    @Column(name = "starting_balance_at")
-    private LocalDate startingBalanceAt;
+  @Column(name = "starting_balance_at")
+  private LocalDate startingBalanceAt;
 
-    @Column(name = "current_balance")
-    private BigDecimal currentBalance = BigDecimal.ZERO;
+  @Column(name = "current_balance")
+  private BigDecimal currentBalance = BigDecimal.ZERO;
 
-    @Column(name = "created_at", nullable = false)
-    private OffsetDateTime createdAt;
+  @Column(name = "created_at", nullable = false)
+  private OffsetDateTime createdAt;
 
-    @Column(name = "updated_at", nullable = false)
-    private OffsetDateTime updatedAt;
+  @Column(name = "updated_at", nullable = false)
+  private OffsetDateTime updatedAt;
 }

@@ -10,25 +10,25 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "kakeibo.fx")
 public class FxConfig {
 
-    /** Base currency that all rates are expressed in. */
-    private String base = "VND";
+  /** Base currency that all rates are expressed in. */
+  private String base = "VND";
 
-    /** Rate per 1 unit of currency, expressed in the base currency. */
-    private Map<String, BigDecimal> rates = new LinkedHashMap<>();
+  /** Rate per 1 unit of currency, expressed in the base currency. */
+  private Map<String, BigDecimal> rates = new LinkedHashMap<>();
 
-    public String getBase() {
-        return base;
-    }
+  public String getBase() {
+    return base;
+  }
 
-    public void setBase(String base) {
-        this.base = base;
-    }
+  public void setBase(String base) {
+    this.base = base;
+  }
 
-    public Map<String, BigDecimal> getRates() {
-        return rates;
-    }
+  public Map<String, BigDecimal> getRates() {
+    return rates;
+  }
 
-    public void setRates(Map<String, BigDecimal> rates) {
-        this.rates = rates;
-    }
+  public void setRates(Map<String, BigDecimal> rates) {
+    this.rates = rates;
+  }
 }

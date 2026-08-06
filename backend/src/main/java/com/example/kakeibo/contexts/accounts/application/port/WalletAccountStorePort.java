@@ -9,26 +9,26 @@ import java.util.UUID;
 
 public interface WalletAccountStorePort {
 
-    WalletAccount create(
-            UUID userId,
-            String name,
-            AccountType type,
-            Currency currency,
-            String icon,
-            String color,
-            OffsetDateTime now);
+  WalletAccount create(
+      UUID userId,
+      String name,
+      AccountType type,
+      Currency currency,
+      String icon,
+      String color,
+      OffsetDateTime now);
 
-    WalletAccount requireOwned(UUID userId, UUID accountId);
+  WalletAccount requireOwned(UUID userId, UUID accountId);
 
-    WalletAccount requireById(UUID accountId);
+  WalletAccount requireById(UUID accountId);
 
-    List<WalletAccount> listByUser(UUID userId);
+  List<WalletAccount> listByUser(UUID userId);
 
-    WalletAccount save(WalletAccount walletAccount);
+  WalletAccount save(WalletAccount walletAccount);
 
-    boolean hasTransactions(UUID userId, UUID accountId);
+  boolean hasTransactions(UUID userId, UUID accountId);
 
-    long purgeSoftDeletedTransactions(UUID userId, UUID accountId);
+  long purgeSoftDeletedTransactions(UUID userId, UUID accountId);
 
-    void deleteOwned(UUID userId, UUID accountId);
+  void deleteOwned(UUID userId, UUID accountId);
 }

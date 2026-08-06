@@ -14,41 +14,42 @@ import org.springframework.stereotype.Component;
 @Component
 public class AccountTransactionAdapter implements AccountTransactionPort {
 
-    private final TransactionApplicationService transactionApplicationService;
-    private final TransactionRepository transactionRepository;
+  private final TransactionApplicationService transactionApplicationService;
+  private final TransactionRepository transactionRepository;
 
-    public AccountTransactionAdapter(
-            TransactionApplicationService transactionApplicationService,
-            TransactionRepository transactionRepository) {
-        this.transactionApplicationService = transactionApplicationService;
-        this.transactionRepository = transactionRepository;
-    }
+  public AccountTransactionAdapter(
+      TransactionApplicationService transactionApplicationService,
+      TransactionRepository transactionRepository) {
+    this.transactionApplicationService = transactionApplicationService;
+    this.transactionRepository = transactionRepository;
+  }
 
-    @Override
-    public void recordEntry(
-            UUID userId,
-            UUID accountId,
-            TransactionType entryType,
-            BigDecimal amount,
-            Currency currency,
-            LocalDate txnDate,
-            String note,
-            String commandPrefix) {
-        transactionApplicationService.recordEntry(new RecordEntryCommand(
-                userId,
-                "sys-" + commandPrefix + "-" + UUID.randomUUID(),
-                accountId,
-                null,
-                entryType,
-                amount,
-                currency,
-                txnDate,
-                note));
-    }
+  @Override
+  public void recordEntry(
+      UUID userId,
+      UUID accountId,
+      TransactionType entryType,
+      BigDecimal amount,
+      Currency currency,
+      LocalDate txnDate,
+      String note,
+      String commandPrefix) {
+    transactionApplicationService.recordEntry(
+        new RecordEntryCommand(
+            userId,
+            "sys-" + commandPrefix + "-" + UUID.randomUUID(),
+            accountId,
+            null,
+            entryType,
+            amount,
+            currency,
+            txnDate,
+            note));
+  }
 
-    @Override
-    public BigDecimal currentNetEffect(UUID accountId) {
-        BigDecimal effect = transactionRepository.sumNetEffectByAccountId(accountId);
-        return effect != null ? effect : BigDecimal.ZERO;
-    }
+  @Override
+  public BigDecimal currentNetEffect(UUID accountId) {
+    BigDecimal effect = transactionRepository.sumNetEffectByAccountId(accountId);
+    return effect != null ? effect : BigDecimal.ZERO;
+  }
 }

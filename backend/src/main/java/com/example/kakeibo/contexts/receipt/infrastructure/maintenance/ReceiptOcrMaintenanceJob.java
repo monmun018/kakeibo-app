@@ -14,27 +14,27 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReceiptOcrMaintenanceJob {
 
-    private static final Logger log = LoggerFactory.getLogger(ReceiptOcrMaintenanceJob.class);
+  private static final Logger log = LoggerFactory.getLogger(ReceiptOcrMaintenanceJob.class);
 
-    private final ReceiptOcrApplicationService receiptOcrApplicationService;
-    private final ReceiptOcrProperties properties;
+  private final ReceiptOcrApplicationService receiptOcrApplicationService;
+  private final ReceiptOcrProperties properties;
 
-    @Transactional
-    @Scheduled(cron = "${receipt.ocr.cleanup-cron:0 30 2 * * *}")
-    public void runCleanup() {
-        OffsetDateTime cutoff = OffsetDateTime.now().minusDays(properties.getRetentionDays());
-        int updated = receiptOcrApplicationService.cleanupRawPayloads(cutoff);
-        if (updated > 0) {
-            log.info("Receipt OCR cleanup updated {} records", updated);
-        }
+  @Transactional
+  @Scheduled(cron = "${receipt.ocr.cleanup-cron:0 30 2 * * *}")
+  public void runCleanup() {
+    OffsetDateTime cutoff = OffsetDateTime.now().minusDays(properties.getRetentionDays());
+    int updated = receiptOcrApplicationService.cleanupRawPayloads(cutoff);
+    if (updated > 0) {
+      log.info("Receipt OCR cleanup updated {} records", updated);
     }
+  }
 
-    @Transactional
-    @Scheduled(cron = "0 */10 * * * *")
-    public void watchdog() {
-        int timedOut = receiptOcrApplicationService.failTimedOutJobs();
-        if (timedOut > 0) {
-            log.warn("Receipt OCR watchdog marked {} jobs as failed due to timeout", timedOut);
-        }
+  @Transactional
+  @Scheduled(cron = "0 */10 * * * *")
+  public void watchdog() {
+    int timedOut = receiptOcrApplicationService.failTimedOutJobs();
+    if (timedOut > 0) {
+      log.warn("Receipt OCR watchdog marked {} jobs as failed due to timeout", timedOut);
     }
+  }
 }

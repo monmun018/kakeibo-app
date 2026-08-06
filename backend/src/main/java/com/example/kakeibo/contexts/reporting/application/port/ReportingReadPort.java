@@ -8,13 +8,8 @@ import java.util.UUID;
 
 public interface ReportingReadPort {
 
-    List<ReportingTransactionRow> findForMonth(UUID userId, LocalDate fromDate, LocalDate toDate);
+  List<ReportingTransactionRow> findForMonth(UUID userId, LocalDate fromDate, LocalDate toDate);
 
-    record ReportingTransactionRow(
-            UUID categoryId,
-            String type,
-            BigDecimal amount,
-            Currency currency,
-            LocalDate txnDate) {
-    }
+  record ReportingTransactionRow(
+      UUID categoryId, String type, BigDecimal amount, Currency currency, LocalDate txnDate) {}
 }
