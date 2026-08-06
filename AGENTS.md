@@ -4,7 +4,7 @@
 - `backend/`: Single-module Spring Boot 3 / Java 21 app. Main code under `src/main/java/com/example/kakeibo` with top-level packages `api`, `bootstrap`, `contexts`, `platform`, and `sharedkernel`; Flyway migrations are in `src/main/resources/db/migration`.
 - `frontend/`: Next.js App Router + TypeScript + Tailwind. Entry at `src/app`, tests in `src/__tests__`.
 - `ocr-service/`: FastAPI + PaddleOCR image OCR service used by receipt OCR workflows.
-- `docs/`: Bilingual docs organized under `docs/en` and `docs/vi` (`00_overview`, `10_business`, `20_technical`, `90_archive`).
+- `docs/`: Vietnamese documentation under `docs/vi` (`00_overview`, `10_business`, `20_technical`, `90_archive`), with repository policies under `docs/rule`.
 
 ## Build, Test, and Development Commands
 - Backend: `cd backend && ./gradlew build`, `./gradlew test`, `./gradlew bootRun`.

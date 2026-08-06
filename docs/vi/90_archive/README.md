@@ -1,16 +1,17 @@
 # Lưu Trữ
 
 ## Mục đích
-- Ghi rõ cách truy cập tài liệu lịch sử sau khi tách tài liệu theo ngôn ngữ.
+- Ghi rõ cách lưu trữ tài liệu lịch sử mà không tạo thêm bản sao theo ngôn ngữ.
 
 ## Phạm vi
-- Nhánh tiếng Việt hiện chỉ duy trì phần tài liệu canonical đã được dịch.
-- Tài liệu archive lịch sử vẫn được giữ ở nhánh tiếng Anh để bảo toàn ngữ cảnh gốc và khả năng truy vết.
+- Repository chỉ duy trì tài liệu canonical bằng tiếng Việt.
+- Chỉ đưa tài liệu vào thư mục này khi cần giữ lại ngữ cảnh lịch sử chưa được phản ánh trong tài liệu canonical.
 
 ## Quy tắc
 - Ưu tiên tài liệu canonical dưới `docs/vi/10_business` và `docs/vi/20_technical`.
-- Khi cần tra cứu lịch sử, dùng archive ở [docs/en/90_archive/README.md](../../en/90_archive/README.md).
+- Không tạo thêm bản dịch song song; mọi cập nhật canonical phải thực hiện trực tiếp bằng tiếng Việt.
+- Tài liệu đã lỗi thời và không còn giá trị truy vết có thể được xóa thay vì archive.
 
 ## Tài liệu liên quan
 - [document-map.md](../00_overview/document-map.md)
-- [README.md](../../en/90_archive/README.md)
+- [README.md](../README.md)

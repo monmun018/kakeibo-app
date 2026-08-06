@@ -115,9 +115,8 @@ Luồng release được hỗ trợ là Jenkins publish artifact và thực hi�
   - recommended machine type: `n4-standard-4`
   - 4 vCPU / 16 GB RAM
   - 50-100 GB SSD
-- Main app compose source: [docker-compose.prod.yml](../../../docker-compose.prod.yml)
-- OCR VM compose source: [docker-compose.vm.yml](../../../ocr-service/deploy/docker-compose.vm.yml)
-- OCR VM env template: [ocr.env.example](../../../ocr-service/deploy/ocr.env.example)
+- Main app compose source: [docker-compose.prod.yml](../../../../docker-compose.prod.yml)
+- OCR VM env template: [ocr.env.example](../../../../ocr-service/deploy/ocr.env.example)
 
 ## Phân tách môi trường
 - `.env.prod` stores stable runtime settings and secrets.

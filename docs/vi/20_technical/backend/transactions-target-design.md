@@ -737,6 +737,5 @@ Nếu câu trả lời là không, thiết kế đó nhiều khả năng đang �
 
 ## Tài liệu liên quan
 
-- [ledger-and-transactions-design.md](../ledger-and-transactions-design.md)
-- [receipt-and-imports-technical-debt.md](../receipt-and-imports-technical-debt.md)
-- [option-a-market-aligned-transaction-architecture-plan.md](/Users/quymao/dev/kakeibo-app/docs/en/20_technical/backend/option-a-market-aligned-transaction-architecture-plan.md)
+- [ledger-and-transactions-design.md](ledger-and-transactions-design.md)
+- [receipt-and-imports-technical-debt.md](receipt-and-imports-technical-debt.md)

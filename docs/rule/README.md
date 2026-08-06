@@ -34,10 +34,8 @@
 ## Related Technical Docs
 - Color system:
   - [docs/vi/20_technical/frontend/color-system.md](../vi/20_technical/frontend/color-system.md)
-  - [docs/en/20_technical/frontend/color-system.md](../en/20_technical/frontend/color-system.md)
 - Frontend/navigation implementation notes:
   - [docs/vi/20_technical/frontend/frontend-and-navigation.md](../vi/20_technical/frontend/frontend-and-navigation.md)
-  - [docs/en/20_technical/frontend/frontend-and-navigation.md](../en/20_technical/frontend/frontend-and-navigation.md)
 
 ## Suggested Reading Order For AI Agents
 1. Read this index.

@@ -74,7 +74,7 @@
 ## Ghi chú
 - `KEEP then MOVE` nghĩa là tài liệu cũ có giá trị nhưng không còn là vị trí canonical nữa.
 - `SPLIT` nghĩa là file cũ chứa cả nội dung nghiệp vụ lẫn kỹ thuật và đã được tách có chủ đích.
-- Tài liệu lịch sử vẫn được giữ ở `docs/en/90_archive/old-docs`, trừ các file nhiễu rõ ràng như `.DS_Store`.
+- Tài liệu tiếng Anh cũ đã được loại bỏ sau khi nội dung canonical được giữ lại trong `docs/vi`.
 
 ## Tài liệu liên quan
 - [README.md](README.md)

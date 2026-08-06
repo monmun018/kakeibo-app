@@ -18,7 +18,6 @@
 - Notification feedback policy: [frontend-notification-policy.md](./frontend-notification-policy.md)
 - Color tokens and palette source of truth:
   - [docs/vi/20_technical/frontend/color-system.md](../vi/20_technical/frontend/color-system.md)
-  - [docs/en/20_technical/frontend/color-system.md](../en/20_technical/frontend/color-system.md)
 
 ## Normative Terms
 - `MUST`: required default behavior

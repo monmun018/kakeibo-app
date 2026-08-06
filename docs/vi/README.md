@@ -2,7 +2,7 @@
 
 ## Mục đích
 - Cung cấp điểm vào tiếng Việt cho toàn bộ tài liệu của repository.
-- Giữ cùng một cấu trúc canonical với nhánh tiếng Anh để dễ đối chiếu.
+- Là nguồn tài liệu canonical duy nhất để giảm công sức đồng bộ và bảo trì.
 
 ## Thứ tự đọc
 1. Đọc [README.md](00_overview/README.md) trong phần tổng quan.

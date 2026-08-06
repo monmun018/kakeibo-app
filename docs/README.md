@@ -1,19 +1,15 @@
-# Documentation
+# Tài liệu
 
-## Languages
-- English: [docs/en/README.md](en/README.md)
-- Tiếng Việt: [docs/vi/README.md](vi/README.md)
+Tài liệu dự án được duy trì bằng tiếng Việt tại [docs/vi/README.md](vi/README.md).
 
-## Structure
-- `docs/en`
-  - Canonical English documentation.
-- `docs/vi`
-  - Vietnamese documentation aligned to the same canonical structure.
+## Cấu trúc
 
-## Notes
-- Language folders keep the same relative structure so internal document links remain stable.
-- Legacy archive history is preserved under the English branch and referenced from the Vietnamese branch when needed.
+- `docs/vi/00_overview`: tổng quan và bản đồ tài liệu.
+- `docs/vi/10_business`: nghiệp vụ, quy tắc và luồng sử dụng.
+- `docs/vi/20_technical`: kiến trúc, backend, frontend, API và vận hành.
+- `docs/vi/90_archive`: quy ước lưu trữ tài liệu lịch sử.
 
-## Repository Rules
-- [Branch Naming Policy](rule/branch-naming-policy.md)
-- [Commit Message Policy](rule/commit-message-policy.md)
+## Quy tắc repository
+
+- [Quy tắc đặt tên branch](rule/branch-naming-policy.md)
+- [Quy tắc commit message](rule/commit-message-policy.md)
