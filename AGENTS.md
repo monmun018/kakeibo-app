@@ -13,7 +13,7 @@
 - Run backend and frontend in separate terminals; point UI to API with `NEXT_PUBLIC_API_BASE_URL`. For local OCR integration, set `RECEIPT_OCR_IMAGE_ADAPTER=remote` and ensure `RECEIPT_OCR_IMAGE_ADAPTER_URL` (backend) matches the OCR service endpoint.
 
 ## Coding Style & Naming Conventions
-- Java: 4-space indent, package `com.example.kakeibo.*`, prefer constructor injection and Spring stereotypes. Keep bounded-context and layer boundaries clear under `contexts/*` and shared cross-cutting concerns under `platform`/`sharedkernel`.
+- Java: 4-space indent, package `kakeibo.*`, prefer constructor injection and Spring stereotypes. Keep bounded-context and layer boundaries clear under `contexts/*` and shared cross-cutting concerns under `platform`/`sharedkernel`.
 - TypeScript/React: 2-space indent, PascalCase components/types, camelCase state/handlers. Mark client components with `"use client"`. Favor typed helpers and Tailwind utilities.
 - Frontend typography rule: keep desktop sidebar/navigation labels at 14px by default, with 15-16px reserved for touch-first navigation or explicit accessibility modes. Reserve 18px+ text for page titles, prominent values, or intentional hero/header hierarchy.
 - Frontend notification rule: use `NotificationProvider` / `useNotification()` for transient success and informational feedback. Keep inline alerts only for field/form validation, section-scoped load/save failures, or persistent recovery states that must stay attached to the current screen region.

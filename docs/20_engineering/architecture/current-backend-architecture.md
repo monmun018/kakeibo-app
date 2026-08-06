@@ -19,7 +19,7 @@
 ## Cấu trúc package
 
 ```text
-com.example.kakeibo
+kakeibo
 ├── api
 ├── bootstrap
 ├── contexts
