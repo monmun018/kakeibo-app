@@ -127,6 +127,10 @@ git commit -m "refactor(backend): rename java package namespace"
 - Modify: `backend/build.gradle`
 - Modify: `AGENTS.md`
 - Modify: `docs/20_engineering/architecture/current-backend-architecture.md`
+- Modify: `docs/20_engineering/backend/backend-package-and-context-map.md`
+- Modify: `.github/workflows/docker-build-check.yml`
+- Modify: `frontend/src/__tests__/auth-source-audit.test.ts`
+- Modify: `frontend/src/__tests__/observability-contract.test.ts`
 
 **Interfaces:**
 - Consumes: renamed root package `kakeibo`
@@ -154,7 +158,7 @@ Replace the contributor package convention with:
 package `kakeibo.*`
 ```
 
-Replace the root of the architecture tree with:
+Replace the root of the architecture tree and current backend package map with:
 
 ```text
 kakeibo
@@ -162,13 +166,16 @@ kakeibo
 
 Do not rewrite historical Java 25 migration specs/plans whose old namespace text documents a prior baseline.
 
+Update CI path filters and frontend source-audit fixtures from `backend/src/**/java/com/example/kakeibo/**` to `backend/src/**/java/kakeibo/**` so namespace-sensitive checks continue observing the moved files.
+
 - [ ] **Step 3: Verify active non-source references**
 
 Run:
 
 ```bash
-rg --hidden -n 'com\.example\.kakeibo' --glob '!.git/**' \
-  backend/build.gradle AGENTS.md docs/20_engineering/architecture/current-backend-architecture.md
+rg --hidden -n 'com\.example\.kakeibo|com/example/kakeibo' --glob '!.git/**' \
+  backend/build.gradle AGENTS.md .github/workflows/docker-build-check.yml \
+  docs/20_engineering frontend/src/__tests__
 ```
 
 Expected: no output and exit status `1`.
@@ -176,7 +183,8 @@ Expected: no output and exit status `1`.
 - [ ] **Step 4: Commit metadata and documentation**
 
 ```bash
-git add backend/build.gradle AGENTS.md docs/20_engineering/architecture/current-backend-architecture.md
+git add backend/build.gradle AGENTS.md .github/workflows/docker-build-check.yml \
+  docs/20_engineering frontend/src/__tests__
 git commit -m "docs(backend): align package namespace references"
 ```
 
@@ -199,7 +207,7 @@ test ! -e backend/src/main/java/com/example/kakeibo
 test ! -e backend/src/test/java/com/example/kakeibo
 test -d backend/src/main/java/kakeibo
 test -d backend/src/test/java/kakeibo
-rg --hidden -n 'com\.example\.kakeibo' --glob '!.git/**' \
+rg --hidden -n 'com\.example\.kakeibo|com/example/kakeibo' --glob '!.git/**' \
   --glob '!docs/superpowers/specs/2026-08-07-backend-package-namespace-design.md' \
   --glob '!docs/superpowers/plans/2026-08-07-backend-package-namespace.md' \
   --glob '!docs/superpowers/specs/2026-08-06-java25-google-java-format-design.md' \

@@ -1,7 +1,7 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-- `backend/`: Single-module Spring Boot 4 / Java 25 app. Main code under `src/main/java/com/example/kakeibo` with top-level packages `api`, `bootstrap`, `contexts`, `platform`, and `sharedkernel`; Flyway migrations are in `src/main/resources/db/migration`.
+- `backend/`: Single-module Spring Boot 4 / Java 25 app. Main code under `src/main/java/kakeibo` with top-level packages `api`, `bootstrap`, `contexts`, `platform`, and `sharedkernel`; Flyway migrations are in `src/main/resources/db/migration`.
 - `frontend/`: Next.js App Router + TypeScript + Tailwind. Entry at `src/app`, tests in `src/__tests__`.
 - `ocr-service/`: FastAPI + PaddleOCR image OCR service used by receipt OCR workflows.
 - `docs/`: Vietnamese canonical docs organized by purpose: `00_overview`, `10_product`, `20_engineering`, `30_operations`, `40_standards`, and `90_archive`.
