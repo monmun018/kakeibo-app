@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+/** Represents one retryable execution attempt of the receipt-processing state machine. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -33,6 +34,7 @@ public class ReceiptProcessingJob {
   private OffsetDateTime createdAt;
   private OffsetDateTime updatedAt;
 
+  /** Keeps the scalar persistence identity synchronized when associating the owning receipt. */
   public void setReceipt(ReceiptSession receipt) {
     this.receipt = receipt;
     this.receiptId = receipt == null ? null : receipt.getId();

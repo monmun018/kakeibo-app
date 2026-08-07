@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+/** Holds framework-free receipt state across registration, upload, OCR, review and confirmation. */
 @Getter
 @Setter
 @NoArgsConstructor

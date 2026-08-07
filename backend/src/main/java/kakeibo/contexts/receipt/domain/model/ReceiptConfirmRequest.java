@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+/** Records an idempotent draft-confirmation request and its resulting ledger transaction. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -24,11 +25,13 @@ public class ReceiptConfirmRequest {
   private OffsetDateTime createdAt;
   private OffsetDateTime updatedAt;
 
+  /** Keeps the scalar persistence identity synchronized when associating the confirmed draft. */
   public void setDraft(ReceiptDraft draft) {
     this.draft = draft;
     this.draftId = draft == null ? null : draft.getId();
   }
 
+  /** Keeps the scalar persistence identity synchronized when associating the owning receipt. */
   public void setReceipt(ReceiptSession receipt) {
     this.receipt = receipt;
     this.receiptId = receipt == null ? null : receipt.getId();

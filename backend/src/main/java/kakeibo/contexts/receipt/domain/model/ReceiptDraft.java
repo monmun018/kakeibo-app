@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+/** Holds OCR-derived fields that a user may review and edit before ledger confirmation. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -37,6 +38,7 @@ public class ReceiptDraft {
   private OffsetDateTime createdAt;
   private OffsetDateTime updatedAt;
 
+  /** Keeps the scalar persistence identity synchronized when associating the owning receipt. */
   public void setReceipt(ReceiptSession receipt) {
     this.receipt = receipt;
     this.receiptId = receipt == null ? null : receipt.getId();
