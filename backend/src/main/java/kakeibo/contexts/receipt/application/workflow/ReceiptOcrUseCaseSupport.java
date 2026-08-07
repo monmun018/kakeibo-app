@@ -1,17 +1,17 @@
-package kakeibo.contexts.receipt.workflow;
+package kakeibo.contexts.receipt.application.workflow;
 
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.DRAFT_ACTIVE;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_AI_REQUEST_FAILED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_AWAITING_UPLOAD_TIMEOUT;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_IDEMPOTENCY_KEY_REQUIRED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_INVALID_FILE_TYPE;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_OCR_REQUEST_FAILED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_PROCESSING_TIMEOUT;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_QUEUED_TIMEOUT;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.JOB_FAILED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STAGE_ERROR;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_FAILED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.DRAFT_ACTIVE;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_AI_REQUEST_FAILED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_AWAITING_UPLOAD_TIMEOUT;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_IDEMPOTENCY_KEY_REQUIRED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_INVALID_FILE_TYPE;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_OCR_REQUEST_FAILED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_PROCESSING_TIMEOUT;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_QUEUED_TIMEOUT;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_FAILED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_ERROR;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_FAILED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
 
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
@@ -42,30 +42,28 @@ import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.Process
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptDraftResult;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptListItemResult;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.WarningResult;
-import kakeibo.contexts.receipt.infrastructure.llm.ReceiptTextParser;
-import kakeibo.contexts.receipt.infrastructure.llm.ReceiptTextParser.ParsedReceiptResult;
-import kakeibo.contexts.receipt.infrastructure.llm.ReceiptTextParser.ParserAuditMetadata;
-import kakeibo.contexts.receipt.infrastructure.messaging.ReceiptOcrJobQueuedEvent;
-import kakeibo.contexts.receipt.infrastructure.observability.ReceiptOcrMetrics;
-import kakeibo.contexts.receipt.infrastructure.ocr.OcrProcessor;
-import kakeibo.contexts.receipt.infrastructure.ocr.OcrProcessor.OcrAuditMetadata;
-import kakeibo.contexts.receipt.infrastructure.ocr.OcrProcessor.OcrProcessingResult;
-import kakeibo.contexts.receipt.infrastructure.ocr.OcrProcessor.StoredReceiptFile;
-import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptObjectStorage;
-import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptOcrProperties;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptConfirmRequestRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftCorrectionEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftCorrectionRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptProcessingJobEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptProcessingJobRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionRepository;
+import kakeibo.contexts.receipt.application.port.ReceiptConfigurationPort;
+import kakeibo.contexts.receipt.application.port.ReceiptConfirmationStore;
+import kakeibo.contexts.receipt.application.port.ReceiptDraftStore;
+import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
+import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort.JobQueuedEvent;
+import kakeibo.contexts.receipt.application.port.ReceiptJobStore;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort;
+import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.OcrAuditMetadata;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.OcrProcessingResult;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.StoredReceiptFile;
+import kakeibo.contexts.receipt.application.port.ReceiptPreviewTokenPort;
+import kakeibo.contexts.receipt.application.port.ReceiptSessionStore;
+import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort;
+import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParsedReceiptResult;
+import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParserAuditMetadata;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraftCorrection;
+import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import kakeibo.contexts.reporting.application.MonthlyReportSnapshotApplicationService;
-import kakeibo.platform.messaging.outbox.OutboxEventEntity;
-import kakeibo.platform.messaging.outbox.OutboxEventRepository;
-import kakeibo.platform.security.JwtService;
 import kakeibo.sharedkernel.application.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -75,6 +73,10 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+/**
+ * Centralizes receipt workflow policies and mappings shared by multiple use cases while depending
+ * only on application-owned ports and other contexts' application contracts.
+ */
 @Component
 @RequiredArgsConstructor
 public class ReceiptOcrUseCaseSupport {
@@ -84,104 +86,101 @@ public class ReceiptOcrUseCaseSupport {
   private static final DateTimeFormatter CURSOR_TIME_FORMAT =
       DateTimeFormatter.ISO_OFFSET_DATE_TIME;
 
-  private final ReceiptSessionRepository receiptSessionRepository;
-  private final ReceiptProcessingJobRepository receiptProcessingJobRepository;
-  private final ReceiptDraftRepository receiptDraftRepository;
-  private final ReceiptDraftCorrectionRepository receiptDraftCorrectionRepository;
-  private final ReceiptConfirmRequestRepository receiptConfirmRequestRepository;
+  private final ReceiptSessionStore receiptSessions;
+  private final ReceiptJobStore receiptJobs;
+  private final ReceiptDraftStore receiptDrafts;
+  private final ReceiptConfirmationStore receiptConfirmations;
   private final IdentityUserAccessPort identityUsers;
   private final TransactionAccountPort accounts;
   private final TransactionCategoryPort categories;
   private final CanonicalTransactionApplicationService canonicalTransactionApplicationService;
   private final WalletAccountApplicationService walletAccountApplicationService;
   private final MonthlyReportSnapshotApplicationService monthlyReportSnapshotService;
-  private final ReceiptObjectStorage objectStorage;
-  private final ReceiptOcrProperties properties;
-  private final OcrProcessor ocrProcessor;
-  private final ReceiptTextParser receiptTextParser;
+  private final ReceiptObjectStoragePort objectStorage;
+  private final ReceiptConfigurationPort configuration;
+  private final ReceiptOcrPort ocrProcessor;
+  private final ReceiptTextParserPort receiptTextParser;
   private final ObjectMapper objectMapper;
-  private final OutboxEventRepository outboxEventRepository;
-  private final JwtService jwtService;
-  private final ReceiptOcrMetrics metrics;
+  private final ReceiptEventOutboxPort eventOutbox;
+  private final ReceiptPreviewTokenPort previewTokens;
+  private final ReceiptMetricsPort metrics;
 
-  public ReceiptSessionRepository receiptSessionRepository() {
-    return receiptSessionRepository;
+  ReceiptSessionStore receiptSessions() {
+    return receiptSessions;
   }
 
-  public ReceiptProcessingJobRepository receiptProcessingJobRepository() {
-    return receiptProcessingJobRepository;
+  ReceiptJobStore receiptJobs() {
+    return receiptJobs;
   }
 
-  public ReceiptDraftRepository receiptDraftRepository() {
-    return receiptDraftRepository;
+  ReceiptDraftStore receiptDrafts() {
+    return receiptDrafts;
   }
 
-  public ReceiptConfirmRequestRepository receiptConfirmRequestRepository() {
-    return receiptConfirmRequestRepository;
+  ReceiptConfirmationStore receiptConfirmations() {
+    return receiptConfirmations;
   }
 
-  public ReceiptDraftCorrectionRepository receiptDraftCorrectionRepository() {
-    return receiptDraftCorrectionRepository;
-  }
-
-  public TransactionAccountPort accounts() {
+  TransactionAccountPort accounts() {
     return accounts;
   }
 
-  public TransactionCategoryPort categories() {
+  TransactionCategoryPort categories() {
     return categories;
   }
 
-  public CanonicalTransactionApplicationService canonicalTransactionApplicationService() {
+  CanonicalTransactionApplicationService canonicalTransactionApplicationService() {
     return canonicalTransactionApplicationService;
   }
 
-  public WalletAccountApplicationService walletAccountApplicationService() {
+  WalletAccountApplicationService walletAccountApplicationService() {
     return walletAccountApplicationService;
   }
 
-  public MonthlyReportSnapshotApplicationService monthlyReportSnapshotService() {
+  MonthlyReportSnapshotApplicationService monthlyReportSnapshotService() {
     return monthlyReportSnapshotService;
   }
 
-  public ReceiptObjectStorage objectStorage() {
+  ReceiptObjectStoragePort objectStorage() {
     return objectStorage;
   }
 
-  public ReceiptOcrProperties properties() {
-    return properties;
+  ReceiptConfigurationPort configuration() {
+    return configuration;
   }
 
-  public OcrProcessor ocrProcessor() {
+  ReceiptOcrPort ocrProcessor() {
     return ocrProcessor;
   }
 
-  public ReceiptTextParser receiptTextParser() {
+  ReceiptTextParserPort receiptTextParser() {
     return receiptTextParser;
   }
 
-  public JwtService jwtService() {
-    return jwtService;
+  ReceiptPreviewTokenPort previewTokens() {
+    return previewTokens;
   }
 
-  public ReceiptOcrMetrics metrics() {
+  ReceiptMetricsPort metrics() {
     return metrics;
   }
 
+  /** Rejects commands whose actor no longer exists in the identity context. */
   public void requireUser(UUID userId) {
     identityUsers.findById(userId).orElseThrow(() -> new NotFoundException("User not found"));
   }
 
+  /** Validates declared media type and size before storage or OCR side effects occur. */
   public void validateDeclaredFile(String contentType, long sizeBytes) {
     if (sizeBytes <= 0) {
       throw new IllegalArgumentException("EMPTY_FILE");
     }
-    if (sizeBytes > properties.getMaxFileSizeBytes()) {
+    if (sizeBytes > configuration.maxFileSizeBytes()) {
       throw new IllegalArgumentException("FILE_TOO_LARGE");
     }
     String normalized = normalizeContentType(contentType);
     boolean allowed =
-        properties.getAllowedContentTypes().stream()
+        configuration.allowedContentTypes().stream()
             .map(this::normalizeContentType)
             .anyMatch(normalized::equals);
     if (!allowed) {
@@ -189,6 +188,10 @@ public class ReceiptOcrUseCaseSupport {
     }
   }
 
+  /**
+   * Detects supported content from bytes first, then a PDF extension, and finally the caller's
+   * declared fallback. The result is later compared with registration metadata.
+   */
   public String sniffContentType(byte[] bytes, String fileName, String fallback) {
     try {
       String guessed =
@@ -224,32 +227,20 @@ public class ReceiptOcrUseCaseSupport {
     return fallback == null ? "" : fallback;
   }
 
-  public void persistOutbox(
-      ReceiptProcessingJobEntity job, ReceiptSessionEntity session, OffsetDateTime now) {
-    ReceiptOcrJobQueuedEvent event =
-        new ReceiptOcrJobQueuedEvent(
+  /** Appends the queued-job fact that must commit atomically with receipt and job state. */
+  public void persistOutbox(ReceiptProcessingJob job, ReceiptSession session, OffsetDateTime now) {
+    eventOutbox.appendJobQueued(
+        new JobQueuedEvent(
             job.getId(),
             session.getId(),
             session.getUserId(),
             session.getObjectKey(),
             job.getAttemptNo(),
-            now);
-    OutboxEventEntity outbox = new OutboxEventEntity();
-    outbox.setEventId(UUID.randomUUID());
-    outbox.setEventType("ReceiptOcrJobQueued");
-    outbox.setEventVersion(1);
-    outbox.setRoutingKey(properties.getRoutingKey());
-    outbox.setAggregateId(session.getId());
-    outbox.setUserId(session.getUserId());
-    outbox.setPayloadJson(writeJson(event));
-    outbox.setStatus("PENDING");
-    outbox.setRetryCount(0);
-    outbox.setCreatedAt(now);
-    outbox.setUpdatedAt(now);
-    outboxEventRepository.save(outbox);
+            now));
   }
 
-  public ReceiptListItemResult toListItem(ReceiptSessionEntity session, OffsetDateTime now) {
+  /** Builds a list projection and issues preview access only when content remains available. */
+  public ReceiptListItemResult toListItem(ReceiptSession session, OffsetDateTime now) {
     PreviewResult preview = buildPreview(session, now);
     return new ReceiptListItemResult(
         session.getId(),
@@ -263,20 +254,25 @@ public class ReceiptOcrUseCaseSupport {
         session.isRetryable());
   }
 
-  public PreviewResult buildPreview(ReceiptSessionEntity session, OffsetDateTime now) {
+  /**
+   * Issues a scoped preview link for a supported, existing object.
+   *
+   * @return preview metadata, or {@code null} when the receipt cannot be previewed
+   */
+  public PreviewResult buildPreview(ReceiptSession session, OffsetDateTime now) {
     if (session.getObjectKey() == null
         || !isPreviewable(session.getOriginalContentType())
         || !objectStorage.exists(session.getObjectKey())) {
       return null;
     }
-    Duration ttl = Duration.ofMinutes(properties.getPreviewUrlTtlMinutes());
+    Duration ttl = Duration.ofMinutes(configuration.previewUrlTtlMinutes());
     OffsetDateTime expiresAt = now.plus(ttl);
-    String token =
-        jwtService.generateReceiptPreviewToken(session.getUserId(), session.getId(), ttl);
+    String token = previewTokens.generate(session.getUserId(), session.getId(), ttl);
     String url = "/receipts/" + session.getId() + "/preview/content?token=" + token;
     return new PreviewResult(url, expiresAt, session.getOriginalContentType());
   }
 
+  /** Restricts preview issuance to media types rendered by the current client contract. */
   public boolean isPreviewable(String contentType) {
     String normalized = normalizeContentType(contentType);
     return "image/jpeg".equals(normalized)
@@ -284,13 +280,15 @@ public class ReceiptOcrUseCaseSupport {
         || "application/pdf".equals(normalized);
   }
 
-  public ReceiptProcessingJobEntity latestJob(UUID receiptId) {
-    return receiptProcessingJobRepository.findAllByReceiptOrderByCreatedAtDesc(receiptId).stream()
-        .findFirst()
-        .orElse(null);
+  /**
+   * Selects the newest processing attempt according to the history order guaranteed by the port.
+   */
+  public ReceiptProcessingJob latestJob(UUID receiptId) {
+    return receiptJobs.findAll(receiptId).stream().findFirst().orElse(null);
   }
 
-  public ReceiptDraftResult toDraftResult(ReceiptDraftEntity draft) {
+  /** Maps persisted draft state to the editable boundary result, including optimistic version. */
+  public ReceiptDraftResult toDraftResult(ReceiptDraft draft) {
     List<DraftItemResult> items =
         readJson(draft.getItemsJson(), new TypeReference<List<DraftItemResult>>() {}, List.of());
     List<WarningResult> warnings = readWarnings(draft.getWarningsJson());
@@ -313,6 +311,10 @@ public class ReceiptOcrUseCaseSupport {
         STATUS_READY_FOR_REVIEW.equals(draft.getReceipt().getReceiptStatus()));
   }
 
+  /**
+   * Captures provider identity before processing so failures and completed drafts share
+   * attribution.
+   */
   public ProcessingAuditSnapshot captureAuditSnapshot(List<StoredReceiptFile> files) {
     OcrAuditMetadata ocrMetadata = ocrProcessor.auditMetadata(files);
     ParserAuditMetadata parserMetadata = receiptTextParser.auditMetadata();
@@ -324,10 +326,9 @@ public class ReceiptOcrUseCaseSupport {
         trimToNull(parserMetadata.promptVersion(), 40));
   }
 
+  /** Copies one immutable audit snapshot to the session and current processing attempt. */
   public void applyAuditMetadata(
-      ReceiptSessionEntity session,
-      ReceiptProcessingJobEntity job,
-      ProcessingAuditSnapshot snapshot) {
+      ReceiptSession session, ReceiptProcessingJob job, ProcessingAuditSnapshot snapshot) {
     session.setOcrProvider(trimToNull(snapshot.ocrProvider(), 80));
     session.setOcrEngine(trimToNull(snapshot.ocrEngine(), 120));
     session.setParserProvider(trimToNull(snapshot.parserProvider(), 80));
@@ -340,7 +341,8 @@ public class ReceiptOcrUseCaseSupport {
     job.setParserPromptVersion(trimToNull(snapshot.parserPromptVersion(), 40));
   }
 
-  public void applyAuditMetadata(ReceiptDraftEntity draft, ProcessingAuditSnapshot snapshot) {
+  /** Copies the processing attribution used to produce a draft. */
+  public void applyAuditMetadata(ReceiptDraft draft, ProcessingAuditSnapshot snapshot) {
     draft.setOcrProvider(trimToNull(snapshot.ocrProvider(), 80));
     draft.setOcrEngine(trimToNull(snapshot.ocrEngine(), 120));
     draft.setParserProvider(trimToNull(snapshot.parserProvider(), 80));
@@ -348,7 +350,8 @@ public class ReceiptOcrUseCaseSupport {
     draft.setParserPromptVersion(trimToNull(snapshot.parserPromptVersion(), 40));
   }
 
-  public ProcessingAuditResult toAuditResult(ReceiptSessionEntity session) {
+  /** Maps session attribution to an API result, omitting an entirely empty attribution set. */
+  public ProcessingAuditResult toAuditResult(ReceiptSession session) {
     return toAuditResult(
         session.getOcrProvider(),
         session.getOcrEngine(),
@@ -357,7 +360,8 @@ public class ReceiptOcrUseCaseSupport {
         session.getParserPromptVersion());
   }
 
-  public ProcessingAuditResult toAuditResult(ReceiptProcessingJobEntity job) {
+  /** Maps job attribution to an API result, omitting an entirely empty attribution set. */
+  public ProcessingAuditResult toAuditResult(ReceiptProcessingJob job) {
     return toAuditResult(
         job.getOcrProvider(),
         job.getOcrEngine(),
@@ -366,7 +370,8 @@ public class ReceiptOcrUseCaseSupport {
         job.getParserPromptVersion());
   }
 
-  public ProcessingAuditResult toAuditResult(ReceiptDraftEntity draft) {
+  /** Maps draft attribution to an API result, omitting an entirely empty attribution set. */
+  public ProcessingAuditResult toAuditResult(ReceiptDraft draft) {
     return toAuditResult(
         draft.getOcrProvider(),
         draft.getOcrEngine(),
@@ -375,6 +380,9 @@ public class ReceiptOcrUseCaseSupport {
         draft.getParserPromptVersion());
   }
 
+  /**
+   * Collapses absent audit fields to {@code null} so clients can distinguish missing attribution.
+   */
   private ProcessingAuditResult toAuditResult(
       String ocrProvider,
       String ocrEngine,
@@ -392,7 +400,8 @@ public class ReceiptOcrUseCaseSupport {
         ocrProvider, ocrEngine, parserProvider, parserModel, parserPromptVersion);
   }
 
-  public DraftSnapshot snapshotDraft(ReceiptDraftEntity draft) {
+  /** Captures editable values before mutation so a version-to-version correction can be audited. */
+  public DraftSnapshot snapshotDraft(ReceiptDraft draft) {
     return new DraftSnapshot(
         draft.getMerchantName(),
         draft.getPurchasedAt(),
@@ -404,7 +413,8 @@ public class ReceiptOcrUseCaseSupport {
         readDraftItems(draft));
   }
 
-  public List<CorrectionEntry> buildCorrections(DraftSnapshot before, ReceiptDraftEntity after) {
+  /** Produces field-level replacements between a captured draft version and its current state. */
+  public List<CorrectionEntry> buildCorrections(DraftSnapshot before, ReceiptDraft after) {
     List<CorrectionEntry> corrections = new ArrayList<>();
     addCorrection(corrections, "merchantName", before.merchantName(), after.getMerchantName());
     addCorrection(corrections, "purchasedAt", before.purchasedAt(), after.getPurchasedAt());
@@ -420,16 +430,14 @@ public class ReceiptOcrUseCaseSupport {
     return corrections;
   }
 
+  /** Persists a correction only when at least one audited field changed. */
   public void recordDraftCorrections(
-      ReceiptDraftEntity draft,
-      DraftSnapshot before,
-      long sourceVersion,
-      OffsetDateTime createdAt) {
+      ReceiptDraft draft, DraftSnapshot before, long sourceVersion, OffsetDateTime createdAt) {
     List<CorrectionEntry> corrections = buildCorrections(before, draft);
     if (corrections.isEmpty()) {
       return;
     }
-    ReceiptDraftCorrectionEntity correction = new ReceiptDraftCorrectionEntity();
+    ReceiptDraftCorrection correction = new ReceiptDraftCorrection();
     correction.setDraft(draft);
     correction.setReceipt(draft.getReceipt());
     correction.setUserId(draft.getReceipt().getUserId());
@@ -438,9 +446,10 @@ public class ReceiptOcrUseCaseSupport {
     correction.setStatus("RECORDED");
     correction.setCorrectionsJson(writeJson(corrections));
     correction.setCreatedAt(createdAt);
-    receiptDraftCorrectionRepository.save(correction);
+    receiptDrafts.saveCorrection(correction);
   }
 
+  /** Adds a replacement entry only when semantic equality detects a field change. */
   private void addCorrection(
       List<CorrectionEntry> corrections, String field, Object before, Object after) {
     if (!Objects.equals(before, after)) {
@@ -452,10 +461,11 @@ public class ReceiptOcrUseCaseSupport {
     return readJson(warningsJson, new TypeReference<List<WarningResult>>() {}, List.of());
   }
 
-  public List<DraftItemResult> readDraftItems(ReceiptDraftEntity draft) {
+  public List<DraftItemResult> readDraftItems(ReceiptDraft draft) {
     return readJson(draft.getItemsJson(), new TypeReference<List<DraftItemResult>>() {}, List.of());
   }
 
+  /** Deserializes JSON defensively, returning the supplied fallback for missing or invalid data. */
   public <T> T readJson(String json, TypeReference<T> type, T fallback) {
     if (json == null || json.isBlank()) {
       return fallback;
@@ -467,6 +477,7 @@ public class ReceiptOcrUseCaseSupport {
     }
   }
 
+  /** Serializes application audit data and fails the command if durable JSON cannot be produced. */
   public String writeJson(Object value) {
     try {
       return objectMapper.writeValueAsString(value);
@@ -475,13 +486,15 @@ public class ReceiptOcrUseCaseSupport {
     }
   }
 
-  public Long versionOf(ReceiptDraftEntity draft) {
+  /** Treats a not-yet-persisted optimistic version as version zero. */
+  public Long versionOf(ReceiptDraft draft) {
     return draft.getVersion() == null ? 0L : draft.getVersion();
   }
 
+  /** Persists a session/job stage transition together with heartbeat and start timestamps. */
   public void setStage(
-      ReceiptSessionEntity session,
-      ReceiptProcessingJobEntity job,
+      ReceiptSession session,
+      ReceiptProcessingJob job,
       String jobStatus,
       String stage,
       OffsetDateTime now) {
@@ -495,16 +508,15 @@ public class ReceiptOcrUseCaseSupport {
       job.setStartedAt(now);
     }
     job.setUpdatedAt(now);
-    receiptSessionRepository.save(session);
-    receiptProcessingJobRepository.save(job);
+    receiptSessions.save(session);
+    receiptJobs.save(job);
   }
 
-  public ReceiptDraftEntity upsertDraft(
-      ReceiptSessionEntity session,
-      OcrProcessingResult result,
-      ProcessingAuditSnapshot auditSnapshot) {
-    ReceiptDraftEntity draft =
-        receiptDraftRepository.findByReceipt_Id(session.getId()).orElseGet(ReceiptDraftEntity::new);
+  /** Creates or replaces the current draft from merged OCR/parser output and audit attribution. */
+  public ReceiptDraft upsertDraft(
+      ReceiptSession session, OcrProcessingResult result, ProcessingAuditSnapshot auditSnapshot) {
+    ReceiptDraft draft =
+        receiptDrafts.findByReceiptId(session.getId()).orElseGet(ReceiptDraft::new);
     OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
     if (draft.getId() == null) {
       draft.setReceipt(session);
@@ -538,10 +550,15 @@ public class ReceiptOcrUseCaseSupport {
     draft.setRawOcrTextRef(writeRawPayload(session, "ocr.txt", result.rawText()));
     draft.setRawAiOutputRef(writeRawPayload(session, "ai.json", result.rawLlmOutput()));
     draft.setUpdatedAt(now);
-    return receiptDraftRepository.save(draft);
+    return receiptDrafts.save(draft);
   }
 
-  public String writeRawPayload(ReceiptSessionEntity session, String fileName, String content) {
+  /**
+   * Stores non-blank raw diagnostic content outside the relational model.
+   *
+   * @return the private object reference, or {@code null} when no content was supplied
+   */
+  public String writeRawPayload(ReceiptSession session, String fileName, String content) {
     if (content == null || content.isBlank()) {
       return null;
     }
@@ -550,9 +567,13 @@ public class ReceiptOcrUseCaseSupport {
     return key;
   }
 
+  /**
+   * Combines parser fields with OCR provenance, concatenates warnings, and averages the available
+   * confidence scores without discarding a single-source score.
+   */
   public OcrProcessingResult mergeResults(
       OcrProcessingResult ocrResult, ParsedReceiptResult parsedResult) {
-    List<kakeibo.contexts.receipt.infrastructure.ocr.OcrProcessor.WarningResult> warnings =
+    List<kakeibo.contexts.receipt.application.port.ReceiptOcrPort.WarningResult> warnings =
         new ArrayList<>();
     warnings.addAll(ocrResult.warnings());
     warnings.addAll(parsedResult.warnings());
@@ -582,9 +603,10 @@ public class ReceiptOcrUseCaseSupport {
         confidence);
   }
 
+  /** Records one consistent terminal failure across session, job and metrics state. */
   public void markFailed(
-      ReceiptSessionEntity session,
-      ReceiptProcessingJobEntity job,
+      ReceiptSession session,
+      ReceiptProcessingJob job,
       String failedStage,
       String errorCode,
       String message) {
@@ -605,7 +627,7 @@ public class ReceiptOcrUseCaseSupport {
     session.setCompletedAt(now);
     session.setLastStageUpdatedAt(now);
     session.setUpdatedAt(now);
-    receiptSessionRepository.save(session);
+    receiptSessions.save(session);
 
     job.setJobStatus(JOB_FAILED);
     job.setStage(failedStage == null ? STAGE_ERROR : failedStage);
@@ -615,9 +637,10 @@ public class ReceiptOcrUseCaseSupport {
     job.setFinishedAt(now);
     job.setLastHeartbeatAt(now);
     job.setUpdatedAt(now);
-    receiptProcessingJobRepository.save(job);
+    receiptJobs.save(job);
   }
 
+  /** Defines which stable processing errors may be scheduled for another attempt. */
   public boolean isRetryableError(String errorCode) {
     return ERROR_AWAITING_UPLOAD_TIMEOUT.equals(errorCode)
         || ERROR_QUEUED_TIMEOUT.equals(errorCode)
@@ -626,12 +649,14 @@ public class ReceiptOcrUseCaseSupport {
         || ERROR_PROCESSING_TIMEOUT.equals(errorCode);
   }
 
-  public String renderNote(String template, ReceiptDraftEntity draft) {
+  /** Expands the supported merchant placeholder and supplies a safe default note template. */
+  public String renderNote(String template, ReceiptDraft draft) {
     String base = template == null || template.isBlank() ? "{merchant} / receipt OCR" : template;
     return base.replace(
         "{merchant}", draft.getMerchantName() == null ? "receipt" : draft.getMerchantName());
   }
 
+  /** Resolves an explicit category before the fallback and enforces ownership when one exists. */
   public OwnedCategory resolveCategory(UUID userId, UUID categoryId, UUID fallbackId) {
     UUID resolvedId = categoryId != null ? categoryId : fallbackId;
     if (resolvedId == null) {
@@ -640,6 +665,7 @@ public class ReceiptOcrUseCaseSupport {
     return categories.requireOwned(userId, resolvedId);
   }
 
+  /** Rejects negative monetary input while preserving the caller's scale. */
   public BigDecimal nonNegative(String field, BigDecimal value) {
     if (value.compareTo(BigDecimal.ZERO) < 0) {
       throw new IllegalArgumentException(field + " must be non-negative");
@@ -647,6 +673,7 @@ public class ReceiptOcrUseCaseSupport {
     return value;
   }
 
+  /** Normalizes and bounds the key used to serialize confirmation attempts. */
   public String normalizeIdempotencyKey(String raw) {
     if (raw == null || raw.isBlank()) {
       throw new IllegalArgumentException(ERROR_IDEMPOTENCY_KEY_REQUIRED);
@@ -658,6 +685,10 @@ public class ReceiptOcrUseCaseSupport {
     return normalized;
   }
 
+  /**
+   * Produces a stable hash of confirmation inputs whose change would make reuse of an idempotency
+   * key unsafe.
+   */
   public String buildRequestHash(ConfirmDraftCommand command) {
     try {
       byte[] digest =
@@ -685,6 +716,9 @@ public class ReceiptOcrUseCaseSupport {
     return fileName == null ? "" : fileName.trim();
   }
 
+  /**
+   * Trims optional text, collapses blanks to {@code null}, and enforces persisted length limits.
+   */
   public String trimToNull(String value, int maxLength) {
     if (value == null) {
       return null;
@@ -696,6 +730,7 @@ public class ReceiptOcrUseCaseSupport {
     return trimmed.length() > maxLength ? trimmed.substring(0, maxLength) : trimmed;
   }
 
+  /** Encodes chronology and identity into an opaque URL-safe pagination cursor. */
   public String encodeCursor(OffsetDateTime createdAt, UUID id) {
     String raw = CURSOR_TIME_FORMAT.format(createdAt) + "|" + id;
     return Base64.getUrlEncoder()
@@ -703,6 +738,11 @@ public class ReceiptOcrUseCaseSupport {
         .encodeToString(raw.getBytes(StandardCharsets.UTF_8));
   }
 
+  /**
+   * Decodes the opaque pagination cursor.
+   *
+   * @throws IllegalArgumentException when the cursor is malformed or contains invalid values
+   */
   public Cursor decodeCursor(String cursor) {
     if (cursor == null || cursor.isBlank()) {
       return null;
@@ -717,8 +757,10 @@ public class ReceiptOcrUseCaseSupport {
     }
   }
 
+  /** Stable chronology tuple carried by an opaque receipt-list cursor. */
   public record Cursor(OffsetDateTime createdAt, UUID id) {}
 
+  /** Editable draft values captured before an optimistic update. */
   public record DraftSnapshot(
       String merchantName,
       java.time.LocalDate purchasedAt,
@@ -729,6 +771,7 @@ public class ReceiptOcrUseCaseSupport {
       UUID categoryId,
       List<DraftItemResult> items) {}
 
+  /** Immutable provider attribution shared by session, job and resulting draft. */
   public record ProcessingAuditSnapshot(
       String ocrProvider,
       String ocrEngine,
@@ -736,5 +779,6 @@ public class ReceiptOcrUseCaseSupport {
       String parserModel,
       String parserPromptVersion) {}
 
+  /** One auditable semantic change between two draft versions. */
   public record CorrectionEntry(String field, String changeType, Object before, Object after) {}
 }

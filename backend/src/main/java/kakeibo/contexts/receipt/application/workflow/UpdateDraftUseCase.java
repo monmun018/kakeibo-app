@@ -1,36 +1,41 @@
-package kakeibo.contexts.receipt.workflow;
+package kakeibo.contexts.receipt.application.workflow;
 
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_DRAFT_VERSION_CONFLICT;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_INVALID_RECEIPT_STATE;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_DRAFT_VERSION_CONFLICT;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_INVALID_RECEIPT_STATE;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Locale;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptDraftResult;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.UpdateDraftCommand;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionEntity;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Applies user corrections to a reviewable receipt draft with optimistic concurrency control. */
 @Component
 @RequiredArgsConstructor
 public class UpdateDraftUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /**
+   * Locks the owned draft, rejects stale expected versions, validates changed fields, and records
+   * an auditable correction set after the versioned write succeeds.
+   */
   @Transactional
   public ReceiptDraftResult handle(UpdateDraftCommand command) {
-    ReceiptDraftEntity draft =
+    ReceiptDraft draft =
         support
-            .receiptDraftRepository()
+            .receiptDrafts()
             .findForUpdate(command.draftId(), command.userId())
             .orElseThrow(() -> new NotFoundException("Draft not found"));
-    ReceiptSessionEntity session = draft.getReceipt();
+    ReceiptSession session = draft.getReceipt();
     if (!STATUS_READY_FOR_REVIEW.equals(session.getReceiptStatus())) {
       throw new ConflictException(ERROR_INVALID_RECEIPT_STATE);
     }
@@ -67,13 +72,13 @@ public class UpdateDraftUseCase {
     }
     OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
     draft.setUpdatedAt(now);
-    draft = support.receiptDraftRepository().saveAndFlush(draft);
+    draft = support.receiptDrafts().saveAndFlush(draft);
     support.recordDraftCorrections(draft, before, sourceVersion, now);
     session.setMerchantPreview(draft.getMerchantName());
     session.setTotalPreview(draft.getTotal());
     session.setCurrencyPreview(draft.getCurrency());
     session.setUpdatedAt(now);
-    support.receiptSessionRepository().save(session);
+    support.receiptSessions().save(session);
     return support.toDraftResult(draft);
   }
 }

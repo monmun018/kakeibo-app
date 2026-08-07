@@ -1,5 +1,6 @@
-package kakeibo.contexts.receipt.infrastructure;
+package kakeibo.contexts.receipt.domain;
 
+/** Defines the stable receipt, job, draft, confirmation and error states shared by the context. */
 public final class ReceiptOcrStates {
 
   private ReceiptOcrStates() {}

@@ -1,10 +1,10 @@
-package kakeibo.contexts.receipt.workflow;
+package kakeibo.contexts.receipt.application.workflow;
 
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_RETRY_NOT_ALLOWED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.JOB_QUEUED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STAGE_QUEUED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_FAILED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_PROCESSING;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_RETRY_NOT_ALLOWED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_QUEUED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_QUEUED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_FAILED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_PROCESSING;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -12,31 +12,35 @@ import java.util.List;
 import java.util.Optional;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.RetryReceiptCommand;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.RetryReceiptResult;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptProcessingJobEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionEntity;
+import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Schedules a new durable processing attempt for an eligible failed receipt. */
 @Component
 @RequiredArgsConstructor
 public class RetryReceiptUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /**
+   * Locks the receipt, reuses an already-active attempt for idempotency, or appends a new queued
+   * job and outbox event when retry is allowed.
+   */
   @Transactional
   public RetryReceiptResult handle(RetryReceiptCommand command) {
-    ReceiptSessionEntity session =
+    ReceiptSession session =
         support
-            .receiptSessionRepository()
-            .findForUpdate(command.receiptId(), command.userId())
+            .receiptSessions()
+            .findOwnedForUpdate(command.receiptId(), command.userId())
             .orElseThrow(() -> new NotFoundException("Receipt not found"));
-    List<ReceiptProcessingJobEntity> activeJobs =
-        support.receiptProcessingJobRepository().findActiveByReceiptId(session.getId());
+    List<ReceiptProcessingJob> activeJobs = support.receiptJobs().findActive(session.getId());
     if (!activeJobs.isEmpty()) {
-      ReceiptProcessingJobEntity active = activeJobs.get(0);
+      ReceiptProcessingJob active = activeJobs.get(0);
       return new RetryReceiptResult(
           session.getId(), STATUS_PROCESSING, STAGE_QUEUED, active.getId(), active.getAttemptNo());
     }
@@ -57,11 +61,8 @@ public class RetryReceiptUseCase {
     session.setUpdatedAt(now);
 
     int nextAttempt =
-        Optional.ofNullable(
-                    support.receiptProcessingJobRepository().findMaxAttemptNo(session.getId()))
-                .orElse(0)
-            + 1;
-    ReceiptProcessingJobEntity job = new ReceiptProcessingJobEntity();
+        Optional.ofNullable(support.receiptJobs().findMaxAttemptNo(session.getId())).orElse(0) + 1;
+    ReceiptProcessingJob job = new ReceiptProcessingJob();
     job.setReceipt(session);
     job.setJobStatus(JOB_QUEUED);
     job.setStage(STAGE_QUEUED);
@@ -72,8 +73,8 @@ public class RetryReceiptUseCase {
     job.setLastHeartbeatAt(now);
     job.setCreatedAt(now);
     job.setUpdatedAt(now);
-    support.receiptProcessingJobRepository().save(job);
-    support.receiptSessionRepository().save(session);
+    support.receiptJobs().save(job);
+    support.receiptSessions().save(session);
     support.persistOutbox(job, session, now);
     return new RetryReceiptResult(
         session.getId(),

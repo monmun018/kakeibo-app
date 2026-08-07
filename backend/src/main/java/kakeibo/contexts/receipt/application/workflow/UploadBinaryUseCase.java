@@ -1,39 +1,44 @@
-package kakeibo.contexts.receipt.workflow;
+package kakeibo.contexts.receipt.application.workflow;
 
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_EMPTY_FILE;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_FILE_METADATA_MISMATCH;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_INVALID_RECEIPT_STATE;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_UPLOAD_SESSION_EXPIRED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.JOB_QUEUED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STAGE_QUEUED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_AWAITING_UPLOAD;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_PROCESSING;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_EMPTY_FILE;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_FILE_METADATA_MISMATCH;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_INVALID_RECEIPT_STATE;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_UPLOAD_SESSION_EXPIRED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_QUEUED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_QUEUED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_AWAITING_UPLOAD;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_PROCESSING;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.UploadBinaryCommand;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.UploadBinaryResult;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptProcessingJobEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionEntity;
+import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Accepts binary content for a registered receipt and schedules its first OCR attempt. */
 @Component
 @RequiredArgsConstructor
 public class UploadBinaryUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /**
+   * Locks the upload session, verifies declared metadata against sniffed content, stores the file,
+   * and atomically appends the initial queued job and outbox event.
+   */
   @Transactional
   public UploadBinaryResult handle(UploadBinaryCommand command) {
-    ReceiptSessionEntity session =
+    ReceiptSession session =
         support
-            .receiptSessionRepository()
-            .findForUpdate(command.receiptId(), command.userId())
+            .receiptSessions()
+            .findOwnedForUpdate(command.receiptId(), command.userId())
             .orElseThrow(() -> new NotFoundException("Receipt not found"));
     if (!STATUS_AWAITING_UPLOAD.equals(session.getReceiptStatus())) {
       throw new ConflictException(ERROR_INVALID_RECEIPT_STATE);
@@ -80,11 +85,8 @@ public class UploadBinaryUseCase {
     session.setRetryable(false);
 
     int nextAttempt =
-        Optional.ofNullable(
-                    support.receiptProcessingJobRepository().findMaxAttemptNo(session.getId()))
-                .orElse(0)
-            + 1;
-    ReceiptProcessingJobEntity job = new ReceiptProcessingJobEntity();
+        Optional.ofNullable(support.receiptJobs().findMaxAttemptNo(session.getId())).orElse(0) + 1;
+    ReceiptProcessingJob job = new ReceiptProcessingJob();
     job.setReceipt(session);
     job.setJobStatus(JOB_QUEUED);
     job.setStage(STAGE_QUEUED);
@@ -95,8 +97,8 @@ public class UploadBinaryUseCase {
     job.setLastHeartbeatAt(now);
     job.setCreatedAt(now);
     job.setUpdatedAt(now);
-    support.receiptProcessingJobRepository().save(job);
-    support.receiptSessionRepository().save(session);
+    support.receiptJobs().save(job);
+    support.receiptSessions().save(session);
     support.persistOutbox(job, session, now);
 
     return new UploadBinaryResult(

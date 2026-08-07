@@ -9,14 +9,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import kakeibo.contexts.receipt.infrastructure.llm.ReceiptTextParser.ParsedReceiptResult;
-import kakeibo.contexts.receipt.infrastructure.ocr.OcrProcessor.WarningResult;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.WarningResult;
+import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParsedReceiptResult;
 import kakeibo.sharedkernel.application.UnprocessableException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
+/** Provides a deterministic parser fallback when no external language model is configured. */
 @Component
 @RequiredArgsConstructor
 public class HeuristicReceiptTextParser implements ReceiptTextParser {
@@ -115,6 +116,7 @@ public class HeuristicReceiptTextParser implements ReceiptTextParser {
     return null;
   }
 
+  /** Prefers totals on semantic keyword lines before falling back to the largest amount. */
   private BigDecimal detectTotal(String text) {
     BigDecimal totalByKeyword = detectByKeyword(text, List.of("total", "合計", "お買上計", "請求額"));
     if (totalByKeyword != null) {
@@ -181,6 +183,7 @@ public class HeuristicReceiptTextParser implements ReceiptTextParser {
     return "JPY";
   }
 
+  /** Scores completeness conservatively and caps heuristic confidence below full certainty. */
   private BigDecimal calculateConfidence(
       String merchant,
       LocalDate purchasedAt,

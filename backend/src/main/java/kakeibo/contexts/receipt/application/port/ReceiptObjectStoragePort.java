@@ -1,0 +1,33 @@
+package kakeibo.contexts.receipt.application.port;
+
+import java.util.UUID;
+
+/** Defines object naming and binary persistence capabilities required by receipt workflows. */
+public interface ReceiptObjectStoragePort {
+  /** Builds a collision-resistant key for one uploaded file in a receipt session. */
+  String buildObjectKey(UUID userId, UUID receiptId, String fileId, String fileName);
+
+  /** Builds the canonical key for the original receipt payload. */
+  String buildOriginalObjectKey(UUID userId, UUID receiptId, String fileName);
+
+  /** Builds the canonical key for a derived receipt preview. */
+  String buildPreviewObjectKey(UUID userId, UUID receiptId);
+
+  /** Builds a private key for transient OCR or parser audit payload. */
+  String buildRawPayloadKey(UUID userId, UUID receiptId, String fileName);
+
+  /** Replaces the object at the key with the supplied bytes. */
+  void write(String objectKey, byte[] data);
+
+  /** Stores UTF-8 diagnostic content at the supplied private object key. */
+  void writeString(String objectKey, String content);
+
+  /** Loads the complete object or fails when the key cannot be read. */
+  byte[] read(String objectKey);
+
+  /** Checks whether an object is currently available for reading. */
+  boolean exists(String objectKey);
+
+  /** Deletes an object when present; missing objects are treated as already deleted. */
+  void delete(String objectKey);
+}

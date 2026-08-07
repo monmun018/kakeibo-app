@@ -1,4 +1,4 @@
-package kakeibo.contexts.receipt.workflow;
+package kakeibo.contexts.receipt.application.workflow;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -11,30 +11,31 @@ import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.JobInfo
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.PreviewResult;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptDetailResult;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.WarningResult;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptProcessingJobEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionEntity;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import kakeibo.sharedkernel.application.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Assembles the authoritative receipt detail from session, draft and latest processing attempt. */
 @Component
 @RequiredArgsConstructor
 public class GetReceiptUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /** Returns receipt detail only when the receipt belongs to the querying user. */
   @Transactional(readOnly = true)
   public ReceiptDetailResult handle(GetReceiptQuery query) {
-    ReceiptSessionEntity session =
+    ReceiptSession session =
         support
-            .receiptSessionRepository()
-            .findByIdAndUserId(query.receiptId(), query.userId())
+            .receiptSessions()
+            .findOwned(query.receiptId(), query.userId())
             .orElseThrow(() -> new NotFoundException("Receipt not found"));
-    ReceiptProcessingJobEntity latestJob = support.latestJob(session.getId());
-    ReceiptDraftEntity draft =
-        support.receiptDraftRepository().findByReceiptIdWithReceipt(session.getId()).orElse(null);
+    ReceiptProcessingJob latestJob = support.latestJob(session.getId());
+    ReceiptDraft draft = support.receiptDrafts().findByReceiptId(session.getId()).orElse(null);
     OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
     PreviewResult preview = support.buildPreview(session, now);
     ErrorResult error =
