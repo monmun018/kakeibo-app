@@ -1,7 +1,7 @@
 package kakeibo.contexts.receipt.infrastructure.maintenance;
 
 import java.time.OffsetDateTime;
-import kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService;
+import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService;
 import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptOcrProperties;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;

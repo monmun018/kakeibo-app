@@ -5,7 +5,6 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.api.error.NotFoundException;
 import kakeibo.contexts.identity.application.RefreshTokenHasher;
 import kakeibo.contexts.identity.application.port.RefreshTokenStorePort;
 import kakeibo.contexts.identity.application.port.RefreshTokenStorePort.FamilyRevocation;
@@ -22,6 +21,7 @@ import kakeibo.contexts.identity.infrastructure.persistence.RefreshTokenFamilyEn
 import kakeibo.contexts.identity.infrastructure.persistence.RefreshTokenFamilyRepository;
 import kakeibo.contexts.identity.infrastructure.persistence.RefreshTokenRepository;
 import kakeibo.contexts.identity.infrastructure.persistence.UserRepository;
+import kakeibo.sharedkernel.application.NotFoundException;
 import org.springframework.stereotype.Component;
 
 @Component

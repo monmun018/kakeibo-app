@@ -7,19 +7,18 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import kakeibo.api.error.ImportConflictException;
-import kakeibo.contexts.accounts.infrastructure.persistence.AccountEntity;
-import kakeibo.contexts.categories.infrastructure.persistence.CategoryEntity;
+import kakeibo.contexts.imports.application.ImportConflictException;
 import kakeibo.contexts.imports.application.TransactionImportApplicationService.CommitImportCommand;
 import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportCommitResult;
 import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportItemResult;
 import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportPreviewResult;
 import kakeibo.contexts.imports.application.TransactionImportApplicationService.SkippedReasonResult;
+import kakeibo.contexts.ledger.transaction.application.CanonicalTransactionApplicationService;
+import kakeibo.contexts.ledger.transaction.application.port.TransactionAccountPort.AccountRef;
+import kakeibo.contexts.ledger.transaction.application.port.TransactionCategoryPort.OwnedCategory;
+import kakeibo.contexts.ledger.transaction.application.port.TransactionReadPort;
+import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
 import kakeibo.contexts.reporting.application.MonthlyReportSnapshotApplicationService;
-import kakeibo.contexts.transactions.application.CanonicalTransactionApplicationService;
-import kakeibo.contexts.transactions.domain.ReadTransactionType;
-import kakeibo.contexts.transactions.infrastructure.persistence.TransactionRepository;
-import kakeibo.sharedkernel.domain.Currency;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -27,15 +26,15 @@ class ImportCommitProcessor {
 
   private static final int IDEMPOTENCY_KEY_MAX = 120;
 
-  private final TransactionRepository transactionRepository;
+  private final TransactionReadPort transactions;
   private final CanonicalTransactionApplicationService canonicalTransactionApplicationService;
   private final MonthlyReportSnapshotApplicationService monthlyReportSnapshotService;
 
   ImportCommitProcessor(
-      TransactionRepository transactionRepository,
+      TransactionReadPort transactions,
       CanonicalTransactionApplicationService canonicalTransactionApplicationService,
       MonthlyReportSnapshotApplicationService monthlyReportSnapshotService) {
-    this.transactionRepository = transactionRepository;
+    this.transactions = transactions;
     this.canonicalTransactionApplicationService = canonicalTransactionApplicationService;
     this.monthlyReportSnapshotService = monthlyReportSnapshotService;
   }
@@ -43,8 +42,8 @@ class ImportCommitProcessor {
   ImportCommitResult commit(
       CommitImportCommand command,
       ImportPreviewResult preview,
-      AccountEntity account,
-      CategoryEntity category) {
+      AccountRef account,
+      OwnedCategory category) {
     Set<String> selected =
         command.selectedRowIds() != null ? new HashSet<>(command.selectedRowIds()) : null;
     DedupeStrategy dedupeStrategy = DedupeStrategy.from(command.dedupeStrategy());
@@ -69,7 +68,7 @@ class ImportCommitProcessor {
         skipped++;
         continue;
       }
-      if (!account.getCurrency().equalsIgnoreCase(item.currency())) {
+      if (!account.currency().code().equalsIgnoreCase(item.currency())) {
         skippedReasons.add(new SkippedReasonResult(item.id(), "Currency mismatch with account"));
         skipped++;
         continue;
@@ -88,9 +87,7 @@ class ImportCommitProcessor {
       String rowIdempotencyKey = null;
       if (idempotencyPrefix != null) {
         rowIdempotencyKey = importRowIdempotencyKey(idempotencyPrefix, item.id());
-        if (transactionRepository
-            .findByUserIdAndIdempotencyKey(command.userId(), rowIdempotencyKey)
-            .isPresent()) {
+        if (transactions.hasIdempotencyKey(command.userId(), rowIdempotencyKey)) {
           skippedReasons.add(
               new SkippedReasonResult(item.id(), "Duplicate import idempotency key"));
           skipped++;
@@ -99,8 +96,8 @@ class ImportCommitProcessor {
       }
 
       boolean duplicate =
-          transactionRepository.existsDuplicate(
-              command.userId(), account.getId(), item.txnDate(), amount, note);
+          transactions.existsDuplicate(
+              command.userId(), account.id(), item.txnDate(), amount, note);
       if (duplicate) {
         if (dedupeStrategy == DedupeStrategy.ABORT) {
           throw new ImportConflictException("Duplicate detected for row " + item.id());
@@ -115,12 +112,12 @@ class ImportCommitProcessor {
       canonicalTransactionApplicationService.create(
           new CanonicalTransactionApplicationService.TransactionCreateCommand(
               command.userId(),
-              account.getId(),
+              account.id(),
               null,
-              category != null ? category.getId() : null,
+              category != null ? category.id() : null,
               txType,
               amount,
-              Currency.of(account.getCurrency()),
+              account.currency(),
               item.txnDate(),
               item.description(),
               note,
@@ -152,11 +149,11 @@ class ImportCommitProcessor {
     return new ImportCommitResult(created, skipped, preview.warnings().size(), skippedReasons);
   }
 
-  private boolean categoryMatchesType(CategoryEntity category, String type) {
-    if (type == null || category.getType() == null) {
+  private boolean categoryMatchesType(OwnedCategory category, String type) {
+    if (type == null || category.type() == null) {
       return true;
     }
-    return category.getType().equalsIgnoreCase(type);
+    return category.type().value().equalsIgnoreCase(type);
   }
 
   private ReadTransactionType resolveImportType(String rawType, BigDecimal amountSigned) {

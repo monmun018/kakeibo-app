@@ -12,9 +12,8 @@
 
 ## Tóm tắt
 - Backend là một Spring Boot monolith với packaging theo bounded context.
-- Kiến trúc hiện tại là `lai nhưng đang cải thiện`:
-  - `identity`, `categories`, `budgets`, `accounts`, `transactions`, `reporting` đã khá gần với ranh giới hexagonal chặt chẽ.
-  - `receipt` và `imports` vẫn còn coupling đáng kể ở application layer và là hai điểm nóng debt lớn nhất.
+- Các feature tài chính được gom vào bounded context `ledger`; `identity`, `imports`, `receipt`, và `reporting` là các module ngang hàng.
+- Giao tiếp xuyên context đi qua application contract; JPA entity không tham chiếu `UserEntity` hoặc persistence model của context khác.
 
 ## Cấu trúc package
 
@@ -23,14 +22,15 @@ kakeibo
 ├── api
 ├── bootstrap
 ├── contexts
-│   ├── accounts
-│   ├── budgets
-│   ├── categories
 │   ├── identity
 │   ├── imports
+│   ├── ledger
+│   │   ├── account
+│   │   ├── budget
+│   │   ├── category
+│   │   └── transaction
 │   ├── receipt
-│   ├── reporting
-│   └── transactions
+│   └── reporting
 ├── platform
 └── sharedkernel
 ```
@@ -44,32 +44,21 @@ kakeibo
 
 ## Đánh giá chất lượng hiện tại
 
-### Các vùng mạnh hơn
-- `transactions`
-  - Tách read/write rõ hơn
-  - Domain invariants mạnh hơn
-  - Domain không còn phụ thuộc trực tiếp vào `accounts.domain`
-- `accounts`
-  - Điều phối ở application đi qua ports/adapters
-- `categories`, `budgets`, `identity`, `reporting`
-  - Application layer sạch hơn đáng kể so với một CRUD service điển hình
-
-### Các vùng yếu hơn
-- `receipt`
-  - Service lớn trộn DTOs, web concerns, persistence, tích hợp OCR/LLM, và orchestration xuyên context
-- `imports`
-  - Application service vẫn phụ thuộc vào web DTOs, multipart concerns, JPA entities, và repository trực tiếp
+### Hướng dependency
+- `ledger` không phụ thuộc `reporting`, `imports`, hoặc `receipt`.
+- `reporting` đọc ledger qua application ports và không import repository/entity của ledger.
+- `imports` và `receipt.workflow` có thể điều phối application service của ledger/reporting, nhưng chỉ sở hữu persistence model của chính mình.
+- Quan hệ database xuyên context dùng các cột UUID scalar; schema vật lý và khóa ngoại hiện hữu không đổi.
 
 ## Guardrail kiến trúc
 - ArchUnit hiện đang enforce:
   - không tham chiếu đến package cũ
   - domain độc lập với Spring Web/Data/JPA
   - controller không truy cập trực tiếp lớp persistence ở infrastructure
-  - một số application context không phụ thuộc vào `api.contract` hay implementation infrastructure
-  - `transactions.domain` không phụ thuộc vào domain của context khác
-
-## Cần xác nhận
-- Team có muốn mở rộng strict hexagonal enforcement cho mọi context ngay sau khi refactor `receipt` và `imports` hay không.
+  - mọi application package không phụ thuộc Spring Security hoặc persistence implementation
+  - context không phụ thuộc identity persistence; imports/receipt/reporting không phụ thuộc persistence của context khác
+  - `ledger` không phụ thuộc reporting
+  - transaction domain không phụ thuộc domain của context khác
 
 ## Tài liệu liên quan
 - [backend-package-and-context-map.md](../backend/backend-package-and-context-map.md)

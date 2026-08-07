@@ -4,12 +4,12 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import kakeibo.api.error.NotFoundException;
-import kakeibo.contexts.accounts.application.WalletAccountApplicationService;
-import kakeibo.contexts.accounts.application.WalletAccountApplicationService.ListAccountsQuery;
-import kakeibo.contexts.accounts.domain.WalletAccount;
 import kakeibo.contexts.identity.application.port.IdentityUserAccessPort;
 import kakeibo.contexts.identity.application.port.IdentityUserAccessPort.IdentityUser;
+import kakeibo.contexts.ledger.account.application.WalletAccountApplicationService;
+import kakeibo.contexts.ledger.account.application.WalletAccountApplicationService.ListAccountsQuery;
+import kakeibo.contexts.ledger.account.domain.WalletAccount;
+import kakeibo.sharedkernel.application.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

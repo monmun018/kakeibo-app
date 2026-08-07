@@ -11,7 +11,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -37,9 +36,8 @@ public class ReceiptDraftCorrectionEntity {
   @JoinColumn(name = "receipt_id", nullable = false)
   private ReceiptSessionEntity receipt;
 
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "user_id", nullable = false)
-  private UserEntity user;
+  @Column(name = "user_id", nullable = false)
+  private UUID userId;
 
   @Column(name = "source_version", nullable = false)
   private long sourceVersion;

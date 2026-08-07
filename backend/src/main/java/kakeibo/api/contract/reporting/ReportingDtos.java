@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import kakeibo.contexts.transactions.domain.ReadTransactionType;
+import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
 import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
 

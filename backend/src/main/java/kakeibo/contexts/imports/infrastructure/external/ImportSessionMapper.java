@@ -5,7 +5,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
 import kakeibo.contexts.imports.ParseOptions;
 import kakeibo.contexts.imports.ParseResult;
 import kakeibo.contexts.imports.ParseWarning;
@@ -17,7 +16,7 @@ import kakeibo.contexts.imports.application.TransactionImportApplicationService.
 import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportPreviewResult;
 import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportStats;
 import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportWarningResult;
-import kakeibo.contexts.transactions.infrastructure.persistence.TransactionImportSessionEntity;
+import kakeibo.contexts.imports.persistence.TransactionImportSessionEntity;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
@@ -81,7 +80,7 @@ class ImportSessionMapper {
   }
 
   TransactionImportSessionEntity newSession(
-      UserEntity user,
+      UUID userId,
       ParseOptions options,
       ParseResult result,
       ImportMetadata metadata,
@@ -90,7 +89,7 @@ class ImportSessionMapper {
       ImportStats stats,
       byte[] rawBytes) {
     TransactionImportSessionEntity entity = new TransactionImportSessionEntity();
-    entity.setUser(user);
+    entity.setUserId(userId);
     entity.setParserVersion(result.parserVersion());
     entity.setProfile(options.profileHint());
     entity.setMetadataJson(writeJson(metadata));
@@ -127,7 +126,7 @@ class ImportSessionMapper {
       ImportMetadata metadata =
           objectMapper.readValue(session.getMetadataJson(), ImportMetadata.class);
       ImportStats stats = objectMapper.readValue(session.getStatsJson(), ImportStats.class);
-      UUID accountId = session.getAccount() != null ? session.getAccount().getId() : null;
+      UUID accountId = session.getAccountId();
       return new ImportHistoryItemResult(
           session.getId(),
           session.getParserVersion(),

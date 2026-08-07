@@ -15,12 +15,12 @@ import kakeibo.contexts.identity.application.port.DefaultCategoryProvisioningPor
 import kakeibo.contexts.identity.application.port.DuplicateIdentityEmailException;
 import kakeibo.contexts.identity.application.port.IdentityUserAccessPort;
 import kakeibo.contexts.identity.application.port.IdentityUserAccessPort.IdentityUser;
+import kakeibo.contexts.identity.application.port.PasswordHashingPort;
 import kakeibo.contexts.identity.application.port.PasswordResetTokenStorePort;
 import kakeibo.contexts.identity.application.port.PasswordResetTokenStorePort.StoredPasswordResetToken;
 import kakeibo.platform.security.GoogleIdTokenVerifier;
 import kakeibo.platform.security.GoogleIdTokenVerifier.GoogleIdentity;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,7 +29,7 @@ public class AuthService {
 
   private final IdentityUserAccessPort identityUserAccessPort;
   private final DefaultCategoryProvisioningPort defaultCategoryProvisioningPort;
-  private final PasswordEncoder passwordEncoder;
+  private final PasswordHashingPort passwordHashing;
   private final GoogleIdTokenVerifier googleIdTokenVerifier;
   private final RefreshTokenRotationService refreshTokenRotationService;
   private final PasswordResetTokenStorePort passwordResetTokenStorePort;
@@ -39,7 +39,7 @@ public class AuthService {
   public AuthService(
       IdentityUserAccessPort identityUserAccessPort,
       DefaultCategoryProvisioningPort defaultCategoryProvisioningPort,
-      PasswordEncoder passwordEncoder,
+      PasswordHashingPort passwordHashing,
       GoogleIdTokenVerifier googleIdTokenVerifier,
       RefreshTokenRotationService refreshTokenRotationService,
       PasswordResetTokenStorePort passwordResetTokenStorePort,
@@ -47,7 +47,7 @@ public class AuthService {
       @Value("${app.security.password-reset.expose-token:false}") boolean exposeResetToken) {
     this.identityUserAccessPort = identityUserAccessPort;
     this.defaultCategoryProvisioningPort = defaultCategoryProvisioningPort;
-    this.passwordEncoder = passwordEncoder;
+    this.passwordHashing = passwordHashing;
     this.googleIdTokenVerifier = googleIdTokenVerifier;
     this.refreshTokenRotationService = refreshTokenRotationService;
     this.passwordResetTokenStorePort = passwordResetTokenStorePort;
@@ -74,7 +74,7 @@ public class AuthService {
                   null,
                   normalizedEmail,
                   command.name(),
-                  passwordEncoder.encode(command.password()),
+                  passwordHashing.hash(command.password()),
                   null,
                   "USER",
                   "VND",
@@ -95,7 +95,7 @@ public class AuthService {
         identityUserAccessPort
             .findByEmail(normalizedEmail)
             .orElseThrow(AuthInvalidCredentialsException::new);
-    if (!passwordEncoder.matches(command.password(), user.passwordHash())) {
+    if (!passwordHashing.matches(command.password(), user.passwordHash())) {
       throw new AuthInvalidCredentialsException();
     }
     AuthResult result = issueTokens(user);
@@ -171,7 +171,7 @@ public class AuthService {
             user.id(),
             user.email(),
             user.name(),
-            passwordEncoder.encode(command.newPassword()),
+            passwordHashing.hash(command.newPassword()),
             user.googleSubject(),
             user.role(),
             user.baseCurrency(),

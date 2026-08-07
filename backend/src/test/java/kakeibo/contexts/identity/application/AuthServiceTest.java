@@ -23,12 +23,12 @@ import kakeibo.contexts.identity.application.port.DefaultCategoryProvisioningPor
 import kakeibo.contexts.identity.application.port.DuplicateIdentityEmailException;
 import kakeibo.contexts.identity.application.port.IdentityUserAccessPort;
 import kakeibo.contexts.identity.application.port.IdentityUserAccessPort.IdentityUser;
+import kakeibo.contexts.identity.application.port.PasswordHashingPort;
 import kakeibo.contexts.identity.application.port.PasswordResetTokenStorePort;
 import kakeibo.platform.security.GoogleIdTokenVerifier;
 import kakeibo.platform.security.GoogleIdTokenVerifier.GoogleIdentity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 class AuthServiceTest {
 
@@ -40,7 +40,7 @@ class AuthServiceTest {
   private final IdentityUserAccessPort identityUserAccessPort = mock(IdentityUserAccessPort.class);
   private final DefaultCategoryProvisioningPort defaultCategoryProvisioningPort =
       mock(DefaultCategoryProvisioningPort.class);
-  private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+  private final PasswordHashingPort passwordEncoder = mock(PasswordHashingPort.class);
   private final GoogleIdTokenVerifier googleIdTokenVerifier = mock(GoogleIdTokenVerifier.class);
   private final RefreshTokenRotationService refreshTokenRotationService =
       mock(RefreshTokenRotationService.class);
@@ -221,7 +221,7 @@ class AuthServiceTest {
             OffsetDateTime.now(),
             OffsetDateTime.now());
     when(identityUserAccessPort.findByEmail("user@example.com")).thenReturn(Optional.empty());
-    when(passwordEncoder.encode("password")).thenReturn("hash");
+    when(passwordEncoder.hash("password")).thenReturn("hash");
     when(identityUserAccessPort.save(any())).thenReturn(created);
 
     authService.register(
@@ -235,7 +235,7 @@ class AuthServiceTest {
   @Test
   void uniqueEmailRaceUsesSameTypedFailureAsPreCheck() {
     when(identityUserAccessPort.findByEmail("user@example.com")).thenReturn(Optional.empty());
-    when(passwordEncoder.encode("password")).thenReturn("hash");
+    when(passwordEncoder.hash("password")).thenReturn("hash");
     when(identityUserAccessPort.save(any())).thenThrow(new DuplicateIdentityEmailException());
 
     assertThatThrownBy(

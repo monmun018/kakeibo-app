@@ -19,9 +19,7 @@ public interface ReceiptDraftRepository extends JpaRepository<ReceiptDraftEntity
       """
             select d from ReceiptDraftEntity d
             join fetch d.receipt r
-            join fetch r.user
-            left join fetch d.category
-            where d.id = :draftId and r.user.id = :userId
+            where d.id = :draftId and r.userId = :userId
             """)
   Optional<ReceiptDraftEntity> findForUpdate(
       @Param("draftId") UUID draftId, @Param("userId") UUID userId);
@@ -30,7 +28,6 @@ public interface ReceiptDraftRepository extends JpaRepository<ReceiptDraftEntity
       """
             select d from ReceiptDraftEntity d
             join fetch d.receipt r
-            left join fetch d.category
             where r.id = :receiptId
             """)
   Optional<ReceiptDraftEntity> findByReceiptIdWithReceipt(@Param("receiptId") UUID receiptId);

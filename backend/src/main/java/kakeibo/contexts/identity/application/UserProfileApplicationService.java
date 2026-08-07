@@ -2,10 +2,10 @@ package kakeibo.contexts.identity.application;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import kakeibo.api.error.NotFoundException;
 import kakeibo.contexts.identity.application.port.IdentityUserAccessPort;
 import kakeibo.contexts.identity.application.port.IdentityUserAccessPort.IdentityUser;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import kakeibo.contexts.identity.application.port.PasswordHashingPort;
+import kakeibo.sharedkernel.application.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,12 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserProfileApplicationService {
 
   private final IdentityUserAccessPort identityUserAccessPort;
-  private final PasswordEncoder passwordEncoder;
+  private final PasswordHashingPort passwordHashing;
 
   public UserProfileApplicationService(
-      IdentityUserAccessPort identityUserAccessPort, PasswordEncoder passwordEncoder) {
+      IdentityUserAccessPort identityUserAccessPort, PasswordHashingPort passwordHashing) {
     this.identityUserAccessPort = identityUserAccessPort;
-    this.passwordEncoder = passwordEncoder;
+    this.passwordHashing = passwordHashing;
   }
 
   @Transactional(readOnly = true)
@@ -75,7 +75,7 @@ public class UserProfileApplicationService {
     if (user.passwordHash() != null
         && (command.currentPassword() == null
             || command.currentPassword().isBlank()
-            || !passwordEncoder.matches(command.currentPassword(), user.passwordHash()))) {
+            || !passwordHashing.matches(command.currentPassword(), user.passwordHash()))) {
       throw new IllegalArgumentException("Current password is incorrect");
     }
     identityUserAccessPort.save(
@@ -83,7 +83,7 @@ public class UserProfileApplicationService {
             user.id(),
             user.email(),
             user.name(),
-            passwordEncoder.encode(command.newPassword()),
+            passwordHashing.hash(command.newPassword()),
             user.googleSubject(),
             user.role(),
             user.baseCurrency(),

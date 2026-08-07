@@ -9,15 +9,17 @@ import kakeibo.api.contract.transactions.TransactionDtos.DeleteTransactionReques
 import kakeibo.api.contract.transactions.TransactionDtos.TransactionMutationRequest;
 import kakeibo.api.contract.transactions.TransactionDtos.TransactionMutationResponse;
 import kakeibo.api.contract.transactions.TransactionDtos.TransactionReadResponse;
-import kakeibo.contexts.transactions.application.DeleteEntryCommand;
-import kakeibo.contexts.transactions.application.PageResult;
-import kakeibo.contexts.transactions.application.RecordEntryCommand;
-import kakeibo.contexts.transactions.application.RecordTransferCommand;
-import kakeibo.contexts.transactions.application.TransactionApplicationService;
-import kakeibo.contexts.transactions.application.TransactionCommandResult;
-import kakeibo.contexts.transactions.application.TransactionReadItem;
-import kakeibo.contexts.transactions.application.UpdateEntryCommand;
-import kakeibo.contexts.transactions.domain.ReadTransactionType;
+import kakeibo.contexts.ledger.transaction.application.CanonicalTransactionApplicationService;
+import kakeibo.contexts.ledger.transaction.application.DeleteEntryCommand;
+import kakeibo.contexts.ledger.transaction.application.ListTransactionsQuery;
+import kakeibo.contexts.ledger.transaction.application.ListTransactionsQueryHandler;
+import kakeibo.contexts.ledger.transaction.application.PageResult;
+import kakeibo.contexts.ledger.transaction.application.RecordEntryCommand;
+import kakeibo.contexts.ledger.transaction.application.RecordTransferCommand;
+import kakeibo.contexts.ledger.transaction.application.TransactionCommandResult;
+import kakeibo.contexts.ledger.transaction.application.TransactionReadItem;
+import kakeibo.contexts.ledger.transaction.application.UpdateEntryCommand;
+import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.http.ResponseEntity;
@@ -35,10 +37,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/transactions")
 public class TransactionController {
 
-  private final TransactionApplicationService transactionApplicationService;
+  private final CanonicalTransactionApplicationService transactionCommands;
+  private final ListTransactionsQueryHandler transactionQueries;
 
-  public TransactionController(TransactionApplicationService transactionApplicationService) {
-    this.transactionApplicationService = transactionApplicationService;
+  public TransactionController(
+      CanonicalTransactionApplicationService transactionCommands,
+      ListTransactionsQueryHandler transactionQueries) {
+    this.transactionCommands = transactionCommands;
+    this.transactionQueries = transactionQueries;
   }
 
   @PostMapping
@@ -48,7 +54,7 @@ public class TransactionController {
       @Valid @RequestBody TransactionMutationRequest request) {
     TransactionCommandResult result =
         request.type() == ReadTransactionType.TRANSFER
-            ? transactionApplicationService.recordTransfer(
+            ? transactionCommands.recordTransfer(
                 new RecordTransferCommand(
                     principal.id(),
                     request.commandKey(),
@@ -57,7 +63,7 @@ public class TransactionController {
                     request.amount(),
                     request.txnDate(),
                     request.note()))
-            : transactionApplicationService.recordEntry(
+            : transactionCommands.recordEntry(
                 new RecordEntryCommand(
                     principal.id(),
                     request.commandKey(),
@@ -78,7 +84,7 @@ public class TransactionController {
       @PathVariable("transactionId") UUID transactionId,
       @Valid @RequestBody TransactionMutationRequest request) {
     TransactionCommandResult result =
-        transactionApplicationService.updateEntry(
+        transactionCommands.updateEntry(
             new UpdateEntryCommand(
                 principal.id(),
                 request.commandKey(),
@@ -100,7 +106,7 @@ public class TransactionController {
       @AuthenticationPrincipal UserPrincipal principal,
       @PathVariable("transactionId") UUID transactionId,
       @Valid @RequestBody DeleteTransactionRequest request) {
-    transactionApplicationService.deleteEntry(
+    transactionCommands.deleteEntry(
         new DeleteEntryCommand(principal.id(), request.commandKey(), transactionId));
     return ResponseEntity.noContent().build();
   }
@@ -117,15 +123,16 @@ public class TransactionController {
       @RequestParam(name = "size", defaultValue = "20") int size) {
     int pageSize = Math.min(size, 100);
     PageResult<TransactionReadItem> result =
-        transactionApplicationService.listTransactions(
-            principal.id(),
-            parseDate(from),
-            parseDate(to),
-            accountId,
-            categoryId,
-            normalizeType(type),
-            page,
-            pageSize);
+        transactionQueries.handle(
+            new ListTransactionsQuery(
+                principal.id(),
+                parseDate(from),
+                parseDate(to),
+                accountId,
+                categoryId,
+                normalizeType(type),
+                page,
+                pageSize));
     return ResponseEntity.ok(
         new PageResponse<>(
             result.items().stream().map(this::toResponse).toList(),

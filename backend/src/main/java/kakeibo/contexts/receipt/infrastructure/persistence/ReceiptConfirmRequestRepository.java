@@ -11,14 +11,14 @@ import org.springframework.data.repository.query.Param;
 public interface ReceiptConfirmRequestRepository
     extends JpaRepository<ReceiptConfirmRequestEntity, UUID> {
 
-  Optional<ReceiptConfirmRequestEntity> findByUser_IdAndIdempotencyKey(
+  Optional<ReceiptConfirmRequestEntity> findByUserIdAndIdempotencyKey(
       UUID userId, String idempotencyKey);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(
       """
             select r from ReceiptConfirmRequestEntity r
-            where r.user.id = :userId and r.idempotencyKey = :idempotencyKey
+            where r.userId = :userId and r.idempotencyKey = :idempotencyKey
             """)
   Optional<ReceiptConfirmRequestEntity> findForUpdate(
       @Param("userId") UUID userId, @Param("idempotencyKey") String idempotencyKey);
