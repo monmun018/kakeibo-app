@@ -134,6 +134,22 @@ class ArchitectureRulesTest {
               "kakeibo.contexts.reporting..infrastructure.persistence..");
 
   @ArchTest
+  static final ArchRule no_legacy_receipt_workflow_package =
+      noClasses().should().resideInAPackage("kakeibo.contexts.receipt.workflow..");
+
+  @ArchTest
+  static final ArchRule receipt_application_does_not_depend_on_infrastructure =
+      noClasses()
+          .that()
+          .resideInAPackage("kakeibo.contexts.receipt.application..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "kakeibo.contexts.receipt.infrastructure..",
+              "jakarta.persistence..",
+              "org.springframework.data..");
+
+  @ArchTest
   static final ArchRule transaction_application_does_not_depend_on_transaction_infrastructure =
       noClasses()
           .that()
