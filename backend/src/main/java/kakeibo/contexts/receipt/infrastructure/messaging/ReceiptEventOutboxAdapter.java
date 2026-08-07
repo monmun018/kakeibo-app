@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
+/** Maps application receipt facts to versioned platform outbox rows for RabbitMQ publication. */
 @Component
 @RequiredArgsConstructor
 public class ReceiptEventOutboxAdapter implements ReceiptEventOutboxPort {
@@ -22,6 +23,7 @@ public class ReceiptEventOutboxAdapter implements ReceiptEventOutboxPort {
     append(event);
   }
 
+  /** Builds and persists the exact version-1 receipt queued-event representation. */
   OutboxEventEntity append(JobQueuedEvent event) {
     ReceiptOcrJobQueuedEvent payload =
         new ReceiptOcrJobQueuedEvent(
@@ -46,6 +48,7 @@ public class ReceiptEventOutboxAdapter implements ReceiptEventOutboxPort {
     return repository.save(outbox);
   }
 
+  /** Fails the surrounding business transaction when the durable payload cannot be serialized. */
   private String writeJson(Object value) {
     try {
       return objectMapper.writeValueAsString(value);

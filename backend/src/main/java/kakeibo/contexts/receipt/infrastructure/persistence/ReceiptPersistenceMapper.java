@@ -7,9 +7,13 @@ import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import org.springframework.stereotype.Component;
 
+/**
+ * Maps framework-free receipt state to existing JPA entities without adding a stored-record layer.
+ */
 @Component
 public class ReceiptPersistenceMapper {
 
+  /** Reconstructs a receipt session with every persisted workflow and audit field. */
   public ReceiptSession toModel(ReceiptSessionEntity entity) {
     ReceiptSession model = new ReceiptSession();
     model.setId(entity.getId());
@@ -45,6 +49,7 @@ public class ReceiptPersistenceMapper {
     return model;
   }
 
+  /** Copies receipt state onto a caller-selected new or managed entity instance. */
   public ReceiptSessionEntity updateEntity(ReceiptSession model, ReceiptSessionEntity entity) {
     entity.setId(model.getId());
     entity.setUserId(model.getUserId());
@@ -79,6 +84,7 @@ public class ReceiptPersistenceMapper {
     return entity;
   }
 
+  /** Reconstructs a processing attempt and its owning receipt state. */
   public ReceiptProcessingJob toModel(ReceiptProcessingJobEntity entity) {
     ReceiptProcessingJob model = new ReceiptProcessingJob();
     model.setId(entity.getId());
@@ -105,6 +111,7 @@ public class ReceiptPersistenceMapper {
     return model;
   }
 
+  /** Copies job state while attaching the managed receipt association supplied by the adapter. */
   public ReceiptProcessingJobEntity updateEntity(
       ReceiptProcessingJob model, ReceiptProcessingJobEntity entity, ReceiptSessionEntity receipt) {
     entity.setId(model.getId());
@@ -131,6 +138,7 @@ public class ReceiptPersistenceMapper {
     return entity;
   }
 
+  /** Reconstructs an editable draft, including optimistic version and raw audit references. */
   public ReceiptDraft toModel(ReceiptDraftEntity entity) {
     ReceiptDraft model = new ReceiptDraft();
     model.setId(entity.getId());
@@ -159,6 +167,7 @@ public class ReceiptPersistenceMapper {
     return model;
   }
 
+  /** Copies draft state while preserving the managed entity selected by the persistence adapter. */
   public ReceiptDraftEntity updateEntity(
       ReceiptDraft model, ReceiptDraftEntity entity, ReceiptSessionEntity receipt) {
     entity.setId(model.getId());
@@ -187,6 +196,7 @@ public class ReceiptPersistenceMapper {
     return entity;
   }
 
+  /** Reconstructs correction history with its source/target versions and owned associations. */
   public ReceiptDraftCorrection toModel(ReceiptDraftCorrectionEntity entity) {
     ReceiptDraftCorrection model = new ReceiptDraftCorrection();
     model.setId(entity.getId());
@@ -202,6 +212,7 @@ public class ReceiptPersistenceMapper {
     return model;
   }
 
+  /** Copies correction state onto managed draft and receipt associations. */
   public ReceiptDraftCorrectionEntity updateEntity(
       ReceiptDraftCorrection model,
       ReceiptDraftCorrectionEntity entity,
@@ -220,6 +231,7 @@ public class ReceiptPersistenceMapper {
     return entity;
   }
 
+  /** Reconstructs the durable idempotency request and its stored response state. */
   public ReceiptConfirmRequest toModel(ReceiptConfirmRequestEntity entity) {
     ReceiptConfirmRequest model = new ReceiptConfirmRequest();
     model.setId(entity.getId());
@@ -236,6 +248,7 @@ public class ReceiptPersistenceMapper {
     return model;
   }
 
+  /** Copies confirmation state onto managed draft and receipt associations. */
   public ReceiptConfirmRequestEntity updateEntity(
       ReceiptConfirmRequest model,
       ReceiptConfirmRequestEntity entity,

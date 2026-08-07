@@ -23,6 +23,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
+/** Calls a configured remote image OCR service directly or through an S3-staged Lambda contract. */
 @Component
 public class RemoteImageOcrAdapter implements ImageOcrAdapter {
 
@@ -33,6 +34,7 @@ public class RemoteImageOcrAdapter implements ImageOcrAdapter {
   private final LambdaOcrS3Storage lambdaS3Storage;
   private final HttpClient httpClient;
 
+  /** Builds a bounded HTTP client and retains adapter-specific staging dependencies. */
   public RemoteImageOcrAdapter(
       ReceiptOcrProperties properties,
       ObjectMapper objectMapper,
@@ -70,10 +72,12 @@ public class RemoteImageOcrAdapter implements ImageOcrAdapter {
     return recognizeViaMultipart(imageBytes, fileName, contentType);
   }
 
+  /** Validates required S3/Lambda settings during startup when Lambda mode is selected. */
   public void validateLambdaConfig() {
     lambdaS3Storage.validateConfig();
   }
 
+  /** Stages the image in S3, calls Lambda OCR and always attempts staging cleanup. */
   private ImageOcrResult recognizeViaLambdaS3(
       byte[] imageBytes, String fileName, String contentType) {
     StagedObject stagedObject = null;
@@ -140,6 +144,7 @@ public class RemoteImageOcrAdapter implements ImageOcrAdapter {
     }
   }
 
+  /** Calls the self-hosted/remote OCR endpoint using an in-memory multipart request. */
   private ImageOcrResult recognizeViaMultipart(
       byte[] imageBytes, String fileName, String contentType) {
     String boundary = "----KakeiboOcrBoundary" + UUID.randomUUID();
@@ -188,6 +193,7 @@ public class RemoteImageOcrAdapter implements ImageOcrAdapter {
     }
   }
 
+  /** Enforces HTTP success and maps the remote JSON contract to the internal image result. */
   private ImageOcrResult sendRequest(HttpRequest request, String fileName, String contentType)
       throws IOException, InterruptedException {
     HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
@@ -239,6 +245,7 @@ public class RemoteImageOcrAdapter implements ImageOcrAdapter {
                 .toList());
   }
 
+  /** Prevents cleanup failure from masking the OCR result while retaining diagnostics. */
   private void deleteQuietly(StagedObject stagedObject) {
     if (stagedObject == null) {
       return;
@@ -265,6 +272,7 @@ public class RemoteImageOcrAdapter implements ImageOcrAdapter {
     return normalized.substring(0, 1_000) + "...<truncated>";
   }
 
+  /** Builds a standards-compatible multipart body while neutralizing quote injection in names. */
   private byte[] buildMultipartBody(
       String boundary, byte[] imageBytes, String fileName, String contentType) {
     String safeFileName = (fileName == null || fileName.isBlank()) ? "receipt-upload" : fileName;

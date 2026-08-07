@@ -25,6 +25,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
+/** Extracts receipt text locally from PDFs, images or text and returns normalized OCR output. */
 @Component
 public class LocalOcrProcessor implements OcrProcessor {
 
@@ -40,6 +41,7 @@ public class LocalOcrProcessor implements OcrProcessor {
   private final ObjectMapper objectMapper;
   private final ImageOcrAdapter imageOcrAdapter;
 
+  /** Creates the local processor with storage, JSON and image-recognition adapters. */
   public LocalOcrProcessor(
       ReceiptObjectStorage objectStorage,
       ObjectMapper objectMapper,
@@ -155,6 +157,9 @@ public class LocalOcrProcessor implements OcrProcessor {
     return new OcrAuditMetadata("local", "plain-text-pass-through");
   }
 
+  /**
+   * Routes each stored file by media type and converts adapter failures to stable receipt errors.
+   */
   private String extractText(StoredReceiptFile file, List<WarningResult> warnings) {
     byte[] data = objectStorage.read(file.objectKey());
     String contentType =
@@ -193,6 +198,7 @@ public class LocalOcrProcessor implements OcrProcessor {
     return "";
   }
 
+  /** Extracts text from every PDF page and rejects encrypted or unreadable documents. */
   private String extractPdfText(byte[] data) {
     try (PDDocument document = Loader.loadPDF(data)) {
       if (document.isEncrypted()) {
@@ -309,6 +315,7 @@ public class LocalOcrProcessor implements OcrProcessor {
     return "JPY";
   }
 
+  /** Scores field completeness and warning severity without claiming model-level certainty. */
   private BigDecimal calculateConfidence(
       String merchant, LocalDate purchasedAt, BigDecimal total, List<WarningResult> warnings) {
     BigDecimal score = new BigDecimal("0.40");

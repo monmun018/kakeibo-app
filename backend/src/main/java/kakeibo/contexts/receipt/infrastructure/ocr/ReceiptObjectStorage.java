@@ -10,6 +10,7 @@ import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/** Stores private receipt artifacts beneath a configured local filesystem root. */
 @Component
 @RequiredArgsConstructor
 public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
@@ -72,6 +73,7 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
     }
   }
 
+  /** Resolves a logical object key and rejects traversal outside the configured storage root. */
   private Path resolve(String objectKey) {
     Path root = Paths.get(properties.getStorageRoot()).normalize().toAbsolutePath();
     Path resolved = root.resolve(objectKey).normalize();
@@ -81,6 +83,7 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
     return resolved;
   }
 
+  /** Removes path-control characters while retaining a recognizable bounded file name. */
   private String sanitizeFileName(String name) {
     if (name == null || name.isBlank()) {
       return "file";

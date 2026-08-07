@@ -7,6 +7,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptConfirmRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/** Implements confirmation idempotency and locking capabilities with Spring Data JPA. */
 @Component
 @RequiredArgsConstructor
 public class JpaReceiptConfirmationStore implements ReceiptConfirmationStore {

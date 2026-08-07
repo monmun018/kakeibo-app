@@ -5,6 +5,7 @@ import kakeibo.contexts.receipt.application.port.ReceiptConfigurationPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/** Projects Spring-bound receipt properties into the narrow application configuration contract. */
 @Component
 @RequiredArgsConstructor
 public class ReceiptConfigurationAdapter implements ReceiptConfigurationPort {

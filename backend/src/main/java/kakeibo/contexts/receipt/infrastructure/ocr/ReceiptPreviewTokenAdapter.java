@@ -8,6 +8,7 @@ import kakeibo.platform.security.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/** Implements scoped receipt preview authorization with signed JWT claims. */
 @Component
 @RequiredArgsConstructor
 public class ReceiptPreviewTokenAdapter implements ReceiptPreviewTokenPort {

@@ -9,6 +9,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/** Implements owned receipt lookup, locking and cursor paging with Spring Data JPA. */
 @Component
 @RequiredArgsConstructor
 public class JpaReceiptSessionStore implements ReceiptSessionStore {

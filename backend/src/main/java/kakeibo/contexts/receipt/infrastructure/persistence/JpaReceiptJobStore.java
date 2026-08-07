@@ -9,6 +9,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/** Implements receipt job history, claim and timeout queries with Spring Data JPA. */
 @Component
 @RequiredArgsConstructor
 public class JpaReceiptJobStore implements ReceiptJobStore {

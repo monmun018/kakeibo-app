@@ -10,6 +10,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptDraftCorrection;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/** Implements draft, correction-history and optimistic-write capabilities with JPA. */
 @Component
 @RequiredArgsConstructor
 public class JpaReceiptDraftStore implements ReceiptDraftStore {
@@ -66,6 +67,7 @@ public class JpaReceiptDraftStore implements ReceiptDraftStore {
     return corrections.updateStatusForDraft(draftId, sourceStatus, targetStatus, confirmedAt);
   }
 
+  /** Reattaches the owning receipt while preserving an existing entity's optimistic version. */
   private ReceiptDraftEntity toEntity(ReceiptDraft draft) {
     ReceiptDraftEntity entity =
         draft.getId() == null

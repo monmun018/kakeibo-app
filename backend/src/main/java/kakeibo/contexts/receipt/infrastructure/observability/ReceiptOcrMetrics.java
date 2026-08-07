@@ -12,6 +12,7 @@ import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/** Implements framework-neutral receipt measurements with Micrometer timers and observations. */
 @Component
 @RequiredArgsConstructor
 public class ReceiptOcrMetrics implements ReceiptMetricsPort {
@@ -96,6 +97,9 @@ public class ReceiptOcrMetrics implements ReceiptMetricsPort {
         .highCardinalityKeyValue("draft_id", draftId == null ? "unknown" : draftId.toString());
   }
 
+  /**
+   * Ignores handles from another adapter rather than leaking or casting framework types outward.
+   */
   private Timer.Sample unwrap(TimerHandle timer) {
     return timer instanceof MicrometerTimerHandle handle ? handle.sample() : null;
   }
@@ -131,6 +135,7 @@ public class ReceiptOcrMetrics implements ReceiptMetricsPort {
     }
   }
 
+  /** Prevents missing diagnostic dimensions from producing null metric tag values. */
   private String normalizeTag(String raw) {
     if (raw == null || raw.isBlank()) {
       return "unknown";

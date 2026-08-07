@@ -31,6 +31,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+/** Uses Gemini structured generation to turn OCR text into normalized receipt draft fields. */
 @Component
 public class GeminiReceiptTextParser implements ReceiptTextParser {
 
@@ -56,6 +57,7 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
   private final ObjectMapper objectMapper;
   private final HttpClient httpClient;
 
+  /** Builds a bounded HTTP client from receipt parser configuration. */
   public GeminiReceiptTextParser(ReceiptOcrProperties properties, ObjectMapper objectMapper) {
     this.properties = properties;
     this.objectMapper = objectMapper;
@@ -156,6 +158,7 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     return URI.create(base + "/" + model + ":generateContent?key=" + encodedKey);
   }
 
+  /** Preserves total/date lines and both ends of oversized OCR input before calling the model. */
   private String prepareRawTextForModel(String rawText) {
     int maxChars = Math.max(1000, properties.getLlmMaxInputChars());
     String normalized = rawText.replace("\r", "");
@@ -208,6 +211,7 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     return PRIORITY_KEYWORDS.stream().anyMatch(lower::contains);
   }
 
+  /** Builds the provider request with a strict response schema to constrain generated JSON. */
   private String buildRequestBody(String rawText) {
     Map<String, Object> schema = new LinkedHashMap<>();
     schema.put("type", "OBJECT");
@@ -282,6 +286,7 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
         + rawText;
   }
 
+  /** Extracts the first usable candidate and rejects empty or structurally invalid responses. */
   private String extractCandidateText(String responseBody) throws JacksonException {
     JsonNode root = objectMapper.readTree(responseBody);
     JsonNode candidates = root.path("candidates");
@@ -299,6 +304,7 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     return text;
   }
 
+  /** Maps validated provider JSON to the application parser result and normalized warnings. */
   private ParsedReceiptResult parsePayload(
       JsonNode payload, String rawLlmOutput, BigDecimal ocrConfidenceScore) {
     List<DraftItemResult> items = new ArrayList<>();
@@ -361,6 +367,7 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
         confidence);
   }
 
+  /** Derives bounded confidence from OCR confidence and the presence of critical parsed fields. */
   private BigDecimal deriveConfidence(
       BigDecimal ocrConfidenceScore, List<WarningResult> warnings, JsonNode payload) {
     BigDecimal score = ocrConfidenceScore == null ? new BigDecimal("0.50") : ocrConfidenceScore;
@@ -382,6 +389,7 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     return score.max(BigDecimal.ZERO).min(BigDecimal.ONE).setScale(4, RoundingMode.HALF_UP);
   }
 
+  /** Removes optional Markdown fences without attempting to repair arbitrary generated prose. */
   private String sanitizeJsonPayload(String text) {
     String value = text.trim();
     if (value.startsWith("```")) {
