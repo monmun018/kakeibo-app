@@ -14,6 +14,14 @@
 
 ## Coding Style & Naming Conventions
 - Java: 4-space indent, package `kakeibo.*`, prefer constructor injection and Spring stereotypes. Keep bounded-context and layer boundaries clear under `contexts/*` and shared cross-cutting concerns under `platform`/`sharedkernel`.
+- Java Javadoc:
+  - Every public class, interface, enum, and record must have Javadoc describing the responsibility, abstraction, or boundary the type owns.
+  - Every non-trivial public/protected method and constructor must have Javadoc describing the contract callers need to know.
+  - Package-private/private methods and constructors require Javadoc when they contain business rules, side effects, transaction/locking, concurrency, non-obvious mapping, or orchestration that needs explanation.
+  - Prioritize intent, contract, invariant, side effect, and constraint; do not repeat the type/method name or implementation.
+  - Use `@param`, `@return`, and `@throws` only when they provide information the signature/type system does not already express.
+  - An override whose contract is unchanged may use `{@inheritDoc}` or omit Javadoc when the supertype contract is complete.
+  - Obvious getters/setters/accessors, Lombok-generated members, and record accessors need no separate Javadoc unless they add a contract.
 - TypeScript/React: 2-space indent, PascalCase components/types, camelCase state/handlers. Mark client components with `"use client"`. Favor typed helpers and Tailwind utilities.
 - Frontend typography rule: keep desktop sidebar/navigation labels at 14px by default, with 15-16px reserved for touch-first navigation or explicit accessibility modes. Reserve 18px+ text for page titles, prominent values, or intentional hero/header hierarchy.
 - Frontend notification rule: use `NotificationProvider` / `useNotification()` for transient success and informational feedback. Keep inline alerts only for field/form validation, section-scoped load/save failures, or persistent recovery states that must stay attached to the current screen region.
