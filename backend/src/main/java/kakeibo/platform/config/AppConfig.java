@@ -10,8 +10,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 @Configuration
-@EntityScan(basePackages = {"kakeibo.contexts"})
-@EnableJpaRepositories(basePackages = {"kakeibo.contexts"})
+@EntityScan(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
+@EnableJpaRepositories(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
 @EnableScheduling
 @EnableAsync
 public class AppConfig {
