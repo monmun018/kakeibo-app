@@ -77,7 +77,7 @@ describe("CalendarDayCell shared presentation", () => {
     expect(content).toHaveTextContent("↓3 ¥4.8k");
   });
 
-  it("shows income count without amount for an income-only date", () => {
+  it("shows income count and amount for an income-only date", () => {
     const { container } = renderCell({
       ...baseAggregate,
       incomeTotal: 1_500,
@@ -87,8 +87,7 @@ describe("CalendarDayCell shared presentation", () => {
     });
     const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(content).toHaveTextContent("↑2");
-    expect(content).not.toHaveTextContent("1.5k");
+    expect(content).toHaveTextContent("↑2 ¥1.5k");
   });
 
   it("shows one compact summary at every breakpoint", () => {

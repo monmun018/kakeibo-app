@@ -19,7 +19,6 @@ export function CalendarCellActivitySummary({
   const transferCount = aggregate?.transferCount ?? 0;
   const hasIncome = incomeCount > 0;
   const hasExpense = expenseCount > 0;
-  const hasMixedIncomeAndExpense = hasIncome && hasExpense;
 
   if (!hasIncome && !hasExpense && transferCount === 0) return null;
 
@@ -32,10 +31,7 @@ export function CalendarCellActivitySummary({
       ) : null}
       {hasIncome ? (
         <p className="overflow-hidden text-ellipsis whitespace-nowrap text-[var(--color-success-600)]">
-          ↑{incomeCount}
-          {hasMixedIncomeAndExpense
-            ? ` ${formatCalendarCompactAmount(aggregate?.incomeTotal ?? 0, locale, currency)}`
-            : ""}
+          ↑{incomeCount} {formatCalendarCompactAmount(aggregate?.incomeTotal ?? 0, locale, currency)}
         </p>
       ) : null}
       {transferCount > 0 ? (
