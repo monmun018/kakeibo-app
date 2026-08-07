@@ -1,8 +1,8 @@
 package kakeibo.contexts.identity.application;
 
+import com.github.f4b6a3.uuid.UuidCreator;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.UUID;
 import kakeibo.contexts.identity.application.AuthApplicationService.AuthResult;
 import kakeibo.contexts.identity.application.AuthApplicationService.ForgotPasswordCommand;
 import kakeibo.contexts.identity.application.AuthApplicationService.ForgotPasswordResult;
@@ -141,7 +141,7 @@ public class AuthService {
     }
     IdentityUser user = maybeUser.get();
     passwordResetTokenStorePort.expireOld(user.id(), OffsetDateTime.now(ZoneOffset.UTC));
-    String token = UUID.randomUUID().toString();
+    String token = UuidCreator.getTimeOrderedEpoch().toString();
     passwordResetTokenStorePort.save(
         new StoredPasswordResetToken(
             null,

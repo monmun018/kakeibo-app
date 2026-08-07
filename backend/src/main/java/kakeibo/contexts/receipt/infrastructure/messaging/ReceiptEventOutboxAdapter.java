@@ -1,6 +1,6 @@
 package kakeibo.contexts.receipt.infrastructure.messaging;
 
-import java.util.UUID;
+import com.github.f4b6a3.uuid.UuidCreator;
 import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
 import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptOcrProperties;
 import kakeibo.platform.messaging.outbox.OutboxEventEntity;
@@ -34,7 +34,7 @@ public class ReceiptEventOutboxAdapter implements ReceiptEventOutboxPort {
             event.attemptNo(),
             event.enqueuedAt());
     OutboxEventEntity outbox = new OutboxEventEntity();
-    outbox.setEventId(UUID.randomUUID());
+    outbox.setEventId(UuidCreator.getTimeOrderedEpoch());
     outbox.setEventType("ReceiptOcrJobQueued");
     outbox.setEventVersion(1);
     outbox.setRoutingKey(properties.getRoutingKey());

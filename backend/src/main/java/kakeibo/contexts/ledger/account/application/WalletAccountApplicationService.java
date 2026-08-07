@@ -1,5 +1,6 @@
 package kakeibo.contexts.ledger.account.application;
 
+import com.github.f4b6a3.uuid.UuidCreator;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -207,7 +208,7 @@ public class WalletAccountApplicationService {
     transactionCommands.recordEntry(
         new RecordEntryCommand(
             userId,
-            "sys-" + commandPrefix + "-" + UUID.randomUUID(),
+            "sys-" + commandPrefix + "-" + UuidCreator.getTimeOrderedEpoch(),
             walletAccount.id(),
             null,
             entryType,

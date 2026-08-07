@@ -1,5 +1,6 @@
 package kakeibo.contexts.ledger.transaction.application;
 
+import com.github.f4b6a3.uuid.UuidCreator;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -58,7 +59,7 @@ public class CanonicalTransactionApplicationService {
     CanonicalTransactionPort.StoredTransaction saved =
         canonicalTransactionPort.create(
             new CanonicalTransactionPort.NewTransaction(
-                UUID.randomUUID(),
+                UuidCreator.getTimeOrderedEpoch(),
                 command.userId(),
                 account.id(),
                 null,
@@ -101,7 +102,7 @@ public class CanonicalTransactionApplicationService {
     CanonicalTransactionPort.StoredTransaction saved =
         canonicalTransactionPort.create(
             new CanonicalTransactionPort.NewTransaction(
-                UUID.randomUUID(),
+                UuidCreator.getTimeOrderedEpoch(),
                 command.userId(),
                 fromAccount.id(),
                 toAccount.id(),
@@ -247,7 +248,7 @@ public class CanonicalTransactionApplicationService {
     CanonicalTransactionPort.StoredTransaction saved =
         canonicalTransactionPort.create(
             new CanonicalTransactionPort.NewTransaction(
-                UUID.randomUUID(),
+                UuidCreator.getTimeOrderedEpoch(),
                 command.userId(),
                 account.id(),
                 command.toAccountId(),

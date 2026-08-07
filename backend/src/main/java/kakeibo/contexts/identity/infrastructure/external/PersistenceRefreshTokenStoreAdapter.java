@@ -1,5 +1,6 @@
 package kakeibo.contexts.identity.infrastructure.external;
 
+import com.github.f4b6a3.uuid.UuidCreator;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -73,7 +74,7 @@ public class PersistenceRefreshTokenStoreAdapter implements RefreshTokenStorePor
         idleExpiresAt = token.expiresAt();
       }
       RefreshTokenFamilyEntity family = new RefreshTokenFamilyEntity();
-      family.setId(UUID.randomUUID());
+      family.setId(UuidCreator.getTimeOrderedEpoch());
       family.setUser(user);
       family.setCreatedAt(token.createdAt());
       family.setIdleExpiresAt(idleExpiresAt);

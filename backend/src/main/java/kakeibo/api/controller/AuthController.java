@@ -1,8 +1,8 @@
 package kakeibo.api.controller;
 
+import com.github.f4b6a3.uuid.UuidCreator;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import java.util.UUID;
 import kakeibo.api.contract.auth.AuthDtos.AuthResponse;
 import kakeibo.api.contract.auth.AuthDtos.GoogleLoginRequest;
 import kakeibo.api.contract.auth.AuthDtos.LoginRequest;
@@ -100,7 +100,8 @@ public class AuthController {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token is required");
     }
     AuthResult result =
-        authApplicationService.refresh(new RefreshCommand(refreshToken, UUID.randomUUID(), null));
+        authApplicationService.refresh(
+            new RefreshCommand(refreshToken, UuidCreator.getTimeOrderedEpoch(), null));
     return authResponse(result);
   }
 

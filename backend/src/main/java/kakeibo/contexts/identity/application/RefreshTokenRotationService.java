@@ -1,5 +1,6 @@
 package kakeibo.contexts.identity.application;
 
+import com.github.f4b6a3.uuid.UuidCreator;
 import io.jsonwebtoken.Claims;
 import java.time.Clock;
 import java.time.Duration;
@@ -130,7 +131,7 @@ public class RefreshTokenRotationService {
     }
 
     Instant nextIdleExpiry = min(now.plus(idleLifetime), parent.absoluteExpiresAt());
-    UUID successorJti = UUID.randomUUID();
+    UUID successorJti = UuidCreator.getTimeOrderedEpoch();
     int successorGeneration = parent.generation() + 1;
     String accessToken =
         jwtService.generateAccessToken(parent.userId(), parent.email(), parent.role());
@@ -183,8 +184,8 @@ public class RefreshTokenRotationService {
     Instant now = clock.instant();
     Instant absoluteExpiresAt = now.plus(absoluteLifetime);
     Instant idleExpiresAt = min(now.plus(idleLifetime), absoluteExpiresAt);
-    UUID familyId = UUID.randomUUID();
-    UUID jti = UUID.randomUUID();
+    UUID familyId = UuidCreator.getTimeOrderedEpoch();
+    UUID jti = UuidCreator.getTimeOrderedEpoch();
     String accessToken = jwtService.generateAccessToken(user.id(), user.email(), user.role());
     String refreshToken =
         jwtService.generateRefreshToken(

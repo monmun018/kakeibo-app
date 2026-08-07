@@ -1,5 +1,6 @@
 package kakeibo.contexts.ledger.transaction.infrastructure.external;
 
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,16 +21,19 @@ import org.springframework.stereotype.Component;
 @Component
 public class PersistenceCanonicalTransactionAdapter implements CanonicalTransactionPort {
 
+  private final EntityManager entityManager;
   private final TransactionRepository transactionRepository;
   private final TransactionSourceMetadataRepository transactionSourceMetadataRepository;
   private final AccountRepository accountRepository;
   private final CategoryRepository categoryRepository;
 
   public PersistenceCanonicalTransactionAdapter(
+      EntityManager entityManager,
       TransactionRepository transactionRepository,
       TransactionSourceMetadataRepository transactionSourceMetadataRepository,
       AccountRepository accountRepository,
       CategoryRepository categoryRepository) {
+    this.entityManager = entityManager;
     this.transactionRepository = transactionRepository;
     this.transactionSourceMetadataRepository = transactionSourceMetadataRepository;
     this.accountRepository = accountRepository;
@@ -41,7 +45,8 @@ public class PersistenceCanonicalTransactionAdapter implements CanonicalTransact
     TransactionEntity entity = new TransactionEntity();
     entity.setId(transaction.id());
     copy(transaction, entity);
-    return toStored(transactionRepository.save(entity));
+    entityManager.persist(entity);
+    return toStored(entity);
   }
 
   @Override
