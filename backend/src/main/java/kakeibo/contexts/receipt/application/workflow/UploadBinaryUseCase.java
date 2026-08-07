@@ -22,12 +22,17 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Accepts binary content for a registered receipt and schedules its first OCR attempt. */
 @Component
 @RequiredArgsConstructor
 public class UploadBinaryUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /**
+   * Locks the upload session, verifies declared metadata against sniffed content, stores the file,
+   * and atomically appends the initial queued job and outbox event.
+   */
   @Transactional
   public UploadBinaryResult handle(UploadBinaryCommand command) {
     ReceiptSession session =

@@ -8,12 +8,18 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Removes expired raw OCR/parser artifacts while retaining the normalized receipt draft. */
 @Component
 @RequiredArgsConstructor
 public class CleanupRawPayloadsUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /**
+   * Deletes raw objects older than the cutoff and clears their persisted references atomically.
+   *
+   * @return the number of drafts whose raw references were cleared
+   */
   @Transactional
   public int handle(OffsetDateTime cutoff) {
     List<ReceiptDraft> drafts = support.receiptDrafts().findWithRawPayloadsBefore(cutoff);

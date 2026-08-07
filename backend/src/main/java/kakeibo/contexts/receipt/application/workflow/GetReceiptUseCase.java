@@ -19,12 +19,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Assembles the authoritative receipt detail from session, draft and latest processing attempt. */
 @Component
 @RequiredArgsConstructor
 public class GetReceiptUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /** Returns receipt detail only when the receipt belongs to the querying user. */
   @Transactional(readOnly = true)
   public ReceiptDetailResult handle(GetReceiptQuery query) {
     ReceiptSession session =

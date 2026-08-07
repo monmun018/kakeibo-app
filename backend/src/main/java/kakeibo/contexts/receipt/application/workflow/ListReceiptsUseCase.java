@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Provides stable cursor pagination over a user's receipt history. */
 @Component
 @RequiredArgsConstructor
 public class ListReceiptsUseCase {
@@ -20,6 +21,10 @@ public class ListReceiptsUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /**
+   * Clamps the requested page size and uses an opaque chronology cursor; one extra row determines
+   * whether a next cursor is returned.
+   */
   @Transactional(readOnly = true)
   public ListReceiptsResult handle(ListReceiptsQuery query) {
     int limit =

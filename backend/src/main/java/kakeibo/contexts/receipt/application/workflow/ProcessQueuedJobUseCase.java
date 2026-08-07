@@ -36,12 +36,18 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Runs the OCR-to-draft state machine for one durable queued processing attempt. */
 @Component
 @RequiredArgsConstructor
 public class ProcessQueuedJobUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /**
+   * Claims the job under a lock, ignores duplicate terminal deliveries, and persists every stage
+   * transition. Expected processing failures are committed as retryable/non-retryable state rather
+   * than rolling back the audit trail.
+   */
   @Transactional(noRollbackFor = UnprocessableException.class)
   public void handle(UUID jobId) {
     ReceiptProcessingJob job = support.receiptJobs().findForUpdate(jobId).orElse(null);

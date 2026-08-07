@@ -20,12 +20,17 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Schedules a new durable processing attempt for an eligible failed receipt. */
 @Component
 @RequiredArgsConstructor
 public class RetryReceiptUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /**
+   * Locks the receipt, reuses an already-active attempt for idempotency, or appends a new queued
+   * job and outbox event when retry is allowed.
+   */
   @Transactional
   public RetryReceiptResult handle(RetryReceiptCommand command) {
     ReceiptSession session =

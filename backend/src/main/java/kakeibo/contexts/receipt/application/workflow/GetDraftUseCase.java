@@ -14,12 +14,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Loads the authoritative draft only when its owned receipt has reached a reviewable state. */
 @Component
 @RequiredArgsConstructor
 public class GetDraftUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /** Returns the current draft and optimistic version after ownership and state checks. */
   @Transactional(readOnly = true)
   public ReceiptDraftResult handle(GetDraftQuery query) {
     ReceiptSession session =

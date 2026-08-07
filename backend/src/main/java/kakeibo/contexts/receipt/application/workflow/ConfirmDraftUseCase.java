@@ -35,12 +35,18 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 
+/** Converts a reviewed receipt draft into exactly one ledger transaction per idempotency key. */
 @Component
 @RequiredArgsConstructor
 public class ConfirmDraftUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /**
+   * Locks the idempotency request and draft, validates ownership/version, then commits the ledger
+   * transaction and confirmation state in one transaction. Replays return the stored result only
+   * when the request hash is unchanged.
+   */
   @Transactional
   public ReceiptConfirmResult handle(ConfirmDraftCommand command) {
     TimerHandle confirmSample = support.metrics().startTimer();

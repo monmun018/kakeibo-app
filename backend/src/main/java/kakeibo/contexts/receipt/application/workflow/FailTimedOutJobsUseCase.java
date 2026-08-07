@@ -15,12 +15,18 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Applies terminal failure state to uploads and OCR jobs that exceeded configured deadlines. */
 @Component
 @RequiredArgsConstructor
 public class FailTimedOutJobsUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /**
+   * Evaluates upload, queue and processing deadlines against one UTC timestamp.
+   *
+   * @return the number of sessions or jobs transitioned to failure
+   */
   @Transactional
   public int handle() {
     OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);

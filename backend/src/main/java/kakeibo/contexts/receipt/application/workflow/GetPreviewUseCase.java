@@ -14,12 +14,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Issues and redeems scoped access to private receipt preview content. */
 @Component
 @RequiredArgsConstructor
 public class GetPreviewUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /**
+   * Creates short-lived preview access after checking receipt ownership and object availability.
+   */
   @Transactional(readOnly = true)
   public PreviewResult handle(GetPreviewQuery query) {
     ReceiptSession session =
@@ -35,6 +39,10 @@ public class GetPreviewUseCase {
     return preview;
   }
 
+  /**
+   * Returns private receipt bytes only when the token is valid for both the requested receipt and
+   * its owner.
+   */
   @Transactional(readOnly = true)
   public PreviewContentResult loadContent(UUID receiptId, String previewToken) {
     PreviewClaims claims = support.previewTokens().parse(previewToken);

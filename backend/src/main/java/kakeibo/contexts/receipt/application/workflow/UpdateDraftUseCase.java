@@ -17,12 +17,17 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Applies user corrections to a reviewable receipt draft with optimistic concurrency control. */
 @Component
 @RequiredArgsConstructor
 public class UpdateDraftUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /**
+   * Locks the owned draft, rejects stale expected versions, validates changed fields, and records
+   * an auditable correction set after the versioned write succeeds.
+   */
   @Transactional
   public ReceiptDraftResult handle(UpdateDraftCommand command) {
     ReceiptDraft draft =

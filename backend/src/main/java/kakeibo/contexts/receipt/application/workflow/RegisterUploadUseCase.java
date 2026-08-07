@@ -12,12 +12,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Registers validated receipt metadata before any binary data is accepted. */
 @Component
 @RequiredArgsConstructor
 public class RegisterUploadUseCase {
 
   private final ReceiptOcrUseCaseSupport support;
 
+  /** Creates an expiring, user-owned upload session and returns its binary upload instruction. */
   @Transactional
   public RegisterUploadResult handle(RegisterUploadCommand command) {
     support.validateDeclaredFile(command.contentType(), command.sizeBytes());

@@ -73,6 +73,10 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+/**
+ * Centralizes receipt workflow policies and mappings shared by multiple use cases while depending
+ * only on application-owned ports and other contexts' application contracts.
+ */
 @Component
 @RequiredArgsConstructor
 public class ReceiptOcrUseCaseSupport {
@@ -161,10 +165,12 @@ public class ReceiptOcrUseCaseSupport {
     return metrics;
   }
 
+  /** Rejects commands whose actor no longer exists in the identity context. */
   public void requireUser(UUID userId) {
     identityUsers.findById(userId).orElseThrow(() -> new NotFoundException("User not found"));
   }
 
+  /** Validates declared media type and size before storage or OCR side effects occur. */
   public void validateDeclaredFile(String contentType, long sizeBytes) {
     if (sizeBytes <= 0) {
       throw new IllegalArgumentException("EMPTY_FILE");
@@ -182,6 +188,10 @@ public class ReceiptOcrUseCaseSupport {
     }
   }
 
+  /**
+   * Detects supported content from bytes first, then a PDF extension, and finally the caller's
+   * declared fallback. The result is later compared with registration metadata.
+   */
   public String sniffContentType(byte[] bytes, String fileName, String fallback) {
     try {
       String guessed =
@@ -217,6 +227,7 @@ public class ReceiptOcrUseCaseSupport {
     return fallback == null ? "" : fallback;
   }
 
+  /** Appends the queued-job fact that must commit atomically with receipt and job state. */
   public void persistOutbox(ReceiptProcessingJob job, ReceiptSession session, OffsetDateTime now) {
     eventOutbox.appendJobQueued(
         new JobQueuedEvent(
@@ -228,6 +239,7 @@ public class ReceiptOcrUseCaseSupport {
             now));
   }
 
+  /** Builds a list projection and issues preview access only when content remains available. */
   public ReceiptListItemResult toListItem(ReceiptSession session, OffsetDateTime now) {
     PreviewResult preview = buildPreview(session, now);
     return new ReceiptListItemResult(
@@ -242,6 +254,11 @@ public class ReceiptOcrUseCaseSupport {
         session.isRetryable());
   }
 
+  /**
+   * Issues a scoped preview link for a supported, existing object.
+   *
+   * @return preview metadata, or {@code null} when the receipt cannot be previewed
+   */
   public PreviewResult buildPreview(ReceiptSession session, OffsetDateTime now) {
     if (session.getObjectKey() == null
         || !isPreviewable(session.getOriginalContentType())
@@ -255,6 +272,7 @@ public class ReceiptOcrUseCaseSupport {
     return new PreviewResult(url, expiresAt, session.getOriginalContentType());
   }
 
+  /** Restricts preview issuance to media types rendered by the current client contract. */
   public boolean isPreviewable(String contentType) {
     String normalized = normalizeContentType(contentType);
     return "image/jpeg".equals(normalized)
@@ -262,10 +280,14 @@ public class ReceiptOcrUseCaseSupport {
         || "application/pdf".equals(normalized);
   }
 
+  /**
+   * Selects the newest processing attempt according to the history order guaranteed by the port.
+   */
   public ReceiptProcessingJob latestJob(UUID receiptId) {
     return receiptJobs.findAll(receiptId).stream().findFirst().orElse(null);
   }
 
+  /** Maps persisted draft state to the editable boundary result, including optimistic version. */
   public ReceiptDraftResult toDraftResult(ReceiptDraft draft) {
     List<DraftItemResult> items =
         readJson(draft.getItemsJson(), new TypeReference<List<DraftItemResult>>() {}, List.of());
@@ -289,6 +311,10 @@ public class ReceiptOcrUseCaseSupport {
         STATUS_READY_FOR_REVIEW.equals(draft.getReceipt().getReceiptStatus()));
   }
 
+  /**
+   * Captures provider identity before processing so failures and completed drafts share
+   * attribution.
+   */
   public ProcessingAuditSnapshot captureAuditSnapshot(List<StoredReceiptFile> files) {
     OcrAuditMetadata ocrMetadata = ocrProcessor.auditMetadata(files);
     ParserAuditMetadata parserMetadata = receiptTextParser.auditMetadata();
@@ -300,6 +326,7 @@ public class ReceiptOcrUseCaseSupport {
         trimToNull(parserMetadata.promptVersion(), 40));
   }
 
+  /** Copies one immutable audit snapshot to the session and current processing attempt. */
   public void applyAuditMetadata(
       ReceiptSession session, ReceiptProcessingJob job, ProcessingAuditSnapshot snapshot) {
     session.setOcrProvider(trimToNull(snapshot.ocrProvider(), 80));
@@ -314,6 +341,7 @@ public class ReceiptOcrUseCaseSupport {
     job.setParserPromptVersion(trimToNull(snapshot.parserPromptVersion(), 40));
   }
 
+  /** Copies the processing attribution used to produce a draft. */
   public void applyAuditMetadata(ReceiptDraft draft, ProcessingAuditSnapshot snapshot) {
     draft.setOcrProvider(trimToNull(snapshot.ocrProvider(), 80));
     draft.setOcrEngine(trimToNull(snapshot.ocrEngine(), 120));
@@ -322,6 +350,7 @@ public class ReceiptOcrUseCaseSupport {
     draft.setParserPromptVersion(trimToNull(snapshot.parserPromptVersion(), 40));
   }
 
+  /** Maps session attribution to an API result, omitting an entirely empty attribution set. */
   public ProcessingAuditResult toAuditResult(ReceiptSession session) {
     return toAuditResult(
         session.getOcrProvider(),
@@ -331,6 +360,7 @@ public class ReceiptOcrUseCaseSupport {
         session.getParserPromptVersion());
   }
 
+  /** Maps job attribution to an API result, omitting an entirely empty attribution set. */
   public ProcessingAuditResult toAuditResult(ReceiptProcessingJob job) {
     return toAuditResult(
         job.getOcrProvider(),
@@ -340,6 +370,7 @@ public class ReceiptOcrUseCaseSupport {
         job.getParserPromptVersion());
   }
 
+  /** Maps draft attribution to an API result, omitting an entirely empty attribution set. */
   public ProcessingAuditResult toAuditResult(ReceiptDraft draft) {
     return toAuditResult(
         draft.getOcrProvider(),
@@ -349,6 +380,9 @@ public class ReceiptOcrUseCaseSupport {
         draft.getParserPromptVersion());
   }
 
+  /**
+   * Collapses absent audit fields to {@code null} so clients can distinguish missing attribution.
+   */
   private ProcessingAuditResult toAuditResult(
       String ocrProvider,
       String ocrEngine,
@@ -366,6 +400,7 @@ public class ReceiptOcrUseCaseSupport {
         ocrProvider, ocrEngine, parserProvider, parserModel, parserPromptVersion);
   }
 
+  /** Captures editable values before mutation so a version-to-version correction can be audited. */
   public DraftSnapshot snapshotDraft(ReceiptDraft draft) {
     return new DraftSnapshot(
         draft.getMerchantName(),
@@ -378,6 +413,7 @@ public class ReceiptOcrUseCaseSupport {
         readDraftItems(draft));
   }
 
+  /** Produces field-level replacements between a captured draft version and its current state. */
   public List<CorrectionEntry> buildCorrections(DraftSnapshot before, ReceiptDraft after) {
     List<CorrectionEntry> corrections = new ArrayList<>();
     addCorrection(corrections, "merchantName", before.merchantName(), after.getMerchantName());
@@ -394,6 +430,7 @@ public class ReceiptOcrUseCaseSupport {
     return corrections;
   }
 
+  /** Persists a correction only when at least one audited field changed. */
   public void recordDraftCorrections(
       ReceiptDraft draft, DraftSnapshot before, long sourceVersion, OffsetDateTime createdAt) {
     List<CorrectionEntry> corrections = buildCorrections(before, draft);
@@ -412,6 +449,7 @@ public class ReceiptOcrUseCaseSupport {
     receiptDrafts.saveCorrection(correction);
   }
 
+  /** Adds a replacement entry only when semantic equality detects a field change. */
   private void addCorrection(
       List<CorrectionEntry> corrections, String field, Object before, Object after) {
     if (!Objects.equals(before, after)) {
@@ -427,6 +465,7 @@ public class ReceiptOcrUseCaseSupport {
     return readJson(draft.getItemsJson(), new TypeReference<List<DraftItemResult>>() {}, List.of());
   }
 
+  /** Deserializes JSON defensively, returning the supplied fallback for missing or invalid data. */
   public <T> T readJson(String json, TypeReference<T> type, T fallback) {
     if (json == null || json.isBlank()) {
       return fallback;
@@ -438,6 +477,7 @@ public class ReceiptOcrUseCaseSupport {
     }
   }
 
+  /** Serializes application audit data and fails the command if durable JSON cannot be produced. */
   public String writeJson(Object value) {
     try {
       return objectMapper.writeValueAsString(value);
@@ -446,10 +486,12 @@ public class ReceiptOcrUseCaseSupport {
     }
   }
 
+  /** Treats a not-yet-persisted optimistic version as version zero. */
   public Long versionOf(ReceiptDraft draft) {
     return draft.getVersion() == null ? 0L : draft.getVersion();
   }
 
+  /** Persists a session/job stage transition together with heartbeat and start timestamps. */
   public void setStage(
       ReceiptSession session,
       ReceiptProcessingJob job,
@@ -470,6 +512,7 @@ public class ReceiptOcrUseCaseSupport {
     receiptJobs.save(job);
   }
 
+  /** Creates or replaces the current draft from merged OCR/parser output and audit attribution. */
   public ReceiptDraft upsertDraft(
       ReceiptSession session, OcrProcessingResult result, ProcessingAuditSnapshot auditSnapshot) {
     ReceiptDraft draft =
@@ -510,6 +553,11 @@ public class ReceiptOcrUseCaseSupport {
     return receiptDrafts.save(draft);
   }
 
+  /**
+   * Stores non-blank raw diagnostic content outside the relational model.
+   *
+   * @return the private object reference, or {@code null} when no content was supplied
+   */
   public String writeRawPayload(ReceiptSession session, String fileName, String content) {
     if (content == null || content.isBlank()) {
       return null;
@@ -519,6 +567,10 @@ public class ReceiptOcrUseCaseSupport {
     return key;
   }
 
+  /**
+   * Combines parser fields with OCR provenance, concatenates warnings, and averages the available
+   * confidence scores without discarding a single-source score.
+   */
   public OcrProcessingResult mergeResults(
       OcrProcessingResult ocrResult, ParsedReceiptResult parsedResult) {
     List<kakeibo.contexts.receipt.application.port.ReceiptOcrPort.WarningResult> warnings =
@@ -551,6 +603,7 @@ public class ReceiptOcrUseCaseSupport {
         confidence);
   }
 
+  /** Records one consistent terminal failure across session, job and metrics state. */
   public void markFailed(
       ReceiptSession session,
       ReceiptProcessingJob job,
@@ -587,6 +640,7 @@ public class ReceiptOcrUseCaseSupport {
     receiptJobs.save(job);
   }
 
+  /** Defines which stable processing errors may be scheduled for another attempt. */
   public boolean isRetryableError(String errorCode) {
     return ERROR_AWAITING_UPLOAD_TIMEOUT.equals(errorCode)
         || ERROR_QUEUED_TIMEOUT.equals(errorCode)
@@ -595,12 +649,14 @@ public class ReceiptOcrUseCaseSupport {
         || ERROR_PROCESSING_TIMEOUT.equals(errorCode);
   }
 
+  /** Expands the supported merchant placeholder and supplies a safe default note template. */
   public String renderNote(String template, ReceiptDraft draft) {
     String base = template == null || template.isBlank() ? "{merchant} / receipt OCR" : template;
     return base.replace(
         "{merchant}", draft.getMerchantName() == null ? "receipt" : draft.getMerchantName());
   }
 
+  /** Resolves an explicit category before the fallback and enforces ownership when one exists. */
   public OwnedCategory resolveCategory(UUID userId, UUID categoryId, UUID fallbackId) {
     UUID resolvedId = categoryId != null ? categoryId : fallbackId;
     if (resolvedId == null) {
@@ -609,6 +665,7 @@ public class ReceiptOcrUseCaseSupport {
     return categories.requireOwned(userId, resolvedId);
   }
 
+  /** Rejects negative monetary input while preserving the caller's scale. */
   public BigDecimal nonNegative(String field, BigDecimal value) {
     if (value.compareTo(BigDecimal.ZERO) < 0) {
       throw new IllegalArgumentException(field + " must be non-negative");
@@ -616,6 +673,7 @@ public class ReceiptOcrUseCaseSupport {
     return value;
   }
 
+  /** Normalizes and bounds the key used to serialize confirmation attempts. */
   public String normalizeIdempotencyKey(String raw) {
     if (raw == null || raw.isBlank()) {
       throw new IllegalArgumentException(ERROR_IDEMPOTENCY_KEY_REQUIRED);
@@ -627,6 +685,10 @@ public class ReceiptOcrUseCaseSupport {
     return normalized;
   }
 
+  /**
+   * Produces a stable hash of confirmation inputs whose change would make reuse of an idempotency
+   * key unsafe.
+   */
   public String buildRequestHash(ConfirmDraftCommand command) {
     try {
       byte[] digest =
@@ -654,6 +716,9 @@ public class ReceiptOcrUseCaseSupport {
     return fileName == null ? "" : fileName.trim();
   }
 
+  /**
+   * Trims optional text, collapses blanks to {@code null}, and enforces persisted length limits.
+   */
   public String trimToNull(String value, int maxLength) {
     if (value == null) {
       return null;
@@ -665,6 +730,7 @@ public class ReceiptOcrUseCaseSupport {
     return trimmed.length() > maxLength ? trimmed.substring(0, maxLength) : trimmed;
   }
 
+  /** Encodes chronology and identity into an opaque URL-safe pagination cursor. */
   public String encodeCursor(OffsetDateTime createdAt, UUID id) {
     String raw = CURSOR_TIME_FORMAT.format(createdAt) + "|" + id;
     return Base64.getUrlEncoder()
@@ -672,6 +738,11 @@ public class ReceiptOcrUseCaseSupport {
         .encodeToString(raw.getBytes(StandardCharsets.UTF_8));
   }
 
+  /**
+   * Decodes the opaque pagination cursor.
+   *
+   * @throws IllegalArgumentException when the cursor is malformed or contains invalid values
+   */
   public Cursor decodeCursor(String cursor) {
     if (cursor == null || cursor.isBlank()) {
       return null;
@@ -686,8 +757,10 @@ public class ReceiptOcrUseCaseSupport {
     }
   }
 
+  /** Stable chronology tuple carried by an opaque receipt-list cursor. */
   public record Cursor(OffsetDateTime createdAt, UUID id) {}
 
+  /** Editable draft values captured before an optimistic update. */
   public record DraftSnapshot(
       String merchantName,
       java.time.LocalDate purchasedAt,
@@ -698,6 +771,7 @@ public class ReceiptOcrUseCaseSupport {
       UUID categoryId,
       List<DraftItemResult> items) {}
 
+  /** Immutable provider attribution shared by session, job and resulting draft. */
   public record ProcessingAuditSnapshot(
       String ocrProvider,
       String ocrEngine,
@@ -705,5 +779,6 @@ public class ReceiptOcrUseCaseSupport {
       String parserModel,
       String parserPromptVersion) {}
 
+  /** One auditable semantic change between two draft versions. */
   public record CorrectionEntry(String field, String changeType, Object before, Object after) {}
 }
