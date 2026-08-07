@@ -6,12 +6,15 @@ Thiết kế đã được thống nhất để bổ sung quy ước Javadoc và
 
 ## Quy ước
 
-- Mọi class, interface, enum và record phải có Javadoc mô tả trách nhiệm hoặc boundary mà type sở hữu.
-- Mọi public/protected method và constructor phải có Javadoc.
-- Method/constructor package-private hoặc private phải có Javadoc khi chứa business rule, side effect, transaction/locking, mapping không hiển nhiên hoặc orchestration cần giải thích.
-- Javadoc phải mô tả intent, contract và constraint; không chỉ lặp lại tên type/method.
-- Dùng `@param`, `@return` và `@throws` khi thông tin đó giúp caller hiểu contract.
-- Override hiển nhiên có thể dùng `{@inheritDoc}`. Accessor do Lombok/compiler sinh không cần khai báo thủ công chỉ để thêm Javadoc.
+- Mọi public class, interface, enum và record phải có Javadoc mô tả responsibility, abstraction hoặc boundary mà type sở hữu.
+- Mọi public/protected method và constructor không trivial phải có Javadoc mô tả contract mà caller cần biết.
+- Method/constructor package-private hoặc private phải có Javadoc khi chứa business rule, side effect, transaction/locking, concurrency, mapping không hiển nhiên hoặc orchestration cần giải thích.
+- Javadoc phải ưu tiên intent, contract, invariant, side effect và constraint, không lặp lại tên type/method hoặc implementation.
+- Dùng `@param`, `@return`, `@throws` khi chúng cung cấp thông tin mà signature/type system không thể hiện rõ.
+- Method override có contract không thay đổi có thể dùng `{@inheritDoc}` hoặc không viết Javadoc nếu contract từ supertype đã đầy đủ.
+- Getter/setter/accessor hiển nhiên, Lombok-generated member và record accessor không cần Javadoc riêng nếu không có contract bổ sung.
+
+Quy ước tránh tạo tài liệu chỉ diễn đạt lại signature, ví dụ Javadoc “Returns the user ID” cho một accessor `userId()` không có contract bổ sung.
 
 ## Phạm vi PR #37
 

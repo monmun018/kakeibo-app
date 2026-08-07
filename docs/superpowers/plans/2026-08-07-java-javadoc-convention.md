@@ -4,18 +4,19 @@
 
 **Goal:** Add the agreed Javadoc convention to `AGENTS.md` and document the production Java types and methods changed by PR #37 without changing runtime behavior.
 
-**Architecture:** The repository rule is advisory and review-enforced; this PR does not introduce Checkstyle. Javadoc describes responsibility, contracts and non-obvious behavior at the owning Hexagonal layer, while `{@inheritDoc}` is allowed for straightforward adapter overrides and generated Lombok accessors remain exempt.
+**Architecture:** The repository rule is advisory and review-enforced; this PR does not introduce Checkstyle. Javadoc is added only where it communicates responsibility or a non-trivial contract at the owning Hexagonal layer. Trivial accessors and unchanged override contracts remain undocumented when the signature or supertype is already sufficient.
 
 **Tech Stack:** Java 25, Javadoc, Spring Boot 4, Gradle, Spotless, Git diff inventory.
 
 ## Global Constraints
 
-- Every class, interface, enum and record must have Javadoc describing its responsibility or owned boundary.
-- Every public/protected method and constructor must have Javadoc.
-- Package-private/private members require Javadoc when they contain business rules, side effects, transaction/locking behavior, non-obvious mapping or orchestration.
-- Javadoc must explain intent, contract and constraints instead of repeating the identifier.
-- Use `@param`, `@return` and `@throws` when they help callers understand the contract.
-- Straightforward overrides may use `{@inheritDoc}`; Lombok/compiler-generated accessors do not require hand-written declarations.
+- Every public class, interface, enum and record must have Javadoc describing the responsibility, abstraction or boundary it owns.
+- Every non-trivial public/protected method and constructor must have Javadoc describing the contract callers need to know.
+- Package-private/private methods and constructors require Javadoc when they contain business rules, side effects, transaction/locking, concurrency, non-obvious mapping or orchestration that needs explanation.
+- Javadoc must prioritize intent, contract, invariant, side effect and constraint instead of repeating the type/method name or implementation.
+- Use `@param`, `@return` and `@throws` only when they provide information not already expressed by the signature/type system.
+- An override whose contract is unchanged may use `{@inheritDoc}` or omit Javadoc when the supertype contract is already complete.
+- Obvious getters/setters/accessors, Lombok-generated members and record accessors do not need separate Javadoc without an additional contract.
 - Apply the convention only to production Java files added or modified by PR #37.
 - Do not add Checkstyle or modify runtime behavior, API, schema or messaging contracts.
 - Do not modify tests solely to add Javadoc.
@@ -33,7 +34,7 @@
 
 - [ ] **Step 1: Add the Java Javadoc convention**
 
-Add one Java-specific rule stating the type/public-member requirement, the conditional internal-member requirement, meaningful-content expectation, tag guidance, `{@inheritDoc}` allowance and Lombok-generated accessor exemption.
+Add the approved Java-specific wording verbatim enough to preserve the public-type rule, non-trivial member threshold, conditional internal-member rule, meaningful-content expectation, tag guidance, unchanged-override allowance and accessor exemption.
 
 - [ ] **Step 2: Review the wording against the approved spec**
 
@@ -79,15 +80,15 @@ git commit -m "docs(repo): require meaningful Java Javadocs"
 
 **Interfaces:**
 - Consumes: the existing public application façade, nested command/query/result records, capability ports and framework-free receipt state models.
-- Produces: caller-oriented documentation for synchronous Receipt contracts and application-owned Hexagonal boundaries.
+- Produces: caller-oriented documentation for synchronous Receipt contracts and application-owned Hexagonal boundaries without comments that merely restate signatures.
 
 - [ ] **Step 1: Document every top-level and nested type**
 
 Describe ownership and semantics for the façade, exception, ports, nested records/handle interfaces, state constants holder and domain models. Explicitly distinguish application contracts from infrastructure implementations.
 
-- [ ] **Step 2: Document every public/protected declared member**
+- [ ] **Step 2: Document non-trivial public/protected declared members**
 
-Add contract-focused Javadoc to façade operations, port methods, explicit model constructors/factories and explicit public state operations. Include `@param`, `@return` and `@throws` only where meaningful.
+Add contract-focused Javadoc to façade operations, capability methods, non-trivial model constructors/factories and public state operations. Do not document obvious accessors; include `@param`, `@return` and `@throws` only when the signature/type system is insufficient.
 
 - [ ] **Step 3: Document non-obvious internal behavior**
 
@@ -140,11 +141,11 @@ Add class Javadoc explaining the single workflow owned by each use case and whet
 
 - [ ] **Step 2: Document public/protected entry points**
 
-Document input contract, output and meaningful failure conditions for each `execute`/workflow entry point. Describe transaction, idempotency or locking guarantees where present.
+Document input contract, output and meaningful failure conditions for each non-trivial `execute`/workflow entry point. Describe transaction, idempotency or locking guarantees where present without repeating the implementation.
 
 - [ ] **Step 3: Document non-obvious support helpers**
 
-For `ReceiptOcrUseCaseSupport`, document business validation, content sniffing, outbox append, preview construction, state/error transitions, hashing, cursor encoding and mapping helpers. Skip trivial field accessors unless their returned port has a constraint that is not obvious.
+For `ReceiptOcrUseCaseSupport`, document business validation, content sniffing, outbox append, preview construction, state/error transitions, hashing, cursor encoding and mapping helpers. Skip trivial field accessors unless their returned port has a contract that is not represented by the return type.
 
 - [ ] **Step 4: Compile and format the workflow changes**
 
@@ -194,9 +195,9 @@ git commit -m "docs(receipt): document application workflows"
 
 Explain which application port each adapter implements and the concrete technology or policy it hides.
 
-- [ ] **Step 2: Document public/protected methods**
+- [ ] **Step 2: Document non-trivial public/protected methods**
 
-Use meaningful descriptions or `{@inheritDoc}` for straightforward port implementations. Add explicit notes for persistence locking, durable outbox append, content storage, token claims, external OCR/parser calls and metrics lifecycle.
+Add explicit notes for persistence locking, durable outbox append, content storage, token claims, external OCR/parser calls and metrics lifecycle. An unchanged port override may use `{@inheritDoc}` or remain undocumented when the port contract is already complete.
 
 - [ ] **Step 3: Document non-obvious internal methods**
 
@@ -247,7 +248,7 @@ Expected: Javadoc work touches only production Java files already in the PR #37 
 
 - [ ] **Step 2: Audit Javadoc coverage**
 
-Review every type and public/protected declaration in the listed files. Confirm internal methods with business rules, side effects, transaction/locking, mapping or orchestration have documentation; Lombok-generated accessors remain exempt.
+Review every public type and every non-trivial public/protected declaration in the listed files. Confirm internal methods with business rules, side effects, transaction/locking, concurrency, non-obvious mapping or orchestration have documentation. Confirm trivial accessors and unchanged overrides were not given comments that merely restate their signatures.
 
 - [ ] **Step 3: Run formatting and full backend verification**
 
