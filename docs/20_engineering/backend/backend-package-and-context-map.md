@@ -25,6 +25,17 @@ backend/src/main/java/kakeibo
 │   │   ├── category
 │   │   └── transaction
 │   ├── receipt
+│   │   ├── application
+│   │   │   ├── port
+│   │   │   └── workflow
+│   │   ├── domain
+│   │   │   └── model
+│   │   └── infrastructure
+│   │       ├── llm
+│   │       ├── messaging
+│   │       ├── observability
+│   │       ├── ocr
+│   │       └── persistence
 │   ├── reporting
 ├── platform
 │   ├── config
@@ -146,13 +157,16 @@ contexts/{context}
 
 - Chỉ tạo package khi có implementation thực tế; không scaffold cây DDD bằng `package-info.java` rỗng.
 - Class có thể nằm trực tiếp dưới `application`, `domain`, hoặc `infrastructure/persistence` khi chưa cần một lớp phân cấp sâu hơn.
-- `receipt.workflow` giữ orchestration chi tiết; `receipt.application` là façade ổn định cho API và integration.
+- `receipt.application.workflow` giữ orchestration chi tiết; `ReceiptOcrApplicationService` là façade ổn định cho API và integration.
+- Receipt workflow chỉ phụ thuộc domain model và application-owned capability port. JPA, OCR, parser, storage, token, metrics và outbox implementation thuộc infrastructure.
 - `imports.persistence` sở hữu import session; outbox dùng chung thuộc `platform.messaging.outbox`.
 
 ## Ngoại lệ đáng chú ý
 - `transactions.infrastructure.events`
 - `receipt.infrastructure.llm`
 - `receipt.infrastructure.ocr`
+- `receipt.infrastructure.messaging`
+- `receipt.infrastructure.observability`
 - `receipt.infrastructure.maintenance`
 
 ## Tóm tắt ownership
@@ -177,5 +191,6 @@ contexts/{context}
 - `sharedkernel` chỉ nên chứa shared domain primitives nhỏ gọn.
 
 ## Tài liệu liên quan
+- [backend-modular-monolith-architecture.md](../architecture/backend-modular-monolith-architecture.md)
 - [current-backend-architecture.md](../architecture/current-backend-architecture.md)
 - [ledger-and-transactions-design.md](ledger-and-transactions-design.md)

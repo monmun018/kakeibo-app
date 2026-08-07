@@ -14,6 +14,8 @@
 - Backend là một Spring Boot monolith với packaging theo bounded context.
 - Các feature tài chính được gom vào bounded context `ledger`; `identity`, `imports`, `receipt`, và `reporting` là các module ngang hàng.
 - Giao tiếp xuyên context đi qua application contract; JPA entity không tham chiếu `UserEntity` hoặc persistence model của context khác.
+- `receipt` đã đảo dependency theo Hexagonal: workflow thuộc application và chỉ dùng domain model/application port; JPA, OCR, parser, storage, metrics, token và outbox nằm sau infrastructure adapter.
+- Command ghi business state đồng bộ; Query đọc đồng bộ. Event/outbox chỉ vận chuyển side effect chấp nhận eventual consistency.
 
 ## Cấu trúc package
 
@@ -47,7 +49,8 @@ kakeibo
 ### Hướng dependency
 - `ledger` không phụ thuộc `reporting`, `imports`, hoặc `receipt`.
 - `reporting` đọc ledger qua application ports và không import repository/entity của ledger.
-- `imports` và `receipt.workflow` có thể điều phối application service của ledger/reporting, nhưng chỉ sở hữu persistence model của chính mình.
+- `imports` và `receipt.application.workflow` có thể điều phối application service của ledger/reporting, nhưng chỉ sở hữu persistence model của chính mình.
+- `receipt.application` không phụ thuộc `receipt.infrastructure`, JPA hoặc Spring Data; infrastructure implement các capability port do application sở hữu.
 - Quan hệ database xuyên context dùng các cột UUID scalar; schema vật lý và khóa ngoại hiện hữu không đổi.
 
 ## Guardrail kiến trúc
@@ -59,7 +62,16 @@ kakeibo
   - context không phụ thuộc identity persistence; imports/receipt/reporting không phụ thuộc persistence của context khác
   - `ledger` không phụ thuộc reporting
   - transaction domain không phụ thuộc domain của context khác
+  - package `receipt.workflow` cũ không được tồn tại
+  - receipt application không phụ thuộc receipt infrastructure, JPA hoặc Spring Data
+
+## Tính nhất quán
+
+- Command trả thành công sau khi business state và outbox bắt buộc đã commit trong cùng database transaction.
+- Query list/detail đọc đồng bộ để có read-your-writes; CQRS hiện tại không bắt buộc database đọc riêng.
+- RabbitMQ consumer chỉ xử lý side effect/projection chấp nhận eventual consistency, không thực hiện thay command chính.
 
 ## Tài liệu liên quan
+- [backend-modular-monolith-architecture.md](backend-modular-monolith-architecture.md)
 - [backend-package-and-context-map.md](../backend/backend-package-and-context-map.md)
 - [receipt-and-imports-technical-debt.md](../backend/receipt-and-imports-technical-debt.md)
