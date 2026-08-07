@@ -14,6 +14,7 @@ import lombok.Setter;
 public class ReceiptDraft {
   private UUID id;
   private UUID receiptId;
+  private ReceiptSession receipt;
   private LocalDate purchasedAt;
   private String merchantName;
   private String currency;
@@ -35,4 +36,9 @@ public class ReceiptDraft {
   private Long version;
   private OffsetDateTime createdAt;
   private OffsetDateTime updatedAt;
+
+  public void setReceipt(ReceiptSession receipt) {
+    this.receipt = receipt;
+    this.receiptId = receipt == null ? null : receipt.getId();
+  }
 }

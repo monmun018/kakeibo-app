@@ -1,4 +1,4 @@
-package kakeibo.contexts.receipt.infrastructure;
+package kakeibo.contexts.receipt.application;
 
 import kakeibo.sharedkernel.application.UnprocessableException;
 import lombok.Getter;

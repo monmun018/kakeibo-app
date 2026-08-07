@@ -12,6 +12,7 @@ import lombok.Setter;
 public class ReceiptProcessingJob {
   private UUID id;
   private UUID receiptId;
+  private ReceiptSession receipt;
   private String jobStatus;
   private String stage;
   private int attemptNo;
@@ -31,4 +32,9 @@ public class ReceiptProcessingJob {
   private OffsetDateTime lastHeartbeatAt;
   private OffsetDateTime createdAt;
   private OffsetDateTime updatedAt;
+
+  public void setReceipt(ReceiptSession receipt) {
+    this.receipt = receipt;
+    this.receiptId = receipt == null ? null : receipt.getId();
+  }
 }

@@ -53,9 +53,7 @@ public class JpaReceiptDraftStore implements ReceiptDraftStore {
     ReceiptDraftCorrectionEntity entity =
         correction.getId() == null
             ? new ReceiptDraftCorrectionEntity()
-            : corrections
-                .findById(correction.getId())
-                .orElseGet(ReceiptDraftCorrectionEntity::new);
+            : corrections.findById(correction.getId()).orElseGet(ReceiptDraftCorrectionEntity::new);
     ReceiptDraftEntity draft = drafts.getReferenceById(correction.getDraftId());
     ReceiptSessionEntity receipt = sessions.getReferenceById(correction.getReceiptId());
     return mapper.toModel(
@@ -63,8 +61,9 @@ public class JpaReceiptDraftStore implements ReceiptDraftStore {
   }
 
   @Override
-  public int confirmCorrections(UUID draftId, OffsetDateTime confirmedAt) {
-    return corrections.updateStatusForDraft(draftId, "PENDING", "CONFIRMED", confirmedAt);
+  public int updateCorrectionStatus(
+      UUID draftId, String sourceStatus, String targetStatus, OffsetDateTime confirmedAt) {
+    return corrections.updateStatusForDraft(draftId, sourceStatus, targetStatus, confirmedAt);
   }
 
   private ReceiptDraftEntity toEntity(ReceiptDraft draft) {

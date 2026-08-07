@@ -1,13 +1,13 @@
-package kakeibo.contexts.receipt.workflow;
+package kakeibo.contexts.receipt.application.workflow;
 
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_DRAFT_NOT_READY;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_CONFIRMED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_DRAFT_NOT_READY;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_CONFIRMED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
 
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.GetDraftQuery;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptDraftResult;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionEntity;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -22,19 +22,19 @@ public class GetDraftUseCase {
 
   @Transactional(readOnly = true)
   public ReceiptDraftResult handle(GetDraftQuery query) {
-    ReceiptSessionEntity session =
+    ReceiptSession session =
         support
-            .receiptSessionRepository()
-            .findByIdAndUserId(query.receiptId(), query.userId())
+            .receiptSessions()
+            .findOwned(query.receiptId(), query.userId())
             .orElseThrow(() -> new NotFoundException("Receipt not found"));
     if (!STATUS_READY_FOR_REVIEW.equals(session.getReceiptStatus())
         && !STATUS_CONFIRMED.equals(session.getReceiptStatus())) {
       throw new ConflictException(ERROR_DRAFT_NOT_READY);
     }
-    ReceiptDraftEntity draft =
+    ReceiptDraft draft =
         support
-            .receiptDraftRepository()
-            .findByReceipt_Id(session.getId())
+            .receiptDrafts()
+            .findByReceiptId(session.getId())
             .orElseThrow(() -> new NotFoundException("Draft not found"));
     return support.toDraftResult(draft);
   }

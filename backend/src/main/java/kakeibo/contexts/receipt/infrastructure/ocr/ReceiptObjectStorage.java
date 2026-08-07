@@ -6,12 +6,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.UUID;
+import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class ReceiptObjectStorage {
+public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
 
   private final ReceiptOcrProperties properties;
 

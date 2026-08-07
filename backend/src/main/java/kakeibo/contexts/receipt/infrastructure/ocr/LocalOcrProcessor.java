@@ -12,7 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import kakeibo.contexts.receipt.infrastructure.ReceiptProcessingException;
+import kakeibo.contexts.receipt.application.ReceiptProcessingException;
 import kakeibo.contexts.receipt.infrastructure.ReceiptProcessingProgress;
 import kakeibo.contexts.receipt.infrastructure.ocr.ImageOcrAdapter.ImageOcrAuditMetadata;
 import kakeibo.contexts.receipt.infrastructure.ocr.ImageOcrAdapter.ImageOcrResult;

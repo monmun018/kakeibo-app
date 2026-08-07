@@ -1,9 +1,9 @@
-package kakeibo.contexts.receipt.workflow;
+package kakeibo.contexts.receipt.application.workflow;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftEntity;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,16 +16,15 @@ public class CleanupRawPayloadsUseCase {
 
   @Transactional
   public int handle(OffsetDateTime cutoff) {
-    List<ReceiptDraftEntity> drafts =
-        support.receiptDraftRepository().findWithRawPayloadsBefore(cutoff);
-    for (ReceiptDraftEntity draft : drafts) {
+    List<ReceiptDraft> drafts = support.receiptDrafts().findWithRawPayloadsBefore(cutoff);
+    for (ReceiptDraft draft : drafts) {
       support.objectStorage().delete(draft.getRawOcrTextRef());
       support.objectStorage().delete(draft.getRawAiOutputRef());
       draft.setRawOcrTextRef(null);
       draft.setRawAiOutputRef(null);
       draft.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
     }
-    support.receiptDraftRepository().saveAll(drafts);
+    support.receiptDrafts().saveAll(drafts);
     return drafts.size();
   }
 }

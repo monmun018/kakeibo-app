@@ -1,35 +1,36 @@
-package kakeibo.contexts.receipt.workflow;
+package kakeibo.contexts.receipt.application.workflow;
 
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_AI_REQUEST_FAILED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_OCR_REQUEST_FAILED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_UNEXPECTED_PROCESSING_FAILURE;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.JOB_QUEUED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.JOB_RUNNING;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.JOB_SUCCEEDED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STAGE_AI_DONE;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STAGE_AI_PARSING;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STAGE_DRAFT_READY;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STAGE_DRAFT_SAVING;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STAGE_ERROR;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STAGE_NORMALIZING;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STAGE_OCR_DONE;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STAGE_OCR_RUNNING;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_PROCESSING;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_AI_REQUEST_FAILED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_OCR_REQUEST_FAILED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_UNEXPECTED_PROCESSING_FAILURE;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_QUEUED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_RUNNING;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_SUCCEEDED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_AI_DONE;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_AI_PARSING;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_DRAFT_READY;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_DRAFT_SAVING;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_ERROR;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_NORMALIZING;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_OCR_DONE;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_OCR_RUNNING;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_PROCESSING;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
 
-import io.micrometer.core.instrument.Timer;
-import io.micrometer.observation.Observation;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
-import kakeibo.contexts.receipt.infrastructure.ReceiptProcessingException;
-import kakeibo.contexts.receipt.infrastructure.llm.ReceiptTextParser.ParsedReceiptResult;
-import kakeibo.contexts.receipt.infrastructure.ocr.OcrProcessor.OcrProcessingResult;
-import kakeibo.contexts.receipt.infrastructure.ocr.OcrProcessor.StoredReceiptFile;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptProcessingJobEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionEntity;
+import kakeibo.contexts.receipt.application.ReceiptProcessingException;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ObservationHandle;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ScopeHandle;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.TimerHandle;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.OcrProcessingResult;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.StoredReceiptFile;
+import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParsedReceiptResult;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import kakeibo.sharedkernel.application.UnprocessableException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -43,15 +44,14 @@ public class ProcessQueuedJobUseCase {
 
   @Transactional(noRollbackFor = UnprocessableException.class)
   public void handle(UUID jobId) {
-    ReceiptProcessingJobEntity job =
-        support.receiptProcessingJobRepository().findForUpdate(jobId).orElse(null);
+    ReceiptProcessingJob job = support.receiptJobs().findForUpdate(jobId).orElse(null);
     if (job == null) {
       return;
     }
     if (!JOB_QUEUED.equals(job.getJobStatus()) && !JOB_RUNNING.equals(job.getJobStatus())) {
       return;
     }
-    ReceiptSessionEntity session = job.getReceipt();
+    ReceiptSession session = job.getReceipt();
     if (!STATUS_PROCESSING.equals(session.getReceiptStatus())
         || session.getObjectKey() == null
         || !support.objectStorage().exists(session.getObjectKey())) {
@@ -64,11 +64,11 @@ public class ProcessQueuedJobUseCase {
       return;
     }
 
-    Observation observation =
-        support.metrics().startProcessingObservation(session.getId(), job.getId());
+    ObservationHandle observation =
+        support.metrics().openProcessingObservation(session.getId(), job.getId());
     observation.start();
     try {
-      try (Observation.Scope ignored = observation.openScope()) {
+      try (ScopeHandle ignored = observation.openScope()) {
         List<StoredReceiptFile> files =
             List.of(
                 new StoredReceiptFile(
@@ -86,7 +86,7 @@ public class ProcessQueuedJobUseCase {
 
         support.setStage(
             session, job, JOB_RUNNING, STAGE_OCR_RUNNING, OffsetDateTime.now(ZoneOffset.UTC));
-        Timer.Sample ocrSample = support.metrics().startSample();
+        TimerHandle ocrSample = support.metrics().startTimer();
         OcrProcessingResult ocrResult = support.ocrProcessor().process(files);
         support.metrics().recordStageDuration("ocr", ocrSample);
         support.setStage(
@@ -94,7 +94,7 @@ public class ProcessQueuedJobUseCase {
 
         support.setStage(
             session, job, JOB_RUNNING, STAGE_AI_PARSING, OffsetDateTime.now(ZoneOffset.UTC));
-        Timer.Sample parseSample = support.metrics().startSample();
+        TimerHandle parseSample = support.metrics().startTimer();
         ParsedReceiptResult parsedResult =
             support.receiptTextParser().parse(ocrResult.rawText(), ocrResult.confidenceScore());
         support.metrics().recordStageDuration("ai_parse", parseSample);
@@ -104,8 +104,8 @@ public class ProcessQueuedJobUseCase {
 
         support.setStage(
             session, job, JOB_RUNNING, STAGE_DRAFT_SAVING, OffsetDateTime.now(ZoneOffset.UTC));
-        Timer.Sample draftSaveSample = support.metrics().startSample();
-        ReceiptDraftEntity draft = support.upsertDraft(session, mergedResult, auditSnapshot);
+        TimerHandle draftSaveSample = support.metrics().startTimer();
+        ReceiptDraft draft = support.upsertDraft(session, mergedResult, auditSnapshot);
         support.metrics().recordStageDuration("draft_save", draftSaveSample);
 
         OffsetDateTime completedAt = OffsetDateTime.now(ZoneOffset.UTC);
@@ -120,7 +120,7 @@ public class ProcessQueuedJobUseCase {
         session.setCompletedAt(completedAt);
         session.setLastStageUpdatedAt(completedAt);
         session.setUpdatedAt(completedAt);
-        support.receiptSessionRepository().save(session);
+        support.receiptSessions().save(session);
 
         job.setJobStatus(JOB_SUCCEEDED);
         job.setStage(STAGE_DRAFT_READY);
@@ -130,7 +130,7 @@ public class ProcessQueuedJobUseCase {
         job.setFinishedAt(completedAt);
         job.setLastHeartbeatAt(completedAt);
         job.setUpdatedAt(completedAt);
-        support.receiptProcessingJobRepository().save(job);
+        support.receiptJobs().save(job);
       }
     } catch (ReceiptProcessingException ex) {
       support.markFailed(session, job, ex.getStage(), ex.getErrorCode(), ex.getMessage());

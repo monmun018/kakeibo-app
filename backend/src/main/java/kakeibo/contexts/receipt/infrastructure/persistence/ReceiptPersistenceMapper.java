@@ -82,7 +82,7 @@ public class ReceiptPersistenceMapper {
   public ReceiptProcessingJob toModel(ReceiptProcessingJobEntity entity) {
     ReceiptProcessingJob model = new ReceiptProcessingJob();
     model.setId(entity.getId());
-    model.setReceiptId(entity.getReceipt().getId());
+    model.setReceipt(toModel(entity.getReceipt()));
     model.setJobStatus(entity.getJobStatus());
     model.setStage(entity.getStage());
     model.setAttemptNo(entity.getAttemptNo());
@@ -106,9 +106,7 @@ public class ReceiptPersistenceMapper {
   }
 
   public ReceiptProcessingJobEntity updateEntity(
-      ReceiptProcessingJob model,
-      ReceiptProcessingJobEntity entity,
-      ReceiptSessionEntity receipt) {
+      ReceiptProcessingJob model, ReceiptProcessingJobEntity entity, ReceiptSessionEntity receipt) {
     entity.setId(model.getId());
     entity.setReceipt(receipt);
     entity.setJobStatus(model.getJobStatus());
@@ -136,7 +134,7 @@ public class ReceiptPersistenceMapper {
   public ReceiptDraft toModel(ReceiptDraftEntity entity) {
     ReceiptDraft model = new ReceiptDraft();
     model.setId(entity.getId());
-    model.setReceiptId(entity.getReceipt().getId());
+    model.setReceipt(toModel(entity.getReceipt()));
     model.setMerchantName(entity.getMerchantName());
     model.setPurchasedAt(entity.getPurchasedAt());
     model.setCurrency(entity.getCurrency());
@@ -192,8 +190,8 @@ public class ReceiptPersistenceMapper {
   public ReceiptDraftCorrection toModel(ReceiptDraftCorrectionEntity entity) {
     ReceiptDraftCorrection model = new ReceiptDraftCorrection();
     model.setId(entity.getId());
-    model.setDraftId(entity.getDraft().getId());
-    model.setReceiptId(entity.getReceipt().getId());
+    model.setDraft(toModel(entity.getDraft()));
+    model.setReceipt(toModel(entity.getReceipt()));
     model.setUserId(entity.getUserId());
     model.setSourceVersion(entity.getSourceVersion());
     model.setTargetVersion(entity.getTargetVersion());
@@ -225,8 +223,8 @@ public class ReceiptPersistenceMapper {
   public ReceiptConfirmRequest toModel(ReceiptConfirmRequestEntity entity) {
     ReceiptConfirmRequest model = new ReceiptConfirmRequest();
     model.setId(entity.getId());
-    model.setDraftId(entity.getDraft().getId());
-    model.setReceiptId(entity.getReceipt().getId());
+    model.setDraft(toModel(entity.getDraft()));
+    model.setReceipt(toModel(entity.getReceipt()));
     model.setUserId(entity.getUserId());
     model.setIdempotencyKey(entity.getIdempotencyKey());
     model.setRequestHash(entity.getRequestHash());

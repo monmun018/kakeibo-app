@@ -1,4 +1,4 @@
-package kakeibo.contexts.receipt.infrastructure;
+package kakeibo.contexts.receipt.domain;
 
 public final class ReceiptOcrStates {
 

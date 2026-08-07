@@ -1,16 +1,14 @@
-package kakeibo.contexts.receipt.workflow;
+package kakeibo.contexts.receipt.application.workflow;
 
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.CONFIRM_STARTED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.CONFIRM_SUCCEEDED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.DRAFT_CONFIRMED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_DRAFT_VERSION_CONFLICT;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_IDEMPOTENCY_KEY_CONFLICT;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.ERROR_INVALID_RECEIPT_STATE;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_CONFIRMED;
-import static kakeibo.contexts.receipt.infrastructure.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.CONFIRM_STARTED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.CONFIRM_SUCCEEDED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.DRAFT_CONFIRMED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_DRAFT_VERSION_CONFLICT;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_IDEMPOTENCY_KEY_CONFLICT;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_INVALID_RECEIPT_STATE;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_CONFIRMED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
 
-import io.micrometer.core.instrument.Timer;
-import io.micrometer.observation.Observation;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -23,9 +21,12 @@ import kakeibo.contexts.ledger.transaction.application.port.TransactionCategoryP
 import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ConfirmDraftCommand;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptConfirmResult;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptConfirmRequestEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionEntity;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ObservationHandle;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ScopeHandle;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.TimerHandle;
+import kakeibo.contexts.receipt.domain.model.ReceiptConfirmRequest;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -42,17 +43,18 @@ public class ConfirmDraftUseCase {
 
   @Transactional
   public ReceiptConfirmResult handle(ConfirmDraftCommand command) {
-    Timer.Sample confirmSample = support.metrics().startSample();
-    Observation observation = support.metrics().startConfirmObservation(null, command.draftId());
+    TimerHandle confirmSample = support.metrics().startTimer();
+    ObservationHandle observation =
+        support.metrics().openConfirmObservation(null, command.draftId());
     observation.start();
-    try (Observation.Scope ignored = observation.openScope()) {
+    try (ScopeHandle ignored = observation.openScope()) {
       String idempotencyKey = support.normalizeIdempotencyKey(command.idempotencyKey());
       String requestHash = support.buildRequestHash(command);
 
-      Optional<ReceiptConfirmRequestEntity> existing =
-          support.receiptConfirmRequestRepository().findForUpdate(command.userId(), idempotencyKey);
+      Optional<ReceiptConfirmRequest> existing =
+          support.receiptConfirmations().findForUpdate(command.userId(), idempotencyKey);
       if (existing.isPresent()) {
-        ReceiptConfirmRequestEntity request = existing.get();
+        ReceiptConfirmRequest request = existing.get();
         if (!requestHash.equals(request.getRequestHash())) {
           throw new ConflictException(ERROR_IDEMPOTENCY_KEY_CONFLICT);
         }
@@ -62,13 +64,13 @@ public class ConfirmDraftUseCase {
         }
       }
 
-      ReceiptDraftEntity draft =
+      ReceiptDraft draft =
           support
-              .receiptDraftRepository()
+              .receiptDrafts()
               .findForUpdate(command.draftId(), command.userId())
               .orElseThrow(() -> new NotFoundException("Draft not found"));
-      ReceiptSessionEntity session = draft.getReceipt();
-      observation.highCardinalityKeyValue("receipt_id", session.getId().toString());
+      ReceiptSession session = draft.getReceipt();
+      observation.addHighCardinality("receipt_id", session.getId().toString());
       if (!STATUS_READY_FOR_REVIEW.equals(session.getReceiptStatus())) {
         throw new ConflictException(ERROR_INVALID_RECEIPT_STATE);
       }
@@ -76,10 +78,10 @@ public class ConfirmDraftUseCase {
         throw new ConflictException(ERROR_DRAFT_VERSION_CONFLICT);
       }
 
-      ReceiptConfirmRequestEntity confirmRequest =
+      ReceiptConfirmRequest confirmRequest =
           existing.orElseGet(
               () -> {
-                ReceiptConfirmRequestEntity created = new ReceiptConfirmRequestEntity();
+                ReceiptConfirmRequest created = new ReceiptConfirmRequest();
                 created.setDraft(draft);
                 created.setReceipt(session);
                 created.setUserId(session.getUserId());
@@ -90,10 +92,10 @@ public class ConfirmDraftUseCase {
                 created.setCreatedAt(now);
                 created.setUpdatedAt(now);
                 try {
-                  return support.receiptConfirmRequestRepository().save(created);
+                  return support.receiptConfirmations().save(created);
                 } catch (DataIntegrityViolationException ex) {
                   return support
-                      .receiptConfirmRequestRepository()
+                      .receiptConfirmations()
                       .findForUpdate(command.userId(), idempotencyKey)
                       .orElseThrow(() -> ex);
                 }
@@ -172,14 +174,12 @@ public class ConfirmDraftUseCase {
       session.setConfirmedAt(now);
       session.setConfirmedTransactionId(transactionId);
       session.setUpdatedAt(now);
-      support.receiptSessionRepository().save(session);
+      support.receiptSessions().save(session);
 
       draft.setDraftStatus(DRAFT_CONFIRMED);
       draft.setUpdatedAt(now);
-      support.receiptDraftRepository().save(draft);
-      support
-          .receiptDraftCorrectionRepository()
-          .updateStatusForDraft(draft.getId(), "RECORDED", "CONFIRMED", now);
+      support.receiptDrafts().save(draft);
+      support.receiptDrafts().updateCorrectionStatus(draft.getId(), "RECORDED", "CONFIRMED", now);
 
       support.monthlyReportSnapshotService().rebuildMonth(command.userId(), txnDate);
 
@@ -189,7 +189,7 @@ public class ConfirmDraftUseCase {
       confirmRequest.setTransactionId(transactionId);
       confirmRequest.setResponseJson(support.writeJson(response));
       confirmRequest.setUpdatedAt(now);
-      support.receiptConfirmRequestRepository().save(confirmRequest);
+      support.receiptConfirmations().save(confirmRequest);
       return response;
     } finally {
       support.metrics().recordConfirmDuration(confirmSample);

@@ -1,4 +1,4 @@
-package kakeibo.contexts.receipt.workflow;
+package kakeibo.contexts.receipt.application.workflow;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -6,7 +6,7 @@ import java.util.List;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ListReceiptsQuery;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ListReceiptsResult;
 import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService.ReceiptListItemResult;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionEntity;
+import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,10 +25,10 @@ public class ListReceiptsUseCase {
     int limit =
         query.limit() == null ? DEFAULT_LIMIT : Math.min(Math.max(query.limit(), 1), MAX_LIMIT);
     ReceiptOcrUseCaseSupport.Cursor cursor = support.decodeCursor(query.cursor());
-    List<ReceiptSessionEntity> rows =
+    List<ReceiptSession> rows =
         support
-            .receiptSessionRepository()
-            .findListPage(
+            .receiptSessions()
+            .findPage(
                 query.userId(),
                 query.status(),
                 cursor != null ? cursor.createdAt() : null,
@@ -36,7 +36,7 @@ public class ListReceiptsUseCase {
                 limit + 1);
     String nextCursor = null;
     if (rows.size() > limit) {
-      ReceiptSessionEntity tail = rows.get(limit - 1);
+      ReceiptSession tail = rows.get(limit - 1);
       nextCursor = support.encodeCursor(tail.getCreatedAt(), tail.getId());
       rows = rows.subList(0, limit);
     }

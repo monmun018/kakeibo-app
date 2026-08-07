@@ -31,12 +31,9 @@ public class JpaReceiptConfirmationStore implements ReceiptConfirmationStore {
     ReceiptConfirmRequestEntity entity =
         request.getId() == null
             ? new ReceiptConfirmRequestEntity()
-            : confirmations
-                .findById(request.getId())
-                .orElseGet(ReceiptConfirmRequestEntity::new);
+            : confirmations.findById(request.getId()).orElseGet(ReceiptConfirmRequestEntity::new);
     ReceiptDraftEntity draft = drafts.getReferenceById(request.getDraftId());
     ReceiptSessionEntity receipt = sessions.getReferenceById(request.getReceiptId());
-    return mapper.toModel(
-        confirmations.save(mapper.updateEntity(request, entity, draft, receipt)));
+    return mapper.toModel(confirmations.save(mapper.updateEntity(request, entity, draft, receipt)));
   }
 }

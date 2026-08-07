@@ -22,5 +22,6 @@ public interface ReceiptDraftStore {
 
   ReceiptDraftCorrection saveCorrection(ReceiptDraftCorrection correction);
 
-  int confirmCorrections(UUID draftId, OffsetDateTime confirmedAt);
+  int updateCorrectionStatus(
+      UUID draftId, String sourceStatus, String targetStatus, OffsetDateTime confirmedAt);
 }

@@ -46,11 +46,7 @@ public class JpaReceiptSessionStore implements ReceiptSessionStore {
 
   @Override
   public List<ReceiptSession> findPage(
-      UUID userId,
-      String status,
-      OffsetDateTime cursorCreatedAt,
-      UUID cursorId,
-      int limit) {
+      UUID userId, String status, OffsetDateTime cursorCreatedAt, UUID cursorId, int limit) {
     return repository.findListPage(userId, status, cursorCreatedAt, cursorId, limit).stream()
         .map(mapper::toModel)
         .toList();

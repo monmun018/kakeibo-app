@@ -18,11 +18,7 @@ public interface ReceiptSessionStore {
   Optional<ReceiptSession> findOwnedForUpdate(UUID receiptId, UUID userId);
 
   List<ReceiptSession> findPage(
-      UUID userId,
-      String status,
-      OffsetDateTime cursorCreatedAt,
-      UUID cursorId,
-      int limit);
+      UUID userId, String status, OffsetDateTime cursorCreatedAt, UUID cursorId, int limit);
 
   List<ReceiptSession> findExpiredAwaitingUpload(OffsetDateTime now);
 }

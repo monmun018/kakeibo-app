@@ -14,7 +14,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import kakeibo.contexts.receipt.infrastructure.ReceiptProcessingException;
+import kakeibo.contexts.receipt.application.ReceiptProcessingException;
 import kakeibo.contexts.receipt.infrastructure.ReceiptProcessingProgress;
 import kakeibo.contexts.receipt.infrastructure.ocr.LambdaOcrS3Storage.StagedObject;
 import org.slf4j.Logger;

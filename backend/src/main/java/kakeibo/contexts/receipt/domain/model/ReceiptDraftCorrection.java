@@ -12,7 +12,9 @@ import lombok.Setter;
 public class ReceiptDraftCorrection {
   private UUID id;
   private UUID draftId;
+  private ReceiptDraft draft;
   private UUID receiptId;
+  private ReceiptSession receipt;
   private UUID userId;
   private long sourceVersion;
   private long targetVersion;
@@ -20,4 +22,14 @@ public class ReceiptDraftCorrection {
   private String correctionsJson;
   private OffsetDateTime createdAt;
   private OffsetDateTime confirmedAt;
+
+  public void setDraft(ReceiptDraft draft) {
+    this.draft = draft;
+    this.draftId = draft == null ? null : draft.getId();
+  }
+
+  public void setReceipt(ReceiptSession receipt) {
+    this.receipt = receipt;
+    this.receiptId = receipt == null ? null : receipt.getId();
+  }
 }
