@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import kakeibo.contexts.accounts.domain.AccountType;
+import kakeibo.contexts.ledger.account.domain.AccountType;
 import kakeibo.sharedkernel.domain.Currency;
 
 public class AccountDtos {

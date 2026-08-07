@@ -5,13 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import kakeibo.api.error.NotFoundException;
-import kakeibo.contexts.accounts.infrastructure.persistence.AccountEntity;
-import kakeibo.contexts.accounts.infrastructure.persistence.AccountRepository;
-import kakeibo.contexts.categories.infrastructure.persistence.CategoryEntity;
-import kakeibo.contexts.categories.infrastructure.persistence.CategoryRepository;
-import kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
-import kakeibo.contexts.identity.infrastructure.persistence.UserRepository;
+import kakeibo.contexts.identity.application.port.IdentityUserAccessPort;
 import kakeibo.contexts.imports.MobilePdfUtils;
 import kakeibo.contexts.imports.ParseOptions;
 import kakeibo.contexts.imports.ParseResult;
@@ -30,8 +24,13 @@ import kakeibo.contexts.imports.application.TransactionImportApplicationService.
 import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportWarningResult;
 import kakeibo.contexts.imports.application.TransactionImportApplicationService.PreviewImportCommand;
 import kakeibo.contexts.imports.application.port.ImportWorkflowPort;
-import kakeibo.contexts.transactions.infrastructure.persistence.TransactionImportSessionEntity;
-import kakeibo.contexts.transactions.infrastructure.persistence.TransactionImportSessionRepository;
+import kakeibo.contexts.imports.persistence.TransactionImportSessionEntity;
+import kakeibo.contexts.imports.persistence.TransactionImportSessionRepository;
+import kakeibo.contexts.ledger.transaction.application.port.TransactionAccountPort;
+import kakeibo.contexts.ledger.transaction.application.port.TransactionAccountPort.AccountRef;
+import kakeibo.contexts.ledger.transaction.application.port.TransactionCategoryPort;
+import kakeibo.contexts.ledger.transaction.application.port.TransactionCategoryPort.OwnedCategory;
+import kakeibo.sharedkernel.application.NotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -41,23 +40,23 @@ import org.springframework.transaction.annotation.Transactional;
 public class TransactionImportService implements ImportWorkflowPort {
 
   private final TransactionImportSessionRepository sessionRepository;
-  private final UserRepository userRepository;
-  private final AccountRepository accountRepository;
-  private final CategoryRepository categoryRepository;
+  private final IdentityUserAccessPort identityUsers;
+  private final TransactionAccountPort accounts;
+  private final TransactionCategoryPort categories;
   private final ImportSessionMapper importSessionMapper;
   private final ImportCommitProcessor importCommitProcessor;
 
   public TransactionImportService(
       TransactionImportSessionRepository sessionRepository,
-      UserRepository userRepository,
-      AccountRepository accountRepository,
-      CategoryRepository categoryRepository,
+      IdentityUserAccessPort identityUsers,
+      TransactionAccountPort accounts,
+      TransactionCategoryPort categories,
       ImportSessionMapper importSessionMapper,
       ImportCommitProcessor importCommitProcessor) {
     this.sessionRepository = sessionRepository;
-    this.userRepository = userRepository;
-    this.accountRepository = accountRepository;
-    this.categoryRepository = categoryRepository;
+    this.identityUsers = identityUsers;
+    this.accounts = accounts;
+    this.categories = categories;
     this.importSessionMapper = importSessionMapper;
     this.importCommitProcessor = importCommitProcessor;
   }
@@ -67,10 +66,9 @@ public class TransactionImportService implements ImportWorkflowPort {
   public ImportPreviewResult preview(PreviewImportCommand command) {
     ImportSourceFile file = command.file();
     validateFile(file);
-    UserEntity user =
-        userRepository
-            .findById(command.userId())
-            .orElseThrow(() -> new NotFoundException("User not found"));
+    identityUsers
+        .findById(command.userId())
+        .orElseThrow(() -> new NotFoundException("User not found"));
 
     ParseOptions options =
         buildOptions(
@@ -90,7 +88,7 @@ public class TransactionImportService implements ImportWorkflowPort {
     TransactionImportSessionEntity saved =
         sessionRepository.save(
             importSessionMapper.newSession(
-                user, options, result, metadata, items, warnings, stats, file.bytes()));
+                command.userId(), options, result, metadata, items, warnings, stats, file.bytes()));
     return new ImportPreviewResult(
         saved.getId(), result.parserVersion(), metadata, stats, items, warnings);
   }
@@ -103,32 +101,21 @@ public class TransactionImportService implements ImportWorkflowPort {
     }
     TransactionImportSessionEntity session =
         sessionRepository
-            .findByIdAndUser_IdAndExpiresAtAfter(
+            .findByIdAndUserIdAndExpiresAtAfter(
                 command.previewId(), command.userId(), OffsetDateTime.now())
             .orElseThrow(() -> new NotFoundException("Preview not found or expired"));
 
     ImportPreviewResult preview = importSessionMapper.restorePreview(session);
-    AccountEntity account =
-        accountRepository
-            .findById(command.accountId())
-            .orElseThrow(() -> new NotFoundException("Account not found"));
-    if (!account.getUser().getId().equals(command.userId())) {
-      throw new NotFoundException("Account not found");
-    }
+    AccountRef account =
+        accounts.requireOwned(command.userId(), command.accountId(), "Account not found");
 
-    CategoryEntity category = null;
+    OwnedCategory category = null;
     if (command.categoryId() != null) {
-      category =
-          categoryRepository
-              .findById(command.categoryId())
-              .orElseThrow(() -> new NotFoundException("Category not found"));
-      if (!category.getUser().getId().equals(command.userId())) {
-        throw new NotFoundException("Category not found");
-      }
+      category = categories.requireOwned(command.userId(), command.categoryId());
     }
 
     ImportCommitResult result = importCommitProcessor.commit(command, preview, account, category);
-    session.setAccount(account);
+    session.setAccountId(account.id());
     sessionRepository.save(session);
     return result;
   }
@@ -139,7 +126,7 @@ public class TransactionImportService implements ImportWorkflowPort {
     int safePage = Math.max(query.page(), 0);
     int safeSize = Math.min(Math.max(query.size(), 1), 100);
     Page<TransactionImportSessionEntity> resultPage =
-        sessionRepository.findByUser_IdOrderByCreatedAtDesc(
+        sessionRepository.findByUserIdOrderByCreatedAtDesc(
             query.userId(), PageRequest.of(safePage, safeSize));
     List<ImportHistoryItemResult> items =
         resultPage.getContent().stream().map(importSessionMapper::toHistoryItem).toList();
@@ -152,10 +139,10 @@ public class TransactionImportService implements ImportWorkflowPort {
   public ImportHistoryDetailResult historyDetail(ImportHistoryDetailQuery query) {
     TransactionImportSessionEntity session =
         sessionRepository
-            .findByIdAndUser_Id(query.sessionId(), query.userId())
+            .findByIdAndUserId(query.sessionId(), query.userId())
             .orElseThrow(() -> new NotFoundException("Import history record not found"));
     ImportPreviewResult preview = importSessionMapper.restorePreview(session);
-    UUID accountId = session.getAccount() != null ? session.getAccount().getId() : null;
+    UUID accountId = session.getAccountId();
     return new ImportHistoryDetailResult(
         session.getId(),
         session.getParserVersion(),

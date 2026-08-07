@@ -7,8 +7,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import kakeibo.contexts.transactions.domain.ReadTransactionType;
-import kakeibo.contexts.transactions.domain.TransactionType;
+import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
+import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.sharedkernel.domain.Currency;
 
 public class TransactionDtos {

@@ -12,14 +12,14 @@ import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.identity.application.port.IdentityUserAccessPort;
 import kakeibo.contexts.identity.application.port.IdentityUserAccessPort.IdentityUser;
+import kakeibo.contexts.identity.application.port.PasswordHashingPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 class UserProfileApplicationServiceTest {
 
   private final IdentityUserAccessPort identityUserAccessPort = mock(IdentityUserAccessPort.class);
-  private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+  private final PasswordHashingPort passwordEncoder = mock(PasswordHashingPort.class);
 
   private UserProfileApplicationService service;
 
@@ -70,7 +70,7 @@ class UserProfileApplicationServiceTest {
             OffsetDateTime.now().minusDays(1));
 
     when(identityUserAccessPort.findById(userId)).thenReturn(Optional.of(user));
-    when(passwordEncoder.encode("new-password")).thenReturn("encoded-password");
+    when(passwordEncoder.hash("new-password")).thenReturn("encoded-password");
 
     assertThatCode(
             () ->

@@ -14,7 +14,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import kakeibo.contexts.categories.infrastructure.persistence.CategoryEntity;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -54,9 +53,8 @@ public class ReceiptDraftEntity {
   @Column(name = "total")
   private BigDecimal total;
 
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "category_id")
-  private CategoryEntity category;
+  @Column(name = "category_id")
+  private UUID categoryId;
 
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(name = "warnings_json", nullable = false, columnDefinition = "jsonb")

@@ -3,11 +3,11 @@ package kakeibo.contexts.identity.infrastructure.external;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.api.error.NotFoundException;
 import kakeibo.contexts.identity.application.port.PasswordResetTokenStorePort;
 import kakeibo.contexts.identity.infrastructure.persistence.PasswordResetTokenEntity;
 import kakeibo.contexts.identity.infrastructure.persistence.PasswordResetTokenRepository;
 import kakeibo.contexts.identity.infrastructure.persistence.UserRepository;
+import kakeibo.sharedkernel.application.NotFoundException;
 import org.springframework.stereotype.Component;
 
 @Component

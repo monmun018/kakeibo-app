@@ -4,14 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import kakeibo.api.controller.GlobalExceptionHandler;
 import kakeibo.api.error.ApiErrorResponse;
-import kakeibo.api.error.ConflictException;
-import kakeibo.api.error.ImportConflictException;
-import kakeibo.api.error.NotFoundException;
-import kakeibo.api.error.UnprocessableException;
 import kakeibo.contexts.identity.application.AuthEmailAlreadyRegisteredException;
 import kakeibo.contexts.identity.application.AuthGoogleFailedException;
 import kakeibo.contexts.identity.application.AuthInvalidCredentialsException;
 import kakeibo.contexts.identity.application.AuthRateLimitedException;
+import kakeibo.contexts.imports.application.ImportConflictException;
+import kakeibo.sharedkernel.application.ConflictException;
+import kakeibo.sharedkernel.application.NotFoundException;
+import kakeibo.sharedkernel.application.UnprocessableException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;

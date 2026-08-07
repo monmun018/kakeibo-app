@@ -12,13 +12,13 @@ import org.springframework.data.repository.query.Param;
 
 public interface ReceiptSessionRepository extends JpaRepository<ReceiptSessionEntity, UUID> {
 
-  Optional<ReceiptSessionEntity> findByIdAndUser_Id(UUID id, UUID userId);
+  Optional<ReceiptSessionEntity> findByIdAndUserId(UUID id, UUID userId);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(
       """
             select r from ReceiptSessionEntity r
-            where r.id = :receiptId and r.user.id = :userId
+            where r.id = :receiptId and r.userId = :userId
             """)
   Optional<ReceiptSessionEntity> findForUpdate(
       @Param("receiptId") UUID receiptId, @Param("userId") UUID userId);

@@ -2,7 +2,7 @@ package kakeibo.contexts.receipt.infrastructure.messaging;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import kakeibo.contexts.receipt.infrastructure.external.ReceiptOcrApplicationService;
+import kakeibo.contexts.receipt.application.ReceiptOcrApplicationService;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;

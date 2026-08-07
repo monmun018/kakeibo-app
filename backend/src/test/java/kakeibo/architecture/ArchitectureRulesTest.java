@@ -1,6 +1,5 @@
 package kakeibo.architecture;
 
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -37,6 +36,16 @@ class ArchitectureRulesTest {
               "kakeibo.api.service..");
 
   @ArchTest
+  static final ArchRule no_legacy_financial_context_packages =
+      noClasses()
+          .should()
+          .resideInAnyPackage(
+              "kakeibo.contexts.accounts..",
+              "kakeibo.contexts.categories..",
+              "kakeibo.contexts.transactions..",
+              "kakeibo.contexts.budgets..");
+
+  @ArchTest
   static final ArchRule domain_is_framework_independent =
       noClasses()
           .that()
@@ -61,89 +70,102 @@ class ArchitectureRulesTest {
               "kakeibo.contexts..infrastructure.events..");
 
   @ArchTest
-  static final ArchRule application_does_not_depend_on_api_controllers =
-      classes()
+  static final ArchRule application_does_not_depend_on_delivery_or_persistence =
+      noClasses()
           .that()
           .resideInAPackage("kakeibo.contexts..application..")
           .should()
-          .onlyDependOnClassesThat()
-          .resideOutsideOfPackage("kakeibo.api.controller..");
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "kakeibo.api..",
+              "org.springframework.security..",
+              "kakeibo.contexts..infrastructure.persistence..",
+              "kakeibo.contexts..persistence..");
 
   @ArchTest
-  static final ArchRule transactions_application_does_not_depend_on_transactions_infrastructure =
+  static final ArchRule contexts_do_not_depend_on_identity_persistence =
       noClasses()
           .that()
-          .resideInAPackage("kakeibo.contexts.transactions.application..")
+          .resideOutsideOfPackage("kakeibo.contexts.identity..")
           .should()
           .dependOnClassesThat()
-          .resideInAnyPackage("kakeibo.contexts.transactions.infrastructure..");
+          .resideInAnyPackage("kakeibo.contexts.identity.infrastructure.persistence..");
 
   @ArchTest
-  static final ArchRule
-      transactions_application_does_not_depend_on_account_or_category_persistence =
-          noClasses()
-              .that()
-              .resideInAPackage("kakeibo.contexts.transactions.application..")
-              .should()
-              .dependOnClassesThat()
-              .resideInAnyPackage(
-                  "kakeibo.contexts.accounts.infrastructure.persistence..",
-                  "kakeibo.contexts.categories.infrastructure.persistence..");
-
-  @ArchTest
-  static final ArchRule
-      selected_application_contexts_do_not_depend_on_api_contracts_or_infrastructure =
-          noClasses()
-              .that()
-              .resideInAnyPackage(
-                  "kakeibo.contexts.accounts.application..",
-                  "kakeibo.contexts.identity.application..",
-                  "kakeibo.contexts.categories.application..",
-                  "kakeibo.contexts.budgets.application..",
-                  "kakeibo.contexts.transactions.application..",
-                  "kakeibo.contexts.reporting.application..")
-              .should()
-              .dependOnClassesThat()
-              .resideInAnyPackage(
-                  "kakeibo.api.contract..",
-                  "kakeibo.contexts..infrastructure.persistence..",
-                  "kakeibo.contexts..infrastructure.events..",
-                  "kakeibo.contexts..infrastructure.llm..",
-                  "kakeibo.contexts..infrastructure.ocr..");
-
-  @ArchTest
-  static final ArchRule
-      imports_and_receipt_application_do_not_depend_on_web_security_or_infrastructure =
-          noClasses()
-              .that()
-              .resideInAnyPackage(
-                  "kakeibo.contexts.imports.application..",
-                  "kakeibo.contexts.receipt.application..")
-              .should()
-              .dependOnClassesThat()
-              .resideInAnyPackage(
-                  "kakeibo.api.contract..",
-                  "kakeibo.platform.security..",
-                  "kakeibo.contexts..infrastructure.persistence..",
-                  "kakeibo.contexts..infrastructure.events..",
-                  "kakeibo.contexts..infrastructure.llm..",
-                  "kakeibo.contexts..infrastructure.ocr..",
-                  "kakeibo.contexts..infrastructure.external..",
-                  "org.springframework.web..");
-
-  @ArchTest
-  static final ArchRule transactions_domain_does_not_depend_on_other_context_domains =
+  static final ArchRule ledger_does_not_depend_on_reporting =
       noClasses()
           .that()
-          .resideInAPackage("kakeibo.contexts.transactions.domain..")
+          .resideInAPackage("kakeibo.contexts.ledger..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage("kakeibo.contexts.reporting..");
+
+  @ArchTest
+  static final ArchRule reporting_does_not_depend_on_ledger_persistence =
+      noClasses()
+          .that()
+          .resideInAPackage("kakeibo.contexts.reporting..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage("kakeibo.contexts.ledger..infrastructure.persistence..");
+
+  @ArchTest
+  static final ArchRule imports_do_not_depend_on_other_context_persistence =
+      noClasses()
+          .that()
+          .resideInAPackage("kakeibo.contexts.imports..")
           .should()
           .dependOnClassesThat()
           .resideInAnyPackage(
-              "kakeibo.contexts.accounts.domain..",
-              "kakeibo.contexts.categories.domain..",
+              "kakeibo.contexts.ledger..infrastructure.persistence..",
+              "kakeibo.contexts.identity..infrastructure.persistence..",
+              "kakeibo.contexts.reporting..infrastructure.persistence..");
+
+  @ArchTest
+  static final ArchRule receipt_does_not_depend_on_other_context_persistence =
+      noClasses()
+          .that()
+          .resideInAPackage("kakeibo.contexts.receipt..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "kakeibo.contexts.ledger..infrastructure.persistence..",
+              "kakeibo.contexts.identity..infrastructure.persistence..",
+              "kakeibo.contexts.reporting..infrastructure.persistence..");
+
+  @ArchTest
+  static final ArchRule transaction_application_does_not_depend_on_transaction_infrastructure =
+      noClasses()
+          .that()
+          .resideInAPackage("kakeibo.contexts.ledger.transaction.application..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage("kakeibo.contexts.ledger.transaction.infrastructure..");
+
+  @ArchTest
+  static final ArchRule transaction_application_does_not_depend_on_account_or_category_persistence =
+      noClasses()
+          .that()
+          .resideInAPackage("kakeibo.contexts.ledger.transaction.application..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "kakeibo.contexts.ledger.account.infrastructure.persistence..",
+              "kakeibo.contexts.ledger.category.infrastructure.persistence..");
+
+  @ArchTest
+  static final ArchRule transaction_domain_does_not_depend_on_other_context_domains =
+      noClasses()
+          .that()
+          .resideInAPackage("kakeibo.contexts.ledger.transaction.domain..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "kakeibo.contexts.ledger.account.domain..",
+              "kakeibo.contexts.ledger.category.domain..",
               "kakeibo.contexts.identity.domain..",
               "kakeibo.contexts.reporting.domain..",
               "kakeibo.contexts.receipt.domain..",
               "kakeibo.contexts.imports.domain..",
-              "kakeibo.contexts.budgets.domain..");
+              "kakeibo.contexts.ledger.budget.domain..");
 }

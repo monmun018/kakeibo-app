@@ -14,23 +14,26 @@ backend/src/main/java/kakeibo
 ├── api
 │   ├── contract
 │   ├── controller
-│   ├── error
 │   └── mapper
 ├── bootstrap
 ├── contexts
-│   ├── accounts
-│   ├── budgets
-│   ├── categories
 │   ├── identity
 │   ├── imports
+│   ├── ledger
+│   │   ├── account
+│   │   ├── budget
+│   │   ├── category
+│   │   └── transaction
 │   ├── receipt
 │   ├── reporting
-│   └── transactions
 ├── platform
 │   ├── config
+│   ├── messaging
+│   │   └── outbox
 │   ├── observability
 │   └── security
 └── sharedkernel
+    ├── application
     └── domain
 ```
 
@@ -59,7 +62,7 @@ contexts/<context>
 
 Mẫu dưới đây dùng placeholder tổng quát:
 
-- `{context}`: bounded context hoặc feature area, ví dụ `accounts`, `transactions`, `receipt`.
+- `{context}`: bounded context hoặc feature area, ví dụ `ledger/transaction`, `reporting`, `receipt`.
 - `{Item}`: aggregate/entity chính trong context, ví dụ `Account`, `Transaction`, `Receipt`.
 
 ```text
@@ -141,9 +144,10 @@ contexts/{context}
 
 ## Trạng thái hiện tại của code
 
-- Một số package con hiện chỉ có `package-info.java`. Đây là slot kiến trúc được scaffold sẵn để giữ layout DDD/hexagonal, không có nghĩa là đã có implementation trong package đó.
-- Một số context hiện còn đặt class trực tiếp dưới `domain`, `application`, hoặc `infrastructure/persistence` thay vì tách sâu vào `model`, `usecase`, `entity`, `repository`, `adapter`.
-- Khi thêm hoặc refactor code mới, ưu tiên đi theo ý định package ở trên nếu thay đổi đủ lớn. Với thay đổi nhỏ, giữ nhất quán với context hiện tại để tránh churn không cần thiết.
+- Chỉ tạo package khi có implementation thực tế; không scaffold cây DDD bằng `package-info.java` rỗng.
+- Class có thể nằm trực tiếp dưới `application`, `domain`, hoặc `infrastructure/persistence` khi chưa cần một lớp phân cấp sâu hơn.
+- `receipt.workflow` giữ orchestration chi tiết; `receipt.application` là façade ổn định cho API và integration.
+- `imports.persistence` sở hữu import session; outbox dùng chung thuộc `platform.messaging.outbox`.
 
 ## Ngoại lệ đáng chú ý
 - `transactions.infrastructure.events`
@@ -154,16 +158,11 @@ contexts/{context}
 ## Tóm tắt ownership
 - `identity`
   - auth flows, profile, token lifecycle
-- `accounts`
-  - vòng đời account và orchestration liên quan đến balance
-- `categories`
-  - vòng đời category và usage guards
-- `transactions`
-  - luồng ghi ledger, query path, projections, hạ tầng kiểu outbox
-- `budgets`
-  - mục tiêu budget và truy vấn chi tiêu
+- `ledger`
+  - chứa bốn feature `account`, `category`, `transaction`, `budget`
+  - sở hữu vòng đời dữ liệu tài chính và các application contract đọc/ghi ledger
 - `reporting`
-  - tổng hợp theo tháng, góc nhìn lịch, snapshots
+  - read-side một chiều trên ledger: tổng hợp tháng, lịch, cashflow, net worth, snapshots
 - `imports`
   - các flow preview/commit/history của import
 - `receipt`
@@ -173,6 +172,8 @@ contexts/{context}
 - `api.controller` nên ánh xạ HTTP contracts sang application commands/queries.
 - `application` nên phụ thuộc vào domain và ports, không phụ thuộc vào HTTP DTOs hay persistence classes.
 - `infrastructure` nên triển khai ports và chứa chi tiết external/persistence.
+- Context không import entity/repository persistence của context khác; liên kết xuyên context lưu bằng scalar ID và gọi qua application contract.
+- `ledger` không phụ thuộc ngược vào `reporting`, `imports`, hoặc `receipt`.
 - `sharedkernel` chỉ nên chứa shared domain primitives nhỏ gọn.
 
 ## Tài liệu liên quan

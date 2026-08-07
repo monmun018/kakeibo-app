@@ -9,15 +9,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import kakeibo.contexts.identity.application.port.IdentityUserAccessPort;
+import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
 import kakeibo.contexts.reporting.application.port.MonthlySnapshotStorePort.CategorySnapshot;
 import kakeibo.contexts.reporting.application.port.MonthlySnapshotStorePort.CurrencySnapshot;
 import kakeibo.contexts.reporting.application.port.ReportingCategoryPort;
 import kakeibo.contexts.reporting.application.port.ReportingReadPort;
-import kakeibo.contexts.transactions.application.CalendarDayQueryHandler;
-import kakeibo.contexts.transactions.application.CalendarDayResult;
-import kakeibo.contexts.transactions.application.CalendarMonthQueryHandler;
-import kakeibo.contexts.transactions.application.CalendarMonthResult;
-import kakeibo.contexts.transactions.domain.ReadTransactionType;
 import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
 import org.springframework.stereotype.Service;
@@ -32,8 +28,7 @@ public class ReportingApplicationService {
   private final CalendarMonthQueryHandler calendarMonthQueryHandler;
   private final CalendarDayQueryHandler calendarDayQueryHandler;
   private final NetWorthQueryHandler netWorthQueryHandler;
-  private final kakeibo.contexts.transactions.application.CashflowRangeQueryHandler
-      cashflowRangeQueryHandler;
+  private final CashflowRangeQueryHandler cashflowRangeQueryHandler;
   private final FxConversionService fxConversionService;
   private final IdentityUserAccessPort identityUserAccessPort;
 
@@ -44,7 +39,7 @@ public class ReportingApplicationService {
       CalendarMonthQueryHandler calendarMonthQueryHandler,
       CalendarDayQueryHandler calendarDayQueryHandler,
       NetWorthQueryHandler netWorthQueryHandler,
-      kakeibo.contexts.transactions.application.CashflowRangeQueryHandler cashflowRangeQueryHandler,
+      CashflowRangeQueryHandler cashflowRangeQueryHandler,
       FxConversionService fxConversionService,
       IdentityUserAccessPort identityUserAccessPort) {
     this.monthlyReportSnapshotService = monthlyReportSnapshotService;
@@ -92,8 +87,7 @@ public class ReportingApplicationService {
   }
 
   @Transactional(readOnly = true)
-  public kakeibo.contexts.transactions.application.CashflowRangeResult cashflowRange(
-      UUID userId, LocalDate from, LocalDate to) {
+  public CashflowRangeResult cashflowRange(UUID userId, LocalDate from, LocalDate to) {
     return cashflowRangeQueryHandler.handle(userId, from, to);
   }
 

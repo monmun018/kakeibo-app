@@ -18,8 +18,6 @@ import kakeibo.contexts.reporting.application.port.MonthlySnapshotStorePort.Cate
 import kakeibo.contexts.reporting.application.port.MonthlySnapshotStorePort.CurrencySnapshot;
 import kakeibo.contexts.reporting.application.port.ReportingCategoryPort;
 import kakeibo.contexts.reporting.application.port.ReportingReadPort;
-import kakeibo.contexts.transactions.application.CalendarDayQueryHandler;
-import kakeibo.contexts.transactions.application.CalendarMonthQueryHandler;
 import kakeibo.sharedkernel.domain.Currency;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,7 +36,7 @@ class ReportingApplicationServiceTest {
   @Mock private NetWorthQueryHandler netWorthQueryHandler;
 
   @Mock
-  private kakeibo.contexts.transactions.application.CashflowRangeQueryHandler
+  private kakeibo.contexts.reporting.application.CashflowRangeQueryHandler
       cashflowRangeQueryHandler;
 
   @Mock private FxConversionService fxConversionService;
