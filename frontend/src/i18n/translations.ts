@@ -29,6 +29,7 @@ export const translations: Record<Locale, Record<string, any>> = {
       },
       codes: {
         NETWORK_ERROR: { title: "Cannot connect to the system", description: "Check your connection and try again." },
+        ACCOUNT_HAS_TRANSACTIONS: { title: "Account cannot be deleted", description: "Delete or move its transactions before deleting this account." },
         BAD_REQUEST: { title: "Some information is invalid", description: "Review your input and try again." },
         CONFLICT: { title: "The data has changed", description: "Refresh the latest data before continuing." },
         FEATURE_TEMP_DISABLED: { title: "Feature temporarily unavailable", description: "Please try again later." },
@@ -922,6 +923,7 @@ export const translations: Record<Locale, Record<string, any>> = {
       },
       codes: {
         NETWORK_ERROR: { title: "システムに接続できません", description: "接続を確認して、もう一度お試しください。" },
+        ACCOUNT_HAS_TRANSACTIONS: { title: "口座を削除できません", description: "この口座を削除する前に、取引を削除するか別の口座へ移動してください。" },
         BAD_REQUEST: { title: "入力内容が正しくありません", description: "入力内容を確認して、もう一度お試しください。" },
         CONFLICT: { title: "データが更新されています", description: "最新の情報を再読み込みしてから続行してください。" },
         FEATURE_TEMP_DISABLED: { title: "機能は一時的に利用できません", description: "しばらくしてからもう一度お試しください。" },
@@ -1809,6 +1811,7 @@ export const translations: Record<Locale, Record<string, any>> = {
       },
       codes: {
         NETWORK_ERROR: { title: "Không thể kết nối với hệ thống", description: "Kiểm tra kết nối mạng rồi thử lại." },
+        ACCOUNT_HAS_TRANSACTIONS: { title: "Không thể xóa tài khoản", description: "Hãy xóa hoặc chuyển các giao dịch trước khi xóa tài khoản này." },
         BAD_REQUEST: { title: "Thông tin gửi lên chưa hợp lệ", description: "Hãy kiểm tra lại các mục vừa nhập rồi thử lại." },
         CONFLICT: { title: "Dữ liệu đã thay đổi", description: "Hãy tải lại thông tin mới nhất trước khi tiếp tục." },
         FEATURE_TEMP_DISABLED: { title: "Tính năng đang tạm ngưng", description: "Vui lòng thử lại sau." },

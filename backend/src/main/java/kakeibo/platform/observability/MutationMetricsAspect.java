@@ -8,6 +8,7 @@ import kakeibo.contexts.imports.EncryptedPdfException;
 import kakeibo.contexts.imports.ParseFailureException;
 import kakeibo.contexts.imports.UnsupportedFormatException;
 import kakeibo.contexts.imports.application.ImportConflictException;
+import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.application.UnprocessableException;
@@ -63,6 +64,9 @@ public class MutationMetricsAspect {
     }
     if (throwable instanceof ImportConflictException) {
       return "IMPORT_CONFLICT";
+    }
+    if (throwable instanceof AccountHasTransactionsException) {
+      return "ACCOUNT_HAS_TRANSACTIONS";
     }
     if (throwable instanceof ConflictException) {
       return "CONFLICT";

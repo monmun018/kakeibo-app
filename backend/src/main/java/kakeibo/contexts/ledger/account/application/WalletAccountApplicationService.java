@@ -173,7 +173,7 @@ public class WalletAccountApplicationService {
   public void delete(DeleteAccountCommand command) {
     walletAccountStorePort.purgeSoftDeletedTransactions(command.userId(), command.accountId());
     if (walletAccountStorePort.hasTransactions(command.userId(), command.accountId())) {
-      throw new IllegalArgumentException("Cannot delete account with existing transactions");
+      throw new AccountHasTransactionsException();
     }
     walletAccountStorePort.deleteOwned(command.userId(), command.accountId());
   }

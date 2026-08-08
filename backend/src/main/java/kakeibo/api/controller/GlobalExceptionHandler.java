@@ -14,6 +14,7 @@ import kakeibo.contexts.imports.EncryptedPdfException;
 import kakeibo.contexts.imports.ParseFailureException;
 import kakeibo.contexts.imports.UnsupportedFormatException;
 import kakeibo.contexts.imports.application.ImportConflictException;
+import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
 import kakeibo.platform.observability.RequestCorrelationFilter;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
@@ -94,6 +95,21 @@ public class GlobalExceptionHandler {
     logWarn(request, HttpStatus.CONFLICT, "IMPORT_CONFLICT", ex);
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(ApiErrorResponse.of("IMPORT_CONFLICT", ex.getMessage()));
+  }
+
+  /**
+   * Maps the account deletion invariant to a stable client-facing conflict contract.
+   *
+   * @param ex domain failure raised when active transactions reference the account
+   * @param request current request used for correlation-aware logging
+   * @return a conflict response identified by {@code ACCOUNT_HAS_TRANSACTIONS}
+   */
+  @ExceptionHandler(AccountHasTransactionsException.class)
+  public ResponseEntity<ApiErrorResponse> handleAccountHasTransactions(
+      AccountHasTransactionsException ex, HttpServletRequest request) {
+    logWarn(request, HttpStatus.CONFLICT, "ACCOUNT_HAS_TRANSACTIONS", ex);
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiErrorResponse.of("ACCOUNT_HAS_TRANSACTIONS", ex.getMessage()));
   }
 
   public ResponseEntity<ApiErrorResponse> handleConflict(ConflictException ex) {

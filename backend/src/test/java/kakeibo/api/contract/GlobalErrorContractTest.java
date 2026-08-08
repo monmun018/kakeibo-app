@@ -9,6 +9,7 @@ import kakeibo.contexts.identity.application.AuthGoogleFailedException;
 import kakeibo.contexts.identity.application.AuthInvalidCredentialsException;
 import kakeibo.contexts.identity.application.AuthRateLimitedException;
 import kakeibo.contexts.imports.application.ImportConflictException;
+import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.application.UnprocessableException;
@@ -39,6 +40,17 @@ class GlobalErrorContractTest {
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     assertThat(response.getBody()).isNotNull();
     assertThat(response.getBody().error().code()).isEqualTo("CONFLICT");
+  }
+
+  @Test
+  void account_has_transactions_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleAccountHasTransactions(new AccountHasTransactionsException(), request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("ACCOUNT_HAS_TRANSACTIONS");
+    assertThat(response.getBody().error().message()).isEqualTo("Account has existing transactions");
   }
 
   @Test
