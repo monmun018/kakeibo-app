@@ -158,6 +158,21 @@ class WalletAccountApplicationServiceTest {
     inOrder.verify(walletAccountStorePort).deleteOwned(userId, accountId);
   }
 
+  @Test
+  void delete_rejectsAccountsWithExistingTransactionsUsingDomainException() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+
+    when(walletAccountStorePort.hasTransactions(userId, accountId)).thenReturn(true);
+
+    assertThatThrownBy(
+            () ->
+                walletAccountApplicationService.delete(new DeleteAccountCommand(userId, accountId)))
+        .isInstanceOf(AccountHasTransactionsException.class)
+        .hasMessage("Account has existing transactions");
+    verify(walletAccountStorePort, never()).deleteOwned(userId, accountId);
+  }
+
   private WalletAccount wallet(
       UUID accountId, UUID userId, String currency, BigDecimal balanceSnapshot) {
     return new WalletAccount(

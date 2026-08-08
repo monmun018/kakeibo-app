@@ -5,6 +5,8 @@ import { translate } from "../components/i18n-provider";
 const messages: Record<string, string> = {
   "apiErrors.codes.VALIDATION_ERROR.title": "Some information needs attention",
   "apiErrors.codes.VALIDATION_ERROR.description": "Correct the indicated fields and try again.",
+  "apiErrors.codes.BAD_REQUEST.title": "Some information is invalid",
+  "apiErrors.codes.BAD_REQUEST.description": "Review your input and try again.",
   "apiErrors.codes.INTERNAL_ERROR.title": "The request could not be processed",
   "apiErrors.codes.INTERNAL_ERROR.description": "Your data was not changed. Please try again later.",
   "apiErrors.codes.NETWORK_ERROR.title": "Cannot connect to the system",
@@ -39,6 +41,48 @@ describe("API error presentation", () => {
     expect(result.description).toContain("Amount: Must be greater than zero.");
     expect(result.description).toContain("Account: This field is required.");
     expect(result.description).not.toContain("VALIDATION_ERROR");
+  });
+
+  it("localizes the account-has-transactions contract without trusting server wording", () => {
+    const expected = {
+      en: {
+        title: "Account cannot be deleted",
+        description: "Delete or move its transactions before deleting this account.",
+      },
+      ja: {
+        title: "口座を削除できません",
+        description: "この口座を削除する前に、取引を削除するか別の口座へ移動してください。",
+      },
+      vi: {
+        title: "Không thể xóa tài khoản",
+        description: "Hãy xóa hoặc chuyển các giao dịch trước khi xóa tài khoản này.",
+      },
+    } as const;
+
+    for (const locale of ["en", "ja", "vi"] as const) {
+      const result = presentApiError({
+        error: {
+          code: "ACCOUNT_HAS_TRANSACTIONS",
+          message: "server wording is not a presentation contract",
+        },
+      }, (key, params) => translate(locale, key, params));
+
+      expect(result.title).toBe(expected[locale].title);
+      expect(result.description).toBe(expected[locale].description);
+      expect(result.description).not.toContain("server wording");
+    }
+  });
+
+  it("does not expose arbitrary BAD_REQUEST server messages", () => {
+    const result = presentApiError({
+      error: {
+        code: "BAD_REQUEST",
+        message: "internal parser detail",
+      },
+    }, t);
+
+    expect(result.description).toBe("Review your input and try again.");
+    expect(result.description).not.toContain("internal parser detail");
   });
 
   it("provides a recovery hint for server failures while preserving the support code", () => {

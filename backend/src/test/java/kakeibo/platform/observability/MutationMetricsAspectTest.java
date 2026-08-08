@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
@@ -62,6 +63,25 @@ class MutationMetricsAspectTest {
         .isEqualTo(1L);
   }
 
+  @Test
+  void recordsAccountHasTransactionsUsingTheHttpContractErrorCode() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    SampleMutationApi proxy = proxied(registry);
+
+    assertThatThrownBy(proxy::accountHasTransactions)
+        .isInstanceOf(AccountHasTransactionsException.class);
+
+    assertThat(
+            registry
+                .get("kakeibo_mutation_total")
+                .tag("action", "sample.account_delete")
+                .tag("result", "error")
+                .tag("error_code", "ACCOUNT_HAS_TRANSACTIONS")
+                .counter()
+                .count())
+        .isEqualTo(1.0);
+  }
+
   private SampleMutationApi proxied(SimpleMeterRegistry registry) {
     SampleMutationApi target = new SampleMutationApi();
     AspectJProxyFactory proxyFactory = new AspectJProxyFactory(target);
@@ -79,6 +99,11 @@ class MutationMetricsAspectTest {
     @MutationAction("sample.not_found")
     public String notFound() {
       throw new NotFoundException("Missing");
+    }
+
+    @MutationAction("sample.account_delete")
+    public String accountHasTransactions() {
+      throw new AccountHasTransactionsException();
     }
   }
 }
