@@ -1,0 +1,161 @@
+package kakeibo.api.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import kakeibo.api.contract.mailimport.MailImportDtos.BulkCandidateAction;
+import kakeibo.api.contract.mailimport.MailImportDtos.BulkCandidateRequest;
+import kakeibo.api.contract.mailimport.MailImportDtos.CandidateReviewRequest;
+import kakeibo.contexts.imports.mail.application.MailImportCandidateService;
+import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailImportQueryService;
+import kakeibo.contexts.imports.mail.application.MailImportRunService;
+import kakeibo.contexts.imports.mail.application.port.CandidatePage;
+import kakeibo.contexts.imports.mail.application.port.CandidateSort;
+import kakeibo.contexts.imports.mail.application.port.CandidateView;
+import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
+import kakeibo.platform.security.UserPrincipal;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Verifies normal authenticated Mail Import API mapping and boundary validation. */
+class MailImportControllerTest {
+  private static final UUID USER_ID = UUID.fromString("10000000-0000-0000-0000-000000000001");
+  private static final UUID OTHER_USER_ID = UUID.fromString("20000000-0000-0000-0000-000000000002");
+  private static final UUID CANDIDATE_ID = UUID.fromString("30000000-0000-0000-0000-000000000003");
+
+  private MailImportRunService runs;
+  private MailImportCandidateService candidates;
+  private MailImportQueryService queries;
+  private MailImportController controller;
+
+  @BeforeEach
+  void setUp() {
+    MailImportConnectionService connections = mock(MailImportConnectionService.class);
+    runs = mock(MailImportRunService.class);
+    candidates = mock(MailImportCandidateService.class);
+    queries = mock(MailImportQueryService.class);
+    controller = new MailImportController(connections, runs, candidates, queries);
+  }
+
+  @Test
+  void rejectsRangeOutsideStableImportWindow() {
+    assertThatThrownBy(
+            () ->
+                controller.createRun(
+                    user(),
+                    new kakeibo.api.contract.mailimport.MailImportDtos.CreateRunRequest("4m")))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void listsOnlyPrincipalOwnedCandidatesWithOpaqueCursor() {
+    CandidateView view =
+        new CandidateView(
+            CANDIDATE_ID,
+            CandidateStatus.PENDING_REVIEW,
+            3,
+            new BigDecimal("1200"),
+            LocalDate.parse("2026-08-01"),
+            "Mercari",
+            null,
+            null,
+            "note");
+    when(queries.findCandidates(
+            eq(USER_ID),
+            eq(CandidateStatus.PENDING_REVIEW),
+            any(),
+            eq(20),
+            eq(CandidateSort.TRANSACTION_DATE_DESC)))
+        .thenReturn(new CandidatePage(List.of(view), null, 1));
+
+    var response =
+        controller.listCandidates(user(), "PENDING_REVIEW", "transactionDate,desc", 20, null);
+
+    assertThat(response.items())
+        .singleElement()
+        .extracting(item -> item.id())
+        .isEqualTo(CANDIDATE_ID);
+    verify(queries)
+        .findCandidates(
+            eq(USER_ID),
+            eq(CandidateStatus.PENDING_REVIEW),
+            any(),
+            eq(20),
+            eq(CandidateSort.TRANSACTION_DATE_DESC));
+  }
+
+  @Test
+  void candidateReadUsesPrincipalInsteadOfClientSuppliedUser() {
+    when(queries.findCandidate(USER_ID, CANDIDATE_ID)).thenReturn(java.util.Optional.empty());
+
+    assertThatThrownBy(() -> controller.candidate(user(), CANDIDATE_ID))
+        .isInstanceOf(kakeibo.sharedkernel.application.NotFoundException.class);
+    verify(queries).findCandidate(USER_ID, CANDIDATE_ID);
+  }
+
+  @Test
+  void patchPassesExpectedVersionAndReviewFieldsToOwnedCandidate() {
+    CandidateReviewRequest request =
+        new CandidateReviewRequest(
+            7L, new BigDecimal("1800"), LocalDate.parse("2026-08-02"), "Store", null, null, "memo");
+    when(candidates.update(eq(USER_ID), eq(CANDIDATE_ID), eq(7L), any()))
+        .thenReturn(
+            new MailImportCandidateService.CandidateActionResult(
+                CANDIDATE_ID, "PENDING_REVIEW", 8));
+
+    var response = controller.updateCandidate(user(), CANDIDATE_ID, request);
+
+    assertThat(response.version()).isEqualTo(8);
+    verify(candidates).update(eq(USER_ID), eq(CANDIDATE_ID), eq(7L), any());
+  }
+
+  @Test
+  void rejectsMoreThanFiftyExplicitBulkIdsBeforeService() {
+    List<BulkCandidateAction> actions =
+        java.util.stream.IntStream.range(0, 51)
+            .mapToObj(index -> new BulkCandidateAction(UUID.randomUUID(), 0L))
+            .toList();
+
+    assertThatThrownBy(() -> controller.bulkDefer(user(), new BulkCandidateRequest(actions)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("MAIL_IMPORT_LIMIT_EXCEEDED");
+  }
+
+  @Test
+  void bulkDeferReturnsOrderedPartialOutcomes() {
+    UUID secondId = UUID.fromString("40000000-0000-0000-0000-000000000004");
+    BulkCandidateRequest request =
+        new BulkCandidateRequest(
+            List.of(
+                new BulkCandidateAction(CANDIDATE_ID, 2L), new BulkCandidateAction(secondId, 4L)));
+    when(candidates.bulkDefer(eq(USER_ID), any()))
+        .thenReturn(
+            new MailImportCandidateService.BulkCandidateActionResult(
+                List.of(
+                    new MailImportCandidateService.BulkCandidateOutcome(
+                        CANDIDATE_ID, "SUCCEEDED", 3L),
+                    new MailImportCandidateService.BulkCandidateOutcome(
+                        secondId, "VERSION_CONFLICT", null))));
+
+    var response = controller.bulkDefer(user(), request);
+
+    assertThat(response.outcomes())
+        .extracting(outcome -> outcome.candidateId())
+        .containsExactly(CANDIDATE_ID, secondId);
+    assertThat(response.outcomes().get(1).status()).isEqualTo("VERSION_CONFLICT");
+  }
+
+  private UserPrincipal user() {
+    return new UserPrincipal(USER_ID, "user@example.test", "USER");
+  }
+}

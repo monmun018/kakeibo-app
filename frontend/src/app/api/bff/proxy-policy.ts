@@ -48,6 +48,16 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
   if (path[0] === "drafts" && path.length === 2 && isId(path[1])) return normalizedMethod === "PATCH";
   if (path[0] === "drafts" && path.length === 3 && isId(path[1]) && path[2] === "confirm") return normalizedMethod === "POST";
 
+  if (exact(path, "mail-import", "connection")) return normalizedMethod === "GET" || normalizedMethod === "POST";
+  if (path[0] === "mail-import" && path[1] === "connection" && path.length === 3 && ["setup-complete", "rotate"].includes(path[2])) return normalizedMethod === "POST";
+  if (exact(path, "mail-import", "connection", "verification", "check")) return normalizedMethod === "POST";
+  if (exact(path, "mail-import", "runs")) return normalizedMethod === "GET" || normalizedMethod === "POST";
+  if (path[0] === "mail-import" && path[1] === "runs" && path.length === 3 && isId(path[2])) return normalizedMethod === "GET";
+  if (exact(path, "mail-import", "candidates")) return normalizedMethod === "GET";
+  if (path[0] === "mail-import" && path[1] === "candidates" && path.length === 3 && ["bulk-confirm", "bulk-defer", "bulk-discard"].includes(path[2])) return normalizedMethod === "POST";
+  if (path[0] === "mail-import" && path[1] === "candidates" && path.length === 3 && isId(path[2])) return normalizedMethod === "GET" || normalizedMethod === "PATCH";
+  if (path[0] === "mail-import" && path[1] === "candidates" && path.length === 4 && isId(path[2]) && ["confirm", "defer", "discard", "reopen"].includes(path[3])) return normalizedMethod === "POST";
+
   return false;
 }
 

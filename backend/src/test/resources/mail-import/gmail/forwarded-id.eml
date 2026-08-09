@@ -1,0 +1,29 @@
+Return-Path: <sender@example.test>
+Received: from relay.example.test (relay.example.test [192.0.2.10])
+        by mailbox.example.test with ESMTPS id fixture-forwarded-id-001
+        for <recipient@example.test>; Sat, 09 Aug 2026 09:00:00 +0000
+Authentication-Results: mailbox.example.test; spf=pass smtp.mailfrom=sender@example.test; dkim=pass header.d=example.test; dmarc=pass header.from=example.test
+ARC-Seal: i=1; a=rsa-sha256; d=example.test; s=fixture; t=1786266000; cv=none; b=synthetic-signature
+ARC-Message-Signature: i=1; a=rsa-sha256; d=example.test; s=fixture; h=from:to:subject:date:message-id; bh=synthetic-body-hash; b=synthetic-signature
+ARC-Authentication-Results: i=1; mailbox.example.test; spf=pass smtp.mailfrom=sender@example.test; dkim=pass header.d=example.test; dmarc=pass header.from=example.test
+From: Marketplace Notice <sender@example.test>
+To: Recipient <recipient@example.test>
+Subject: Fwd: Purchase confirmation
+Date: Sat, 09 Aug 2026 09:00:00 +0000
+Message-ID: <fixture-forwarded-id-001@example.test>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="fixture-forwarded-boundary"
+
+--fixture-forwarded-boundary
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+Forwarded marketplace notice for synthetic transaction TXN-0001.
+
+--fixture-forwarded-boundary
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+<p>Forwarded marketplace notice for synthetic transaction <strong>TXN-0001</strong>.</p>
+
+--fixture-forwarded-boundary--

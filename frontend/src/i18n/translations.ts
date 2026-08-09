@@ -6,6 +6,7 @@ export const defaultLocale: Locale = "en";
 
 export const translations: Record<Locale, Record<string, any>> = {
   en: {
+    mailImportDiscard: { detailTitle: "Discard candidate?", detailDescription: "Discard {merchant} permanently? This cannot be undone.", queueTitle: "Discard candidates?", queueDescription: "Discard {count} selected candidates permanently? This cannot be undone.", confirm: "Discard permanently" },
     notifications: { dismiss: "Dismiss notification" },
     apiErrors: {
       fallback: { title: "Unable to complete the request", description: "Please try again later." },
@@ -898,8 +899,20 @@ export const translations: Record<Locale, Record<string, any>> = {
         save: "Failed to save budget.",
       },
     },
+    mailImport: {
+      title: "Import from email", description: "Forward transaction email, then review every candidate before it reaches your ledger.",
+      ranges: { "2w": "Last 2 weeks", "1m": "Last month", "3m": "Last 3 months" },
+      errors: { connection: "Could not load the email connection.", redirect: "The verification destination was invalid.", run: "Could not load this import run.", candidates: "Could not load import candidates.", candidate: "Could not load this candidate.", amountInvalid: "Amount must be greater than zero.", accountJpyRequired: "Choose a JPY account.", expenseCategoryRequired: "Choose an expense category." },
+      connectionStatus: { ADDRESS_ISSUED: "Forwarding address issued", VERIFICATION_READY: "Verification link ready", VERIFICATION_OPENED: "Verification opened", SETUP_READY: "Setup ready", ACTIVE: "Active", DISABLED: "Disabled", ROTATED: "Rotated" },
+      onboarding: { eyebrow: "Mail import", title: "Set up email forwarding", forwarding: "Forward supported transaction emails to {address}.", loading: "Loading email import…", createConnection: "Create forwarding address", checkVerification: "Check verification", openVerification: "Open verification", completeSetup: "Finish setup", runTitle: "Start an import", range: "Period", startRun: "Start import", runStarted: "Import started.", runUnavailable: "Finish email forwarding setup before starting an import." },
+      run: { title: "Import progress", loading: "Loading import progress…", partial: "This import reached its safety limit. Choose a shorter period and start another import.", status: { QUEUED: "Queued", RUNNING: "Running", SUCCEEDED: "Succeeded", PARTIAL: "Partial", FAILED_RETRYABLE: "Retrying", FAILED_PERMANENT: "Failed", TIMED_OUT: "Timed out" } },
+      history: { empty: "No import runs yet." },
+      queue: { tabs: "Candidate status", pending: "Pending", deferred: "Deferred", confirmed: "Confirmed", discarded: "Discarded", loading: "Loading candidates…", selectPage: "Select all {count} items on this page", selectItem: "Select item", select: "Select", confirm: "Confirm {count}", defer: "Defer {count}", discard: "Discard {count}", bulkComplete: "Selected candidates were updated.", bulkPartial: "Bulk action results", status: "Status", statuses: { PENDING_REVIEW: "Pending", DEFERRED: "Deferred", CONFIRMED: "Confirmed", DISCARDED: "Discarded" }, outcome: { SUCCEEDED: "Updated", VERSION_CONFLICT: "Changed elsewhere", FAILED: "Not updated" }, unknownCandidate: "Selected candidate", sort: "Sort", sortNewest: "Newest transaction date", sortOldest: "Oldest transaction date", total: "{count} candidates", previous: "Previous", next: "Next", empty: "No candidates here", emptyDescription: "Candidates for this status will appear here when available." },
+      detail: { title: "Review email candidate", loading: "Loading candidate…", amount: "Amount", date: "Transaction date", merchant: "Merchant", account: "Account", category: "Category", note: "Note", chooseAccount: "Choose a JPY account", saved: "Candidate saved.", actionSaved: "Candidate status updated.", confirm: "Confirm", defer: "Defer", discard: "Discard", reopen: "Reopen" },
+    },
   },
   ja: {
+    mailImportDiscard: { detailTitle: "候補を破棄しますか？", detailDescription: "{merchant} を完全に破棄します。この操作は元に戻せません。", queueTitle: "候補を破棄しますか？", queueDescription: "選択した {count} 件の候補を完全に破棄します。この操作は元に戻せません。", confirm: "完全に破棄" },
     notifications: { dismiss: "通知を閉じる" },
     apiErrors: {
       fallback: { title: "リクエストを完了できません", description: "しばらくしてからもう一度お試しください。" },
@@ -1786,8 +1799,19 @@ export const translations: Record<Locale, Record<string, any>> = {
         save: "予算の保存に失敗しました。",
       },
     },
+    mailImport: {
+      title: "メールからインポート", description: "取引メールを転送し、台帳へ反映する前に候補を確認します。",
+      ranges: { "2w": "過去 2 週間", "1m": "過去 1 か月", "3m": "過去 3 か月" },
+      errors: { connection: "メール接続を読み込めませんでした。", redirect: "確認先が無効です。", run: "インポート実行を読み込めませんでした。", candidates: "候補を読み込めませんでした。", candidate: "候補を読み込めませんでした。", amountInvalid: "金額は 0 より大きくしてください。", accountJpyRequired: "JPY 口座を選択してください。", expenseCategoryRequired: "支出カテゴリを選択してください。" },
+      connectionStatus: { ADDRESS_ISSUED: "転送先を発行済み", VERIFICATION_READY: "確認リンクの準備完了", VERIFICATION_OPENED: "確認を開きました", SETUP_READY: "設定準備完了", ACTIVE: "有効", DISABLED: "無効", ROTATED: "変更済み" },
+      onboarding: { eyebrow: "メールインポート", title: "メール転送を設定", forwarding: "対応する取引メールを {address} に転送してください。", loading: "メールインポートを読み込み中…", createConnection: "転送先を作成", checkVerification: "確認をチェック", openVerification: "確認を開く", completeSetup: "設定を完了", runTitle: "インポートを開始", range: "期間", startRun: "インポートを開始", runStarted: "インポートを開始しました。", runUnavailable: "インポートを開始する前にメール転送の設定を完了してください。" },
+      run: { title: "インポート進行状況", loading: "進行状況を読み込み中…", partial: "安全上限に達しました。短い期間を選んで、もう一度インポートしてください。", status: { QUEUED: "待機中", RUNNING: "処理中", SUCCEEDED: "完了", PARTIAL: "一部完了", FAILED_RETRYABLE: "再試行中", FAILED_PERMANENT: "失敗", TIMED_OUT: "タイムアウト" } }, history: { empty: "インポート履歴はまだありません。" },
+      queue: { tabs: "候補ステータス", pending: "保留", deferred: "後で確認", confirmed: "確認済み", discarded: "破棄", loading: "候補を読み込み中…", selectPage: "このページの {count} 件をすべて選択", selectItem: "項目を選択", select: "選択", confirm: "{count} 件を確認", defer: "{count} 件を延期", discard: "{count} 件を破棄", bulkComplete: "選択した候補を更新しました。", bulkPartial: "一括操作の結果", status: "ステータス", statuses: { PENDING_REVIEW: "保留", DEFERRED: "後で確認", CONFIRMED: "確認済み", DISCARDED: "破棄" }, outcome: { SUCCEEDED: "更新済み", VERSION_CONFLICT: "変更されています", FAILED: "更新できませんでした" }, unknownCandidate: "選択した候補", sort: "並び順", sortNewest: "取引日の新しい順", sortOldest: "取引日の古い順", total: "{count} 件の候補", previous: "前へ", next: "次へ", empty: "候補はありません", emptyDescription: "このステータスの候補がある場合、ここに表示されます。" },
+      detail: { title: "メール候補を確認", loading: "候補を読み込み中…", amount: "金額", date: "取引日", merchant: "加盟店", account: "口座", category: "カテゴリ", note: "メモ", chooseAccount: "JPY 口座を選択", saved: "候補を保存しました。", actionSaved: "候補ステータスを更新しました。", confirm: "確認", defer: "延期", discard: "破棄", reopen: "再開" },
+    },
   },
   vi: {
+    mailImportDiscard: { detailTitle: "Bỏ gợi ý này?", detailDescription: "Bỏ vĩnh viễn {merchant}? Thao tác này không thể hoàn tác.", queueTitle: "Bỏ các gợi ý?", queueDescription: "Bỏ vĩnh viễn {count} gợi ý đã chọn? Thao tác này không thể hoàn tác.", confirm: "Bỏ vĩnh viễn" },
     notifications: { dismiss: "Đóng thông báo" },
     apiErrors: {
       fallback: { title: "Không thể hoàn tất yêu cầu", description: "Vui lòng thử lại sau." },
@@ -2677,6 +2701,16 @@ export const translations: Record<Locale, Record<string, any>> = {
         amountMustBePositive: "Ngân sách phải lớn hơn 0.",
         save: "Không lưu được ngân sách.",
       },
+    },
+    mailImport: {
+      title: "Nhập từ email", description: "Chuyển tiếp email giao dịch và duyệt từng gợi ý trước khi ghi vào sổ cái.",
+      ranges: { "2w": "2 tuần gần đây", "1m": "1 tháng gần đây", "3m": "3 tháng gần đây" },
+      errors: { connection: "Không tải được kết nối email.", redirect: "Đích xác minh không hợp lệ.", run: "Không tải được lần nhập này.", candidates: "Không tải được các gợi ý nhập.", candidate: "Không tải được gợi ý này.", amountInvalid: "Số tiền phải lớn hơn 0.", accountJpyRequired: "Hãy chọn tài khoản JPY.", expenseCategoryRequired: "Hãy chọn danh mục chi tiêu." },
+      connectionStatus: { ADDRESS_ISSUED: "Đã tạo địa chỉ chuyển tiếp", VERIFICATION_READY: "Đã sẵn sàng xác minh", VERIFICATION_OPENED: "Đã mở xác minh", SETUP_READY: "Sẵn sàng hoàn tất", ACTIVE: "Đang hoạt động", DISABLED: "Đã tắt", ROTATED: "Đã đổi" },
+      onboarding: { eyebrow: "Nhập email", title: "Thiết lập chuyển tiếp email", forwarding: "Chuyển tiếp email giao dịch được hỗ trợ đến {address}.", loading: "Đang tải nhập email…", createConnection: "Tạo địa chỉ chuyển tiếp", checkVerification: "Kiểm tra xác minh", openVerification: "Mở xác minh", completeSetup: "Hoàn tất thiết lập", runTitle: "Bắt đầu nhập", range: "Khoảng thời gian", startRun: "Bắt đầu nhập", runStarted: "Đã bắt đầu nhập.", runUnavailable: "Hoàn tất thiết lập chuyển tiếp email trước khi bắt đầu nhập." },
+      run: { title: "Tiến độ nhập", loading: "Đang tải tiến độ…", partial: "Lần nhập đã chạm giới hạn an toàn. Hãy chọn khoảng thời gian ngắn hơn và nhập lại.", status: { QUEUED: "Đang chờ", RUNNING: "Đang xử lý", SUCCEEDED: "Thành công", PARTIAL: "Một phần", FAILED_RETRYABLE: "Đang thử lại", FAILED_PERMANENT: "Thất bại", TIMED_OUT: "Hết thời gian" } }, history: { empty: "Chưa có lần nhập nào." },
+      queue: { tabs: "Trạng thái gợi ý", pending: "Chờ duyệt", deferred: "Để sau", confirmed: "Đã xác nhận", discarded: "Đã bỏ", loading: "Đang tải gợi ý…", selectPage: "Chọn tất cả {count} mục trên trang này", selectItem: "Chọn mục", select: "Chọn", confirm: "Xác nhận {count}", defer: "Hoãn {count}", discard: "Bỏ {count}", bulkComplete: "Đã cập nhật các gợi ý đã chọn.", bulkPartial: "Kết quả thao tác hàng loạt", status: "Trạng thái", statuses: { PENDING_REVIEW: "Chờ duyệt", DEFERRED: "Để sau", CONFIRMED: "Đã xác nhận", DISCARDED: "Đã bỏ" }, outcome: { SUCCEEDED: "Đã cập nhật", VERSION_CONFLICT: "Đã thay đổi", FAILED: "Chưa cập nhật" }, unknownCandidate: "Gợi ý đã chọn", sort: "Sắp xếp", sortNewest: "Ngày giao dịch mới nhất", sortOldest: "Ngày giao dịch cũ nhất", total: "{count} gợi ý", previous: "Trước", next: "Sau", empty: "Chưa có gợi ý", emptyDescription: "Gợi ý với trạng thái này sẽ xuất hiện ở đây khi có." },
+      detail: { title: "Duyệt gợi ý email", loading: "Đang tải gợi ý…", amount: "Số tiền", date: "Ngày giao dịch", merchant: "Người bán", account: "Tài khoản", category: "Danh mục", note: "Ghi chú", chooseAccount: "Chọn tài khoản JPY", saved: "Đã lưu gợi ý.", actionSaved: "Đã cập nhật trạng thái gợi ý.", confirm: "Xác nhận", defer: "Hoãn", discard: "Bỏ", reopen: "Mở lại" },
     },
   },
 };
