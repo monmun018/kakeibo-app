@@ -1,32 +1,53 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
 import kakeibo.contexts.imports.mail.application.port.ImportWindow;
+import kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
 import kakeibo.contexts.imports.mail.domain.run.MailImportRun;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Implements fenced run mutations in short independent transactions. */
 @Component
-@RequiredArgsConstructor
 public class JpaMailImportRunStore implements MailImportRunStore {
   private static final int SLICE_MESSAGE_BUDGET = 100;
   private final MailImportRunRepository runs;
   private final MailImportConnectionRepository connections;
   private final MailImportRunItemRepository runItems;
+  private final ObjectProvider<MailImportOutboxPort> outbox;
+  private final TransactionTemplate requiresNew;
+
+  public JpaMailImportRunStore(
+      MailImportRunRepository runs,
+      MailImportConnectionRepository connections,
+      MailImportRunItemRepository runItems,
+      ObjectProvider<MailImportOutboxPort> outbox,
+      PlatformTransactionManager transactionManager) {
+    this.runs = runs;
+    this.connections = connections;
+    this.runItems = runItems;
+    this.outbox = outbox;
+    this.requiresNew = new TransactionTemplate(transactionManager);
+    this.requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+  }
 
   @Override
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public Optional<ClaimedRunSlice> claimSlice(
+      UUID runId, UUID workerId, OffsetDateTime now, OffsetDateTime leaseUntil) {
+    return requiresNew.execute(ignored -> claim(runId, workerId, now, leaseUntil));
+  }
+
+  /** Claims a row and captures immutable slice inputs while the claim transaction is still open. */
+  private Optional<ClaimedRunSlice> claim(
       UUID runId, UUID workerId, OffsetDateTime now, OffsetDateTime leaseUntil) {
     if (runs.claim(runId, workerId, now, leaseUntil) != 1) return Optional.empty();
     MailImportRunEntity run = runs.findById(runId).orElseThrow();
@@ -48,8 +69,17 @@ public class JpaMailImportRunStore implements MailImportRunStore {
   }
 
   @Override
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public boolean failRetryablyAndReleaseLeaseInNewTransaction(
+      ClaimedRunSlice slice,
+      int attemptCount,
+      OffsetDateTime nextAttemptAt,
+      FailureClass failureClass) {
+    return Boolean.TRUE.equals(
+        requiresNew.execute(ignored -> fail(slice, attemptCount, nextAttemptAt, failureClass)));
+  }
+
+  /** Applies retry or terminal failure only when the current worker still owns the fence. */
+  private boolean fail(
       ClaimedRunSlice slice,
       int attemptCount,
       OffsetDateTime nextAttemptAt,
@@ -58,9 +88,11 @@ public class JpaMailImportRunStore implements MailImportRunStore {
         .filter(run -> owns(run, slice))
         .map(
             run -> {
-              run.setStatus(RunStatus.FAILED_RETRYABLE.name());
+              boolean terminal = failureClass == FailureClass.GMAIL_PERMANENT || attemptCount >= 3;
+              run.setStatus(
+                  (terminal ? RunStatus.FAILED_PERMANENT : RunStatus.FAILED_RETRYABLE).name());
               run.setAttemptCount(attemptCount);
-              run.setNextAttemptAt(nextAttemptAt);
+              run.setNextAttemptAt(terminal ? null : nextAttemptAt);
               run.setFailureClass(failureClass.name());
               run.setLeaseOwner(null);
               run.setLeaseUntil(null);
@@ -71,24 +103,41 @@ public class JpaMailImportRunStore implements MailImportRunStore {
   }
 
   @Override
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public boolean completeAndAppendContinuationInNewTransaction(
       ClaimedRunSlice slice, String nextPageToken, RunStatus status, OffsetDateTime now) {
-    return runs.complete(
+    return Boolean.TRUE.equals(
+        requiresNew.execute(ignored -> complete(slice, nextPageToken, status, now)));
+  }
+
+  /** Releases one owned slice and durably queues its continuation in the same transaction. */
+  private boolean complete(
+      ClaimedRunSlice slice, String nextPageToken, RunStatus status, OffsetDateTime now) {
+    RunStatus persistedStatus = nextPageToken == null ? status : RunStatus.QUEUED;
+    if (runs.complete(
             slice.runId(),
             slice.leaseOwner(),
             slice.leaseGeneration(),
             nextPageToken,
-            status.name(),
+            persistedStatus.name(),
             now)
-        == 1;
+        != 1) return false;
+    if (nextPageToken != null) {
+      MailImportOutboxPort port = outbox.getIfAvailable();
+      if (port != null && !port.appendContinuationQueued(slice, now))
+        throw new IllegalStateException("Unable to append mail import continuation");
+    }
+    return true;
   }
 
   @Override
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public Optional<MailImportRun> claimEligibleRetryAndAppendInNewTransaction(
       UUID runId, OffsetDateTime now) {
-    return runs.findById(runId)
+    return requiresNew.execute(ignored -> claimEligibleRetry(runId, now));
+  }
+
+  /** Queues the same retryable run, preserving its import window and pagination state. */
+  private Optional<MailImportRun> claimEligibleRetry(UUID runId, OffsetDateTime now) {
+    return runs.findForFence(runId)
         .filter(
             run ->
                 RunStatus.FAILED_RETRYABLE.name().equals(run.getStatus())
@@ -97,24 +146,14 @@ public class JpaMailImportRunStore implements MailImportRunStore {
                     && !run.getNextAttemptAt().isAfter(now))
         .map(
             prior -> {
-              MailImportRunEntity continuation = new MailImportRunEntity();
-              continuation.setId(UuidCreator.getTimeOrderedEpoch());
-              continuation.setConnectionId(prior.getConnectionId());
-              continuation.setUserId(prior.getUserId());
-              continuation.setRange(prior.getRange());
-              continuation.setStatus(RunStatus.QUEUED.name());
-              continuation.setReceivedAfter(prior.getReceivedAfter());
-              continuation.setReceivedBefore(prior.getReceivedBefore());
-              continuation.setNextPageToken(prior.getNextPageToken());
-              continuation.setAttemptCount(prior.getAttemptCount());
-              continuation.setDeadlineAt(prior.getDeadlineAt());
-              continuation.setCreatedAt(now);
-              continuation.setUpdatedAt(now);
-              runs.save(continuation);
-              prior.setStatus(RunStatus.TIMED_OUT.name());
+              prior.setStatus(RunStatus.QUEUED.name());
+              prior.setNextAttemptAt(null);
+              prior.setFailureClass(FailureClass.NONE.name());
               prior.setUpdatedAt(now);
+              MailImportOutboxPort port = outbox.getIfAvailable();
+              if (port != null) port.appendInitialRunQueued(prior.getId(), prior.getUserId(), now);
               return MailImportRun.queued(
-                  continuation.getId(), continuation.getUserId(), continuation.getConnectionId());
+                  prior.getId(), prior.getUserId(), prior.getConnectionId());
             });
   }
 

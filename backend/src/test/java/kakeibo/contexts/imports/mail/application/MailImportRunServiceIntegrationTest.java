@@ -1,0 +1,35 @@
+package kakeibo.contexts.imports.mail.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort;
+import kakeibo.contexts.imports.mail.application.port.MailImportRunCreationStore;
+import kakeibo.contexts.imports.mail.domain.run.MailImportRange;
+import org.junit.jupiter.api.Test;
+
+class MailImportRunServiceIntegrationTest {
+  @Test
+  void doubleClickReusesActiveRunWithoutASecondOutboxEvent() {
+    MailImportRunCreationStore store = mock(MailImportRunCreationStore.class);
+    MailImportOutboxPort outbox = mock(MailImportOutboxPort.class);
+    UUID userId = UUID.randomUUID();
+    UUID runId = UUID.randomUUID();
+    when(store.findActiveRunId(userId)).thenReturn(java.util.Optional.of(runId));
+    MailImportRunService service =
+        new MailImportRunService(store, outbox, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+
+    MailImportRunService.CreateRunResult result =
+        service.createOrReuseRun(userId, MailImportRange.TWO_WEEKS);
+
+    assertThat(result.runId()).isEqualTo(runId);
+    assertThat(result.reused()).isTrue();
+    verifyNoInteractions(outbox);
+  }
+}

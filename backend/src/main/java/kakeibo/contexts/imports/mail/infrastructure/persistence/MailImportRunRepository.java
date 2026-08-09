@@ -2,8 +2,10 @@ package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
 import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -43,6 +45,16 @@ public interface MailImportRunRepository extends JpaRepository<MailImportRunEnti
       @Param("now") OffsetDateTime now);
 
   Optional<MailImportRunEntity> findById(UUID id);
+
+  @Query(
+      "select r from MailImportRunEntity r where r.connectionId = :connectionId and r.status in ('QUEUED', 'RUNNING', 'FAILED_RETRYABLE') order by r.createdAt asc")
+  List<MailImportRunEntity> findActiveByConnectionId(@Param("connectionId") UUID connectionId);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      "select r from MailImportRunEntity r where r.status = 'FAILED_RETRYABLE' and r.attemptCount < 3 and r.nextAttemptAt <= :now order by r.nextAttemptAt asc")
+  List<MailImportRunEntity> findRetryEligibleForUpdate(
+      @Param("now") OffsetDateTime now, Pageable page);
 
   /** Locks one run while a fenced multi-row outcome is committed. */
   @Lock(LockModeType.PESSIMISTIC_WRITE)
