@@ -4,7 +4,9 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleCredential;
 import com.google.api.client.googleapis.javanet.GoogleNetHttpTransport;
 import com.google.api.client.http.GenericUrl;
 import com.google.api.client.http.HttpRequestFactory;
+import com.google.api.client.http.HttpRequestInitializer;
 import com.google.api.client.http.HttpResponse;
+import com.google.api.client.http.HttpTransport;
 import com.google.api.client.json.JsonObjectParser;
 import com.google.api.client.json.gson.GsonFactory;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -17,6 +19,10 @@ import kakeibo.platform.config.MailImportProperties;
 /** Builds the test-only live gate boundary that refreshes and inspects a configured OAuth grant. */
 final class ConfiguredLiveOAuthGrant {
   private static final String TOKEN_INFO_ENDPOINT = "https://oauth2.googleapis.com/tokeninfo";
+  private static final int CONNECT_TIMEOUT_MILLIS = 5_000;
+  private static final int READ_TIMEOUT_MILLIS = 30_000;
+  private static final String TOKEN_INFO_FAILURE_MESSAGE =
+      "Live Gmail gate could not inspect actual OAuth grant";
 
   private ConfiguredLiveOAuthGrant() {}
 
@@ -47,13 +53,18 @@ final class ConfiguredLiveOAuthGrant {
 
   /** Creates the Google token metadata inspector used only after the live gate opt-in. */
   static OAuthScopeInspector tokenInfoInspector() {
+    try {
+      return tokenInfoInspector(GoogleNetHttpTransport.newTrustedTransport());
+    } catch (Exception failure) {
+      throw new IllegalStateException(TOKEN_INFO_FAILURE_MESSAGE);
+    }
+  }
+
+  /** Creates a scope inspector over the supplied transport so request policy remains testable. */
+  static OAuthScopeInspector tokenInfoInspector(HttpTransport transport) {
     return accessToken -> {
       try {
-        HttpRequestFactory requests =
-            GoogleNetHttpTransport.newTrustedTransport()
-                .createRequestFactory(
-                    request ->
-                        request.setParser(new JsonObjectParser(GsonFactory.getDefaultInstance())));
+        HttpRequestFactory requests = transport.createRequestFactory(tokenInfoRequestInitializer());
         GenericUrl endpoint = new GenericUrl(TOKEN_INFO_ENDPOINT);
         endpoint.set("access_token", accessToken);
         HttpResponse response = requests.buildGetRequest(endpoint).execute();
@@ -67,8 +78,17 @@ final class ConfiguredLiveOAuthGrant {
           response.disconnect();
         }
       } catch (Exception failure) {
-        throw new IllegalStateException("Live Gmail gate could not inspect actual OAuth grant");
+        throw new IllegalStateException(TOKEN_INFO_FAILURE_MESSAGE);
       }
+    };
+  }
+
+  /** Applies bounded request policy to the token metadata query. */
+  static HttpRequestInitializer tokenInfoRequestInitializer() {
+    return request -> {
+      request.setParser(new JsonObjectParser(GsonFactory.getDefaultInstance()));
+      request.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
+      request.setReadTimeout(READ_TIMEOUT_MILLIS);
     };
   }
 

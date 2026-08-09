@@ -71,6 +71,11 @@ final class LiveGmailScenarioRunnerFactory {
       throw new IllegalStateException("Live Gmail gate permits exactly gmail.readonly scope");
   }
 
+  /** Returns whether a selector requests the complete release evidence set. */
+  static boolean isReleaseSelector(String selector) {
+    return "all".equals(selector);
+  }
+
   /** Rejects any credential grant broader than the one Gmail readonly permission. */
   static void assertActualReadonlyGrant(Set<String> actualScopes) {
     if (!Set.of(READONLY_SCOPE).equals(actualScopes))

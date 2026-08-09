@@ -6,6 +6,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
 import kakeibo.platform.config.MailImportProperties;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +25,11 @@ class LiveGmailReleaseGateTest {
 
   @Test
   void recordsRedactedReleaseEvidenceOnlyForTheCompletePassingScenarioSet() {
+    Assumptions.assumeTrue(
+        LiveGmailScenarioRunnerFactory.isReleaseSelector(
+            System.getenv("MAIL_IMPORT_LIVE_SCENARIO")),
+        "release runs require MAIL_IMPORT_LIVE_SCENARIO=all");
+
     List<RedactedGmailEvidence> evidence =
         LiveGmailScenarioRunnerFactory.create(
                 new StandardEnvironment(),

@@ -25,7 +25,8 @@ class LiveGmailDiagnosticTest {
   @Test
   void recordsOnlyTheSelectedDiagnosticScenario() {
     Assumptions.assumeTrue(
-        !"all".equals(System.getenv("MAIL_IMPORT_LIVE_SCENARIO")),
+        !LiveGmailScenarioRunnerFactory.isReleaseSelector(
+            System.getenv("MAIL_IMPORT_LIVE_SCENARIO")),
         "diagnostic runs require exactly one named MAIL_IMPORT_LIVE_SCENARIO");
 
     RedactedGmailEvidence evidence =
