@@ -32,7 +32,7 @@ describe("Mail import onboarding and runs", () => {
   it("uses the BFF redirect path after verification instead of an external URI", async () => {
     const assign = vi.fn();
     Object.defineProperty(window, "location", { configurable: true, value: { assign } });
-    api.checkVerification.mockResolvedValue({ sessionId: "verification-session-1", status: "VERIFICATION_READY", found: true });
+    api.checkVerification.mockResolvedValue({ sessionId: "verification-session-1", status: "VERIFICATION_READY", ready: true });
     render(<MailImportOnboarding />);
     await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.checkVerification" }));
     await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.openVerification" }));
@@ -47,6 +47,20 @@ describe("Mail import onboarding and runs", () => {
   });
 
   it("starts every import with the two-week range", async () => {
+    api.getConnection.mockResolvedValue({ connectionId: "connection-1", forwardingAddress: "kakeibo+abc@example.test", status: "SETUP_READY" });
+    render(<MailImportOnboarding />);
+    await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.startRun" }));
+    expect(api.createRun).toHaveBeenCalledWith("2w");
+  });
+
+  it("only enables start import after setup is ready", async () => {
+    api.getConnection.mockResolvedValue({ connectionId: "connection-1", forwardingAddress: "kakeibo+abc@example.test", status: "ADDRESS_ISSUED" });
+    const { unmount } = render(<MailImportOnboarding />);
+    expect(await screen.findByRole("button", { name: "mailImport.onboarding.startRun" })).toBeDisabled();
+    expect(screen.getByText("mailImport.onboarding.runUnavailable")).toBeInTheDocument();
+
+    unmount();
+    api.getConnection.mockResolvedValue({ connectionId: "connection-1", forwardingAddress: "kakeibo+abc@example.test", status: "SETUP_READY" });
     render(<MailImportOnboarding />);
     await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.startRun" }));
     expect(api.createRun).toHaveBeenCalledWith("2w");

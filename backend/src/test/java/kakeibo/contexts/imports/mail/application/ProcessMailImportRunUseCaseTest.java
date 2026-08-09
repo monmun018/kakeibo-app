@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import kakeibo.contexts.imports.mail.application.port.AuthenticityFailed;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPermanentException;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
@@ -26,13 +27,85 @@ import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
 import kakeibo.contexts.imports.mail.application.port.ImportWindow;
+import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
+import kakeibo.contexts.imports.mail.application.port.MailImportProvider;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunItemStore;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
+import kakeibo.contexts.imports.mail.application.port.Parsed;
+import kakeibo.contexts.imports.mail.application.port.ProviderProbeResult;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class ProcessMailImportRunUseCaseTest {
+  @Test
+  void trustedParsedMessageActivatesTheSetupReadyConnectionAfterItIsRecorded() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
+    MailImportConnectionStore connections = mock(MailImportConnectionStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    MailImportProvider provider = mock(MailImportProvider.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 0);
+    ExternalEmail email =
+        new ExternalEmail(
+            "trusted", now, List.of("alias@example.com"), null, "fingerprint", "subject", "raw", null);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any(), any())).thenReturn(new EmailPage(List.of("trusted"), null));
+    when(inbox.getMetadataBatch(any(), any())).thenReturn(List.of(metadata("trusted", now)));
+    when(inbox.getRawMessageBatch(any(), any())).thenReturn(List.of(email));
+    when(provider.probe(email)).thenReturn(new ProviderProbeResult("MERCARI", true));
+    when(provider.process(email)).thenReturn(parsed(now));
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenReturn(true);
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            items,
+            inbox,
+            List.of(provider),
+            connections,
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+        .process(slice.runId());
+
+    verify(connections).activateIfSetupReady(slice.connectionId());
+  }
+
+  @Test
+  void unsupportedOrUnauthenticatedMessagesNeverActivateTheConnection() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
+    MailImportConnectionStore connections = mock(MailImportConnectionStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    MailImportProvider provider = mock(MailImportProvider.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 0);
+    ExternalEmail email =
+        new ExternalEmail(
+            "untrusted", now, List.of("alias@example.com"), null, "fingerprint", "subject", "raw", null);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any(), any())).thenReturn(new EmailPage(List.of("untrusted"), null));
+    when(inbox.getMetadataBatch(any(), any())).thenReturn(List.of(metadata("untrusted", now)));
+    when(inbox.getRawMessageBatch(any(), any())).thenReturn(List.of(email));
+    when(provider.probe(email)).thenReturn(new ProviderProbeResult("MERCARI", true));
+    when(provider.process(email)).thenReturn(new AuthenticityFailed());
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenReturn(true);
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            items,
+            inbox,
+            List.of(provider),
+            connections,
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+        .process(slice.runId());
+
+    verify(connections, never()).activateIfSetupReady(any());
+  }
+
   @Test
   void capLeavesTheFiveHundredAndFirstEligibleMessageWithoutRawFetchOrPersistedOutcome() {
     MailImportRunStore runs = mock(MailImportRunStore.class);
@@ -413,6 +486,22 @@ class ProcessMailImportRunUseCaseTest {
 
   private static ExternalEmailMetadata metadata(String messageId, OffsetDateTime now) {
     return new ExternalEmailMetadata(messageId, now, List.of("alias@example.com"), 1, null);
+  }
+
+  private static Parsed parsed(OffsetDateTime now) {
+    return new Parsed(
+        "MERCARI",
+        "PURCHASE",
+        "transaction",
+        new java.math.BigDecimal("100"),
+        java.util.Currency.getInstance("JPY"),
+        now,
+        now.toLocalDate(),
+        "Mercari",
+        "MERCARD",
+        java.util.Map.of(),
+        null,
+        "posted");
   }
 
   /** Mutable clock restricted to deterministic elapsed-time worker tests. */

@@ -26,7 +26,7 @@ Mọi endpoint bên dưới yêu cầu phiên đăng nhập của người dùng
 | POST | `/mail-import/connection/verification/check` | Kiểm tra thư verification, trả session/status/ready. |
 | POST | `/mail-import/connection/setup-complete` | `204`; ghi nhận người dùng đã hoàn tất forwarding setup. |
 | POST | `/mail-import/connection/rotate` | Rotate connection và trả connection mới. |
-| POST | `/mail-import/runs` | `202`; body `{ "range": "2w|1m|2m|3m" }`, trả `{ runId, reused }`. |
+| POST | `/mail-import/runs` | `202`; body `{ "range": "2w|1m|3m" }`, trả `{ runId, reused }`. |
 | GET | `/mail-import/runs/{runId}` | Trạng thái một run thuộc user. |
 | GET | `/mail-import/runs?page=0&size=20` | History, `size` từ 1 đến 100. |
 | GET | `/mail-import/candidates` | Queue theo status/cursor. |

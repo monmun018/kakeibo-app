@@ -32,4 +32,21 @@ class MailImportRunServiceIntegrationTest {
     assertThat(result.reused()).isTrue();
     verifyNoInteractions(outbox);
   }
+
+  @Test
+  void createsRunsOnlyAfterTheConnectionStoreAcceptsTheSetupState() {
+    MailImportRunCreationStore store = mock(MailImportRunCreationStore.class);
+    MailImportOutboxPort outbox = mock(MailImportOutboxPort.class);
+    UUID userId = UUID.randomUUID();
+    when(store.findActiveRunId(userId)).thenReturn(java.util.Optional.empty());
+    when(store.createQueuedRun(userId, MailImportRange.TWO_WEEKS, java.time.OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC)))
+        .thenThrow(new MailImportConnectionNotReadyException());
+    MailImportRunService service =
+        new MailImportRunService(store, outbox, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> service.createOrReuseRun(userId, MailImportRange.TWO_WEEKS))
+        .isInstanceOf(MailImportConnectionNotReadyException.class);
+    verifyNoInteractions(outbox);
+  }
 }

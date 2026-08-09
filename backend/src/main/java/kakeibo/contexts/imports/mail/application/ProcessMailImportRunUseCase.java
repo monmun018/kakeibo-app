@@ -22,6 +22,7 @@ import kakeibo.contexts.imports.mail.application.port.EmailSliceExpiredException
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
+import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
 import kakeibo.contexts.imports.mail.application.port.MailImportProvider;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunItemStore;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
@@ -31,6 +32,7 @@ import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.ProviderProcessingResult;
 import kakeibo.contexts.imports.mail.application.port.UnsupportedMessageType;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** Processes one short, fenced Gmail run slice without retaining a transaction across I/O. */
@@ -41,6 +43,7 @@ public class ProcessMailImportRunUseCase {
   private final MailImportRunItemStore items;
   private final EmailInboxPort inbox;
   private final List<MailImportProvider> providers;
+  private final MailImportConnectionStore connections;
   private final EmailRoutingResolver routing = new EmailRoutingResolver();
   private final Clock clock;
   private final UUID workerId = UUID.randomUUID();
@@ -53,7 +56,18 @@ public class ProcessMailImportRunUseCase {
       EmailInboxPort inbox,
       List<MailImportProvider> providers,
       MeterRegistry registry) {
-    this(runs, items, inbox, providers, registry, Clock.systemUTC(), new Random());
+    this(runs, items, inbox, providers, null, registry, Clock.systemUTC(), new Random());
+  }
+
+  @Autowired
+  public ProcessMailImportRunUseCase(
+      MailImportRunStore runs,
+      MailImportRunItemStore items,
+      EmailInboxPort inbox,
+      List<MailImportProvider> providers,
+      MailImportConnectionStore connections,
+      MeterRegistry registry) {
+    this(runs, items, inbox, providers, connections, registry, Clock.systemUTC(), new Random());
   }
 
   ProcessMailImportRunUseCase(
@@ -63,7 +77,7 @@ public class ProcessMailImportRunUseCase {
       List<MailImportProvider> providers,
       MeterRegistry registry,
       Clock clock) {
-    this(runs, items, inbox, providers, registry, clock, new Random());
+    this(runs, items, inbox, providers, null, registry, clock, new Random());
   }
 
   ProcessMailImportRunUseCase(
@@ -74,10 +88,34 @@ public class ProcessMailImportRunUseCase {
       MeterRegistry registry,
       Clock clock,
       Random random) {
+    this(runs, items, inbox, providers, null, registry, clock, random);
+  }
+
+  ProcessMailImportRunUseCase(
+      MailImportRunStore runs,
+      MailImportRunItemStore items,
+      EmailInboxPort inbox,
+      List<MailImportProvider> providers,
+      MailImportConnectionStore connections,
+      MeterRegistry registry,
+      Clock clock) {
+    this(runs, items, inbox, providers, connections, registry, clock, new Random());
+  }
+
+  private ProcessMailImportRunUseCase(
+      MailImportRunStore runs,
+      MailImportRunItemStore items,
+      EmailInboxPort inbox,
+      List<MailImportProvider> providers,
+      MailImportConnectionStore connections,
+      MeterRegistry registry,
+      Clock clock,
+      Random random) {
     this.runs = runs;
     this.items = items;
     this.inbox = inbox;
     this.providers = providers;
+    this.connections = connections;
     this.clock = clock;
     this.random = random;
     this.messages =
@@ -162,6 +200,8 @@ public class ProcessMailImportRunUseCase {
               outcome(result),
               failure(result),
               result instanceof Parsed parsed ? parsed : null)) return;
+          if (result instanceof Parsed && connections != null)
+            connections.activateIfSetupReady(slice.connectionId());
           messages.increment();
         }
         if (budget == 0 || rawEligible.size() < eligible.size()) {

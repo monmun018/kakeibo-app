@@ -30,7 +30,7 @@ CREATE TABLE mail_import_runs (
     id UUID PRIMARY KEY,
     connection_id UUID NOT NULL REFERENCES mail_import_connections(id) ON DELETE CASCADE,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    range VARCHAR(2) NOT NULL CHECK (range IN ('2w','1m','2m','3m')),
+    range VARCHAR(2) NOT NULL CHECK (range IN ('2w','1m','3m')),
     status VARCHAR(32) NOT NULL CHECK (status IN ('QUEUED','RUNNING','SUCCEEDED','PARTIAL','FAILED_RETRYABLE','FAILED_PERMANENT','TIMED_OUT')),
     received_after TIMESTAMPTZ NOT NULL,
     received_before TIMESTAMPTZ NOT NULL CHECK (received_before > received_after),

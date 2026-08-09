@@ -3,7 +3,7 @@ export type CandidateStatus = "PENDING_REVIEW" | "DEFERRED" | "CONFIRMED" | "DIS
 export type RunStatus = "QUEUED" | "RUNNING" | "SUCCEEDED" | "PARTIAL" | "FAILED_RETRYABLE" | "FAILED_PERMANENT" | "TIMED_OUT";
 
 export interface MailImportConnection { connectionId: string; forwardingAddress: string; status: string }
-export interface VerificationCheck { sessionId: string | null; status: ConnectionStatus; found: boolean }
+export interface VerificationCheck { sessionId: string | null; status: ConnectionStatus; ready: boolean }
 export type ConnectionStatus = "PENDING_VERIFICATION" | "VERIFICATION_READY" | "VERIFICATION_OPENED" | "SETUP_READY" | "ACTIVE" | string;
 export interface VerificationRedirect { redirectPath: string }
 export interface MailImportRun { id: string; range: MailImportRange; status: RunStatus; attemptCount: number; createdAt: string; updatedAt: string }

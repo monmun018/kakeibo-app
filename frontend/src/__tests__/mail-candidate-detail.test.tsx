@@ -40,4 +40,12 @@ describe("Mail candidate detail", () => {
     expect(await screen.findByText("mailImport.errors.amountInvalid")).toBeInTheDocument();
     expect(api.patchCandidate).not.toHaveBeenCalled();
   });
+
+  it("offers deferred candidates confirm, defer, and discard actions", async () => {
+    api.getCandidate.mockResolvedValue({ id: "candidate-1", status: "DEFERRED", version: 3, amount: 100, transactionDate: "2026-08-09", merchant: "Mercari", accountId: "account-1", categoryId: null, note: "" });
+    render(<MailCandidateDetail candidateId="candidate-1" />);
+    expect(await screen.findByRole("button", { name: "mailImport.detail.confirm" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "mailImport.detail.defer" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "mailImport.detail.discard" })).toBeEnabled();
+  });
 });

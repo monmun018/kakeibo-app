@@ -2,7 +2,6 @@ package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
 import com.github.f4b6a3.uuid.UuidCreator;
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.MailImportConnectionNotReadyException;
@@ -22,7 +21,7 @@ public class JpaMailImportRunCreationStore implements MailImportRunCreationStore
   @Override
   public Optional<UUID> findActiveRunId(UUID userId) {
     return connections
-        .findFirstLockedByUserIdAndStatusNotIn(userId, List.of("DISABLED", "ROTATED"))
+        .findFirstLockedByUserIdAndStatusIn(userId, java.util.List.of("SETUP_READY", "ACTIVE"))
         .flatMap(
             connection ->
                 runs.findActiveByConnectionId(connection.getId()).stream()
@@ -34,7 +33,7 @@ public class JpaMailImportRunCreationStore implements MailImportRunCreationStore
   public UUID createQueuedRun(UUID userId, MailImportRange range, OffsetDateTime now) {
     MailImportConnectionEntity connection =
         connections
-            .findFirstLockedByUserIdAndStatusNotIn(userId, List.of("DISABLED", "ROTATED"))
+            .findFirstLockedByUserIdAndStatusIn(userId, java.util.List.of("SETUP_READY", "ACTIVE"))
             .orElseThrow(MailImportConnectionNotReadyException::new);
     MailImportRunEntity run = new MailImportRunEntity();
     run.setId(UuidCreator.getTimeOrderedEpoch());

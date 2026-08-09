@@ -44,6 +44,12 @@ public class JpaMailImportConnectionStore implements MailImportConnectionStore {
     return connections.findById(id).map(this::connection);
   }
 
+  @Override
+  public boolean activateIfSetupReady(UUID connectionId) {
+    return requiresNew.execute(
+        ignored -> connections.activateIfSetupReady(connectionId) == 1);
+  }
+
   public Connection create(UUID userId, String importId, OffsetDateTime createdAt) {
     MailImportConnectionEntity e = new MailImportConnectionEntity();
     e.setId(UuidCreator.getTimeOrderedEpoch());

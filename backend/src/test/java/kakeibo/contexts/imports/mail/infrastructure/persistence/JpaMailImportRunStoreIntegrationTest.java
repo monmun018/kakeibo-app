@@ -638,6 +638,27 @@ class JpaMailImportRunStoreIntegrationTest {
   }
 
   @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void rejectsRunCreationUntilConnectionSetupIsReady() {
+    for (String status : List.of("ADDRESS_ISSUED", "VERIFICATION_READY", "VERIFICATION_OPENED")) {
+      UUID userId = createUser();
+      createConnection(userId, status);
+
+      assertThatThrownBy(() -> runService.createOrReuseRun(userId, MailImportRange.TWO_WEEKS))
+          .isInstanceOf(kakeibo.contexts.imports.mail.application.MailImportConnectionNotReadyException.class);
+    }
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void acceptsRunCreationForSetupReadyConnection() {
+    UUID userId = createUser();
+    createConnection(userId, "SETUP_READY");
+
+    assertThat(runService.createOrReuseRun(userId, MailImportRange.TWO_WEEKS).reused()).isFalse();
+  }
+
+  @Test
   void migratesExactlyTheSixMailImportTablesWithOperationalIndexes() throws Exception {
     try (Connection connection = POSTGRES.createConnection("")) {
       assertThat(mailImportTables(connection))
@@ -651,6 +672,7 @@ class JpaMailImportRunStoreIntegrationTest {
       assertThat(indexExists(connection, "uq_mail_import_connection_current_user")).isTrue();
       assertThat(indexExists(connection, "uq_mail_import_active_run")).isTrue();
       assertThat(indexExists(connection, "ix_mail_import_candidate_cursor")).isTrue();
+      assertThat(rangeCheckAllowsOnlySupportedRanges(connection)).isTrue();
       assertThat(foreignKeyDeleteRule(connection, "mail_import_runs", "user_id"))
           .isEqualTo((short) DatabaseMetaData.importedKeyCascade);
       assertThat(foreignKeyDeleteRule(connection, "mail_import_candidates", "user_id"))
@@ -703,11 +725,15 @@ class JpaMailImportRunStoreIntegrationTest {
   }
 
   private void createReadyConnection(UUID userId) {
+    createConnection(userId, "ACTIVE");
+  }
+
+  private void createConnection(UUID userId, String status) {
     MailImportConnectionEntity connection = new MailImportConnectionEntity();
     connection.setId(UUID.randomUUID());
     connection.setUserId(userId);
     connection.setImportId(importId());
-    connection.setStatus("ACTIVE");
+    connection.setStatus(status);
     connection.setCreatedAt(NOW);
     connections.saveAndFlush(connection);
   }
@@ -870,6 +896,22 @@ class JpaMailImportRunStoreIntegrationTest {
                 "SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = '" + indexName + "')")) {
       result.next();
       return result.getBoolean(1);
+    }
+  }
+
+  private static boolean rangeCheckAllowsOnlySupportedRanges(Connection connection) throws Exception {
+    try (var statement = connection.createStatement();
+        ResultSet result =
+            statement.executeQuery(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                    + "WHERE conrelid = 'mail_import_runs'::regclass AND contype = 'c' "
+                    + "AND pg_get_constraintdef(oid) LIKE '%range%'")) {
+      while (result.next()) {
+        String definition = result.getString(1);
+        if (definition.contains("2w") && definition.contains("1m") && definition.contains("3m"))
+          return !definition.contains("2m");
+      }
+      return false;
     }
   }
 

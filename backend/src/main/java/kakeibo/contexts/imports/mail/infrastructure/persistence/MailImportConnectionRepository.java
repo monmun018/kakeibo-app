@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -24,5 +25,18 @@ public interface MailImportConnectionRepository
       @Param("userId") UUID userId, @Param("statuses") Collection<String> statuses);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      "select c from MailImportConnectionEntity c where c.userId = :userId and c.status in :statuses order by c.createdAt asc")
+  Optional<MailImportConnectionEntity> findFirstLockedByUserIdAndStatusIn(
+      @Param("userId") UUID userId, @Param("statuses") Collection<String> statuses);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<MailImportConnectionEntity> findLockedById(UUID id);
+
+  /** Fenced lifecycle transition used only after a trusted provider message has been persisted. */
+  @Modifying
+  @Query(
+      "update MailImportConnectionEntity c set c.status = 'ACTIVE' "
+          + "where c.id = :connectionId and c.status = 'SETUP_READY'")
+  int activateIfSetupReady(@Param("connectionId") UUID connectionId);
 }

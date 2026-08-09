@@ -13,6 +13,9 @@ public interface MailImportConnectionStore {
 
   Optional<Connection> findConnection(UUID connectionId);
 
+  /** Activates a setup-ready connection exactly once after trusted provider mail is persisted. */
+  boolean activateIfSetupReady(UUID connectionId);
+
   Connection create(UUID userId, String importId, OffsetDateTime createdAt);
 
   void update(Connection connection);
