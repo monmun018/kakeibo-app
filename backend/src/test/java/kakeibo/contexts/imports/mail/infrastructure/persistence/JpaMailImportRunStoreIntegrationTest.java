@@ -42,15 +42,15 @@ class JpaMailImportRunStoreIntegrationTest {
       assertThat(indexExists(connection, "uq_mail_import_active_run")).isTrue();
       assertThat(indexExists(connection, "ix_mail_import_candidate_cursor")).isTrue();
       assertThat(foreignKeyDeleteRule(connection, "mail_import_runs", "user_id"))
-          .isEqualTo(DatabaseMetaData.importedKeyCascade);
+          .isEqualTo((short) DatabaseMetaData.importedKeyCascade);
       assertThat(foreignKeyDeleteRule(connection, "mail_import_candidates", "user_id"))
-          .isEqualTo(DatabaseMetaData.importedKeyCascade);
+          .isEqualTo((short) DatabaseMetaData.importedKeyCascade);
       assertThat(foreignKeyDeleteRule(connection, "mail_import_candidates", "source_message_id"))
-          .isEqualTo(DatabaseMetaData.importedKeySetNull);
+          .isEqualTo((short) DatabaseMetaData.importedKeySetNull);
       assertThat(foreignKeyDeleteRule(connection, "mail_import_candidates", "account_id"))
-          .isEqualTo(DatabaseMetaData.importedKeySetNull);
+          .isEqualTo((short) DatabaseMetaData.importedKeySetNull);
       assertThat(foreignKeyDeleteRule(connection, "mail_import_candidates", "category_id"))
-          .isEqualTo(DatabaseMetaData.importedKeySetNull);
+          .isEqualTo((short) DatabaseMetaData.importedKeySetNull);
       assertThat(columnIsRequired(connection, "mail_import_candidates", "occurred_at")).isTrue();
       assertThat(columnIsRequired(connection, "mail_import_candidates", "funding_breakdown_json"))
           .isTrue();
