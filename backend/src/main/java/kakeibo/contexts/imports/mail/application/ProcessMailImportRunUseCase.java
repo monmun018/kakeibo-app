@@ -30,6 +30,7 @@ import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
 import kakeibo.contexts.imports.mail.application.port.ParseFailed;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.ProviderProcessingResult;
+import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.application.port.UnsupportedMessageType;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -155,26 +156,28 @@ public class ProcessMailImportRunUseCase {
         List<String> eligible = new ArrayList<>();
         for (ExternalEmailMetadata metadata : inbox.getMetadataBatch(ids, control(slice))) {
           if (metadata.rawSizeBytes() > 10_485_760L) {
-            if (!items.recordOutcomeInNewTransaction(
-                slice,
-                metadata.externalMessageId(),
-                metadataFingerprint(metadata.externalMessageId()),
-                MessageOutcome.MESSAGE_TOO_LARGE,
-                "MESSAGE_TOO_LARGE",
-                null)) return;
+            if (items.recordOutcomeInNewTransaction(
+                    slice,
+                    metadata.externalMessageId(),
+                    metadataFingerprint(metadata.externalMessageId()),
+                    MessageOutcome.MESSAGE_TOO_LARGE,
+                    "MESSAGE_TOO_LARGE",
+                    null)
+                == RecordOutcomeResult.STALE_FENCE) return;
             continue;
           }
           if (routing
               .resolve(metadata.normalizedDeliveryRecipients())
               .filter(slice.alias()::equals)
               .isEmpty()) {
-            if (!items.recordOutcomeInNewTransaction(
-                slice,
-                metadata.externalMessageId(),
-                metadataFingerprint(metadata.externalMessageId()),
-                MessageOutcome.ROUTING_FAILED,
-                "ROUTING_FAILED",
-                null)) return;
+            if (items.recordOutcomeInNewTransaction(
+                    slice,
+                    metadata.externalMessageId(),
+                    metadataFingerprint(metadata.externalMessageId()),
+                    MessageOutcome.ROUTING_FAILED,
+                    "ROUTING_FAILED",
+                    null)
+                == RecordOutcomeResult.STALE_FENCE) return;
             continue;
           }
           eligible.add(metadata.externalMessageId());
@@ -193,15 +196,18 @@ public class ProcessMailImportRunUseCase {
             return;
           }
           ProviderProcessingResult result = process(email);
-          if (!items.recordOutcomeInNewTransaction(
-              slice,
-              email.externalMessageId(),
-              email.sourceMessageFingerprint(),
-              outcome(result),
-              failure(result),
-              result instanceof Parsed parsed ? parsed : null)) return;
-          if (result instanceof Parsed && connections != null)
-            connections.activateIfSetupReady(slice.connectionId());
+          RecordOutcomeResult recorded =
+              items.recordOutcomeInNewTransaction(
+                  slice,
+                  email.externalMessageId(),
+                  email.sourceMessageFingerprint(),
+                  outcome(result),
+                  failure(result),
+                  result instanceof Parsed parsed ? parsed : null);
+          if (recorded == RecordOutcomeResult.STALE_FENCE) return;
+          if (recorded == RecordOutcomeResult.CREATED
+              && result instanceof Parsed
+              && connections != null) connections.activateIfSetupReady(slice.connectionId());
           messages.increment();
         }
         if (budget == 0 || rawEligible.size() < eligible.size()) {

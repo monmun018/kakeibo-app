@@ -30,6 +30,7 @@ import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
 import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
+import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.application.port.RetentionCutoffs;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
 import kakeibo.contexts.imports.mail.domain.run.MailImportRange;
@@ -125,7 +126,7 @@ class JpaMailImportRunStoreIntegrationTest {
                 MessageOutcome.CANDIDATE_CREATED,
                 null,
                 parsed))
-        .isTrue();
+        .isEqualTo(RecordOutcomeResult.CREATED);
 
     ClaimedRunSlice secondSlice =
         claim(createRun(userId, RunStatus.QUEUED, null), NOW.plusMinutes(1));
@@ -137,7 +138,7 @@ class JpaMailImportRunStoreIntegrationTest {
                 MessageOutcome.CANDIDATE_CREATED,
                 null,
                 parsed))
-        .isTrue();
+        .isEqualTo(RecordOutcomeResult.DUPLICATE);
 
     assertThat(candidatesFor(userId)).hasSize(1);
     assertThat(runItems.countByRunId(secondSlice.runId())).isEqualTo(1);
@@ -205,7 +206,7 @@ class JpaMailImportRunStoreIntegrationTest {
                 MessageOutcome.CANDIDATE_CREATED,
                 null,
                 parsed("transaction-2", null)))
-        .isTrue();
+        .isEqualTo(RecordOutcomeResult.CREATED);
     assertThat(
             runItemStore.recordOutcomeInNewTransaction(
                 slice,
@@ -214,7 +215,7 @@ class JpaMailImportRunStoreIntegrationTest {
                 MessageOutcome.CANDIDATE_CREATED,
                 null,
                 parsed("transaction-2", null)))
-        .isFalse();
+        .isEqualTo(RecordOutcomeResult.DUPLICATE);
 
     assertThat(runItems.countByRunId(slice.runId())).isEqualTo(1);
     assertThat(messages.findByUserIdAndMessageFingerprint(userId, fingerprint("c"))).isPresent();
@@ -312,7 +313,7 @@ class JpaMailImportRunStoreIntegrationTest {
                 MessageOutcome.CANDIDATE_CREATED,
                 null,
                 parsed("transaction-3", null)))
-        .isFalse();
+        .isEqualTo(RecordOutcomeResult.STALE_FENCE);
     assertThat(
             runStore.completeAndAppendContinuationInNewTransaction(
                 stale, "stale-token", RunStatus.PARTIAL, NOW.plusMinutes(2)))
@@ -330,7 +331,7 @@ class JpaMailImportRunStoreIntegrationTest {
                 MessageOutcome.CANDIDATE_CREATED,
                 null,
                 parsed("transaction-4", null)))
-        .isTrue();
+        .isEqualTo(RecordOutcomeResult.CREATED);
     assertThat(runItems.countByRunId(runId)).isEqualTo(1);
     assertThat(candidatesFor(userId)).hasSize(1);
   }
@@ -345,7 +346,7 @@ class JpaMailImportRunStoreIntegrationTest {
     assertThat(
             runItemStore.recordOutcomeInNewTransaction(
                 slice, "message", fingerprint("g"), MessageOutcome.CANDIDATE_CREATED, null, parsed))
-        .isTrue();
+        .isEqualTo(RecordOutcomeResult.CREATED);
 
     MailImportCandidateEntity candidate = candidates.findAll().getFirst();
     assertThat(candidate.getOccurredAt()).isEqualTo(parsed.occurredAt());
@@ -645,7 +646,9 @@ class JpaMailImportRunStoreIntegrationTest {
       createConnection(userId, status);
 
       assertThatThrownBy(() -> runService.createOrReuseRun(userId, MailImportRange.TWO_WEEKS))
-          .isInstanceOf(kakeibo.contexts.imports.mail.application.MailImportConnectionNotReadyException.class);
+          .isInstanceOf(
+              kakeibo.contexts.imports.mail.application.MailImportConnectionNotReadyException
+                  .class);
     }
   }
 
@@ -899,7 +902,8 @@ class JpaMailImportRunStoreIntegrationTest {
     }
   }
 
-  private static boolean rangeCheckAllowsOnlySupportedRanges(Connection connection) throws Exception {
+  private static boolean rangeCheckAllowsOnlySupportedRanges(Connection connection)
+      throws Exception {
     try (var statement = connection.createStatement();
         ResultSet result =
             statement.executeQuery(

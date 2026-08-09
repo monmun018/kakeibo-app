@@ -8,6 +8,7 @@ import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunItemStore;
 import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
+import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
@@ -40,7 +41,7 @@ public class JpaMailImportRunItemStore implements MailImportRunItemStore {
   }
 
   @Override
-  public boolean recordOutcomeInNewTransaction(
+  public RecordOutcomeResult recordOutcomeInNewTransaction(
       ClaimedRunSlice slice,
       String externalMessageId,
       String fingerprint,
@@ -48,30 +49,25 @@ public class JpaMailImportRunItemStore implements MailImportRunItemStore {
       String failureCode,
       Parsed parsedCandidate) {
     try {
-      return Boolean.TRUE.equals(
-          requiresNew.execute(
-              ignored ->
-                  recordFencedOutcome(
-                      slice,
-                      externalMessageId,
-                      fingerprint,
-                      outcome,
-                      failureCode,
-                      parsedCandidate)));
+      return requiresNew.execute(
+          ignored ->
+              recordFencedOutcome(
+                  slice, externalMessageId, fingerprint, outcome, failureCode, parsedCandidate));
     } catch (DataIntegrityViolationException violation) {
       if (parsedCandidate == null || !isProviderEventUniqueViolation(violation)) throw violation;
       MessageOutcome duplicateOutcome =
           duplicateOutcome(slice.userId(), parsedCandidate, violation);
-      return Boolean.TRUE.equals(
+      RecordOutcomeResult recovery =
           requiresNew.execute(
               ignored ->
                   recordFencedOutcome(
-                      slice, externalMessageId, fingerprint, duplicateOutcome, failureCode, null)));
+                      slice, externalMessageId, fingerprint, duplicateOutcome, failureCode, null));
+      return recovery == RecordOutcomeResult.CREATED ? RecordOutcomeResult.DUPLICATE : recovery;
     }
   }
 
   /** Writes every successful per-message effect under one row lock and lease fence. */
-  private boolean recordFencedOutcome(
+  private RecordOutcomeResult recordFencedOutcome(
       ClaimedRunSlice slice,
       String externalMessageId,
       String fingerprint,
@@ -83,8 +79,10 @@ public class JpaMailImportRunItemStore implements MailImportRunItemStore {
         || !slice.leaseOwner().equals(run.get().getLeaseOwner())
         || slice.leaseGeneration() != run.get().getLeaseGeneration()
         || run.get().getLeaseUntil() == null
-        || !run.get().getLeaseUntil().isAfter(OffsetDateTime.now())
-        || items.existsByRunIdAndMessageFingerprint(slice.runId(), fingerprint)) return false;
+        || !run.get().getLeaseUntil().isAfter(OffsetDateTime.now()))
+      return RecordOutcomeResult.STALE_FENCE;
+    if (items.existsByRunIdAndMessageFingerprint(slice.runId(), fingerprint))
+      return RecordOutcomeResult.DUPLICATE;
     OffsetDateTime now = OffsetDateTime.now();
     MailImportRunItemEntity item = new MailImportRunItemEntity();
     item.setId(UuidCreator.getTimeOrderedEpoch());
@@ -95,7 +93,7 @@ public class JpaMailImportRunItemStore implements MailImportRunItemStore {
     try {
       items.saveAndFlush(item);
     } catch (DataIntegrityViolationException duplicate) {
-      return false;
+      return RecordOutcomeResult.DUPLICATE;
     }
     MailImportMessageEntity message = new MailImportMessageEntity();
     message.setId(UuidCreator.getTimeOrderedEpoch());
@@ -115,7 +113,7 @@ public class JpaMailImportRunItemStore implements MailImportRunItemStore {
             .orElseGet(() -> messages.save(message));
     if (parsedCandidate != null)
       saveCandidate(slice, persistedMessage, fingerprint, parsedCandidate, now);
-    return true;
+    return RecordOutcomeResult.CREATED;
   }
 
   /** Maps only a verified provider-event conflict; unrelated integrity failures remain visible. */

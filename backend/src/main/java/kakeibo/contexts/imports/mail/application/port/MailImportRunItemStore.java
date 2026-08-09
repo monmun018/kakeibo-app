@@ -3,7 +3,7 @@ package kakeibo.contexts.imports.mail.application.port;
 /** Persistence boundary for idempotent, fenced per-message run audit outcomes. */
 public interface MailImportRunItemStore {
   /** Records one message outcome only while the supplied worker lease remains current. */
-  boolean recordOutcomeInNewTransaction(
+  RecordOutcomeResult recordOutcomeInNewTransaction(
       ClaimedRunSlice slice,
       String externalMessageId,
       String fingerprint,

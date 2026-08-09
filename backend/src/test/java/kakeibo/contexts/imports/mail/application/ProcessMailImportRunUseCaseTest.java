@@ -33,6 +33,7 @@ import kakeibo.contexts.imports.mail.application.port.MailImportRunItemStore;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.ProviderProbeResult;
+import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -49,7 +50,14 @@ class ProcessMailImportRunUseCaseTest {
     ClaimedRunSlice slice = liveSlice(now, 0);
     ExternalEmail email =
         new ExternalEmail(
-            "trusted", now, List.of("alias@example.com"), null, "fingerprint", "subject", "raw", null);
+            "trusted",
+            now,
+            List.of("alias@example.com"),
+            null,
+            "fingerprint",
+            "subject",
+            "raw",
+            null);
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
     when(inbox.search(any(), any())).thenReturn(new EmailPage(List.of("trusted"), null));
     when(inbox.getMetadataBatch(any(), any())).thenReturn(List.of(metadata("trusted", now)));
@@ -57,7 +65,7 @@ class ProcessMailImportRunUseCaseTest {
     when(provider.probe(email)).thenReturn(new ProviderProbeResult("MERCARI", true));
     when(provider.process(email)).thenReturn(parsed(now));
     when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
-        .thenReturn(true);
+        .thenReturn(RecordOutcomeResult.CREATED);
 
     new ProcessMailImportRunUseCase(
             runs,
@@ -73,6 +81,47 @@ class ProcessMailImportRunUseCaseTest {
   }
 
   @Test
+  void duplicateParsedProviderEventDoesNotActivateTheSetupReadyConnection() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
+    MailImportConnectionStore connections = mock(MailImportConnectionStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    MailImportProvider provider = mock(MailImportProvider.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 0);
+    ExternalEmail email =
+        new ExternalEmail(
+            "duplicate",
+            now,
+            List.of("alias@example.com"),
+            null,
+            "fingerprint",
+            "subject",
+            "raw",
+            null);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any(), any())).thenReturn(new EmailPage(List.of("duplicate"), null));
+    when(inbox.getMetadataBatch(any(), any())).thenReturn(List.of(metadata("duplicate", now)));
+    when(inbox.getRawMessageBatch(any(), any())).thenReturn(List.of(email));
+    when(provider.probe(email)).thenReturn(new ProviderProbeResult("MERCARI", true));
+    when(provider.process(email)).thenReturn(parsed(now));
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenReturn(RecordOutcomeResult.DUPLICATE);
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            items,
+            inbox,
+            List.of(provider),
+            connections,
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+        .process(slice.runId());
+
+    verify(connections, never()).activateIfSetupReady(any());
+  }
+
+  @Test
   void unsupportedOrUnauthenticatedMessagesNeverActivateTheConnection() {
     MailImportRunStore runs = mock(MailImportRunStore.class);
     MailImportRunItemStore items = mock(MailImportRunItemStore.class);
@@ -83,7 +132,14 @@ class ProcessMailImportRunUseCaseTest {
     ClaimedRunSlice slice = liveSlice(now, 0);
     ExternalEmail email =
         new ExternalEmail(
-            "untrusted", now, List.of("alias@example.com"), null, "fingerprint", "subject", "raw", null);
+            "untrusted",
+            now,
+            List.of("alias@example.com"),
+            null,
+            "fingerprint",
+            "subject",
+            "raw",
+            null);
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
     when(inbox.search(any(), any())).thenReturn(new EmailPage(List.of("untrusted"), null));
     when(inbox.getMetadataBatch(any(), any())).thenReturn(List.of(metadata("untrusted", now)));
@@ -91,7 +147,7 @@ class ProcessMailImportRunUseCaseTest {
     when(provider.probe(email)).thenReturn(new ProviderProbeResult("MERCARI", true));
     when(provider.process(email)).thenReturn(new AuthenticityFailed());
     when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
-        .thenReturn(true);
+        .thenReturn(RecordOutcomeResult.CREATED);
 
     new ProcessMailImportRunUseCase(
             runs,
@@ -146,7 +202,7 @@ class ProcessMailImportRunUseCaseTest {
                     "raw",
                     null)));
     when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
-        .thenReturn(true);
+        .thenReturn(RecordOutcomeResult.CREATED);
 
     new ProcessMailImportRunUseCase(
             runs,
