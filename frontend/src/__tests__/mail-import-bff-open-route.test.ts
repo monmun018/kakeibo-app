@@ -10,7 +10,10 @@ vi.mock("../backend/api-client", () => ({ backendFetch }));
 vi.mock("../auth/session-service", () => ({ sessionService: { read: sessionRead } }));
 
 import { POST } from "../app/api/bff/mail-import/verification/[sessionId]/open/route";
-import { GET } from "../app/api/mail-import/verification/[nonce]/redirect/route";
+import {
+  GET,
+  isAllowedGoogleVerificationLocation,
+} from "../app/api/mail-import/verification/[nonce]/redirect/route";
 import { isAllowed } from "../app/api/bff/proxy-policy";
 
 const sessionId = "A".repeat(43);
@@ -52,6 +55,20 @@ describe("Mail Import verification BFF routes", () => {
 
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "unauthorized" });
+    expect(backendFetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty redirect host allowlist before reading the session or consuming a nonce", async () => {
+    process.env.MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS = "   ";
+
+    const response = await GET(
+      new Request(`https://app.example/api/mail-import/verification/${nonce}/redirect`, { headers: cookie }),
+      redirectContext,
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "service_unavailable" });
+    expect(sessionRead).not.toHaveBeenCalled();
     expect(backendFetch).not.toHaveBeenCalled();
   });
 
@@ -142,6 +159,19 @@ describe("Mail Import verification BFF routes", () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "service_unavailable" });
     expect(response.headers.get("location")).toBeNull();
+  });
+
+  it.each([
+    ["https://mail.google.com/mail/u/0/?hl=en&foo=bar#settings/fwdandpop", true],
+    ["https://accounts.google.com/verification?service=mail", true],
+    ["http://mail.google.com/verification", false],
+    ["https://user@mail.google.com/verification", false],
+    ["https://mail.google.com:443/verification", false],
+    ["https://mail.google.com/%76erification", false],
+    ["https://mail.google.com/verification?%63ontinue=https://evil.example", false],
+    ["https://mail.google.com/verification?next=https://evil.example", false],
+  ])("applies the configured redirect policy consistently: %s", (location, allowed) => {
+    expect(isAllowedGoogleVerificationLocation(location)).toBe(allowed);
   });
 
   it("returns a stable private 404 after a consumed nonce", async () => {

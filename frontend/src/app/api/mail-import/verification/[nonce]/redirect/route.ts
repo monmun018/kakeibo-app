@@ -18,17 +18,23 @@ const DANGEROUS_REDIRECT_PARAMETERS = new Set([
   "url",
 ]);
 
-function isAllowedGoogleVerificationLocation(value: string): boolean {
+const HOST = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
+
+function configuredAllowedHosts(): Set<string> | null {
+  const hosts = (process.env.MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS || "")
+    .split(",")
+    .map((host) => host.trim().toLowerCase());
+  if (!hosts.length || hosts.some((host) => !HOST.test(host))) return null;
+  return new Set(hosts);
+}
+
+export function isAllowedGoogleVerificationLocation(value: string): boolean {
   try {
     const location = new URL(value);
     const authority = /^https:\/\/([^/?#]*)/i.exec(value)?.[1];
-    const allowedHosts = new Set(
-      (process.env.MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS || "")
-        .split(",")
-        .map((host) => host.trim().toLowerCase())
-        .filter(Boolean),
-    );
+    const allowedHosts = configuredAllowedHosts();
     return (
+      allowedHosts !== null &&
       location.protocol === "https:" &&
       !location.username &&
       !location.password &&
@@ -48,6 +54,7 @@ function isAllowedGoogleVerificationLocation(value: string): boolean {
 
 /** Consumes a one-time verification redirect and forwards only its Location header. */
 export async function GET(request: Request, context: Context): Promise<Response> {
+  if (!configuredAllowedHosts()) return privateJson({ error: "service_unavailable" }, 503);
   const sessionId = sessionIdFrom(request);
   if (!sessionId || !(await sessionService.read(sessionId)))
     return privateJson({ error: "unauthorized" }, 401);

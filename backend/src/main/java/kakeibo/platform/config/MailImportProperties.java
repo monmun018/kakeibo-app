@@ -2,6 +2,7 @@ package kakeibo.platform.config;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -9,6 +10,8 @@ import org.springframework.stereotype.Component;
 @Component
 @ConfigurationProperties(prefix = "app.mail-import")
 public class MailImportProperties {
+
+  private static final Pattern HOST = Pattern.compile("(?i)^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$");
 
   private boolean enabled;
   private String mailboxAddress = "";
@@ -73,7 +76,8 @@ public class MailImportProperties {
         || isBlank(oauthClientSecret)
         || isBlank(oauthRefreshToken)
         || verificationAllowedHosts.isEmpty()
-        || verificationAllowedHosts.stream().anyMatch(this::isBlank)) {
+        || verificationAllowedHosts.stream()
+            .anyMatch(host -> isBlank(host) || !HOST.matcher(host.trim()).matches())) {
       throw new IllegalStateException(
           "Mail Import is enabled but its secure configuration is incomplete");
     }

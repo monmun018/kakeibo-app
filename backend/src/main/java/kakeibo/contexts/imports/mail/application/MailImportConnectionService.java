@@ -9,7 +9,6 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -285,12 +284,8 @@ public class MailImportConnectionService {
   }
 
   private boolean allowed(URI u) {
-    return "https".equalsIgnoreCase(u.getScheme())
-        && u.getRawUserInfo() == null
-        && u.getHost() != null
-        && properties.getVerificationAllowedHosts().stream()
-            .map(x -> x.toLowerCase(Locale.ROOT))
-            .anyMatch(u.getHost().toLowerCase(Locale.ROOT)::equals);
+    return new MailImportVerificationRedirectPolicy(properties.getVerificationAllowedHosts())
+        .allows(u);
   }
 
   private String hash(String x) {
