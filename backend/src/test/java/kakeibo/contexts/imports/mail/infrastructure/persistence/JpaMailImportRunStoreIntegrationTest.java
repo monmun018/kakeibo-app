@@ -511,6 +511,29 @@ class JpaMailImportRunStoreIntegrationTest {
 
   @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void persistedFiveHundredMessageCapAllowsTheFiveHundredthAndBlocksTheNextSlice() {
+    UUID userId = createUser();
+    MailImportRunEntity run = createRun(userId, RunStatus.QUEUED, null);
+    seedRunItems(run.getId(), 499);
+
+    ClaimedRunSlice fourHundredNinetyNinth = claim(run, NOW);
+    assertThat(fourHundredNinetyNinth.processedMessageCount()).isEqualTo(499);
+    assertThat(fourHundredNinetyNinth.remainingMessageBudget()).isEqualTo(1);
+
+    seedRunItems(run.getId(), 1);
+    MailImportRunEntity queuedAgain = runs.findById(run.getId()).orElseThrow();
+    queuedAgain.setStatus(RunStatus.QUEUED.name());
+    queuedAgain.setLeaseOwner(null);
+    queuedAgain.setLeaseUntil(null);
+    runs.saveAndFlush(queuedAgain);
+
+    ClaimedRunSlice capped = claim(queuedAgain, NOW.plusMinutes(2));
+    assertThat(capped.processedMessageCount()).isEqualTo(500);
+    assertThat(capped.remainingMessageBudget()).isZero();
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void watchdogQueryTimesOutOnlyStaleRunningRows() {
     new TransactionTemplate(transactionManager)
         .executeWithoutResult(
@@ -671,6 +694,21 @@ class JpaMailImportRunStoreIntegrationTest {
     message.setAuditExpiresAt(NOW);
     message.setCreatedAt(NOW);
     return messages.saveAndFlush(message);
+  }
+
+  private void seedRunItems(UUID runId, int count) {
+    java.util.ArrayList<MailImportRunItemEntity> seeded = new java.util.ArrayList<>();
+    long firstIndex = runItems.countByRunId(runId);
+    for (int index = 0; index < count; index++) {
+      MailImportRunItemEntity item = new MailImportRunItemEntity();
+      item.setId(UUID.randomUUID());
+      item.setRunId(runId);
+      item.setMessageFingerprint(String.format("%064x", firstIndex + index));
+      item.setOutcome(MessageOutcome.CANDIDATE_CREATED.name());
+      item.setCreatedAt(NOW);
+      seeded.add(item);
+    }
+    runItems.saveAllAndFlush(seeded);
   }
 
   private static Parsed parsed(String transactionId, String note) {

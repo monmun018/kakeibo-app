@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Implements fenced run mutations in short independent transactions. */
 @Component
 public class JpaMailImportRunStore implements MailImportRunStore {
-  private static final int SLICE_MESSAGE_BUDGET = 100;
+  private static final int RUN_MESSAGE_CAP = 500;
   private final MailImportRunRepository runs;
   private final MailImportConnectionRepository connections;
   private final MailImportRunItemRepository runItems;
@@ -67,7 +67,7 @@ public class JpaMailImportRunStore implements MailImportRunStore {
             new ImportWindow(run.getReceivedAfter(), run.getReceivedBefore()),
             run.getNextPageToken(),
             Math.toIntExact(processed),
-            Math.max(0, SLICE_MESSAGE_BUDGET - Math.toIntExact(processed)),
+            Math.max(0, RUN_MESSAGE_CAP - Math.toIntExact(processed)),
             run.getDeadlineAt(),
             run.getAttemptCount(),
             now));

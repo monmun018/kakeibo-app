@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
 import kakeibo.contexts.imports.mail.application.port.ImportWindow;
@@ -32,6 +33,65 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class ProcessMailImportRunUseCaseTest {
+  @Test
+  void capLeavesTheFiveHundredAndFirstEligibleMessageWithoutRawFetchOrPersistedOutcome() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice =
+        new ClaimedRunSlice(
+            UUID.randomUUID(),
+            1,
+            UUID.randomUUID(),
+            now.plusSeconds(60),
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "alias@example.com",
+            new ImportWindow(now.minusDays(14), now),
+            "prior-page",
+            499,
+            1,
+            now.plusMinutes(10),
+            0,
+            now);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any()))
+        .thenReturn(new EmailPage(List.of("five-hundred", "five-oh-one"), "next-page"));
+    when(inbox.getMetadataBatch(any()))
+        .thenReturn(List.of(metadata("five-hundred", now), metadata("five-oh-one", now)));
+    when(inbox.getRawMessageBatch(List.of("five-hundred")))
+        .thenReturn(
+            List.of(
+                new ExternalEmail(
+                    "five-hundred",
+                    now,
+                    List.of("alias@example.com"),
+                    null,
+                    "fingerprint-500",
+                    "subject",
+                    "raw",
+                    null)));
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenReturn(true);
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            items,
+            inbox,
+            List.of(),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+        .process(slice.runId());
+
+    verify(inbox).getRawMessageBatch(List.of("five-hundred"));
+    verify(items, never())
+        .recordOutcomeInNewTransaction(
+            any(), org.mockito.ArgumentMatchers.eq("five-oh-one"), any(), any(), any(), any());
+    verify(runs)
+        .completeAndAppendContinuationInNewTransaction(slice, "next-page", RunStatus.PARTIAL, now);
+  }
+
   @Test
   void renewsTheSameFenceBeforeRawFetchAfterFortyFiveSecondsAndContinuesOutsideTransaction() {
     MailImportRunStore runs = mock(MailImportRunStore.class);

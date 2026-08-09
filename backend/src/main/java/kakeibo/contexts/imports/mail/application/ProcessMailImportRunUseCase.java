@@ -140,7 +140,8 @@ public class ProcessMailImportRunUseCase {
           finish(slice, page.nextPageToken(), RunStatus.PARTIAL);
           return;
         }
-        for (ExternalEmail email : inbox.getRawMessageBatch(eligible)) {
+        List<String> rawEligible = eligible.subList(0, Math.min(eligible.size(), budget));
+        for (ExternalEmail email : inbox.getRawMessageBatch(rawEligible)) {
           if (!renewIfNeeded(slice)) return;
           if (expired(slice) || budget-- <= 0) {
             finish(slice, page.nextPageToken(), RunStatus.PARTIAL);
@@ -155,6 +156,10 @@ public class ProcessMailImportRunUseCase {
               failure(result),
               result instanceof Parsed parsed ? parsed : null)) return;
           messages.increment();
+        }
+        if (rawEligible.size() < eligible.size()) {
+          finish(slice, page.nextPageToken(), RunStatus.PARTIAL);
+          return;
         }
       }
       finish(slice, page.nextPageToken(), RunStatus.SUCCEEDED);
