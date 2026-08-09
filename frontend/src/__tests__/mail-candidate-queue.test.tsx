@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ listCandidates: vi.fn(), bulkAction: vi.fn() }));
+const api = vi.hoisted(() => ({ listCandidates: vi.fn(), bulkAction: vi.fn(), mailImportErrorMessage: vi.fn(() => "mailImport.errors.candidates") }));
 const t = (key: string, params?: Record<string, number>) =>
   ({
     "mailImport.queue.selectPage": `Chọn tất cả ${params?.count} mục trên trang này`,
@@ -35,7 +35,7 @@ describe("Mail candidate queue", () => {
     await userEvent.click(await screen.findByRole("checkbox", { name: "Chọn tất cả 2 mục trên trang này" }));
     await userEvent.click(screen.getByRole("button", { name: "Confirm 2" }));
     await waitFor(() => expect(api.bulkAction).toHaveBeenCalledWith("confirm", [{ candidateId: "one", expectedVersion: 1 }, { candidateId: "two", expectedVersion: 2 }]));
-    await waitFor(() => expect(api.listCandidates).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: undefined })));
+    await waitFor(() => expect(api.listCandidates).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: undefined, sort: "transactionDate,desc" })));
     expect(api.bulkAction.mock.results[0]?.value).toBeDefined();
   });
 });

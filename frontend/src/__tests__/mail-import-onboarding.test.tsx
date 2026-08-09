@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   openVerification: vi.fn(),
   createRun: vi.fn(),
   getRun: vi.fn(),
+  mailImportErrorMessage: vi.fn(() => "mailImport.errors.connection"),
 }));
 const t = (key: string, params?: Record<string, number>) => key === "mailImport.queue.selectPage" ? `Chọn tất cả ${params?.count} mục trên trang này` : key;
 
@@ -31,10 +32,18 @@ describe("Mail import onboarding and runs", () => {
   it("uses the BFF redirect path after verification instead of an external URI", async () => {
     const assign = vi.fn();
     Object.defineProperty(window, "location", { configurable: true, value: { assign } });
+    api.checkVerification.mockResolvedValue({ sessionId: "verification-session-1", status: "VERIFICATION_READY", found: true });
     render(<MailImportOnboarding />);
+    await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.checkVerification" }));
     await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.openVerification" }));
-    await waitFor(() => expect(api.openVerification).toHaveBeenCalledWith("connection-1"));
+    await waitFor(() => expect(api.openVerification).toHaveBeenCalledWith("verification-session-1"));
     expect(assign).toHaveBeenCalledWith("/api/mail-import/verification/a/redirect");
+  });
+
+  it("keeps setup completion available after the verification redirect reload", async () => {
+    api.getConnection.mockResolvedValue({ connectionId: "connection-1", forwardingAddress: "kakeibo+abc@example.test", status: "VERIFICATION_OPENED" });
+    render(<MailImportOnboarding />);
+    expect(await screen.findByRole("button", { name: "mailImport.onboarding.completeSetup" })).toBeEnabled();
   });
 
   it("starts every import with the two-week range", async () => {
@@ -53,6 +62,15 @@ describe("Mail import onboarding and runs", () => {
     expect(api.getRun).toHaveBeenCalledTimes(3);
     unmount();
     expect(clearSpy).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it.each(["SUCCEEDED", "PARTIAL", "FAILED_PERMANENT", "TIMED_OUT"])("stops polling for terminal status %s", async (status) => {
+    vi.useFakeTimers();
+    api.getRun.mockResolvedValue({ id: "run-1", range: "2w", status, attemptCount: 1, createdAt: "", updatedAt: "" });
+    render(<MailImportRunPanel runId="run-1" />);
+    await vi.runAllTimersAsync();
+    expect(api.getRun).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
 });
