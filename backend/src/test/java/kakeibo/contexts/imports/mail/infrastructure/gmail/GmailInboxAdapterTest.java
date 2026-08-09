@@ -204,7 +204,7 @@ class GmailInboxAdapterTest {
                             List.of(
                                 header(
                                     "Delivered-To",
-                                    "kakeibo.dev+ABCDEFGHJKMNPQRSTVWZ@gmail.com")))));
+                                    "mail-import+ABCDEFGHJKMNPQRSTVWZ@example.invalid")))));
     when(raw.setFormat("raw")).thenReturn(raw);
     when(raw.execute()).thenReturn(rawMessage("https://mail.google.com/verification"));
     MailImportConnectionStore store = mock(MailImportConnectionStore.class);
@@ -238,7 +238,7 @@ class GmailInboxAdapterTest {
                     null)));
     MailImportProperties properties = new MailImportProperties();
     properties.setEnabled(true);
-    properties.setMailboxAddress("kakeibo.dev@gmail.com");
+    properties.setMailboxAddress("mail-import@example.invalid");
     properties.setOauthClientId("client");
     properties.setOauthClientSecret("secret");
     properties.setOauthRefreshToken("token");

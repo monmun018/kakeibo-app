@@ -60,7 +60,7 @@ class MailImportConnectionServiceTest {
                     OffsetDateTime.parse("2026-08-09T00:00:00Z"),
                     null));
     assertThat(service.createOrGet(USER_ID).forwardingAddress())
-        .matches("^kakeibo\\.dev\\+[A-Z2-7]{20}@gmail\\.com$")
+        .matches("^mail-import\\+[A-Z2-7]{20}@example\\.invalid$")
         .doesNotContain(USER_ID.toString());
   }
 
@@ -190,8 +190,8 @@ class MailImportConnectionServiceTest {
     assertThat(
             resolver.resolve(
                 List.of(
-                    "kakeibo.dev+ABCDEFGHJKMNPQRSTVW@gmail.com",
-                    "kakeibo.dev+23456789ABCDEFGHJKM@gmail.com")))
+                    "mail-import+ABCDEFGHJKMNPQRSTVW@example.invalid",
+                    "mail-import+23456789ABCDEFGHJKM@example.invalid")))
         .isEmpty();
   }
 
@@ -211,7 +211,7 @@ class MailImportConnectionServiceTest {
         .thenReturn(
             List.of(
                 email(
-                    "kakeibo.dev+OTHER234567ABCDEFGHJK@gmail.com",
+                    "mail-import+OTHER234567ABCDEFGHJK@example.invalid",
                     session.messageInternalDate(),
                     true)));
 
@@ -415,13 +415,13 @@ class MailImportConnectionServiceTest {
   }
 
   private String alias() {
-    return "kakeibo.dev+ABCDEFGHJKMNPQRSTVWZ@gmail.com";
+    return "mail-import+ABCDEFGHJKMNPQRSTVWZ@example.invalid";
   }
 
   private MailImportProperties enabledProperties() {
     MailImportProperties properties = new MailImportProperties();
     properties.setEnabled(true);
-    properties.setMailboxAddress("kakeibo.dev@gmail.com");
+    properties.setMailboxAddress("mail-import@example.invalid");
     properties.setOauthClientId("client-id");
     properties.setOauthClientSecret("client-secret");
     properties.setOauthRefreshToken("refresh-token");

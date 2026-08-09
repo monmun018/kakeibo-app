@@ -218,7 +218,7 @@ class MailImportEndToEndIntegrationTest {
 
   private ProcessMailImportRunUseCase workerAt(EmailInboxPort inbox, OffsetDateTime now) {
     MailImportProperties properties = new MailImportProperties();
-    properties.setMailboxAddress("kakeibo.dev@gmail.com");
+    properties.setMailboxAddress("mail-import@example.invalid");
     return new ProcessMailImportRunUseCase(
         runs,
         items,
@@ -467,7 +467,7 @@ class MailImportEndToEndIntegrationTest {
     }
 
     private String forwardingAddress() {
-      return "kakeibo.dev+" + fixtureImportId() + "@gmail.com";
+      return "mail-import+" + fixtureImportId() + "@example.invalid";
     }
 
     private HeaderAuthenticationEvidence authentication() {

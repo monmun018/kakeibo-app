@@ -117,7 +117,7 @@ result đã vượt qua authenticity validation.
 address được dựng từ mailbox cấu hình:
 
 ```text
-kakeibo.dev+<importId>@gmail.com
+<mailbox-local>+<importId>@<mailbox-domain>
 ```
 
 Mỗi user chỉ có một connection chưa bị `DISABLED` hoặc `ROTATED`. Rotation tạo connection mới,

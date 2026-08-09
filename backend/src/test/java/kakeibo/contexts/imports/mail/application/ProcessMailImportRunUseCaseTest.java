@@ -373,7 +373,7 @@ class ProcessMailImportRunUseCaseTest {
                 new ExternalEmailMetadata(
                     "message",
                     now,
-                    List.of("kakeibo.dev+ABCDEFGHJKMNPQRSTVWZ@gmail.com"),
+                    List.of("mail-import+ABCDEFGHJKMNPQRSTVWZ@example.invalid"),
                     1,
                     null)));
     when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
@@ -393,7 +393,7 @@ class ProcessMailImportRunUseCaseTest {
         org.mockito.ArgumentCaptor.forClass(EmailSearchRequest.class);
     verify(inbox).search(request.capture(), any());
     assertThat(request.getValue().deliveredTo())
-        .isEqualTo("kakeibo.dev+ABCDEFGHJKMNPQRSTVWZ@gmail.com");
+        .isEqualTo("mail-import+ABCDEFGHJKMNPQRSTVWZ@example.invalid");
     verify(inbox, never()).getRawMessageBatch(any(), any());
   }
 
@@ -915,7 +915,7 @@ class ProcessMailImportRunUseCaseTest {
 
   private static MailImportProperties enabledProperties() {
     MailImportProperties properties = new MailImportProperties();
-    properties.setMailboxAddress("kakeibo.dev@gmail.com");
+    properties.setMailboxAddress("mail-import@example.invalid");
     return properties;
   }
 

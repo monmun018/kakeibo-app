@@ -189,7 +189,7 @@ class MailImportRedirectNonceIntegrationTest {
         new ExternalEmail(
             "gmail-id",
             NOW.plusSeconds(1),
-            List.of("kakeibo.dev+" + connection.getImportId() + "@gmail.com"),
+            List.of("mail-import+" + connection.getImportId() + "@example.invalid"),
             new HeaderAuthenticationEvidence(
                 "forwarding-noreply@google.com",
                 List.of("Authentication-Results"),
@@ -240,7 +240,7 @@ class MailImportRedirectNonceIntegrationTest {
     connections.saveAndFlush(connection);
 
     EmailInboxPort inbox = Mockito.mock(EmailInboxPort.class);
-    String recipient = "kakeibo.dev+" + connection.getImportId() + "@gmail.com";
+    String recipient = "mail-import+" + connection.getImportId() + "@example.invalid";
     ExternalEmail email =
         new ExternalEmail(
             "verification-gmail-id",
@@ -315,7 +315,7 @@ class MailImportRedirectNonceIntegrationTest {
         new ExternalEmail(
             "gmail-id",
             NOW.plusSeconds(1),
-            List.of("kakeibo.dev+" + connection.getImportId() + "@gmail.com"),
+            List.of("mail-import+" + connection.getImportId() + "@example.invalid"),
             new HeaderAuthenticationEvidence(
                 "forwarding-noreply@google.com",
                 List.of("Authentication-Results"),
@@ -428,7 +428,7 @@ class MailImportRedirectNonceIntegrationTest {
       JpaMailImportConnectionStore store, EmailInboxPort inbox) {
     MailImportProperties properties = new MailImportProperties();
     properties.setEnabled(true);
-    properties.setMailboxAddress("kakeibo.dev@gmail.com");
+    properties.setMailboxAddress("mail-import@example.invalid");
     properties.setVerificationAllowedHosts(List.of("mail.google.com"));
     return new MailImportConnectionService(
         store, inbox, properties, Clock.fixed(Instant.from(NOW), ZoneOffset.UTC));
