@@ -27,6 +27,18 @@ public interface MailImportConnectionStore {
 
   void update(VerificationSession session);
 
+  /**
+   * Durably records the hash of a newly issued redirect capability for an owned session.
+   *
+   * @return {@code true} only when the session is still usable by the owner
+   */
+  boolean issueRedirectNonce(
+      UUID userId, UUID sessionId, String nonceHash, OffsetDateTime expiresAt, OffsetDateTime now);
+
+  /** Atomically consumes an unexpired redirect capability and returns its redacted evidence. */
+  Optional<VerificationSession> consumeRedirectNonce(
+      UUID userId, String nonceHash, OffsetDateTime now);
+
   record Connection(
       UUID id,
       UUID userId,

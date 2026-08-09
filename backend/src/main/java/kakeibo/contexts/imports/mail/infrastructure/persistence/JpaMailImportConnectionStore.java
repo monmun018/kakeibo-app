@@ -77,6 +77,19 @@ public class JpaMailImportConnectionStore implements MailImportConnectionStore {
     sessions.save(e);
   }
 
+  @Override
+  public boolean issueRedirectNonce(
+      UUID userId, UUID sessionId, String nonceHash, OffsetDateTime expiresAt, OffsetDateTime now) {
+    return sessions.issueRedirectNonce(userId, sessionId, nonceHash, expiresAt, now) == 1;
+  }
+
+  @Override
+  public Optional<VerificationSession> consumeRedirectNonce(
+      UUID userId, String nonceHash, OffsetDateTime now) {
+    if (sessions.consumeRedirectNonce(userId, nonceHash, now) != 1) return Optional.empty();
+    return sessions.findByRedirectNonceHash(nonceHash).map(this::session);
+  }
+
   private Connection connection(MailImportConnectionEntity e) {
     return new Connection(
         e.getId(),

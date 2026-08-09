@@ -145,6 +145,59 @@ public class MailImportConnectionService {
     return link;
   }
 
+  /**
+   * Issues a short-lived, one-time opaque browser capability for a verified Gmail message. The raw
+   * nonce is returned only to the caller; persistence receives its SHA-256 digest.
+   */
+  public String createRedirectNonce(UUID userId, UUID sessionId) {
+    enabled();
+    byte[] bytes = new byte[32];
+    random.nextBytes(bytes);
+    String nonce = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    if (!store.issueRedirectNonce(userId, sessionId, hash(nonce), now().plusMinutes(10), now()))
+      throw new MailImportVerificationNotFoundException();
+    return nonce;
+  }
+
+  /**
+   * Consumes a capability before any Gmail network call, then revalidates the durable message
+   * evidence before deriving an allowed external redirect URI.
+   */
+  public URI consumeRedirectNonce(UUID userId, String nonce) {
+    enabled();
+    var session =
+        store
+            .consumeRedirectNonce(userId, hash(nonce), now())
+            .orElseThrow(MailImportVerificationNotFoundException::new);
+    var connection =
+        store
+            .lockConnection(session.connectionId())
+            .orElseThrow(MailImportVerificationNotFoundException::new);
+    if (connection.status() != ConnectionStatus.VERIFICATION_READY
+        || session.messageId() == null
+        || session.messageInternalDate() == null
+        || session.linkFingerprint() == null) throw new MailImportConnectionNotReadyException();
+    var email =
+        inbox.getRawMessageBatch(List.of(session.messageId())).stream()
+            .filter(value -> session.messageId().equals(value.externalMessageId()))
+            .findFirst()
+            .orElseThrow(MailImportVerificationNotFoundException::new);
+    var link = uri(email).orElseThrow(MailImportVerificationNotFoundException::new);
+    if (!trustedVerification(email, connection)
+        || !session.messageInternalDate().equals(email.internalDate())
+        || !hash(link.toString()).equals(session.linkFingerprint())
+        || !allowed(link)) throw new MailImportVerificationNotFoundException();
+    store.update(
+        new MailImportConnectionStore.Connection(
+            connection.id(),
+            connection.userId(),
+            connection.importId(),
+            ConnectionStatus.VERIFICATION_OPENED,
+            connection.createdAt(),
+            connection.rotatedAt()));
+    return link;
+  }
+
   @Transactional
   public void markSetupComplete(UUID userId) {
     enabled();

@@ -2,6 +2,7 @@ package kakeibo.contexts.imports.mail.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -78,6 +79,57 @@ class MailImportConnectionServiceTest {
 
     assertThatThrownBy(() -> service.consumeVerificationRedirect(USER_ID, EXPIRED_SESSION_ID))
         .isInstanceOf(MailImportVerificationExpiredException.class);
+  }
+
+  @Test
+  void redirectCapabilityReturnsRawBase64UrlNonceButPersistsOnlyItsHash() {
+    UUID sessionId = UUID.randomUUID();
+    when(store.issueRedirectNonce(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.eq(sessionId),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any()))
+        .thenReturn(true);
+
+    String nonce = service.createRedirectNonce(USER_ID, sessionId);
+
+    assertThat(nonce).matches("^[A-Za-z0-9_-]{43}$");
+    verify(store)
+        .issueRedirectNonce(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.eq(sessionId),
+            org.mockito.ArgumentMatchers.argThat(
+                value -> !nonce.equals(value) && value.matches("[0-9a-f]{64}")),
+            org.mockito.ArgumentMatchers.eq(OffsetDateTime.parse("2026-08-09T00:10:00Z")),
+            org.mockito.ArgumentMatchers.eq(OffsetDateTime.parse("2026-08-09T00:00:00Z")));
+  }
+
+  @Test
+  void capabilityIsConsumedBeforeGmailEvidenceIsRefetched() {
+    String nonce = "A".repeat(43);
+    var session = validSession();
+    when(store.consumeRedirectNonce(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any()))
+        .thenReturn(java.util.Optional.of(session));
+    when(store.lockConnection(session.connectionId()))
+        .thenReturn(java.util.Optional.of(readyConnection(session.connectionId())));
+    when(inbox.getRawMessageBatch(List.of(session.messageId())))
+        .thenReturn(List.of(email(alias(), session.messageInternalDate(), true)));
+
+    assertThat(service.consumeRedirectNonce(USER_ID, nonce))
+        .isEqualTo(java.net.URI.create("https://mail.google.com/verification"));
+
+    var calls = inOrder(store, inbox);
+    calls
+        .verify(store)
+        .consumeRedirectNonce(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any());
+    calls.verify(inbox).getRawMessageBatch(List.of(session.messageId()));
   }
 
   @Test
@@ -177,8 +229,12 @@ class MailImportConnectionServiceTest {
   }
 
   private MailImportConnectionStore.Connection readyConnection() {
+    return readyConnection(UUID.randomUUID());
+  }
+
+  private MailImportConnectionStore.Connection readyConnection(UUID connectionId) {
     return new MailImportConnectionStore.Connection(
-        UUID.randomUUID(),
+        connectionId,
         USER_ID,
         "ABCDEFGHJKMNPQRSTVWZ",
         kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus.VERIFICATION_READY,
