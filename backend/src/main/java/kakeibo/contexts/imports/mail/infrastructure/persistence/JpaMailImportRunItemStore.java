@@ -1,6 +1,7 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
 import com.github.f4b6a3.uuid.UuidCreator;
+import jakarta.annotation.PostConstruct;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
@@ -11,8 +12,11 @@ import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /** Creates at most one outcome per fenced run message and provider event. */
 @Component
@@ -22,10 +26,49 @@ public class JpaMailImportRunItemStore implements MailImportRunItemStore {
   private final MailImportRunItemRepository items;
   private final MailImportMessageRepository messages;
   private final MailImportCandidateRepository candidates;
+  private final PlatformTransactionManager transactionManager;
+  private final ObjectMapper objectMapper;
+  private TransactionTemplate requiresNew;
+
+  @PostConstruct
+  void initializeTransactionTemplate() {
+    requiresNew = new TransactionTemplate(transactionManager);
+    requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+  }
 
   @Override
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public boolean recordOutcomeInNewTransaction(
+      ClaimedRunSlice slice,
+      String externalMessageId,
+      String fingerprint,
+      MessageOutcome outcome,
+      String failureCode,
+      Parsed parsedCandidate) {
+    try {
+      return Boolean.TRUE.equals(
+          requiresNew.execute(
+              ignored ->
+                  recordFencedOutcome(
+                      slice,
+                      externalMessageId,
+                      fingerprint,
+                      outcome,
+                      failureCode,
+                      parsedCandidate)));
+    } catch (DataIntegrityViolationException violation) {
+      if (parsedCandidate == null) throw violation;
+      MessageOutcome duplicateOutcome =
+          duplicateOutcome(slice.userId(), parsedCandidate, violation);
+      return Boolean.TRUE.equals(
+          requiresNew.execute(
+              ignored ->
+                  recordFencedOutcome(
+                      slice, externalMessageId, fingerprint, duplicateOutcome, failureCode, null)));
+    }
+  }
+
+  /** Writes every successful per-message effect under one row lock and lease fence. */
+  private boolean recordFencedOutcome(
       ClaimedRunSlice slice,
       String externalMessageId,
       String fingerprint,
@@ -72,6 +115,27 @@ public class JpaMailImportRunItemStore implements MailImportRunItemStore {
     return true;
   }
 
+  /** Maps only a verified provider-event conflict; unrelated integrity failures remain visible. */
+  private MessageOutcome duplicateOutcome(
+      java.util.UUID userId, Parsed parsedCandidate, DataIntegrityViolationException violation) {
+    return candidates
+        .findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
+            userId,
+            parsedCandidate.provider(),
+            parsedCandidate.providerMessageType(),
+            parsedCandidate.providerTransactionId())
+        .map(
+            candidate ->
+                switch (CandidateStatus.valueOf(candidate.getStatus())) {
+                  case PENDING_REVIEW -> MessageOutcome.EXISTING_PENDING;
+                  case DEFERRED -> MessageOutcome.EXISTING_DEFERRED;
+                  case CONFIRMED -> MessageOutcome.DUPLICATE_CONFIRMED;
+                  case DISCARDED -> MessageOutcome.DISCARDED_RECENTLY;
+                })
+        .orElseThrow(() -> violation);
+  }
+
+  /** Maps parsed provider data without dropping optional payment or funding evidence. */
   private void saveCandidate(
       ClaimedRunSlice slice,
       MailImportMessageEntity message,
@@ -92,15 +156,21 @@ public class JpaMailImportRunItemStore implements MailImportRunItemStore {
     candidate.setTransactionDate(parsed.transactionDate());
     candidate.setMerchant(parsed.merchant());
     candidate.setPaymentMethod(parsed.paymentMethod());
-    candidate.setFundingBreakdownJson("{}");
+    candidate.setFundingBreakdownJson(writeFundingBreakdown(parsed));
+    candidate.setNote(parsed.note());
     candidate.setPostingStatus(parsed.postingStatus());
     candidate.setStatus(CandidateStatus.PENDING_REVIEW.name());
     candidate.setConfirmationGeneration(1);
     candidate.setCreatedAt(now);
     candidate.setUpdatedAt(now);
+    candidates.saveAndFlush(candidate);
+  }
+
+  private String writeFundingBreakdown(Parsed parsed) {
     try {
-      candidates.saveAndFlush(candidate);
-    } catch (DataIntegrityViolationException ignored) {
+      return objectMapper.writeValueAsString(parsed.fundingBreakdown());
+    } catch (JacksonException exception) {
+      throw new IllegalArgumentException("Funding breakdown is not serializable", exception);
     }
   }
 }

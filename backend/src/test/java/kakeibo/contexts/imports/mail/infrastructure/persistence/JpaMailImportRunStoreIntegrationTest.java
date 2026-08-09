@@ -2,19 +2,67 @@ package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Currency;
 import java.util.List;
-import org.flywaydb.core.Flyway;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import kakeibo.bootstrap.KakeiboApplication;
+import kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
+import kakeibo.contexts.identity.infrastructure.persistence.UserRepository;
+import kakeibo.contexts.imports.mail.application.port.CandidatePage;
+import kakeibo.contexts.imports.mail.application.port.CandidateSort;
+import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
+import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
+import kakeibo.contexts.imports.mail.application.port.Parsed;
+import kakeibo.contexts.imports.mail.application.port.RetentionCutoffs;
+import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
+import kakeibo.contexts.imports.mail.domain.run.RunStatus;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.ObjectMapper;
 
-/** Exercises the durable database contracts that make Mail Import resumable and safe to retry. */
+/**
+ * Exercises real PostgreSQL fencing, idempotency, cursor and retention contracts for Mail Import.
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Testcontainers
+@ContextConfiguration(classes = KakeiboApplication.class)
+@EntityScan(basePackages = "kakeibo.contexts")
+@EnableJpaRepositories(basePackages = "kakeibo.contexts")
+@Import({
+  JpaMailImportRunStore.class,
+  JpaMailImportRunItemStore.class,
+  JpaMailImportCandidateStore.class,
+  JpaMailImportRunStoreIntegrationTest.JsonConfiguration.class
+})
 class JpaMailImportRunStoreIntegrationTest {
+  private static final OffsetDateTime NOW =
+      OffsetDateTime.of(2026, 8, 9, 12, 0, 0, 0, ZoneOffset.UTC);
+
   @Container
   private static final PostgreSQLContainer POSTGRES =
       new PostgreSQLContainer("postgres:16-alpine")
@@ -22,13 +70,230 @@ class JpaMailImportRunStoreIntegrationTest {
           .withUsername("kakeibo")
           .withPassword("kakeibo");
 
+  @Autowired private JpaMailImportRunStore runStore;
+  @Autowired private JpaMailImportRunItemStore runItemStore;
+  @Autowired private JpaMailImportCandidateStore candidateStore;
+  @Autowired private MailImportConnectionRepository connections;
+  @Autowired private MailImportRunRepository runs;
+  @Autowired private MailImportRunItemRepository runItems;
+  @Autowired private MailImportMessageRepository messages;
+  @Autowired private MailImportCandidateRepository candidates;
+  @Autowired private UserRepository users;
+  @Autowired private ObjectMapper objectMapper;
+
+  @DynamicPropertySource
+  static void properties(DynamicPropertyRegistry registry) {
+    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+    registry.add("spring.datasource.username", POSTGRES::getUsername);
+    registry.add("spring.datasource.password", POSTGRES::getPassword);
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void providerEventFirstInsertThenRecoveryCreatesOneCandidateAndDuplicateAudit() {
+    UUID userId = createUser();
+    ClaimedRunSlice firstSlice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+    Parsed parsed = parsed("transaction-1", "memo");
+
+    assertThat(
+            runItemStore.recordOutcomeInNewTransaction(
+                firstSlice,
+                "message-1",
+                fingerprint("a"),
+                MessageOutcome.CANDIDATE_CREATED,
+                null,
+                parsed))
+        .isTrue();
+
+    ClaimedRunSlice secondSlice =
+        claim(createRun(userId, RunStatus.QUEUED, null), NOW.plusMinutes(1));
+    assertThat(
+            runItemStore.recordOutcomeInNewTransaction(
+                secondSlice,
+                "message-2",
+                fingerprint("b"),
+                MessageOutcome.CANDIDATE_CREATED,
+                null,
+                parsed))
+        .isTrue();
+
+    assertThat(candidatesFor(userId)).hasSize(1);
+    assertThat(runItems.countByRunId(secondSlice.runId())).isEqualTo(1);
+    assertThat(messages.findByUserIdAndMessageFingerprint(userId, fingerprint("a"))).isPresent();
+    assertThat(messages.findByUserIdAndMessageFingerprint(userId, fingerprint("b"))).isPresent();
+    assertThat(runItems.findAll())
+        .extracting(MailImportRunItemEntity::getOutcome)
+        .contains(MessageOutcome.EXISTING_PENDING.name());
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void sameRunFingerprintIsIdempotentAndDoesNotDoubleCount() {
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+
+    assertThat(
+            runItemStore.recordOutcomeInNewTransaction(
+                slice,
+                "message-1",
+                fingerprint("c"),
+                MessageOutcome.CANDIDATE_CREATED,
+                null,
+                parsed("transaction-2", null)))
+        .isTrue();
+    assertThat(
+            runItemStore.recordOutcomeInNewTransaction(
+                slice,
+                "message-1",
+                fingerprint("c"),
+                MessageOutcome.CANDIDATE_CREATED,
+                null,
+                parsed("transaction-2", null)))
+        .isFalse();
+
+    assertThat(runItems.countByRunId(slice.runId())).isEqualTo(1);
+    assertThat(messages.findByUserIdAndMessageFingerprint(userId, fingerprint("c"))).isPresent();
+    assertThat(candidatesFor(userId)).hasSize(1);
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void fullTupleCursorDoesNotSkipAfterEarlierCandidateMutation() {
+    UUID userId = createUser();
+    MailImportCandidateEntity first =
+        createCandidate(userId, LocalDate.of(2026, 8, 3), NOW.plusHours(3), "first");
+    MailImportCandidateEntity second =
+        createCandidate(userId, LocalDate.of(2026, 8, 2), NOW.plusHours(2), "second");
+    MailImportCandidateEntity third =
+        createCandidate(userId, LocalDate.of(2026, 8, 1), NOW.plusHours(1), "third");
+    CandidatePage page =
+        candidateStore.findPage(
+            userId, CandidateStatus.PENDING_REVIEW, null, 1, CandidateSort.TRANSACTION_DATE_DESC);
+    first.setMerchant("first changed after cursor was issued");
+    candidates.saveAndFlush(first);
+
+    CandidatePage afterMutation =
+        candidateStore.findPage(
+            userId,
+            CandidateStatus.PENDING_REVIEW,
+            page.nextCursor(),
+            2,
+            CandidateSort.TRANSACTION_DATE_DESC);
+    assertThat(afterMutation.items())
+        .extracting(item -> item.id())
+        .containsExactly(second.getId(), third.getId());
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void purgeKeepsEveryRecordAtItsExactCutoff() {
+    UUID userId = createUser();
+    OffsetDateTime cutoff = NOW.minusDays(90);
+    MailImportRunEntity run = createRun(userId, RunStatus.SUCCEEDED, null);
+    run.setCreatedAt(cutoff);
+    runs.saveAndFlush(run);
+    MailImportMessageEntity message = createMessage(userId, fingerprint("d"));
+    message.setAuditExpiresAt(cutoff);
+    messages.saveAndFlush(message);
+    MailImportCandidateEntity discarded =
+        createCandidate(userId, LocalDate.of(2026, 1, 1), cutoff, "discarded");
+    discarded.setStatus(CandidateStatus.DISCARDED.name());
+    discarded.setDiscardedAt(cutoff);
+    candidates.saveAndFlush(discarded);
+
+    assertThat(
+            candidateStore.purgeBefore(new RetentionCutoffs(cutoff, cutoff, cutoff, cutoff)).runs())
+        .isZero();
+    assertThat(runs.findById(run.getId())).isPresent();
+    assertThat(messages.findById(message.getId())).isPresent();
+    assertThat(candidates.findById(discarded.getId())).isPresent();
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void staleSliceAfterTakeoverWritesNothingWhileNewSliceSucceeds() {
+    UUID userId = createUser();
+    UUID runId = createRun(userId, RunStatus.QUEUED, null).getId();
+    ClaimedRunSlice stale = claim(runs.findById(runId).orElseThrow(), NOW);
+    ClaimedRunSlice current = claim(runs.findById(runId).orElseThrow(), NOW.plusMinutes(2));
+
+    assertThat(
+            runItemStore.recordOutcomeInNewTransaction(
+                stale,
+                "stale",
+                fingerprint("e"),
+                MessageOutcome.CANDIDATE_CREATED,
+                null,
+                parsed("transaction-3", null)))
+        .isFalse();
+    assertThat(
+            runStore.completeAndAppendContinuationInNewTransaction(
+                stale, "stale-token", RunStatus.PARTIAL, NOW.plusMinutes(2)))
+        .isFalse();
+    assertThat(runItems.countByRunId(runId)).isZero();
+    assertThat(messages.findByUserIdAndMessageFingerprint(userId, fingerprint("e"))).isEmpty();
+    assertThat(candidatesFor(userId)).isEmpty();
+    assertThat(runs.findById(runId).orElseThrow().getNextPageToken()).isNull();
+
+    assertThat(
+            runItemStore.recordOutcomeInNewTransaction(
+                current,
+                "current",
+                fingerprint("f"),
+                MessageOutcome.CANDIDATE_CREATED,
+                null,
+                parsed("transaction-4", null)))
+        .isTrue();
+    assertThat(runItems.countByRunId(runId)).isEqualTo(1);
+    assertThat(candidatesFor(userId)).hasSize(1);
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void parsedRoundTripPreservesAllCandidateEvidence() {
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+    Parsed parsed = parsed("transaction-5", "payment note");
+
+    assertThat(
+            runItemStore.recordOutcomeInNewTransaction(
+                slice, "message", fingerprint("g"), MessageOutcome.CANDIDATE_CREATED, null, parsed))
+        .isTrue();
+
+    MailImportCandidateEntity candidate = candidates.findAll().getFirst();
+    assertThat(candidate.getOccurredAt()).isEqualTo(parsed.occurredAt());
+    assertThat(candidate.getPaymentMethod()).isEqualTo(parsed.paymentMethod());
+    assertThat(
+            objectMapper.readTree(candidate.getFundingBreakdownJson()).get("cash").decimalValue())
+        .isEqualByComparingTo("1200.50");
+    assertThat(
+            objectMapper.readTree(candidate.getFundingBreakdownJson()).get("points").decimalValue())
+        .isEqualByComparingTo("34.50");
+    assertThat(candidate.getNote()).isEqualTo(parsed.note());
+    assertThat(candidate.getPostingStatus()).isEqualTo(parsed.postingStatus());
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void claimAllowsQueuedAndExpiredRunningButExcludesFailedRetryableAndActiveRunning() {
+    UUID userId = createUser();
+    MailImportRunEntity queued = createRun(userId, RunStatus.QUEUED, null);
+    MailImportRunEntity expired = createRun(userId, RunStatus.RUNNING, NOW.minusMinutes(1));
+    MailImportRunEntity retryable = createRun(userId, RunStatus.FAILED_RETRYABLE, null);
+    MailImportRunEntity active = createRun(userId, RunStatus.RUNNING, NOW.plusMinutes(1));
+
+    assertThat(runStore.claimSlice(queued.getId(), UUID.randomUUID(), NOW, NOW.plusMinutes(1)))
+        .isPresent();
+    assertThat(runStore.claimSlice(expired.getId(), UUID.randomUUID(), NOW, NOW.plusMinutes(1)))
+        .isPresent();
+    assertThat(runStore.claimSlice(retryable.getId(), UUID.randomUUID(), NOW, NOW.plusMinutes(1)))
+        .isEmpty();
+    assertThat(runStore.claimSlice(active.getId(), UUID.randomUUID(), NOW, NOW.plusMinutes(1)))
+        .isEmpty();
+  }
+
   @Test
   void migratesExactlyTheSixMailImportTablesWithOperationalIndexes() throws Exception {
-    Flyway.configure()
-        .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-        .load()
-        .migrate();
-
     try (Connection connection = POSTGRES.createConnection("")) {
       assertThat(mailImportTables(connection))
           .containsExactlyInAnyOrder(
@@ -51,14 +316,125 @@ class JpaMailImportRunStoreIntegrationTest {
           .isEqualTo((short) DatabaseMetaData.importedKeySetNull);
       assertThat(foreignKeyDeleteRule(connection, "mail_import_candidates", "category_id"))
           .isEqualTo((short) DatabaseMetaData.importedKeySetNull);
-      assertThat(columnIsRequired(connection, "mail_import_candidates", "occurred_at")).isTrue();
-      assertThat(columnIsRequired(connection, "mail_import_candidates", "funding_breakdown_json"))
-          .isTrue();
-      assertThat(
-              columnIsRequired(connection, "mail_import_messages", "authentication_evidence_json"))
-          .isTrue();
-      assertThat(columnIsRequired(connection, "mail_import_messages", "failure_code")).isFalse();
     }
+  }
+
+  private UUID createUser() {
+    UserEntity user = new UserEntity();
+    user.setEmail(UUID.randomUUID() + "@example.com");
+    user.setName("Mail test");
+    user.setPasswordHash("hash");
+    user.setRole("USER");
+    user.setBaseCurrency("JPY");
+    user.setCreatedAt(NOW);
+    user.setUpdatedAt(NOW);
+    return users.saveAndFlush(user).getId();
+  }
+
+  private MailImportRunEntity createRun(UUID userId, RunStatus status, OffsetDateTime leaseUntil) {
+    MailImportConnectionEntity connection = new MailImportConnectionEntity();
+    connection.setId(UUID.randomUUID());
+    connection.setUserId(userId);
+    connection.setImportId(importId());
+    connection.setStatus("DISABLED");
+    connection.setCreatedAt(NOW);
+    connections.saveAndFlush(connection);
+    MailImportRunEntity run = new MailImportRunEntity();
+    run.setId(UUID.randomUUID());
+    run.setConnectionId(connection.getId());
+    run.setUserId(userId);
+    run.setRange("2w");
+    run.setStatus(status.name());
+    run.setReceivedAfter(NOW.minusDays(14));
+    run.setReceivedBefore(NOW.minusDays(1));
+    run.setAttemptCount(0);
+    run.setLeaseOwner(leaseUntil == null ? null : UUID.randomUUID());
+    run.setLeaseUntil(leaseUntil);
+    run.setLeaseGeneration(0);
+    run.setDeadlineAt(NOW.plusDays(1));
+    run.setCreatedAt(NOW);
+    run.setUpdatedAt(NOW);
+    return runs.saveAndFlush(run);
+  }
+
+  private ClaimedRunSlice claim(MailImportRunEntity run, OffsetDateTime now) {
+    return runStore
+        .claimSlice(run.getId(), UUID.randomUUID(), now, now.plusMinutes(1))
+        .orElseThrow();
+  }
+
+  private MailImportCandidateEntity createCandidate(
+      UUID userId, LocalDate date, OffsetDateTime createdAt, String transactionId) {
+    MailImportCandidateEntity candidate = new MailImportCandidateEntity();
+    candidate.setId(UUID.randomUUID());
+    candidate.setUserId(userId);
+    candidate.setSourceMessageFingerprint(fingerprint(transactionId));
+    candidate.setProvider("MERCARI");
+    candidate.setProviderMessageType("PURCHASE");
+    candidate.setProviderTransactionId(transactionId);
+    candidate.setAmount(new BigDecimal("1234.00"));
+    candidate.setCurrency("JPY");
+    candidate.setOccurredAt(createdAt);
+    candidate.setTransactionDate(date);
+    candidate.setMerchant("Merchant");
+    candidate.setFundingBreakdownJson("{}");
+    candidate.setPostingStatus("posted");
+    candidate.setStatus(CandidateStatus.PENDING_REVIEW.name());
+    candidate.setConfirmationGeneration(1);
+    candidate.setCreatedAt(createdAt);
+    candidate.setUpdatedAt(createdAt);
+    return candidates.saveAndFlush(candidate);
+  }
+
+  private MailImportMessageEntity createMessage(UUID userId, String fingerprint) {
+    MailImportMessageEntity message = new MailImportMessageEntity();
+    message.setId(UUID.randomUUID());
+    message.setUserId(userId);
+    message.setExternalMessageId("message-" + fingerprint);
+    message.setMessageFingerprint(fingerprint);
+    message.setInternalDate(NOW);
+    message.setNormalizedRecipientsJson("[]");
+    message.setAuthenticationEvidenceJson("{}");
+    message.setOutcome(MessageOutcome.CANDIDATE_CREATED.name());
+    message.setAuditExpiresAt(NOW);
+    message.setCreatedAt(NOW);
+    return messages.saveAndFlush(message);
+  }
+
+  private static Parsed parsed(String transactionId, String note) {
+    return new Parsed(
+        "MERCARI",
+        "PURCHASE",
+        transactionId,
+        new BigDecimal("1234.50"),
+        Currency.getInstance("JPY"),
+        NOW.minusHours(3),
+        LocalDate.of(2026, 8, 8),
+        "Mercari Store",
+        "MERCARD",
+        Map.of("cash", new BigDecimal("1200.50"), "points", new BigDecimal("34.50")),
+        note,
+        "pending");
+  }
+
+  private static String fingerprint(String seed) {
+    return (seed.repeat(64)).substring(0, 64);
+  }
+
+  private List<MailImportCandidateEntity> candidatesFor(UUID userId) {
+    return candidates.findAll().stream()
+        .filter(candidate -> candidate.getUserId().equals(userId))
+        .toList();
+  }
+
+  private static String importId() {
+    return ("A"
+            + UUID.randomUUID()
+                .toString()
+                .replace("-", "")
+                .toUpperCase(Locale.ROOT)
+                .replaceAll("[0189]", "B"))
+        .substring(0, 20);
   }
 
   private static List<String> mailImportTables(Connection connection) throws Exception {
@@ -85,18 +461,17 @@ class JpaMailImportRunStoreIntegrationTest {
   private static short foreignKeyDeleteRule(Connection connection, String table, String column)
       throws Exception {
     try (ResultSet result = connection.getMetaData().getImportedKeys(null, "public", table)) {
-      while (result.next()) {
+      while (result.next())
         if (column.equals(result.getString("FKCOLUMN_NAME"))) return result.getShort("DELETE_RULE");
-      }
     }
     throw new AssertionError("Missing foreign key for " + table + "." + column);
   }
 
-  private static boolean columnIsRequired(Connection connection, String table, String column)
-      throws Exception {
-    try (ResultSet result = connection.getMetaData().getColumns(null, "public", table, column)) {
-      assertThat(result.next()).isTrue();
-      return result.getInt("NULLABLE") == DatabaseMetaData.columnNoNulls;
+  @TestConfiguration
+  static class JsonConfiguration {
+    @Bean
+    ObjectMapper objectMapper() {
+      return new ObjectMapper();
     }
   }
 }

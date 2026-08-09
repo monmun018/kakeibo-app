@@ -18,5 +18,6 @@ public record Parsed(
     String merchant,
     String paymentMethod,
     Map<String, BigDecimal> fundingBreakdown,
+    String note,
     String postingStatus)
     implements ProviderProcessingResult {}
