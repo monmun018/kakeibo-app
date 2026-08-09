@@ -11,6 +11,8 @@ public interface MailImportConnectionStore {
 
   Optional<Connection> lockConnection(UUID connectionId);
 
+  Optional<Connection> findConnection(UUID connectionId);
+
   Connection create(UUID userId, String importId, OffsetDateTime createdAt);
 
   void update(Connection connection);
@@ -38,6 +40,13 @@ public interface MailImportConnectionStore {
   /** Atomically consumes an unexpired redirect capability and returns its redacted evidence. */
   Optional<VerificationSession> consumeRedirectNonce(
       UUID userId, String nonceHash, OffsetDateTime now);
+
+  /**
+   * Marks a successfully revalidated redirect as opened in a short transaction.
+   *
+   * @return the locked connection only if its lifecycle still permits the transition
+   */
+  Optional<Connection> transitionConsumedRedirect(UUID userId, UUID sessionId, OffsetDateTime now);
 
   record Connection(
       UUID id,

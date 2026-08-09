@@ -161,8 +161,11 @@ public class MailImportConnectionService {
 
   /**
    * Consumes a capability before any Gmail network call, then revalidates the durable message
-   * evidence before deriving an allowed external redirect URI.
+   * evidence before deriving an allowed external redirect URI. A Gmail or evidence failure leaves
+   * the capability consumed; a later verification check must create fresh durable evidence.
    */
+  @org.springframework.transaction.annotation.Transactional(
+      propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
   public URI consumeRedirectNonce(UUID userId, String nonce) {
     enabled();
     var session =
@@ -171,7 +174,7 @@ public class MailImportConnectionService {
             .orElseThrow(MailImportVerificationNotFoundException::new);
     var connection =
         store
-            .lockConnection(session.connectionId())
+            .findConnection(session.connectionId())
             .orElseThrow(MailImportVerificationNotFoundException::new);
     if (connection.status() != ConnectionStatus.VERIFICATION_READY
         || session.messageId() == null
@@ -187,14 +190,9 @@ public class MailImportConnectionService {
         || !session.messageInternalDate().equals(email.internalDate())
         || !hash(link.toString()).equals(session.linkFingerprint())
         || !allowed(link)) throw new MailImportVerificationNotFoundException();
-    store.update(
-        new MailImportConnectionStore.Connection(
-            connection.id(),
-            connection.userId(),
-            connection.importId(),
-            ConnectionStatus.VERIFICATION_OPENED,
-            connection.createdAt(),
-            connection.rotatedAt()));
+    store
+        .transitionConsumedRedirect(userId, session.id(), now())
+        .orElseThrow(MailImportVerificationNotFoundException::new);
     return link;
   }
 

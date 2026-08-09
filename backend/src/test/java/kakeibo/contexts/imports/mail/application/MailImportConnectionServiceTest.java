@@ -114,10 +114,13 @@ class MailImportConnectionServiceTest {
             org.mockito.ArgumentMatchers.anyString(),
             org.mockito.ArgumentMatchers.any()))
         .thenReturn(java.util.Optional.of(session));
-    when(store.lockConnection(session.connectionId()))
+    when(store.findConnection(session.connectionId()))
         .thenReturn(java.util.Optional.of(readyConnection(session.connectionId())));
     when(inbox.getRawMessageBatch(List.of(session.messageId())))
         .thenReturn(List.of(email(alias(), session.messageInternalDate(), true)));
+    when(store.transitionConsumedRedirect(
+            USER_ID, session.id(), OffsetDateTime.parse("2026-08-09T00:00:00Z")))
+        .thenReturn(java.util.Optional.of(readyConnection(session.connectionId())));
 
     assertThat(service.consumeRedirectNonce(USER_ID, nonce))
         .isEqualTo(java.net.URI.create("https://mail.google.com/verification"));
@@ -130,6 +133,21 @@ class MailImportConnectionServiceTest {
             org.mockito.ArgumentMatchers.anyString(),
             org.mockito.ArgumentMatchers.any());
     calls.verify(inbox).getRawMessageBatch(List.of(session.messageId()));
+  }
+
+  @Test
+  void doesNotReissueCapabilityAfterThePreviouslyIssuedCapabilityWasConsumed() {
+    UUID sessionId = UUID.randomUUID();
+    when(store.issueRedirectNonce(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.eq(sessionId),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any()))
+        .thenReturn(false);
+
+    assertThatThrownBy(() -> service.createRedirectNonce(USER_ID, sessionId))
+        .isInstanceOf(MailImportVerificationNotFoundException.class);
   }
 
   @Test

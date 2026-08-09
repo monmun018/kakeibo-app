@@ -8,18 +8,25 @@ import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
 import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** JPA adapter for the redacted connection and verification persistence boundary. */
 @Component
 public class JpaMailImportConnectionStore implements MailImportConnectionStore {
   private final MailImportConnectionRepository connections;
   private final MailImportVerificationSessionRepository sessions;
+  private final TransactionTemplate requiresNew;
 
   public JpaMailImportConnectionStore(
       MailImportConnectionRepository connections,
-      MailImportVerificationSessionRepository sessions) {
+      MailImportVerificationSessionRepository sessions,
+      PlatformTransactionManager transactionManager) {
     this.connections = connections;
     this.sessions = sessions;
+    this.requiresNew = new TransactionTemplate(transactionManager);
+    this.requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
   }
 
   public Optional<Connection> findCurrent(UUID userId) {
@@ -30,6 +37,11 @@ public class JpaMailImportConnectionStore implements MailImportConnectionStore {
 
   public Optional<Connection> lockConnection(UUID id) {
     return connections.findLockedById(id).map(this::connection);
+  }
+
+  @Override
+  public Optional<Connection> findConnection(UUID id) {
+    return connections.findById(id).map(this::connection);
   }
 
   public Connection create(UUID userId, String importId, OffsetDateTime createdAt) {
@@ -86,8 +98,29 @@ public class JpaMailImportConnectionStore implements MailImportConnectionStore {
   @Override
   public Optional<VerificationSession> consumeRedirectNonce(
       UUID userId, String nonceHash, OffsetDateTime now) {
-    if (sessions.consumeRedirectNonce(userId, nonceHash, now) != 1) return Optional.empty();
-    return sessions.findByRedirectNonceHash(nonceHash).map(this::session);
+    return requiresNew.execute(
+        ignored -> {
+          if (sessions.consumeRedirectNonce(userId, nonceHash, now) != 1) return Optional.empty();
+          return sessions.findByRedirectNonceHash(nonceHash).map(this::session);
+        });
+  }
+
+  @Override
+  public Optional<Connection> transitionConsumedRedirect(
+      UUID userId, UUID sessionId, OffsetDateTime now) {
+    return requiresNew.execute(
+        ignored -> {
+          var session = sessions.findLockedById(sessionId).orElse(null);
+          if (session == null || session.getConsumedAt() == null) return Optional.empty();
+          var connection = connections.findLockedById(session.getConnectionId()).orElse(null);
+          if (connection == null
+              || !connection.getUserId().equals(userId)
+              || !ConnectionStatus.VERIFICATION_READY.name().equals(connection.getStatus()))
+            return Optional.empty();
+          connection.setStatus(ConnectionStatus.VERIFICATION_OPENED.name());
+          connections.save(connection);
+          return Optional.of(connection(connection));
+        });
   }
 
   private Connection connection(MailImportConnectionEntity e) {

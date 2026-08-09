@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class JpaMailImportConnectionStoreTest {
 
@@ -16,7 +17,9 @@ class JpaMailImportConnectionStoreTest {
     MailImportConnectionRepository connections = mock(MailImportConnectionRepository.class);
     MailImportVerificationSessionRepository sessions =
         mock(MailImportVerificationSessionRepository.class);
-    JpaMailImportConnectionStore store = new JpaMailImportConnectionStore(connections, sessions);
+    JpaMailImportConnectionStore store =
+        new JpaMailImportConnectionStore(
+            connections, sessions, mock(PlatformTransactionManager.class));
     UUID sessionId = UUID.randomUUID();
     OffsetDateTime internalDate = OffsetDateTime.parse("2026-08-08T23:00:00Z");
     MailImportVerificationSessionEntity entity = new MailImportVerificationSessionEntity();

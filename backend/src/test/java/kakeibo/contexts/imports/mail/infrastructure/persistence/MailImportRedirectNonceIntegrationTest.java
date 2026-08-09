@@ -1,8 +1,14 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import jakarta.persistence.EntityManager;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -15,7 +21,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import kakeibo.bootstrap.KakeiboApplication;
 import kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
 import kakeibo.contexts.identity.infrastructure.persistence.UserRepository;
+import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailImportVerificationNotFoundException;
+import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
+import kakeibo.platform.config.MailImportProperties;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -27,8 +40,10 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -73,6 +88,7 @@ class MailImportRedirectNonceIntegrationTest {
   @Autowired private MailImportConnectionRepository connections;
   @Autowired private MailImportVerificationSessionRepository sessions;
   @Autowired private EntityManager entityManager;
+  @Autowired private PlatformTransactionManager transactionManager;
 
   @Test
   void conditionalConsumeAllowsExactlyOneOwnedUnexpiredUse() {
@@ -99,6 +115,38 @@ class MailImportRedirectNonceIntegrationTest {
   }
 
   @Test
+  void conditionalIssueRefusesSessionWhoseConnectionWasAlreadyOpened() {
+    UUID owner = user("opened@example.test");
+    UUID sessionId = verificationSession(owner, "c".repeat(64), NOW.plusMinutes(10));
+    MailImportVerificationSessionEntity session = sessions.findById(sessionId).orElseThrow();
+    MailImportConnectionEntity connection =
+        connections.findById(session.getConnectionId()).orElseThrow();
+    connection.setStatus("VERIFICATION_OPENED");
+    connections.saveAndFlush(connection);
+
+    assertThat(
+            sessions.issueRedirectNonce(owner, sessionId, "e".repeat(64), NOW.plusMinutes(10), NOW))
+        .isZero();
+    entityManager.clear();
+    assertThat(sessions.findById(sessionId).orElseThrow().getRedirectNonceHash())
+        .isEqualTo("c".repeat(64));
+  }
+
+  @Test
+  void conditionalIssueRefusesConsumedNonceWhileConnectionRemainsReady() {
+    UUID owner = user("consumed@example.test");
+    UUID sessionId = verificationSession(owner, "f".repeat(64), NOW.plusMinutes(10));
+
+    assertThat(sessions.consumeRedirectNonce(owner, "f".repeat(64), NOW)).isOne();
+    assertThat(
+            sessions.issueRedirectNonce(owner, sessionId, "g".repeat(64), NOW.plusMinutes(10), NOW))
+        .isZero();
+    entityManager.clear();
+    assertThat(sessions.findById(sessionId).orElseThrow().getRedirectNonceHash())
+        .isEqualTo("f".repeat(64));
+  }
+
+  @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void concurrentConditionalConsumeHasExactlyOneWinner() throws Exception {
     UUID owner = user("concurrent@example.test");
@@ -115,6 +163,56 @@ class MailImportRedirectNonceIntegrationTest {
       start.countDown();
       assertThat(outcomes.stream().map(this::resultOf).toList()).containsExactlyInAnyOrder(1, 0);
     }
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void persistedCapabilityIsConsumedOnceAcrossServiceInstancesWithoutHoldingTransactionDuringGmail()
+      throws Exception {
+    UUID owner = user("service@example.test");
+    String nonce = "A".repeat(43);
+    UUID sessionId = verificationSession(owner, sha256(nonce), NOW.plusMinutes(10));
+    MailImportVerificationSessionEntity session = sessions.findById(sessionId).orElseThrow();
+    MailImportConnectionEntity connection =
+        connections.findById(session.getConnectionId()).orElseThrow();
+    session.setMessageInternalDate(NOW.minusMinutes(1));
+    session.setLinkFingerprint(sha256("https://mail.google.com/verification"));
+    sessions.saveAndFlush(session);
+
+    EmailInboxPort inbox = Mockito.mock(EmailInboxPort.class);
+    Mockito.when(inbox.getRawMessageBatch(List.of("gmail-id")))
+        .thenAnswer(
+            ignored -> {
+              assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+              return List.of(
+                  new ExternalEmail(
+                      "gmail-id",
+                      NOW.minusMinutes(1),
+                      List.of("kakeibo.dev+" + connection.getImportId() + "@gmail.com"),
+                      new HeaderAuthenticationEvidence(
+                          "forwarding-noreply@google.com",
+                          List.of("Authentication-Results"),
+                          "google.com",
+                          true,
+                          true,
+                          true,
+                          false),
+                      "source",
+                      "subject",
+                      "https://mail.google.com/verification",
+                      null));
+            });
+    JpaMailImportConnectionStore store =
+        new JpaMailImportConnectionStore(connections, sessions, transactionManager);
+    MailImportConnectionService first = service(store, inbox);
+
+    assertThat(first.consumeRedirectNonce(owner, nonce))
+        .isEqualTo(URI.create("https://mail.google.com/verification"));
+    entityManager.clear();
+    assertThat(connections.findById(connection.getId()).orElseThrow().getStatus())
+        .isEqualTo("VERIFICATION_OPENED");
+    assertThatThrownBy(() -> service(store, inbox).consumeRedirectNonce(owner, nonce))
+        .isInstanceOf(MailImportVerificationNotFoundException.class);
   }
 
   private int consumeAfterBarrier(
@@ -170,6 +268,22 @@ class MailImportRedirectNonceIntegrationTest {
     String alphabet = "234567";
     return "ABCDEFGHJKMNPQRSTVW"
         + alphabet.charAt(IMPORT_ID_SEQUENCE.getAndIncrement() % alphabet.length());
+  }
+
+  private MailImportConnectionService service(
+      JpaMailImportConnectionStore store, EmailInboxPort inbox) {
+    MailImportProperties properties = new MailImportProperties();
+    properties.setEnabled(true);
+    properties.setMailboxAddress("kakeibo.dev@gmail.com");
+    properties.setVerificationAllowedHosts(List.of("mail.google.com"));
+    return new MailImportConnectionService(
+        store, inbox, properties, Clock.fixed(Instant.from(NOW), ZoneOffset.UTC));
+  }
+
+  private String sha256(String value) throws Exception {
+    return java.util.HexFormat.of()
+        .formatHex(
+            MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
   }
 
   @TestConfiguration

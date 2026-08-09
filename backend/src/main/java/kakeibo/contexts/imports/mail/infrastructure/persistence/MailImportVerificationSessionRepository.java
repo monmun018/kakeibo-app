@@ -33,8 +33,10 @@ public interface MailImportVerificationSessionRepository
           WHERE session.id = :sessionId
             AND session.connection_id = connection.id
             AND connection.user_id = :userId
+            AND connection.status = 'VERIFICATION_READY'
             AND session.expires_at > :now
             AND session.consumed_at IS NULL
+            AND session.redirect_nonce_consumed_at IS NULL
           """,
       nativeQuery = true)
   int issueRedirectNonce(
