@@ -39,7 +39,10 @@ class MailImportRunServiceIntegrationTest {
     MailImportOutboxPort outbox = mock(MailImportOutboxPort.class);
     UUID userId = UUID.randomUUID();
     when(store.findActiveRunId(userId)).thenReturn(java.util.Optional.empty());
-    when(store.createQueuedRun(userId, MailImportRange.TWO_WEEKS, java.time.OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC)))
+    when(store.createQueuedRun(
+            userId,
+            MailImportRange.TWO_WEEKS,
+            java.time.OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC)))
         .thenThrow(new MailImportConnectionNotReadyException());
     MailImportRunService service =
         new MailImportRunService(store, outbox, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));

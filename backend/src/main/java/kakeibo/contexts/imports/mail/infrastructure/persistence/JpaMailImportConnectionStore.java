@@ -46,8 +46,7 @@ public class JpaMailImportConnectionStore implements MailImportConnectionStore {
 
   @Override
   public boolean activateIfSetupReady(UUID connectionId) {
-    return requiresNew.execute(
-        ignored -> connections.activateIfSetupReady(connectionId) == 1);
+    return requiresNew.execute(ignored -> connections.activateIfSetupReady(connectionId) == 1);
   }
 
   public Connection create(UUID userId, String importId, OffsetDateTime createdAt) {
