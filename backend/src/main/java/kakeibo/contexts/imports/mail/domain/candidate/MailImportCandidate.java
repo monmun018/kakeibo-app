@@ -7,6 +7,10 @@ import java.util.UUID;
 public final class MailImportCandidate {
   private final UUID id;
   private final UUID userId;
+  private final String provider;
+  private final String providerMessageType;
+  private final String providerTransactionId;
+  private final String sourceMessageFingerprint;
   private CandidateStatus status = CandidateStatus.PENDING_REVIEW;
   private long version;
   private int confirmationGeneration = 1;
@@ -14,14 +18,36 @@ public final class MailImportCandidate {
   private UUID lastConfirmedTransactionId;
   private String deferReason;
 
-  private MailImportCandidate(UUID id, UUID userId) {
+  private MailImportCandidate(
+      UUID id,
+      UUID userId,
+      String provider,
+      String providerMessageType,
+      String providerTransactionId,
+      String sourceMessageFingerprint) {
     this.id = Objects.requireNonNull(id, "id is required");
     this.userId = Objects.requireNonNull(userId, "userId is required");
+    this.provider = Objects.requireNonNull(provider, "provider is required");
+    this.providerMessageType =
+        Objects.requireNonNull(providerMessageType, "providerMessageType is required");
+    this.providerTransactionId =
+        Objects.requireNonNull(providerTransactionId, "providerTransactionId is required");
+    this.sourceMessageFingerprint =
+        Objects.requireNonNull(sourceMessageFingerprint, "sourceMessageFingerprint is required");
   }
 
-  /** Creates a candidate awaiting explicit user review. */
-  public static MailImportCandidate pending(UUID id, UUID userId) {
-    return new MailImportCandidate(id, userId);
+  /**
+   * Creates a candidate awaiting explicit user review with immutable provider and source identity.
+   */
+  public static MailImportCandidate pending(
+      UUID id,
+      UUID userId,
+      String provider,
+      String providerMessageType,
+      String providerTransactionId,
+      String sourceMessageFingerprint) {
+    return new MailImportCandidate(
+        id, userId, provider, providerMessageType, providerTransactionId, sourceMessageFingerprint);
   }
 
   /** Confirms a reviewable candidate against the Ledger transaction created for it. */
@@ -82,6 +108,26 @@ public final class MailImportCandidate {
 
   public UUID userId() {
     return userId;
+  }
+
+  /** Returns the immutable provider that supplied this candidate. */
+  public String provider() {
+    return provider;
+  }
+
+  /** Returns the immutable provider-specific transaction template type. */
+  public String providerMessageType() {
+    return providerMessageType;
+  }
+
+  /** Returns the immutable provider transaction identifier used for event uniqueness. */
+  public String providerTransactionId() {
+    return providerTransactionId;
+  }
+
+  /** Returns the immutable source fingerprint propagated to the Ledger source metadata bridge. */
+  public String sourceMessageFingerprint() {
+    return sourceMessageFingerprint;
   }
 
   public CandidateStatus status() {

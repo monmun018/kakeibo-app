@@ -1,4 +1,6 @@
-package kakeibo.contexts.ledger.transaction.application;
+package kakeibo.contexts.ledger.transaction.application.port;
+
+import kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1;
 
 /** Inward Ledger boundary for atomically recording transaction-deletion events. */
 public interface TransactionDeletionOutboxPort {
