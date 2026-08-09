@@ -58,14 +58,19 @@ public class JpaMailImportRunStore implements MailImportRunStore {
             runId,
             run.getLeaseGeneration(),
             workerId,
-            run.getDeadlineAt(),
+            run.getDeadlineAt().isBefore(now.plusSeconds(60))
+                ? run.getDeadlineAt()
+                : now.plusSeconds(60),
             run.getUserId(),
             run.getConnectionId(),
             alias,
             new ImportWindow(run.getReceivedAfter(), run.getReceivedBefore()),
             run.getNextPageToken(),
             Math.toIntExact(processed),
-            Math.max(0, SLICE_MESSAGE_BUDGET - Math.toIntExact(processed))));
+            Math.max(0, SLICE_MESSAGE_BUDGET - Math.toIntExact(processed)),
+            run.getDeadlineAt(),
+            run.getAttemptCount(),
+            now));
   }
 
   @Override
@@ -122,8 +127,7 @@ public class JpaMailImportRunStore implements MailImportRunStore {
             now)
         != 1) return false;
     if (nextPageToken != null) {
-      MailImportOutboxPort port = outbox.getIfAvailable();
-      if (port != null && !port.appendContinuationQueued(slice, now))
+      if (!outbox.getObject().appendContinuationQueued(slice, now))
         throw new IllegalStateException("Unable to append mail import continuation");
     }
     return true;
@@ -150,8 +154,7 @@ public class JpaMailImportRunStore implements MailImportRunStore {
               prior.setNextAttemptAt(null);
               prior.setFailureClass(FailureClass.NONE.name());
               prior.setUpdatedAt(now);
-              MailImportOutboxPort port = outbox.getIfAvailable();
-              if (port != null) port.appendInitialRunQueued(prior.getId(), prior.getUserId(), now);
+              outbox.getObject().appendInitialRunQueued(prior.getId(), prior.getUserId(), now);
               return MailImportRun.queued(
                   prior.getId(), prior.getUserId(), prior.getConnectionId());
             });
@@ -162,5 +165,16 @@ public class JpaMailImportRunStore implements MailImportRunStore {
         && slice.leaseGeneration() == run.getLeaseGeneration()
         && run.getLeaseUntil() != null
         && run.getLeaseUntil().isAfter(OffsetDateTime.now());
+  }
+
+  @Override
+  public boolean renewLeaseInNewTransaction(
+      ClaimedRunSlice slice, OffsetDateTime now, OffsetDateTime leaseUntil) {
+    return Boolean.TRUE.equals(
+        requiresNew.execute(
+            ignored ->
+                runs.renewLease(
+                        slice.runId(), slice.leaseOwner(), slice.leaseGeneration(), now, leaseUntil)
+                    == 1));
   }
 }

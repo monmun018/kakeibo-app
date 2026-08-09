@@ -3,6 +3,7 @@ package kakeibo.contexts.imports.mail.infrastructure.gmail;
 import com.google.api.client.auth.oauth2.TokenResponse;
 import com.google.api.client.googleapis.auth.oauth2.GoogleCredential;
 import com.google.api.client.googleapis.javanet.GoogleNetHttpTransport;
+import com.google.api.client.http.HttpRequestInitializer;
 import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.services.gmail.Gmail;
 import com.google.api.services.gmail.GmailScopes;
@@ -32,10 +33,17 @@ public class GmailOAuthClientFactory {
     TimedGoogleCredential credential = new TimedGoogleCredential(builder, meters);
     credential.setRefreshToken(properties.getOauthRefreshToken());
     credential = credential.createScoped(READONLY_SCOPE);
+    TimedGoogleCredential readonlyCredential = credential;
+    HttpRequestInitializer boundedRequests =
+        request -> {
+          readonlyCredential.initialize(request);
+          request.setConnectTimeout(5_000);
+          request.setReadTimeout(30_000);
+        };
     return new Gmail.Builder(
             GoogleNetHttpTransport.newTrustedTransport(),
             GsonFactory.getDefaultInstance(),
-            credential)
+            boundedRequests)
         .setApplicationName("kakeibo-mail-import")
         .build();
   }

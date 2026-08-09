@@ -2,10 +2,13 @@ package kakeibo.contexts.imports.mail.application;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.AuthenticityFailed;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
@@ -40,6 +43,7 @@ public class ProcessMailImportRunUseCase {
   private final Clock clock;
   private final UUID workerId = UUID.randomUUID();
   private final Counter messages;
+  private final Random random;
 
   public ProcessMailImportRunUseCase(
       MailImportRunStore runs,
@@ -47,7 +51,7 @@ public class ProcessMailImportRunUseCase {
       EmailInboxPort inbox,
       List<MailImportProvider> providers,
       MeterRegistry registry) {
-    this(runs, items, inbox, providers, registry, Clock.systemUTC());
+    this(runs, items, inbox, providers, registry, Clock.systemUTC(), new Random());
   }
 
   ProcessMailImportRunUseCase(
@@ -57,11 +61,23 @@ public class ProcessMailImportRunUseCase {
       List<MailImportProvider> providers,
       MeterRegistry registry,
       Clock clock) {
+    this(runs, items, inbox, providers, registry, clock, new Random());
+  }
+
+  ProcessMailImportRunUseCase(
+      MailImportRunStore runs,
+      MailImportRunItemStore items,
+      EmailInboxPort inbox,
+      List<MailImportProvider> providers,
+      MeterRegistry registry,
+      Clock clock,
+      Random random) {
     this.runs = runs;
     this.items = items;
     this.inbox = inbox;
     this.providers = providers;
     this.clock = clock;
+    this.random = random;
     this.messages =
         Counter.builder("kakeibo_mail_import_messages_total")
             .tag("provider", "unknown")
@@ -86,17 +102,36 @@ public class ProcessMailImportRunUseCase {
               new EmailSearchRequest(slice.alias(), slice.window(), slice.nextPageToken()));
       int budget = slice.remainingMessageBudget();
       for (List<String> ids : chunks(page.externalMessageIds())) {
+        if (!renewIfNeeded(slice)) return;
         if (expired(slice) || budget <= 0) {
           finish(slice, page.nextPageToken(), RunStatus.PARTIAL);
           return;
         }
         List<String> eligible = new ArrayList<>();
         for (ExternalEmailMetadata metadata : inbox.getMetadataBatch(ids)) {
-          if (metadata.rawSizeBytes() > 10_485_760L
-              || routing
-                  .resolve(metadata.normalizedDeliveryRecipients())
-                  .filter(slice.alias()::equals)
-                  .isEmpty()) continue;
+          if (metadata.rawSizeBytes() > 10_485_760L) {
+            if (!items.recordOutcomeInNewTransaction(
+                slice,
+                metadata.externalMessageId(),
+                metadataFingerprint(metadata.externalMessageId()),
+                MessageOutcome.MESSAGE_TOO_LARGE,
+                "MESSAGE_TOO_LARGE",
+                null)) return;
+            continue;
+          }
+          if (routing
+              .resolve(metadata.normalizedDeliveryRecipients())
+              .filter(slice.alias()::equals)
+              .isEmpty()) {
+            if (!items.recordOutcomeInNewTransaction(
+                slice,
+                metadata.externalMessageId(),
+                metadataFingerprint(metadata.externalMessageId()),
+                MessageOutcome.ROUTING_FAILED,
+                "ROUTING_FAILED",
+                null)) return;
+            continue;
+          }
           eligible.add(metadata.externalMessageId());
         }
         if (eligible.isEmpty()) continue;
@@ -105,6 +140,7 @@ public class ProcessMailImportRunUseCase {
           return;
         }
         for (ExternalEmail email : inbox.getRawMessageBatch(eligible)) {
+          if (!renewIfNeeded(slice)) return;
           if (expired(slice) || budget-- <= 0) {
             finish(slice, page.nextPageToken(), RunStatus.PARTIAL);
             return;
@@ -137,10 +173,13 @@ public class ProcessMailImportRunUseCase {
   }
 
   private void retry(ClaimedRunSlice slice, FailureClass failure) {
-    int attempt = Math.min(3, slice.processedMessageCount() + 1);
+    int attempt = Math.min(3, slice.attemptCount() + 1);
     long delay = Math.min(30L, 1L << Math.max(0, attempt - 1));
     runs.failRetryablyAndReleaseLeaseInNewTransaction(
-        slice, attempt, now().plusSeconds(delay), failure);
+        slice,
+        attempt,
+        now().plusSeconds(delay).plusNanos(random.nextInt(1000) * 1_000_000L),
+        failure);
   }
 
   private void finish(ClaimedRunSlice slice, String token, RunStatus status) {
@@ -148,8 +187,13 @@ public class ProcessMailImportRunUseCase {
   }
 
   private boolean expired(ClaimedRunSlice slice) {
-    return !now().isBefore(slice.sliceDeadline())
-        || !now().isBefore(slice.window().receivedBefore().plusMinutes(10));
+    return !now().isBefore(slice.sliceDeadline()) || !now().isBefore(slice.runDeadline());
+  }
+
+  /** Renews before 45 seconds so a network-bound worker never writes after a lease takeover. */
+  private boolean renewIfNeeded(ClaimedRunSlice slice) {
+    if (now().isBefore(slice.startedAt().plusSeconds(45))) return true;
+    return runs.renewLeaseInNewTransaction(slice, now(), now().plusSeconds(75));
   }
 
   private OffsetDateTime now() {
@@ -172,5 +216,19 @@ public class ProcessMailImportRunUseCase {
 
   private static String failure(ProviderProcessingResult result) {
     return result instanceof ParseFailed ? "PARSE_FAILED" : null;
+  }
+
+  /** Produces a deterministic non-content audit key for messages rejected before raw download. */
+  private static String metadataFingerprint(String externalMessageId) {
+    try {
+      return java.util.HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256")
+                  .digest(
+                      ("mail-import-metadata:" + externalMessageId)
+                          .getBytes(StandardCharsets.UTF_8)));
+    } catch (java.security.NoSuchAlgorithmException exception) {
+      throw new IllegalStateException(exception);
+    }
   }
 }

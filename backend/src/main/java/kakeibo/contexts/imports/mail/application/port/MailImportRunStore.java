@@ -26,4 +26,8 @@ public interface MailImportRunStore {
   /** Atomically queues an eligible retry and returns its refreshed run state. */
   Optional<MailImportRun> claimEligibleRetryAndAppendInNewTransaction(
       UUID runId, OffsetDateTime now);
+
+  /** Extends a still-owned lease without changing its fence generation. */
+  boolean renewLeaseInNewTransaction(
+      ClaimedRunSlice slice, OffsetDateTime now, OffsetDateTime leaseUntil);
 }

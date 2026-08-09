@@ -1,6 +1,7 @@
 package kakeibo.contexts.imports.mail.infrastructure.messaging;
 
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,8 +28,17 @@ public class MailImportOutboxPublisherJob {
   @Scheduled(fixedDelayString = "${mail-import.messaging.outbox-poll-ms:2000}")
   @Transactional
   public void publishPendingEvents() {
+    LinkedHashMap<java.util.UUID, kakeibo.platform.messaging.outbox.OutboxEventEntity> pending =
+        new LinkedHashMap<>();
     events
         .findPublishableByRoutingKeyPrefix("mail-import.", properties.getOutboxMaxRetries(), 100)
+        .forEach(event -> pending.put(event.getEventId(), event));
+    events
+        .findPublishableByRoutingKeyPrefix(
+            "ledger.transaction.deleted.", properties.getOutboxMaxRetries(), 100)
+        .forEach(event -> pending.put(event.getEventId(), event));
+    pending
+        .values()
         .forEach(
             event -> {
               try {

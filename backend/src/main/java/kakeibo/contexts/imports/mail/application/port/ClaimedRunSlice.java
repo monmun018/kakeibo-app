@@ -15,4 +15,39 @@ public record ClaimedRunSlice(
     ImportWindow window,
     String nextPageToken,
     int processedMessageCount,
-    int remainingMessageBudget) {}
+    int remainingMessageBudget,
+    OffsetDateTime runDeadline,
+    int attemptCount,
+    OffsetDateTime startedAt) {
+  /**
+   * Compatibility constructor for callers that have not yet persisted retry/slice timing fields.
+   */
+  public ClaimedRunSlice(
+      UUID runId,
+      long leaseGeneration,
+      UUID leaseOwner,
+      OffsetDateTime sliceDeadline,
+      UUID userId,
+      UUID connectionId,
+      String alias,
+      ImportWindow window,
+      String nextPageToken,
+      int processedMessageCount,
+      int remainingMessageBudget) {
+    this(
+        runId,
+        leaseGeneration,
+        leaseOwner,
+        sliceDeadline,
+        userId,
+        connectionId,
+        alias,
+        window,
+        nextPageToken,
+        processedMessageCount,
+        remainingMessageBudget,
+        sliceDeadline,
+        0,
+        sliceDeadline.minusSeconds(60));
+  }
+}
