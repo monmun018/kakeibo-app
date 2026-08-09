@@ -6,6 +6,7 @@ import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunCreationStore;
 import kakeibo.contexts.imports.mail.domain.run.MailImportRange;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +21,7 @@ public class MailImportRunService {
     this(store, outbox, Clock.systemUTC());
   }
 
+  @Autowired
   MailImportRunService(MailImportRunCreationStore store, MailImportOutboxPort outbox, Clock clock) {
     this.store = store;
     this.outbox = outbox;
