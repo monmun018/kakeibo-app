@@ -170,6 +170,38 @@ class MercariProviderAdapterTest {
         Arguments.of("1000.00"));
   }
 
+  @ParameterizedTest
+  @MethodSource("leadingZeroJpyFields")
+  void rejectsLeadingZeroAmountsForPaymentAndFundingLabels(
+      String label, String canonicalValue, String leadingZeroValue) {
+    String body =
+        fixture("id-payment")
+            .replace(label + ": " + canonicalValue + "円", label + ": " + leadingZeroValue + "円");
+
+    assertThat(provider.process(emailWithBody("iD決済でお支払いがありました", body)))
+        .isInstanceOf(ParseFailed.class);
+  }
+
+  static Stream<Arguments> leadingZeroJpyFields() {
+    return Stream.of(
+        Arguments.of("ご利用金額", "1,000", "00"),
+        Arguments.of("ポイント", "100", "01"),
+        Arguments.of("残高", "200", "0001"),
+        Arguments.of("クレジット", "700", "01"));
+  }
+
+  @ParameterizedTest
+  @MethodSource("canonicalJpyAmounts")
+  void acceptsCanonicalUngroupedAndGroupedJpyAmounts(String amount) {
+    String body = fixture("id-payment").replace("1,000円", amount + "円");
+
+    assertThat(provider.process(emailWithBody("iD決済でお支払いがありました", body))).isInstanceOf(Parsed.class);
+  }
+
+  static Stream<Arguments> canonicalJpyAmounts() {
+    return Stream.of(Arguments.of("0"), Arguments.of("1000"), Arguments.of("1,000"));
+  }
+
   private ExternalEmail email(String subject, String fixture) {
     return emailWithBody(subject, fixture(fixture));
   }

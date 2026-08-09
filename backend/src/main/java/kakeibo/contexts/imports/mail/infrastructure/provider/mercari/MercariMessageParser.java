@@ -109,7 +109,7 @@ public final class MercariMessageParser {
   }
 
   private static Optional<BigDecimal> jpy(String value) {
-    if (!value.matches("(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)")) return Optional.empty();
+    if (!value.matches("(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)")) return Optional.empty();
     try {
       return Optional.of(new BigDecimal(value.replace(",", "")));
     } catch (NumberFormatException exception) {
