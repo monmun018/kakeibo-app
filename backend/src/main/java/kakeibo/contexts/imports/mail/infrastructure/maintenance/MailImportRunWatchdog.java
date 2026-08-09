@@ -8,7 +8,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Marks only abandoned RUNNING infrastructure work timed out; ordinary slice limits stay partial.
+ * Terminalizes mail-import work whose authoritative run deadline elapsed before a worker can
+ * finish.
  */
 @Component
 public class MailImportRunWatchdog {
@@ -24,10 +25,16 @@ public class MailImportRunWatchdog {
     this.clock = clock;
   }
 
-  /** Performs the stale-running state transition without touching queued or terminal runs. */
+  /**
+   * Releases expired queued work as partial and stale running work as timed out in one atomic
+   * update.
+   *
+   * <p>The status predicate is re-evaluated by the database while acquiring the row lock, so a
+   * concurrent claim cannot be overwritten as queued.
+   */
   @Scheduled(fixedDelayString = "${mail-import.watchdog-ms:60000}")
   @Transactional
   public void timeOutStaleRuns() {
-    runs.timeOutStaleRunning(OffsetDateTime.now(clock));
+    runs.terminalizeOverdueRuns(OffsetDateTime.now(clock));
   }
 }

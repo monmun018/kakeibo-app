@@ -49,6 +49,8 @@ public class GmailInboxAdapter implements EmailInboxPort {
   static final int MAX_LIST_SIZE = 100;
   static final int MAX_RAW_BATCH_SIZE = 50;
   static final long MAX_RAW_SIZE_BYTES = MailImportMessageLimits.MAX_RAW_SIZE_BYTES;
+  private static final Set<String> TRANSIENT_CLIENT_ERROR_REASONS =
+      Set.of("rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "backendError");
   private static final Pattern EMAIL =
       Pattern.compile("[A-Z0-9._%+-]+@[A-Z0-9.-]+", Pattern.CASE_INSENSITIVE);
   private static final Set<String> TRUSTED_AUTHSERV_IDS = Set.of("mx.google.com");
@@ -373,8 +375,8 @@ public class GmailInboxAdapter implements EmailInboxPort {
       return result;
     } catch (IOException exception) {
       request(operation, "failure");
-      if (exception instanceof GoogleJsonResponseException response
-          && response.getStatusCode() < 500) throw new EmailInboxPermanentException(exception);
+      if (exception instanceof GoogleJsonResponseException response && !isTransient(response))
+        throw new EmailInboxPermanentException(exception);
       throw new EmailInboxUnavailableException(exception);
     } finally {
       sample.stop(
@@ -382,6 +384,20 @@ public class GmailInboxAdapter implements EmailInboxPort {
               .tag("operation", operation)
               .register(meters));
     }
+  }
+
+  /**
+   * Preserves terminal handling for ordinary client errors while allowing Gmail's explicit quota
+   * signals to use the application's bounded retry policy.
+   */
+  private boolean isTransient(GoogleJsonResponseException response) {
+    if (response.getStatusCode() >= 500 || response.getStatusCode() == 429) return true;
+    return response.getStatusCode() >= 400
+        && response.getDetails() != null
+        && response.getDetails().getErrors() != null
+        && response.getDetails().getErrors().stream()
+            .map(com.google.api.client.googleapis.json.GoogleJsonError.ErrorInfo::getReason)
+            .anyMatch(TRANSIENT_CLIENT_ERROR_REASONS::contains);
   }
 
   /** Times a request whose low-level HTTP initialization uses the supplied slice deadline. */

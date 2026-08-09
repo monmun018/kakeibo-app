@@ -8,6 +8,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.google.api.client.googleapis.json.GoogleJsonError;
+import com.google.api.client.googleapis.json.GoogleJsonResponseException;
+import com.google.api.client.http.HttpHeaders;
+import com.google.api.client.http.HttpResponseException;
 import com.google.api.services.gmail.Gmail;
 import com.google.api.services.gmail.model.ListMessagesResponse;
 import com.google.api.services.gmail.model.Message;
@@ -26,6 +30,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.port.EmailInboxPermanentException;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxUnavailableException;
 import kakeibo.contexts.imports.mail.application.port.EmailRequestControl;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
@@ -92,6 +97,44 @@ class GmailInboxAdapterTest {
     verify(list).setQ("deliveredto:import@example.test after:1785542400 before:1785628800");
     verify(list).setMaxResults(100L);
     verify(list).setPageToken("continuation-token");
+  }
+
+  @Test
+  void treatsGmail429AndQuotaRateLimit403ResponsesAsRetryable() throws Exception {
+    for (GoogleJsonResponseException exception :
+        List.of(
+            gmailFailure(429, "rateLimitExceeded"),
+            gmailFailure(403, "rateLimitExceeded"),
+            gmailFailure(403, "userRateLimitExceeded"),
+            gmailFailure(403, "quotaExceeded"),
+            gmailFailure(403, "backendError"))) {
+      Gmail.Users.Messages.List list = mock(Gmail.Users.Messages.List.class);
+      when(messages.list("me")).thenReturn(list);
+      when(list.setQ(ArgumentMatchers.anyString())).thenReturn(list);
+      when(list.setMaxResults(100L)).thenReturn(list);
+      when(list.execute()).thenThrow(exception);
+
+      assertThatThrownBy(() -> adapter.search(request()))
+          .isInstanceOf(EmailInboxUnavailableException.class);
+    }
+  }
+
+  @Test
+  void treatsAuthenticationPermissionAndNotFoundResponsesAsPermanent() throws Exception {
+    for (GoogleJsonResponseException exception :
+        List.of(
+            gmailFailure(401, "authError"),
+            gmailFailure(403, "forbidden"),
+            gmailFailure(404, "notFound"))) {
+      Gmail.Users.Messages.List list = mock(Gmail.Users.Messages.List.class);
+      when(messages.list("me")).thenReturn(list);
+      when(list.setQ(ArgumentMatchers.anyString())).thenReturn(list);
+      when(list.setMaxResults(100L)).thenReturn(list);
+      when(list.execute()).thenThrow(exception);
+
+      assertThatThrownBy(() -> adapter.search(request()))
+          .isInstanceOf(EmailInboxPermanentException.class);
+    }
   }
 
   @Test
@@ -599,6 +642,16 @@ class GmailInboxAdapterTest {
   private ExternalEmail email(HeaderAuthenticationEvidence evidence) {
     return new ExternalEmail(
         "synthetic-message", null, List.of(), evidence, "synthetic-fingerprint", "", "", null);
+  }
+
+  private GoogleJsonResponseException gmailFailure(int status, String reason) {
+    GoogleJsonError.ErrorInfo error = new GoogleJsonError.ErrorInfo();
+    error.setReason(reason);
+    GoogleJsonError details = new GoogleJsonError();
+    details.setCode(status);
+    details.setErrors(List.of(error));
+    return new GoogleJsonResponseException(
+        new HttpResponseException.Builder(status, "Gmail failure", new HttpHeaders()), details);
   }
 
   private com.google.api.services.gmail.model.MessagePartHeader header(String name, String value) {

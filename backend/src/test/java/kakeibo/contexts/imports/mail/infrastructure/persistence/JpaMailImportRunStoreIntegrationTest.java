@@ -644,7 +644,7 @@ class JpaMailImportRunStoreIntegrationTest {
 
   @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void watchdogOnlyTimesOutRunsWhoseRunDeadlineHasElapsedAndLeavesExpiredLeaseClaimable() {
+  void watchdogTerminalizesOverdueQueuedRunsAndTimesOutOnlyOverdueRunningRuns() {
     java.util.concurrent.atomic.AtomicReference<UUID> expiredLeaseRunId =
         new java.util.concurrent.atomic.AtomicReference<>();
     new TransactionTemplate(transactionManager)
@@ -658,10 +658,15 @@ class JpaMailImportRunStoreIntegrationTest {
                   createRun(userId, RunStatus.RUNNING, NOW.plusSeconds(1));
               deadlineExceeded.setDeadlineAt(NOW);
               runs.saveAndFlush(deadlineExceeded);
-              MailImportRunEntity queued = createRun(userId, RunStatus.QUEUED, null);
+              MailImportRunEntity overdueQueued = createRun(userId, RunStatus.QUEUED, null);
+              overdueQueued.setDeadlineAt(NOW);
+              overdueQueued.setNextPageToken("orphaned-continuation");
+              runs.saveAndFlush(overdueQueued);
+              MailImportRunEntity futureQueued = createRun(userId, RunStatus.QUEUED, null);
               MailImportRunEntity retryable = createRun(userId, RunStatus.FAILED_RETRYABLE, null);
+              int outboxBefore = outboxEvents.findAll().size();
 
-              assertThat(runs.timeOutStaleRunning(NOW)).isEqualTo(1);
+              assertThat(runs.terminalizeOverdueRuns(NOW)).isGreaterThanOrEqualTo(2);
               entityManager.clear();
 
               assertThat(
@@ -669,10 +674,18 @@ class JpaMailImportRunStoreIntegrationTest {
                   .isEqualTo(RunStatus.RUNNING.name());
               assertThat(runs.findById(deadlineExceeded.getId()).orElseThrow().getStatus())
                   .isEqualTo(RunStatus.TIMED_OUT.name());
-              assertThat(runs.findById(queued.getId()).orElseThrow().getStatus())
+              MailImportRunEntity terminalQueued =
+                  runs.findById(overdueQueued.getId()).orElseThrow();
+              assertThat(terminalQueued.getStatus()).isEqualTo(RunStatus.PARTIAL.name());
+              assertThat(terminalQueued.getNextPageToken()).isNull();
+              assertThat(terminalQueued.getLeaseOwner()).isNull();
+              assertThat(terminalQueued.getLeaseUntil()).isNull();
+              assertThat(runs.findActiveByConnectionId(overdueQueued.getConnectionId())).isEmpty();
+              assertThat(runs.findById(futureQueued.getId()).orElseThrow().getStatus())
                   .isEqualTo(RunStatus.QUEUED.name());
               assertThat(runs.findById(retryable.getId()).orElseThrow().getStatus())
                   .isEqualTo(RunStatus.FAILED_RETRYABLE.name());
+              assertThat(outboxEvents.findAll()).hasSize(outboxBefore);
             });
     assertThat(
             runStore.claimSlice(
