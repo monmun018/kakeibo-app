@@ -81,6 +81,8 @@ import tools.jackson.databind.ObjectMapper;
 class JpaMailImportRunStoreIntegrationTest {
   private static final OffsetDateTime NOW =
       OffsetDateTime.of(2026, 8, 9, 12, 0, 0, 0, ZoneOffset.UTC);
+  private static final OffsetDateTime WATCHDOG_NOW =
+      OffsetDateTime.of(2040, 1, 1, 12, 0, 0, 0, ZoneOffset.UTC);
 
   @Container
   private static final PostgreSQLContainer POSTGRES =
@@ -650,23 +652,33 @@ class JpaMailImportRunStoreIntegrationTest {
     new TransactionTemplate(transactionManager)
         .executeWithoutResult(
             ignored -> {
+              runs.terminalizeOverdueRuns(WATCHDOG_NOW.minusSeconds(1));
               UUID userId = createUser();
               MailImportRunEntity expiredLeaseBeforeDeadline =
-                  createRun(userId, RunStatus.RUNNING, NOW.minusSeconds(1));
+                  createRun(userId, RunStatus.RUNNING, WATCHDOG_NOW.minusSeconds(1));
+              expiredLeaseBeforeDeadline.setDeadlineAt(WATCHDOG_NOW.plusDays(1));
+              runs.saveAndFlush(expiredLeaseBeforeDeadline);
               expiredLeaseRunId.set(expiredLeaseBeforeDeadline.getId());
               MailImportRunEntity deadlineExceeded =
-                  createRun(userId, RunStatus.RUNNING, NOW.plusSeconds(1));
-              deadlineExceeded.setDeadlineAt(NOW);
+                  createRun(userId, RunStatus.RUNNING, WATCHDOG_NOW.plusSeconds(1));
+              deadlineExceeded.setDeadlineAt(WATCHDOG_NOW);
               runs.saveAndFlush(deadlineExceeded);
               MailImportRunEntity overdueQueued = createRun(userId, RunStatus.QUEUED, null);
-              overdueQueued.setDeadlineAt(NOW);
+              overdueQueued.setDeadlineAt(WATCHDOG_NOW);
               overdueQueued.setNextPageToken("orphaned-continuation");
               runs.saveAndFlush(overdueQueued);
               MailImportRunEntity futureQueued = createRun(userId, RunStatus.QUEUED, null);
+              futureQueued.setDeadlineAt(WATCHDOG_NOW.plusDays(1));
+              runs.saveAndFlush(futureQueued);
               MailImportRunEntity retryable = createRun(userId, RunStatus.FAILED_RETRYABLE, null);
+              retryable.setDeadlineAt(WATCHDOG_NOW.plusDays(1));
+              runs.saveAndFlush(retryable);
+              MailImportRunEntity terminal = createRun(userId, RunStatus.SUCCEEDED, null);
+              terminal.setDeadlineAt(WATCHDOG_NOW.minusSeconds(1));
+              runs.saveAndFlush(terminal);
               int outboxBefore = outboxEvents.findAll().size();
 
-              assertThat(runs.terminalizeOverdueRuns(NOW)).isGreaterThanOrEqualTo(2);
+              assertThat(runs.terminalizeOverdueRuns(WATCHDOG_NOW)).isEqualTo(2);
               entityManager.clear();
 
               assertThat(
@@ -685,11 +697,16 @@ class JpaMailImportRunStoreIntegrationTest {
                   .isEqualTo(RunStatus.QUEUED.name());
               assertThat(runs.findById(retryable.getId()).orElseThrow().getStatus())
                   .isEqualTo(RunStatus.FAILED_RETRYABLE.name());
+              assertThat(runs.findById(terminal.getId()).orElseThrow().getStatus())
+                  .isEqualTo(RunStatus.SUCCEEDED.name());
               assertThat(outboxEvents.findAll()).hasSize(outboxBefore);
             });
     assertThat(
             runStore.claimSlice(
-                expiredLeaseRunId.get(), UUID.randomUUID(), NOW, NOW.plusMinutes(1)))
+                expiredLeaseRunId.get(),
+                UUID.randomUUID(),
+                WATCHDOG_NOW,
+                WATCHDOG_NOW.plusMinutes(1)))
         .isPresent();
   }
 
