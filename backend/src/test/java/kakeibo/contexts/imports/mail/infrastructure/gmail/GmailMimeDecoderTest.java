@@ -53,8 +53,8 @@ class GmailMimeDecoderTest {
   }
 
   @Test
-  void acceptsRawSourceJustUnderOneMiBAndRejectsOneOverOneMiB() {
-    assertThat(decoder.decode(rawMime("under", 1024 * 1024 - 1)).plainText()).isEqualTo("under");
+  void acceptsUnpaddedRawSourceAtOneMiBAndRejectsOneOverOneMiB() {
+    assertThat(decoder.decode(rawMime("exact", 1024 * 1024)).plainText()).isEqualTo("exact");
     assertThat(decoder.decode(rawMime("over", 1024 * 1024 + 1)).plainText()).isEmpty();
   }
 
@@ -67,7 +67,7 @@ class GmailMimeDecoderTest {
 
   @Test
   void rejectsTextPartOverTwoHundredFiftySixKiBBeforeStringMaterialization() {
-    String under = "x".repeat(256 * 1024 - 1);
+    String under = "x".repeat(256 * 1024);
     String over = "x".repeat(256 * 1024 + 1);
 
     assertThat(decoder.decode(rawMime(under, 0)).plainText()).hasSize(under.length());

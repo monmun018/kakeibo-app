@@ -90,24 +90,26 @@ public class GmailInboxAdapter implements EmailInboxPort {
   @Override
   public List<ExternalEmailMetadata> getMetadataBatch(List<String> externalMessageIds) {
     List<ExternalEmailMetadata> result = new ArrayList<>();
-    for (String id : bounded(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
-      ExternalEmailMetadata metadata =
-          timed(
-              "metadata",
-              () -> {
-                Message message =
-                    gmail
-                        .users()
-                        .messages()
-                        .get("me", id)
-                        .setFormat("metadata")
-                        .setMetadataHeaders(
-                            List.of("Delivered-To", "Authentication-Results", "From"))
-                        .execute();
-                return metadata(message);
-              });
-      metadataById.put(id, metadata);
-      result.add(metadata);
+    for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
+      for (String id : batch) {
+        ExternalEmailMetadata metadata =
+            timed(
+                "metadata",
+                () -> {
+                  Message message =
+                      gmail
+                          .users()
+                          .messages()
+                          .get("me", id)
+                          .setFormat("metadata")
+                          .setMetadataHeaders(
+                              List.of("Delivered-To", "Authentication-Results", "From"))
+                          .execute();
+                  return metadata(message);
+                });
+        metadataById.put(id, metadata);
+        result.add(metadata);
+      }
     }
     return List.copyOf(result);
   }
@@ -116,28 +118,31 @@ public class GmailInboxAdapter implements EmailInboxPort {
   @Override
   public List<ExternalEmail> getRawMessageBatch(List<String> externalMessageIds) {
     List<ExternalEmail> result = new ArrayList<>();
-    for (String id : bounded(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
-      ExternalEmailMetadata inspected = metadataById.get(id);
-      if (inspected == null
-          || inspected.rawSizeBytes() > MAX_RAW_SIZE_BYTES
-          || !eligible(id, inspected)) continue;
-      result.add(
-          timed(
-              "raw",
-              () -> {
-                Message message = gmail.users().messages().get("me", id).setFormat("raw").execute();
-                if (estimatedRawBytes(message.getRaw()) > MAX_RAW_SIZE_BYTES) return null;
-                GmailMimeDecoder.DecodedMail text = decoder.decode(message);
-                return new ExternalEmail(
-                    id,
-                    internalDate(message),
-                    inspected.normalizedDeliveryRecipients(),
-                    inspected.authenticationEvidence(),
-                    fingerprint(message.getRaw()),
-                    subject(message.getPayload()),
-                    text.plainText(),
-                    text.sanitizedHtmlText());
-              }));
+    for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
+      for (String id : batch) {
+        ExternalEmailMetadata inspected = metadataById.get(id);
+        if (inspected == null
+            || inspected.rawSizeBytes() > MAX_RAW_SIZE_BYTES
+            || !eligible(id, inspected)) continue;
+        result.add(
+            timed(
+                "raw",
+                () -> {
+                  Message message =
+                      gmail.users().messages().get("me", id).setFormat("raw").execute();
+                  if (estimatedRawBytes(message.getRaw()) > MAX_RAW_SIZE_BYTES) return null;
+                  GmailMimeDecoder.DecodedMail text = decoder.decode(message);
+                  return new ExternalEmail(
+                      id,
+                      internalDate(message),
+                      inspected.normalizedDeliveryRecipients(),
+                      inspected.authenticationEvidence(),
+                      fingerprint(message.getRaw()),
+                      subject(message.getPayload()),
+                      text.plainText(),
+                      text.sanitizedHtmlText());
+                }));
+      }
     }
     return result.stream().filter(java.util.Objects::nonNull).toList();
   }
@@ -221,10 +226,14 @@ public class GmailInboxAdapter implements EmailInboxPort {
     }
   }
 
-  private List<String> bounded(List<String> ids, int max) {
-    return ids == null
-        ? List.of()
-        : ids.stream().filter(java.util.Objects::nonNull).limit(max).toList();
+  private List<List<String>> batches(List<String> ids, int max) {
+    if (ids == null) return List.of();
+    List<String> filtered = ids.stream().filter(java.util.Objects::nonNull).toList();
+    List<List<String>> batches = new ArrayList<>();
+    for (int start = 0; start < filtered.size(); start += max) {
+      batches.add(filtered.subList(start, Math.min(start + max, filtered.size())));
+    }
+    return List.copyOf(batches);
   }
 
   private <T> T timed(String operation, IoSupplier<T> supplier) {

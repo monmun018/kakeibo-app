@@ -9,6 +9,7 @@ import com.google.api.services.gmail.GmailScopes;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.util.List;
 import kakeibo.platform.config.MailImportProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,6 +17,8 @@ import org.springframework.context.annotation.Configuration;
 /** Builds the central mailbox client using configuration-backed readonly OAuth credentials. */
 @Configuration
 public class GmailOAuthClientFactory {
+
+  static final List<String> READONLY_SCOPE = List.of(GmailScopes.GMAIL_READONLY);
 
   /** Creates the only Gmail client used by Mail Import from configuration-backed OAuth values. */
   @Bean
@@ -28,7 +31,7 @@ public class GmailOAuthClientFactory {
             .setClientSecrets(properties.getOauthClientId(), properties.getOauthClientSecret());
     TimedGoogleCredential credential = new TimedGoogleCredential(builder, meters);
     credential.setRefreshToken(properties.getOauthRefreshToken());
-    credential = credential.createScoped(java.util.List.of(GmailScopes.GMAIL_READONLY));
+    credential = credential.createScoped(READONLY_SCOPE);
     return new Gmail.Builder(
             GoogleNetHttpTransport.newTrustedTransport(),
             GsonFactory.getDefaultInstance(),

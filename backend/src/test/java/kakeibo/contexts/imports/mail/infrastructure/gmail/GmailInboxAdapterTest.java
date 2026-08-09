@@ -1,7 +1,9 @@
 package kakeibo.contexts.imports.mail.infrastructure.gmail;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -11,6 +13,7 @@ import com.google.api.services.gmail.model.ListMessagesResponse;
 import com.google.api.services.gmail.model.Message;
 import com.google.api.services.gmail.model.MessagePart;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
@@ -85,7 +88,7 @@ class GmailInboxAdapterTest {
     Gmail.Users.Messages.Get rawGet = mock(Gmail.Users.Messages.Get.class);
     AtomicInteger gets = new AtomicInteger();
     when(messages.get(ArgumentMatchers.eq("me"), ArgumentMatchers.anyString()))
-        .thenAnswer(invocation -> gets.getAndIncrement() < 50 ? metadataGet : rawGet);
+        .thenAnswer(invocation -> gets.getAndIncrement() < 51 ? metadataGet : rawGet);
     when(metadataGet.setFormat("metadata")).thenReturn(metadataGet);
     when(metadataGet.setMetadataHeaders(ArgumentMatchers.anyList())).thenReturn(metadataGet);
     when(rawGet.setFormat("raw")).thenReturn(rawGet);
@@ -103,7 +106,170 @@ class GmailInboxAdapterTest {
 
     adapter.getMetadataBatch(ids);
 
-    assertThat(adapter.getRawMessageBatch(ids)).hasSize(50);
-    verify(messages, times(100)).get(ArgumentMatchers.eq("me"), ArgumentMatchers.anyString());
+    assertThat(adapter.getRawMessageBatch(ids)).hasSize(51);
+    verify(messages, times(102)).get(ArgumentMatchers.eq("me"), ArgumentMatchers.anyString());
+    for (String id : ids) verify(messages, times(2)).get("me", id);
+  }
+
+  @Test
+  void metadataOverOneMiBForSameSearchedIdNeverRequestsRaw() throws Exception {
+    String id = "requested-oversized";
+    prepareSearch(id, request());
+    Gmail.Users.Messages.Get metadata = metadataGet(id, 1_048_577, instantMillis(12));
+
+    adapter.getMetadataBatch(List.of(id));
+
+    assertThat(adapter.getRawMessageBatch(List.of(id))).isEmpty();
+    verify(messages).get("me", id);
+    verify(messages, never()).get("me", id + "-raw");
+    verify(metadata, never()).setFormat("raw");
+  }
+
+  @Test
+  void recipientMismatchAndOutOfWindowMetadataNeverRequestRaw() throws Exception {
+    String mismatch = "recipient-mismatch";
+    String before = "before-window";
+    String after = "after-window";
+    EmailSearchRequest request = request();
+    prepareSearch(mismatch, request);
+    prepareSearch(before, request);
+    prepareSearch(after, request);
+    metadataGet(mismatch, 100, instantMillis(12), "other@example.test");
+    metadataGet(before, 100, instantMillis(9), "import@example.test");
+    metadataGet(after, 100, instantMillis(21), "import@example.test");
+
+    adapter.getMetadataBatch(List.of(mismatch, before, after));
+
+    assertThat(adapter.getRawMessageBatch(List.of(mismatch, before, after))).isEmpty();
+    verify(messages, times(1)).get("me", mismatch);
+    verify(messages, times(1)).get("me", before);
+    verify(messages, times(1)).get("me", after);
+  }
+
+  @Test
+  void recordsExactListMetadataAndRawMetersForSuccessAndFailure() throws Exception {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    GmailInboxAdapter measured = new GmailInboxAdapter(gmail, new GmailMimeDecoder(), registry);
+    String id = "metered";
+    prepareSearch(id, request());
+    Gmail.Users.Messages.Get metadata = metadataGet(id, 100, instantMillis(12));
+    Gmail.Users.Messages.Get raw = mock(Gmail.Users.Messages.Get.class);
+    when(messages.get("me", id)).thenReturn(metadata, raw, metadata, raw);
+    when(raw.setFormat("raw")).thenReturn(raw);
+    when(raw.execute()).thenReturn(rawMessage("body"));
+
+    measured.search(request());
+    measured.getMetadataBatch(List.of(id));
+    measured.getRawMessageBatch(List.of(id));
+    assertMeter(registry, "list", "success", 1);
+    assertMeter(registry, "metadata", "success", 1);
+    assertMeter(registry, "raw", "success", 1);
+
+    when(messages.list("me")).thenThrow(new IOException("transport"));
+    assertThatThrownBy(() -> measured.search(request()))
+        .isInstanceOf(GmailUnavailableException.class);
+    when(messages.get("me", "metadata-failure")).thenThrow(new IOException("transport"));
+    assertThatThrownBy(() -> measured.getMetadataBatch(List.of("metadata-failure")))
+        .isInstanceOf(GmailUnavailableException.class);
+    measured.getMetadataBatch(List.of(id));
+    when(raw.execute()).thenThrow(new IOException("transport"));
+    assertThatThrownBy(() -> measured.getRawMessageBatch(List.of(id)))
+        .isInstanceOf(GmailUnavailableException.class);
+    assertMeter(registry, "list", "failure", 1);
+    assertMeter(registry, "metadata", "failure", 1);
+    assertMeter(registry, "raw", "failure", 1);
+    assertThat(
+            registry
+                .get("kakeibo_mail_import_gmail_duration_seconds")
+                .tag("operation", "list")
+                .timer()
+                .count())
+        .isEqualTo(2);
+    assertThat(
+            registry
+                .get("kakeibo_mail_import_gmail_duration_seconds")
+                .tag("operation", "metadata")
+                .timer()
+                .count())
+        .isEqualTo(3);
+    assertThat(
+            registry
+                .get("kakeibo_mail_import_gmail_duration_seconds")
+                .tag("operation", "raw")
+                .timer()
+                .count())
+        .isEqualTo(2);
+  }
+
+  private void assertMeter(
+      SimpleMeterRegistry registry, String operation, String outcome, double count) {
+    assertThat(
+            registry
+                .get("kakeibo_mail_import_gmail_requests_total")
+                .tags("operation", operation, "outcome", outcome)
+                .counter()
+                .count())
+        .isEqualTo(count);
+  }
+
+  private EmailSearchRequest request() {
+    return new EmailSearchRequest(
+        "import@example.test",
+        new ImportWindow(
+            OffsetDateTime.of(2026, 8, 1, 0, 0, 10, 0, ZoneOffset.UTC),
+            OffsetDateTime.of(2026, 8, 1, 0, 0, 20, 0, ZoneOffset.UTC)),
+        null);
+  }
+
+  private long instantMillis(int second) {
+    return OffsetDateTime.of(2026, 8, 1, 0, 0, second, 0, ZoneOffset.UTC)
+        .toInstant()
+        .toEpochMilli();
+  }
+
+  private void prepareSearch(String id, EmailSearchRequest request) throws Exception {
+    Gmail.Users.Messages.List list = mock(Gmail.Users.Messages.List.class);
+    when(messages.list("me")).thenReturn(list);
+    when(list.setQ(ArgumentMatchers.anyString())).thenReturn(list);
+    when(list.setMaxResults(100L)).thenReturn(list);
+    when(list.execute())
+        .thenReturn(new ListMessagesResponse().setMessages(List.of(new Message().setId(id))));
+    adapter.search(request);
+  }
+
+  private Gmail.Users.Messages.Get metadataGet(String id, int size, long internalDate)
+      throws Exception {
+    return metadataGet(id, size, internalDate, "import@example.test");
+  }
+
+  private Gmail.Users.Messages.Get metadataGet(
+      String id, int size, long internalDate, String recipient) throws Exception {
+    Gmail.Users.Messages.Get get = mock(Gmail.Users.Messages.Get.class);
+    when(messages.get("me", id)).thenReturn(get);
+    when(get.setFormat("metadata")).thenReturn(get);
+    when(get.setMetadataHeaders(List.of("Delivered-To", "Authentication-Results", "From")))
+        .thenReturn(get);
+    when(get.execute())
+        .thenReturn(
+            new Message()
+                .setId(id)
+                .setInternalDate(internalDate)
+                .setSizeEstimate(size)
+                .setPayload(
+                    new MessagePart()
+                        .setHeaders(
+                            List.of(
+                                new com.google.api.services.gmail.model.MessagePartHeader()
+                                    .setName("Delivered-To")
+                                    .setValue(recipient)))));
+    return get;
+  }
+
+  private Message rawMessage(String body) {
+    return new Message()
+        .setRaw(
+            Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(("Content-Type: text/plain\\r\\n\\r\\n" + body).getBytes()));
   }
 }
