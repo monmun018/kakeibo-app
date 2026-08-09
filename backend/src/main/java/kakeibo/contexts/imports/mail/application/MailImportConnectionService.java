@@ -69,7 +69,7 @@ public class MailImportConnectionService {
                 e ->
                     routing
                         .resolve(e.normalizedDeliveryRecipients())
-                        .filter(address::equals)
+                        .filter(value -> value.equalsIgnoreCase(address))
                         .isPresent())
             .filter(
                 e ->
@@ -83,6 +83,7 @@ public class MailImportConnectionService {
         store.createVerification(
             c.id(),
             e.externalMessageId(),
+            e.internalDate(),
             hash(uri(e).orElseThrow().toString()),
             now().plusMinutes(10),
             now());
@@ -112,6 +113,7 @@ public class MailImportConnectionService {
     if (!c.userId().equals(userId)) throw new MailImportVerificationNotFoundException();
     if (c.status() != ConnectionStatus.VERIFICATION_READY
         || s.messageId() == null
+        || s.messageInternalDate() == null
         || s.linkFingerprint() == null) throw new MailImportConnectionNotReadyException();
     var e =
         inbox.getRawMessageBatch(List.of(s.messageId())).stream()
@@ -119,11 +121,19 @@ public class MailImportConnectionService {
             .findFirst()
             .orElseThrow(MailImportVerificationNotFoundException::new);
     var link = uri(e).orElseThrow(MailImportVerificationNotFoundException::new);
-    if (!hash(link.toString()).equals(s.linkFingerprint()) || !allowed(link))
-      throw new MailImportVerificationNotFoundException();
+    if (!trustedVerification(e, c)
+        || !s.messageInternalDate().equals(e.internalDate())
+        || !hash(link.toString()).equals(s.linkFingerprint())
+        || !allowed(link)) throw new MailImportVerificationNotFoundException();
     store.update(
         new MailImportConnectionStore.VerificationSession(
-            s.id(), s.connectionId(), s.messageId(), s.linkFingerprint(), s.expiresAt(), now()));
+            s.id(),
+            s.connectionId(),
+            s.messageId(),
+            s.messageInternalDate(),
+            s.linkFingerprint(),
+            s.expiresAt(),
+            now()));
     store.update(
         new MailImportConnectionStore.Connection(
             c.id(),
@@ -201,6 +211,26 @@ public class MailImportConnectionService {
     } catch (IllegalArgumentException x) {
       return Optional.empty();
     }
+  }
+
+  /**
+   * Reapplies the delivery, chronology and trusted Gmail verification evidence before consumption.
+   */
+  private boolean trustedVerification(
+      ExternalEmail email, MailImportConnectionStore.Connection connection) {
+    var evidence = email.authenticationEvidence();
+    return email.internalDate() != null
+        && email.internalDate().isAfter(connection.createdAt())
+        && routing
+            .resolve(email.normalizedDeliveryRecipients())
+            .filter(value -> value.equalsIgnoreCase(address(connection.importId())))
+            .isPresent()
+        && evidence != null
+        && "forwarding-noreply@google.com".equals(evidence.normalizedFrom())
+        && evidence.outerDkimPass()
+        && evidence.dmarcPass()
+        && evidence.dmarcAligned()
+        && !evidence.identityAmbiguous();
   }
 
   private boolean allowed(URI u) {

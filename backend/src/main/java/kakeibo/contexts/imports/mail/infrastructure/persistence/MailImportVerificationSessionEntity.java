@@ -25,6 +25,9 @@ public class MailImportVerificationSessionEntity {
   @Column(name = "message_id")
   private String messageId;
 
+  @Column(name = "message_internal_date")
+  private OffsetDateTime messageInternalDate;
+
   @Column(name = "link_fingerprint")
   private String linkFingerprint;
 

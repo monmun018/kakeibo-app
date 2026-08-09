@@ -20,6 +20,7 @@ public interface MailImportConnectionStore {
   VerificationSession createVerification(
       UUID connectionId,
       String messageId,
+      OffsetDateTime messageInternalDate,
       String linkFingerprint,
       OffsetDateTime expiresAt,
       OffsetDateTime createdAt);
@@ -34,10 +35,14 @@ public interface MailImportConnectionStore {
       OffsetDateTime createdAt,
       OffsetDateTime rotatedAt) {}
 
+  /**
+   * Redacted, durable tuple that identifies the verified Gmail message without retaining content.
+   */
   record VerificationSession(
       UUID id,
       UUID connectionId,
       String messageId,
+      OffsetDateTime messageInternalDate,
       String linkFingerprint,
       OffsetDateTime expiresAt,
       OffsetDateTime consumedAt) {}

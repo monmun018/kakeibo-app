@@ -14,6 +14,7 @@ CREATE TABLE mail_import_verification_sessions (
     id UUID PRIMARY KEY,
     connection_id UUID NOT NULL REFERENCES mail_import_connections(id) ON DELETE CASCADE,
     message_id VARCHAR(255),
+    message_internal_date TIMESTAMPTZ,
     link_fingerprint CHAR(64),
     redirect_nonce_hash CHAR(64),
     redirect_nonce_expires_at TIMESTAMPTZ,

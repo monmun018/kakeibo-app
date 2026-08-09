@@ -56,6 +56,7 @@ public class JpaMailImportConnectionStore implements MailImportConnectionStore {
   public VerificationSession createVerification(
       UUID connectionId,
       String messageId,
+      OffsetDateTime messageInternalDate,
       String fingerprint,
       OffsetDateTime expiresAt,
       OffsetDateTime createdAt) {
@@ -63,6 +64,7 @@ public class JpaMailImportConnectionStore implements MailImportConnectionStore {
     e.setId(UuidCreator.getTimeOrderedEpoch());
     e.setConnectionId(connectionId);
     e.setMessageId(messageId);
+    e.setMessageInternalDate(messageInternalDate);
     e.setLinkFingerprint(fingerprint);
     e.setExpiresAt(expiresAt);
     e.setCreatedAt(createdAt);
@@ -72,7 +74,6 @@ public class JpaMailImportConnectionStore implements MailImportConnectionStore {
   public void update(VerificationSession s) {
     MailImportVerificationSessionEntity e = sessions.findLockedById(s.id()).orElseThrow();
     e.setConsumedAt(s.consumedAt());
-    e.setRedirectNonceConsumedAt(s.consumedAt());
     sessions.save(e);
   }
 
@@ -91,6 +92,7 @@ public class JpaMailImportConnectionStore implements MailImportConnectionStore {
         e.getId(),
         e.getConnectionId(),
         e.getMessageId(),
+        e.getMessageInternalDate(),
         e.getLinkFingerprint(),
         e.getExpiresAt(),
         e.getConsumedAt());

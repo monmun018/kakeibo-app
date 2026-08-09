@@ -3,6 +3,8 @@ package kakeibo.contexts.imports.mail.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -12,6 +14,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
 import kakeibo.platform.config.MailImportProperties;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,6 +72,7 @@ class MailImportConnectionServiceTest {
                     UUID.randomUUID(),
                     null,
                     null,
+                    null,
                     OffsetDateTime.parse("2026-08-08T23:59:59Z"),
                     null)));
 
@@ -85,6 +90,123 @@ class MailImportConnectionServiceTest {
                     "kakeibo.dev+ABCDEFGHJKMNPQRSTVW@gmail.com",
                     "kakeibo.dev+23456789ABCDEFGHJKM@gmail.com")))
         .isEmpty();
+  }
+
+  @Test
+  void consumeRejectsChangedAliasAndLeavesSessionUnconsumed() {
+    var session = validSession();
+    when(store.lockVerification(session.id())).thenReturn(java.util.Optional.of(session));
+    when(store.lockConnection(session.connectionId()))
+        .thenReturn(java.util.Optional.of(readyConnection()));
+    when(inbox.getRawMessageBatch(List.of(session.messageId())))
+        .thenReturn(
+            List.of(
+                email(
+                    "kakeibo.dev+OTHER234567ABCDEFGHJK@gmail.com",
+                    session.messageInternalDate(),
+                    true)));
+
+    assertThatThrownBy(() -> service.consumeVerificationRedirect(USER_ID, session.id()))
+        .isInstanceOf(MailImportVerificationNotFoundException.class);
+
+    verify(store, never())
+        .update(
+            org.mockito.ArgumentMatchers.any(MailImportConnectionStore.VerificationSession.class));
+  }
+
+  @Test
+  void consumeRejectsChangedTimestampOrUntrustedEvidenceAndLeavesSessionUnconsumed() {
+    var session = validSession();
+    when(store.lockVerification(session.id())).thenReturn(java.util.Optional.of(session));
+    when(store.lockConnection(session.connectionId()))
+        .thenReturn(java.util.Optional.of(readyConnection()));
+    when(inbox.getRawMessageBatch(List.of(session.messageId())))
+        .thenReturn(List.of(email(alias(), session.messageInternalDate().minusSeconds(1), true)));
+
+    assertThatThrownBy(() -> service.consumeVerificationRedirect(USER_ID, session.id()))
+        .isInstanceOf(MailImportVerificationNotFoundException.class);
+
+    verify(store, never())
+        .update(
+            org.mockito.ArgumentMatchers.any(MailImportConnectionStore.VerificationSession.class));
+  }
+
+  @Test
+  void consumeRevalidatedMessageOnceAndPersistsOnlyConsumedState() {
+    var session = validSession();
+    when(store.lockVerification(session.id())).thenReturn(java.util.Optional.of(session));
+    when(store.lockConnection(session.connectionId()))
+        .thenReturn(java.util.Optional.of(readyConnection()));
+    when(inbox.getRawMessageBatch(List.of(session.messageId())))
+        .thenReturn(List.of(email(alias(), session.messageInternalDate(), true)));
+
+    assertThat(service.consumeVerificationRedirect(USER_ID, session.id()))
+        .isEqualTo(java.net.URI.create("https://mail.google.com/verification"));
+
+    verify(store)
+        .update(
+            org.mockito.ArgumentMatchers.any(MailImportConnectionStore.VerificationSession.class));
+  }
+
+  @Test
+  void consumeRejectsFailedOrAmbiguousAuthenticationEvidenceAndLeavesSessionUnconsumed() {
+    var session = validSession();
+    when(store.lockVerification(session.id())).thenReturn(java.util.Optional.of(session));
+    when(store.lockConnection(session.connectionId()))
+        .thenReturn(java.util.Optional.of(readyConnection()));
+    when(inbox.getRawMessageBatch(List.of(session.messageId())))
+        .thenReturn(List.of(email(alias(), session.messageInternalDate(), false)));
+
+    assertThatThrownBy(() -> service.consumeVerificationRedirect(USER_ID, session.id()))
+        .isInstanceOf(MailImportVerificationNotFoundException.class);
+
+    verify(store, never())
+        .update(
+            org.mockito.ArgumentMatchers.any(MailImportConnectionStore.VerificationSession.class));
+  }
+
+  private MailImportConnectionStore.VerificationSession validSession() {
+    return new MailImportConnectionStore.VerificationSession(
+        UUID.randomUUID(),
+        UUID.randomUUID(),
+        "gmail-id",
+        OffsetDateTime.parse("2026-08-08T23:00:00Z"),
+        "0f43c80505d6266071040566ccd53c1b42d8837b1be04aa6ee2ec97e586f7182",
+        OffsetDateTime.parse("2026-08-09T00:10:00Z"),
+        null);
+  }
+
+  private MailImportConnectionStore.Connection readyConnection() {
+    return new MailImportConnectionStore.Connection(
+        UUID.randomUUID(),
+        USER_ID,
+        "ABCDEFGHJKMNPQRSTVWZ",
+        kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus.VERIFICATION_READY,
+        OffsetDateTime.parse("2026-08-08T22:00:00Z"),
+        null);
+  }
+
+  private ExternalEmail email(String recipient, OffsetDateTime internalDate, boolean trusted) {
+    return new ExternalEmail(
+        "gmail-id",
+        internalDate,
+        List.of(recipient),
+        new HeaderAuthenticationEvidence(
+            trusted ? "forwarding-noreply@google.com" : "attacker@example.test",
+            List.of("Authentication-Results"),
+            "google.com",
+            trusted,
+            trusted,
+            trusted,
+            !trusted),
+        "source",
+        "subject",
+        "https://mail.google.com/verification",
+        null);
+  }
+
+  private String alias() {
+    return "kakeibo.dev+ABCDEFGHJKMNPQRSTVWZ@gmail.com";
   }
 
   private MailImportProperties enabledProperties() {
