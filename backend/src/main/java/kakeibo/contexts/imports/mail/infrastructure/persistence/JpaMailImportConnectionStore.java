@@ -1,0 +1,98 @@
+package kakeibo.contexts.imports.mail.infrastructure.persistence;
+
+import com.github.f4b6a3.uuid.UuidCreator;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
+import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
+import org.springframework.stereotype.Component;
+
+/** JPA adapter for the redacted connection and verification persistence boundary. */
+@Component
+public class JpaMailImportConnectionStore implements MailImportConnectionStore {
+  private final MailImportConnectionRepository connections;
+  private final MailImportVerificationSessionRepository sessions;
+
+  public JpaMailImportConnectionStore(
+      MailImportConnectionRepository connections,
+      MailImportVerificationSessionRepository sessions) {
+    this.connections = connections;
+    this.sessions = sessions;
+  }
+
+  public Optional<Connection> findCurrent(UUID userId) {
+    return connections
+        .findFirstByUserIdAndStatusNotIn(userId, List.of("DISABLED", "ROTATED"))
+        .map(this::connection);
+  }
+
+  public Optional<Connection> lockConnection(UUID id) {
+    return connections.findLockedById(id).map(this::connection);
+  }
+
+  public Connection create(UUID userId, String importId, OffsetDateTime createdAt) {
+    MailImportConnectionEntity e = new MailImportConnectionEntity();
+    e.setId(UuidCreator.getTimeOrderedEpoch());
+    e.setUserId(userId);
+    e.setImportId(importId);
+    e.setStatus(ConnectionStatus.ADDRESS_ISSUED.name());
+    e.setCreatedAt(createdAt);
+    return connection(connections.save(e));
+  }
+
+  public void update(Connection c) {
+    MailImportConnectionEntity e = connections.findLockedById(c.id()).orElseThrow();
+    e.setStatus(c.status().name());
+    e.setRotatedAt(c.rotatedAt());
+    connections.save(e);
+  }
+
+  public Optional<VerificationSession> lockVerification(UUID id) {
+    return sessions.findLockedById(id).map(this::session);
+  }
+
+  public VerificationSession createVerification(
+      UUID connectionId,
+      String messageId,
+      String fingerprint,
+      OffsetDateTime expiresAt,
+      OffsetDateTime createdAt) {
+    MailImportVerificationSessionEntity e = new MailImportVerificationSessionEntity();
+    e.setId(UuidCreator.getTimeOrderedEpoch());
+    e.setConnectionId(connectionId);
+    e.setMessageId(messageId);
+    e.setLinkFingerprint(fingerprint);
+    e.setExpiresAt(expiresAt);
+    e.setCreatedAt(createdAt);
+    return session(sessions.save(e));
+  }
+
+  public void update(VerificationSession s) {
+    MailImportVerificationSessionEntity e = sessions.findLockedById(s.id()).orElseThrow();
+    e.setConsumedAt(s.consumedAt());
+    e.setRedirectNonceConsumedAt(s.consumedAt());
+    sessions.save(e);
+  }
+
+  private Connection connection(MailImportConnectionEntity e) {
+    return new Connection(
+        e.getId(),
+        e.getUserId(),
+        e.getImportId(),
+        ConnectionStatus.valueOf(e.getStatus()),
+        e.getCreatedAt(),
+        e.getRotatedAt());
+  }
+
+  private VerificationSession session(MailImportVerificationSessionEntity e) {
+    return new VerificationSession(
+        e.getId(),
+        e.getConnectionId(),
+        e.getMessageId(),
+        e.getLinkFingerprint(),
+        e.getExpiresAt(),
+        e.getConsumedAt());
+  }
+}

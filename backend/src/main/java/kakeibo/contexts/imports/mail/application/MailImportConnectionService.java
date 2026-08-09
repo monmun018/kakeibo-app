@@ -1,0 +1,224 @@
+package kakeibo.contexts.imports.mail.application;
+
+import jakarta.transaction.Transactional;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import kakeibo.contexts.imports.mail.application.port.ConnectionView;
+import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
+import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.ImportWindow;
+import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
+import kakeibo.contexts.imports.mail.application.port.VerificationCheckResult;
+import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
+import kakeibo.platform.config.MailImportProperties;
+import org.springframework.stereotype.Service;
+
+/** Owns opt-in forwarding alias issuance and one-time verification. */
+@Service
+public class MailImportConnectionService {
+  private static final char[] BASE32 = "ABCDEFGHJKMNPQRSTVWXYZ234567".toCharArray();
+  private static final Pattern URL = Pattern.compile("https?://[^\\s<>\\\"]+");
+  private final MailImportConnectionStore store;
+  private final EmailInboxPort inbox;
+  private final MailImportProperties properties;
+  private final Clock clock;
+  private final SecureRandom random = new SecureRandom();
+  private final EmailRoutingResolver routing = new EmailRoutingResolver();
+
+  public MailImportConnectionService(
+      MailImportConnectionStore store,
+      EmailInboxPort inbox,
+      MailImportProperties properties,
+      Clock clock) {
+    this.store = store;
+    this.inbox = inbox;
+    this.properties = properties;
+    this.clock = clock;
+  }
+
+  @Transactional
+  public ConnectionView createOrGet(UUID userId) {
+    enabled();
+    return store
+        .findCurrent(userId)
+        .map(this::view)
+        .orElseGet(() -> view(store.create(userId, alias(), now())));
+  }
+
+  @Transactional
+  public VerificationCheckResult checkVerification(UUID userId) {
+    enabled();
+    var c = current(userId);
+    String address = address(c.importId());
+    var page =
+        inbox.search(new EmailSearchRequest(address, new ImportWindow(c.createdAt(), now()), null));
+    Optional<ExternalEmail> found =
+        inbox.getRawMessageBatch(page.externalMessageIds()).stream()
+            .filter(
+                e ->
+                    routing
+                        .resolve(e.normalizedDeliveryRecipients())
+                        .filter(address::equals)
+                        .isPresent())
+            .filter(
+                e ->
+                    e.internalDate() != null
+                        && e.internalDate().isAfter(c.createdAt())
+                        && uri(e).isPresent())
+            .findFirst();
+    if (found.isEmpty()) return new VerificationCheckResult(null, c.status(), false);
+    var e = found.orElseThrow();
+    var s =
+        store.createVerification(
+            c.id(),
+            e.externalMessageId(),
+            hash(uri(e).orElseThrow().toString()),
+            now().plusMinutes(10),
+            now());
+    if (c.status() == ConnectionStatus.ADDRESS_ISSUED)
+      store.update(
+          new MailImportConnectionStore.Connection(
+              c.id(),
+              c.userId(),
+              c.importId(),
+              ConnectionStatus.VERIFICATION_READY,
+              c.createdAt(),
+              c.rotatedAt()));
+    return new VerificationCheckResult(s.id(), ConnectionStatus.VERIFICATION_READY, true);
+  }
+
+  @Transactional
+  public URI consumeVerificationRedirect(UUID userId, UUID sessionId) {
+    enabled();
+    var s =
+        store.lockVerification(sessionId).orElseThrow(MailImportVerificationNotFoundException::new);
+    if (s.consumedAt() != null || !s.expiresAt().isAfter(now()))
+      throw new MailImportVerificationExpiredException();
+    var c =
+        store
+            .lockConnection(s.connectionId())
+            .orElseThrow(MailImportVerificationNotFoundException::new);
+    if (!c.userId().equals(userId)) throw new MailImportVerificationNotFoundException();
+    if (c.status() != ConnectionStatus.VERIFICATION_READY
+        || s.messageId() == null
+        || s.linkFingerprint() == null) throw new MailImportConnectionNotReadyException();
+    var e =
+        inbox.getRawMessageBatch(List.of(s.messageId())).stream()
+            .filter(x -> s.messageId().equals(x.externalMessageId()))
+            .findFirst()
+            .orElseThrow(MailImportVerificationNotFoundException::new);
+    var link = uri(e).orElseThrow(MailImportVerificationNotFoundException::new);
+    if (!hash(link.toString()).equals(s.linkFingerprint()) || !allowed(link))
+      throw new MailImportVerificationNotFoundException();
+    store.update(
+        new MailImportConnectionStore.VerificationSession(
+            s.id(), s.connectionId(), s.messageId(), s.linkFingerprint(), s.expiresAt(), now()));
+    store.update(
+        new MailImportConnectionStore.Connection(
+            c.id(),
+            c.userId(),
+            c.importId(),
+            ConnectionStatus.VERIFICATION_OPENED,
+            c.createdAt(),
+            c.rotatedAt()));
+    return link;
+  }
+
+  @Transactional
+  public void markSetupComplete(UUID userId) {
+    enabled();
+    var c = current(userId);
+    if (c.status() != ConnectionStatus.VERIFICATION_OPENED)
+      throw new MailImportConnectionNotReadyException();
+    store.update(
+        new MailImportConnectionStore.Connection(
+            c.id(),
+            c.userId(),
+            c.importId(),
+            ConnectionStatus.SETUP_READY,
+            c.createdAt(),
+            c.rotatedAt()));
+  }
+
+  @Transactional
+  public ConnectionView rotate(UUID userId) {
+    enabled();
+    var c = current(userId);
+    store.update(
+        new MailImportConnectionStore.Connection(
+            c.id(), c.userId(), c.importId(), ConnectionStatus.ROTATED, c.createdAt(), now()));
+    return view(store.create(userId, alias(), now()));
+  }
+
+  private MailImportConnectionStore.Connection current(UUID u) {
+    return store.findCurrent(u).orElseThrow(MailImportConnectionNotReadyException::new);
+  }
+
+  private ConnectionView view(MailImportConnectionStore.Connection c) {
+    return new ConnectionView(c.id(), address(c.importId()), c.status());
+  }
+
+  private String alias() {
+    char[] value = new char[20];
+    for (int i = 0; i < 20; i++) value[i] = BASE32[random.nextInt(BASE32.length)];
+    return new String(value);
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
+  }
+
+  private void enabled() {
+    if (!properties.isEnabled()) throw new MailImportFeatureDisabledException();
+  }
+
+  private String address(String id) {
+    String m = properties.getMailboxAddress().trim();
+    int p = m.lastIndexOf('@');
+    if (p <= 0 || p == m.length() - 1)
+      throw new IllegalStateException("Mail Import is enabled but its mailbox address is invalid");
+    return m.substring(0, p) + "+" + id + m.substring(p);
+  }
+
+  private Optional<URI> uri(ExternalEmail e) {
+    String body = e.plainText() != null ? e.plainText() : e.sanitizedHtmlText();
+    if (body == null) return Optional.empty();
+    var m = URL.matcher(body);
+    if (!m.find()) return Optional.empty();
+    try {
+      return Optional.of(URI.create(m.group()));
+    } catch (IllegalArgumentException x) {
+      return Optional.empty();
+    }
+  }
+
+  private boolean allowed(URI u) {
+    return "https".equalsIgnoreCase(u.getScheme())
+        && u.getRawUserInfo() == null
+        && u.getHost() != null
+        && properties.getVerificationAllowedHosts().stream()
+            .map(x -> x.toLowerCase(Locale.ROOT))
+            .anyMatch(u.getHost().toLowerCase(Locale.ROOT)::equals);
+  }
+
+  private String hash(String x) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(x.getBytes(StandardCharsets.UTF_8)));
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
+  }
+}

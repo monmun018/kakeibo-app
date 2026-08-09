@@ -14,6 +14,10 @@ import kakeibo.contexts.imports.EncryptedPdfException;
 import kakeibo.contexts.imports.ParseFailureException;
 import kakeibo.contexts.imports.UnsupportedFormatException;
 import kakeibo.contexts.imports.application.ImportConflictException;
+import kakeibo.contexts.imports.mail.application.MailImportConnectionNotReadyException;
+import kakeibo.contexts.imports.mail.application.MailImportFeatureDisabledException;
+import kakeibo.contexts.imports.mail.application.MailImportVerificationExpiredException;
+import kakeibo.contexts.imports.mail.application.MailImportVerificationNotFoundException;
 import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
 import kakeibo.platform.observability.RequestCorrelationFilter;
 import kakeibo.sharedkernel.application.ConflictException;
@@ -130,6 +134,32 @@ public class GlobalExceptionHandler {
     logWarn(request, HttpStatus.SERVICE_UNAVAILABLE, "FEATURE_TEMP_DISABLED", ex);
     return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
         .body(ApiErrorResponse.of("FEATURE_TEMP_DISABLED", ex.getMessage()));
+  }
+
+  @ExceptionHandler(MailImportFeatureDisabledException.class)
+  public ResponseEntity<ApiErrorResponse> handleMailImportDisabled(
+      MailImportFeatureDisabledException ex, HttpServletRequest request) {
+    return handleFeatureDisabled(new FeatureTemporarilyDisabledException(ex.getMessage()), request);
+  }
+
+  @ExceptionHandler(MailImportConnectionNotReadyException.class)
+  public ResponseEntity<ApiErrorResponse> handleMailImportConnectionNotReady(
+      MailImportConnectionNotReadyException ex, HttpServletRequest request) {
+    return stableMailImportError(
+        request, HttpStatus.CONFLICT, "MAIL_IMPORT_CONNECTION_NOT_READY", ex);
+  }
+
+  @ExceptionHandler(MailImportVerificationNotFoundException.class)
+  public ResponseEntity<ApiErrorResponse> handleMailImportVerificationNotFound(
+      MailImportVerificationNotFoundException ex, HttpServletRequest request) {
+    return stableMailImportError(
+        request, HttpStatus.NOT_FOUND, "MAIL_IMPORT_VERIFICATION_NOT_FOUND", ex);
+  }
+
+  @ExceptionHandler(MailImportVerificationExpiredException.class)
+  public ResponseEntity<ApiErrorResponse> handleMailImportVerificationExpired(
+      MailImportVerificationExpiredException ex, HttpServletRequest request) {
+    return stableMailImportError(request, HttpStatus.GONE, "MAIL_IMPORT_VERIFICATION_EXPIRED", ex);
   }
 
   @ExceptionHandler({UnsupportedFormatException.class, EncryptedPdfException.class})
@@ -262,6 +292,19 @@ public class GlobalExceptionHandler {
         request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_REQUEST_ID) : "-",
         request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_AUTH_USER_ID) : "-",
         ex.getMessage());
+  }
+
+  private ResponseEntity<ApiErrorResponse> stableMailImportError(
+      HttpServletRequest request, HttpStatus status, String errorCode, Exception exception) {
+    log.warn(
+        "Mail import request failed status={} errorCode={} requestId={} authUserId={} exceptionType={}",
+        status.value(),
+        errorCode,
+        request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_REQUEST_ID) : "-",
+        request != null ? request.getAttribute(RequestCorrelationFilter.ATTR_AUTH_USER_ID) : "-",
+        exception.getClass().getSimpleName());
+    return ResponseEntity.status(status)
+        .body(ApiErrorResponse.of(errorCode, "Mail import request failed"));
   }
 
   private void logAuthFailure(
