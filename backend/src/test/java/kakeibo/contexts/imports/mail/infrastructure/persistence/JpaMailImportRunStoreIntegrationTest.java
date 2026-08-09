@@ -3,6 +3,7 @@ package kakeibo.contexts.imports.mail.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -25,6 +26,7 @@ import kakeibo.contexts.imports.mail.application.MailImportRunService;
 import kakeibo.contexts.imports.mail.application.port.CandidatePage;
 import kakeibo.contexts.imports.mail.application.port.CandidateSort;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
+import kakeibo.contexts.imports.mail.application.port.FailureClass;
 import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.RetentionCutoffs;
@@ -46,8 +48,10 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -94,6 +98,8 @@ class JpaMailImportRunStoreIntegrationTest {
   @Autowired private ObjectMapper objectMapper;
   @Autowired private MailImportRunService runService;
   @Autowired private OutboxEventRepository outboxEvents;
+  @Autowired private PlatformTransactionManager transactionManager;
+  @Autowired private EntityManager entityManager;
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
@@ -351,6 +357,72 @@ class JpaMailImportRunStoreIntegrationTest {
 
   @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void thirdTransientAttemptIsTerminalAndClearsRetryAndLeaseState() {
+    int outboxBefore = outboxEvents.findAll().size();
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+
+    assertThat(
+            runStore.failRetryablyAndReleaseLeaseInNewTransaction(
+                slice, 3, NOW.plusSeconds(3), FailureClass.GMAIL_TRANSIENT))
+        .isTrue();
+
+    MailImportRunEntity persisted = runs.findById(slice.runId()).orElseThrow();
+    assertThat(persisted.getStatus()).isEqualTo(RunStatus.FAILED_PERMANENT.name());
+    assertThat(persisted.getNextAttemptAt()).isNull();
+    assertThat(persisted.getLeaseOwner()).isNull();
+    assertThat(persisted.getLeaseUntil()).isNull();
+    assertThat(outboxEvents.findAll()).hasSize(outboxBefore);
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void retryDispatcherTransitionQueuesOnceAndAppendsOneDurableEvent() {
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+    assertThat(
+            runStore.failRetryablyAndReleaseLeaseInNewTransaction(
+                slice, 1, NOW, FailureClass.GMAIL_TRANSIENT))
+        .isTrue();
+
+    assertThat(runStore.claimEligibleRetryAndAppendInNewTransaction(slice.runId(), NOW))
+        .isPresent();
+    assertThat(runStore.claimEligibleRetryAndAppendInNewTransaction(slice.runId(), NOW)).isEmpty();
+
+    MailImportRunEntity persisted = runs.findById(slice.runId()).orElseThrow();
+    assertThat(persisted.getStatus()).isEqualTo(RunStatus.QUEUED.name());
+    assertThat(persisted.getNextAttemptAt()).isNull();
+    assertThat(outboxEvents.findAll()).hasSize(1);
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void watchdogQueryTimesOutOnlyStaleRunningRows() {
+    new TransactionTemplate(transactionManager)
+        .executeWithoutResult(
+            ignored -> {
+              UUID userId = createUser();
+              MailImportRunEntity stale = createRun(userId, RunStatus.RUNNING, NOW.minusSeconds(1));
+              MailImportRunEntity fresh = createRun(userId, RunStatus.RUNNING, NOW.plusSeconds(1));
+              MailImportRunEntity queued = createRun(userId, RunStatus.QUEUED, null);
+              MailImportRunEntity retryable = createRun(userId, RunStatus.FAILED_RETRYABLE, null);
+
+              assertThat(runs.timeOutStaleRunning(NOW)).isEqualTo(1);
+              entityManager.clear();
+
+              assertThat(runs.findById(stale.getId()).orElseThrow().getStatus())
+                  .isEqualTo(RunStatus.TIMED_OUT.name());
+              assertThat(runs.findById(fresh.getId()).orElseThrow().getStatus())
+                  .isEqualTo(RunStatus.RUNNING.name());
+              assertThat(runs.findById(queued.getId()).orElseThrow().getStatus())
+                  .isEqualTo(RunStatus.QUEUED.name());
+              assertThat(runs.findById(retryable.getId()).orElseThrow().getStatus())
+                  .isEqualTo(RunStatus.FAILED_RETRYABLE.name());
+            });
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void concurrentCreateReusesOneRunAndAppendsOneInitialOutboxEvent() throws Exception {
     UUID userId = createUser();
     createReadyConnection(userId);
@@ -363,8 +435,9 @@ class JpaMailImportRunStoreIntegrationTest {
       assertThat(first.get().runId()).isEqualTo(second.get().runId());
     }
 
-    assertThat(runs.findAll()).hasSize(1);
-    assertThat(outboxEvents.findAll()).hasSize(1);
+    assertThat(runs.findAll().stream().filter(run -> run.getUserId().equals(userId))).hasSize(1);
+    assertThat(outboxEvents.findAll().stream().filter(event -> event.getUserId().equals(userId)))
+        .hasSize(1);
   }
 
   @Test

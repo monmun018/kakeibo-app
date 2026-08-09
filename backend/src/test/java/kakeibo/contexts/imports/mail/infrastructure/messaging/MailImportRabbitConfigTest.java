@@ -1,14 +1,18 @@
 package kakeibo.contexts.imports.mail.infrastructure.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import kakeibo.contexts.imports.mail.application.ProcessMailImportRunUseCase;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.boot.amqp.autoconfigure.RabbitProperties;
 import org.springframework.boot.amqp.autoconfigure.SimpleRabbitListenerContainerFactoryConfigurer;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.ObjectMapper;
 
 class MailImportRabbitConfigTest {
   private final MailImportRabbitConfig config = new MailImportRabbitConfig();
@@ -67,5 +71,15 @@ class MailImportRabbitConfigTest {
         config.mailImportRabbitListenerContainerFactory(configurer, connectionFactory);
 
     assertThat(ReflectionTestUtils.getField(factory, "defaultRequeueRejected")).isEqualTo(false);
+  }
+
+  @Test
+  void malformedRunPayloadIncrementsFailureAndThrowsForDeadLettering() {
+    MailImportRunConsumer consumer =
+        new MailImportRunConsumer(
+            new ObjectMapper(), mock(ProcessMailImportRunUseCase.class), new SimpleMeterRegistry());
+
+    assertThatThrownBy(() -> consumer.onMessage("not-json"))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 }

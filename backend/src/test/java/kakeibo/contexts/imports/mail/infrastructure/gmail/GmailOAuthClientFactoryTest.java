@@ -34,6 +34,20 @@ class GmailOAuthClientFactoryTest {
   }
 
   @Test
+  void boundedRequestInitializerSetsFiveSecondConnectAndThirtySecondReadTimeouts()
+      throws Exception {
+    var request =
+        new NetHttpTransport()
+            .createRequestFactory()
+            .buildGetRequest(new com.google.api.client.http.GenericUrl("http://localhost"));
+
+    GmailOAuthClientFactory.boundedRequests(ignored -> {}).initialize(request);
+
+    assertThat(request.getConnectTimeout()).isEqualTo(5_000);
+    assertThat(request.getReadTimeout()).isEqualTo(30_000);
+  }
+
+  @Test
   void refreshOperationRecordsSuccessAndFailureAroundTheActualTokenRequest() throws Exception {
     SimpleMeterRegistry registry = new SimpleMeterRegistry();
     try (TokenServer success =

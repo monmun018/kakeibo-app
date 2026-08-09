@@ -34,18 +34,22 @@ public class GmailOAuthClientFactory {
     credential.setRefreshToken(properties.getOauthRefreshToken());
     credential = credential.createScoped(READONLY_SCOPE);
     TimedGoogleCredential readonlyCredential = credential;
-    HttpRequestInitializer boundedRequests =
-        request -> {
-          readonlyCredential.initialize(request);
-          request.setConnectTimeout(5_000);
-          request.setReadTimeout(30_000);
-        };
+    HttpRequestInitializer boundedRequests = boundedRequests(readonlyCredential);
     return new Gmail.Builder(
             GoogleNetHttpTransport.newTrustedTransport(),
             GsonFactory.getDefaultInstance(),
             boundedRequests)
         .setApplicationName("kakeibo-mail-import")
         .build();
+  }
+
+  /** Wraps credential setup with the fixed network bounds required by one Mail Import request. */
+  static HttpRequestInitializer boundedRequests(HttpRequestInitializer credentialInitializer) {
+    return request -> {
+      credentialInitializer.initialize(request);
+      request.setConnectTimeout(5_000);
+      request.setReadTimeout(30_000);
+    };
   }
 
   /** Times the protected network refresh operation rather than its completion callback. */

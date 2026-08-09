@@ -2,6 +2,7 @@ package kakeibo.contexts.imports.mail.application;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,6 +17,7 @@ import java.util.Random;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
+import kakeibo.contexts.imports.mail.application.port.EmailPage;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
 import kakeibo.contexts.imports.mail.application.port.ImportWindow;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunItemStore;
@@ -24,6 +26,7 @@ import kakeibo.contexts.imports.mail.domain.run.RunStatus;
 import kakeibo.contexts.imports.mail.infrastructure.gmail.GmailPermanentException;
 import kakeibo.contexts.imports.mail.infrastructure.gmail.GmailUnavailableException;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class ProcessMailImportRunUseCaseTest {
   @Test
@@ -96,6 +99,32 @@ class ProcessMailImportRunUseCaseTest {
   }
 
   @Test
+  void transientFailureOnFirstAttemptUsesOneSecondPlusExactJitterSchedule() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 0);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any())).thenThrow(new GmailUnavailableException(new RuntimeException()));
+    Random random = mock(Random.class);
+    when(random.nextInt(1000)).thenReturn(17);
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            mock(MailImportRunItemStore.class),
+            inbox,
+            List.of(),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+            random)
+        .process(slice.runId());
+
+    verify(runs)
+        .failRetryablyAndReleaseLeaseInNewTransaction(
+            slice, 1, now.plusSeconds(1).plusNanos(17_000_000L), FailureClass.GMAIL_TRANSIENT);
+  }
+
+  @Test
   void permanentFailureIsPassedToTheTerminalFailureTransition() {
     MailImportRunStore runs = mock(MailImportRunStore.class);
     EmailInboxPort inbox = mock(EmailInboxPort.class);
@@ -120,6 +149,42 @@ class ProcessMailImportRunUseCaseTest {
             org.mockito.ArgumentMatchers.eq(1),
             org.mockito.ArgumentMatchers.any(),
             org.mockito.ArgumentMatchers.eq(FailureClass.GMAIL_PERMANENT));
+  }
+
+  @Test
+  void gmailSearchMetadataAndRawRunOutsideSpringTransactions() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 0);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any()))
+        .thenAnswer(
+            call -> {
+              org.assertj.core.api.Assertions.assertThat(
+                      TransactionSynchronizationManager.isActualTransactionActive())
+                  .isFalse();
+              return new EmailPage(List.of("message"), null);
+            });
+    when(inbox.getMetadataBatch(any()))
+        .thenAnswer(
+            call -> {
+              org.assertj.core.api.Assertions.assertThat(
+                      TransactionSynchronizationManager.isActualTransactionActive())
+                  .isFalse();
+              return List.of();
+            });
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            mock(MailImportRunItemStore.class),
+            inbox,
+            List.of(),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+        .process(slice.runId());
+
+    verify(inbox, never()).getRawMessageBatch(any());
   }
 
   private static ClaimedRunSlice liveSlice(OffsetDateTime now, int attemptCount) {
