@@ -7,19 +7,10 @@ import { privateJson, sessionIdFrom } from "../../../../auth/shared";
 type Context = { params: Promise<{ nonce: string }> };
 
 const NONCE = /^[A-Za-z0-9_-]{43}$/;
-const GOOGLE_VERIFICATION_HOSTS = new Set(["accounts.google.com", "mail.google.com"]);
+const GMAIL_VERIFICATION_LOCATION = "https://mail.google.com/verification";
 
 function isAllowedGoogleVerificationLocation(value: string): boolean {
-  try {
-    const location = new URL(value);
-    return location.protocol === "https:"
-      && location.username === ""
-      && location.password === ""
-      && location.port === ""
-      && GOOGLE_VERIFICATION_HOSTS.has(location.hostname.toLowerCase());
-  } catch {
-    return false;
-  }
+  return value === GMAIL_VERIFICATION_LOCATION;
 }
 
 /** Consumes a one-time verification redirect and forwards only its Location header. */

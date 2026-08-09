@@ -92,8 +92,8 @@ describe("Mail Import verification BFF routes", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 
-  it("forwards a permitted HTTPS Google Location only as a private 302 response", async () => {
-    const location = "https://mail.google.com/mail/u/0/#settings/fwdandpop";
+  it("forwards the revalidated Gmail verification Location only as a private 302 response", async () => {
+    const location = "https://mail.google.com/verification";
     backendFetch.mockResolvedValue(new Response(null, { status: 302, headers: { Location: location } }));
     const consoleSpy = vi.spyOn(console, "error");
 
@@ -110,6 +110,14 @@ describe("Mail Import verification BFF routes", () => {
     "http://mail.google.com/verification",
     "https://evil.example/verification",
     "https://user@mail.google.com/verification",
+    "https://mail.google.com:443/verification",
+    "https://mail.google.com/Logout?continue=https://evil.example",
+    "https://accounts.google.com/Logout?continue=https://evil.example",
+    "https://mail.google.com/verification?continue=https://evil.example",
+    "https://mail.google.com/verification?redirect=https://evil.example",
+    "https://mail.google.com/%76erification",
+    "https://mail.google.com/verification%2f..%2fLogout?continue=https://evil.example",
+    "https://mail.google.com/mail/u/0/#settings/fwdandpop",
   ])("does not forward an unsafe external Location: %s", async (location) => {
     backendFetch.mockResolvedValue(new Response(null, { status: 302, headers: { Location: location } }));
 
