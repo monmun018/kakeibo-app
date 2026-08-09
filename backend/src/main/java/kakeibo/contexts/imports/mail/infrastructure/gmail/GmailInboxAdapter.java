@@ -34,9 +34,11 @@ import kakeibo.contexts.imports.mail.application.port.EmailRequestControl;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.EmailSliceExpiredException;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmailFetchResult;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.application.port.MailImportMessageLimits;
+import kakeibo.contexts.imports.mail.application.port.OversizedExternalEmail;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -159,15 +161,15 @@ public class GmailInboxAdapter implements EmailInboxPort {
 
   /** {@inheritDoc} */
   @Override
-  public List<ExternalEmail> getRawMessageBatch(List<String> externalMessageIds) {
+  public List<ExternalEmailFetchResult> getRawMessageBatch(List<String> externalMessageIds) {
     return getRawMessageBatch(externalMessageIds, unboundedControl());
   }
 
   /** {@inheritDoc} */
   @Override
-  public List<ExternalEmail> getRawMessageBatch(
+  public List<ExternalEmailFetchResult> getRawMessageBatch(
       List<String> externalMessageIds, EmailRequestControl control) {
-    List<ExternalEmail> result = new ArrayList<>();
+    List<ExternalEmailFetchResult> result = new ArrayList<>();
     for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
       for (String id : batch) {
         requireAuthority(control);
@@ -182,7 +184,8 @@ public class GmailInboxAdapter implements EmailInboxPort {
                   Message message =
                       gmail.users().messages().get("me", id).setFormat("raw").execute();
                   if (estimatedRawBytes(message.getRaw())
-                      >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES) return null;
+                      >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES)
+                    return new OversizedExternalEmail(id);
                   GmailMimeDecoder.DecodedMail text = decoder.decode(message);
                   return new ExternalEmail(
                       id,
@@ -197,7 +200,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
                 control));
       }
     }
-    return result.stream().filter(java.util.Objects::nonNull).toList();
+    return List.copyOf(result);
   }
 
   private ExternalEmailMetadata metadata(Message message) {

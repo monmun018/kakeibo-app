@@ -246,7 +246,11 @@ final class ConfiguredLiveGmailScenarioRunner implements LiveGmailScenarioRunner
     List<String> ids = page.externalMessageIds();
     if (ids.isEmpty()) return Observation.empty(connection.forwardingAddress());
     observedInbox.getMetadataBatch(ids);
-    List<ExternalEmail> emails = observedInbox.getRawMessageBatch(ids);
+    List<ExternalEmail> emails =
+        observedInbox.getRawMessageBatch(ids).stream()
+            .filter(ExternalEmail.class::isInstance)
+            .map(ExternalEmail.class::cast)
+            .toList();
     return new Observation(
         connection.forwardingAddress(), emails.isEmpty() ? null : emails.getFirst(), emails);
   }

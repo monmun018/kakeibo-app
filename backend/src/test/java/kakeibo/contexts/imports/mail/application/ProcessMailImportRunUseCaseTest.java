@@ -26,6 +26,7 @@ import kakeibo.contexts.imports.mail.application.port.EmailInboxUnavailableExcep
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmailFetchResult;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
 import kakeibo.contexts.imports.mail.application.port.ImportWindow;
@@ -33,6 +34,7 @@ import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
 import kakeibo.contexts.imports.mail.application.port.MailImportProvider;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunItemStore;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
+import kakeibo.contexts.imports.mail.application.port.OversizedExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.ProviderProbeResult;
 import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
@@ -42,6 +44,54 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class ProcessMailImportRunUseCaseTest {
+  @Test
+  void rawPayloadOverTheLimitAfterAnUnderestimateIsAuditedAndDoesNotAbortFollowingMessages() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 0);
+    ExternalEmail valid =
+        new ExternalEmail(
+            "valid", now, List.of("alias@example.com"), null, "valid-fingerprint", "s", "p", null);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any(), any())).thenReturn(new EmailPage(List.of("too-large", "valid"), null));
+    when(inbox.getMetadataBatch(any(), any()))
+        .thenReturn(List.of(metadata("too-large", now), metadata("valid", now)));
+    when(inbox.getRawMessageBatch(any(), any()))
+        .thenReturn(
+            List.<ExternalEmailFetchResult>of(new OversizedExternalEmail("too-large"), valid));
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenReturn(RecordOutcomeResult.CREATED);
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            items,
+            inbox,
+            List.of(),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+        .process(slice.runId());
+
+    verify(items)
+        .recordOutcomeInNewTransaction(
+            org.mockito.ArgumentMatchers.eq(slice),
+            org.mockito.ArgumentMatchers.eq("too-large"),
+            any(),
+            org.mockito.ArgumentMatchers.eq(
+                kakeibo.contexts.imports.mail.application.port.MessageOutcome.MESSAGE_TOO_LARGE),
+            org.mockito.ArgumentMatchers.eq("MESSAGE_TOO_LARGE"),
+            org.mockito.ArgumentMatchers.isNull());
+    verify(items)
+        .recordOutcomeInNewTransaction(
+            org.mockito.ArgumentMatchers.eq(slice),
+            org.mockito.ArgumentMatchers.eq("valid"),
+            org.mockito.ArgumentMatchers.eq("valid-fingerprint"),
+            any(),
+            any(),
+            any());
+  }
+
   @Test
   void oneMiBMetadataIsAuditedAsTooLargeWithoutFetchingRawContent() {
     MailImportRunStore runs = mock(MailImportRunStore.class);
@@ -78,6 +128,114 @@ class ProcessMailImportRunUseCaseTest {
             org.mockito.ArgumentMatchers.eq("MESSAGE_TOO_LARGE"),
             org.mockito.ArgumentMatchers.isNull());
     verify(inbox, never()).getRawMessageBatch(any(), any());
+  }
+
+  @Test
+  void capAtFourHundredNinetyNinePersistsOnlyOneMetadataOutcomeThenTerminatesPartial() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice base = liveSlice(now, 0);
+    ClaimedRunSlice slice =
+        new ClaimedRunSlice(
+            base.runId(),
+            base.leaseGeneration(),
+            base.leaseOwner(),
+            base.sliceDeadline(),
+            base.userId(),
+            base.connectionId(),
+            base.alias(),
+            base.window(),
+            "current-page",
+            499,
+            1,
+            base.runDeadline(),
+            base.attemptCount(),
+            base.startedAt());
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any(), any())).thenReturn(new EmailPage(List.of("500", "501"), "next-page"));
+    when(inbox.getMetadataBatch(any(), any()))
+        .thenReturn(
+            List.of(
+                new ExternalEmailMetadata(
+                    "500", now, List.of("alias@example.com"), 1_048_576, null),
+                new ExternalEmailMetadata(
+                    "501", now, List.of("alias@example.com"), 1_048_576, null)));
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenReturn(RecordOutcomeResult.CREATED);
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            items,
+            inbox,
+            List.of(),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+        .process(slice.runId());
+
+    verify(items, times(1)).recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any());
+    verify(runs).completeAndAppendContinuationInNewTransaction(slice, null, RunStatus.PARTIAL, now);
+    verify(inbox, never()).getRawMessageBatch(any(), any());
+  }
+
+  @Test
+  void runDeadlineDuringAPageTerminatesPartialWithoutContinuationToken() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime started = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice base = liveSlice(started, 0);
+    ClaimedRunSlice slice =
+        new ClaimedRunSlice(
+            base.runId(),
+            base.leaseGeneration(),
+            base.leaseOwner(),
+            started.plusMinutes(1),
+            base.userId(),
+            base.connectionId(),
+            base.alias(),
+            base.window(),
+            "current-page",
+            0,
+            100,
+            started.plusSeconds(1),
+            0,
+            started);
+    MutableClock clock = new MutableClock(started.toInstant());
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any(), any()))
+        .thenReturn(new EmailPage(List.of("first", "second"), "next-page"));
+    when(inbox.getMetadataBatch(any(), any()))
+        .thenReturn(List.of(metadata("first", started), metadata("second", started)));
+    when(inbox.getRawMessageBatch(any(), any()))
+        .thenReturn(
+            List.of(
+                new ExternalEmail(
+                    "first", started, List.of("alias@example.com"), null, "first", "s", "p", null),
+                new ExternalEmail(
+                    "second",
+                    started,
+                    List.of("alias@example.com"),
+                    null,
+                    "second",
+                    "s",
+                    "p",
+                    null)));
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenAnswer(
+            invocation -> {
+              clock.advanceSeconds(1);
+              return RecordOutcomeResult.CREATED;
+            });
+
+    new ProcessMailImportRunUseCase(runs, items, inbox, List.of(), new SimpleMeterRegistry(), clock)
+        .process(slice.runId());
+
+    verify(runs)
+        .completeAndAppendContinuationInNewTransaction(
+            slice, null, RunStatus.PARTIAL, started.plusSeconds(1));
+    verify(items, times(1)).recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any());
   }
 
   @Test
@@ -187,6 +345,7 @@ class ProcessMailImportRunUseCaseTest {
   @Test
   void claimedImportIdIsExpandedToTheConfiguredForwardingAddressForSearchAndRouting() {
     MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
     EmailInboxPort inbox = mock(EmailInboxPort.class);
     OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
     String importId = "ABCDEFGHJKMNPQRSTVWZ";
@@ -217,10 +376,12 @@ class ProcessMailImportRunUseCaseTest {
                     List.of("kakeibo.dev+ABCDEFGHJKMNPQRSTVWZ@gmail.com"),
                     1,
                     null)));
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenReturn(RecordOutcomeResult.CREATED);
 
     new ProcessMailImportRunUseCase(
             runs,
-            mock(MailImportRunItemStore.class),
+            items,
             inbox,
             List.of(),
             new SimpleMeterRegistry(),
@@ -360,7 +521,7 @@ class ProcessMailImportRunUseCaseTest {
   }
 
   @Test
-  void capLeavesTheFiveHundredAndFirstEligibleMessageWithoutRawFetchOrPersistedOutcome() {
+  void capCountsADurablyAuditedDuplicateEventAndLeavesTheFiveHundredAndFirstUntouched() {
     MailImportRunStore runs = mock(MailImportRunStore.class);
     MailImportRunItemStore items = mock(MailImportRunItemStore.class);
     EmailInboxPort inbox = mock(EmailInboxPort.class);
@@ -399,7 +560,7 @@ class ProcessMailImportRunUseCaseTest {
                     "raw",
                     null)));
     when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
-        .thenReturn(RecordOutcomeResult.CREATED);
+        .thenReturn(RecordOutcomeResult.RECORDED_DUPLICATE_EVENT);
 
     new ProcessMailImportRunUseCase(
             runs,

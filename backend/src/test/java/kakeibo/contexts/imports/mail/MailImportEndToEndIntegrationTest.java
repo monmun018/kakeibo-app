@@ -24,6 +24,7 @@ import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmailFetchResult;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.application.port.MailImportProvider;
@@ -443,7 +444,7 @@ class MailImportEndToEndIntegrationTest {
     }
 
     @Override
-    public List<ExternalEmail> getRawMessageBatch(List<String> ids) {
+    public List<ExternalEmailFetchResult> getRawMessageBatch(List<String> ids) {
       return ids.stream()
           .map(
               id ->
@@ -456,6 +457,7 @@ class MailImportEndToEndIntegrationTest {
                       "receipt",
                       "body",
                       ""))
+          .<ExternalEmailFetchResult>map(email -> email)
           .toList();
     }
 

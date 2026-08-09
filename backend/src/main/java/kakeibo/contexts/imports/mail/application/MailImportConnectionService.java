@@ -246,6 +246,8 @@ public class MailImportConnectionService {
             .toList();
     if (eligibleIds.isEmpty()) return Optional.empty();
     return inbox.getRawMessageBatch(eligibleIds).stream()
+        .filter(ExternalEmail.class::isInstance)
+        .map(ExternalEmail.class::cast)
         .filter(email -> uri(email).isPresent())
         .findFirst();
   }

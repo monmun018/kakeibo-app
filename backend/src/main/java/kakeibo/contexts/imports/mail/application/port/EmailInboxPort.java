@@ -22,10 +22,10 @@ public interface EmailInboxPort {
   }
 
   /** Loads decoded raw content for a bounded batch that passed metadata checks. */
-  List<ExternalEmail> getRawMessageBatch(List<String> externalMessageIds);
+  List<ExternalEmailFetchResult> getRawMessageBatch(List<String> externalMessageIds);
 
   /** Loads raw messages while rechecking deadline and lease before each serialized request. */
-  default List<ExternalEmail> getRawMessageBatch(
+  default List<ExternalEmailFetchResult> getRawMessageBatch(
       List<String> externalMessageIds, EmailRequestControl control) {
     return getRawMessageBatch(externalMessageIds);
   }

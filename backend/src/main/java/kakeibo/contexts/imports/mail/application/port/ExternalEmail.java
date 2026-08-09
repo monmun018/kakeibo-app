@@ -12,4 +12,5 @@ public record ExternalEmail(
     String sourceMessageFingerprint,
     String subject,
     String plainText,
-    String sanitizedHtmlText) {}
+    String sanitizedHtmlText)
+    implements ExternalEmailFetchResult {}

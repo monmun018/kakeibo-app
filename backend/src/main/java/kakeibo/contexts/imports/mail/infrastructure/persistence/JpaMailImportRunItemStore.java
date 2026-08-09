@@ -62,7 +62,9 @@ public class JpaMailImportRunItemStore implements MailImportRunItemStore {
               ignored ->
                   recordFencedOutcome(
                       slice, externalMessageId, fingerprint, duplicateOutcome, failureCode, null));
-      return recovery == RecordOutcomeResult.CREATED ? RecordOutcomeResult.DUPLICATE : recovery;
+      return recovery == RecordOutcomeResult.CREATED
+          ? RecordOutcomeResult.RECORDED_DUPLICATE_EVENT
+          : recovery;
     }
   }
 

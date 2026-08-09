@@ -34,6 +34,7 @@ import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.application.port.ImportWindow;
 import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
+import kakeibo.contexts.imports.mail.application.port.OversizedExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
 import kakeibo.contexts.imports.mail.infrastructure.provider.mercari.MercariAuthenticityPolicy;
@@ -115,7 +116,7 @@ class GmailInboxAdapterTest {
                             .getBytes(StandardCharsets.UTF_8)));
     prepareEligibleRaw(id, raw);
 
-    ExternalEmail email = adapter.getRawMessageBatch(List.of(id)).getFirst();
+    ExternalEmail email = (ExternalEmail) adapter.getRawMessageBatch(List.of(id)).getFirst();
 
     assertThat(email.subject()).isEqualTo("iD決済でお支払いがありました");
     ExternalEmail trusted =
@@ -369,35 +370,39 @@ class GmailInboxAdapterTest {
   }
 
   @Test
-  void rejectsPaddedRawPayloadAtExactlyOneMiB() throws Exception {
+  void reportsPaddedRawPayloadAtExactlyOneMiBAsOversizedWithoutDecoding() throws Exception {
     String id = "padded-exact";
     prepareEligibleRaw(id, rawMessageOfExactBytes(GmailInboxAdapter.MAX_RAW_SIZE_BYTES, true));
 
-    assertThat(adapter.getRawMessageBatch(List.of(id))).isEmpty();
+    assertThat(adapter.getRawMessageBatch(List.of(id)))
+        .containsExactly(new OversizedExternalEmail(id));
   }
 
   @Test
-  void rejectsPaddedRawPayloadOneByteOverOneMiBBeforeDecoding() throws Exception {
+  void reportsPaddedRawPayloadOneByteOverOneMiBBeforeDecoding() throws Exception {
     String id = "padded-over";
     prepareEligibleRaw(id, rawMessageOfExactBytes(GmailInboxAdapter.MAX_RAW_SIZE_BYTES + 1, true));
 
-    assertThat(adapter.getRawMessageBatch(List.of(id))).isEmpty();
+    assertThat(adapter.getRawMessageBatch(List.of(id)))
+        .containsExactly(new OversizedExternalEmail(id));
   }
 
   @Test
-  void rejectsUnpaddedRawPayloadAtExactlyOneMiB() throws Exception {
+  void reportsUnpaddedRawPayloadAtExactlyOneMiBAsOversizedWithoutDecoding() throws Exception {
     String id = "unpadded-exact";
     prepareEligibleRaw(id, rawMessageOfExactBytes(GmailInboxAdapter.MAX_RAW_SIZE_BYTES, false));
 
-    assertThat(adapter.getRawMessageBatch(List.of(id))).isEmpty();
+    assertThat(adapter.getRawMessageBatch(List.of(id)))
+        .containsExactly(new OversizedExternalEmail(id));
   }
 
   @Test
-  void rejectsUnpaddedRawPayloadOneByteOverOneMiBBeforeDecoding() throws Exception {
+  void reportsUnpaddedRawPayloadOneByteOverOneMiBBeforeDecoding() throws Exception {
     String id = "unpadded-over";
     prepareEligibleRaw(id, rawMessageOfExactBytes(GmailInboxAdapter.MAX_RAW_SIZE_BYTES + 1, false));
 
-    assertThat(adapter.getRawMessageBatch(List.of(id))).isEmpty();
+    assertThat(adapter.getRawMessageBatch(List.of(id)))
+        .containsExactly(new OversizedExternalEmail(id));
   }
 
   @Test

@@ -138,7 +138,7 @@ class JpaMailImportRunStoreIntegrationTest {
                 MessageOutcome.CANDIDATE_CREATED,
                 null,
                 parsed))
-        .isEqualTo(RecordOutcomeResult.DUPLICATE);
+        .isEqualTo(RecordOutcomeResult.RECORDED_DUPLICATE_EVENT);
 
     assertThat(candidatesFor(userId)).hasSize(1);
     assertThat(runItems.countByRunId(secondSlice.runId())).isEqualTo(1);
@@ -568,6 +568,27 @@ class JpaMailImportRunStoreIntegrationTest {
             outboxEvents.findAll().stream()
                 .filter(event -> event.getAggregateId().equals(slice.runId())))
         .hasSize(1);
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void terminalPartialWithNoContinuationTokenDoesNotAppendAnOutboxEvent() {
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+
+    assertThat(
+            runStore.completeAndAppendContinuationInNewTransaction(
+                slice, null, RunStatus.PARTIAL, NOW.plusSeconds(1)))
+        .isTrue();
+
+    entityManager.clear();
+    MailImportRunEntity persisted = runs.findById(slice.runId()).orElseThrow();
+    assertThat(persisted.getStatus()).isEqualTo(RunStatus.PARTIAL.name());
+    assertThat(persisted.getNextPageToken()).isNull();
+    assertThat(
+            outboxEvents.findAll().stream()
+                .filter(event -> event.getAggregateId().equals(slice.runId())))
+        .isEmpty();
   }
 
   @Test

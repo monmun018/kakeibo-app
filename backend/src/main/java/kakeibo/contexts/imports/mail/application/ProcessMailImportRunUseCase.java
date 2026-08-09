@@ -20,6 +20,7 @@ import kakeibo.contexts.imports.mail.application.port.EmailRequestControl;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.EmailSliceExpiredException;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmailFetchResult;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
 import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
@@ -28,6 +29,7 @@ import kakeibo.contexts.imports.mail.application.port.MailImportProvider;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunItemStore;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
 import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
+import kakeibo.contexts.imports.mail.application.port.OversizedExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ParseFailed;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.ProviderProcessingResult;
@@ -209,32 +211,48 @@ public class ProcessMailImportRunUseCase {
         }
         List<String> eligible = new ArrayList<>();
         for (ExternalEmailMetadata metadata : inbox.getMetadataBatch(ids, control(slice))) {
+          if (expired(slice)) {
+            finishAtBoundary(slice);
+            return;
+          }
+          if (budget <= 0) {
+            finish(slice, null, RunStatus.PARTIAL);
+            return;
+          }
           if (metadata.rawSizeBytes() >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES) {
-            if (items.recordOutcomeInNewTransaction(
+            RecordOutcomeResult recorded =
+                items.recordOutcomeInNewTransaction(
                     slice,
                     metadata.externalMessageId(),
                     metadataFingerprint(metadata.externalMessageId()),
                     MessageOutcome.MESSAGE_TOO_LARGE,
                     "MESSAGE_TOO_LARGE",
-                    null)
-                == RecordOutcomeResult.STALE_FENCE) return;
+                    null);
+            if (recorded == RecordOutcomeResult.STALE_FENCE) return;
+            if (recorded.committedRunItem()) budget--;
             continue;
           }
           if (routing
               .resolve(metadata.normalizedDeliveryRecipients())
               .filter(forwardingAddress(slice.alias())::equals)
               .isEmpty()) {
-            if (items.recordOutcomeInNewTransaction(
+            RecordOutcomeResult recorded =
+                items.recordOutcomeInNewTransaction(
                     slice,
                     metadata.externalMessageId(),
                     metadataFingerprint(metadata.externalMessageId()),
                     MessageOutcome.ROUTING_FAILED,
                     "ROUTING_FAILED",
-                    null)
-                == RecordOutcomeResult.STALE_FENCE) return;
+                    null);
+            if (recorded == RecordOutcomeResult.STALE_FENCE) return;
+            if (recorded.committedRunItem()) budget--;
             continue;
           }
           eligible.add(metadata.externalMessageId());
+        }
+        if (budget == 0) {
+          finish(slice, null, RunStatus.PARTIAL);
+          return;
         }
         if (eligible.isEmpty()) continue;
         if (!renewIfNeeded(slice)) return;
@@ -243,12 +261,31 @@ public class ProcessMailImportRunUseCase {
           return;
         }
         List<String> rawEligible = eligible.subList(0, Math.min(eligible.size(), budget));
-        for (ExternalEmail email : inbox.getRawMessageBatch(rawEligible, control(slice))) {
+        for (ExternalEmailFetchResult fetched :
+            inbox.getRawMessageBatch(rawEligible, control(slice))) {
           if (!renewIfNeeded(slice)) return;
-          if (expired(slice) || budget-- <= 0) {
-            finishPartialPage(slice);
+          if (expired(slice)) {
+            finishAtBoundary(slice);
             return;
           }
+          if (budget <= 0) {
+            finish(slice, null, RunStatus.PARTIAL);
+            return;
+          }
+          if (fetched instanceof OversizedExternalEmail oversized) {
+            RecordOutcomeResult recorded =
+                items.recordOutcomeInNewTransaction(
+                    slice,
+                    oversized.externalMessageId(),
+                    metadataFingerprint(oversized.externalMessageId()),
+                    MessageOutcome.MESSAGE_TOO_LARGE,
+                    "MESSAGE_TOO_LARGE",
+                    null);
+            if (recorded == RecordOutcomeResult.STALE_FENCE) return;
+            if (recorded.committedRunItem()) budget--;
+            continue;
+          }
+          ExternalEmail email = (ExternalEmail) fetched;
           ProviderProcessingResult result = process(email);
           RecordOutcomeResult recorded =
               items.recordOutcomeInNewTransaction(
@@ -259,6 +296,7 @@ public class ProcessMailImportRunUseCase {
                   failure(result),
                   result instanceof Parsed parsed ? parsed : null);
           if (recorded == RecordOutcomeResult.STALE_FENCE) return;
+          if (recorded.committedRunItem()) budget--;
           if (recorded == RecordOutcomeResult.CREATED
               && result instanceof Parsed
               && connections != null) connections.activateIfSetupReady(slice.connectionId());
@@ -309,6 +347,12 @@ public class ProcessMailImportRunUseCase {
         slice,
         !now().isBefore(slice.runDeadline()) ? null : slice.nextPageToken(),
         RunStatus.PARTIAL);
+  }
+
+  /** Finalizes deadline exhaustion without a continuation, while retaining slice continuation. */
+  private void finishAtBoundary(ClaimedRunSlice slice) {
+    if (!now().isBefore(slice.runDeadline())) finish(slice, null, RunStatus.PARTIAL);
+    else finishPartialPage(slice);
   }
 
   private boolean expired(ClaimedRunSlice slice) {
