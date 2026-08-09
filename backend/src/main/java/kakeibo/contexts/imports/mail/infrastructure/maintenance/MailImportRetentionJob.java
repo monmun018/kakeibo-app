@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import kakeibo.contexts.imports.mail.application.port.PurgeCounts;
 import kakeibo.contexts.imports.mail.application.port.RetentionCutoffs;
 import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailImportCandidateStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +20,7 @@ public class MailImportRetentionJob {
     this(store, Clock.systemUTC());
   }
 
+  @Autowired
   MailImportRetentionJob(JpaMailImportCandidateStore store, Clock clock) {
     this.store = store;
     this.clock = clock;
