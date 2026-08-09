@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FileStack, ScanSearch } from "lucide-react";
+import { FileStack, Mail, ScanSearch } from "lucide-react";
 import { ProtectedShell } from "../../../components/protected-shell";
 import { useI18n } from "../../../components/i18n-provider";
 import { PageHeader } from "../../../components/ui/page-header";
@@ -13,5 +13,5 @@ function EntryCard({ title, description, href, label, icon, secondary }: { title
 
 export default function ToolsLandingPage() {
   const { t } = useI18n();
-  return <ProtectedShell title={t("navGroups.tools")} hideContentHeader><PageHeader eyebrow={t("navGroups.tools")} title={t("toolsPage.title")} description={t("toolsPage.description")} /><div className="grid gap-4 lg:grid-cols-2"><EntryCard title={t("nav.importStatement")} description={t("toolsPage.importDescription")} href="/tools/import-pdf/start" label={t("toolsPage.startImport")} secondary={{ href: "/tools/import-pdf/history", label: t("toolsPage.importHistory") }} icon={<FileStack className="h-5 w-5" aria-hidden="true" />} /><EntryCard title={t("nav.scanReceipt")} description={t("toolsPage.scanDescription")} href="/tools/receipt-ocr" label={t("toolsPage.openScanner")} icon={<ScanSearch className="h-5 w-5" aria-hidden="true" />} /></div></ProtectedShell>;
+  return <ProtectedShell title={t("navGroups.tools")} hideContentHeader><PageHeader eyebrow={t("navGroups.tools")} title={t("toolsPage.title")} description={t("toolsPage.description")} /><div className="grid gap-4 lg:grid-cols-2"><EntryCard title={t("nav.importStatement")} description={t("toolsPage.importDescription")} href="/tools/import-pdf/start" label={t("toolsPage.startImport")} secondary={{ href: "/tools/import-pdf/history", label: t("toolsPage.importHistory") }} icon={<FileStack className="h-5 w-5" aria-hidden="true" />} /><EntryCard title={t("nav.scanReceipt")} description={t("toolsPage.scanDescription")} href="/tools/receipt-ocr" label={t("toolsPage.openScanner")} icon={<ScanSearch className="h-5 w-5" aria-hidden="true" />} /><EntryCard title={t("mailImport.title")} description={t("mailImport.description")} href="/tools/mail-import" label={t("mailImport.onboarding.startRun")} secondary={{ href: "/tools/mail-import/history", label: t("shell.history") }} icon={<Mail className="h-5 w-5" aria-hidden="true" />} /></div></ProtectedShell>;
 }

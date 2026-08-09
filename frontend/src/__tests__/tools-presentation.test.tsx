@@ -40,6 +40,13 @@ describe("Import and OCR presentation", () => {
     expect(screen.getByRole("link", { name: "Import history" })).toHaveAttribute("href", "/tools/import-pdf/history");
   });
 
+  it("keeps email import under Tools without adding a high-level navigation item", () => {
+    render(<ToolsLandingPage />);
+    expect(screen.getByRole("link", { name: "mailImport.onboarding.startRun" })).toHaveAttribute("href", "/tools/mail-import");
+    const navigationSource = readFileSync(resolve(process.cwd(), "src/lib/navigation.ts"), "utf8");
+    expect(navigationSource).not.toContain('href: "/tools/mail-import"');
+  });
+
   it("uses shared async states and semantic tokens in the OCR inbox", () => {
     const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/tools/receipt-ocr/page.tsx"), "utf8");
     expect(source).toMatch(/ErrorState/);

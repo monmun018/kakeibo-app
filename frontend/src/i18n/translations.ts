@@ -898,6 +898,16 @@ export const translations: Record<Locale, Record<string, any>> = {
         save: "Failed to save budget.",
       },
     },
+    mailImport: {
+      title: "Import from email", description: "Forward transaction email, then review every candidate before it reaches your ledger.",
+      ranges: { "2w": "Last 2 weeks", "1m": "Last month", "3m": "Last 3 months" },
+      errors: { connection: "Could not load the email connection.", redirect: "The verification destination was invalid.", run: "Could not load this import run.", candidates: "Could not load import candidates.", candidate: "Could not load this candidate." },
+      onboarding: { eyebrow: "Mail import", title: "Set up email forwarding", forwarding: "Forward supported transaction emails to {address}.", loading: "Loading email import…", createConnection: "Create forwarding address", checkVerification: "Check verification", openVerification: "Open verification", completeSetup: "Finish setup", runTitle: "Start an import", range: "Period", startRun: "Start import", runStarted: "Import started." },
+      run: { title: "Import progress", loading: "Loading import progress…", partial: "This import reached its safety limit. Choose a shorter period and start another import." },
+      history: { empty: "No import runs yet." },
+      queue: { tabs: "Candidate status", pending: "Pending", deferred: "Deferred", confirmed: "Confirmed", discarded: "Discarded", loading: "Loading candidates…", selectPage: "Select all {count} items on this page", selectItem: "Select item", select: "Select", confirm: "Confirm {count}", defer: "Defer {count}", discard: "Discard {count}", bulkComplete: "Selected candidates were updated.", bulkPartial: "Bulk action results", status: "Status", total: "{count} candidates", previous: "Previous", next: "Next", empty: "No candidates here", emptyDescription: "Candidates for this status will appear here when available." },
+      detail: { title: "Review email candidate", loading: "Loading candidate…", amount: "Amount", date: "Transaction date", merchant: "Merchant", account: "Account", category: "Category", note: "Note", saved: "Candidate saved.", actionSaved: "Candidate status updated.", confirm: "Confirm", defer: "Defer", discard: "Discard", reopen: "Reopen" },
+    },
   },
   ja: {
     notifications: { dismiss: "通知を閉じる" },
@@ -1785,6 +1795,15 @@ export const translations: Record<Locale, Record<string, any>> = {
         amountMustBePositive: "予算額は 0 より大きい必要があります。",
         save: "予算の保存に失敗しました。",
       },
+    },
+    mailImport: {
+      title: "メールからインポート", description: "取引メールを転送し、台帳へ反映する前に候補を確認します。",
+      ranges: { "2w": "過去 2 週間", "1m": "過去 1 か月", "3m": "過去 3 か月" },
+      errors: { connection: "メール接続を読み込めませんでした。", redirect: "確認先が無効です。", run: "インポート実行を読み込めませんでした。", candidates: "候補を読み込めませんでした。", candidate: "候補を読み込めませんでした。" },
+      onboarding: { eyebrow: "メールインポート", title: "メール転送を設定", forwarding: "対応する取引メールを {address} に転送してください。", loading: "メールインポートを読み込み中…", createConnection: "転送先を作成", checkVerification: "確認をチェック", openVerification: "確認を開く", completeSetup: "設定を完了", runTitle: "インポートを開始", range: "期間", startRun: "インポートを開始", runStarted: "インポートを開始しました。" },
+      run: { title: "インポート進行状況", loading: "進行状況を読み込み中…", partial: "安全上限に達しました。短い期間を選んで、もう一度インポートしてください。" }, history: { empty: "インポート履歴はまだありません。" },
+      queue: { tabs: "候補ステータス", pending: "保留", deferred: "後で確認", confirmed: "確認済み", discarded: "破棄", loading: "候補を読み込み中…", selectPage: "このページの {count} 件をすべて選択", selectItem: "項目を選択", select: "選択", confirm: "{count} 件を確認", defer: "{count} 件を延期", discard: "{count} 件を破棄", bulkComplete: "選択した候補を更新しました。", bulkPartial: "一括操作の結果", status: "ステータス", total: "{count} 件の候補", previous: "前へ", next: "次へ", empty: "候補はありません", emptyDescription: "このステータスの候補がある場合、ここに表示されます。" },
+      detail: { title: "メール候補を確認", loading: "候補を読み込み中…", amount: "金額", date: "取引日", merchant: "加盟店", account: "口座", category: "カテゴリ", note: "メモ", saved: "候補を保存しました。", actionSaved: "候補ステータスを更新しました。", confirm: "確認", defer: "延期", discard: "破棄", reopen: "再開" },
     },
   },
   vi: {
@@ -2677,6 +2696,15 @@ export const translations: Record<Locale, Record<string, any>> = {
         amountMustBePositive: "Ngân sách phải lớn hơn 0.",
         save: "Không lưu được ngân sách.",
       },
+    },
+    mailImport: {
+      title: "Nhập từ email", description: "Chuyển tiếp email giao dịch và duyệt từng gợi ý trước khi ghi vào sổ cái.",
+      ranges: { "2w": "2 tuần gần đây", "1m": "1 tháng gần đây", "3m": "3 tháng gần đây" },
+      errors: { connection: "Không tải được kết nối email.", redirect: "Đích xác minh không hợp lệ.", run: "Không tải được lần nhập này.", candidates: "Không tải được các gợi ý nhập.", candidate: "Không tải được gợi ý này." },
+      onboarding: { eyebrow: "Nhập email", title: "Thiết lập chuyển tiếp email", forwarding: "Chuyển tiếp email giao dịch được hỗ trợ đến {address}.", loading: "Đang tải nhập email…", createConnection: "Tạo địa chỉ chuyển tiếp", checkVerification: "Kiểm tra xác minh", openVerification: "Mở xác minh", completeSetup: "Hoàn tất thiết lập", runTitle: "Bắt đầu nhập", range: "Khoảng thời gian", startRun: "Bắt đầu nhập", runStarted: "Đã bắt đầu nhập." },
+      run: { title: "Tiến độ nhập", loading: "Đang tải tiến độ…", partial: "Lần nhập đã chạm giới hạn an toàn. Hãy chọn khoảng thời gian ngắn hơn và nhập lại." }, history: { empty: "Chưa có lần nhập nào." },
+      queue: { tabs: "Trạng thái gợi ý", pending: "Chờ duyệt", deferred: "Để sau", confirmed: "Đã xác nhận", discarded: "Đã bỏ", loading: "Đang tải gợi ý…", selectPage: "Chọn tất cả {count} mục trên trang này", selectItem: "Chọn mục", select: "Chọn", confirm: "Confirm {count}", defer: "Hoãn {count}", discard: "Bỏ {count}", bulkComplete: "Đã cập nhật các gợi ý đã chọn.", bulkPartial: "Kết quả thao tác hàng loạt", status: "Trạng thái", total: "{count} gợi ý", previous: "Trước", next: "Sau", empty: "Chưa có gợi ý", emptyDescription: "Gợi ý với trạng thái này sẽ xuất hiện ở đây khi có." },
+      detail: { title: "Duyệt gợi ý email", loading: "Đang tải gợi ý…", amount: "Số tiền", date: "Ngày giao dịch", merchant: "Người bán", account: "Tài khoản", category: "Danh mục", note: "Ghi chú", saved: "Đã lưu gợi ý.", actionSaved: "Đã cập nhật trạng thái gợi ý.", confirm: "Xác nhận", defer: "Hoãn", discard: "Bỏ", reopen: "Mở lại" },
     },
   },
 };
