@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.Locale;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.MailImportAccountCurrencyMismatchException;
+import kakeibo.contexts.imports.mail.application.MailImportInvalidCandidateReviewException;
 import kakeibo.contexts.imports.mail.application.port.MailTransactionCreationPort;
 import kakeibo.contexts.imports.mail.application.port.MailTransactionCreationRequest;
 import kakeibo.contexts.ledger.transaction.application.CanonicalTransactionApplicationService;
@@ -20,6 +21,23 @@ public class LedgerMailTransactionCreationAdapter implements MailTransactionCrea
 
   public LedgerMailTransactionCreationAdapter(CanonicalTransactionApplicationService transactions) {
     this.transactions = transactions;
+  }
+
+  /** Validates editable candidate values through the canonical Ledger expense rules. */
+  @Override
+  public void validate(MailTransactionCreationRequest request) {
+    try {
+      transactions.validateExpenseReview(
+          request.userId(), request.accountId(), request.categoryId(), request.amount());
+    } catch (IllegalArgumentException exception) {
+      if (exception.getMessage() != null
+          && exception.getMessage().contains("Account currency must match")) {
+        throw new MailImportAccountCurrencyMismatchException(exception);
+      }
+      throw new MailImportInvalidCandidateReviewException(exception);
+    } catch (kakeibo.sharedkernel.application.NotFoundException exception) {
+      throw new MailImportInvalidCandidateReviewException(exception);
+    }
   }
 
   /** Creates one idempotent expense transaction, retaining only the permitted source metadata. */

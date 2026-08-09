@@ -1,8 +1,12 @@
 package kakeibo.contexts.imports.mail.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -44,6 +48,38 @@ class MailImportCandidateServiceTest {
                 "reviewed"));
 
     assertThat(result.status()).isEqualTo("CONFIRMED");
+  }
+
+  @Test
+  void rejectsInvalidReviewBeforeMutatingCandidate() {
+    UUID userId = UUID.randomUUID();
+    UUID candidateId = UUID.randomUUID();
+    MailImportCandidateReviewStore candidates = mock(MailImportCandidateReviewStore.class);
+    MailTransactionCreationPort ledger = mock(MailTransactionCreationPort.class);
+    when(candidates.findLockedByUserId(userId, candidateId))
+        .thenReturn(Optional.of(pendingCandidate(candidateId)));
+    doThrow(new MailImportInvalidCandidateReviewException(new IllegalArgumentException("invalid")))
+        .when(ledger)
+        .validate(any());
+
+    MailImportCandidateService service = new MailImportCandidateService(candidates, ledger);
+
+    assertThatThrownBy(
+            () ->
+                service.update(
+                    userId,
+                    candidateId,
+                    0,
+                    new CandidateReviewUpdate(
+                        new BigDecimal("1200"),
+                        LocalDate.of(2026, 8, 9),
+                        "Mercari",
+                        UUID.randomUUID(),
+                        null,
+                        "reviewed")))
+        .isInstanceOf(MailImportInvalidCandidateReviewException.class);
+
+    verify(candidates, never()).updateReview(any(), any(), any());
   }
 
   private static LockedCandidate pendingCandidate(UUID candidateId) {

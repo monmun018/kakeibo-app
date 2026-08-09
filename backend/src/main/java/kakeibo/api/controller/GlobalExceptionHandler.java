@@ -19,6 +19,7 @@ import kakeibo.contexts.imports.mail.application.MailImportCandidateNotReviewabl
 import kakeibo.contexts.imports.mail.application.MailImportCandidateVersionConflictException;
 import kakeibo.contexts.imports.mail.application.MailImportConnectionNotReadyException;
 import kakeibo.contexts.imports.mail.application.MailImportFeatureDisabledException;
+import kakeibo.contexts.imports.mail.application.MailImportInvalidCandidateReviewException;
 import kakeibo.contexts.imports.mail.application.MailImportVerificationExpiredException;
 import kakeibo.contexts.imports.mail.application.MailImportVerificationNotFoundException;
 import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
@@ -184,6 +185,13 @@ public class GlobalExceptionHandler {
       MailImportAccountCurrencyMismatchException ex, HttpServletRequest request) {
     return stableMailImportError(
         request, HttpStatus.UNPROCESSABLE_CONTENT, "MAIL_IMPORT_ACCOUNT_CURRENCY_MISMATCH", ex);
+  }
+
+  @ExceptionHandler(MailImportInvalidCandidateReviewException.class)
+  public ResponseEntity<ApiErrorResponse> handleMailImportInvalidCandidateReview(
+      MailImportInvalidCandidateReviewException ex, HttpServletRequest request) {
+    return stableMailImportError(
+        request, HttpStatus.UNPROCESSABLE_CONTENT, "MAIL_IMPORT_INVALID_CANDIDATE_REVIEW", ex);
   }
 
   @ExceptionHandler({UnsupportedFormatException.class, EncryptedPdfException.class})

@@ -16,7 +16,7 @@ Các quyết định đã chốt:
 - Mỗi user có một plus alias riêng với opaque `importId` khoảng 100-bit entropy.
 - User không cấp OAuth Gmail cá nhân cho Kakeibo.
 - User phải chủ động bấm import; không có Gmail watch, Pub/Sub hoặc mailbox polling định kỳ.
-- Khoảng import hợp lệ là `2w`, `1m`, `2m`, `3m`, tương ứng 14, 30, 60, 90 ngày.
+- Khoảng import hợp lệ là `2w`, `1m`, `3m`, tương ứng 14, 30, 90 ngày.
 - Import tạo durable asynchronous run, không giữ HTTP request cho tới khi scan xong.
 - Run tạo toàn bộ candidate hợp lệ trong giới hạn an toàn; UI phân trang để user review dần.
 - Candidate là model riêng của Mail Import, không refactor PDF Import hoặc Receipt OCR vào một
@@ -514,7 +514,7 @@ GET  /mail-import/runs/{runId}
 GET  /mail-import/runs?page=0&size=20
 ```
 
-Request body chỉ nhận `2w`, `1m`, `2m`, `3m`. Một connection chỉ có một non-terminal run.
+Request body chỉ nhận `2w`, `1m`, `3m`. Một connection chỉ có một non-terminal run.
 Double-click trả run đang active với `reused=true`.
 
 ### 12.3 Candidates

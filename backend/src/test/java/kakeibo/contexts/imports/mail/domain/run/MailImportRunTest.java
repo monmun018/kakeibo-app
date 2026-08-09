@@ -20,6 +20,8 @@ class MailImportRunTest {
 
   @Test
   void rejectsUnknownRangeWireValue() {
+    assertThatThrownBy(() -> MailImportRange.fromWire("2m"))
+        .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> MailImportRange.fromWire("4m"))
         .isInstanceOf(IllegalArgumentException.class);
   }

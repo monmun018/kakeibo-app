@@ -8,7 +8,6 @@ import kakeibo.contexts.imports.mail.application.port.ImportWindow;
 public enum MailImportRange {
   TWO_WEEKS("2w", 14),
   ONE_MONTH("1m", 30),
-  TWO_MONTHS("2m", 60),
   THREE_MONTHS("3m", 90);
 
   private final String wireValue;

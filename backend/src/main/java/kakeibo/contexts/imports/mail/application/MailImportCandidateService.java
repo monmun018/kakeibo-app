@@ -52,21 +52,10 @@ public class MailImportCandidateService {
     requireVersion(candidate, expectedVersion);
     requireReviewable(candidate);
     requireCompleteReview(update);
-    UUID transactionId =
-        transactions.create(
-            new MailTransactionCreationRequest(
-                candidate.id(),
-                candidate.confirmationGeneration(),
-                userId,
-                update.accountId(),
-                update.categoryId(),
-                update.amount(),
-                update.transactionDate(),
-                update.merchant(),
-                update.note(),
-                candidate.postingStatus(),
-                candidate.providerTransactionId(),
-                candidate.sourceMessageFingerprint()));
+    MailTransactionCreationRequest transactionRequest =
+        transactionRequest(userId, candidate, update);
+    transactions.validate(transactionRequest);
+    UUID transactionId = transactions.create(transactionRequest);
     long nextVersion = candidate.version() + 1;
     candidates.confirm(candidate.id(), update, transactionId, nextVersion, OffsetDateTime.now());
     return new CandidateActionResult(candidate.id(), "CONFIRMED", nextVersion);
@@ -88,6 +77,7 @@ public class MailImportCandidateService {
     requireVersion(candidate, expectedVersion);
     requireReviewable(candidate);
     requireCompleteReview(update);
+    transactions.validate(transactionRequest(userId, candidate, update));
     long nextVersion = candidate.version() + 1;
     candidates.updateReview(candidate.id(), update, OffsetDateTime.now());
     return new CandidateActionResult(candidate.id(), candidate.status(), nextVersion);
@@ -219,6 +209,24 @@ public class MailImportCandidateService {
         candidate.accountId(),
         candidate.categoryId(),
         candidate.note());
+  }
+
+  /** Maps reviewed candidate data to the only transaction shape Mail Import may create. */
+  private MailTransactionCreationRequest transactionRequest(
+      UUID userId, LockedCandidate candidate, CandidateReviewUpdate update) {
+    return new MailTransactionCreationRequest(
+        candidate.id(),
+        candidate.confirmationGeneration(),
+        userId,
+        update.accountId(),
+        update.categoryId(),
+        update.amount(),
+        update.transactionDate(),
+        update.merchant(),
+        update.note(),
+        candidate.postingStatus(),
+        candidate.providerTransactionId(),
+        candidate.sourceMessageFingerprint());
   }
 
   private BulkCandidateActionResult bulk(

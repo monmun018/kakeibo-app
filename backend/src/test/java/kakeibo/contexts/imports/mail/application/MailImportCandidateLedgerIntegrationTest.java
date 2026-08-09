@@ -193,6 +193,42 @@ class MailImportCandidateLedgerIntegrationTest {
 
   @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void invalidReviewTargetsDoNotPersistAnyPatchFields() {
+    Fixture fixture = fixture();
+    AccountEntity usdAccount = createAccount(fixture.userId(), "USD", new BigDecimal("10000"));
+    CategoryEntity incomeCategory = createCategory(fixture.userId(), "INCOME");
+
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    () ->
+                        fixture
+                            .candidates()
+                            .update(
+                                fixture.userId(),
+                                fixture.candidateId(),
+                                0,
+                                update(usdAccount.getId(), fixture.categoryId()))))
+        .isInstanceOf(MailImportAccountCurrencyMismatchException.class);
+    assertCandidateReviewIsUnchanged(fixture.candidateId());
+
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    () ->
+                        fixture
+                            .candidates()
+                            .update(
+                                fixture.userId(),
+                                fixture.candidateId(),
+                                0,
+                                update(fixture.accountId(), incomeCategory.getId()))))
+        .isInstanceOf(MailImportInvalidCandidateReviewException.class);
+    assertCandidateReviewIsUnchanged(fixture.candidateId());
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void bulkConfirmCommitsTheValidItemWhenTheNextItemHasAStaleVersion() {
     Fixture fixture = fixture();
     MailImportCandidateService.BulkCandidateAction valid =
@@ -504,6 +540,16 @@ class MailImportCandidateLedgerIntegrationTest {
         accountId,
         categoryId,
         "reviewed");
+  }
+
+  private void assertCandidateReviewIsUnchanged(UUID candidateId) {
+    entityManager.clear();
+    MailImportCandidateEntity candidate = candidates.findById(candidateId).orElseThrow();
+    assertThat(candidate.getVersion()).isZero();
+    assertThat(candidate.getAccountId()).isNull();
+    assertThat(candidate.getCategoryId()).isNull();
+    assertThat(candidate.getNote()).isNull();
+    assertThat(candidate.getAmount()).isEqualByComparingTo("1200");
   }
 
   private CanonicalTransactionApplicationService.TransactionCreateCommand transactionCommand(

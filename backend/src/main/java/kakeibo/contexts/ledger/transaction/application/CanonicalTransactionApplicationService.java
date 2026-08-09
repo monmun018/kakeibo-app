@@ -297,6 +297,20 @@ public class CanonicalTransactionApplicationService {
     return saved.id();
   }
 
+  /**
+   * Checks candidate-review values with the same Ledger ownership, JPY currency, category and
+   * amount invariants used by an expense transaction, without persisting state.
+   */
+  @Transactional(readOnly = true)
+  public void validateExpenseReview(
+      UUID userId, UUID accountId, UUID categoryId, BigDecimal amount) {
+    TransactionAccountPort.AccountRef account =
+        transactionAccountPort.requireOwned(userId, accountId, "Account not found");
+    validateCurrency(account, Currency.JPY);
+    validateCategory(userId, categoryId, ReadTransactionType.EXPENSE);
+    positiveAmount(amount);
+  }
+
   private UUID validateCategory(UUID userId, UUID categoryId, ReadTransactionType type) {
     if (categoryId == null) {
       return null;
