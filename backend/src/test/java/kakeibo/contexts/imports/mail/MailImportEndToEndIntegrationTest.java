@@ -94,6 +94,7 @@ import tools.jackson.databind.ObjectMapper;
   MailImportEndToEndIntegrationTest.JsonConfiguration.class
 })
 class MailImportEndToEndIntegrationTest {
+  private static final String FIXTURE_IMPORT_ID = "23456723456723456723";
   private static final OffsetDateTime NOW =
       OffsetDateTime.of(2026, 8, 9, 12, 0, 0, 0, ZoneOffset.UTC);
 
@@ -143,6 +144,15 @@ class MailImportEndToEndIntegrationTest {
 
     DeterministicInbox inbox = new DeterministicInbox();
     workerAt(inbox, NOW.plusMinutes(2)).process(fixture.firstRunId());
+    inTransaction(
+        () -> {
+          MailImportRunEntity overlapping =
+              runRepository.findById(fixture.overlappingRunId()).orElseThrow();
+          overlapping.setStatus("QUEUED");
+          overlapping.setUpdatedAt(NOW.plusMinutes(2));
+          runRepository.saveAndFlush(overlapping);
+          return null;
+        });
     workerAt(inbox, NOW.plusMinutes(3)).process(fixture.overlappingRunId());
 
     CandidateSnapshot afterDelivery = read(() -> candidateSnapshot(fixture.userId()));
@@ -250,8 +260,8 @@ class MailImportEndToEndIntegrationTest {
         userId,
         account.getId(),
         category.getId(),
-        run(userId, connectionId, NOW.minusDays(14), NOW),
-        run(userId, connectionId, NOW.minusDays(13), NOW.minusMinutes(1)));
+        run(userId, connectionId, NOW.minusDays(14), NOW, "RUNNING", NOW.minusSeconds(1)),
+        run(userId, connectionId, NOW.minusDays(13), NOW.minusMinutes(1), "TIMED_OUT", null));
   }
 
   private UUID createUser() {
@@ -294,24 +304,33 @@ class MailImportEndToEndIntegrationTest {
     MailImportConnectionEntity connection = new MailImportConnectionEntity();
     connection.setId(UUID.randomUUID());
     connection.setUserId(userId);
-    connection.setImportId("mail-import+test@example.invalid");
+    connection.setImportId(fixtureImportId());
     connection.setStatus("READY");
     connection.setCreatedAt(NOW);
     return connections.saveAndFlush(connection).getId();
   }
 
   private UUID run(
-      UUID userId, UUID connectionId, OffsetDateTime receivedAfter, OffsetDateTime receivedBefore) {
+      UUID userId,
+      UUID connectionId,
+      OffsetDateTime receivedAfter,
+      OffsetDateTime receivedBefore,
+      String status,
+      OffsetDateTime leaseUntil) {
     MailImportRunEntity run = new MailImportRunEntity();
     run.setId(UUID.randomUUID());
     run.setUserId(userId);
     run.setConnectionId(connectionId);
     run.setRange("2w");
-    run.setStatus("QUEUED");
+    run.setStatus(status);
     run.setReceivedAfter(receivedAfter);
     run.setReceivedBefore(receivedBefore);
     run.setAttemptCount(0);
     run.setFailureClass("NONE");
+    if (leaseUntil != null) {
+      run.setLeaseOwner(UUID.randomUUID());
+      run.setLeaseUntil(leaseUntil);
+    }
     run.setLeaseGeneration(0);
     run.setDeadlineAt(NOW.plusMinutes(10));
     run.setCreatedAt(NOW);
@@ -388,6 +407,11 @@ class MailImportEndToEndIntegrationTest {
         });
   }
 
+  private static String fixtureImportId() {
+    assertThat(FIXTURE_IMPORT_ID).hasSize(20).matches("^[A-Z2-7]{20}$");
+    return FIXTURE_IMPORT_ID;
+  }
+
   private record Fixture(
       UUID userId, UUID accountId, UUID categoryId, UUID firstRunId, UUID overlappingRunId) {}
 
@@ -422,7 +446,7 @@ class MailImportEndToEndIntegrationTest {
                   new ExternalEmail(
                       id,
                       NOW,
-                      List.of("mail-import+test@example.invalid"),
+                      List.of(fixtureImportId()),
                       authentication(),
                       "f".repeat(63) + id.charAt(id.length() - 1),
                       "receipt",
@@ -432,8 +456,7 @@ class MailImportEndToEndIntegrationTest {
     }
 
     private ExternalEmailMetadata metadata(String id) {
-      return new ExternalEmailMetadata(
-          id, NOW, List.of("mail-import+test@example.invalid"), 100, authentication());
+      return new ExternalEmailMetadata(id, NOW, List.of(fixtureImportId()), 100, authentication());
     }
 
     private HeaderAuthenticationEvidence authentication() {
