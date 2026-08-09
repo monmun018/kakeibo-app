@@ -18,7 +18,9 @@ import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
+import kakeibo.contexts.imports.mail.application.port.EmailInboxPermanentException;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
+import kakeibo.contexts.imports.mail.application.port.EmailInboxUnavailableException;
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
@@ -27,8 +29,6 @@ import kakeibo.contexts.imports.mail.application.port.ImportWindow;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunItemStore;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
-import kakeibo.contexts.imports.mail.infrastructure.gmail.GmailPermanentException;
-import kakeibo.contexts.imports.mail.infrastructure.gmail.GmailUnavailableException;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -283,7 +283,7 @@ class ProcessMailImportRunUseCaseTest {
     ClaimedRunSlice slice = liveSlice(now, 1);
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
     when(inbox.search(any(), any()))
-        .thenThrow(new GmailUnavailableException(new RuntimeException()));
+        .thenThrow(new EmailInboxUnavailableException(new RuntimeException()));
     Random random = mock(Random.class);
     when(random.nextInt(1000)).thenReturn(321);
 
@@ -310,7 +310,7 @@ class ProcessMailImportRunUseCaseTest {
     ClaimedRunSlice slice = liveSlice(now, 0);
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
     when(inbox.search(any(), any()))
-        .thenThrow(new GmailUnavailableException(new RuntimeException()));
+        .thenThrow(new EmailInboxUnavailableException(new RuntimeException()));
     Random random = mock(Random.class);
     when(random.nextInt(1000)).thenReturn(17);
 
@@ -336,7 +336,8 @@ class ProcessMailImportRunUseCaseTest {
     OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
     ClaimedRunSlice slice = liveSlice(now, 0);
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
-    when(inbox.search(any(), any())).thenThrow(new GmailPermanentException(new RuntimeException()));
+    when(inbox.search(any(), any()))
+        .thenThrow(new EmailInboxPermanentException(new RuntimeException()));
 
     new ProcessMailImportRunUseCase(
             runs,

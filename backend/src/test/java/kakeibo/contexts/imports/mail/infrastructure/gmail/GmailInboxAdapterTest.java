@@ -19,6 +19,7 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import kakeibo.contexts.imports.mail.application.port.EmailInboxUnavailableException;
 import kakeibo.contexts.imports.mail.application.port.EmailRequestControl;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.EmailSliceExpiredException;
@@ -188,14 +189,14 @@ class GmailInboxAdapterTest {
 
     when(messages.list("me")).thenThrow(new IOException("transport"));
     assertThatThrownBy(() -> measured.search(request()))
-        .isInstanceOf(GmailUnavailableException.class);
+        .isInstanceOf(EmailInboxUnavailableException.class);
     when(messages.get("me", "metadata-failure")).thenThrow(new IOException("transport"));
     assertThatThrownBy(() -> measured.getMetadataBatch(List.of("metadata-failure")))
-        .isInstanceOf(GmailUnavailableException.class);
+        .isInstanceOf(EmailInboxUnavailableException.class);
     measured.getMetadataBatch(List.of(id));
     when(raw.execute()).thenThrow(new IOException("transport"));
     assertThatThrownBy(() -> measured.getRawMessageBatch(List.of(id)))
-        .isInstanceOf(GmailUnavailableException.class);
+        .isInstanceOf(EmailInboxUnavailableException.class);
     assertMeter(registry, "list", "failure", 1);
     assertMeter(registry, "metadata", "failure", 1);
     assertMeter(registry, "raw", "failure", 1);

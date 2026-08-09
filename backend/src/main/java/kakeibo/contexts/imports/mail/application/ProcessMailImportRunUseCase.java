@@ -12,7 +12,9 @@ import java.util.Random;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.AuthenticityFailed;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
+import kakeibo.contexts.imports.mail.application.port.EmailInboxPermanentException;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
+import kakeibo.contexts.imports.mail.application.port.EmailInboxUnavailableException;
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
 import kakeibo.contexts.imports.mail.application.port.EmailRequestControl;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
@@ -29,8 +31,6 @@ import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.ProviderProcessingResult;
 import kakeibo.contexts.imports.mail.application.port.UnsupportedMessageType;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
-import kakeibo.contexts.imports.mail.infrastructure.gmail.GmailPermanentException;
-import kakeibo.contexts.imports.mail.infrastructure.gmail.GmailUnavailableException;
 import org.springframework.stereotype.Service;
 
 /** Processes one short, fenced Gmail run slice without retaining a transaction across I/O. */
@@ -170,9 +170,9 @@ public class ProcessMailImportRunUseCase {
         }
       }
       finish(slice, page.nextPageToken(), RunStatus.SUCCEEDED);
-    } catch (GmailUnavailableException transientFailure) {
+    } catch (EmailInboxUnavailableException transientFailure) {
       retry(slice, FailureClass.GMAIL_TRANSIENT);
-    } catch (GmailPermanentException permanentFailure) {
+    } catch (EmailInboxPermanentException permanentFailure) {
       retry(slice, FailureClass.GMAIL_PERMANENT);
     } catch (EmailSliceExpiredException expiredSlice) {
       finish(slice, null, RunStatus.PARTIAL);

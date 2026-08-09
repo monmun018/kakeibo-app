@@ -26,7 +26,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import kakeibo.contexts.imports.mail.application.port.EmailInboxPermanentException;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
+import kakeibo.contexts.imports.mail.application.port.EmailInboxUnavailableException;
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
 import kakeibo.contexts.imports.mail.application.port.EmailRequestControl;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
@@ -370,8 +372,8 @@ public class GmailInboxAdapter implements EmailInboxPort {
     } catch (IOException exception) {
       request(operation, "failure");
       if (exception instanceof GoogleJsonResponseException response
-          && response.getStatusCode() < 500) throw new GmailPermanentException(exception);
-      throw new GmailUnavailableException(exception);
+          && response.getStatusCode() < 500) throw new EmailInboxPermanentException(exception);
+      throw new EmailInboxUnavailableException(exception);
     } finally {
       sample.stop(
           Timer.builder("kakeibo_mail_import_gmail_duration_seconds")
