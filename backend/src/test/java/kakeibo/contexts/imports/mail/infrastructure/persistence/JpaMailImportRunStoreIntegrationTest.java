@@ -15,9 +15,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import kakeibo.bootstrap.KakeiboApplication;
 import kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
 import kakeibo.contexts.identity.infrastructure.persistence.UserRepository;
+import kakeibo.contexts.imports.mail.application.MailImportRunService;
 import kakeibo.contexts.imports.mail.application.port.CandidatePage;
 import kakeibo.contexts.imports.mail.application.port.CandidateSort;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
@@ -25,7 +29,11 @@ import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.RetentionCutoffs;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
+import kakeibo.contexts.imports.mail.domain.run.MailImportRange;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
+import kakeibo.contexts.imports.mail.infrastructure.messaging.MailImportEventOutboxAdapter;
+import kakeibo.contexts.imports.mail.infrastructure.messaging.MailImportMessagingProperties;
+import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -52,12 +60,15 @@ import tools.jackson.databind.ObjectMapper;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Testcontainers
 @ContextConfiguration(classes = KakeiboApplication.class)
-@EntityScan(basePackages = "kakeibo.contexts")
-@EnableJpaRepositories(basePackages = "kakeibo.contexts")
+@EntityScan(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
+@EnableJpaRepositories(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
 @Import({
   JpaMailImportRunStore.class,
   JpaMailImportRunItemStore.class,
   JpaMailImportCandidateStore.class,
+  JpaMailImportRunCreationStore.class,
+  MailImportEventOutboxAdapter.class,
+  MailImportMessagingProperties.class,
   JpaMailImportRunStoreIntegrationTest.JsonConfiguration.class
 })
 class JpaMailImportRunStoreIntegrationTest {
@@ -81,6 +92,8 @@ class JpaMailImportRunStoreIntegrationTest {
   @Autowired private MailImportCandidateRepository candidates;
   @Autowired private UserRepository users;
   @Autowired private ObjectMapper objectMapper;
+  @Autowired private MailImportRunService runService;
+  @Autowired private OutboxEventRepository outboxEvents;
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
@@ -337,6 +350,24 @@ class JpaMailImportRunStoreIntegrationTest {
   }
 
   @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void concurrentCreateReusesOneRunAndAppendsOneInitialOutboxEvent() throws Exception {
+    UUID userId = createUser();
+    createReadyConnection(userId);
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      Callable<MailImportRunService.CreateRunResult> create =
+          () -> runService.createOrReuseRun(userId, MailImportRange.TWO_WEEKS);
+      Future<MailImportRunService.CreateRunResult> first = executor.submit(create);
+      Future<MailImportRunService.CreateRunResult> second = executor.submit(create);
+
+      assertThat(first.get().runId()).isEqualTo(second.get().runId());
+    }
+
+    assertThat(runs.findAll()).hasSize(1);
+    assertThat(outboxEvents.findAll()).hasSize(1);
+  }
+
+  @Test
   void migratesExactlyTheSixMailImportTablesWithOperationalIndexes() throws Exception {
     try (Connection connection = POSTGRES.createConnection("")) {
       assertThat(mailImportTables(connection))
@@ -399,6 +430,16 @@ class JpaMailImportRunStoreIntegrationTest {
     run.setCreatedAt(NOW);
     run.setUpdatedAt(NOW);
     return runs.saveAndFlush(run);
+  }
+
+  private void createReadyConnection(UUID userId) {
+    MailImportConnectionEntity connection = new MailImportConnectionEntity();
+    connection.setId(UUID.randomUUID());
+    connection.setUserId(userId);
+    connection.setImportId(importId());
+    connection.setStatus("ACTIVE");
+    connection.setCreatedAt(NOW);
+    connections.saveAndFlush(connection);
   }
 
   private ClaimedRunSlice claim(MailImportRunEntity run, OffsetDateTime now) {
@@ -516,6 +557,13 @@ class JpaMailImportRunStoreIntegrationTest {
     @Bean
     ObjectMapper objectMapper() {
       return new ObjectMapper();
+    }
+
+    @Bean
+    MailImportRunService mailImportRunService(
+        kakeibo.contexts.imports.mail.application.port.MailImportRunCreationStore store,
+        kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort outbox) {
+      return new MailImportRunService(store, outbox);
     }
   }
 }

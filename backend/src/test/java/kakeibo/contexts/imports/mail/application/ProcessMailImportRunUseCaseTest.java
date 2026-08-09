@@ -12,13 +12,17 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
+import kakeibo.contexts.imports.mail.application.port.FailureClass;
 import kakeibo.contexts.imports.mail.application.port.ImportWindow;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunItemStore;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
+import kakeibo.contexts.imports.mail.infrastructure.gmail.GmailPermanentException;
+import kakeibo.contexts.imports.mail.infrastructure.gmail.GmailUnavailableException;
 import org.junit.jupiter.api.Test;
 
 class ProcessMailImportRunUseCaseTest {
@@ -62,5 +66,77 @@ class ProcessMailImportRunUseCaseTest {
             org.mockito.ArgumentMatchers.eq(RunStatus.PARTIAL),
             any());
     org.mockito.Mockito.verifyNoInteractions(inbox);
+  }
+
+  @Test
+  void transientFailureOnSecondAttemptUsesExactExponentialJitterSchedule() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 1);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any())).thenThrow(new GmailUnavailableException(new RuntimeException()));
+    Random random = mock(Random.class);
+    when(random.nextInt(1000)).thenReturn(321);
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            items,
+            inbox,
+            List.of(),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+            random)
+        .process(slice.runId());
+
+    verify(runs)
+        .failRetryablyAndReleaseLeaseInNewTransaction(
+            slice, 2, now.plusSeconds(2).plusNanos(321_000_000L), FailureClass.GMAIL_TRANSIENT);
+  }
+
+  @Test
+  void permanentFailureIsPassedToTheTerminalFailureTransition() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 0);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any())).thenThrow(new GmailPermanentException(new RuntimeException()));
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            mock(MailImportRunItemStore.class),
+            inbox,
+            List.of(),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+            new Random(1))
+        .process(slice.runId());
+
+    verify(runs)
+        .failRetryablyAndReleaseLeaseInNewTransaction(
+            org.mockito.ArgumentMatchers.eq(slice),
+            org.mockito.ArgumentMatchers.eq(1),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.eq(FailureClass.GMAIL_PERMANENT));
+  }
+
+  private static ClaimedRunSlice liveSlice(OffsetDateTime now, int attemptCount) {
+    return new ClaimedRunSlice(
+        UUID.randomUUID(),
+        1,
+        UUID.randomUUID(),
+        now.plusSeconds(60),
+        UUID.randomUUID(),
+        UUID.randomUUID(),
+        "alias@example.com",
+        new ImportWindow(now.minusDays(14), now),
+        null,
+        0,
+        100,
+        now.plusMinutes(10),
+        attemptCount,
+        now);
   }
 }

@@ -22,7 +22,7 @@ public class JpaMailImportRunCreationStore implements MailImportRunCreationStore
   @Override
   public Optional<UUID> findActiveRunId(UUID userId) {
     return connections
-        .findFirstByUserIdAndStatusNotIn(userId, List.of("DISABLED", "ROTATED"))
+        .findFirstLockedByUserIdAndStatusNotIn(userId, List.of("DISABLED", "ROTATED"))
         .flatMap(
             connection ->
                 runs.findActiveByConnectionId(connection.getId()).stream()
@@ -34,7 +34,7 @@ public class JpaMailImportRunCreationStore implements MailImportRunCreationStore
   public UUID createQueuedRun(UUID userId, MailImportRange range, OffsetDateTime now) {
     MailImportConnectionEntity connection =
         connections
-            .findFirstByUserIdAndStatusNotIn(userId, List.of("DISABLED", "ROTATED"))
+            .findFirstLockedByUserIdAndStatusNotIn(userId, List.of("DISABLED", "ROTATED"))
             .orElseThrow(MailImportConnectionNotReadyException::new);
     MailImportRunEntity run = new MailImportRunEntity();
     run.setId(UuidCreator.getTimeOrderedEpoch());
