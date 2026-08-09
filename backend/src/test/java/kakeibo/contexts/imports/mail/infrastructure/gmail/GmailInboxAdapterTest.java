@@ -14,11 +14,18 @@ import com.google.api.services.gmail.model.Message;
 import com.google.api.services.gmail.model.MessagePart;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxUnavailableException;
 import kakeibo.contexts.imports.mail.application.port.EmailRequestControl;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
@@ -26,7 +33,12 @@ import kakeibo.contexts.imports.mail.application.port.EmailSliceExpiredException
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.application.port.ImportWindow;
+import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
+import kakeibo.contexts.imports.mail.application.port.Parsed;
+import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
 import kakeibo.contexts.imports.mail.infrastructure.provider.mercari.MercariAuthenticityPolicy;
+import kakeibo.contexts.imports.mail.infrastructure.provider.mercari.MercariProviderAdapter;
+import kakeibo.platform.config.MailImportProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
@@ -79,6 +91,127 @@ class GmailInboxAdapterTest {
     verify(list).setQ("deliveredto:import@example.test after:1785542400 before:1785628800");
     verify(list).setMaxResults(100L);
     verify(list).setPageToken("continuation-token");
+  }
+
+  @Test
+  void rawOnlyGmailMessageUsesRfc822SubjectAndParsesAsMercariCandidate() throws Exception {
+    String id = "raw-only";
+    String body =
+        Files.readString(
+            Path.of("src/test/resources/mail-import/mercari/id-payment.eml"),
+            StandardCharsets.UTF_8);
+    Message raw =
+        new Message()
+            .setId(id)
+            .setInternalDate(instantMillis(12))
+            .setRaw(
+                Base64.getUrlEncoder()
+                    .withoutPadding()
+                    .encodeToString(
+                        ("From: notice@mercari.jp\r\n"
+                                + "Subject: =?UTF-8?B?aUTmsbrmuIjjgafjgYrmlK/miZXjgYTjgYzjgYLjgorjgb7jgZfjgZ8=?=\r\n"
+                                + "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
+                                + body)
+                            .getBytes(StandardCharsets.UTF_8)));
+    prepareEligibleRaw(id, raw);
+
+    ExternalEmail email = adapter.getRawMessageBatch(List.of(id)).getFirst();
+
+    assertThat(email.subject()).isEqualTo("iD決済でお支払いがありました");
+    ExternalEmail trusted =
+        new ExternalEmail(
+            email.externalMessageId(),
+            email.internalDate(),
+            email.normalizedDeliveryRecipients(),
+            new HeaderAuthenticationEvidence(
+                "notice@mercari.jp", List.of(), "mercari.jp", true, true, true, false),
+            email.sourceMessageFingerprint(),
+            email.subject(),
+            email.plainText(),
+            email.sanitizedHtmlText());
+    assertThat(new MercariProviderAdapter().process(trusted)).isInstanceOf(Parsed.class);
+  }
+
+  @Test
+  void verificationServiceUsesTheRealAdapterMetadataGateBeforeFetchingRawContent()
+      throws Exception {
+    String id = "verification";
+    Gmail.Users.Messages.List list = mock(Gmail.Users.Messages.List.class);
+    Gmail.Users.Messages.Get metadata = mock(Gmail.Users.Messages.Get.class);
+    Gmail.Users.Messages.Get raw = mock(Gmail.Users.Messages.Get.class);
+    when(messages.list("me")).thenReturn(list);
+    when(list.setQ(ArgumentMatchers.anyString())).thenReturn(list);
+    when(list.setMaxResults(100L)).thenReturn(list);
+    when(list.execute())
+        .thenReturn(new ListMessagesResponse().setMessages(List.of(new Message().setId(id))));
+    when(messages.get("me", id)).thenReturn(metadata, raw);
+    when(metadata.setFormat("metadata")).thenReturn(metadata);
+    when(metadata.setMetadataHeaders(List.of("Delivered-To", "Authentication-Results", "From")))
+        .thenReturn(metadata);
+    when(metadata.execute())
+        .thenReturn(
+            new Message()
+                .setId(id)
+                .setInternalDate(instantMillis(12))
+                .setSizeEstimate(100)
+                .setPayload(
+                    new MessagePart()
+                        .setHeaders(
+                            List.of(
+                                header(
+                                    "Delivered-To",
+                                    "kakeibo.dev+ABCDEFGHJKMNPQRSTVWZ@gmail.com")))));
+    when(raw.setFormat("raw")).thenReturn(raw);
+    when(raw.execute()).thenReturn(rawMessage("https://mail.google.com/verification"));
+    MailImportConnectionStore store = mock(MailImportConnectionStore.class);
+    UUID userId = UUID.randomUUID();
+    MailImportConnectionStore.Connection connection =
+        new MailImportConnectionStore.Connection(
+            UUID.randomUUID(),
+            userId,
+            "ABCDEFGHJKMNPQRSTVWZ",
+            ConnectionStatus.ADDRESS_ISSUED,
+            OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
+            null);
+    when(store.findCurrent(userId)).thenReturn(java.util.Optional.of(connection));
+    when(store.recordVerificationIfCurrent(
+            ArgumentMatchers.eq(connection),
+            ArgumentMatchers.eq(id),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.anyString(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any()))
+        .thenReturn(
+            java.util.Optional.of(
+                new MailImportConnectionStore.VerificationSession(
+                    UUID.randomUUID(),
+                    connection.id(),
+                    id,
+                    OffsetDateTime.ofInstant(
+                        Instant.ofEpochMilli(instantMillis(12)), ZoneOffset.UTC),
+                    "fingerprint",
+                    OffsetDateTime.now().plusMinutes(10),
+                    null)));
+    MailImportProperties properties = new MailImportProperties();
+    properties.setEnabled(true);
+    properties.setMailboxAddress("kakeibo.dev@gmail.com");
+    properties.setOauthClientId("client");
+    properties.setOauthClientSecret("secret");
+    properties.setOauthRefreshToken("token");
+    properties.setVerificationAllowedHosts(List.of("mail.google.com"));
+
+    assertThat(
+            new MailImportConnectionService(
+                    store,
+                    adapter,
+                    properties,
+                    Clock.fixed(Instant.parse("2026-08-02T00:00:00Z"), ZoneOffset.UTC))
+                .checkVerification(userId)
+                .found())
+        .isTrue();
+
+    verify(metadata).setFormat("metadata");
+    verify(raw).setFormat("raw");
   }
 
   @Test
@@ -412,7 +545,7 @@ class GmailInboxAdapterTest {
         .setRaw(
             Base64.getUrlEncoder()
                 .withoutPadding()
-                .encodeToString(("Content-Type: text/plain\\r\\n\\r\\n" + body).getBytes()));
+                .encodeToString(("Content-Type: text/plain\r\n\r\n" + body).getBytes()));
   }
 
   private void prepareEligibleRaw(String id, Message raw) throws Exception {

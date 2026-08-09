@@ -17,6 +17,7 @@ import kakeibo.contexts.imports.mail.application.port.ConnectionView;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.ImportWindow;
 import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
 import kakeibo.contexts.imports.mail.application.port.VerificationCheckResult;
@@ -64,20 +65,7 @@ public class MailImportConnectionService {
     String address = address(c.importId());
     var page =
         inbox.search(new EmailSearchRequest(address, new ImportWindow(c.createdAt(), now()), null));
-    Optional<ExternalEmail> found =
-        inbox.getRawMessageBatch(page.externalMessageIds()).stream()
-            .filter(
-                e ->
-                    routing
-                        .resolve(e.normalizedDeliveryRecipients())
-                        .filter(value -> value.equalsIgnoreCase(address))
-                        .isPresent())
-            .filter(
-                e ->
-                    e.internalDate() != null
-                        && e.internalDate().isAfter(c.createdAt())
-                        && uri(e).isPresent())
-            .findFirst();
+    Optional<ExternalEmail> found = findEligibleRaw(page.externalMessageIds(), c, address);
     if (found.isEmpty()) return new VerificationCheckResult(null, c.status(), false);
     var e = found.orElseThrow();
     var s =
@@ -119,9 +107,7 @@ public class MailImportConnectionService {
         || s.messageInternalDate() == null
         || s.linkFingerprint() == null) throw new MailImportConnectionNotReadyException();
     var e =
-        inbox.getRawMessageBatch(List.of(s.messageId())).stream()
-            .filter(x -> s.messageId().equals(x.externalMessageId()))
-            .findFirst()
+        findEligibleRaw(List.of(s.messageId()), c, address(c.importId()))
             .orElseThrow(MailImportVerificationNotFoundException::new);
     var link = uri(e).orElseThrow(MailImportVerificationNotFoundException::new);
     if (!trustedVerification(e, c)
@@ -170,9 +156,7 @@ public class MailImportConnectionService {
         || session.messageInternalDate() == null
         || session.linkFingerprint() == null) throw new MailImportConnectionNotReadyException();
     var email =
-        inbox.getRawMessageBatch(List.of(session.messageId())).stream()
-            .filter(value -> session.messageId().equals(value.externalMessageId()))
-            .findFirst()
+        findEligibleRaw(List.of(session.messageId()), connection, address(connection.importId()))
             .orElseThrow(MailImportVerificationNotFoundException::new);
     var link = uri(email).orElseThrow(MailImportVerificationNotFoundException::new);
     if (!trustedVerification(email, connection)
@@ -251,6 +235,33 @@ public class MailImportConnectionService {
     } catch (IllegalArgumentException x) {
       return Optional.empty();
     }
+  }
+
+  /** Applies metadata eligibility before raw content is requested from the Gmail adapter. */
+  private Optional<ExternalEmail> findEligibleRaw(
+      List<String> messageIds, MailImportConnectionStore.Connection connection, String address) {
+    List<String> eligibleIds =
+        inbox.getMetadataBatch(messageIds).stream()
+            .filter(metadata -> eligibleMetadata(metadata, connection, address))
+            .map(ExternalEmailMetadata::externalMessageId)
+            .toList();
+    if (eligibleIds.isEmpty()) return Optional.empty();
+    return inbox.getRawMessageBatch(eligibleIds).stream()
+        .filter(email -> uri(email).isPresent())
+        .findFirst();
+  }
+
+  private boolean eligibleMetadata(
+      ExternalEmailMetadata metadata,
+      MailImportConnectionStore.Connection connection,
+      String address) {
+    return metadata.rawSizeBytes() <= 1_048_576L
+        && metadata.internalDate() != null
+        && metadata.internalDate().isAfter(connection.createdAt())
+        && routing
+            .resolve(metadata.normalizedDeliveryRecipients())
+            .filter(value -> value.equalsIgnoreCase(address))
+            .isPresent();
   }
 
   /**

@@ -188,7 +188,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
                       inspected.normalizedDeliveryRecipients(),
                       inspected.authenticationEvidence(),
                       fingerprint(message.getRaw()),
-                      subject(message.getPayload()),
+                      text.subject(),
                       text.plainText(),
                       text.sanitizedHtmlText());
                 },
@@ -285,10 +285,6 @@ public class GmailInboxAdapter implements EmailInboxPort {
       while (matcher.find()) recipients.add(matcher.group().toLowerCase(Locale.ROOT));
     }
     return List.copyOf(recipients);
-  }
-
-  private String subject(MessagePart payload) {
-    return headers(payload, "Subject").stream().findFirst().orElse("");
   }
 
   private OffsetDateTime internalDate(Message message) {

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
 import kakeibo.platform.config.MailImportProperties;
@@ -116,6 +117,8 @@ class MailImportConnectionServiceTest {
         .thenReturn(java.util.Optional.of(session));
     when(store.findConnection(session.connectionId()))
         .thenReturn(java.util.Optional.of(readyConnection(session.connectionId())));
+    when(inbox.getMetadataBatch(List.of(session.messageId())))
+        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
     when(inbox.getRawMessageBatch(List.of(session.messageId())))
         .thenReturn(List.of(email(alias(), session.messageInternalDate(), true)));
     when(store.transitionConsumedRedirect(
@@ -132,7 +135,37 @@ class MailImportConnectionServiceTest {
             org.mockito.ArgumentMatchers.eq(USER_ID),
             org.mockito.ArgumentMatchers.anyString(),
             org.mockito.ArgumentMatchers.any());
+    calls.verify(inbox).getMetadataBatch(List.of(session.messageId()));
     calls.verify(inbox).getRawMessageBatch(List.of(session.messageId()));
+  }
+
+  @Test
+  void verificationCheckFetchesMetadataBeforeTheOnlyEligibleRawMessage() {
+    var connection = readyConnection();
+    var session = validSession();
+    when(store.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+    when(inbox.search(org.mockito.ArgumentMatchers.any()))
+        .thenReturn(
+            new kakeibo.contexts.imports.mail.application.port.EmailPage(
+                List.of("gmail-id"), null));
+    when(inbox.getMetadataBatch(List.of("gmail-id")))
+        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
+    when(inbox.getRawMessageBatch(List.of("gmail-id")))
+        .thenReturn(List.of(email(alias(), session.messageInternalDate(), true)));
+    when(store.recordVerificationIfCurrent(
+            org.mockito.ArgumentMatchers.eq(connection),
+            org.mockito.ArgumentMatchers.eq("gmail-id"),
+            org.mockito.ArgumentMatchers.eq(session.messageInternalDate()),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any()))
+        .thenReturn(java.util.Optional.of(session));
+
+    assertThat(service.checkVerification(USER_ID).found()).isTrue();
+
+    var calls = inOrder(inbox);
+    calls.verify(inbox).getMetadataBatch(List.of("gmail-id"));
+    calls.verify(inbox).getRawMessageBatch(List.of("gmail-id"));
   }
 
   @Test
@@ -226,6 +259,8 @@ class MailImportConnectionServiceTest {
         .thenReturn(java.util.Optional.of(session));
     when(store.findConnection(session.connectionId()))
         .thenReturn(java.util.Optional.of(readyConnection()));
+    when(inbox.getMetadataBatch(List.of(session.messageId())))
+        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
     when(inbox.getRawMessageBatch(List.of(session.messageId())))
         .thenReturn(List.of(email(alias(), session.messageInternalDate(), true)));
     when(store.transitionConsumedRedirect(
@@ -310,6 +345,10 @@ class MailImportConnectionServiceTest {
         "subject",
         "https://mail.google.com/verification",
         null);
+  }
+
+  private ExternalEmailMetadata metadata(String recipient, OffsetDateTime internalDate) {
+    return new ExternalEmailMetadata("gmail-id", internalDate, List.of(recipient), 100, null);
   }
 
   private String alias() {

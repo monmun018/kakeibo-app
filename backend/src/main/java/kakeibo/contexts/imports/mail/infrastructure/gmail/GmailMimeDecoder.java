@@ -30,17 +30,19 @@ public final class GmailMimeDecoder {
     try {
       List<String> plain = new ArrayList<>();
       List<String> html = new ArrayList<>();
+      String subject = "";
       if (message.getRaw() != null) {
         byte[] raw = decodeBase64(message.getRaw(), MAX_RAW_SOURCE_BYTES);
         if (raw == null) return DecodedMail.empty();
         MimeMessage mime =
             new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(raw));
         if (mime.getHeader("Content-Type") == null) return DecodedMail.empty();
+        subject = mime.getSubject() == null ? "" : mime.getSubject();
         collectMimePart(mime, plain, html);
       } else if (message.getPayload() != null) {
         collectGmailPart(message.getPayload(), plain, html);
       }
-      return new DecodedMail(joinBounded(plain), joinBounded(html));
+      return new DecodedMail(subject, joinBounded(plain), joinBounded(html));
     } catch (Exception ignored) {
       return DecodedMail.empty();
     }
@@ -131,9 +133,9 @@ public final class GmailMimeDecoder {
   }
 
   /** Safe text projection of one MIME message. */
-  record DecodedMail(String plainText, String sanitizedHtmlText) {
+  record DecodedMail(String subject, String plainText, String sanitizedHtmlText) {
     static DecodedMail empty() {
-      return new DecodedMail("", "");
+      return new DecodedMail("", "", "");
     }
   }
 }

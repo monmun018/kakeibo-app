@@ -55,6 +55,7 @@ import kakeibo.contexts.ledger.transaction.infrastructure.persistence.Transactio
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionSourceMetadataRepository;
+import kakeibo.platform.config.MailImportProperties;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -215,13 +216,16 @@ class MailImportEndToEndIntegrationTest {
   }
 
   private ProcessMailImportRunUseCase workerAt(EmailInboxPort inbox, OffsetDateTime now) {
+    MailImportProperties properties = new MailImportProperties();
+    properties.setMailboxAddress("kakeibo.dev@gmail.com");
     return new ProcessMailImportRunUseCase(
         runs,
         items,
         inbox,
         List.of(new FakeProvider()),
         new SimpleMeterRegistry(),
-        Clock.fixed(now.toInstant(), ZoneOffset.UTC));
+        Clock.fixed(now.toInstant(), ZoneOffset.UTC),
+        properties);
   }
 
   private String confirmAfterBarrier(
@@ -446,7 +450,7 @@ class MailImportEndToEndIntegrationTest {
                   new ExternalEmail(
                       id,
                       NOW,
-                      List.of(fixtureImportId()),
+                      List.of(forwardingAddress()),
                       authentication(),
                       "f".repeat(63) + id.charAt(id.length() - 1),
                       "receipt",
@@ -456,7 +460,12 @@ class MailImportEndToEndIntegrationTest {
     }
 
     private ExternalEmailMetadata metadata(String id) {
-      return new ExternalEmailMetadata(id, NOW, List.of(fixtureImportId()), 100, authentication());
+      return new ExternalEmailMetadata(
+          id, NOW, List.of(forwardingAddress()), 100, authentication());
+    }
+
+    private String forwardingAddress() {
+      return "kakeibo.dev+" + fixtureImportId() + "@gmail.com";
     }
 
     private HeaderAuthenticationEvidence authentication() {

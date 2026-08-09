@@ -1,5 +1,6 @@
 package kakeibo.contexts.imports.mail.application;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -23,6 +24,7 @@ import kakeibo.contexts.imports.mail.application.port.EmailInboxPermanentExcepti
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxUnavailableException;
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
+import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
@@ -35,10 +37,63 @@ import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.ProviderProbeResult;
 import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
+import kakeibo.platform.config.MailImportProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class ProcessMailImportRunUseCaseTest {
+  @Test
+  void claimedImportIdIsExpandedToTheConfiguredForwardingAddressForSearchAndRouting() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    String importId = "ABCDEFGHJKMNPQRSTVWZ";
+    ClaimedRunSlice slice =
+        new ClaimedRunSlice(
+            UUID.randomUUID(),
+            1,
+            UUID.randomUUID(),
+            now.plusSeconds(60),
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            importId,
+            new ImportWindow(now.minusDays(14), now),
+            null,
+            0,
+            100,
+            now.plusMinutes(10),
+            0,
+            now);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any(), any())).thenReturn(new EmailPage(List.of("message"), null));
+    when(inbox.getMetadataBatch(any(), any()))
+        .thenReturn(
+            List.of(
+                new ExternalEmailMetadata(
+                    "message",
+                    now,
+                    List.of("kakeibo.dev+ABCDEFGHJKMNPQRSTVWZ@gmail.com"),
+                    1,
+                    null)));
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            mock(MailImportRunItemStore.class),
+            inbox,
+            List.of(),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+            enabledProperties())
+        .process(slice.runId());
+
+    org.mockito.ArgumentCaptor<EmailSearchRequest> request =
+        org.mockito.ArgumentCaptor.forClass(EmailSearchRequest.class);
+    verify(inbox).search(request.capture(), any());
+    assertThat(request.getValue().deliveredTo())
+        .isEqualTo("kakeibo.dev+ABCDEFGHJKMNPQRSTVWZ@gmail.com");
+    verify(inbox, never()).getRawMessageBatch(any(), any());
+  }
+
   @Test
   void trustedParsedMessageActivatesTheSetupReadyConnectionAfterItIsRecorded() {
     MailImportRunStore runs = mock(MailImportRunStore.class);
@@ -558,6 +613,12 @@ class ProcessMailImportRunUseCaseTest {
         java.util.Map.of(),
         null,
         "posted");
+  }
+
+  private static MailImportProperties enabledProperties() {
+    MailImportProperties properties = new MailImportProperties();
+    properties.setMailboxAddress("kakeibo.dev@gmail.com");
+    return properties;
   }
 
   /** Mutable clock restricted to deterministic elapsed-time worker tests. */

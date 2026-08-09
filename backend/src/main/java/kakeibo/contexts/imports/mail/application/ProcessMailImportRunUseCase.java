@@ -33,6 +33,7 @@ import kakeibo.contexts.imports.mail.application.port.ProviderProcessingResult;
 import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.application.port.UnsupportedMessageType;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
+import kakeibo.platform.config.MailImportProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -50,6 +51,7 @@ public class ProcessMailImportRunUseCase {
   private final UUID workerId = UUID.randomUUID();
   private final Counter messages;
   private final Random random;
+  private final MailImportProperties properties;
 
   public ProcessMailImportRunUseCase(
       MailImportRunStore runs,
@@ -57,7 +59,16 @@ public class ProcessMailImportRunUseCase {
       EmailInboxPort inbox,
       List<MailImportProvider> providers,
       MeterRegistry registry) {
-    this(runs, items, inbox, providers, null, registry, Clock.systemUTC(), new Random());
+    this(
+        runs,
+        items,
+        inbox,
+        providers,
+        null,
+        registry,
+        Clock.systemUTC(),
+        new Random(),
+        new MailImportProperties());
   }
 
   @Autowired
@@ -67,8 +78,18 @@ public class ProcessMailImportRunUseCase {
       EmailInboxPort inbox,
       List<MailImportProvider> providers,
       MailImportConnectionStore connections,
-      MeterRegistry registry) {
-    this(runs, items, inbox, providers, connections, registry, Clock.systemUTC(), new Random());
+      MeterRegistry registry,
+      MailImportProperties properties) {
+    this(
+        runs,
+        items,
+        inbox,
+        providers,
+        connections,
+        registry,
+        Clock.systemUTC(),
+        new Random(),
+        properties);
   }
 
   ProcessMailImportRunUseCase(
@@ -78,7 +99,16 @@ public class ProcessMailImportRunUseCase {
       List<MailImportProvider> providers,
       MeterRegistry registry,
       Clock clock) {
-    this(runs, items, inbox, providers, null, registry, clock, new Random());
+    this(
+        runs,
+        items,
+        inbox,
+        providers,
+        null,
+        registry,
+        clock,
+        new Random(),
+        new MailImportProperties());
   }
 
   ProcessMailImportRunUseCase(
@@ -89,7 +119,7 @@ public class ProcessMailImportRunUseCase {
       MeterRegistry registry,
       Clock clock,
       Random random) {
-    this(runs, items, inbox, providers, null, registry, clock, random);
+    this(runs, items, inbox, providers, null, registry, clock, random, new MailImportProperties());
   }
 
   ProcessMailImportRunUseCase(
@@ -100,7 +130,27 @@ public class ProcessMailImportRunUseCase {
       MailImportConnectionStore connections,
       MeterRegistry registry,
       Clock clock) {
-    this(runs, items, inbox, providers, connections, registry, clock, new Random());
+    this(
+        runs,
+        items,
+        inbox,
+        providers,
+        connections,
+        registry,
+        clock,
+        new Random(),
+        new MailImportProperties());
+  }
+
+  ProcessMailImportRunUseCase(
+      MailImportRunStore runs,
+      MailImportRunItemStore items,
+      EmailInboxPort inbox,
+      List<MailImportProvider> providers,
+      MeterRegistry registry,
+      Clock clock,
+      MailImportProperties properties) {
+    this(runs, items, inbox, providers, null, registry, clock, new Random(), properties);
   }
 
   private ProcessMailImportRunUseCase(
@@ -111,7 +161,8 @@ public class ProcessMailImportRunUseCase {
       MailImportConnectionStore connections,
       MeterRegistry registry,
       Clock clock,
-      Random random) {
+      Random random,
+      MailImportProperties properties) {
     this.runs = runs;
     this.items = items;
     this.inbox = inbox;
@@ -119,6 +170,7 @@ public class ProcessMailImportRunUseCase {
     this.connections = connections;
     this.clock = clock;
     this.random = random;
+    this.properties = properties;
     this.messages =
         Counter.builder("kakeibo_mail_import_messages_total")
             .tag("provider", "unknown")
@@ -144,7 +196,8 @@ public class ProcessMailImportRunUseCase {
       }
       EmailPage page =
           inbox.search(
-              new EmailSearchRequest(slice.alias(), slice.window(), slice.nextPageToken()),
+              new EmailSearchRequest(
+                  forwardingAddress(slice.alias()), slice.window(), slice.nextPageToken()),
               control(slice));
       int budget = slice.remainingMessageBudget();
       for (List<String> ids : chunks(page.externalMessageIds())) {
@@ -168,7 +221,7 @@ public class ProcessMailImportRunUseCase {
           }
           if (routing
               .resolve(metadata.normalizedDeliveryRecipients())
-              .filter(slice.alias()::equals)
+              .filter(forwardingAddress(slice.alias())::equals)
               .isEmpty()) {
             if (items.recordOutcomeInNewTransaction(
                     slice,
@@ -264,6 +317,16 @@ public class ProcessMailImportRunUseCase {
 
   private OffsetDateTime now() {
     return OffsetDateTime.now(clock);
+  }
+
+  /** Derives the actual Gmail-deliverable address from the durable opaque import identifier. */
+  private String forwardingAddress(String importId) {
+    String mailbox = properties.getMailboxAddress().trim();
+    if (mailbox.isEmpty() && importId.contains("@")) return importId;
+    int at = mailbox.lastIndexOf('@');
+    if (at <= 0 || at == mailbox.length() - 1)
+      throw new IllegalStateException("Mail Import is enabled but its mailbox address is invalid");
+    return mailbox.substring(0, at) + "+" + importId + mailbox.substring(at);
   }
 
   private static List<List<String>> chunks(List<String> values) {
