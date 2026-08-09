@@ -13,7 +13,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** Exercises the durable database contracts that make Mail Import resumable and safe to retry. */
-@Testcontainers(disabledWithoutDocker = true)
+@Testcontainers
 class JpaMailImportRunStoreIntegrationTest {
   @Container
   private static final PostgreSQLContainer POSTGRES =

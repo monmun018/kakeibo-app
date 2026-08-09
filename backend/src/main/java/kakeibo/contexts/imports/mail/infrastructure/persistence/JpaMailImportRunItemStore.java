@@ -32,10 +32,12 @@ public class JpaMailImportRunItemStore implements MailImportRunItemStore {
       MessageOutcome outcome,
       String failureCode,
       Parsed parsedCandidate) {
-    Optional<MailImportRunEntity> run = runs.findById(slice.runId());
+    Optional<MailImportRunEntity> run = runs.findForFence(slice.runId());
     if (run.isEmpty()
         || !slice.leaseOwner().equals(run.get().getLeaseOwner())
         || slice.leaseGeneration() != run.get().getLeaseGeneration()
+        || run.get().getLeaseUntil() == null
+        || !run.get().getLeaseUntil().isAfter(OffsetDateTime.now())
         || items.existsByRunIdAndMessageFingerprint(slice.runId(), fingerprint)) return false;
     OffsetDateTime now = OffsetDateTime.now();
     MailImportRunItemEntity item = new MailImportRunItemEntity();

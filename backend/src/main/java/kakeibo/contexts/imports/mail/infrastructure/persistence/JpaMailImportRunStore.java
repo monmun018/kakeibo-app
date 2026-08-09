@@ -54,7 +54,7 @@ public class JpaMailImportRunStore implements MailImportRunStore {
       int attemptCount,
       OffsetDateTime nextAttemptAt,
       FailureClass failureClass) {
-    return runs.findById(slice.runId())
+    return runs.findForFence(slice.runId())
         .filter(run -> owns(run, slice))
         .map(
             run -> {
@@ -120,6 +120,8 @@ public class JpaMailImportRunStore implements MailImportRunStore {
 
   private static boolean owns(MailImportRunEntity run, ClaimedRunSlice slice) {
     return slice.leaseOwner().equals(run.getLeaseOwner())
-        && slice.leaseGeneration() == run.getLeaseGeneration();
+        && slice.leaseGeneration() == run.getLeaseGeneration()
+        && run.getLeaseUntil() != null
+        && run.getLeaseUntil().isAfter(OffsetDateTime.now());
   }
 }

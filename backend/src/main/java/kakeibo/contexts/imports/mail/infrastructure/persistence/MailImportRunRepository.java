@@ -1,9 +1,11 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
+import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -15,8 +17,8 @@ public interface MailImportRunRepository extends JpaRepository<MailImportRunEnti
       """
       update MailImportRunEntity r set r.status = 'RUNNING', r.leaseOwner = :workerId,
       r.leaseUntil = :leaseUntil, r.leaseGeneration = r.leaseGeneration + 1, r.updatedAt = :now
-      where r.id = :runId and r.status in ('QUEUED', 'FAILED_RETRYABLE')
-      and (r.leaseUntil is null or r.leaseUntil < :now) and r.deadlineAt > :now
+      where r.id = :runId and (r.status = 'QUEUED' or (r.status = 'RUNNING' and r.leaseUntil < :now))
+      and r.deadlineAt > :now
       """)
   int claim(
       @Param("runId") UUID runId,
@@ -30,6 +32,7 @@ public interface MailImportRunRepository extends JpaRepository<MailImportRunEnti
       update MailImportRunEntity r set r.status = :status, r.nextPageToken = :nextPageToken,
       r.leaseOwner = null, r.leaseUntil = null, r.updatedAt = :now
       where r.id = :runId and r.leaseOwner = :owner and r.leaseGeneration = :generation
+      and r.leaseUntil > :now
       """)
   int complete(
       @Param("runId") UUID runId,
@@ -40,4 +43,9 @@ public interface MailImportRunRepository extends JpaRepository<MailImportRunEnti
       @Param("now") OffsetDateTime now);
 
   Optional<MailImportRunEntity> findById(UUID id);
+
+  /** Locks one run while a fenced multi-row outcome is committed. */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select r from MailImportRunEntity r where r.id = :runId")
+  Optional<MailImportRunEntity> findForFence(@Param("runId") UUID runId);
 }
