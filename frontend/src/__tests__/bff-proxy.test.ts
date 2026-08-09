@@ -30,6 +30,14 @@ describe("business BFF allowlist", () => {
     ["GET", ["receipts", "id"]], ["GET", ["receipts", "id", "draft"]], ["GET", ["receipts", "id", "preview"]],
     ["GET", ["receipts", "id", "preview", "content"]], ["POST", ["receipts", "id", "retry"]],
     ["PATCH", ["drafts", "id"]], ["POST", ["drafts", "id", "confirm"]],
+    ["GET", ["mail-import", "connection"]], ["POST", ["mail-import", "connection"]],
+    ["POST", ["mail-import", "connection", "verification", "check"]],
+    ["POST", ["mail-import", "connection", "setup-complete"]], ["POST", ["mail-import", "connection", "rotate"]],
+    ["GET", ["mail-import", "runs"]], ["POST", ["mail-import", "runs"]], ["GET", ["mail-import", "runs", "id"]],
+    ["GET", ["mail-import", "candidates"]], ["GET", ["mail-import", "candidates", "id"]], ["PATCH", ["mail-import", "candidates", "id"]],
+    ["POST", ["mail-import", "candidates", "id", "confirm"]], ["POST", ["mail-import", "candidates", "id", "defer"]],
+    ["POST", ["mail-import", "candidates", "id", "discard"]], ["POST", ["mail-import", "candidates", "id", "reopen"]],
+    ["POST", ["mail-import", "candidates", "bulk-confirm"]], ["POST", ["mail-import", "candidates", "bulk-defer"]], ["POST", ["mail-import", "candidates", "bulk-discard"]],
   ])("allows %s /%s", (method, path) => expect(isAllowed(method, path)).toBe(true));
 
   it.each([
@@ -38,6 +46,11 @@ describe("business BFF allowlist", () => {
     ["POST", ["accounts", "id", "adjust-balance"]],
     ["GET", ["transactions", "..", "auth"]], ["GET", ["transactions", "%2e%2e", "auth"]],
     ["GET", ["transactions", "a%252fb"]], ["GET", ["transactions", "a/b"]], ["GET", ["transactions", "a\\b"]],
+    ["PATCH", ["mail-import", "connection"]], ["GET", ["mail-import", "connection", "verification", "check"]],
+    ["POST", ["mail-import", "connection", "verification", "check", "extra"]], ["GET", ["mail-import", "runs", "id", "extra"]],
+    ["POST", ["mail-import", "candidates"]], ["GET", ["mail-import", "candidates", "id", "confirm"]],
+    ["POST", ["mail-import", "candidates", "id", "confirm", "extra"]], ["GET", ["mail-import", "candidates", "bulk-confirm"]],
+    ["GET", ["internal", "bff", "mail-import", "verification", "redirect", "nonce"]],
   ])("rejects %s /%s", (method, path) => expect(isAllowed(method, path)).toBe(false));
 
   it("models route-specific mutation content types", () => {
