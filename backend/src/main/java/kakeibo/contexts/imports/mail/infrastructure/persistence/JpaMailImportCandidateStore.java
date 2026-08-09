@@ -6,21 +6,77 @@ import java.util.List;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.CandidateCursor;
 import kakeibo.contexts.imports.mail.application.port.CandidatePage;
+import kakeibo.contexts.imports.mail.application.port.CandidateReviewUpdate;
 import kakeibo.contexts.imports.mail.application.port.CandidateSort;
 import kakeibo.contexts.imports.mail.application.port.CandidateView;
+import kakeibo.contexts.imports.mail.application.port.MailImportCandidateReviewStore;
 import kakeibo.contexts.imports.mail.application.port.PurgeCounts;
 import kakeibo.contexts.imports.mail.application.port.RetentionCutoffs;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Provides deterministic candidate review pages and strict retention deletion boundaries. */
 @Component
-@RequiredArgsConstructor
-public class JpaMailImportCandidateStore {
+public class JpaMailImportCandidateStore implements MailImportCandidateReviewStore {
   private final EntityManager entityManager;
+  private final MailImportCandidateRepository candidates;
+
+  public JpaMailImportCandidateStore(
+      EntityManager entityManager, MailImportCandidateRepository candidates) {
+    this.entityManager = entityManager;
+    this.candidates = candidates;
+  }
+
+  @Override
+  public java.util.Optional<LockedCandidate> findLockedByUserId(UUID userId, UUID candidateId) {
+    return candidates
+        .findByIdForUpdate(candidateId)
+        .filter(candidate -> candidate.getUserId().equals(userId))
+        .map(this::toLockedCandidate);
+  }
+
+  @Override
+  public void confirm(
+      UUID candidateId,
+      CandidateReviewUpdate update,
+      UUID transactionId,
+      long nextVersion,
+      java.time.OffsetDateTime updatedAt) {
+    MailImportCandidateEntity candidate = candidates.getReferenceById(candidateId);
+    candidate.setAmount(update.amount());
+    candidate.setTransactionDate(update.transactionDate());
+    candidate.setMerchant(update.merchant());
+    candidate.setAccountId(update.accountId());
+    candidate.setCategoryId(update.categoryId());
+    candidate.setNote(update.note());
+    candidate.setActiveTransactionId(transactionId);
+    candidate.setStatus("CONFIRMED");
+    candidate.setDeferReason(null);
+    candidate.setUpdatedAt(updatedAt);
+  }
+
+  @Override
+  public void transition(
+      UUID candidateId,
+      String status,
+      String deferReason,
+      java.time.OffsetDateTime discardedAt,
+      long nextVersion,
+      java.time.OffsetDateTime updatedAt) {
+    MailImportCandidateEntity candidate = candidates.getReferenceById(candidateId);
+    candidate.setStatus(status);
+    candidate.setDeferReason(deferReason);
+    candidate.setDiscardedAt(discardedAt);
+    candidate.setUpdatedAt(updatedAt);
+  }
+
+  @Override
+  public boolean deferForDeletedTransaction(
+      UUID userId, UUID transactionId, java.time.OffsetDateTime updatedAt) {
+    return candidates.deferForDeletedTransaction(userId, transactionId, updatedAt) == 1;
+  }
 
   /** Returns a limit-plus-one tuple page so edits before the cursor cannot cause skipped rows. */
   @Transactional(readOnly = true)
@@ -115,5 +171,22 @@ public class JpaMailImportCandidateStore {
         candidate.getAccountId(),
         candidate.getCategoryId(),
         candidate.getNote());
+  }
+
+  private LockedCandidate toLockedCandidate(MailImportCandidateEntity candidate) {
+    return new LockedCandidate(
+        candidate.getId(),
+        candidate.getVersion(),
+        candidate.getStatus(),
+        candidate.getConfirmationGeneration(),
+        candidate.getAmount(),
+        candidate.getTransactionDate(),
+        candidate.getMerchant(),
+        candidate.getAccountId(),
+        candidate.getCategoryId(),
+        candidate.getNote(),
+        candidate.getPostingStatus(),
+        candidate.getProviderTransactionId(),
+        candidate.getSourceMessageFingerprint());
   }
 }

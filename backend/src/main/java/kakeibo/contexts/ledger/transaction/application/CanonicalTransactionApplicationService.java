@@ -9,6 +9,7 @@ import kakeibo.contexts.ledger.transaction.application.port.AccountCurrentBalanc
 import kakeibo.contexts.ledger.transaction.application.port.CanonicalTransactionPort;
 import kakeibo.contexts.ledger.transaction.application.port.TransactionAccountPort;
 import kakeibo.contexts.ledger.transaction.application.port.TransactionCategoryPort;
+import kakeibo.contexts.ledger.transaction.application.port.TransactionDeletionOutboxPort;
 import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.sharedkernel.application.NotFoundException;
@@ -25,18 +26,21 @@ public class CanonicalTransactionApplicationService {
   private final CanonicalTransactionPort canonicalTransactionPort;
   private final AccountCurrentBalancePort accountCurrentBalancePort;
   private final TransactionCommandPort transactionCommandPort;
+  private final TransactionDeletionOutboxPort transactionDeletionOutboxPort;
 
   public CanonicalTransactionApplicationService(
       TransactionAccountPort transactionAccountPort,
       TransactionCategoryPort transactionCategoryPort,
       CanonicalTransactionPort canonicalTransactionPort,
       AccountCurrentBalancePort accountCurrentBalancePort,
-      TransactionCommandPort transactionCommandPort) {
+      TransactionCommandPort transactionCommandPort,
+      TransactionDeletionOutboxPort transactionDeletionOutboxPort) {
     this.transactionAccountPort = transactionAccountPort;
     this.transactionCategoryPort = transactionCategoryPort;
     this.canonicalTransactionPort = canonicalTransactionPort;
     this.accountCurrentBalancePort = accountCurrentBalancePort;
     this.transactionCommandPort = transactionCommandPort;
+    this.transactionDeletionOutboxPort = transactionDeletionOutboxPort;
   }
 
   @Transactional
@@ -209,6 +213,9 @@ public class CanonicalTransactionApplicationService {
     CanonicalTransactionPort.StoredTransaction deleted =
         canonicalTransactionPort.update(current.markDeleted(now));
     applyEffects(current, null, now);
+    transactionDeletionOutboxPort.append(
+        new TransactionDeletedV1(
+            UuidCreator.getTimeOrderedEpoch(), deleted.id(), command.userId(), now));
     transactionCommandPort.persist(
         command.userId(), "DELETE_TRANSACTION", commandKey, deleted.id(), now);
   }
