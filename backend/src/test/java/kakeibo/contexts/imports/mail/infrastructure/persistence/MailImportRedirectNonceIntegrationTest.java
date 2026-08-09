@@ -25,6 +25,7 @@ import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
 import kakeibo.contexts.imports.mail.application.MailImportVerificationNotFoundException;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.platform.config.MailImportProperties;
 import org.junit.jupiter.api.Test;
@@ -184,27 +185,34 @@ class MailImportRedirectNonceIntegrationTest {
     sessions.saveAndFlush(session);
 
     EmailInboxPort inbox = Mockito.mock(EmailInboxPort.class);
+    ExternalEmail email =
+        new ExternalEmail(
+            "gmail-id",
+            NOW.plusSeconds(1),
+            List.of("kakeibo.dev+" + connection.getImportId() + "@gmail.com"),
+            new HeaderAuthenticationEvidence(
+                "forwarding-noreply@google.com",
+                List.of("Authentication-Results"),
+                "google.com",
+                true,
+                true,
+                true,
+                false),
+            "source",
+            "subject",
+            "https://mail.google.com/verification",
+            null);
+    Mockito.when(inbox.getMetadataBatch(List.of("gmail-id")))
+        .thenAnswer(
+            ignored -> {
+              assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+              return List.of(metadataFor(email));
+            });
     Mockito.when(inbox.getRawMessageBatch(List.of("gmail-id")))
         .thenAnswer(
             ignored -> {
               assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-              return List.of(
-                  new ExternalEmail(
-                      "gmail-id",
-                      NOW.plusSeconds(1),
-                      List.of("kakeibo.dev+" + connection.getImportId() + "@gmail.com"),
-                      new HeaderAuthenticationEvidence(
-                          "forwarding-noreply@google.com",
-                          List.of("Authentication-Results"),
-                          "google.com",
-                          true,
-                          true,
-                          true,
-                          false),
-                      "source",
-                      "subject",
-                      "https://mail.google.com/verification",
-                      null));
+              return List.of(email);
             });
     JpaMailImportConnectionStore store =
         new JpaMailImportConnectionStore(connections, sessions, transactionManager);
@@ -221,7 +229,7 @@ class MailImportRedirectNonceIntegrationTest {
 
   @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void verificationGmailSearchAndRawFetchSuspendAnAmbientTransaction() {
+  void verificationGmailMetadataAndRawFetchSuspendAnAmbientTransaction() {
     UUID owner = user("verification-io@example.test");
     MailImportConnectionEntity connection = new MailImportConnectionEntity();
     connection.setId(UUID.randomUUID());
@@ -262,6 +270,12 @@ class MailImportRedirectNonceIntegrationTest {
               return new kakeibo.contexts.imports.mail.application.port.EmailPage(
                   List.of("verification-gmail-id"), null);
             });
+    Mockito.when(inbox.getMetadataBatch(List.of("verification-gmail-id")))
+        .thenAnswer(
+            ignored -> {
+              assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+              return List.of(metadataFor(email));
+            });
     Mockito.when(inbox.getRawMessageBatch(List.of("verification-gmail-id")))
         .thenAnswer(
             ignored -> {
@@ -297,27 +311,34 @@ class MailImportRedirectNonceIntegrationTest {
     sessions.saveAndFlush(session);
 
     EmailInboxPort inbox = Mockito.mock(EmailInboxPort.class);
+    ExternalEmail email =
+        new ExternalEmail(
+            "gmail-id",
+            NOW.plusSeconds(1),
+            List.of("kakeibo.dev+" + connection.getImportId() + "@gmail.com"),
+            new HeaderAuthenticationEvidence(
+                "forwarding-noreply@google.com",
+                List.of("Authentication-Results"),
+                "google.com",
+                true,
+                true,
+                true,
+                false),
+            "source",
+            "subject",
+            "https://mail.google.com/verification",
+            null);
+    Mockito.when(inbox.getMetadataBatch(List.of("gmail-id")))
+        .thenAnswer(
+            ignored -> {
+              assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+              return List.of(metadataFor(email));
+            });
     Mockito.when(inbox.getRawMessageBatch(List.of("gmail-id")))
         .thenAnswer(
             ignored -> {
               assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-              return List.of(
-                  new ExternalEmail(
-                      "gmail-id",
-                      NOW.plusSeconds(1),
-                      List.of("kakeibo.dev+" + connection.getImportId() + "@gmail.com"),
-                      new HeaderAuthenticationEvidence(
-                          "forwarding-noreply@google.com",
-                          List.of("Authentication-Results"),
-                          "google.com",
-                          true,
-                          true,
-                          true,
-                          false),
-                      "source",
-                      "subject",
-                      "https://mail.google.com/verification",
-                      null));
+              return List.of(email);
             });
 
     new TransactionTemplate(transactionManager)
@@ -392,6 +413,15 @@ class MailImportRedirectNonceIntegrationTest {
       value /= alphabet.length();
     }
     return importId.toString();
+  }
+
+  private ExternalEmailMetadata metadataFor(ExternalEmail email) {
+    return new ExternalEmailMetadata(
+        email.externalMessageId(),
+        email.internalDate(),
+        email.normalizedDeliveryRecipients(),
+        1_024L,
+        email.authenticationEvidence());
   }
 
   private MailImportConnectionService service(
