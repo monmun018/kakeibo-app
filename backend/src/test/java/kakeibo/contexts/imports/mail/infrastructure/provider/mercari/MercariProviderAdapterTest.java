@@ -19,6 +19,7 @@ import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.UnsupportedMessageType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class MercariProviderAdapterTest {
@@ -132,7 +133,48 @@ class MercariProviderAdapterTest {
         .isInstanceOf(ParseFailed.class);
   }
 
+  @ParameterizedTest
+  @MethodSource("duplicateRequiredLabels")
+  void rejectsRepeatedRequiredLabelsInsteadOfUsingTheFirstValue(String repeatedLabel) {
+    String body = fixture("id-payment") + "\n" + repeatedLabel;
+
+    assertThat(provider.process(emailWithBody("iD決済でお支払いがありました", body)))
+        .isInstanceOf(ParseFailed.class);
+  }
+
+  static Stream<Arguments> duplicateRequiredLabels() {
+    return Stream.of(
+        Arguments.of("取引番号: ID-OTHER"),
+        Arguments.of("加盟店: Other Store"),
+        Arguments.of("ご利用金額: 2,000円"),
+        Arguments.of("ご利用日時: 2026年8月10日 10:15"),
+        Arguments.of("ポイント: 101円"),
+        Arguments.of("残高: 201円"),
+        Arguments.of("クレジット: 701円"));
+  }
+
+  @ParameterizedTest
+  @MethodSource("invalidJpyAmounts")
+  void rejectsMalformedJpyAmountInsteadOfSilentlyNormalizingIt(String amount) {
+    String body = fixture("id-payment").replace("1,000円", amount + "円");
+
+    assertThat(provider.process(emailWithBody("iD決済でお支払いがありました", body)))
+        .isInstanceOf(ParseFailed.class);
+  }
+
+  static Stream<Arguments> invalidJpyAmounts() {
+    return Stream.of(
+        Arguments.of("1,,000"),
+        Arguments.of("10,00"),
+        Arguments.of("+1000"),
+        Arguments.of("1000.00"));
+  }
+
   private ExternalEmail email(String subject, String fixture) {
+    return emailWithBody(subject, fixture(fixture));
+  }
+
+  private ExternalEmail emailWithBody(String subject, String body) {
     return new ExternalEmail(
         "synthetic-message",
         OffsetDateTime.parse("2026-08-09T10:15:00+09:00"),
@@ -147,7 +189,7 @@ class MercariProviderAdapterTest {
             false),
         "synthetic-fingerprint",
         subject,
-        fixture(fixture),
+        body,
         null);
   }
 

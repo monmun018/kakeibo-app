@@ -21,6 +21,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -41,8 +42,15 @@ public class GmailInboxAdapter implements EmailInboxPort {
   static final long MAX_RAW_SIZE_BYTES = 1024 * 1024;
   private static final Pattern EMAIL =
       Pattern.compile("[A-Z0-9._%+-]+@[A-Z0-9.-]+", Pattern.CASE_INSENSITIVE);
+  private static final Set<String> TRUSTED_AUTHSERV_IDS = Set.of("mx.google.com");
   private static final Pattern DKIM =
-      Pattern.compile("dkim=(pass|fail).*?header\\.d=([^\\s;]+)", Pattern.CASE_INSENSITIVE);
+      Pattern.compile(
+          "(?:^|;)\\s*dkim=(pass|fail)\\b(?:(?!;).)*?\\bheader\\.d=([^\\s;]+)",
+          Pattern.CASE_INSENSITIVE);
+  private static final Pattern DMARC =
+      Pattern.compile(
+          "(?:^|;)\\s*dmarc=(pass|fail)\\b(?:(?!;).)*?\\bheader\\.from=([^\\s;]+)",
+          Pattern.CASE_INSENSITIVE);
   private final Gmail gmail;
   private final GmailMimeDecoder decoder;
   private final MeterRegistry meters;
@@ -160,23 +168,58 @@ public class GmailInboxAdapter implements EmailInboxPort {
   private HeaderAuthenticationEvidence evidence(MessagePart payload) {
     List<MessagePartHeader> headers =
         payload == null || payload.getHeaders() == null ? List.of() : payload.getHeaders();
-    String auth = String.join(" ", headers(headers, "Authentication-Results"));
-    Matcher dkim = DKIM.matcher(auth);
-    boolean dkimPass = dkim.find() && "pass".equalsIgnoreCase(dkim.group(1));
-    String dkimDomain = dkimPass ? dkim.group(2).toLowerCase(Locale.ROOT) : null;
-    String from = recipients(headers(headers, "From")).stream().findFirst().orElse(null);
-    boolean dmarcPass = auth.toLowerCase(Locale.ROOT).contains("dmarc=pass");
+    List<String> authHeaders = headers(headers, "Authentication-Results");
+    List<String> fromHeaders = headers(headers, "From");
+    List<String> fromMailboxes = recipients(fromHeaders);
+    AuthenticationResult outer =
+        authHeaders.isEmpty() ? null : trustedAuthenticationResult(authHeaders.getFirst());
+    boolean identityAmbiguous =
+        fromHeaders.size() != 1 || fromMailboxes.size() != 1 || outer == null;
+    if (outer != null) {
+      for (String additional : authHeaders.stream().skip(1).toList()) {
+        AuthenticationResult duplicate = trustedAuthenticationResult(additional);
+        if (duplicate != null && !outer.equals(duplicate)) identityAmbiguous = true;
+      }
+    }
+    String from = fromMailboxes.size() == 1 ? fromMailboxes.getFirst() : null;
+    boolean dmarcAligned =
+        outer != null
+            && outer.dmarcPass()
+            && from != null
+            && domainOf(from).equals(outer.dmarcFromDomain());
     return new HeaderAuthenticationEvidence(
         from,
         headers.stream()
             .map(MessagePartHeader::getName)
             .filter(java.util.Objects::nonNull)
             .toList(),
-        dkimDomain,
-        dkimPass,
-        dmarcPass,
-        dmarcPass,
-        recipients(headers(headers, "Delivered-To")).size() != 1);
+        outer == null ? null : outer.dkimDomain(),
+        outer != null && outer.dkimPass(),
+        outer != null && outer.dmarcPass(),
+        dmarcAligned,
+        identityAmbiguous);
+  }
+
+  /** Parses one Gmail-authenticated hop only; unrecognized hops cannot supply provider evidence. */
+  private AuthenticationResult trustedAuthenticationResult(String value) {
+    if (value == null) return null;
+    int separator = value.indexOf(';');
+    if (separator < 1) return null;
+    String authservId = value.substring(0, separator).trim().toLowerCase(Locale.ROOT);
+    if (!TRUSTED_AUTHSERV_IDS.contains(authservId)) return null;
+    Matcher dkim = DKIM.matcher(value);
+    Matcher dmarc = DMARC.matcher(value);
+    if (!dkim.find() || !dmarc.find()) return null;
+    return new AuthenticationResult(
+        "pass".equalsIgnoreCase(dkim.group(1)),
+        dkim.group(2).toLowerCase(Locale.ROOT),
+        "pass".equalsIgnoreCase(dmarc.group(1)),
+        dmarc.group(2).toLowerCase(Locale.ROOT));
+  }
+
+  private String domainOf(String mailbox) {
+    int at = mailbox.lastIndexOf('@');
+    return at < 1 || at == mailbox.length() - 1 ? "" : mailbox.substring(at + 1);
   }
 
   private List<String> headers(MessagePart payload, String name) {
@@ -318,4 +361,8 @@ public class GmailInboxAdapter implements EmailInboxPort {
   private interface IoSupplier<T> {
     T get() throws IOException;
   }
+
+  /** Normalized results emitted by one recognized outer Gmail authentication server. */
+  private record AuthenticationResult(
+      boolean dkimPass, String dkimDomain, boolean dmarcPass, String dmarcFromDomain) {}
 }

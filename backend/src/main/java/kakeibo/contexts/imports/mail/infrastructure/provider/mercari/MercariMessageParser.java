@@ -38,7 +38,7 @@ public final class MercariMessageParser {
     String type = typeFor(normalize(email.subject()));
     if (type == null) return new UnsupportedMessageType();
     String body = normalizeBody(email.plainText(), email.sanitizedHtmlText());
-    if (body == null) return new ParseFailed();
+    if (body == null || !requiredLabelsOccurExactlyOnce(body)) return new ParseFailed();
 
     Optional<String> transactionId = capture(TRANSACTION_ID, body);
     Optional<String> merchant = capture(MERCHANT, body);
@@ -99,7 +99,9 @@ public final class MercariMessageParser {
 
   private static Optional<String> capture(Pattern pattern, String body) {
     Matcher matcher = pattern.matcher(body);
-    return matcher.find() ? Optional.of(matcher.group(1).trim()) : Optional.empty();
+    if (!matcher.find()) return Optional.empty();
+    String value = matcher.group(1).trim();
+    return matcher.find() ? Optional.empty() : Optional.of(value);
   }
 
   private static Optional<BigDecimal> amount(Pattern pattern, String body) {
@@ -107,6 +109,7 @@ public final class MercariMessageParser {
   }
 
   private static Optional<BigDecimal> jpy(String value) {
+    if (!value.matches("(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)")) return Optional.empty();
     try {
       return Optional.of(new BigDecimal(value.replace(",", "")));
     } catch (NumberFormatException exception) {
@@ -130,5 +133,18 @@ public final class MercariMessageParser {
     } catch (RuntimeException exception) {
       return Optional.empty();
     }
+  }
+
+  /**
+   * Requires each contractual label once so a message cannot silently select one conflicting row.
+   */
+  private static boolean requiredLabelsOccurExactlyOnce(String body) {
+    return java.util.stream.Stream.of("取引番号", "加盟店", "ご利用金額", "ご利用日時", "ポイント", "残高", "クレジット")
+        .allMatch(label -> labelCount(body, label) == 1);
+  }
+
+  private static long labelCount(String body, String label) {
+    Pattern pattern = Pattern.compile("(?m)^" + Pattern.quote(label) + "\\s*[:：]");
+    return pattern.matcher(body).results().count();
   }
 }

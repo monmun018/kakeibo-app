@@ -20,7 +20,10 @@ import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.application.port.ImportWindow;
+import kakeibo.contexts.imports.mail.infrastructure.provider.mercari.MercariAuthenticityPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
@@ -237,6 +240,90 @@ class GmailInboxAdapterTest {
     assertThat(adapter.getRawMessageBatch(List.of(id))).isEmpty();
   }
 
+  @Test
+  void outerGmailFailureCannotBeOverriddenByAnInjectedInnerPass() throws Exception {
+    HeaderAuthenticationEvidence evidence =
+        evidence(
+            "outer-failure",
+            List.of(
+                header("From", "notice@mercari.jp"),
+                header(
+                    "Authentication-Results",
+                    "mx.google.com; dkim=fail header.d=mercari.jp; dmarc=fail header.from=mercari.jp"),
+                header(
+                    "Authentication-Results",
+                    "injected.example; dkim=pass header.d=mercari.jp; dmarc=pass header.from=mercari.jp")));
+
+    assertThat(evidence.outerDkimPass()).isFalse();
+    assertThat(evidence.dmarcPass()).isFalse();
+    assertThat(new MercariAuthenticityPolicy().isTrusted(email(evidence))).isFalse();
+  }
+
+  @Test
+  void derivesDmarcAlignmentFromTheSameTrustedOuterGmailHop() throws Exception {
+    HeaderAuthenticationEvidence aligned =
+        evidence(
+            "aligned",
+            List.of(
+                header("From", "notice@mercari.jp"),
+                header(
+                    "Authentication-Results",
+                    "mx.google.com; dkim=pass header.d=mercari.jp; dmarc=pass header.from=mercari.jp")));
+    HeaderAuthenticationEvidence mismatch =
+        evidence(
+            "mismatch",
+            List.of(
+                header("From", "notice@mercari.jp"),
+                header(
+                    "Authentication-Results",
+                    "mx.google.com; dkim=pass header.d=mercari.jp; dmarc=pass header.from=other.example")));
+
+    assertThat(new MercariAuthenticityPolicy().isTrusted(email(aligned))).isTrue();
+    assertThat(mismatch.dmarcPass()).isTrue();
+    assertThat(mismatch.dmarcAligned()).isFalse();
+    assertThat(new MercariAuthenticityPolicy().isTrusted(email(mismatch))).isFalse();
+  }
+
+  @Test
+  void rejectsAmbiguousFromAndUnrecognizedOrConflictingAuthenticationResults() throws Exception {
+    HeaderAuthenticationEvidence multipleFrom =
+        evidence(
+            "multiple-from",
+            List.of(
+                header("From", "notice@mercari.jp"),
+                header("From", "other@mercari.jp"),
+                header(
+                    "Authentication-Results",
+                    "mx.google.com; dkim=pass header.d=mercari.jp; dmarc=pass header.from=mercari.jp")));
+    HeaderAuthenticationEvidence unknownAuthserv =
+        evidence(
+            "unknown-authserv",
+            List.of(
+                header("From", "notice@mercari.jp"),
+                header(
+                    "Authentication-Results",
+                    "unknown.example; dkim=pass header.d=mercari.jp; dmarc=pass header.from=mercari.jp")));
+    HeaderAuthenticationEvidence conflictingTrustedDuplicate =
+        evidence(
+            "conflicting-duplicate",
+            List.of(
+                header("From", "notice@mercari.jp"),
+                header(
+                    "Authentication-Results",
+                    "mx.google.com; dkim=pass header.d=mercari.jp; dmarc=pass header.from=mercari.jp"),
+                header(
+                    "Authentication-Results",
+                    "mx.google.com; dkim=fail header.d=mercari.jp; dmarc=fail header.from=mercari.jp")));
+
+    assertThat(multipleFrom.identityAmbiguous()).isTrue();
+    assertThat(unknownAuthserv.identityAmbiguous()).isTrue();
+    assertThat(conflictingTrustedDuplicate.identityAmbiguous()).isTrue();
+    assertThat(new MercariAuthenticityPolicy().isTrusted(email(multipleFrom))).isFalse();
+    assertThat(new MercariAuthenticityPolicy().isTrusted(email(unknownAuthserv))).isFalse();
+    assertThat(new MercariAuthenticityPolicy().isTrusted(email(conflictingTrustedDuplicate)))
+        .isFalse();
+  }
+
   private void assertMeter(
       SimpleMeterRegistry registry, String operation, String outcome, double count) {
     assertThat(
@@ -324,5 +411,34 @@ class GmailInboxAdapterTest {
     Base64.Encoder encoder =
         padded ? Base64.getUrlEncoder() : Base64.getUrlEncoder().withoutPadding();
     return new Message().setRaw(encoder.encodeToString(source.getBytes()));
+  }
+
+  private HeaderAuthenticationEvidence evidence(
+      String id, List<com.google.api.services.gmail.model.MessagePartHeader> headers)
+      throws Exception {
+    Gmail.Users.Messages.Get get = mock(Gmail.Users.Messages.Get.class);
+    when(messages.get("me", id)).thenReturn(get);
+    when(get.setFormat("metadata")).thenReturn(get);
+    when(get.setMetadataHeaders(List.of("Delivered-To", "Authentication-Results", "From")))
+        .thenReturn(get);
+    when(get.execute())
+        .thenReturn(
+            new Message()
+                .setId(id)
+                .setInternalDate(instantMillis(12))
+                .setSizeEstimate(100)
+                .setPayload(new MessagePart().setHeaders(headers)));
+    return adapter.getMetadataBatch(List.of(id)).getFirst().authenticationEvidence();
+  }
+
+  private ExternalEmail email(HeaderAuthenticationEvidence evidence) {
+    return new ExternalEmail(
+        "synthetic-message", null, List.of(), evidence, "synthetic-fingerprint", "", "", null);
+  }
+
+  private com.google.api.services.gmail.model.MessagePartHeader header(String name, String value) {
+    return new com.google.api.services.gmail.model.MessagePartHeader()
+        .setName(name)
+        .setValue(value);
   }
 }
