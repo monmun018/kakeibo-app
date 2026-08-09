@@ -196,16 +196,17 @@ class MailImportConnectionServiceTest {
   }
 
   @Test
-  void consumeRejectsChangedAliasAndLeavesConnectionUnopened() {
+  void consumedNonceRejectsChangedRawAliasAfterMatchingMetadata() {
     var session = validSession();
-    when(store.findVerification(session.id())).thenReturn(java.util.Optional.of(session));
-    when(store.consumeVerificationRedirect(
+    when(store.consumeRedirectNonce(
             org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.eq(session.id()),
+            org.mockito.ArgumentMatchers.anyString(),
             org.mockito.ArgumentMatchers.any()))
         .thenReturn(java.util.Optional.of(session));
     when(store.findConnection(session.connectionId()))
         .thenReturn(java.util.Optional.of(readyConnection()));
+    when(inbox.getMetadataBatch(List.of(session.messageId())))
+        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
     when(inbox.getRawMessageBatch(List.of(session.messageId())))
         .thenReturn(
             List.of(
@@ -214,9 +215,15 @@ class MailImportConnectionServiceTest {
                     session.messageInternalDate(),
                     true)));
 
-    assertThatThrownBy(() -> service.consumeVerificationRedirect(USER_ID, session.id()))
+    assertThatThrownBy(() -> service.consumeRedirectNonce(USER_ID, "A".repeat(43)))
         .isInstanceOf(MailImportVerificationNotFoundException.class);
 
+    verify(store)
+        .consumeRedirectNonce(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any());
+    verify(inbox).getRawMessageBatch(List.of(session.messageId()));
     verify(store, never())
         .transitionConsumedRedirect(
             org.mockito.ArgumentMatchers.any(),
@@ -225,22 +232,29 @@ class MailImportConnectionServiceTest {
   }
 
   @Test
-  void consumeRejectsChangedTimestampOrUntrustedEvidenceAndLeavesConnectionUnopened() {
+  void consumedNonceRejectsChangedRawTimestampAfterMatchingMetadata() {
     var session = validSession();
-    when(store.findVerification(session.id())).thenReturn(java.util.Optional.of(session));
-    when(store.consumeVerificationRedirect(
+    when(store.consumeRedirectNonce(
             org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.eq(session.id()),
+            org.mockito.ArgumentMatchers.anyString(),
             org.mockito.ArgumentMatchers.any()))
         .thenReturn(java.util.Optional.of(session));
     when(store.findConnection(session.connectionId()))
         .thenReturn(java.util.Optional.of(readyConnection()));
+    when(inbox.getMetadataBatch(List.of(session.messageId())))
+        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
     when(inbox.getRawMessageBatch(List.of(session.messageId())))
         .thenReturn(List.of(email(alias(), session.messageInternalDate().minusSeconds(1), true)));
 
-    assertThatThrownBy(() -> service.consumeVerificationRedirect(USER_ID, session.id()))
+    assertThatThrownBy(() -> service.consumeRedirectNonce(USER_ID, "A".repeat(43)))
         .isInstanceOf(MailImportVerificationNotFoundException.class);
 
+    verify(store)
+        .consumeRedirectNonce(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any());
+    verify(inbox).getRawMessageBatch(List.of(session.messageId()));
     verify(store, never())
         .transitionConsumedRedirect(
             org.mockito.ArgumentMatchers.any(),
@@ -280,22 +294,66 @@ class MailImportConnectionServiceTest {
   }
 
   @Test
-  void consumeRejectsFailedOrAmbiguousAuthenticationEvidenceAndLeavesConnectionUnopened() {
+  void consumedNonceRejectsChangedRawLinkAfterMatchingMetadata() {
     var session = validSession();
-    when(store.findVerification(session.id())).thenReturn(java.util.Optional.of(session));
-    when(store.consumeVerificationRedirect(
+    when(store.consumeRedirectNonce(
             org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.eq(session.id()),
+            org.mockito.ArgumentMatchers.anyString(),
             org.mockito.ArgumentMatchers.any()))
         .thenReturn(java.util.Optional.of(session));
     when(store.findConnection(session.connectionId()))
         .thenReturn(java.util.Optional.of(readyConnection()));
+    when(inbox.getMetadataBatch(List.of(session.messageId())))
+        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
+    when(inbox.getRawMessageBatch(List.of(session.messageId())))
+        .thenReturn(
+            List.of(
+                email(
+                    alias(),
+                    session.messageInternalDate(),
+                    true,
+                    "https://mail.google.com/changed-verification")));
+
+    assertThatThrownBy(() -> service.consumeRedirectNonce(USER_ID, "A".repeat(43)))
+        .isInstanceOf(MailImportVerificationNotFoundException.class);
+
+    verify(store)
+        .consumeRedirectNonce(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any());
+    verify(inbox).getRawMessageBatch(List.of(session.messageId()));
+    verify(store, never())
+        .transitionConsumedRedirect(
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any());
+  }
+
+  @Test
+  void consumedNonceRejectsUntrustedRawAuthenticationEvidenceAfterMatchingMetadata() {
+    var session = validSession();
+    when(store.consumeRedirectNonce(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any()))
+        .thenReturn(java.util.Optional.of(session));
+    when(store.findConnection(session.connectionId()))
+        .thenReturn(java.util.Optional.of(readyConnection()));
+    when(inbox.getMetadataBatch(List.of(session.messageId())))
+        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
     when(inbox.getRawMessageBatch(List.of(session.messageId())))
         .thenReturn(List.of(email(alias(), session.messageInternalDate(), false)));
 
-    assertThatThrownBy(() -> service.consumeVerificationRedirect(USER_ID, session.id()))
+    assertThatThrownBy(() -> service.consumeRedirectNonce(USER_ID, "A".repeat(43)))
         .isInstanceOf(MailImportVerificationNotFoundException.class);
 
+    verify(store)
+        .consumeRedirectNonce(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any());
+    verify(inbox).getRawMessageBatch(List.of(session.messageId()));
     verify(store, never())
         .transitionConsumedRedirect(
             org.mockito.ArgumentMatchers.any(),
@@ -329,6 +387,11 @@ class MailImportConnectionServiceTest {
   }
 
   private ExternalEmail email(String recipient, OffsetDateTime internalDate, boolean trusted) {
+    return email(recipient, internalDate, trusted, "https://mail.google.com/verification");
+  }
+
+  private ExternalEmail email(
+      String recipient, OffsetDateTime internalDate, boolean trusted, String verificationLink) {
     return new ExternalEmail(
         "gmail-id",
         internalDate,
@@ -343,7 +406,7 @@ class MailImportConnectionServiceTest {
             !trusted),
         "source",
         "subject",
-        "https://mail.google.com/verification",
+        verificationLink,
         null);
   }
 
