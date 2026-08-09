@@ -2,6 +2,7 @@ package kakeibo.contexts.imports.mail.infrastructure.gmail;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
 import kakeibo.contexts.imports.mail.infrastructure.provider.mercari.MercariProviderAdapter;
@@ -21,6 +22,8 @@ final class LiveGmailScenarioRunnerFactory {
       GmailInboxAdapter inbox,
       MailImportConnectionService service,
       FreshGmailInboxAdapterFactory freshInboxFactory,
+      OAuthAccessTokenRefresher accessTokenRefresher,
+      OAuthScopeInspector scopeInspector,
       Clock clock) {
     Assumptions.assumeTrue(
         "true".equals(environment.getProperty("MAIL_IMPORT_LIVE_GATE")),
@@ -31,15 +34,21 @@ final class LiveGmailScenarioRunnerFactory {
     String forwardingConfirmation =
         required(environment, "MAIL_IMPORT_LIVE_FORWARDING_CONFIRMATION_HASH");
     assertReadonlyScope(required(environment, "MAIL_IMPORT_LIVE_GMAIL_SCOPES"));
+    if (inbox == null
+        || service == null
+        || freshInboxFactory == null
+        || accessTokenRefresher == null
+        || scopeInspector == null)
+      throw new IllegalStateException(
+          "Live Gmail gate requires Spring-wired GmailInboxAdapter and service");
+    assertActualReadonlyGrant(
+        scopeInspector.inspectGrantedScopes(accessTokenRefresher.refreshAccessToken()));
     UUID userId;
     try {
       userId = UUID.fromString(required(environment, "MAIL_IMPORT_LIVE_USER_ID"));
     } catch (IllegalArgumentException invalid) {
       throw new IllegalStateException("MAIL_IMPORT_LIVE_USER_ID must be a UUID", invalid);
     }
-    if (inbox == null || service == null || freshInboxFactory == null)
-      throw new IllegalStateException(
-          "Live Gmail gate requires Spring-wired GmailInboxAdapter and service");
     return new ConfiguredLiveGmailScenarioRunner(
         profile,
         selector,
@@ -60,6 +69,13 @@ final class LiveGmailScenarioRunnerFactory {
             .toList();
     if (!scopes.equals(List.of(READONLY_SCOPE)))
       throw new IllegalStateException("Live Gmail gate permits exactly gmail.readonly scope");
+  }
+
+  /** Rejects any credential grant broader than the one Gmail readonly permission. */
+  static void assertActualReadonlyGrant(Set<String> actualScopes) {
+    if (!Set.of(READONLY_SCOPE).equals(actualScopes))
+      throw new IllegalStateException(
+          "Live Gmail gate actual OAuth grant must be exactly gmail.readonly");
   }
 
   private static String required(Environment environment, String property) {

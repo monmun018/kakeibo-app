@@ -30,6 +30,8 @@ class LiveGmailReleaseGateTest {
                 inbox,
                 service,
                 FreshGmailInboxAdapterFactory.configured(properties, decoder, meters),
+                ConfiguredLiveOAuthGrant.refresher(properties, meters),
+                ConfiguredLiveOAuthGrant.tokenInfoInspector(),
                 java.time.Clock.systemUTC())
             .runAllConfiguredScenarios();
 

@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
 import kakeibo.contexts.imports.mail.application.port.ConnectionView;
@@ -34,6 +35,9 @@ class LiveGmailScenarioRunnerFactoryTest {
   private final FreshGmailInboxAdapterFactory freshInboxFactory =
       mock(FreshGmailInboxAdapterFactory.class);
   private final MailImportConnectionService service = mock(MailImportConnectionService.class);
+  private final OAuthAccessTokenRefresher accessTokenRefresher =
+      mock(OAuthAccessTokenRefresher.class);
+  private final OAuthScopeInspector scopeInspector = mock(OAuthScopeInspector.class);
   private final Clock clock = Clock.fixed(Instant.parse("2026-08-09T00:00:00Z"), ZoneOffset.UTC);
 
   @Test
@@ -53,6 +57,53 @@ class LiveGmailScenarioRunnerFactoryTest {
         .hasMessageContaining("exactly gmail.readonly");
     LiveGmailScenarioRunnerFactory.assertReadonlyScope(
         "https://www.googleapis.com/auth/gmail.readonly");
+  }
+
+  @Test
+  void verifiesTheRefreshedCredentialGrantBeforeCreatingAnyGmailScenario() {
+    String transientAccessToken = "transient-access-token-not-evidence";
+    when(accessTokenRefresher.refreshAccessToken()).thenReturn(transientAccessToken);
+    when(scopeInspector.inspectGrantedScopes(transientAccessToken))
+        .thenReturn(Set.of("https://www.googleapis.com/auth/gmail.readonly"));
+
+    create(enabledEnvironment("verification"));
+
+    verify(accessTokenRefresher).refreshAccessToken();
+    verify(scopeInspector).inspectGrantedScopes(transientAccessToken);
+  }
+
+  @Test
+  void rejectsActualCredentialGrantsOutsideReadonlyWithoutLeakingTheAccessToken() {
+    String transientAccessToken = "transient-access-token-not-evidence";
+    when(accessTokenRefresher.refreshAccessToken()).thenReturn(transientAccessToken);
+    when(scopeInspector.inspectGrantedScopes(transientAccessToken))
+        .thenReturn(Set.of("https://www.googleapis.com/auth/gmail.modify"));
+
+    assertThatThrownBy(() -> create(enabledEnvironment("verification")))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("actual OAuth grant")
+        .hasMessageNotContaining(transientAccessToken);
+    verify(scopeInspector).inspectGrantedScopes(transientAccessToken);
+    verify(inbox, never()).search(any());
+  }
+
+  @Test
+  void rejectsMissingOrAdditionalActualCredentialScopes() {
+    for (Set<String> actualScopes :
+        List.of(
+            Set.<String>of(),
+            Set.of("https://mail.google.com/"),
+            Set.of(
+                "https://www.googleapis.com/auth/gmail.readonly",
+                "https://www.googleapis.com/auth/userinfo.email"))) {
+      when(accessTokenRefresher.refreshAccessToken()).thenReturn("transient-token");
+      when(scopeInspector.inspectGrantedScopes("transient-token")).thenReturn(actualScopes);
+
+      assertThatThrownBy(() -> create(enabledEnvironment("verification")))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("actual OAuth grant")
+          .hasMessageNotContaining("transient-token");
+    }
   }
 
   @Test
@@ -178,7 +229,13 @@ class LiveGmailScenarioRunnerFactoryTest {
 
   private ConfiguredLiveGmailScenarioRunner create(MockEnvironment environment) {
     return LiveGmailScenarioRunnerFactory.create(
-        environment, inbox, service, freshInboxFactory, clock);
+        environment,
+        inbox,
+        service,
+        freshInboxFactory,
+        accessTokenRefresher,
+        scopeInspector,
+        clock);
   }
 
   private ExternalEmail trustedEmail() {
@@ -201,6 +258,9 @@ class LiveGmailScenarioRunnerFactoryTest {
   }
 
   private MockEnvironment enabledEnvironment(String selector) {
+    when(accessTokenRefresher.refreshAccessToken()).thenReturn("default-transient-token");
+    when(scopeInspector.inspectGrantedScopes("default-transient-token"))
+        .thenReturn(Set.of("https://www.googleapis.com/auth/gmail.readonly"));
     String aliasHash =
         RedactedGmailEvidence.sha256(ConfiguredLiveGmailScenarioRunner.normalizedAlias(ALIAS));
     return new MockEnvironment()
