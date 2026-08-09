@@ -211,8 +211,49 @@ public class GmailInboxAdapter implements EmailInboxPort {
         : OffsetDateTime.ofInstant(Instant.ofEpochMilli(message.getInternalDate()), ZoneOffset.UTC);
   }
 
+  /**
+   * Calculates the decoded byte count before decoding so raw payloads over the adapter cap never
+   * reach a materializing decoder.
+   */
   private long estimatedRawBytes(String raw) {
-    return raw == null ? Long.MAX_VALUE : ((long) raw.length() * 3) / 4;
+    if (raw == null || raw.isEmpty()) return raw == null ? Long.MAX_VALUE : 0;
+    int padding = trailingPadding(raw);
+    int encodedLength = raw.length() - padding;
+    if (padding > 2 || encodedLength == 0 || !hasValidBase64UrlShape(raw, encodedLength, padding))
+      return Long.MAX_VALUE;
+    long fullGroups = encodedLength / 4;
+    return switch (encodedLength % 4) {
+      case 0 -> fullGroups * 3;
+      case 2 -> fullGroups * 3 + 1;
+      case 3 -> fullGroups * 3 + 2;
+      default -> Long.MAX_VALUE;
+    };
+  }
+
+  /** Counts suffix padding, which Base64 encoding never includes in decoded data. */
+  private int trailingPadding(String raw) {
+    int padding = 0;
+    for (int index = raw.length() - 1; index >= 0 && raw.charAt(index) == '='; index--) {
+      padding++;
+    }
+    return padding;
+  }
+
+  /** Rejects malformed Base64url before an estimate could accidentally allow an invalid source. */
+  private boolean hasValidBase64UrlShape(String raw, int encodedLength, int padding) {
+    if (padding > 0
+        && (raw.length() % 4 != 0
+            || (padding == 1 && encodedLength % 4 != 3)
+            || (padding == 2 && encodedLength % 4 != 2))) return false;
+    for (int index = 0; index < encodedLength; index++) {
+      char character = raw.charAt(index);
+      if (!(character >= 'A' && character <= 'Z')
+          && !(character >= 'a' && character <= 'z')
+          && !(character >= '0' && character <= '9')
+          && character != '-'
+          && character != '_') return false;
+    }
+    return true;
   }
 
   private String fingerprint(String raw) {

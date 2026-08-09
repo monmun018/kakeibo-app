@@ -201,6 +201,42 @@ class GmailInboxAdapterTest {
         .isEqualTo(2);
   }
 
+  @Test
+  void acceptsPaddedRawPayloadAtExactlyOneMiB() throws Exception {
+    String id = "padded-exact";
+    prepareEligibleRaw(id, rawMessageOfExactBytes(GmailInboxAdapter.MAX_RAW_SIZE_BYTES, true));
+
+    assertThat(adapter.getRawMessageBatch(List.of(id)))
+        .extracting(email -> email.externalMessageId())
+        .containsExactly(id);
+  }
+
+  @Test
+  void rejectsPaddedRawPayloadOneByteOverOneMiBBeforeDecoding() throws Exception {
+    String id = "padded-over";
+    prepareEligibleRaw(id, rawMessageOfExactBytes(GmailInboxAdapter.MAX_RAW_SIZE_BYTES + 1, true));
+
+    assertThat(adapter.getRawMessageBatch(List.of(id))).isEmpty();
+  }
+
+  @Test
+  void acceptsUnpaddedRawPayloadAtExactlyOneMiB() throws Exception {
+    String id = "unpadded-exact";
+    prepareEligibleRaw(id, rawMessageOfExactBytes(GmailInboxAdapter.MAX_RAW_SIZE_BYTES, false));
+
+    assertThat(adapter.getRawMessageBatch(List.of(id)))
+        .extracting(email -> email.externalMessageId())
+        .containsExactly(id);
+  }
+
+  @Test
+  void rejectsUnpaddedRawPayloadOneByteOverOneMiBBeforeDecoding() throws Exception {
+    String id = "unpadded-over";
+    prepareEligibleRaw(id, rawMessageOfExactBytes(GmailInboxAdapter.MAX_RAW_SIZE_BYTES + 1, false));
+
+    assertThat(adapter.getRawMessageBatch(List.of(id))).isEmpty();
+  }
+
   private void assertMeter(
       SimpleMeterRegistry registry, String operation, String outcome, double count) {
     assertThat(
@@ -271,5 +307,22 @@ class GmailInboxAdapterTest {
             Base64.getUrlEncoder()
                 .withoutPadding()
                 .encodeToString(("Content-Type: text/plain\\r\\n\\r\\n" + body).getBytes()));
+  }
+
+  private void prepareEligibleRaw(String id, Message raw) throws Exception {
+    Gmail.Users.Messages.Get metadata = metadataGet(id, 100, instantMillis(12));
+    Gmail.Users.Messages.Get rawGet = mock(Gmail.Users.Messages.Get.class);
+    when(messages.get("me", id)).thenReturn(metadata, rawGet);
+    when(rawGet.setFormat("raw")).thenReturn(rawGet);
+    when(rawGet.execute()).thenReturn(raw);
+    adapter.getMetadataBatch(List.of(id));
+  }
+
+  private Message rawMessageOfExactBytes(long byteCount, boolean padded) {
+    String headers = "Content-Type: text/plain; charset=UTF-8\\r\\n\\r\\n";
+    String source = headers + "x".repeat(Math.toIntExact(byteCount - headers.length()));
+    Base64.Encoder encoder =
+        padded ? Base64.getUrlEncoder() : Base64.getUrlEncoder().withoutPadding();
+    return new Message().setRaw(encoder.encodeToString(source.getBytes()));
   }
 }
