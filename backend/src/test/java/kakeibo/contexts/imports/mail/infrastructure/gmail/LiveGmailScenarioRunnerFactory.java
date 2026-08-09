@@ -20,6 +20,7 @@ final class LiveGmailScenarioRunnerFactory {
       Environment environment,
       GmailInboxAdapter inbox,
       MailImportConnectionService service,
+      FreshGmailInboxAdapterFactory freshInboxFactory,
       Clock clock) {
     Assumptions.assumeTrue(
         "true".equals(environment.getProperty("MAIL_IMPORT_LIVE_GATE")),
@@ -36,7 +37,7 @@ final class LiveGmailScenarioRunnerFactory {
     } catch (IllegalArgumentException invalid) {
       throw new IllegalStateException("MAIL_IMPORT_LIVE_USER_ID must be a UUID", invalid);
     }
-    if (inbox == null || service == null)
+    if (inbox == null || service == null || freshInboxFactory == null)
       throw new IllegalStateException(
           "Live Gmail gate requires Spring-wired GmailInboxAdapter and service");
     return new ConfiguredLiveGmailScenarioRunner(
@@ -47,6 +48,7 @@ final class LiveGmailScenarioRunnerFactory {
         userId,
         inbox,
         service,
+        freshInboxFactory,
         new MercariProviderAdapter(),
         clock);
   }

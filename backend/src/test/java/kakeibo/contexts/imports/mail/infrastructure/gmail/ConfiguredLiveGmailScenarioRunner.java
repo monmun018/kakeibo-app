@@ -45,6 +45,7 @@ final class ConfiguredLiveGmailScenarioRunner implements LiveGmailScenarioRunner
   private final UUID userId;
   private final GmailInboxAdapter inbox;
   private final MailImportConnectionService service;
+  private final FreshGmailInboxAdapterFactory freshInboxFactory;
   private final MercariProviderAdapter mercari;
   private final Clock clock;
 
@@ -56,6 +57,7 @@ final class ConfiguredLiveGmailScenarioRunner implements LiveGmailScenarioRunner
       UUID userId,
       GmailInboxAdapter inbox,
       MailImportConnectionService service,
+      FreshGmailInboxAdapterFactory freshInboxFactory,
       MercariProviderAdapter mercari,
       Clock clock) {
     this.mailboxProfile = mailboxProfile;
@@ -65,6 +67,7 @@ final class ConfiguredLiveGmailScenarioRunner implements LiveGmailScenarioRunner
     this.userId = userId;
     this.inbox = inbox;
     this.service = service;
+    this.freshInboxFactory = freshInboxFactory;
     this.mercari = mercari;
     this.clock = clock;
   }
@@ -127,7 +130,7 @@ final class ConfiguredLiveGmailScenarioRunner implements LiveGmailScenarioRunner
     return evidence(
         "redirect",
         redirect.getHost() == null ? GateStatus.FAIL : GateStatus.PASS,
-        observe(connection),
+        Observation.empty(connection.forwardingAddress()),
         redirect,
         List.of());
   }
@@ -167,9 +170,10 @@ final class ConfiguredLiveGmailScenarioRunner implements LiveGmailScenarioRunner
   }
 
   private RedactedGmailEvidence refreshAfterRestart() {
-    // The tagged Gradle task starts a fresh JVM/client; its first authenticated adapter call proves
-    // that the configured refresh credential can obtain an access token after process restart.
-    Observation observation = observe(connection());
+    ConnectionView connection = connection();
+    // This adapter has a new credential instance with an expired access token and the configured
+    // durable refresh token. Its first Gmail search is the restart/refresh evidence.
+    Observation observation = observe(connection, freshInboxFactory.createWithExpiredAccessToken());
     return evidence(
         "refresh-after-restart",
         observation.email() == null ? GateStatus.FAIL : GateStatus.PASS,
@@ -218,19 +222,31 @@ final class ConfiguredLiveGmailScenarioRunner implements LiveGmailScenarioRunner
   }
 
   private Observation observe(ConnectionView connection) {
+    return observe(connection, inbox);
+  }
+
+  /**
+   * Observes through one supplied adapter so restart evidence cannot reuse earlier client state.
+   */
+  private Observation observe(ConnectionView connection, GmailInboxAdapter observedInbox) {
     OffsetDateTime end = OffsetDateTime.now(clock).withOffsetSameInstant(ZoneOffset.UTC);
     EmailPage page =
-        inbox.search(
+        observedInbox.search(
             new EmailSearchRequest(
                 connection.forwardingAddress(), new ImportWindow(end.minusHours(4), end), null));
-    return observe(connection, page);
+    return observe(connection, page, observedInbox);
   }
 
   private Observation observe(ConnectionView connection, EmailPage page) {
+    return observe(connection, page, inbox);
+  }
+
+  private Observation observe(
+      ConnectionView connection, EmailPage page, GmailInboxAdapter observedInbox) {
     List<String> ids = page.externalMessageIds();
     if (ids.isEmpty()) return Observation.empty(connection.forwardingAddress());
-    inbox.getMetadataBatch(ids);
-    List<ExternalEmail> emails = inbox.getRawMessageBatch(ids);
+    observedInbox.getMetadataBatch(ids);
+    List<ExternalEmail> emails = observedInbox.getRawMessageBatch(ids);
     return new Observation(
         connection.forwardingAddress(), emails.isEmpty() ? null : emails.getFirst(), emails);
   }

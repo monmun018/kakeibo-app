@@ -2,7 +2,9 @@ package kakeibo.contexts.imports.mail.infrastructure.gmail;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.platform.config.MailImportProperties;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -16,6 +18,9 @@ import org.springframework.core.env.StandardEnvironment;
 class LiveGmailDiagnosticTest {
   @Autowired private GmailInboxAdapter inbox;
   @Autowired private MailImportConnectionService service;
+  @Autowired private MailImportProperties properties;
+  @Autowired private GmailMimeDecoder decoder;
+  @Autowired private MeterRegistry meters;
 
   @Test
   void recordsOnlyTheSelectedDiagnosticScenario() {
@@ -25,7 +30,11 @@ class LiveGmailDiagnosticTest {
 
     RedactedGmailEvidence evidence =
         LiveGmailScenarioRunnerFactory.create(
-                new StandardEnvironment(), inbox, service, java.time.Clock.systemUTC())
+                new StandardEnvironment(),
+                inbox,
+                service,
+                FreshGmailInboxAdapterFactory.configured(properties, decoder, meters),
+                java.time.Clock.systemUTC())
             .runConfiguredDiagnostic();
 
     assertThat(evidence.status()).isEqualTo(GateStatus.PASS);
