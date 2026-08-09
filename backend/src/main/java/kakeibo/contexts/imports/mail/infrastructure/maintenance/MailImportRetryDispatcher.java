@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
 import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportRunRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -19,6 +20,7 @@ public class MailImportRetryDispatcher {
     this(repository, store, Clock.systemUTC());
   }
 
+  @Autowired
   MailImportRetryDispatcher(
       MailImportRunRepository repository, MailImportRunStore store, Clock clock) {
     this.repository = repository;
