@@ -11,6 +11,7 @@ import io.micrometer.core.instrument.Timer;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -27,10 +28,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
+import kakeibo.contexts.imports.mail.application.port.EmailRequestControl;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
+import kakeibo.contexts.imports.mail.application.port.EmailSliceExpiredException;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** Bounded Gmail implementation that exposes only Mail Import application values. */
@@ -54,19 +58,38 @@ public class GmailInboxAdapter implements EmailInboxPort {
   private final Gmail gmail;
   private final GmailMimeDecoder decoder;
   private final MeterRegistry meters;
+  private final GmailRequestBudget requestBudget;
   private final Map<String, ExternalEmailMetadata> metadataById = new ConcurrentHashMap<>();
   private final Map<String, EmailSearchRequest> searchById = new ConcurrentHashMap<>();
 
   /** Creates an adapter around the preconfigured, readonly Gmail client. */
   public GmailInboxAdapter(Gmail gmail, GmailMimeDecoder decoder, MeterRegistry meters) {
+    this(gmail, decoder, meters, new GmailRequestBudget(Clock.systemUTC()));
+  }
+
+  /** Creates an adapter sharing the request budget installed on the Gmail HTTP client. */
+  @Autowired
+  public GmailInboxAdapter(
+      Gmail gmail,
+      GmailMimeDecoder decoder,
+      MeterRegistry meters,
+      GmailRequestBudget requestBudget) {
     this.gmail = gmail;
     this.decoder = decoder;
     this.meters = meters;
+    this.requestBudget = requestBudget;
   }
 
   /** {@inheritDoc} */
   @Override
   public EmailPage search(EmailSearchRequest request) {
+    return search(request, unboundedControl());
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public EmailPage search(EmailSearchRequest request, EmailRequestControl control) {
+    requireAuthority(control);
     return timed(
         "list",
         () -> {
@@ -80,7 +103,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
           var list =
               gmail.users().messages().list("me").setQ(query).setMaxResults((long) MAX_LIST_SIZE);
           if (request.pageToken() != null) list.setPageToken(request.pageToken());
-          var response = list.execute();
+          var response = requestBudget.call(control.deadline(), list::execute);
           List<String> ids =
               response.getMessages() == null
                   ? List.of()
@@ -97,9 +120,17 @@ public class GmailInboxAdapter implements EmailInboxPort {
   /** {@inheritDoc} */
   @Override
   public List<ExternalEmailMetadata> getMetadataBatch(List<String> externalMessageIds) {
+    return getMetadataBatch(externalMessageIds, unboundedControl());
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<ExternalEmailMetadata> getMetadataBatch(
+      List<String> externalMessageIds, EmailRequestControl control) {
     List<ExternalEmailMetadata> result = new ArrayList<>();
     for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
       for (String id : batch) {
+        requireAuthority(control);
         ExternalEmailMetadata metadata =
             timed(
                 "metadata",
@@ -114,7 +145,8 @@ public class GmailInboxAdapter implements EmailInboxPort {
                               List.of("Delivered-To", "Authentication-Results", "From"))
                           .execute();
                   return metadata(message);
-                });
+                },
+                control);
         metadataById.put(id, metadata);
         result.add(metadata);
       }
@@ -125,9 +157,17 @@ public class GmailInboxAdapter implements EmailInboxPort {
   /** {@inheritDoc} */
   @Override
   public List<ExternalEmail> getRawMessageBatch(List<String> externalMessageIds) {
+    return getRawMessageBatch(externalMessageIds, unboundedControl());
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<ExternalEmail> getRawMessageBatch(
+      List<String> externalMessageIds, EmailRequestControl control) {
     List<ExternalEmail> result = new ArrayList<>();
     for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
       for (String id : batch) {
+        requireAuthority(control);
         ExternalEmailMetadata inspected = metadataById.get(id);
         if (inspected == null
             || inspected.rawSizeBytes() > MAX_RAW_SIZE_BYTES
@@ -149,7 +189,8 @@ public class GmailInboxAdapter implements EmailInboxPort {
                       subject(message.getPayload()),
                       text.plainText(),
                       text.sanitizedHtmlText());
-                }));
+                },
+                control));
       }
     }
     return result.stream().filter(java.util.Objects::nonNull).toList();
@@ -337,6 +378,20 @@ public class GmailInboxAdapter implements EmailInboxPort {
               .tag("operation", operation)
               .register(meters));
     }
+  }
+
+  /** Times a request whose low-level HTTP initialization uses the supplied slice deadline. */
+  private <T> T timed(String operation, IoSupplier<T> supplier, EmailRequestControl control) {
+    return timed(operation, () -> requestBudget.call(control.deadline(), supplier::get));
+  }
+
+  private void requireAuthority(EmailRequestControl control) {
+    if (!control.mayStartRequest()) throw new EmailSliceExpiredException();
+  }
+
+  private EmailRequestControl unboundedControl() {
+    return new EmailRequestControl(
+        OffsetDateTime.now(Clock.systemUTC()).plusSeconds(30), () -> true);
   }
 
   private boolean eligible(String id, ExternalEmailMetadata metadata) {

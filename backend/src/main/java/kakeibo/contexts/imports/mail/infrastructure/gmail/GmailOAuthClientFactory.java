@@ -10,6 +10,7 @@ import com.google.api.services.gmail.GmailScopes;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.time.Clock;
 import java.util.List;
 import kakeibo.platform.config.MailImportProperties;
 import org.springframework.context.annotation.Bean;
@@ -23,7 +24,9 @@ public class GmailOAuthClientFactory {
 
   /** Creates the only Gmail client used by Mail Import from configuration-backed OAuth values. */
   @Bean
-  public Gmail gmail(MailImportProperties properties, MeterRegistry meters) throws Exception {
+  public Gmail gmail(
+      MailImportProperties properties, MeterRegistry meters, GmailRequestBudget requestBudget)
+      throws Exception {
     if (properties.isEnabled()) properties.validateEnabledConfiguration();
     GoogleCredential.Builder builder =
         new GoogleCredential.Builder()
@@ -34,7 +37,7 @@ public class GmailOAuthClientFactory {
     credential.setRefreshToken(properties.getOauthRefreshToken());
     credential = credential.createScoped(READONLY_SCOPE);
     TimedGoogleCredential readonlyCredential = credential;
-    HttpRequestInitializer boundedRequests = boundedRequests(readonlyCredential);
+    HttpRequestInitializer boundedRequests = boundedRequests(readonlyCredential, requestBudget);
     return new Gmail.Builder(
             GoogleNetHttpTransport.newTrustedTransport(),
             GsonFactory.getDefaultInstance(),
@@ -49,6 +52,21 @@ public class GmailOAuthClientFactory {
       credentialInitializer.initialize(request);
       request.setConnectTimeout(5_000);
       request.setReadTimeout(30_000);
+    };
+  }
+
+  /** Creates the thread-confined budget shared by the client initializer and inbox adapter. */
+  @Bean
+  GmailRequestBudget gmailRequestBudget() {
+    return new GmailRequestBudget(Clock.systemUTC());
+  }
+
+  /** Applies credentials before deriving request timeouts from the current worker slice. */
+  static HttpRequestInitializer boundedRequests(
+      HttpRequestInitializer credentialInitializer, GmailRequestBudget requestBudget) {
+    return request -> {
+      credentialInitializer.initialize(request);
+      requestBudget.initialize(request);
     };
   }
 

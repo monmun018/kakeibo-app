@@ -19,7 +19,9 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import kakeibo.contexts.imports.mail.application.port.EmailRequestControl;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
+import kakeibo.contexts.imports.mail.application.port.EmailSliceExpiredException;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.application.port.ImportWindow;
@@ -40,6 +42,22 @@ class GmailInboxAdapterTest {
     when(gmail.users()).thenReturn(users);
     when(users.messages()).thenReturn(messages);
     adapter = new GmailInboxAdapter(gmail, new GmailMimeDecoder(), new SimpleMeterRegistry());
+  }
+
+  @Test
+  void metadataBatchStopsBeforeNextSerializedGetWhenLeaseCallbackFails() throws Exception {
+    Gmail.Users.Messages.Get first = metadataGet("first", 100, instantMillis(12));
+    when(messages.get("me", "first")).thenReturn(first);
+    AtomicInteger authorityChecks = new AtomicInteger();
+    EmailRequestControl control =
+        new EmailRequestControl(
+            OffsetDateTime.now().plusMinutes(1), () -> authorityChecks.incrementAndGet() == 1);
+
+    assertThatThrownBy(() -> adapter.getMetadataBatch(List.of("first", "second"), control))
+        .isInstanceOf(EmailSliceExpiredException.class);
+
+    verify(messages).get("me", "first");
+    verify(messages, never()).get("me", "second");
   }
 
   @Test

@@ -14,7 +14,9 @@ import kakeibo.contexts.imports.mail.application.port.AuthenticityFailed;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
+import kakeibo.contexts.imports.mail.application.port.EmailRequestControl;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
+import kakeibo.contexts.imports.mail.application.port.EmailSliceExpiredException;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
@@ -93,13 +95,18 @@ public class ProcessMailImportRunUseCase {
         runs.claimSlice(runId, workerId, started, started.plusSeconds(75)).orElse(null);
     if (slice == null) return;
     try {
+      if (slice.remainingMessageBudget() == 0) {
+        finish(slice, null, RunStatus.PARTIAL);
+        return;
+      }
       if (expired(slice)) {
         finish(slice, slice.nextPageToken(), RunStatus.PARTIAL);
         return;
       }
       EmailPage page =
           inbox.search(
-              new EmailSearchRequest(slice.alias(), slice.window(), slice.nextPageToken()));
+              new EmailSearchRequest(slice.alias(), slice.window(), slice.nextPageToken()),
+              control(slice));
       int budget = slice.remainingMessageBudget();
       for (List<String> ids : chunks(page.externalMessageIds())) {
         if (!renewIfNeeded(slice)) return;
@@ -108,7 +115,7 @@ public class ProcessMailImportRunUseCase {
           return;
         }
         List<String> eligible = new ArrayList<>();
-        for (ExternalEmailMetadata metadata : inbox.getMetadataBatch(ids)) {
+        for (ExternalEmailMetadata metadata : inbox.getMetadataBatch(ids, control(slice))) {
           if (metadata.rawSizeBytes() > 10_485_760L) {
             if (!items.recordOutcomeInNewTransaction(
                 slice,
@@ -141,7 +148,7 @@ public class ProcessMailImportRunUseCase {
           return;
         }
         List<String> rawEligible = eligible.subList(0, Math.min(eligible.size(), budget));
-        for (ExternalEmail email : inbox.getRawMessageBatch(rawEligible)) {
+        for (ExternalEmail email : inbox.getRawMessageBatch(rawEligible, control(slice))) {
           if (!renewIfNeeded(slice)) return;
           if (expired(slice) || budget-- <= 0) {
             finish(slice, page.nextPageToken(), RunStatus.PARTIAL);
@@ -157,8 +164,8 @@ public class ProcessMailImportRunUseCase {
               result instanceof Parsed parsed ? parsed : null)) return;
           messages.increment();
         }
-        if (rawEligible.size() < eligible.size()) {
-          finish(slice, page.nextPageToken(), RunStatus.PARTIAL);
+        if (budget == 0 || rawEligible.size() < eligible.size()) {
+          finish(slice, null, RunStatus.PARTIAL);
           return;
         }
       }
@@ -167,6 +174,8 @@ public class ProcessMailImportRunUseCase {
       retry(slice, FailureClass.GMAIL_TRANSIENT);
     } catch (GmailPermanentException permanentFailure) {
       retry(slice, FailureClass.GMAIL_PERMANENT);
+    } catch (EmailSliceExpiredException expiredSlice) {
+      finish(slice, null, RunStatus.PARTIAL);
     }
   }
 
@@ -200,6 +209,11 @@ public class ProcessMailImportRunUseCase {
   private boolean renewIfNeeded(ClaimedRunSlice slice) {
     if (now().isBefore(slice.startedAt().plusSeconds(45))) return true;
     return runs.renewLeaseInNewTransaction(slice, now(), now().plusSeconds(75));
+  }
+
+  private EmailRequestControl control(ClaimedRunSlice slice) {
+    return new EmailRequestControl(
+        slice.sliceDeadline(), () -> !expired(slice) && renewIfNeeded(slice));
   }
 
   private OffsetDateTime now() {

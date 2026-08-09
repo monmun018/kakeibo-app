@@ -56,11 +56,11 @@ class ProcessMailImportRunUseCaseTest {
             0,
             now);
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
-    when(inbox.search(any()))
+    when(inbox.search(any(), any()))
         .thenReturn(new EmailPage(List.of("five-hundred", "five-oh-one"), "next-page"));
-    when(inbox.getMetadataBatch(any()))
+    when(inbox.getMetadataBatch(any(), any()))
         .thenReturn(List.of(metadata("five-hundred", now), metadata("five-oh-one", now)));
-    when(inbox.getRawMessageBatch(List.of("five-hundred")))
+    when(inbox.getRawMessageBatch(org.mockito.ArgumentMatchers.eq(List.of("five-hundred")), any()))
         .thenReturn(
             List.of(
                 new ExternalEmail(
@@ -84,12 +84,70 @@ class ProcessMailImportRunUseCaseTest {
             Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
         .process(slice.runId());
 
-    verify(inbox).getRawMessageBatch(List.of("five-hundred"));
+    verify(inbox)
+        .getRawMessageBatch(org.mockito.ArgumentMatchers.eq(List.of("five-hundred")), any());
     verify(items, never())
         .recordOutcomeInNewTransaction(
             any(), org.mockito.ArgumentMatchers.eq("five-oh-one"), any(), any(), any(), any());
+    verify(runs).completeAndAppendContinuationInNewTransaction(slice, null, RunStatus.PARTIAL, now);
+  }
+
+  @Test
+  void exhaustedCapMarksPartialBeforeSearchAndMakesNoNetworkCall() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice base = liveSlice(now, 0);
+    ClaimedRunSlice exhausted =
+        new ClaimedRunSlice(
+            base.runId(),
+            base.leaseGeneration(),
+            base.leaseOwner(),
+            base.sliceDeadline(),
+            base.userId(),
+            base.connectionId(),
+            base.alias(),
+            base.window(),
+            "must-not-continue",
+            500,
+            0,
+            base.runDeadline(),
+            base.attemptCount(),
+            base.startedAt());
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(exhausted));
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            mock(MailImportRunItemStore.class),
+            inbox,
+            List.of(),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+        .process(exhausted.runId());
+
     verify(runs)
-        .completeAndAppendContinuationInNewTransaction(slice, "next-page", RunStatus.PARTIAL, now);
+        .completeAndAppendContinuationInNewTransaction(exhausted, null, RunStatus.PARTIAL, now);
+    org.mockito.Mockito.verifyNoInteractions(inbox);
+  }
+
+  @Test
+  void redeliveryOfTerminalPartialRunCannotClaimAndMakesNoNetworkCall() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    UUID runId = UUID.randomUUID();
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.empty());
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            mock(MailImportRunItemStore.class),
+            inbox,
+            List.of(),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+        .process(runId);
+
+    org.mockito.Mockito.verifyNoInteractions(inbox);
+    verify(runs, never()).completeAndAppendContinuationInNewTransaction(any(), any(), any(), any());
   }
 
   @Test
@@ -103,7 +161,7 @@ class ProcessMailImportRunUseCaseTest {
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
     when(runs.renewLeaseInNewTransaction(org.mockito.ArgumentMatchers.eq(slice), any(), any()))
         .thenReturn(true);
-    when(inbox.search(any()))
+    when(inbox.search(any(), any()))
         .thenAnswer(
             call -> {
               org.assertj.core.api.Assertions.assertThat(
@@ -111,7 +169,7 @@ class ProcessMailImportRunUseCaseTest {
                   .isFalse();
               return new EmailPage(List.of("message"), null);
             });
-    when(inbox.getMetadataBatch(any()))
+    when(inbox.getMetadataBatch(any(), any()))
         .thenAnswer(
             call -> {
               org.assertj.core.api.Assertions.assertThat(
@@ -120,7 +178,7 @@ class ProcessMailImportRunUseCaseTest {
               clock.advanceSeconds(45);
               return List.of(metadata("message", started));
             });
-    when(inbox.getRawMessageBatch(any()))
+    when(inbox.getRawMessageBatch(any(), any()))
         .thenAnswer(
             call -> {
               org.assertj.core.api.Assertions.assertThat(
@@ -135,7 +193,7 @@ class ProcessMailImportRunUseCaseTest {
 
     verify(runs)
         .renewLeaseInNewTransaction(slice, started.plusSeconds(45), started.plusSeconds(120));
-    verify(inbox).getRawMessageBatch(List.of("message"));
+    verify(inbox).getRawMessageBatch(org.mockito.ArgumentMatchers.eq(List.of("message")), any());
     verify(runs)
         .completeAndAppendContinuationInNewTransaction(
             org.mockito.ArgumentMatchers.eq(slice),
@@ -153,8 +211,8 @@ class ProcessMailImportRunUseCaseTest {
     ClaimedRunSlice slice = liveSlice(started, 0);
     MutableClock clock = new MutableClock(started.toInstant());
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
-    when(inbox.search(any())).thenReturn(new EmailPage(List.of("message"), "next-page"));
-    when(inbox.getMetadataBatch(any()))
+    when(inbox.search(any(), any())).thenReturn(new EmailPage(List.of("message"), "next-page"));
+    when(inbox.getMetadataBatch(any(), any()))
         .thenAnswer(
             call -> {
               clock.advanceSeconds(45);
@@ -167,10 +225,11 @@ class ProcessMailImportRunUseCaseTest {
 
     verify(runs)
         .renewLeaseInNewTransaction(slice, started.plusSeconds(45), started.plusSeconds(120));
-    verify(inbox, never()).getRawMessageBatch(any());
+    verify(inbox, never()).getRawMessageBatch(any(), any());
     verify(items, never()).recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any());
     verify(runs, never()).completeAndAppendContinuationInNewTransaction(any(), any(), any(), any());
-    verify(inbox, times(1)).getMetadataBatch(List.of("message"));
+    verify(inbox, times(1))
+        .getMetadataBatch(org.mockito.ArgumentMatchers.eq(List.of("message")), any());
   }
 
   @Test
@@ -223,7 +282,8 @@ class ProcessMailImportRunUseCaseTest {
     OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
     ClaimedRunSlice slice = liveSlice(now, 1);
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
-    when(inbox.search(any())).thenThrow(new GmailUnavailableException(new RuntimeException()));
+    when(inbox.search(any(), any()))
+        .thenThrow(new GmailUnavailableException(new RuntimeException()));
     Random random = mock(Random.class);
     when(random.nextInt(1000)).thenReturn(321);
 
@@ -249,7 +309,8 @@ class ProcessMailImportRunUseCaseTest {
     OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
     ClaimedRunSlice slice = liveSlice(now, 0);
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
-    when(inbox.search(any())).thenThrow(new GmailUnavailableException(new RuntimeException()));
+    when(inbox.search(any(), any()))
+        .thenThrow(new GmailUnavailableException(new RuntimeException()));
     Random random = mock(Random.class);
     when(random.nextInt(1000)).thenReturn(17);
 
@@ -275,7 +336,7 @@ class ProcessMailImportRunUseCaseTest {
     OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
     ClaimedRunSlice slice = liveSlice(now, 0);
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
-    when(inbox.search(any())).thenThrow(new GmailPermanentException(new RuntimeException()));
+    when(inbox.search(any(), any())).thenThrow(new GmailPermanentException(new RuntimeException()));
 
     new ProcessMailImportRunUseCase(
             runs,
@@ -302,7 +363,7 @@ class ProcessMailImportRunUseCaseTest {
     OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
     ClaimedRunSlice slice = liveSlice(now, 0);
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
-    when(inbox.search(any()))
+    when(inbox.search(any(), any()))
         .thenAnswer(
             call -> {
               org.assertj.core.api.Assertions.assertThat(
@@ -310,7 +371,7 @@ class ProcessMailImportRunUseCaseTest {
                   .isFalse();
               return new EmailPage(List.of("message"), null);
             });
-    when(inbox.getMetadataBatch(any()))
+    when(inbox.getMetadataBatch(any(), any()))
         .thenAnswer(
             call -> {
               org.assertj.core.api.Assertions.assertThat(
@@ -328,7 +389,7 @@ class ProcessMailImportRunUseCaseTest {
             Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
         .process(slice.runId());
 
-    verify(inbox, never()).getRawMessageBatch(any());
+    verify(inbox, never()).getRawMessageBatch(any(), any());
   }
 
   private static ClaimedRunSlice liveSlice(OffsetDateTime now, int attemptCount) {

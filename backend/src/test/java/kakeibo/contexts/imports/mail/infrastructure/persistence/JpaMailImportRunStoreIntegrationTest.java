@@ -15,6 +15,7 @@ import java.util.Currency;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -393,6 +394,43 @@ class JpaMailImportRunStoreIntegrationTest {
     MailImportRunEntity persisted = runs.findById(slice.runId()).orElseThrow();
     assertThat(persisted.getStatus()).isEqualTo(RunStatus.QUEUED.name());
     assertThat(persisted.getNextAttemptAt()).isNull();
+    assertThat(
+            outboxEvents.findAll().stream()
+                .filter(event -> event.getAggregateId().equals(slice.runId())))
+        .hasSize(1);
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void concurrentRetryDispatchersMayScanSameCandidateButOnlyOneQueuesAndAppends() throws Exception {
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+    assertThat(
+            runStore.failRetryablyAndReleaseLeaseInNewTransaction(
+                slice, 1, NOW, FailureClass.GMAIL_TRANSIENT))
+        .isTrue();
+    java.util.concurrent.CyclicBarrier scanned = new java.util.concurrent.CyclicBarrier(2);
+
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      Callable<Boolean> dispatch =
+          () -> {
+            List<MailImportRunEntity> candidates =
+                runs.findRetryEligibleForUpdate(
+                    NOW, org.springframework.data.domain.PageRequest.of(0, 100));
+            scanned.await();
+            return candidates.stream()
+                .filter(run -> run.getId().equals(slice.runId()))
+                .map(run -> runStore.claimEligibleRetryAndAppendInNewTransaction(run.getId(), NOW))
+                .anyMatch(Optional::isPresent);
+          };
+      Future<Boolean> first = executor.submit(dispatch);
+      Future<Boolean> second = executor.submit(dispatch);
+
+      assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
+    }
+
+    assertThat(runs.findById(slice.runId()).orElseThrow().getStatus())
+        .isEqualTo(RunStatus.QUEUED.name());
     assertThat(
             outboxEvents.findAll().stream()
                 .filter(event -> event.getAggregateId().equals(slice.runId())))

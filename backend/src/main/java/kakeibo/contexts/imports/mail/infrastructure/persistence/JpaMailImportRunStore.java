@@ -141,23 +141,11 @@ public class JpaMailImportRunStore implements MailImportRunStore {
 
   /** Queues the same retryable run, preserving its import window and pagination state. */
   private Optional<MailImportRun> claimEligibleRetry(UUID runId, OffsetDateTime now) {
-    return runs.findForFence(runId)
-        .filter(
-            run ->
-                RunStatus.FAILED_RETRYABLE.name().equals(run.getStatus())
-                    && run.getAttemptCount() < 3
-                    && run.getNextAttemptAt() != null
-                    && !run.getNextAttemptAt().isAfter(now))
-        .map(
-            prior -> {
-              prior.setStatus(RunStatus.QUEUED.name());
-              prior.setNextAttemptAt(null);
-              prior.setFailureClass(FailureClass.NONE.name());
-              prior.setUpdatedAt(now);
-              outbox.getObject().appendInitialRunQueued(prior.getId(), prior.getUserId(), now);
-              return MailImportRun.queued(
-                  prior.getId(), prior.getUserId(), prior.getConnectionId());
-            });
+    if (runs.queueEligibleRetry(runId, now) != 1) return Optional.empty();
+    MailImportRunEntity queued = runs.findById(runId).orElseThrow();
+    outbox.getObject().appendInitialRunQueued(queued.getId(), queued.getUserId(), now);
+    return Optional.of(
+        MailImportRun.queued(queued.getId(), queued.getUserId(), queued.getConnectionId()));
   }
 
   private static boolean owns(MailImportRunEntity run, ClaimedRunSlice slice) {
