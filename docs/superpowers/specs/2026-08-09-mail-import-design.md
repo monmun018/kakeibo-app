@@ -12,7 +12,7 @@ Kakeibo sở hữu, chủ động chạy import, review candidate và xác nhậ
 Các quyết định đã chốt:
 
 - MVP phục vụ self-host hoặc nhóm user nhỏ.
-- Mailbox trung tâm được cấu hình, giá trị vận hành hiện tại là `kakeibo.dev@gmail.com`.
+- Mailbox trung tâm được cấu hình bằng `MAIL_IMPORT_FORWARDING_MAILBOX`; tài liệu không nêu địa chỉ vận hành. Ví dụ khái niệm: `mail-import@example.invalid`.
 - Mỗi user có một plus alias riêng với opaque `importId` khoảng 100-bit entropy.
 - User không cấp OAuth Gmail cá nhân cho Kakeibo.
 - User phải chủ động bấm import; không có Gmail watch, Pub/Sub hoặc mailbox polling định kỳ.
