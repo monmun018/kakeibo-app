@@ -1,0 +1,271 @@
+package kakeibo.contexts.imports.mail.infrastructure.gmail;
+
+import com.google.api.client.googleapis.json.GoogleJsonResponseException;
+import com.google.api.services.gmail.Gmail;
+import com.google.api.services.gmail.model.Message;
+import com.google.api.services.gmail.model.MessagePart;
+import com.google.api.services.gmail.model.MessagePartHeader;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
+import kakeibo.contexts.imports.mail.application.port.EmailPage;
+import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
+import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
+import org.springframework.stereotype.Component;
+
+/** Bounded Gmail implementation that exposes only Mail Import application values. */
+@Component
+public class GmailInboxAdapter implements EmailInboxPort {
+
+  static final int MAX_LIST_SIZE = 100;
+  static final int MAX_RAW_BATCH_SIZE = 50;
+  static final long MAX_RAW_SIZE_BYTES = 1024 * 1024;
+  private static final Pattern EMAIL =
+      Pattern.compile("[A-Z0-9._%+-]+@[A-Z0-9.-]+", Pattern.CASE_INSENSITIVE);
+  private static final Pattern DKIM =
+      Pattern.compile("dkim=(pass|fail).*?header\\.d=([^\\s;]+)", Pattern.CASE_INSENSITIVE);
+  private final Gmail gmail;
+  private final GmailMimeDecoder decoder;
+  private final MeterRegistry meters;
+  private final Map<String, ExternalEmailMetadata> metadataById = new ConcurrentHashMap<>();
+  private final Map<String, EmailSearchRequest> searchById = new ConcurrentHashMap<>();
+
+  /** Creates an adapter around the preconfigured, readonly Gmail client. */
+  public GmailInboxAdapter(Gmail gmail, GmailMimeDecoder decoder, MeterRegistry meters) {
+    this.gmail = gmail;
+    this.decoder = decoder;
+    this.meters = meters;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public EmailPage search(EmailSearchRequest request) {
+    return timed(
+        "list",
+        () -> {
+          String query =
+              "deliveredto:"
+                  + request.deliveredTo()
+                  + " after:"
+                  + request.window().receivedAfter().toEpochSecond()
+                  + " before:"
+                  + request.window().receivedBefore().toEpochSecond();
+          var list =
+              gmail.users().messages().list("me").setQ(query).setMaxResults((long) MAX_LIST_SIZE);
+          if (request.pageToken() != null) list.setPageToken(request.pageToken());
+          var response = list.execute();
+          List<String> ids =
+              response.getMessages() == null
+                  ? List.of()
+                  : response.getMessages().stream()
+                      .map(Message::getId)
+                      .filter(java.util.Objects::nonNull)
+                      .limit(MAX_LIST_SIZE)
+                      .toList();
+          ids.forEach(id -> searchById.put(id, request));
+          return new EmailPage(ids, response.getNextPageToken());
+        });
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<ExternalEmailMetadata> getMetadataBatch(List<String> externalMessageIds) {
+    List<ExternalEmailMetadata> result = new ArrayList<>();
+    for (String id : bounded(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
+      ExternalEmailMetadata metadata =
+          timed(
+              "metadata",
+              () -> {
+                Message message =
+                    gmail
+                        .users()
+                        .messages()
+                        .get("me", id)
+                        .setFormat("metadata")
+                        .setMetadataHeaders(
+                            List.of("Delivered-To", "Authentication-Results", "From"))
+                        .execute();
+                return metadata(message);
+              });
+      metadataById.put(id, metadata);
+      result.add(metadata);
+    }
+    return List.copyOf(result);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<ExternalEmail> getRawMessageBatch(List<String> externalMessageIds) {
+    List<ExternalEmail> result = new ArrayList<>();
+    for (String id : bounded(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
+      ExternalEmailMetadata inspected = metadataById.get(id);
+      if (inspected == null
+          || inspected.rawSizeBytes() > MAX_RAW_SIZE_BYTES
+          || !eligible(id, inspected)) continue;
+      result.add(
+          timed(
+              "raw",
+              () -> {
+                Message message = gmail.users().messages().get("me", id).setFormat("raw").execute();
+                if (estimatedRawBytes(message.getRaw()) > MAX_RAW_SIZE_BYTES) return null;
+                GmailMimeDecoder.DecodedMail text = decoder.decode(message);
+                return new ExternalEmail(
+                    id,
+                    internalDate(message),
+                    inspected.normalizedDeliveryRecipients(),
+                    inspected.authenticationEvidence(),
+                    fingerprint(message.getRaw()),
+                    subject(message.getPayload()),
+                    text.plainText(),
+                    text.sanitizedHtmlText());
+              }));
+    }
+    return result.stream().filter(java.util.Objects::nonNull).toList();
+  }
+
+  private ExternalEmailMetadata metadata(Message message) {
+    MessagePart payload = message.getPayload();
+    return new ExternalEmailMetadata(
+        message.getId(),
+        internalDate(message),
+        recipients(headers(payload, "Delivered-To")),
+        message.getSizeEstimate() == null ? Long.MAX_VALUE : message.getSizeEstimate(),
+        evidence(payload));
+  }
+
+  private HeaderAuthenticationEvidence evidence(MessagePart payload) {
+    List<MessagePartHeader> headers =
+        payload == null || payload.getHeaders() == null ? List.of() : payload.getHeaders();
+    String auth = String.join(" ", headers(headers, "Authentication-Results"));
+    Matcher dkim = DKIM.matcher(auth);
+    boolean dkimPass = dkim.find() && "pass".equalsIgnoreCase(dkim.group(1));
+    String dkimDomain = dkimPass ? dkim.group(2).toLowerCase(Locale.ROOT) : null;
+    String from = recipients(headers(headers, "From")).stream().findFirst().orElse(null);
+    boolean dmarcPass = auth.toLowerCase(Locale.ROOT).contains("dmarc=pass");
+    return new HeaderAuthenticationEvidence(
+        from,
+        headers.stream()
+            .map(MessagePartHeader::getName)
+            .filter(java.util.Objects::nonNull)
+            .toList(),
+        dkimDomain,
+        dkimPass,
+        dmarcPass,
+        dmarcPass,
+        recipients(headers(headers, "Delivered-To")).size() != 1);
+  }
+
+  private List<String> headers(MessagePart payload, String name) {
+    return payload == null ? List.of() : headers(payload.getHeaders(), name);
+  }
+
+  private List<String> headers(List<MessagePartHeader> headers, String name) {
+    if (headers == null) return List.of();
+    return headers.stream()
+        .filter(header -> name.equalsIgnoreCase(header.getName()))
+        .map(MessagePartHeader::getValue)
+        .filter(java.util.Objects::nonNull)
+        .toList();
+  }
+
+  private List<String> recipients(Collection<String> values) {
+    LinkedHashSet<String> recipients = new LinkedHashSet<>();
+    for (String value : values) {
+      Matcher matcher = EMAIL.matcher(value);
+      while (matcher.find()) recipients.add(matcher.group().toLowerCase(Locale.ROOT));
+    }
+    return List.copyOf(recipients);
+  }
+
+  private String subject(MessagePart payload) {
+    return headers(payload, "Subject").stream().findFirst().orElse("");
+  }
+
+  private OffsetDateTime internalDate(Message message) {
+    return message.getInternalDate() == null
+        ? null
+        : OffsetDateTime.ofInstant(Instant.ofEpochMilli(message.getInternalDate()), ZoneOffset.UTC);
+  }
+
+  private long estimatedRawBytes(String raw) {
+    return raw == null ? Long.MAX_VALUE : ((long) raw.length() * 3) / 4;
+  }
+
+  private String fingerprint(String raw) {
+    if (raw == null || estimatedRawBytes(raw) > MAX_RAW_SIZE_BYTES) return "";
+    try {
+      byte[] decoded = Base64.getUrlDecoder().decode(raw);
+      return java.util.HexFormat.of()
+          .formatHex(MessageDigest.getInstance("SHA-256").digest(decoded));
+    } catch (IllegalArgumentException | NoSuchAlgorithmException exception) {
+      return "";
+    }
+  }
+
+  private List<String> bounded(List<String> ids, int max) {
+    return ids == null
+        ? List.of()
+        : ids.stream().filter(java.util.Objects::nonNull).limit(max).toList();
+  }
+
+  private <T> T timed(String operation, IoSupplier<T> supplier) {
+    Timer.Sample sample = Timer.start(meters);
+    try {
+      T result = supplier.get();
+      request(operation, "success");
+      return result;
+    } catch (IOException exception) {
+      request(operation, "failure");
+      if (exception instanceof GoogleJsonResponseException response
+          && response.getStatusCode() < 500) throw new GmailPermanentException(exception);
+      throw new GmailUnavailableException(exception);
+    } finally {
+      sample.stop(
+          Timer.builder("kakeibo_mail_import_gmail_duration_seconds")
+              .tag("operation", operation)
+              .register(meters));
+    }
+  }
+
+  private boolean eligible(String id, ExternalEmailMetadata metadata) {
+    EmailSearchRequest request = searchById.get(id);
+    if (request == null) return true;
+    return metadata.normalizedDeliveryRecipients().stream()
+            .anyMatch(recipient -> recipient.equalsIgnoreCase(request.deliveredTo()))
+        && metadata.internalDate() != null
+        && metadata.internalDate().isAfter(request.window().receivedAfter())
+        && metadata.internalDate().isBefore(request.window().receivedBefore());
+  }
+
+  private void request(String operation, String outcome) {
+    Counter.builder("kakeibo_mail_import_gmail_requests_total")
+        .tag("operation", operation)
+        .tag("outcome", outcome)
+        .register(meters)
+        .increment();
+  }
+
+  @FunctionalInterface
+  private interface IoSupplier<T> {
+    T get() throws IOException;
+  }
+}
