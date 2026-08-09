@@ -251,6 +251,28 @@ class JpaMailImportRunStoreIntegrationTest {
 
   @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void candidateReadQueriesNeverExposeAnotherUsersRecord() {
+    UUID owner = createUser();
+    UUID otherUser = createUser();
+    MailImportCandidateEntity candidate =
+        createCandidate(owner, LocalDate.of(2026, 8, 3), NOW.plusHours(3), "owned-candidate");
+
+    assertThat(candidateStore.findByUserId(owner, candidate.getId())).isPresent();
+    assertThat(candidateStore.findByUserId(otherUser, candidate.getId())).isEmpty();
+    assertThat(
+            candidateStore
+                .findPage(
+                    otherUser,
+                    CandidateStatus.PENDING_REVIEW,
+                    null,
+                    50,
+                    CandidateSort.TRANSACTION_DATE_DESC)
+                .items())
+        .isEmpty();
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void purgeKeepsEveryRecordAtItsExactCutoff() {
     UUID userId = createUser();
     OffsetDateTime cutoff = NOW.minusDays(90);

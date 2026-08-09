@@ -14,6 +14,9 @@ import kakeibo.contexts.imports.EncryptedPdfException;
 import kakeibo.contexts.imports.ParseFailureException;
 import kakeibo.contexts.imports.UnsupportedFormatException;
 import kakeibo.contexts.imports.application.ImportConflictException;
+import kakeibo.contexts.imports.mail.application.MailImportAccountCurrencyMismatchException;
+import kakeibo.contexts.imports.mail.application.MailImportCandidateNotReviewableException;
+import kakeibo.contexts.imports.mail.application.MailImportCandidateVersionConflictException;
 import kakeibo.contexts.imports.mail.application.MailImportConnectionNotReadyException;
 import kakeibo.contexts.imports.mail.application.MailImportFeatureDisabledException;
 import kakeibo.contexts.imports.mail.application.MailImportVerificationExpiredException;
@@ -162,6 +165,27 @@ public class GlobalExceptionHandler {
     return stableMailImportError(request, HttpStatus.GONE, "MAIL_IMPORT_VERIFICATION_EXPIRED", ex);
   }
 
+  @ExceptionHandler(MailImportCandidateVersionConflictException.class)
+  public ResponseEntity<ApiErrorResponse> handleMailImportCandidateVersionConflict(
+      MailImportCandidateVersionConflictException ex, HttpServletRequest request) {
+    return stableMailImportError(
+        request, HttpStatus.CONFLICT, "MAIL_IMPORT_CANDIDATE_VERSION_CONFLICT", ex);
+  }
+
+  @ExceptionHandler(MailImportCandidateNotReviewableException.class)
+  public ResponseEntity<ApiErrorResponse> handleMailImportCandidateNotReviewable(
+      MailImportCandidateNotReviewableException ex, HttpServletRequest request) {
+    return stableMailImportError(
+        request, HttpStatus.CONFLICT, "MAIL_IMPORT_CANDIDATE_NOT_REVIEWABLE", ex);
+  }
+
+  @ExceptionHandler(MailImportAccountCurrencyMismatchException.class)
+  public ResponseEntity<ApiErrorResponse> handleMailImportAccountCurrencyMismatch(
+      MailImportAccountCurrencyMismatchException ex, HttpServletRequest request) {
+    return stableMailImportError(
+        request, HttpStatus.UNPROCESSABLE_CONTENT, "MAIL_IMPORT_ACCOUNT_CURRENCY_MISMATCH", ex);
+  }
+
   @ExceptionHandler({UnsupportedFormatException.class, EncryptedPdfException.class})
   public ResponseEntity<ApiErrorResponse> handleUnsupported(
       RuntimeException ex, HttpServletRequest request) {
@@ -252,6 +276,10 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(IllegalArgumentException.class)
   public ResponseEntity<ApiErrorResponse> handleBadRequest(
       IllegalArgumentException ex, HttpServletRequest request) {
+    if ("MAIL_IMPORT_LIMIT_EXCEEDED".equals(ex.getMessage())) {
+      return stableMailImportError(
+          request, HttpStatus.BAD_REQUEST, "MAIL_IMPORT_LIMIT_EXCEEDED", ex);
+    }
     logWarn(request, HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex);
     return ResponseEntity.badRequest().body(ApiErrorResponse.of("BAD_REQUEST", ex.getMessage()));
   }

@@ -73,12 +73,32 @@ public class JpaMailImportCandidateStore implements MailImportCandidateReviewSto
   }
 
   @Override
+  public void updateReview(
+      UUID candidateId, CandidateReviewUpdate update, java.time.OffsetDateTime updatedAt) {
+    MailImportCandidateEntity candidate = candidates.getReferenceById(candidateId);
+    candidate.setAmount(update.amount());
+    candidate.setTransactionDate(update.transactionDate());
+    candidate.setMerchant(update.merchant());
+    candidate.setAccountId(update.accountId());
+    candidate.setCategoryId(update.categoryId());
+    candidate.setNote(update.note());
+    candidate.setUpdatedAt(updatedAt);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public java.util.Optional<CandidateView> findByUserId(UUID userId, UUID candidateId) {
+    return candidates.findByIdAndUserId(candidateId, userId).map(this::toView);
+  }
+
+  @Override
   public boolean deferForDeletedTransaction(
       UUID userId, UUID transactionId, java.time.OffsetDateTime updatedAt) {
     return candidates.deferForDeletedTransaction(userId, transactionId, updatedAt) == 1;
   }
 
   /** Returns a limit-plus-one tuple page so edits before the cursor cannot cause skipped rows. */
+  @Override
   @Transactional(readOnly = true)
   public CandidatePage findPage(
       UUID userId, CandidateStatus status, CandidateCursor cursor, int limit, CandidateSort sort) {

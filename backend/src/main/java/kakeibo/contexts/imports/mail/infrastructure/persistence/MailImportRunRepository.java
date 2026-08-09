@@ -61,6 +61,10 @@ public interface MailImportRunRepository extends JpaRepository<MailImportRunEnti
 
   Optional<MailImportRunEntity> findById(UUID id);
 
+  Optional<MailImportRunEntity> findByIdAndUserId(UUID id, UUID userId);
+
+  List<MailImportRunEntity> findByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);
+
   @Query(
       "select r from MailImportRunEntity r where r.connectionId = :connectionId and r.status in ('QUEUED', 'RUNNING', 'FAILED_RETRYABLE') order by r.createdAt asc")
   List<MailImportRunEntity> findActiveByConnectionId(@Param("connectionId") UUID connectionId);

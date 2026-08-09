@@ -72,6 +72,27 @@ public class MailImportCandidateService {
     return new CandidateActionResult(candidate.id(), "CONFIRMED", nextVersion);
   }
 
+  /** Confirms an already completed review using the values persisted by the preceding PATCH. */
+  @Transactional
+  public CandidateActionResult confirm(UUID userId, UUID candidateId, long expectedVersion) {
+    LockedCandidate candidate = requireLockedOwned(userId, candidateId);
+    requireVersion(candidate, expectedVersion);
+    return confirm(userId, candidateId, expectedVersion, reviewUpdate(candidate));
+  }
+
+  /** Applies editable review fields while retaining the candidate in its current review state. */
+  @Transactional
+  public CandidateActionResult update(
+      UUID userId, UUID candidateId, long expectedVersion, CandidateReviewUpdate update) {
+    LockedCandidate candidate = requireLockedOwned(userId, candidateId);
+    requireVersion(candidate, expectedVersion);
+    requireReviewable(candidate);
+    requireCompleteReview(update);
+    long nextVersion = candidate.version() + 1;
+    candidates.updateReview(candidate.id(), update, OffsetDateTime.now());
+    return new CandidateActionResult(candidate.id(), candidate.status(), nextVersion);
+  }
+
   /** Defers a candidate without creating a Ledger transaction. */
   @Transactional
   public CandidateActionResult defer(UUID userId, UUID candidateId, long expectedVersion) {
@@ -107,6 +128,28 @@ public class MailImportCandidateService {
       }
     }
     return new BulkCandidateActionResult(outcomes);
+  }
+
+  /** Confirms selected candidates using their persisted review values in isolated transactions. */
+  public BulkCandidateActionResult bulkConfirm(
+      UUID userId, java.util.List<BulkCandidateAction> actions) {
+    return bulk(userId, actions, (id, version) -> confirm(userId, id, version));
+  }
+
+  /**
+   * Defers selected candidates independently so a stale item cannot roll back the remaining page.
+   */
+  public BulkCandidateActionResult bulkDefer(
+      UUID userId, java.util.List<BulkCandidateAction> actions) {
+    return bulk(userId, actions, (id, version) -> defer(userId, id, version));
+  }
+
+  /**
+   * Discards selected candidates independently so a stale item cannot roll back the remaining page.
+   */
+  public BulkCandidateActionResult bulkDiscard(
+      UUID userId, java.util.List<BulkCandidateAction> actions) {
+    return bulk(userId, actions, (id, version) -> discard(userId, id, version));
   }
 
   /** Discards a reviewable candidate so it leaves the default review queue. */
@@ -166,6 +209,45 @@ public class MailImportCandidateService {
       throw new IllegalArgumentException(
           "Candidate review requires amount, date, merchant and account");
     }
+  }
+
+  private CandidateReviewUpdate reviewUpdate(LockedCandidate candidate) {
+    return new CandidateReviewUpdate(
+        candidate.amount(),
+        candidate.transactionDate(),
+        candidate.merchant(),
+        candidate.accountId(),
+        candidate.categoryId(),
+        candidate.note());
+  }
+
+  private BulkCandidateActionResult bulk(
+      UUID userId, java.util.List<BulkCandidateAction> actions, CandidateAction operation) {
+    if (actions == null || actions.isEmpty() || actions.size() > 50) {
+      throw new IllegalArgumentException("MAIL_IMPORT_LIMIT_EXCEEDED");
+    }
+    if (requiresNewTransaction == null) {
+      throw new IllegalStateException("Bulk actions require an application transaction manager");
+    }
+    java.util.List<BulkCandidateOutcome> outcomes = new java.util.ArrayList<>();
+    for (BulkCandidateAction action : actions) {
+      try {
+        CandidateActionResult result =
+            requiresNewTransaction.execute(
+                ignored -> operation.apply(action.candidateId(), action.expectedVersion()));
+        outcomes.add(new BulkCandidateOutcome(action.candidateId(), "SUCCEEDED", result.version()));
+      } catch (MailImportCandidateVersionConflictException exception) {
+        outcomes.add(new BulkCandidateOutcome(action.candidateId(), "VERSION_CONFLICT", null));
+      } catch (RuntimeException exception) {
+        outcomes.add(new BulkCandidateOutcome(action.candidateId(), "FAILED", null));
+      }
+    }
+    return new BulkCandidateActionResult(outcomes);
+  }
+
+  @FunctionalInterface
+  private interface CandidateAction {
+    CandidateActionResult apply(UUID candidateId, long expectedVersion);
   }
 
   /** Stable result for an individual review lifecycle action. */

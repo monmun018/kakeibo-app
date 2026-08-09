@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
+import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
 
 /** Persistence boundary for locked candidate review transitions and deletion-event idempotency. */
 public interface MailImportCandidateReviewStore {
@@ -29,6 +30,16 @@ public interface MailImportCandidateReviewStore {
       OffsetDateTime discardedAt,
       long nextVersion,
       OffsetDateTime updatedAt);
+
+  /** Updates review fields without changing the candidate lifecycle state. */
+  void updateReview(UUID candidateId, CandidateReviewUpdate update, OffsetDateTime updatedAt);
+
+  /** Returns a user-scoped candidate projection without exposing another user's record. */
+  Optional<CandidateView> findByUserId(UUID userId, UUID candidateId);
+
+  /** Returns a cursor page scoped to one authenticated user. */
+  CandidatePage findPage(
+      UUID userId, CandidateStatus status, CandidateCursor cursor, int limit, CandidateSort sort);
 
   /** Applies the conditional Ledger-deletion transition once, returning whether a row changed. */
   boolean deferForDeletedTransaction(UUID userId, UUID transactionId, OffsetDateTime updatedAt);

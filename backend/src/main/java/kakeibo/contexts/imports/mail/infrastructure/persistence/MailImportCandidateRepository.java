@@ -17,6 +17,8 @@ public interface MailImportCandidateRepository
   @Query("select c from MailImportCandidateEntity c where c.id = :candidateId")
   Optional<MailImportCandidateEntity> findByIdForUpdate(@Param("candidateId") UUID candidateId);
 
+  Optional<MailImportCandidateEntity> findByIdAndUserId(UUID id, UUID userId);
+
   Optional<MailImportCandidateEntity>
       findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
           UUID userId, String provider, String providerMessageType, String providerTransactionId);
