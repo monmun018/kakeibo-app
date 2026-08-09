@@ -135,6 +135,7 @@ public class ProcessMailImportRunUseCase {
           eligible.add(metadata.externalMessageId());
         }
         if (eligible.isEmpty()) continue;
+        if (!renewIfNeeded(slice)) return;
         if (expired(slice)) {
           finish(slice, page.nextPageToken(), RunStatus.PARTIAL);
           return;

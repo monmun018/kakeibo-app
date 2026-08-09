@@ -38,6 +38,7 @@ import kakeibo.contexts.imports.mail.infrastructure.messaging.MailImportMessagin
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -392,7 +393,120 @@ class JpaMailImportRunStoreIntegrationTest {
     MailImportRunEntity persisted = runs.findById(slice.runId()).orElseThrow();
     assertThat(persisted.getStatus()).isEqualTo(RunStatus.QUEUED.name());
     assertThat(persisted.getNextAttemptAt()).isNull();
-    assertThat(outboxEvents.findAll()).hasSize(1);
+    assertThat(
+            outboxEvents.findAll().stream()
+                .filter(event -> event.getAggregateId().equals(slice.runId())))
+        .hasSize(1);
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void renewLeaseRejectsTheExactExpiryBoundaryInPostgres() {
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+    OffsetDateTime expiry = NOW.plusMinutes(1);
+
+    assertThat(runStore.renewLeaseInNewTransaction(slice, expiry, expiry.plusSeconds(75)))
+        .isFalse();
+
+    entityManager.clear();
+    MailImportRunEntity persisted = runs.findById(slice.runId()).orElseThrow();
+    assertThat(persisted.getLeaseOwner()).isEqualTo(slice.leaseOwner());
+    assertThat(persisted.getLeaseGeneration()).isEqualTo(slice.leaseGeneration());
+    assertThat(persisted.getLeaseUntil()).isEqualTo(expiry);
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void continuationCompletionRollsBackWhenOutboxProviderIsMissing() {
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+
+    assertThatThrownBy(
+            () ->
+                runStoreWithOutbox(null)
+                    .completeAndAppendContinuationInNewTransaction(
+                        slice, "page-2", RunStatus.PARTIAL, NOW.plusSeconds(1)))
+        .isInstanceOf(RuntimeException.class);
+
+    assertRunStayedRunningWithoutOutbox(slice.runId());
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void continuationCompletionRollsBackWhenOutboxAppendThrows() {
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+
+    assertThatThrownBy(
+            () ->
+                runStoreWithOutbox(throwingOutbox())
+                    .completeAndAppendContinuationInNewTransaction(
+                        slice, "page-2", RunStatus.PARTIAL, NOW.plusSeconds(1)))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("outbox unavailable");
+
+    assertRunStayedRunningWithoutOutbox(slice.runId());
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void retryPromotionRollsBackWhenOutboxProviderIsMissing() {
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+    assertThat(
+            runStore.failRetryablyAndReleaseLeaseInNewTransaction(
+                slice, 1, NOW, FailureClass.GMAIL_TRANSIENT))
+        .isTrue();
+
+    assertThatThrownBy(
+            () ->
+                runStoreWithOutbox(null)
+                    .claimEligibleRetryAndAppendInNewTransaction(slice.runId(), NOW))
+        .isInstanceOf(RuntimeException.class);
+
+    assertRetryStayedEligibleWithoutOutbox(slice.runId());
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void retryPromotionRollsBackWhenOutboxAppendThrows() {
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+    assertThat(
+            runStore.failRetryablyAndReleaseLeaseInNewTransaction(
+                slice, 1, NOW, FailureClass.GMAIL_TRANSIENT))
+        .isTrue();
+
+    assertThatThrownBy(
+            () ->
+                runStoreWithOutbox(throwingOutbox())
+                    .claimEligibleRetryAndAppendInNewTransaction(slice.runId(), NOW))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("outbox unavailable");
+
+    assertRetryStayedEligibleWithoutOutbox(slice.runId());
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void continuationCompletionCommitsThePageTokenAndExactlyOneOutboxEventTogether() {
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+
+    assertThat(
+            runStore.completeAndAppendContinuationInNewTransaction(
+                slice, "page-2", RunStatus.PARTIAL, NOW.plusSeconds(1)))
+        .isTrue();
+
+    entityManager.clear();
+    MailImportRunEntity persisted = runs.findById(slice.runId()).orElseThrow();
+    assertThat(persisted.getStatus()).isEqualTo(RunStatus.QUEUED.name());
+    assertThat(persisted.getNextPageToken()).isEqualTo("page-2");
+    assertThat(
+            outboxEvents.findAll().stream()
+                .filter(event -> event.getAggregateId().equals(slice.runId())))
+        .hasSize(1);
   }
 
   @Test
@@ -593,6 +707,51 @@ class JpaMailImportRunStoreIntegrationTest {
                 .toUpperCase(Locale.ROOT)
                 .replaceAll("[0189]", "B"))
         .substring(0, 20);
+  }
+
+  private JpaMailImportRunStore runStoreWithOutbox(
+      kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort configuredOutbox) {
+    StaticListableBeanFactory factory = new StaticListableBeanFactory();
+    if (configuredOutbox != null) factory.addBean("testOutbox", configuredOutbox);
+    return new JpaMailImportRunStore(
+        runs,
+        connections,
+        runItems,
+        factory.getBeanProvider(
+            kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort.class),
+        transactionManager);
+  }
+
+  private static kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort
+      throwingOutbox() {
+    return new kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort() {
+      @Override
+      public void appendInitialRunQueued(UUID runId, UUID userId, OffsetDateTime occurredAt) {
+        throw new IllegalStateException("outbox unavailable");
+      }
+
+      @Override
+      public boolean appendContinuationQueued(ClaimedRunSlice slice, OffsetDateTime occurredAt) {
+        throw new IllegalStateException("outbox unavailable");
+      }
+    };
+  }
+
+  private void assertRunStayedRunningWithoutOutbox(UUID runId) {
+    entityManager.clear();
+    MailImportRunEntity persisted = runs.findById(runId).orElseThrow();
+    assertThat(persisted.getStatus()).isEqualTo(RunStatus.RUNNING.name());
+    assertThat(persisted.getNextPageToken()).isNull();
+    assertThat(outboxEvents.findAll()).noneMatch(event -> event.getAggregateId().equals(runId));
+  }
+
+  private void assertRetryStayedEligibleWithoutOutbox(UUID runId) {
+    entityManager.clear();
+    MailImportRunEntity persisted = runs.findById(runId).orElseThrow();
+    assertThat(persisted.getStatus()).isEqualTo(RunStatus.FAILED_RETRYABLE.name());
+    assertThat(persisted.getNextAttemptAt()).isEqualTo(NOW);
+    assertThat(persisted.getFailureClass()).isEqualTo(FailureClass.GMAIL_TRANSIENT.name());
+    assertThat(outboxEvents.findAll()).noneMatch(event -> event.getAggregateId().equals(runId));
   }
 
   private static List<String> mailImportTables(Connection connection) throws Exception {

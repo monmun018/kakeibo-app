@@ -3,6 +3,7 @@ package kakeibo.contexts.imports.mail.application;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -15,9 +16,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
 import kakeibo.contexts.imports.mail.application.port.ImportWindow;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunItemStore;
@@ -29,6 +32,87 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class ProcessMailImportRunUseCaseTest {
+  @Test
+  void renewsTheSameFenceBeforeRawFetchAfterFortyFiveSecondsAndContinuesOutsideTransaction() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime started = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(started, 0);
+    MutableClock clock = new MutableClock(started.toInstant());
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(runs.renewLeaseInNewTransaction(org.mockito.ArgumentMatchers.eq(slice), any(), any()))
+        .thenReturn(true);
+    when(inbox.search(any()))
+        .thenAnswer(
+            call -> {
+              org.assertj.core.api.Assertions.assertThat(
+                      TransactionSynchronizationManager.isActualTransactionActive())
+                  .isFalse();
+              return new EmailPage(List.of("message"), null);
+            });
+    when(inbox.getMetadataBatch(any()))
+        .thenAnswer(
+            call -> {
+              org.assertj.core.api.Assertions.assertThat(
+                      TransactionSynchronizationManager.isActualTransactionActive())
+                  .isFalse();
+              clock.advanceSeconds(45);
+              return List.of(metadata("message", started));
+            });
+    when(inbox.getRawMessageBatch(any()))
+        .thenAnswer(
+            call -> {
+              org.assertj.core.api.Assertions.assertThat(
+                      TransactionSynchronizationManager.isActualTransactionActive())
+                  .isFalse();
+              return List.of();
+            });
+
+    new ProcessMailImportRunUseCase(
+            runs, items, inbox, List.of(), new SimpleMeterRegistry(), clock, new Random(1))
+        .process(slice.runId());
+
+    verify(runs)
+        .renewLeaseInNewTransaction(slice, started.plusSeconds(45), started.plusSeconds(120));
+    verify(inbox).getRawMessageBatch(List.of("message"));
+    verify(runs)
+        .completeAndAppendContinuationInNewTransaction(
+            org.mockito.ArgumentMatchers.eq(slice),
+            org.mockito.ArgumentMatchers.isNull(),
+            org.mockito.ArgumentMatchers.eq(RunStatus.SUCCEEDED),
+            org.mockito.ArgumentMatchers.eq(started.plusSeconds(45)));
+  }
+
+  @Test
+  void failedRenewalAtTheFortyFiveSecondBoundaryStopsBeforeRawFetchOrAnyLaterWrite() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime started = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(started, 0);
+    MutableClock clock = new MutableClock(started.toInstant());
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any())).thenReturn(new EmailPage(List.of("message"), "next-page"));
+    when(inbox.getMetadataBatch(any()))
+        .thenAnswer(
+            call -> {
+              clock.advanceSeconds(45);
+              return List.of(metadata("message", started));
+            });
+
+    new ProcessMailImportRunUseCase(
+            runs, items, inbox, List.of(), new SimpleMeterRegistry(), clock, new Random(1))
+        .process(slice.runId());
+
+    verify(runs)
+        .renewLeaseInNewTransaction(slice, started.plusSeconds(45), started.plusSeconds(120));
+    verify(inbox, never()).getRawMessageBatch(any());
+    verify(items, never()).recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any());
+    verify(runs, never()).completeAndAppendContinuationInNewTransaction(any(), any(), any(), any());
+    verify(inbox, times(1)).getMetadataBatch(List.of("message"));
+  }
+
   @Test
   void deadlineStopsBeforeAnyGmailNetworkCallAndMarksRunPartial() {
     MailImportRunStore runs = mock(MailImportRunStore.class);
@@ -203,5 +287,37 @@ class ProcessMailImportRunUseCaseTest {
         now.plusMinutes(10),
         attemptCount,
         now);
+  }
+
+  private static ExternalEmailMetadata metadata(String messageId, OffsetDateTime now) {
+    return new ExternalEmailMetadata(messageId, now, List.of("alias@example.com"), 1, null);
+  }
+
+  /** Mutable clock restricted to deterministic elapsed-time worker tests. */
+  private static final class MutableClock extends Clock {
+    private final AtomicReference<Instant> instant;
+
+    private MutableClock(Instant instant) {
+      this.instant = new AtomicReference<>(instant);
+    }
+
+    @Override
+    public ZoneOffset getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(java.time.ZoneId zone) {
+      return this;
+    }
+
+    @Override
+    public Instant instant() {
+      return instant.get();
+    }
+
+    private void advanceSeconds(long seconds) {
+      instant.updateAndGet(current -> current.plusSeconds(seconds));
+    }
   }
 }
