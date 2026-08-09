@@ -65,6 +65,11 @@ public class JpaMailImportConnectionStore implements MailImportConnectionStore {
     return sessions.findLockedById(id).map(this::session);
   }
 
+  @Override
+  public Optional<VerificationSession> findVerification(UUID id) {
+    return sessions.findById(id).map(this::session);
+  }
+
   public VerificationSession createVerification(
       UUID connectionId,
       String messageId,
@@ -81,6 +86,37 @@ public class JpaMailImportConnectionStore implements MailImportConnectionStore {
     e.setExpiresAt(expiresAt);
     e.setCreatedAt(createdAt);
     return session(sessions.save(e));
+  }
+
+  @Override
+  public Optional<VerificationSession> recordVerificationIfCurrent(
+      Connection expectedConnection,
+      String messageId,
+      OffsetDateTime messageInternalDate,
+      String fingerprint,
+      OffsetDateTime expiresAt,
+      OffsetDateTime createdAt) {
+    return requiresNew.execute(
+        ignored -> {
+          var connection = connections.findLockedById(expectedConnection.id()).orElse(null);
+          if (connection == null
+              || !connection.getUserId().equals(expectedConnection.userId())
+              || !connection.getImportId().equals(expectedConnection.importId())
+              || !(ConnectionStatus.ADDRESS_ISSUED.name().equals(connection.getStatus())
+                  || ConnectionStatus.VERIFICATION_READY.name().equals(connection.getStatus())))
+            return Optional.empty();
+          MailImportVerificationSessionEntity session = new MailImportVerificationSessionEntity();
+          session.setId(UuidCreator.getTimeOrderedEpoch());
+          session.setConnectionId(connection.getId());
+          session.setMessageId(messageId);
+          session.setMessageInternalDate(messageInternalDate);
+          session.setLinkFingerprint(fingerprint);
+          session.setExpiresAt(expiresAt);
+          session.setCreatedAt(createdAt);
+          connection.setStatus(ConnectionStatus.VERIFICATION_READY.name());
+          connections.save(connection);
+          return Optional.of(session(sessions.save(session)));
+        });
   }
 
   public void update(VerificationSession s) {
@@ -106,12 +142,25 @@ public class JpaMailImportConnectionStore implements MailImportConnectionStore {
   }
 
   @Override
+  public Optional<VerificationSession> consumeVerificationRedirect(
+      UUID userId, UUID sessionId, OffsetDateTime now) {
+    return requiresNew.execute(
+        ignored -> {
+          if (sessions.consumeVerificationRedirect(userId, sessionId, now) != 1)
+            return Optional.empty();
+          return sessions.findById(sessionId).map(this::session);
+        });
+  }
+
+  @Override
   public Optional<Connection> transitionConsumedRedirect(
       UUID userId, UUID sessionId, OffsetDateTime now) {
     return requiresNew.execute(
         ignored -> {
           var session = sessions.findLockedById(sessionId).orElse(null);
-          if (session == null || session.getConsumedAt() == null) return Optional.empty();
+          if (session == null
+              || (session.getConsumedAt() == null && session.getRedirectNonceConsumedAt() == null))
+            return Optional.empty();
           var connection = connections.findLockedById(session.getConnectionId()).orElse(null);
           if (connection == null
               || !connection.getUserId().equals(userId)

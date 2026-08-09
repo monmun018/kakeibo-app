@@ -56,7 +56,8 @@ public class MailImportConnectionService {
         .orElseGet(() -> view(store.create(userId, alias(), now())));
   }
 
-  @Transactional
+  @org.springframework.transaction.annotation.Transactional(
+      propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
   public VerificationCheckResult checkVerification(UUID userId) {
     enabled();
     var c = current(userId);
@@ -80,37 +81,39 @@ public class MailImportConnectionService {
     if (found.isEmpty()) return new VerificationCheckResult(null, c.status(), false);
     var e = found.orElseThrow();
     var s =
-        store.createVerification(
-            c.id(),
-            e.externalMessageId(),
-            e.internalDate(),
-            hash(uri(e).orElseThrow().toString()),
-            now().plusMinutes(10),
-            now());
-    if (c.status() == ConnectionStatus.ADDRESS_ISSUED)
-      store.update(
-          new MailImportConnectionStore.Connection(
-              c.id(),
-              c.userId(),
-              c.importId(),
-              ConnectionStatus.VERIFICATION_READY,
-              c.createdAt(),
-              c.rotatedAt()));
+        store
+            .recordVerificationIfCurrent(
+                c,
+                e.externalMessageId(),
+                e.internalDate(),
+                hash(uri(e).orElseThrow().toString()),
+                now().plusMinutes(10),
+                now())
+            .orElseThrow(MailImportConnectionNotReadyException::new);
     return new VerificationCheckResult(s.id(), ConnectionStatus.VERIFICATION_READY, true);
   }
 
-  @Transactional
+  /**
+   * Retains the legacy direct redirect flow without holding a database transaction while Gmail is
+   * queried. The session is consumed before evidence revalidation, so a failed revalidation needs a
+   * fresh verification check.
+   */
+  @org.springframework.transaction.annotation.Transactional(
+      propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
   public URI consumeVerificationRedirect(UUID userId, UUID sessionId) {
     enabled();
-    var s =
-        store.lockVerification(sessionId).orElseThrow(MailImportVerificationNotFoundException::new);
-    if (s.consumedAt() != null || !s.expiresAt().isAfter(now()))
+    var existing =
+        store.findVerification(sessionId).orElseThrow(MailImportVerificationNotFoundException::new);
+    if (existing.consumedAt() != null || !existing.expiresAt().isAfter(now()))
       throw new MailImportVerificationExpiredException();
+    var s =
+        store
+            .consumeVerificationRedirect(userId, sessionId, now())
+            .orElseThrow(MailImportVerificationNotFoundException::new);
     var c =
         store
-            .lockConnection(s.connectionId())
+            .findConnection(s.connectionId())
             .orElseThrow(MailImportVerificationNotFoundException::new);
-    if (!c.userId().equals(userId)) throw new MailImportVerificationNotFoundException();
     if (c.status() != ConnectionStatus.VERIFICATION_READY
         || s.messageId() == null
         || s.messageInternalDate() == null
@@ -125,23 +128,9 @@ public class MailImportConnectionService {
         || !s.messageInternalDate().equals(e.internalDate())
         || !hash(link.toString()).equals(s.linkFingerprint())
         || !allowed(link)) throw new MailImportVerificationNotFoundException();
-    store.update(
-        new MailImportConnectionStore.VerificationSession(
-            s.id(),
-            s.connectionId(),
-            s.messageId(),
-            s.messageInternalDate(),
-            s.linkFingerprint(),
-            s.expiresAt(),
-            now()));
-    store.update(
-        new MailImportConnectionStore.Connection(
-            c.id(),
-            c.userId(),
-            c.importId(),
-            ConnectionStatus.VERIFICATION_OPENED,
-            c.createdAt(),
-            c.rotatedAt()));
+    store
+        .transitionConsumedRedirect(userId, s.id(), now())
+        .orElseThrow(MailImportVerificationNotFoundException::new);
     return link;
   }
 

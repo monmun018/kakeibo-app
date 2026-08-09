@@ -19,8 +19,22 @@ public interface MailImportConnectionStore {
 
   Optional<VerificationSession> lockVerification(UUID sessionId);
 
+  Optional<VerificationSession> findVerification(UUID sessionId);
+
   VerificationSession createVerification(
       UUID connectionId,
+      String messageId,
+      OffsetDateTime messageInternalDate,
+      String linkFingerprint,
+      OffsetDateTime expiresAt,
+      OffsetDateTime createdAt);
+
+  /**
+   * Records verified Gmail evidence and advances the same current connection to ready in one short
+   * transaction.
+   */
+  Optional<VerificationSession> recordVerificationIfCurrent(
+      Connection expectedConnection,
       String messageId,
       OffsetDateTime messageInternalDate,
       String linkFingerprint,
@@ -40,6 +54,10 @@ public interface MailImportConnectionStore {
   /** Atomically consumes an unexpired redirect capability and returns its redacted evidence. */
   Optional<VerificationSession> consumeRedirectNonce(
       UUID userId, String nonceHash, OffsetDateTime now);
+
+  /** Atomically claims a legacy verification redirect before its Gmail evidence is re-fetched. */
+  Optional<VerificationSession> consumeVerificationRedirect(
+      UUID userId, UUID sessionId, OffsetDateTime now);
 
   /**
    * Marks a successfully revalidated redirect as opened in a short transaction.

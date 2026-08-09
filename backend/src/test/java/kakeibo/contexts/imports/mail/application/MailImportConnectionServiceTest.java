@@ -65,7 +65,7 @@ class MailImportConnectionServiceTest {
 
   @Test
   void expiredSessionCannotBeConsumed() {
-    when(store.lockVerification(EXPIRED_SESSION_ID))
+    when(store.findVerification(EXPIRED_SESSION_ID))
         .thenReturn(
             java.util.Optional.of(
                 new MailImportConnectionStore.VerificationSession(
@@ -163,10 +163,15 @@ class MailImportConnectionServiceTest {
   }
 
   @Test
-  void consumeRejectsChangedAliasAndLeavesSessionUnconsumed() {
+  void consumeRejectsChangedAliasAndLeavesConnectionUnopened() {
     var session = validSession();
-    when(store.lockVerification(session.id())).thenReturn(java.util.Optional.of(session));
-    when(store.lockConnection(session.connectionId()))
+    when(store.findVerification(session.id())).thenReturn(java.util.Optional.of(session));
+    when(store.consumeVerificationRedirect(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.eq(session.id()),
+            org.mockito.ArgumentMatchers.any()))
+        .thenReturn(java.util.Optional.of(session));
+    when(store.findConnection(session.connectionId()))
         .thenReturn(java.util.Optional.of(readyConnection()));
     when(inbox.getRawMessageBatch(List.of(session.messageId())))
         .thenReturn(
@@ -180,15 +185,22 @@ class MailImportConnectionServiceTest {
         .isInstanceOf(MailImportVerificationNotFoundException.class);
 
     verify(store, never())
-        .update(
-            org.mockito.ArgumentMatchers.any(MailImportConnectionStore.VerificationSession.class));
+        .transitionConsumedRedirect(
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any());
   }
 
   @Test
-  void consumeRejectsChangedTimestampOrUntrustedEvidenceAndLeavesSessionUnconsumed() {
+  void consumeRejectsChangedTimestampOrUntrustedEvidenceAndLeavesConnectionUnopened() {
     var session = validSession();
-    when(store.lockVerification(session.id())).thenReturn(java.util.Optional.of(session));
-    when(store.lockConnection(session.connectionId()))
+    when(store.findVerification(session.id())).thenReturn(java.util.Optional.of(session));
+    when(store.consumeVerificationRedirect(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.eq(session.id()),
+            org.mockito.ArgumentMatchers.any()))
+        .thenReturn(java.util.Optional.of(session));
+    when(store.findConnection(session.connectionId()))
         .thenReturn(java.util.Optional.of(readyConnection()));
     when(inbox.getRawMessageBatch(List.of(session.messageId())))
         .thenReturn(List.of(email(alias(), session.messageInternalDate().minusSeconds(1), true)));
@@ -197,32 +209,51 @@ class MailImportConnectionServiceTest {
         .isInstanceOf(MailImportVerificationNotFoundException.class);
 
     verify(store, never())
-        .update(
-            org.mockito.ArgumentMatchers.any(MailImportConnectionStore.VerificationSession.class));
+        .transitionConsumedRedirect(
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any());
   }
 
   @Test
   void consumeRevalidatedMessageOnceAndPersistsOnlyConsumedState() {
     var session = validSession();
-    when(store.lockVerification(session.id())).thenReturn(java.util.Optional.of(session));
-    when(store.lockConnection(session.connectionId()))
+    when(store.findVerification(session.id())).thenReturn(java.util.Optional.of(session));
+    when(store.consumeVerificationRedirect(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.eq(session.id()),
+            org.mockito.ArgumentMatchers.any()))
+        .thenReturn(java.util.Optional.of(session));
+    when(store.findConnection(session.connectionId()))
         .thenReturn(java.util.Optional.of(readyConnection()));
     when(inbox.getRawMessageBatch(List.of(session.messageId())))
         .thenReturn(List.of(email(alias(), session.messageInternalDate(), true)));
+    when(store.transitionConsumedRedirect(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.eq(session.id()),
+            org.mockito.ArgumentMatchers.any()))
+        .thenReturn(java.util.Optional.of(readyConnection()));
 
     assertThat(service.consumeVerificationRedirect(USER_ID, session.id()))
         .isEqualTo(java.net.URI.create("https://mail.google.com/verification"));
 
     verify(store)
-        .update(
-            org.mockito.ArgumentMatchers.any(MailImportConnectionStore.VerificationSession.class));
+        .transitionConsumedRedirect(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.eq(session.id()),
+            org.mockito.ArgumentMatchers.any());
   }
 
   @Test
-  void consumeRejectsFailedOrAmbiguousAuthenticationEvidenceAndLeavesSessionUnconsumed() {
+  void consumeRejectsFailedOrAmbiguousAuthenticationEvidenceAndLeavesConnectionUnopened() {
     var session = validSession();
-    when(store.lockVerification(session.id())).thenReturn(java.util.Optional.of(session));
-    when(store.lockConnection(session.connectionId()))
+    when(store.findVerification(session.id())).thenReturn(java.util.Optional.of(session));
+    when(store.consumeVerificationRedirect(
+            org.mockito.ArgumentMatchers.eq(USER_ID),
+            org.mockito.ArgumentMatchers.eq(session.id()),
+            org.mockito.ArgumentMatchers.any()))
+        .thenReturn(java.util.Optional.of(session));
+    when(store.findConnection(session.connectionId()))
         .thenReturn(java.util.Optional.of(readyConnection()));
     when(inbox.getRawMessageBatch(List.of(session.messageId())))
         .thenReturn(List.of(email(alias(), session.messageInternalDate(), false)));
@@ -231,8 +262,10 @@ class MailImportConnectionServiceTest {
         .isInstanceOf(MailImportVerificationNotFoundException.class);
 
     verify(store, never())
-        .update(
-            org.mockito.ArgumentMatchers.any(MailImportConnectionStore.VerificationSession.class));
+        .transitionConsumedRedirect(
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any());
   }
 
   private MailImportConnectionStore.VerificationSession validSession() {
