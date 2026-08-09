@@ -1,5 +1,6 @@
 package kakeibo.platform.config;
 
+import java.time.Clock;
 import java.util.concurrent.Executor;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.annotation.Bean;
@@ -15,6 +16,12 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 @EnableScheduling
 @EnableAsync
 public class AppConfig {
+
+  /** Supplies the UTC time source used by constructor-injected application services. */
+  @Bean
+  public Clock clock() {
+    return Clock.systemUTC();
+  }
 
   @Bean(name = "receiptOcrExecutor")
   public Executor receiptOcrExecutor() {
