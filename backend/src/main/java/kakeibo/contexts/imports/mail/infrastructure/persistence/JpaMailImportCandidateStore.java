@@ -1,0 +1,119 @@
+package kakeibo.contexts.imports.mail.infrastructure.persistence;
+
+import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import kakeibo.contexts.imports.mail.application.port.CandidateCursor;
+import kakeibo.contexts.imports.mail.application.port.CandidatePage;
+import kakeibo.contexts.imports.mail.application.port.CandidateSort;
+import kakeibo.contexts.imports.mail.application.port.CandidateView;
+import kakeibo.contexts.imports.mail.application.port.PurgeCounts;
+import kakeibo.contexts.imports.mail.application.port.RetentionCutoffs;
+import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Provides deterministic candidate review pages and strict retention deletion boundaries. */
+@Component
+@RequiredArgsConstructor
+public class JpaMailImportCandidateStore {
+  private final EntityManager entityManager;
+
+  /** Returns a limit-plus-one tuple page so edits before the cursor cannot cause skipped rows. */
+  @Transactional(readOnly = true)
+  public CandidatePage findPage(
+      UUID userId, CandidateStatus status, CandidateCursor cursor, int limit, CandidateSort sort) {
+    boolean ascending = sort == CandidateSort.TRANSACTION_DATE_ASC;
+    String direction = ascending ? "asc" : "desc";
+    String predicate =
+        cursor == null
+            ? ""
+            : " and (c.transactionDate "
+                + (ascending ? ">" : "<")
+                + " :date or (c.transactionDate = :date and c.createdAt "
+                + (ascending ? ">" : "<")
+                + " :createdAt) or (c.transactionDate = :date and c.createdAt = :createdAt and c.id "
+                + (ascending ? ">" : "<")
+                + " :id))";
+    var query =
+        entityManager.createQuery(
+            "select c from MailImportCandidateEntity c where c.userId = :userId and c.status = :status"
+                + predicate
+                + " order by c.transactionDate "
+                + direction
+                + ", c.createdAt "
+                + direction
+                + ", c.id "
+                + direction,
+            MailImportCandidateEntity.class);
+    query
+        .setParameter("userId", userId)
+        .setParameter("status", status.name())
+        .setMaxResults(limit + 1);
+    if (cursor != null)
+      query
+          .setParameter("date", cursor.transactionDate())
+          .setParameter("createdAt", cursor.createdAt())
+          .setParameter("id", cursor.id());
+    List<MailImportCandidateEntity> rows = new ArrayList<>(query.getResultList());
+    CandidateCursor next = null;
+    if (rows.size() > limit) {
+      rows.removeLast();
+      MailImportCandidateEntity last = rows.getLast();
+      next = new CandidateCursor(last.getTransactionDate(), last.getCreatedAt(), last.getId());
+    }
+    long total =
+        entityManager
+            .createQuery(
+                "select count(c) from MailImportCandidateEntity c where c.userId = :userId and c.status = :status",
+                Long.class)
+            .setParameter("userId", userId)
+            .setParameter("status", status.name())
+            .getSingleResult();
+    return new CandidatePage(rows.stream().map(this::toView).toList(), next, total);
+  }
+
+  /** Deletes only records strictly older than their independently supplied retention cutoffs. */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public PurgeCounts purgeBefore(RetentionCutoffs cutoffs) {
+    int runs =
+        entityManager
+            .createQuery("delete from MailImportRunEntity r where r.createdAt < :cutoff")
+            .setParameter("cutoff", cutoffs.runsBefore())
+            .executeUpdate();
+    int sessions =
+        entityManager
+            .createQuery(
+                "delete from MailImportVerificationSessionEntity s where s.createdAt < :cutoff")
+            .setParameter("cutoff", cutoffs.verificationBefore())
+            .executeUpdate();
+    int messages =
+        entityManager
+            .createQuery("delete from MailImportMessageEntity m where m.auditExpiresAt < :cutoff")
+            .setParameter("cutoff", cutoffs.auditBefore())
+            .executeUpdate();
+    int candidates =
+        entityManager
+            .createQuery(
+                "delete from MailImportCandidateEntity c where c.status = 'DISCARDED' and c.discardedAt < :cutoff")
+            .setParameter("cutoff", cutoffs.discardedBefore())
+            .executeUpdate();
+    return new PurgeCounts(runs, sessions, messages, candidates);
+  }
+
+  private CandidateView toView(MailImportCandidateEntity candidate) {
+    return new CandidateView(
+        candidate.getId(),
+        CandidateStatus.valueOf(candidate.getStatus()),
+        candidate.getVersion(),
+        candidate.getAmount(),
+        candidate.getTransactionDate(),
+        candidate.getMerchant(),
+        candidate.getAccountId(),
+        candidate.getCategoryId(),
+        candidate.getNote());
+  }
+}
