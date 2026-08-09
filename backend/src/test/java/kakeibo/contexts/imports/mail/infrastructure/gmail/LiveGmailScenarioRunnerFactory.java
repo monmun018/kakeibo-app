@@ -1,35 +1,69 @@
 package kakeibo.contexts.imports.mail.infrastructure.gmail;
 
+import java.time.Clock;
+import java.util.List;
+import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.infrastructure.provider.mercari.MercariProviderAdapter;
 import org.junit.jupiter.api.Assumptions;
 import org.springframework.core.env.Environment;
 
-/** Creates a live-gate runner only for an explicitly authorized, dedicated mailbox profile. */
+/**
+ * Creates a live runner only after all non-secret operator preconditions are explicitly supplied.
+ */
 final class LiveGmailScenarioRunnerFactory {
+  private static final String READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+
   private LiveGmailScenarioRunnerFactory() {}
 
-  /**
-   * Skips the tagged test unless its opt-in flag, dedicated mailbox profile, and selector are all
-   * supplied by the operator.
-   */
   static ConfiguredLiveGmailScenarioRunner create(
-      Environment environment, GmailInboxAdapter inbox, MailImportConnectionService service) {
+      Environment environment,
+      GmailInboxAdapter inbox,
+      MailImportConnectionService service,
+      Clock clock) {
     Assumptions.assumeTrue(
         "true".equals(environment.getProperty("MAIL_IMPORT_LIVE_GATE")),
         "MAIL_IMPORT_LIVE_GATE=true is required for a live Gmail gate");
-    String profile = environment.getProperty("MAIL_IMPORT_LIVE_MAILBOX_PROFILE");
-    Assumptions.assumeTrue(
-        profile != null && !profile.isBlank(),
-        "MAIL_IMPORT_LIVE_MAILBOX_PROFILE is required for a live Gmail gate");
-    String selector = environment.getProperty("MAIL_IMPORT_LIVE_SCENARIO");
-    Assumptions.assumeTrue(
-        selector != null && !selector.isBlank(),
-        "MAIL_IMPORT_LIVE_SCENARIO is required for a live Gmail gate");
+    String profile = required(environment, "MAIL_IMPORT_LIVE_MAILBOX_PROFILE");
+    String selector = required(environment, "MAIL_IMPORT_LIVE_SCENARIO");
+    String aliasHash = required(environment, "MAIL_IMPORT_LIVE_EXPECTED_ALIAS_HASH");
+    String forwardingConfirmation =
+        required(environment, "MAIL_IMPORT_LIVE_FORWARDING_CONFIRMATION_HASH");
+    assertReadonlyScope(required(environment, "MAIL_IMPORT_LIVE_GMAIL_SCOPES"));
+    UUID userId;
+    try {
+      userId = UUID.fromString(required(environment, "MAIL_IMPORT_LIVE_USER_ID"));
+    } catch (IllegalArgumentException invalid) {
+      throw new IllegalStateException("MAIL_IMPORT_LIVE_USER_ID must be a UUID", invalid);
+    }
+    if (inbox == null || service == null)
+      throw new IllegalStateException(
+          "Live Gmail gate requires Spring-wired GmailInboxAdapter and service");
     return new ConfiguredLiveGmailScenarioRunner(
         profile,
         selector,
-        environment.getProperty("MAIL_IMPORT_LIVE_EXPECTED_ALIAS_HASH"),
+        aliasHash,
+        forwardingConfirmation,
+        userId,
         inbox,
-        service);
+        service,
+        new MercariProviderAdapter(),
+        clock);
+  }
+
+  static void assertReadonlyScope(String configuredScopes) {
+    List<String> scopes =
+        List.of(configuredScopes.trim().split("\\s+|,")).stream()
+            .filter(value -> !value.isBlank())
+            .toList();
+    if (!scopes.equals(List.of(READONLY_SCOPE)))
+      throw new IllegalStateException("Live Gmail gate permits exactly gmail.readonly scope");
+  }
+
+  private static String required(Environment environment, String property) {
+    String value = environment.getProperty(property);
+    Assumptions.assumeTrue(
+        value != null && !value.isBlank(), property + " is required for a live Gmail gate");
+    return value;
   }
 }

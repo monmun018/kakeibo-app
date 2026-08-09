@@ -3,18 +3,25 @@ package kakeibo.contexts.imports.mail.infrastructure.gmail;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.StandardEnvironment;
 
 /** Separately authorized release gate that fails closed until all external observations pass. */
 @Tag("live-gmail")
+@SpringBootTest
 class LiveGmailReleaseGateTest {
+  @Autowired private GmailInboxAdapter inbox;
+  @Autowired private MailImportConnectionService service;
 
   @Test
   void recordsRedactedReleaseEvidenceOnlyForTheCompletePassingScenarioSet() {
     List<RedactedGmailEvidence> evidence =
-        LiveGmailScenarioRunnerFactory.create(new StandardEnvironment(), null, null)
+        LiveGmailScenarioRunnerFactory.create(
+                new StandardEnvironment(), inbox, service, java.time.Clock.systemUTC())
             .runAllConfiguredScenarios();
 
     assertThat(evidence)
