@@ -10,6 +10,7 @@ import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -22,6 +23,8 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @RequiredArgsConstructor
 public class JpaMailImportRunItemStore implements MailImportRunItemStore {
+  private static final String PROVIDER_EVENT_UNIQUE_CONSTRAINT =
+      "uq_mail_import_candidate_provider_event";
   private final MailImportRunRepository runs;
   private final MailImportRunItemRepository items;
   private final MailImportMessageRepository messages;
@@ -56,7 +59,7 @@ public class JpaMailImportRunItemStore implements MailImportRunItemStore {
                       failureCode,
                       parsedCandidate)));
     } catch (DataIntegrityViolationException violation) {
-      if (parsedCandidate == null) throw violation;
+      if (parsedCandidate == null || !isProviderEventUniqueViolation(violation)) throw violation;
       MessageOutcome duplicateOutcome =
           duplicateOutcome(slice.userId(), parsedCandidate, violation);
       return Boolean.TRUE.equals(
@@ -133,6 +136,17 @@ public class JpaMailImportRunItemStore implements MailImportRunItemStore {
                   case DISCARDED -> MessageOutcome.DISCARDED_RECENTLY;
                 })
         .orElseThrow(() -> violation);
+  }
+
+  /** Accepts recovery only when PostgreSQL identifies the dedicated provider-event constraint. */
+  private static boolean isProviderEventUniqueViolation(DataIntegrityViolationException violation) {
+    Throwable cause = violation;
+    while (cause != null) {
+      if (cause instanceof ConstraintViolationException constraintViolation)
+        return PROVIDER_EVENT_UNIQUE_CONSTRAINT.equals(constraintViolation.getConstraintName());
+      cause = cause.getCause();
+    }
+    return false;
   }
 
   /** Maps parsed provider data without dropping optional payment or funding evidence. */

@@ -1,6 +1,7 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -124,6 +125,49 @@ class JpaMailImportRunStoreIntegrationTest {
     assertThat(runItems.findAll())
         .extracting(MailImportRunItemEntity::getOutcome)
         .contains(MessageOutcome.EXISTING_PENDING.name());
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void unrelatedIntegrityViolationPropagatesEvenWhenMatchingProviderCandidateExists() {
+    UUID userId = createUser();
+    Parsed parsed = parsed("transaction-unrelated-violation", null);
+    createCandidate(userId, parsed.transactionDate(), NOW, parsed.providerTransactionId());
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+    String fingerprint = fingerprint("unrelated-violation");
+    Parsed invalidCurrency =
+        new Parsed(
+            parsed.provider(),
+            parsed.providerMessageType(),
+            parsed.providerTransactionId(),
+            parsed.amount(),
+            Currency.getInstance("USD"),
+            parsed.occurredAt(),
+            parsed.transactionDate(),
+            parsed.merchant(),
+            parsed.paymentMethod(),
+            parsed.fundingBreakdown(),
+            parsed.note(),
+            parsed.postingStatus());
+
+    assertThatThrownBy(
+            () ->
+                runItemStore.recordOutcomeInNewTransaction(
+                    slice,
+                    "message-unrelated-violation",
+                    fingerprint,
+                    MessageOutcome.CANDIDATE_CREATED,
+                    null,
+                    invalidCurrency))
+        .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+
+    assertThat(runItems.countByRunId(slice.runId())).isZero();
+    assertThat(messages.findByUserIdAndMessageFingerprint(userId, fingerprint)).isEmpty();
+    assertThat(
+            runItems.findAll().stream()
+                .filter(item -> item.getRunId().equals(slice.runId()))
+                .map(MailImportRunItemEntity::getOutcome))
+        .doesNotContain(MessageOutcome.EXISTING_PENDING.name());
   }
 
   @Test

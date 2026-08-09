@@ -98,7 +98,8 @@ CREATE TABLE mail_import_candidates (
     discarded_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL,
-    UNIQUE(user_id,provider,provider_message_type,provider_transaction_id)
+    CONSTRAINT uq_mail_import_candidate_provider_event
+        UNIQUE(user_id,provider,provider_message_type,provider_transaction_id)
 );
 CREATE INDEX ix_mail_import_candidate_cursor ON mail_import_candidates(user_id,status,transaction_date DESC,created_at DESC,id DESC);
 ALTER TABLE mail_import_candidates ADD CONSTRAINT fk_mail_import_candidate_active_transaction FOREIGN KEY (active_transaction_id) REFERENCES transactions(id) ON DELETE SET NULL;
