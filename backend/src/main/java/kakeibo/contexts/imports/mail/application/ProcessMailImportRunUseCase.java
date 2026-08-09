@@ -194,7 +194,7 @@ public class ProcessMailImportRunUseCase {
         return;
       }
       if (expired(slice)) {
-        finish(slice, slice.nextPageToken(), RunStatus.PARTIAL);
+        finish(slice, null, RunStatus.PARTIAL);
         return;
       }
       EmailPage page =

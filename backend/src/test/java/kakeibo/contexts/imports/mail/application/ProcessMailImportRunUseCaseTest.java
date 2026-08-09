@@ -720,7 +720,7 @@ class ProcessMailImportRunUseCaseTest {
   }
 
   @Test
-  void deadlineStopsBeforeAnyGmailNetworkCallAndMarksRunPartial() {
+  void expiredQueuedRunWithContinuationTokenStopsBeforeAnyGmailNetworkCallAndClearsToken() {
     MailImportRunStore runs = mock(MailImportRunStore.class);
     MailImportRunItemStore items = mock(MailImportRunItemStore.class);
     EmailInboxPort inbox = mock(EmailInboxPort.class);
@@ -737,7 +737,7 @@ class ProcessMailImportRunUseCaseTest {
             UUID.randomUUID(),
             "alias@example.com",
             new ImportWindow(now.minusDays(14), now),
-            null,
+            "resume-page",
             0,
             100);
     when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
@@ -752,12 +752,7 @@ class ProcessMailImportRunUseCaseTest {
 
     useCase.process(runId);
 
-    verify(runs)
-        .completeAndAppendContinuationInNewTransaction(
-            any(),
-            org.mockito.ArgumentMatchers.isNull(),
-            org.mockito.ArgumentMatchers.eq(RunStatus.PARTIAL),
-            any());
+    verify(runs).completeAndAppendContinuationInNewTransaction(slice, null, RunStatus.PARTIAL, now);
     org.mockito.Mockito.verifyNoInteractions(inbox);
   }
 

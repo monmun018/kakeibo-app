@@ -19,8 +19,8 @@ public interface MailImportRunRepository extends JpaRepository<MailImportRunEnti
       """
       update MailImportRunEntity r set r.status = 'RUNNING', r.leaseOwner = :workerId,
       r.leaseUntil = :leaseUntil, r.leaseGeneration = r.leaseGeneration + 1, r.updatedAt = :now
-      where r.id = :runId and (r.status = 'QUEUED' or (r.status = 'RUNNING' and r.leaseUntil < :now))
-      and r.deadlineAt > :now
+      where r.id = :runId and (r.status = 'QUEUED'
+      or (r.status = 'RUNNING' and r.leaseUntil < :now and r.deadlineAt > :now))
       """)
   int claim(
       @Param("runId") UUID runId,

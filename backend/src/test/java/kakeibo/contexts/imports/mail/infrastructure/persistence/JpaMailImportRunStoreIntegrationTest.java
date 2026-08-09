@@ -363,17 +363,20 @@ class JpaMailImportRunStoreIntegrationTest {
 
   @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void claimAllowsQueuedAndExpiredRunningButExcludesFailedRetryableAndActiveRunning() {
+  void claimAllowsExpiredQueuedRunsButExcludesDeadlineExpiredRunningRuns() {
     UUID userId = createUser();
     MailImportRunEntity queued = createRun(userId, RunStatus.QUEUED, null);
     MailImportRunEntity expired = createRun(userId, RunStatus.RUNNING, NOW.minusMinutes(1));
     MailImportRunEntity retryable = createRun(userId, RunStatus.FAILED_RETRYABLE, null);
     MailImportRunEntity active = createRun(userId, RunStatus.RUNNING, NOW.plusMinutes(1));
+    queued.setDeadlineAt(NOW);
+    expired.setDeadlineAt(NOW);
+    runs.saveAllAndFlush(List.of(queued, expired));
 
     assertThat(runStore.claimSlice(queued.getId(), UUID.randomUUID(), NOW, NOW.plusMinutes(1)))
         .isPresent();
     assertThat(runStore.claimSlice(expired.getId(), UUID.randomUUID(), NOW, NOW.plusMinutes(1)))
-        .isPresent();
+        .isEmpty();
     assertThat(runStore.claimSlice(retryable.getId(), UUID.randomUUID(), NOW, NOW.plusMinutes(1)))
         .isEmpty();
     assertThat(runStore.claimSlice(active.getId(), UUID.randomUUID(), NOW, NOW.plusMinutes(1)))
@@ -589,6 +592,31 @@ class JpaMailImportRunStoreIntegrationTest {
             outboxEvents.findAll().stream()
                 .filter(event -> event.getAggregateId().equals(slice.runId())))
         .isEmpty();
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void expiredQueuedContinuationIsClaimedThenTerminalizedWithoutANewOutboxEvent() {
+    UUID userId = createUser();
+    MailImportRunEntity run = createRun(userId, RunStatus.QUEUED, null);
+    run.setDeadlineAt(NOW);
+    run.setNextPageToken("resume-page");
+    runs.saveAndFlush(run);
+    int outboxBefore = outboxEvents.findAll().size();
+
+    ClaimedRunSlice slice = claim(run, NOW);
+
+    assertThat(
+            runStore.completeAndAppendContinuationInNewTransaction(
+                slice, null, RunStatus.PARTIAL, NOW))
+        .isTrue();
+
+    entityManager.clear();
+    MailImportRunEntity persisted = runs.findById(run.getId()).orElseThrow();
+    assertThat(persisted.getStatus()).isEqualTo(RunStatus.PARTIAL.name());
+    assertThat(persisted.getNextPageToken()).isNull();
+    assertThat(runs.findActiveByConnectionId(run.getConnectionId())).isEmpty();
+    assertThat(outboxEvents.findAll()).hasSize(outboxBefore);
   }
 
   @Test
