@@ -13,8 +13,20 @@ import kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunCreationStore;
 import kakeibo.contexts.imports.mail.domain.run.MailImportRange;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.FilterType;
 
 class MailImportRunServiceIntegrationTest {
+  @Test
+  void springCreatesRunServiceUsingItsProductionConstructor() {
+    try (var context = new AnnotationConfigApplicationContext(RunServiceConfiguration.class)) {
+      assertThat(context.getBean(MailImportRunService.class)).isNotNull();
+    }
+  }
+
   @Test
   void doubleClickReusesActiveRunWithoutASecondOutboxEvent() {
     MailImportRunCreationStore store = mock(MailImportRunCreationStore.class);
@@ -51,5 +63,30 @@ class MailImportRunServiceIntegrationTest {
             () -> service.createOrReuseRun(userId, MailImportRange.TWO_WEEKS))
         .isInstanceOf(MailImportConnectionNotReadyException.class);
     verifyNoInteractions(outbox);
+  }
+
+  @Configuration(proxyBeanMethods = false)
+  @ComponentScan(
+      basePackageClasses = MailImportRunService.class,
+      useDefaultFilters = false,
+      includeFilters =
+          @ComponentScan.Filter(
+              type = FilterType.ASSIGNABLE_TYPE,
+              classes = MailImportRunService.class))
+  static class RunServiceConfiguration {
+    @Bean
+    Clock clock() {
+      return Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+    }
+
+    @Bean
+    MailImportRunCreationStore store() {
+      return mock(MailImportRunCreationStore.class);
+    }
+
+    @Bean
+    MailImportOutboxPort outbox() {
+      return mock(MailImportOutboxPort.class);
+    }
   }
 }
