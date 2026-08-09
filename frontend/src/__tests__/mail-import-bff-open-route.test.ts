@@ -20,10 +20,12 @@ const cookie = { Cookie: `__Host-kakeibo_session=${sessionId}` };
 const openContext = { params: Promise.resolve({ sessionId: verificationSessionId }) };
 const redirectContext = { params: Promise.resolve({ nonce }) };
 
-const openRequest = (headers: HeadersInit = {}) => new Request(
-  `https://app.example/api/bff/mail-import/verification/${verificationSessionId}/open`,
-  { method: "POST", headers: { ...cookie, Origin: "https://app.example", "Content-Type": "application/json", ...headers }, body: "{}" },
-);
+const openRequest = (headers: HeadersInit = {}) =>
+  new Request(`https://app.example/api/bff/mail-import/verification/${verificationSessionId}/open`, {
+    method: "POST",
+    headers: { ...cookie, Origin: "https://app.example", "Content-Type": "application/json", ...headers },
+    body: "{}",
+  });
 
 describe("Mail Import verification BFF routes", () => {
   beforeEach(() => {
@@ -31,6 +33,7 @@ describe("Mail Import verification BFF routes", () => {
     sessionRead.mockReset().mockResolvedValue({ userId: "user" });
     process.env.APP_ORIGIN = "https://app.example";
     process.env.BFF_SHARED_SECRET = "bff-secret";
+    process.env.MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS = "mail.google.com,accounts.google.com";
   });
 
   it("rejects a cross-origin POST before reading the session or contacting the backend", async () => {
@@ -53,16 +56,24 @@ describe("Mail Import verification BFF routes", () => {
   });
 
   it("uses the server BFF secret and exposes only the canonical same-origin nonce path", async () => {
-    backendFetch.mockResolvedValue(Response.json({ redirectPath: `/api/mail-import/verification/${nonce}/redirect` }));
+    backendFetch.mockResolvedValue(
+      Response.json({ redirectPath: `/api/mail-import/verification/${nonce}/redirect` }),
+    );
 
     const response = await POST(openRequest(), openContext);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ redirectPath: `/api/mail-import/verification/${nonce}/redirect` });
-    expect(backendFetch).toHaveBeenCalledWith(sessionId, `/internal/bff/mail-import/verification/${verificationSessionId}/open`, {
-      method: "POST",
-      headers: { "X-BFF-Secret": "bff-secret" },
+    expect(await response.json()).toEqual({
+      redirectPath: `/api/mail-import/verification/${nonce}/redirect`,
     });
+    expect(backendFetch).toHaveBeenCalledWith(
+      sessionId,
+      `/internal/bff/mail-import/verification/${verificationSessionId}/open`,
+      {
+        method: "POST",
+        headers: { "X-BFF-Secret": "bff-secret" },
+      },
+    );
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 
@@ -92,12 +103,15 @@ describe("Mail Import verification BFF routes", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 
-  it("forwards the revalidated Gmail verification Location only as a private 302 response", async () => {
-    const location = "https://mail.google.com/verification";
+  it("forwards a configured Gmail verification URL with its real path, query, and fragment only as a private 302 response", async () => {
+    const location = "https://mail.google.com/mail/u/0/?hl=en&foo=bar#settings/fwdandpop";
     backendFetch.mockResolvedValue(new Response(null, { status: 302, headers: { Location: location } }));
     const consoleSpy = vi.spyOn(console, "error");
 
-    const response = await GET(new Request(`https://app.example/api/mail-import/verification/${nonce}/redirect`, { headers: cookie }), redirectContext);
+    const response = await GET(
+      new Request(`https://app.example/api/mail-import/verification/${nonce}/redirect`, { headers: cookie }),
+      redirectContext,
+    );
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(location);
@@ -117,11 +131,13 @@ describe("Mail Import verification BFF routes", () => {
     "https://mail.google.com/verification?redirect=https://evil.example",
     "https://mail.google.com/%76erification",
     "https://mail.google.com/verification%2f..%2fLogout?continue=https://evil.example",
-    "https://mail.google.com/mail/u/0/#settings/fwdandpop",
   ])("does not forward an unsafe external Location: %s", async (location) => {
     backendFetch.mockResolvedValue(new Response(null, { status: 302, headers: { Location: location } }));
 
-    const response = await GET(new Request(`https://app.example/api/mail-import/verification/${nonce}/redirect`, { headers: cookie }), redirectContext);
+    const response = await GET(
+      new Request(`https://app.example/api/mail-import/verification/${nonce}/redirect`, { headers: cookie }),
+      redirectContext,
+    );
 
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "service_unavailable" });
@@ -131,7 +147,10 @@ describe("Mail Import verification BFF routes", () => {
   it("returns a stable private 404 after a consumed nonce", async () => {
     backendFetch.mockResolvedValue(new Response(null, { status: 404 }));
 
-    const response = await GET(new Request(`https://app.example/api/mail-import/verification/${nonce}/redirect`, { headers: cookie }), redirectContext);
+    const response = await GET(
+      new Request(`https://app.example/api/mail-import/verification/${nonce}/redirect`, { headers: cookie }),
+      redirectContext,
+    );
 
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "not_found" });
@@ -139,16 +158,23 @@ describe("Mail Import verification BFF routes", () => {
   });
 
   it("does not send malformed public nonces to the backend", async () => {
-    const response = await GET(new Request("https://app.example/api/mail-import/verification/short/redirect", { headers: cookie }), {
-      params: Promise.resolve({ nonce: "short" }),
-    });
+    const response = await GET(
+      new Request("https://app.example/api/mail-import/verification/short/redirect", { headers: cookie }),
+      {
+        params: Promise.resolve({ nonce: "short" }),
+      },
+    );
 
     expect(response.status).toBe(404);
     expect(backendFetch).not.toHaveBeenCalled();
   });
 
   it("keeps the two internal BFF verification routes out of the generic proxy", () => {
-    expect(isAllowed("POST", ["internal", "bff", "mail-import", "verification", verificationSessionId, "open"])).toBe(false);
-    expect(isAllowed("GET", ["internal", "bff", "mail-import", "verification", "redirect", nonce])).toBe(false);
+    expect(
+      isAllowed("POST", ["internal", "bff", "mail-import", "verification", verificationSessionId, "open"]),
+    ).toBe(false);
+    expect(isAllowed("GET", ["internal", "bff", "mail-import", "verification", "redirect", nonce])).toBe(
+      false,
+    );
   });
 });

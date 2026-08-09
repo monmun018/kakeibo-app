@@ -6,6 +6,7 @@ export const defaultLocale: Locale = "en";
 
 export const translations: Record<Locale, Record<string, any>> = {
   en: {
+    mailImportDiscard: { detailTitle: "Discard candidate?", detailDescription: "Discard {merchant} permanently? This cannot be undone.", queueTitle: "Discard candidates?", queueDescription: "Discard {count} selected candidates permanently? This cannot be undone.", confirm: "Discard permanently" },
     notifications: { dismiss: "Dismiss notification" },
     apiErrors: {
       fallback: { title: "Unable to complete the request", description: "Please try again later." },
@@ -911,6 +912,7 @@ export const translations: Record<Locale, Record<string, any>> = {
     },
   },
   ja: {
+    mailImportDiscard: { detailTitle: "候補を破棄しますか？", detailDescription: "{merchant} を完全に破棄します。この操作は元に戻せません。", queueTitle: "候補を破棄しますか？", queueDescription: "選択した {count} 件の候補を完全に破棄します。この操作は元に戻せません。", confirm: "完全に破棄" },
     notifications: { dismiss: "通知を閉じる" },
     apiErrors: {
       fallback: { title: "リクエストを完了できません", description: "しばらくしてからもう一度お試しください。" },
@@ -1809,6 +1811,7 @@ export const translations: Record<Locale, Record<string, any>> = {
     },
   },
   vi: {
+    mailImportDiscard: { detailTitle: "Bỏ gợi ý này?", detailDescription: "Bỏ vĩnh viễn {merchant}? Thao tác này không thể hoàn tác.", queueTitle: "Bỏ các gợi ý?", queueDescription: "Bỏ vĩnh viễn {count} gợi ý đã chọn? Thao tác này không thể hoàn tác.", confirm: "Bỏ vĩnh viễn" },
     notifications: { dismiss: "Đóng thông báo" },
     apiErrors: {
       fallback: { title: "Không thể hoàn tất yêu cầu", description: "Vui lòng thử lại sau." },
