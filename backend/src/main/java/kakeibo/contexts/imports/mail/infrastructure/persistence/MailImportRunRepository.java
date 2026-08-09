@@ -56,7 +56,7 @@ public interface MailImportRunRepository extends JpaRepository<MailImportRunEnti
 
   @Modifying
   @Query(
-      "update MailImportRunEntity r set r.status = 'TIMED_OUT', r.leaseOwner = null, r.leaseUntil = null, r.updatedAt = :now where r.status = 'RUNNING' and r.leaseUntil < :now")
+      "update MailImportRunEntity r set r.status = 'TIMED_OUT', r.leaseOwner = null, r.leaseUntil = null, r.updatedAt = :now where r.status = 'RUNNING' and r.deadlineAt <= :now")
   int timeOutStaleRunning(@Param("now") OffsetDateTime now);
 
   Optional<MailImportRunEntity> findById(UUID id);

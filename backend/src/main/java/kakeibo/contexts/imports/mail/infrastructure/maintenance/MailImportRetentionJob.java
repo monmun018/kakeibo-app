@@ -29,7 +29,8 @@ public class MailImportRetentionJob {
     OffsetDateTime now = OffsetDateTime.now(clock);
     lastPurge =
         store.purgeBefore(
-            new RetentionCutoffs(now.minusDays(90), now.minusDays(7), now, now.minusDays(30)));
+            new RetentionCutoffs(
+                now.minusDays(30), now.minusDays(7), now.minusDays(90), now.minusDays(90)));
   }
 
   PurgeCounts lastPurge() {

@@ -36,6 +36,7 @@ import kakeibo.contexts.imports.mail.application.port.EmailSliceExpiredException
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
+import kakeibo.contexts.imports.mail.application.port.MailImportMessageLimits;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -45,7 +46,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
 
   static final int MAX_LIST_SIZE = 100;
   static final int MAX_RAW_BATCH_SIZE = 50;
-  static final long MAX_RAW_SIZE_BYTES = 1024 * 1024;
+  static final long MAX_RAW_SIZE_BYTES = MailImportMessageLimits.MAX_RAW_SIZE_BYTES;
   private static final Pattern EMAIL =
       Pattern.compile("[A-Z0-9._%+-]+@[A-Z0-9.-]+", Pattern.CASE_INSENSITIVE);
   private static final Set<String> TRUSTED_AUTHSERV_IDS = Set.of("mx.google.com");
@@ -172,7 +173,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
         requireAuthority(control);
         ExternalEmailMetadata inspected = metadataById.get(id);
         if (inspected == null
-            || inspected.rawSizeBytes() > MAX_RAW_SIZE_BYTES
+            || inspected.rawSizeBytes() >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES
             || !eligible(id, inspected)) continue;
         result.add(
             timed(
@@ -180,7 +181,8 @@ public class GmailInboxAdapter implements EmailInboxPort {
                 () -> {
                   Message message =
                       gmail.users().messages().get("me", id).setFormat("raw").execute();
-                  if (estimatedRawBytes(message.getRaw()) > MAX_RAW_SIZE_BYTES) return null;
+                  if (estimatedRawBytes(message.getRaw())
+                      >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES) return null;
                   GmailMimeDecoder.DecodedMail text = decoder.decode(message);
                   return new ExternalEmail(
                       id,
@@ -339,7 +341,8 @@ public class GmailInboxAdapter implements EmailInboxPort {
   }
 
   private String fingerprint(String raw) {
-    if (raw == null || estimatedRawBytes(raw) > MAX_RAW_SIZE_BYTES) return "";
+    if (raw == null || estimatedRawBytes(raw) >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES)
+      return "";
     try {
       byte[] decoded = Base64.getUrlDecoder().decode(raw);
       return java.util.HexFormat.of()

@@ -281,6 +281,18 @@ class GmailInboxAdapterTest {
   }
 
   @Test
+  void metadataAtExactlyOneMiBNeverRequestsRaw() throws Exception {
+    String id = "exactly-one-mib";
+    prepareSearch(id, request());
+    Gmail.Users.Messages.Get metadata = metadataGet(id, 1_048_576, instantMillis(12));
+
+    adapter.getMetadataBatch(List.of(id));
+
+    assertThat(adapter.getRawMessageBatch(List.of(id))).isEmpty();
+    verify(metadata, never()).setFormat("raw");
+  }
+
+  @Test
   void recipientMismatchAndOutOfWindowMetadataNeverRequestRaw() throws Exception {
     String mismatch = "recipient-mismatch";
     String before = "before-window";
@@ -357,13 +369,11 @@ class GmailInboxAdapterTest {
   }
 
   @Test
-  void acceptsPaddedRawPayloadAtExactlyOneMiB() throws Exception {
+  void rejectsPaddedRawPayloadAtExactlyOneMiB() throws Exception {
     String id = "padded-exact";
     prepareEligibleRaw(id, rawMessageOfExactBytes(GmailInboxAdapter.MAX_RAW_SIZE_BYTES, true));
 
-    assertThat(adapter.getRawMessageBatch(List.of(id)))
-        .extracting(email -> email.externalMessageId())
-        .containsExactly(id);
+    assertThat(adapter.getRawMessageBatch(List.of(id))).isEmpty();
   }
 
   @Test
@@ -375,13 +385,11 @@ class GmailInboxAdapterTest {
   }
 
   @Test
-  void acceptsUnpaddedRawPayloadAtExactlyOneMiB() throws Exception {
+  void rejectsUnpaddedRawPayloadAtExactlyOneMiB() throws Exception {
     String id = "unpadded-exact";
     prepareEligibleRaw(id, rawMessageOfExactBytes(GmailInboxAdapter.MAX_RAW_SIZE_BYTES, false));
 
-    assertThat(adapter.getRawMessageBatch(List.of(id)))
-        .extracting(email -> email.externalMessageId())
-        .containsExactly(id);
+    assertThat(adapter.getRawMessageBatch(List.of(id))).isEmpty();
   }
 
   @Test

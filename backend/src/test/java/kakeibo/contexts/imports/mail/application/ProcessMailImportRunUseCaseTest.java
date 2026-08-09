@@ -43,6 +43,148 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 class ProcessMailImportRunUseCaseTest {
   @Test
+  void oneMiBMetadataIsAuditedAsTooLargeWithoutFetchingRawContent() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 0);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any(), any())).thenReturn(new EmailPage(List.of("exactly-one-mib"), null));
+    when(inbox.getMetadataBatch(any(), any()))
+        .thenReturn(
+            List.of(
+                new ExternalEmailMetadata(
+                    "exactly-one-mib", now, List.of("alias@example.com"), 1_048_576, null)));
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenReturn(RecordOutcomeResult.CREATED);
+
+    new ProcessMailImportRunUseCase(
+            runs,
+            items,
+            inbox,
+            List.of(),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+        .process(slice.runId());
+
+    verify(items)
+        .recordOutcomeInNewTransaction(
+            org.mockito.ArgumentMatchers.eq(slice),
+            org.mockito.ArgumentMatchers.eq("exactly-one-mib"),
+            any(),
+            org.mockito.ArgumentMatchers.eq(
+                kakeibo.contexts.imports.mail.application.port.MessageOutcome.MESSAGE_TOO_LARGE),
+            org.mockito.ArgumentMatchers.eq("MESSAGE_TOO_LARGE"),
+            org.mockito.ArgumentMatchers.isNull());
+    verify(inbox, never()).getRawMessageBatch(any(), any());
+  }
+
+  @Test
+  void sliceStopAfterPartOfAPageQueuesTheSamePageTokenInsteadOfSkippingRemainingIds() {
+    MailImportRunStore runs = mock(MailImportRunStore.class);
+    MailImportRunItemStore items = mock(MailImportRunItemStore.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice firstSlice = liveSlice(now, 0);
+    firstSlice =
+        new ClaimedRunSlice(
+            firstSlice.runId(),
+            firstSlice.leaseGeneration(),
+            firstSlice.leaseOwner(),
+            now.plusSeconds(60),
+            firstSlice.userId(),
+            firstSlice.connectionId(),
+            firstSlice.alias(),
+            firstSlice.window(),
+            "current-page",
+            0,
+            100,
+            firstSlice.runDeadline(),
+            firstSlice.attemptCount(),
+            firstSlice.startedAt());
+    OffsetDateTime redeliveryStarted = now.plusSeconds(60);
+    ClaimedRunSlice redeliverySlice =
+        new ClaimedRunSlice(
+            firstSlice.runId(),
+            2,
+            UUID.randomUUID(),
+            redeliveryStarted.plusSeconds(60),
+            firstSlice.userId(),
+            firstSlice.connectionId(),
+            firstSlice.alias(),
+            firstSlice.window(),
+            "current-page",
+            50,
+            100,
+            redeliveryStarted.plusMinutes(9),
+            0,
+            redeliveryStarted);
+    when(runs.claimSlice(any(), any(), any(), any()))
+        .thenReturn(Optional.of(firstSlice), Optional.of(redeliverySlice));
+    List<String> page = java.util.stream.IntStream.range(0, 100).mapToObj(i -> "id-" + i).toList();
+    when(inbox.search(any(), any())).thenReturn(new EmailPage(page, "next-page"));
+    when(inbox.getMetadataBatch(any(), any()))
+        .thenAnswer(
+            invocation ->
+                ((List<String>) invocation.getArgument(0))
+                    .stream().map(id -> metadata(id, now)).toList());
+    when(inbox.getRawMessageBatch(any(), any()))
+        .thenAnswer(
+            invocation ->
+                ((List<String>) invocation.getArgument(0))
+                    .stream()
+                        .map(
+                            id ->
+                                new ExternalEmail(
+                                    id,
+                                    now,
+                                    List.of("alias@example.com"),
+                                    null,
+                                    "fingerprint-" + id,
+                                    "s",
+                                    "r",
+                                    null))
+                        .toList());
+    MutableClock clock = new MutableClock(now.toInstant());
+    when(runs.renewLeaseInNewTransaction(any(), any(), any())).thenReturn(true);
+    java.util.Set<String> persistedFingerprints = new java.util.HashSet<>();
+    java.util.concurrent.atomic.AtomicInteger outcomes =
+        new java.util.concurrent.atomic.AtomicInteger();
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenAnswer(
+            invocation -> {
+              if (outcomes.incrementAndGet() == 50) clock.advanceSeconds(60);
+              String fingerprint = invocation.getArgument(2);
+              return persistedFingerprints.add(fingerprint)
+                  ? RecordOutcomeResult.CREATED
+                  : RecordOutcomeResult.DUPLICATE;
+            });
+
+    new ProcessMailImportRunUseCase(runs, items, inbox, List.of(), new SimpleMeterRegistry(), clock)
+        .process(firstSlice.runId());
+    new ProcessMailImportRunUseCase(
+            runs,
+            items,
+            inbox,
+            List.of(),
+            new SimpleMeterRegistry(),
+            Clock.fixed(redeliveryStarted.toInstant(), ZoneOffset.UTC))
+        .process(firstSlice.runId());
+
+    verify(runs)
+        .completeAndAppendContinuationInNewTransaction(
+            firstSlice, "current-page", RunStatus.PARTIAL, now.plusSeconds(60));
+    assertThat(persistedFingerprints).hasSize(100);
+    org.mockito.ArgumentCaptor<EmailSearchRequest> searches =
+        org.mockito.ArgumentCaptor.forClass(EmailSearchRequest.class);
+    verify(inbox, times(2)).search(searches.capture(), any());
+    assertThat(searches.getAllValues())
+        .extracting(EmailSearchRequest::pageToken)
+        .containsExactly("current-page", "current-page");
+  }
+
+  @Test
   void claimedImportIdIsExpandedToTheConfiguredForwardingAddressForSearchAndRouting() {
     MailImportRunStore runs = mock(MailImportRunStore.class);
     EmailInboxPort inbox = mock(EmailInboxPort.class);

@@ -23,6 +23,7 @@ import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
 import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
+import kakeibo.contexts.imports.mail.application.port.MailImportMessageLimits;
 import kakeibo.contexts.imports.mail.application.port.MailImportProvider;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunItemStore;
 import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
@@ -203,12 +204,12 @@ public class ProcessMailImportRunUseCase {
       for (List<String> ids : chunks(page.externalMessageIds())) {
         if (!renewIfNeeded(slice)) return;
         if (expired(slice) || budget <= 0) {
-          finish(slice, page.nextPageToken(), RunStatus.PARTIAL);
+          finishPartialPage(slice);
           return;
         }
         List<String> eligible = new ArrayList<>();
         for (ExternalEmailMetadata metadata : inbox.getMetadataBatch(ids, control(slice))) {
-          if (metadata.rawSizeBytes() > 10_485_760L) {
+          if (metadata.rawSizeBytes() >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES) {
             if (items.recordOutcomeInNewTransaction(
                     slice,
                     metadata.externalMessageId(),
@@ -238,14 +239,14 @@ public class ProcessMailImportRunUseCase {
         if (eligible.isEmpty()) continue;
         if (!renewIfNeeded(slice)) return;
         if (expired(slice)) {
-          finish(slice, page.nextPageToken(), RunStatus.PARTIAL);
+          finishPartialPage(slice);
           return;
         }
         List<String> rawEligible = eligible.subList(0, Math.min(eligible.size(), budget));
         for (ExternalEmail email : inbox.getRawMessageBatch(rawEligible, control(slice))) {
           if (!renewIfNeeded(slice)) return;
           if (expired(slice) || budget-- <= 0) {
-            finish(slice, page.nextPageToken(), RunStatus.PARTIAL);
+            finishPartialPage(slice);
             return;
           }
           ProviderProcessingResult result = process(email);
@@ -298,6 +299,16 @@ public class ProcessMailImportRunUseCase {
 
   private void finish(ClaimedRunSlice slice, String token, RunStatus status) {
     runs.completeAndAppendContinuationInNewTransaction(slice, token, status, now());
+  }
+
+  /**
+   * Requeues the current Gmail page after a slice limit; its next token is unsafe until complete.
+   */
+  private void finishPartialPage(ClaimedRunSlice slice) {
+    finish(
+        slice,
+        !now().isBefore(slice.runDeadline()) ? null : slice.nextPageToken(),
+        RunStatus.PARTIAL);
   }
 
   private boolean expired(ClaimedRunSlice slice) {

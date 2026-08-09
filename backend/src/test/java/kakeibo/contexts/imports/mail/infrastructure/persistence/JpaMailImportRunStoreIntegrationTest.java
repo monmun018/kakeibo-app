@@ -595,28 +595,40 @@ class JpaMailImportRunStoreIntegrationTest {
 
   @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void watchdogQueryTimesOutOnlyStaleRunningRows() {
+  void watchdogOnlyTimesOutRunsWhoseRunDeadlineHasElapsedAndLeavesExpiredLeaseClaimable() {
+    java.util.concurrent.atomic.AtomicReference<UUID> expiredLeaseRunId =
+        new java.util.concurrent.atomic.AtomicReference<>();
     new TransactionTemplate(transactionManager)
         .executeWithoutResult(
             ignored -> {
               UUID userId = createUser();
-              MailImportRunEntity stale = createRun(userId, RunStatus.RUNNING, NOW.minusSeconds(1));
-              MailImportRunEntity fresh = createRun(userId, RunStatus.RUNNING, NOW.plusSeconds(1));
+              MailImportRunEntity expiredLeaseBeforeDeadline =
+                  createRun(userId, RunStatus.RUNNING, NOW.minusSeconds(1));
+              expiredLeaseRunId.set(expiredLeaseBeforeDeadline.getId());
+              MailImportRunEntity deadlineExceeded =
+                  createRun(userId, RunStatus.RUNNING, NOW.plusSeconds(1));
+              deadlineExceeded.setDeadlineAt(NOW);
+              runs.saveAndFlush(deadlineExceeded);
               MailImportRunEntity queued = createRun(userId, RunStatus.QUEUED, null);
               MailImportRunEntity retryable = createRun(userId, RunStatus.FAILED_RETRYABLE, null);
 
               assertThat(runs.timeOutStaleRunning(NOW)).isEqualTo(1);
               entityManager.clear();
 
-              assertThat(runs.findById(stale.getId()).orElseThrow().getStatus())
-                  .isEqualTo(RunStatus.TIMED_OUT.name());
-              assertThat(runs.findById(fresh.getId()).orElseThrow().getStatus())
+              assertThat(
+                      runs.findById(expiredLeaseBeforeDeadline.getId()).orElseThrow().getStatus())
                   .isEqualTo(RunStatus.RUNNING.name());
+              assertThat(runs.findById(deadlineExceeded.getId()).orElseThrow().getStatus())
+                  .isEqualTo(RunStatus.TIMED_OUT.name());
               assertThat(runs.findById(queued.getId()).orElseThrow().getStatus())
                   .isEqualTo(RunStatus.QUEUED.name());
               assertThat(runs.findById(retryable.getId()).orElseThrow().getStatus())
                   .isEqualTo(RunStatus.FAILED_RETRYABLE.name());
             });
+    assertThat(
+            runStore.claimSlice(
+                expiredLeaseRunId.get(), UUID.randomUUID(), NOW, NOW.plusMinutes(1)))
+        .isPresent();
   }
 
   @Test
