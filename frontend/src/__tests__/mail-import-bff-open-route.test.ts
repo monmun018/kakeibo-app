@@ -167,6 +167,8 @@ describe("Mail Import verification BFF routes", () => {
     ["http://mail.google.com/verification", false],
     ["https://user@mail.google.com/verification", false],
     ["https://mail.google.com:443/verification", false],
+    ["https://%6dail.google.com/verification", false],
+    ["https://mail%2egoogle.com/verification", false],
     ["https://mail.google.com/%76erification", false],
     ["https://mail.google.com/verification?%63ontinue=https://evil.example", false],
     ["https://mail.google.com/verification?next=https://evil.example", false],

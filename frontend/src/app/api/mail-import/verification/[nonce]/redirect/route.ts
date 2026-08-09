@@ -41,6 +41,7 @@ export function isAllowedGoogleVerificationLocation(value: string): boolean {
       !location.port &&
       authority !== undefined &&
       !authority.includes(":") &&
+      authority.toLowerCase() === location.hostname.toLowerCase() &&
       !location.pathname.includes("%") &&
       allowedHosts.has(location.hostname.toLowerCase()) &&
       Array.from(location.searchParams.keys()).every(
