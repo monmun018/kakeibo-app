@@ -16,7 +16,7 @@
 - `10_product`: domain, business rule, workflow và roadmap.
 - `20_engineering`: kiến trúc, backend, frontend và API.
 - `30_operations`: deployment, observability và security.
-- `40_standards`: quy tắc Git và frontend đang có hiệu lực.
+- `40_standards`: quy tắc Git, backend (như [package-and-class-naming-policy](40_standards/backend/package-and-class-naming-policy.md)) và frontend đang có hiệu lực.
 - `90_archive`: chỉ giữ tài liệu lịch sử còn giá trị truy vết.
 
 ## Nguyên tắc bảo trì

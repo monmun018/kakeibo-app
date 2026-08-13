@@ -2,7 +2,7 @@ package kakeibo.contexts.imports.mail.infrastructure.messaging;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import kakeibo.contexts.imports.mail.application.ProcessMailImportRunUseCase;
+import kakeibo.contexts.imports.mail.application.MailImportRunProcessor;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -11,11 +11,11 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class MailImportRunConsumer {
   private final ObjectMapper json;
-  private final ProcessMailImportRunUseCase processor;
+  private final MailImportRunProcessor processor;
   private final Counter failed;
 
   public MailImportRunConsumer(
-      ObjectMapper json, ProcessMailImportRunUseCase processor, MeterRegistry meters) {
+      ObjectMapper json, MailImportRunProcessor processor, MeterRegistry meters) {
     this.json = json;
     this.processor = processor;
     this.failed =

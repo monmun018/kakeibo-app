@@ -1,0 +1,347 @@
+package kakeibo.contexts.receipt.application;
+
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.DRAFT_CONFIRMED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_QUEUED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_QUEUED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_AWAITING_UPLOAD;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_CONFIRMED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_FAILED;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_PROCESSING;
+import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import kakeibo.contexts.identity.user.application.IdentityUserDirectory;
+import kakeibo.contexts.identity.user.application.IdentityUserDirectory.IdentityUserView;
+import kakeibo.contexts.ledger.transaction.application.RecordCategorizedImportedTransactionCommand;
+import kakeibo.contexts.ledger.transaction.application.RecordCategorizedImportedTransactionCommand.SourceDetails;
+import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
+import kakeibo.contexts.ledger.transaction.application.ValidateTransactionCategoryCommand;
+import kakeibo.contexts.receipt.application.ReceiptAuditTrail.Snapshot;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.ConfirmDraftCommand;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.ReceiptConfirmResult;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.RegisterUploadCommand;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.RetryReceiptCommand;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftCommand;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.UploadBinaryCommand;
+import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDraftResult;
+import kakeibo.contexts.receipt.application.port.ReceiptConfigurationPort;
+import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
+import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort.JobQueuedEvent;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ObservationHandle;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ScopeHandle;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.TimerHandle;
+import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
+import kakeibo.contexts.receipt.domain.model.ReceiptConfirmRequest;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class ReceiptCommandServiceTest {
+
+  private static final UUID USER_ID = UUID.fromString("00000000-0000-7000-8000-000000000011");
+  private static final UUID RECEIPT_ID = UUID.fromString("00000000-0000-7000-8000-000000000012");
+  private static final UUID DRAFT_ID = UUID.fromString("00000000-0000-7000-8000-000000000013");
+
+  @Mock private ReceiptSessionRepository receiptSessions;
+  @Mock private ReceiptJobRepository receiptJobs;
+  @Mock private ReceiptDraftRepository receiptDrafts;
+  @Mock private ReceiptDraftCorrectionRepository receiptDraftCorrections;
+  @Mock private ReceiptConfirmationRepository receiptConfirmations;
+  @Mock private IdentityUserDirectory identityUsers;
+  @Mock private TransactionCommands transactionCommands;
+  @Mock private MonthlySnapshotCommandService monthlyReports;
+  @Mock private ReceiptObjectStoragePort objectStorage;
+  @Mock private ReceiptConfigurationPort configuration;
+  @Mock private ReceiptEventOutboxPort eventOutbox;
+  @Mock private ReceiptMetricsPort metrics;
+  @Mock private ReceiptResultMapper resultMapper;
+  @Mock private ReceiptAuditTrail auditTrail;
+  @Mock private ReceiptJsonCodec jsonCodec;
+
+  @InjectMocks private ReceiptCommandService commands;
+
+  @Test
+  void registersValidatedUploadIntent() {
+    when(configuration.maxFileSizeBytes()).thenReturn(10_000L);
+    when(configuration.allowedContentTypes()).thenReturn(List.of("application/pdf"));
+    when(configuration.awaitingUploadTtlMinutes()).thenReturn(15);
+    when(identityUsers.findUserById(USER_ID))
+        .thenReturn(Optional.of(new IdentityUserView(USER_ID, "JPY")));
+    when(receiptSessions.save(any()))
+        .thenAnswer(
+            invocation -> {
+              ReceiptSession session = invocation.getArgument(0);
+              session.setId(RECEIPT_ID);
+              return session;
+            });
+
+    var result =
+        commands.registerUpload(
+            new RegisterUploadCommand(USER_ID, "receipt.pdf", "application/pdf", 4));
+
+    assertThat(result.receiptId()).isEqualTo(RECEIPT_ID);
+    assertThat(result.receiptStatus()).isEqualTo(STATUS_AWAITING_UPLOAD);
+    assertThat(result.upload().url()).isEqualTo("/receipts/" + RECEIPT_ID + "/binary");
+    assertThat(result.expiresAt()).isAfter(OffsetDateTime.now());
+  }
+
+  @Test
+  void storesBinaryAndSchedulesInitialQueuedAttempt() {
+    byte[] bytes = "%PDF".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    ReceiptSession session = awaitingUploadSession(bytes.length);
+    when(receiptSessions.findOwnedForUpdate(RECEIPT_ID, USER_ID)).thenReturn(Optional.of(session));
+    when(configuration.maxFileSizeBytes()).thenReturn(10_000L);
+    when(configuration.allowedContentTypes()).thenReturn(List.of("application/pdf"));
+    when(objectStorage.buildOriginalObjectKey(USER_ID, RECEIPT_ID, "receipt.pdf"))
+        .thenReturn("receipts/original.pdf");
+    when(receiptJobs.findMaxAttemptNo(RECEIPT_ID)).thenReturn(0);
+    when(receiptJobs.save(any()))
+        .thenAnswer(
+            invocation -> {
+              ReceiptProcessingJob requested = invocation.getArgument(0);
+              ReceiptProcessingJob persisted = new ReceiptProcessingJob();
+              persisted.setId(UUID.fromString("00000000-0000-7000-8000-000000000014"));
+              persisted.setReceipt(requested.getReceipt());
+              persisted.setAttemptNo(requested.getAttemptNo());
+              return persisted;
+            });
+
+    var result =
+        commands.uploadBinary(
+            new UploadBinaryCommand(USER_ID, RECEIPT_ID, "receipt.pdf", "application/pdf", bytes));
+
+    assertThat(result.receiptStatus()).isEqualTo(STATUS_PROCESSING);
+    assertThat(session.getObjectKey()).isEqualTo("receipts/original.pdf");
+    ArgumentCaptor<ReceiptProcessingJob> jobCaptor =
+        ArgumentCaptor.forClass(ReceiptProcessingJob.class);
+    verify(receiptJobs).save(jobCaptor.capture());
+    assertThat(jobCaptor.getValue().getJobStatus()).isEqualTo(JOB_QUEUED);
+    assertThat(jobCaptor.getValue().getAttemptNo()).isEqualTo(1);
+    ArgumentCaptor<JobQueuedEvent> eventCaptor = ArgumentCaptor.forClass(JobQueuedEvent.class);
+    verify(eventOutbox).appendJobQueued(eventCaptor.capture());
+    assertThat(eventCaptor.getValue().jobId())
+        .isEqualTo(UUID.fromString("00000000-0000-7000-8000-000000000014"));
+  }
+
+  @Test
+  void retriesEligibleFailureWithNextAttemptNumber() {
+    ReceiptSession session = new ReceiptSession();
+    session.setId(RECEIPT_ID);
+    session.setUserId(USER_ID);
+    session.setReceiptStatus(STATUS_FAILED);
+    session.setRetryable(true);
+    session.setObjectKey("receipts/original.pdf");
+    when(receiptSessions.findOwnedForUpdate(RECEIPT_ID, USER_ID)).thenReturn(Optional.of(session));
+    when(receiptJobs.findActive(RECEIPT_ID)).thenReturn(List.of());
+    when(receiptJobs.findMaxAttemptNo(RECEIPT_ID)).thenReturn(2);
+    when(receiptJobs.save(any()))
+        .thenAnswer(
+            invocation -> {
+              ReceiptProcessingJob job = invocation.getArgument(0);
+              job.setId(UUID.fromString("00000000-0000-7000-8000-000000000015"));
+              return job;
+            });
+
+    var result = commands.retryReceipt(new RetryReceiptCommand(USER_ID, RECEIPT_ID));
+
+    assertThat(result.attemptNo()).isEqualTo(3);
+    assertThat(session.getReceiptStatus()).isEqualTo(STATUS_PROCESSING);
+    assertThat(session.getProcessingStage()).isEqualTo(STAGE_QUEUED);
+    verify(eventOutbox).appendJobQueued(any());
+  }
+
+  @Test
+  void updatesDraftAgainstExpectedVersionAndRefreshesReceiptPreview() {
+    ReceiptSession session = reviewSession();
+    ReceiptDraft draft = draft(session);
+    draft.setVersion(2L);
+    ReceiptDraftResult mapped = org.mockito.Mockito.mock(ReceiptDraftResult.class);
+    Snapshot snapshot = org.mockito.Mockito.mock(Snapshot.class);
+    UUID categoryId = UUID.fromString("00000000-0000-7000-8000-000000000018");
+    when(receiptDrafts.findForUpdate(DRAFT_ID, USER_ID)).thenReturn(Optional.of(draft));
+    when(auditTrail.snapshot(draft)).thenReturn(snapshot);
+    when(receiptDrafts.saveAndFlush(draft)).thenReturn(draft);
+    when(auditTrail.diff(snapshot, draft)).thenReturn(List.of());
+    when(resultMapper.toDraftResult(draft)).thenReturn(mapped);
+
+    ReceiptDraftResult result =
+        commands.updateDraft(
+            new UpdateDraftCommand(
+                USER_ID,
+                DRAFT_ID,
+                2L,
+                "New Store",
+                null,
+                null,
+                null,
+                null,
+                new BigDecimal("1200"),
+                categoryId,
+                null));
+
+    assertThat(result).isSameAs(mapped);
+    assertThat(draft.getMerchantName()).isEqualTo("New Store");
+    assertThat(draft.getTotal()).isEqualByComparingTo("1200");
+    assertThat(session.getMerchantPreview()).isEqualTo("New Store");
+    assertThat(session.getTotalPreview()).isEqualByComparingTo("1200");
+    assertThat(draft.getCategoryId()).isEqualTo(categoryId);
+    verify(transactionCommands)
+        .validateCategory(new ValidateTransactionCategoryCommand(USER_ID, categoryId));
+    verify(receiptSessions).save(session);
+  }
+
+  @Test
+  void rejectsAnUnownedDraftCategoryBeforePersistingTheDraftOrReceiptPreview() {
+    ReceiptSession session = reviewSession();
+    ReceiptDraft draft = draft(session);
+    draft.setVersion(2L);
+    UUID categoryId = UUID.fromString("00000000-0000-7000-8000-000000000018");
+    when(receiptDrafts.findForUpdate(DRAFT_ID, USER_ID)).thenReturn(Optional.of(draft));
+    when(auditTrail.snapshot(draft)).thenReturn(org.mockito.Mockito.mock(Snapshot.class));
+    org.mockito.Mockito.doThrow(
+            new kakeibo.sharedkernel.application.NotFoundException("Category not found"))
+        .when(transactionCommands)
+        .validateCategory(new ValidateTransactionCategoryCommand(USER_ID, categoryId));
+
+    assertThatThrownBy(
+            () ->
+                commands.updateDraft(
+                    new UpdateDraftCommand(
+                        USER_ID,
+                        DRAFT_ID,
+                        2L,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        categoryId,
+                        null)))
+        .isInstanceOf(kakeibo.sharedkernel.application.NotFoundException.class)
+        .hasMessage("Category not found");
+
+    assertThat(draft.getCategoryId()).isNull();
+    verify(receiptDrafts, never()).saveAndFlush(any());
+    verify(receiptSessions, never()).save(any());
+  }
+
+  @Test
+  void confirmsDraftThroughLedgerTransactionCommands() {
+    UUID accountId = UUID.fromString("00000000-0000-7000-8000-000000000016");
+    UUID transactionId = UUID.fromString("00000000-0000-7000-8000-000000000017");
+    ReceiptSession session = reviewSession();
+    ReceiptDraft draft = draft(session);
+    draft.setVersion(3L);
+    TimerHandle timer = org.mockito.Mockito.mock(TimerHandle.class);
+    ObservationHandle observation = org.mockito.Mockito.mock(ObservationHandle.class);
+    ScopeHandle scope = org.mockito.Mockito.mock(ScopeHandle.class);
+    when(metrics.startTimer()).thenReturn(timer);
+    when(metrics.openConfirmObservation(null, DRAFT_ID)).thenReturn(observation);
+    when(observation.openScope()).thenReturn(scope);
+    when(receiptConfirmations.findForUpdate(USER_ID, "receipt-key")).thenReturn(Optional.empty());
+    when(receiptConfirmations.save(any()))
+        .thenAnswer(invocation -> invocation.getArgument(0, ReceiptConfirmRequest.class));
+    when(receiptDrafts.findForUpdate(DRAFT_ID, USER_ID)).thenReturn(Optional.of(draft));
+    when(transactionCommands.recordCategorizedImportedTransaction(any())).thenReturn(transactionId);
+    when(jsonCodec.write(any())).thenReturn("{}");
+
+    ReceiptConfirmResult result =
+        commands.confirmDraft(
+            new ConfirmDraftCommand(
+                USER_ID, DRAFT_ID, "receipt-key", 3L, accountId, null, "{merchant}", null));
+
+    assertThat(result.transactionId()).isEqualTo(transactionId);
+    assertThat(session.getReceiptStatus()).isEqualTo(STATUS_CONFIRMED);
+    assertThat(session.getConfirmedTransactionId()).isEqualTo(transactionId);
+    assertThat(draft.getDraftStatus()).isEqualTo(DRAFT_CONFIRMED);
+    ArgumentCaptor<RecordCategorizedImportedTransactionCommand> commandCaptor =
+        ArgumentCaptor.forClass(RecordCategorizedImportedTransactionCommand.class);
+    verify(transactionCommands).recordCategorizedImportedTransaction(commandCaptor.capture());
+    RecordCategorizedImportedTransactionCommand command = commandCaptor.getValue();
+    assertThat(command.userId()).isEqualTo(USER_ID);
+    assertThat(command.accountId()).isEqualTo(accountId);
+    assertThat(command.categoryId()).isNull();
+    assertThat(command.amount()).isEqualByComparingTo("1200");
+    assertThat(command.transactionDate()).isEqualTo(LocalDate.of(2026, 8, 9));
+    assertThat(command.counterpartyName()).isEqualTo("Mercari");
+    assertThat(command.note()).isEqualTo("Mercari");
+    assertThat(command.userEdited()).isFalse();
+    assertThat(command.idempotencyKey()).isNull();
+    assertThat(command.acceptedAt()).isNotNull();
+    SourceDetails source = command.source();
+    assertThat(source.sourceType()).isEqualTo("receipt");
+    assertThat(source.provider()).isEqualTo("receipt_ocr");
+    assertThat(source.providerAccountRef()).isNull();
+    assertThat(source.providerTransactionId()).isEqualTo(RECEIPT_ID.toString());
+    assertThat(source.providerPendingId()).isNull();
+    assertThat(source.importSessionId()).isNull();
+    assertThat(source.sourceFileHash()).isNull();
+    assertThat(source.sourceRowHash()).isEqualTo(DRAFT_ID.toString());
+    assertThat(source.dedupeKey()).isEqualTo(RECEIPT_ID + ":" + DRAFT_ID);
+    assertThat(source.rawPayloadJson()).isNull();
+    assertThat(source.firstSeenAt()).isEqualTo(command.acceptedAt());
+    assertThat(source.lastSeenAt()).isEqualTo(command.acceptedAt());
+    verify(receiptDraftCorrections)
+        .updateCorrectionStatus(eq(DRAFT_ID), eq("RECORDED"), eq("CONFIRMED"), any());
+    verify(receiptSessions).save(session);
+    verify(receiptDrafts).save(draft);
+    verify(monthlyReports).rebuildMonth(USER_ID, LocalDate.of(2026, 8, 9));
+  }
+
+  private ReceiptSession awaitingUploadSession(long sizeBytes) {
+    ReceiptSession session = new ReceiptSession();
+    session.setId(RECEIPT_ID);
+    session.setUserId(USER_ID);
+    session.setReceiptStatus(STATUS_AWAITING_UPLOAD);
+    session.setOriginalFileName("receipt.pdf");
+    session.setOriginalContentType("application/pdf");
+    session.setOriginalSizeBytes(sizeBytes);
+    session.setAwaitingUploadExpiresAt(OffsetDateTime.now().plusMinutes(10));
+    return session;
+  }
+
+  private ReceiptSession reviewSession() {
+    ReceiptSession session = new ReceiptSession();
+    session.setId(RECEIPT_ID);
+    session.setUserId(USER_ID);
+    session.setReceiptStatus(STATUS_READY_FOR_REVIEW);
+    return session;
+  }
+
+  private ReceiptDraft draft(ReceiptSession session) {
+    ReceiptDraft draft = new ReceiptDraft();
+    draft.setId(DRAFT_ID);
+    draft.setReceipt(session);
+    draft.setMerchantName("Mercari");
+    draft.setPurchasedAt(LocalDate.of(2026, 8, 9));
+    draft.setCurrency("JPY");
+    draft.setSubtotal(new BigDecimal("1200"));
+    draft.setTax(BigDecimal.ZERO);
+    draft.setTotal(new BigDecimal("1200"));
+    draft.setItemsJson("[]");
+    draft.setWarningsJson("[]");
+    return draft;
+  }
+}

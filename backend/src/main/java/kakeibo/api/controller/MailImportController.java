@@ -8,10 +8,10 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.UUID;
-import kakeibo.contexts.imports.mail.application.MailImportCandidateService;
-import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailCandidateCommandService;
+import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.MailImportQueryService;
-import kakeibo.contexts.imports.mail.application.MailImportRunService;
+import kakeibo.contexts.imports.mail.application.MailRunCommandService;
 import kakeibo.contexts.imports.mail.application.port.CandidateCursor;
 import kakeibo.contexts.imports.mail.application.port.CandidateReviewUpdate;
 import kakeibo.contexts.imports.mail.application.port.CandidateSort;
@@ -39,15 +39,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class MailImportController {
   private static final int MAX_RUN_PAGE_SIZE = 100;
   private static final int MAX_CANDIDATE_LIMIT = 50;
-  private final MailImportConnectionService connections;
-  private final MailImportRunService runs;
-  private final MailImportCandidateService candidates;
+  private final MailConnectionCommandService connections;
+  private final MailRunCommandService runs;
+  private final MailCandidateCommandService candidates;
   private final MailImportQueryService queries;
 
   public MailImportController(
-      MailImportConnectionService connections,
-      MailImportRunService runs,
-      MailImportCandidateService candidates,
+      MailConnectionCommandService connections,
+      MailRunCommandService runs,
+      MailCandidateCommandService candidates,
       MailImportQueryService queries) {
     this.connections = connections;
     this.runs = runs;
@@ -232,18 +232,18 @@ public class MailImportController {
       throw new IllegalArgumentException("MAIL_IMPORT_LIMIT_EXCEEDED");
   }
 
-  private java.util.List<MailImportCandidateService.BulkCandidateAction> actions(
+  private java.util.List<MailCandidateCommandService.BulkCandidateAction> actions(
       BulkCandidateRequest request) {
     return request.actions().stream()
         .map(
             action ->
-                new MailImportCandidateService.BulkCandidateAction(
+                new MailCandidateCommandService.BulkCandidateAction(
                     action.candidateId(), action.expectedVersion()))
         .toList();
   }
 
   private BulkCandidateResponse bulkResponse(
-      MailImportCandidateService.BulkCandidateActionResult result) {
+      MailCandidateCommandService.BulkCandidateActionResult result) {
     return new BulkCandidateResponse(
         result.outcomes().stream()
             .map(
@@ -264,7 +264,7 @@ public class MailImportController {
   }
 
   private CandidateActionResponse actionResponse(
-      MailImportCandidateService.CandidateActionResult result) {
+      MailCandidateCommandService.CandidateActionResult result) {
     return new CandidateActionResponse(result.candidateId(), result.status(), result.version());
   }
 
@@ -275,7 +275,7 @@ public class MailImportController {
   }
 
   private RunResponse runResponse(
-      kakeibo.contexts.imports.mail.application.port.MailImportRunReadStore.RunView view) {
+      kakeibo.contexts.imports.mail.application.MailRunQueryRepository.RunView view) {
     return new RunResponse(
         view.id(),
         view.range(),

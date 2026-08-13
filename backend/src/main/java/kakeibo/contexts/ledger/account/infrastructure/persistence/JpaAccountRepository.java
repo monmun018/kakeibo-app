@@ -1,0 +1,88 @@
+package kakeibo.contexts.ledger.account.infrastructure.persistence;
+
+import jakarta.persistence.EntityManager;
+import java.util.List;
+import java.util.UUID;
+import kakeibo.contexts.ledger.account.domain.AccountRepository;
+import kakeibo.contexts.ledger.account.domain.WalletAccount;
+import kakeibo.contexts.ledger.account.infrastructure.WalletAccountMapper;
+import kakeibo.sharedkernel.application.NotFoundException;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Implements account aggregate persistence with JPA and Ledger ownership filters. */
+@Repository
+public final class JpaAccountRepository implements AccountRepository {
+  private final EntityManager entityManager;
+  private final AccountJpaRepository accounts;
+
+  /** Creates the JPA-backed account repository. */
+  public JpaAccountRepository(EntityManager entityManager, AccountJpaRepository accounts) {
+    this.entityManager = entityManager;
+    this.accounts = accounts;
+  }
+
+  @Override
+  @Transactional
+  public WalletAccount create(WalletAccount account) {
+    AccountEntity entity = new AccountEntity();
+    entity.setId(account.id());
+    copyAll(account, entity);
+    entityManager.persist(entity);
+    return WalletAccountMapper.toDomain(entity);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public WalletAccount requireOwned(UUID userId, UUID accountId) {
+    AccountEntity entity = requireEntity(accountId);
+    if (!entity.getUserId().equals(userId)) {
+      throw new NotFoundException("Account not found");
+    }
+    return WalletAccountMapper.toDomain(entity);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public WalletAccount requireById(UUID accountId) {
+    return WalletAccountMapper.toDomain(requireEntity(accountId));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<WalletAccount> findByUserId(UUID userId) {
+    return accounts.findByUserId(userId).stream().map(WalletAccountMapper::toDomain).toList();
+  }
+
+  @Override
+  @Transactional
+  public WalletAccount save(WalletAccount account) {
+    AccountEntity entity = requireEntity(account.id());
+    WalletAccountMapper.copyToEntity(account, entity);
+    return WalletAccountMapper.toDomain(accounts.save(entity));
+  }
+
+  @Override
+  @Transactional
+  public void deleteOwned(UUID userId, UUID accountId) {
+    AccountEntity entity = requireEntity(accountId);
+    if (!entity.getUserId().equals(userId)) {
+      throw new NotFoundException("Account not found");
+    }
+    accounts.delete(entity);
+  }
+
+  /** Resolves the persistence row or raises the stable account-not-found contract. */
+  private AccountEntity requireEntity(UUID accountId) {
+    return accounts
+        .findById(accountId)
+        .orElseThrow(() -> new NotFoundException("Account not found"));
+  }
+
+  /** Copies every account field when inserting a new aggregate. */
+  private void copyAll(WalletAccount account, AccountEntity entity) {
+    entity.setUserId(account.userId());
+    entity.setCreatedAt(account.createdAt());
+    WalletAccountMapper.copyToEntity(account, entity);
+  }
+}

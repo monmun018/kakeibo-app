@@ -3,7 +3,7 @@ package kakeibo.contexts.imports.mail.infrastructure.gmail;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.micrometer.core.instrument.MeterRegistry;
-import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.platform.config.MailImportProperties;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
@@ -17,7 +17,7 @@ import org.springframework.core.env.StandardEnvironment;
 @SpringBootTest
 class LiveGmailDiagnosticTest {
   @Autowired private GmailInboxAdapter inbox;
-  @Autowired private MailImportConnectionService service;
+  @Autowired private MailConnectionCommandService service;
   @Autowired private MailImportProperties properties;
   @Autowired private GmailMimeDecoder decoder;
   @Autowired private MeterRegistry meters;

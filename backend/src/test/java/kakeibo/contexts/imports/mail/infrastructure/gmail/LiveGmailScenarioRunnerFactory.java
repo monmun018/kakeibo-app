@@ -4,7 +4,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.infrastructure.provider.mercari.MercariProviderAdapter;
 import org.junit.jupiter.api.Assumptions;
 import org.springframework.core.env.Environment;
@@ -20,7 +20,7 @@ final class LiveGmailScenarioRunnerFactory {
   static ConfiguredLiveGmailScenarioRunner create(
       Environment environment,
       GmailInboxAdapter inbox,
-      MailImportConnectionService service,
+      MailConnectionCommandService service,
       FreshGmailInboxAdapterFactory freshInboxFactory,
       OAuthAccessTokenRefresher accessTokenRefresher,
       OAuthScopeInspector scopeInspector,

@@ -11,14 +11,14 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import kakeibo.contexts.imports.mail.application.port.PurgeCounts;
 import kakeibo.contexts.imports.mail.application.port.RetentionCutoffs;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailImportCandidateStore;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailCandidateRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class MailImportRetentionJobTest {
   @Test
   void calculatesStrictRetentionCutoffsFromTheInjectedClock() {
-    JpaMailImportCandidateStore store = mock(JpaMailImportCandidateStore.class);
+    JpaMailCandidateRepository store = mock(JpaMailCandidateRepository.class);
     MailImportRetentionJob job =
         new MailImportRetentionJob(
             store, Clock.fixed(Instant.parse("2026-08-09T00:00:00Z"), ZoneOffset.UTC));

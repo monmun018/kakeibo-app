@@ -1,6 +1,6 @@
 package kakeibo.contexts.imports.mail.infrastructure.messaging;
 
-import kakeibo.contexts.imports.mail.application.MailImportCandidateService;
+import kakeibo.contexts.imports.mail.application.MailCandidateCommandService;
 import kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
@@ -10,9 +10,9 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class TransactionDeletedConsumer {
   private final ObjectMapper json;
-  private final MailImportCandidateService candidates;
+  private final MailCandidateCommandService candidates;
 
-  public TransactionDeletedConsumer(ObjectMapper json, MailImportCandidateService candidates) {
+  public TransactionDeletedConsumer(ObjectMapper json, MailCandidateCommandService candidates) {
     this.json = json;
     this.candidates = candidates;
   }

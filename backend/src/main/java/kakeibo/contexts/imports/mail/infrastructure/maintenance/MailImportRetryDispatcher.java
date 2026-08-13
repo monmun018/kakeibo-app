@@ -2,8 +2,8 @@ package kakeibo.contexts.imports.mail.infrastructure.maintenance;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportRunRepository;
+import kakeibo.contexts.imports.mail.application.MailRunRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.MailRunJpaRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -12,17 +12,16 @@ import org.springframework.stereotype.Component;
 /** Atomically requeues due retryable runs; consumers never claim them directly. */
 @Component
 public class MailImportRetryDispatcher {
-  private final MailImportRunRepository repository;
-  private final MailImportRunStore store;
+  private final MailRunJpaRepository repository;
+  private final MailRunRepository store;
   private final Clock clock;
 
-  public MailImportRetryDispatcher(MailImportRunRepository repository, MailImportRunStore store) {
+  public MailImportRetryDispatcher(MailRunJpaRepository repository, MailRunRepository store) {
     this(repository, store, Clock.systemUTC());
   }
 
   @Autowired
-  MailImportRetryDispatcher(
-      MailImportRunRepository repository, MailImportRunStore store, Clock clock) {
+  MailImportRetryDispatcher(MailRunJpaRepository repository, MailRunRepository store, Clock clock) {
     this.repository = repository;
     this.store = store;
     this.clock = clock;

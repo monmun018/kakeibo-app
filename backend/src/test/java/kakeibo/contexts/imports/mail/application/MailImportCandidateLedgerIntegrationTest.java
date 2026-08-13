@@ -19,34 +19,39 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import kakeibo.bootstrap.KakeiboApplication;
-import kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
-import kakeibo.contexts.identity.infrastructure.persistence.UserRepository;
+import kakeibo.contexts.identity.user.infrastructure.persistence.UserEntity;
+import kakeibo.contexts.identity.user.infrastructure.persistence.UserJpaRepository;
 import kakeibo.contexts.imports.mail.application.port.CandidateReviewUpdate;
-import kakeibo.contexts.imports.mail.infrastructure.external.LedgerMailTransactionCreationAdapter;
 import kakeibo.contexts.imports.mail.infrastructure.messaging.MailImportMessagingProperties;
 import kakeibo.contexts.imports.mail.infrastructure.messaging.MailImportOutboxPublisherJob;
 import kakeibo.contexts.imports.mail.infrastructure.messaging.TransactionDeletedConsumer;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailImportCandidateStore;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailCandidateRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.MailCandidateJpaRepository;
 import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportCandidateEntity;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportCandidateRepository;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
-import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountRepository;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepository;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountBalanceUpdater;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountRepository;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
-import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryRepository;
-import kakeibo.contexts.ledger.transaction.application.CanonicalTransactionApplicationService;
+import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRepository;
+import kakeibo.contexts.ledger.category.infrastructure.persistence.JpaCategoryRepository;
 import kakeibo.contexts.ledger.transaction.application.DeleteEntryCommand;
-import kakeibo.contexts.ledger.transaction.application.port.TransactionDeletionOutboxPort;
-import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
-import kakeibo.contexts.ledger.transaction.infrastructure.external.PersistenceAccountCurrentBalanceAdapter;
-import kakeibo.contexts.ledger.transaction.infrastructure.external.PersistenceCanonicalTransactionAdapter;
-import kakeibo.contexts.ledger.transaction.infrastructure.external.PersistenceTransactionAccountAdapter;
-import kakeibo.contexts.ledger.transaction.infrastructure.external.PersistenceTransactionCategoryAdapter;
-import kakeibo.contexts.ledger.transaction.infrastructure.external.PersistenceTransactionCommandAdapter;
-import kakeibo.contexts.ledger.transaction.infrastructure.messaging.TransactionDeletionOutboxAdapter;
+import kakeibo.contexts.ledger.transaction.application.RecordImportedTransactionCommand;
+import kakeibo.contexts.ledger.transaction.application.TransactionCommandService;
+import kakeibo.contexts.ledger.transaction.application.TransactionEvents;
+import kakeibo.contexts.ledger.transaction.domain.Money;
+import kakeibo.contexts.ledger.transaction.domain.PostingStatus;
+import kakeibo.contexts.ledger.transaction.domain.TransactionType;
+import kakeibo.contexts.ledger.transaction.infrastructure.messaging.OutboxTransactionEvents;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransactionCommandLog;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransactionRepository;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransactionSourceRepository;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransactionWriteFactRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionCommandRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
-import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionRepository;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionSourceMetadataRepository;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -77,7 +82,7 @@ import tools.jackson.databind.ObjectMapper;
 @EntityScan(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
 @EnableJpaRepositories(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
 @Import({
-  JpaMailImportCandidateStore.class,
+  JpaMailCandidateRepository.class,
   MailImportMessagingProperties.class,
   MailImportCandidateLedgerIntegrationTest.JsonConfiguration.class
 })
@@ -99,15 +104,15 @@ class MailImportCandidateLedgerIntegrationTest {
     registry.add("spring.datasource.password", POSTGRES::getPassword);
   }
 
-  @org.springframework.beans.factory.annotation.Autowired private UserRepository users;
-  @org.springframework.beans.factory.annotation.Autowired private AccountRepository accounts;
-  @org.springframework.beans.factory.annotation.Autowired private CategoryRepository categories;
+  @org.springframework.beans.factory.annotation.Autowired private UserJpaRepository users;
+  @org.springframework.beans.factory.annotation.Autowired private AccountJpaRepository accounts;
+  @org.springframework.beans.factory.annotation.Autowired private CategoryJpaRepository categories;
 
   @org.springframework.beans.factory.annotation.Autowired
-  private MailImportCandidateRepository candidates;
+  private MailCandidateJpaRepository candidates;
 
   @org.springframework.beans.factory.annotation.Autowired
-  private TransactionRepository transactions;
+  private TransactionJpaRepository transactions;
 
   @org.springframework.beans.factory.annotation.Autowired
   private TransactionCommandRepository commands;
@@ -160,7 +165,7 @@ class MailImportCandidateLedgerIntegrationTest {
               assertThat(transaction.getNote()).isEqualTo("reviewed");
               assertThat(transaction.getCategory().getId()).isEqualTo(fixture.categoryId());
               var metadata = sourceMetadata.findByTransactionId(transaction.getId()).orElseThrow();
-              assertThat(metadata.getSourceType()).isEqualTo("email");
+              assertThat(metadata.getSourceType()).isEqualTo("mail");
               assertThat(metadata.getProvider()).isEqualTo("mercari");
               assertThat(metadata.getProviderTransactionId()).isEqualTo("provider-transaction");
               assertThat(metadata.getSourceRowHash()).isEqualTo("f".repeat(64));
@@ -231,12 +236,12 @@ class MailImportCandidateLedgerIntegrationTest {
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void bulkConfirmCommitsTheValidItemWhenTheNextItemHasAStaleVersion() {
     Fixture fixture = fixture();
-    MailImportCandidateService.BulkCandidateAction valid =
-        new MailImportCandidateService.BulkCandidateAction(fixture.candidateId(), 0);
-    MailImportCandidateService.BulkCandidateAction stale =
-        new MailImportCandidateService.BulkCandidateAction(fixture.candidateId(), 0);
+    MailCandidateCommandService.BulkCandidateAction valid =
+        new MailCandidateCommandService.BulkCandidateAction(fixture.candidateId(), 0);
+    MailCandidateCommandService.BulkCandidateAction stale =
+        new MailCandidateCommandService.BulkCandidateAction(fixture.candidateId(), 0);
 
-    MailImportCandidateService.BulkCandidateActionResult result =
+    MailCandidateCommandService.BulkCandidateActionResult result =
         fixture
             .candidates()
             .bulkConfirm(
@@ -245,7 +250,7 @@ class MailImportCandidateLedgerIntegrationTest {
                 update(fixture.accountId(), fixture.categoryId()));
 
     assertThat(result.outcomes())
-        .extracting(MailImportCandidateService.BulkCandidateOutcome::status)
+        .extracting(MailCandidateCommandService.BulkCandidateOutcome::status)
         .containsExactly("SUCCEEDED", "VERSION_CONFLICT");
     assertThat(transactions.findByUserId(fixture.userId())).hasSize(1);
     assertThat(candidates.findById(fixture.candidateId()).orElseThrow().getStatus())
@@ -256,7 +261,9 @@ class MailImportCandidateLedgerIntegrationTest {
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void deleteCommitsSoftDeleteBalanceCommandAndOutboxTogetherAndPublisherSendsOnce() {
     Fixture fixture = fixture();
-    UUID transactionId = inTransaction(() -> fixture.ledger().create(transactionCommand(fixture)));
+    UUID transactionId =
+        inTransaction(
+            () -> fixture.ledger().recordImportedTransaction(transactionCommand(fixture)));
     entityManager.clear();
     assertThat(accounts.findById(fixture.accountId()).orElseThrow().getCurrentBalance())
         .isEqualByComparingTo("8800");
@@ -311,12 +318,14 @@ class MailImportCandidateLedgerIntegrationTest {
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void deletionOutboxFailureRollsBackTheSoftDeleteBalanceAndCommand() {
     Fixture fixture = fixture();
-    UUID transactionId = inTransaction(() -> fixture.ledger().create(transactionCommand(fixture)));
-    TransactionDeletionOutboxPort throwingOutbox =
+    UUID transactionId =
+        inTransaction(
+            () -> fixture.ledger().recordImportedTransaction(transactionCommand(fixture)));
+    TransactionEvents throwingOutbox =
         event -> {
           throw new IllegalStateException("outbox unavailable");
         };
-    CanonicalTransactionApplicationService failingLedger = canonicalService(throwingOutbox);
+    TransactionCommandService failingLedger = canonicalService(throwingOutbox);
 
     assertThatThrownBy(
             () ->
@@ -449,29 +458,31 @@ class MailImportCandidateLedgerIntegrationTest {
     AccountEntity account = createAccount(userId, "JPY", new BigDecimal("10000"));
     CategoryEntity category = createCategory(userId, "EXPENSE");
     MailImportCandidateEntity candidate = createCandidate(userId);
-    CanonicalTransactionApplicationService ledger =
-        canonicalService(new TransactionDeletionOutboxAdapter(outbox, json));
-    MailImportCandidateService candidateService =
-        new MailImportCandidateService(
-            new JpaMailImportCandidateStore(entityManager, candidates),
-            new LedgerMailTransactionCreationAdapter(ledger),
+    TransactionCommandService ledger = canonicalService(new OutboxTransactionEvents(outbox, json));
+    MailCandidateCommandService candidateService =
+        new MailCandidateCommandService(
+            new JpaMailCandidateRepository(entityManager, candidates),
+            ledger,
+            ledger,
             transactionManager);
     return new Fixture(
         userId, account.getId(), category.getId(), candidate.getId(), candidateService, ledger);
   }
 
-  private CanonicalTransactionApplicationService canonicalService(
-      TransactionDeletionOutboxPort deletionOutbox) {
-    PersistenceCanonicalTransactionAdapter canonicalPort =
-        new PersistenceCanonicalTransactionAdapter(
-            entityManager, transactions, sourceMetadata, accounts, categories);
-    return new CanonicalTransactionApplicationService(
-        new PersistenceTransactionAccountAdapter(accounts),
-        new PersistenceTransactionCategoryAdapter(categories),
+  private TransactionCommandService canonicalService(TransactionEvents deletionOutbox) {
+    JpaTransactionRepository canonicalPort =
+        new JpaTransactionRepository(entityManager, transactions, accounts, categories);
+    return new TransactionCommandService(
+        new JpaAccountRepository(entityManager, accounts),
+        new JpaCategoryRepository(categories),
+        new JpaTransactionWriteFactRepository(entityManager),
         canonicalPort,
-        new PersistenceAccountCurrentBalanceAdapter(accounts),
-        new PersistenceTransactionCommandAdapter(commands),
-        deletionOutbox);
+        new JpaTransactionSourceRepository(transactions, sourceMetadata),
+        new JpaAccountBalanceUpdater(accounts),
+        new JpaTransactionCommandLog(commands),
+        deletionOutbox,
+        java.time.Clock.systemUTC(),
+        new UuidGenerator());
   }
 
   private UUID createUser() {
@@ -552,20 +563,17 @@ class MailImportCandidateLedgerIntegrationTest {
     assertThat(candidate.getAmount()).isEqualByComparingTo("1200");
   }
 
-  private CanonicalTransactionApplicationService.TransactionCreateCommand transactionCommand(
-      Fixture fixture) {
-    return new CanonicalTransactionApplicationService.TransactionCreateCommand(
+  private RecordImportedTransactionCommand transactionCommand(Fixture fixture) {
+    return new RecordImportedTransactionCommand(
         fixture.userId(),
         fixture.accountId(),
-        null,
         fixture.categoryId(),
-        ReadTransactionType.EXPENSE,
-        new BigDecimal("1200"),
-        kakeibo.sharedkernel.domain.Currency.JPY,
+        TransactionType.EXPENSE,
+        new Money(new BigDecimal("1200"), kakeibo.sharedkernel.domain.Currency.JPY),
         LocalDate.of(2026, 8, 9),
         "Mercari",
         "reviewed",
-        "posted",
+        PostingStatus.POSTED,
         true,
         "manual-task8",
         NOW,
@@ -591,8 +599,8 @@ class MailImportCandidateLedgerIntegrationTest {
       UUID accountId,
       UUID categoryId,
       UUID candidateId,
-      MailImportCandidateService candidates,
-      CanonicalTransactionApplicationService ledger) {}
+      MailCandidateCommandService candidates,
+      TransactionCommandService ledger) {}
 
   @TestConfiguration
   static class JsonConfiguration {

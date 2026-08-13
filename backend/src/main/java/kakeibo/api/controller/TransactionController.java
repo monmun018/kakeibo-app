@@ -9,17 +9,18 @@ import kakeibo.api.contract.transactions.TransactionDtos.DeleteTransactionReques
 import kakeibo.api.contract.transactions.TransactionDtos.TransactionMutationRequest;
 import kakeibo.api.contract.transactions.TransactionDtos.TransactionMutationResponse;
 import kakeibo.api.contract.transactions.TransactionDtos.TransactionReadResponse;
-import kakeibo.contexts.ledger.transaction.application.CanonicalTransactionApplicationService;
+import kakeibo.api.contract.transactions.TransactionTypeDto;
+import kakeibo.api.mapper.CurrencyMapper;
 import kakeibo.contexts.ledger.transaction.application.DeleteEntryCommand;
 import kakeibo.contexts.ledger.transaction.application.ListTransactionsQuery;
-import kakeibo.contexts.ledger.transaction.application.ListTransactionsQueryHandler;
 import kakeibo.contexts.ledger.transaction.application.PageResult;
 import kakeibo.contexts.ledger.transaction.application.RecordEntryCommand;
 import kakeibo.contexts.ledger.transaction.application.RecordTransferCommand;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommandResult;
+import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
+import kakeibo.contexts.ledger.transaction.application.TransactionQueryService;
 import kakeibo.contexts.ledger.transaction.application.TransactionReadItem;
 import kakeibo.contexts.ledger.transaction.application.UpdateEntryCommand;
-import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.http.ResponseEntity;
@@ -37,12 +38,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/transactions")
 public class TransactionController {
 
-  private final CanonicalTransactionApplicationService transactionCommands;
-  private final ListTransactionsQueryHandler transactionQueries;
+  private final TransactionCommands transactionCommands;
+  private final TransactionQueryService transactionQueries;
 
   public TransactionController(
-      CanonicalTransactionApplicationService transactionCommands,
-      ListTransactionsQueryHandler transactionQueries) {
+      TransactionCommands transactionCommands, TransactionQueryService transactionQueries) {
     this.transactionCommands = transactionCommands;
     this.transactionQueries = transactionQueries;
   }
@@ -53,7 +53,7 @@ public class TransactionController {
       @AuthenticationPrincipal UserPrincipal principal,
       @Valid @RequestBody TransactionMutationRequest request) {
     TransactionCommandResult result =
-        request.type() == ReadTransactionType.TRANSFER
+        request.type() == TransactionTypeDto.TRANSFER
             ? transactionCommands.recordTransfer(
                 new RecordTransferCommand(
                     principal.id(),
@@ -71,7 +71,7 @@ public class TransactionController {
                     request.categoryId(),
                     request.toCommandType(),
                     request.amount(),
-                    request.currency(),
+                    CurrencyMapper.toDomain(request.currency()),
                     request.txnDate(),
                     request.note()));
     return ResponseEntity.ok(toResponse(result));
@@ -94,7 +94,7 @@ public class TransactionController {
                 request.categoryId(),
                 request.toCommandType(),
                 request.amount(),
-                request.currency(),
+                CurrencyMapper.toDomain(request.currency()),
                 request.txnDate(),
                 request.note()));
     return ResponseEntity.ok(toResponse(result));
@@ -123,7 +123,7 @@ public class TransactionController {
       @RequestParam(name = "size", defaultValue = "20") int size) {
     int pageSize = Math.min(size, 100);
     PageResult<TransactionReadItem> result =
-        transactionQueries.handle(
+        transactionQueries.list(
             new ListTransactionsQuery(
                 principal.id(),
                 parseDate(from),
@@ -144,9 +144,9 @@ public class TransactionController {
   private TransactionReadResponse toResponse(TransactionReadItem item) {
     return new TransactionReadResponse(
         item.transactionId(),
-        item.type(),
+        kakeibo.api.mapper.TransactionTypeMapper.toRead(item.type()),
         item.amount(),
-        item.currency(),
+        CurrencyMapper.toDto(item.currency()),
         item.txnDate(),
         item.accountId(),
         item.toAccountId(),
@@ -173,10 +173,10 @@ public class TransactionController {
     }
   }
 
-  private ReadTransactionType normalizeType(String raw) {
+  private kakeibo.contexts.ledger.transaction.domain.TransactionType normalizeType(String raw) {
     if (raw == null || raw.isBlank()) {
       return null;
     }
-    return ReadTransactionType.of(raw);
+    return kakeibo.api.mapper.TransactionTypeMapper.toDomain(TransactionTypeDto.of(raw));
   }
 }

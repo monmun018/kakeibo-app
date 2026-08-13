@@ -19,9 +19,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import kakeibo.bootstrap.KakeiboApplication;
-import kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
-import kakeibo.contexts.identity.infrastructure.persistence.UserRepository;
-import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.identity.user.infrastructure.persistence.UserEntity;
+import kakeibo.contexts.identity.user.infrastructure.persistence.UserJpaRepository;
+import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.MailImportVerificationNotFoundException;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
@@ -61,12 +61,12 @@ import tools.jackson.databind.ObjectMapper;
 @ContextConfiguration(classes = KakeiboApplication.class)
 @EntityScan(
     basePackages = {
-      "kakeibo.contexts.identity.infrastructure.persistence",
+      "kakeibo.contexts.identity.user.infrastructure.persistence",
       "kakeibo.contexts.imports.mail.infrastructure.persistence"
     })
 @EnableJpaRepositories(
     basePackages = {
-      "kakeibo.contexts.identity.infrastructure.persistence",
+      "kakeibo.contexts.identity.user.infrastructure.persistence",
       "kakeibo.contexts.imports.mail.infrastructure.persistence"
     })
 @Import(MailImportRedirectNonceIntegrationTest.JsonConfiguration.class)
@@ -89,9 +89,9 @@ class MailImportRedirectNonceIntegrationTest {
     registry.add("spring.datasource.password", POSTGRES::getPassword);
   }
 
-  @Autowired private UserRepository users;
-  @Autowired private MailImportConnectionRepository connections;
-  @Autowired private MailImportVerificationSessionRepository sessions;
+  @Autowired private UserJpaRepository users;
+  @Autowired private MailConnectionJpaRepository connections;
+  @Autowired private MailVerificationSessionJpaRepository sessions;
   @Autowired private EntityManager entityManager;
   @Autowired private PlatformTransactionManager transactionManager;
 
@@ -214,9 +214,9 @@ class MailImportRedirectNonceIntegrationTest {
               assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
               return List.of(email);
             });
-    JpaMailImportConnectionStore store =
-        new JpaMailImportConnectionStore(connections, sessions, transactionManager);
-    MailImportConnectionService first = service(store, inbox);
+    JpaMailConnectionRepository store =
+        new JpaMailConnectionRepository(connections, transactionManager);
+    MailConnectionCommandService first = service(store, inbox);
 
     assertThat(first.consumeRedirectNonce(owner, nonce))
         .isEqualTo(URI.create("https://mail.google.com/verification"));
@@ -262,7 +262,7 @@ class MailImportRedirectNonceIntegrationTest {
             inbox.search(
                 new kakeibo.contexts.imports.mail.application.port.EmailSearchRequest(
                     recipient,
-                    new kakeibo.contexts.imports.mail.application.port.ImportWindow(NOW, NOW),
+                    new kakeibo.contexts.imports.mail.domain.run.ImportWindow(NOW, NOW),
                     null)))
         .thenAnswer(
             ignored -> {
@@ -289,8 +289,7 @@ class MailImportRedirectNonceIntegrationTest {
               assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
               assertThat(
                       proxiedService(
-                              new JpaMailImportConnectionStore(
-                                  connections, sessions, transactionManager),
+                              new JpaMailConnectionRepository(connections, transactionManager),
                               inbox)
                           .checkVerification(owner)
                           .found())
@@ -347,8 +346,7 @@ class MailImportRedirectNonceIntegrationTest {
               assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
               assertThat(
                       proxiedService(
-                              new JpaMailImportConnectionStore(
-                                  connections, sessions, transactionManager),
+                              new JpaMailConnectionRepository(connections, transactionManager),
                               inbox)
                           .consumeVerificationRedirect(owner, sessionId))
                   .isEqualTo(URI.create("https://mail.google.com/verification"));
@@ -424,22 +422,26 @@ class MailImportRedirectNonceIntegrationTest {
         email.authenticationEvidence());
   }
 
-  private MailImportConnectionService service(
-      JpaMailImportConnectionStore store, EmailInboxPort inbox) {
+  private MailConnectionCommandService service(
+      JpaMailConnectionRepository store, EmailInboxPort inbox) {
     MailImportProperties properties = new MailImportProperties();
     properties.setEnabled(true);
     properties.setMailboxAddress("mail-import@example.invalid");
     properties.setVerificationAllowedHosts(List.of("mail.google.com"));
-    return new MailImportConnectionService(
-        store, inbox, properties, Clock.fixed(Instant.from(NOW), ZoneOffset.UTC));
+    return new MailConnectionCommandService(
+        store,
+        new JpaMailVerificationRepository(connections, sessions, transactionManager),
+        inbox,
+        properties,
+        Clock.fixed(Instant.from(NOW), ZoneOffset.UTC));
   }
 
-  private MailImportConnectionService proxiedService(
-      JpaMailImportConnectionStore store, EmailInboxPort inbox) {
+  private MailConnectionCommandService proxiedService(
+      JpaMailConnectionRepository store, EmailInboxPort inbox) {
     ProxyFactory proxyFactory = new ProxyFactory(service(store, inbox));
     proxyFactory.addAdvice(
         new TransactionInterceptor(transactionManager, new AnnotationTransactionAttributeSource()));
-    return (MailImportConnectionService) proxyFactory.getProxy();
+    return (MailConnectionCommandService) proxyFactory.getProxy();
   }
 
   private String sha256(String value) throws Exception {

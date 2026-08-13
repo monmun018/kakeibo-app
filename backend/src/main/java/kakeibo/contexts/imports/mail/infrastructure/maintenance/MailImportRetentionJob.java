@@ -4,7 +4,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import kakeibo.contexts.imports.mail.application.port.PurgeCounts;
 import kakeibo.contexts.imports.mail.application.port.RetentionCutoffs;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailImportCandidateStore;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailCandidateRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -12,16 +12,16 @@ import org.springframework.stereotype.Component;
 /** Purges expired Mail Import metadata with strict, independently defined cutoffs. */
 @Component
 public class MailImportRetentionJob {
-  private final JpaMailImportCandidateStore store;
+  private final JpaMailCandidateRepository store;
   private final Clock clock;
   private PurgeCounts lastPurge = new PurgeCounts(0, 0, 0, 0);
 
-  public MailImportRetentionJob(JpaMailImportCandidateStore store) {
+  public MailImportRetentionJob(JpaMailCandidateRepository store) {
     this(store, Clock.systemUTC());
   }
 
   @Autowired
-  MailImportRetentionJob(JpaMailImportCandidateStore store, Clock clock) {
+  MailImportRetentionJob(JpaMailCandidateRepository store, Clock clock) {
     this.store = store;
     this.clock = clock;
   }

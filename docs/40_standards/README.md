@@ -10,6 +10,10 @@
 - [Quy tắc đặt tên branch](git/branch-naming-policy.md)
 - [Quy tắc commit message](git/commit-message-policy.md)
 
+## Quy tắc backend
+
+- [Quy tắc đặt tên package và class backend](backend/package-and-class-naming-policy.md)
+
 ## Quy tắc frontend
 
 - [Ngôn ngữ thiết kế UI/UX](frontend/ui-ux-language-policy.md)

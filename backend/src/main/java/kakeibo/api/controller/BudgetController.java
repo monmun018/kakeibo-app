@@ -5,10 +5,11 @@ import java.time.LocalDate;
 import java.util.List;
 import kakeibo.api.contract.budgets.BudgetDtos.BudgetResponse;
 import kakeibo.api.contract.budgets.BudgetDtos.SetBudgetRequest;
-import kakeibo.contexts.ledger.budget.application.BudgetApplicationService;
-import kakeibo.contexts.ledger.budget.application.BudgetApplicationService.BudgetResult;
-import kakeibo.contexts.ledger.budget.application.BudgetApplicationService.GetBudgetsQuery;
-import kakeibo.contexts.ledger.budget.application.BudgetApplicationService.SetBudgetCommand;
+import kakeibo.contexts.ledger.budget.application.BudgetCommandService;
+import kakeibo.contexts.ledger.budget.application.BudgetCommandService.SetBudgetCommand;
+import kakeibo.contexts.ledger.budget.application.BudgetQueryService;
+import kakeibo.contexts.ledger.budget.application.BudgetQueryService.BudgetResult;
+import kakeibo.contexts.ledger.budget.application.BudgetQueryService.GetBudgetsQuery;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.http.ResponseEntity;
@@ -24,10 +25,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/budgets")
 public class BudgetController {
 
-  private final BudgetApplicationService budgetApplicationService;
+  private final BudgetCommandService budgetCommands;
+  private final BudgetQueryService budgetQueries;
 
-  public BudgetController(BudgetApplicationService budgetApplicationService) {
-    this.budgetApplicationService = budgetApplicationService;
+  public BudgetController(BudgetCommandService budgetCommands, BudgetQueryService budgetQueries) {
+    this.budgetCommands = budgetCommands;
+    this.budgetQueries = budgetQueries;
   }
 
   @PostMapping
@@ -35,7 +38,7 @@ public class BudgetController {
   public ResponseEntity<Void> setBudget(
       @AuthenticationPrincipal UserPrincipal principal,
       @Valid @RequestBody SetBudgetRequest request) {
-    budgetApplicationService.setBudget(
+    budgetCommands.setBudget(
         new SetBudgetCommand(
             principal.id(), request.categoryId(), request.amount(), request.month()));
     return ResponseEntity.ok().build();
@@ -47,9 +50,7 @@ public class BudgetController {
       @RequestParam(name = "month", required = false) LocalDate month) {
     LocalDate targetMonth = month != null ? month : LocalDate.now();
     return ResponseEntity.ok(
-        budgetApplicationService
-            .getBudgets(new GetBudgetsQuery(principal.id(), targetMonth))
-            .stream()
+        budgetQueries.getBudgets(new GetBudgetsQuery(principal.id(), targetMonth)).stream()
             .map(this::toResponse)
             .toList());
   }

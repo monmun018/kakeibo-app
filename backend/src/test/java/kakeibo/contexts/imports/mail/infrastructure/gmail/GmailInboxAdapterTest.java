@@ -29,7 +29,9 @@ import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
-import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
+import kakeibo.contexts.imports.mail.application.MailConnectionRepository;
+import kakeibo.contexts.imports.mail.application.MailVerificationRepository;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPermanentException;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxUnavailableException;
 import kakeibo.contexts.imports.mail.application.port.EmailRequestControl;
@@ -37,11 +39,10 @@ import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.EmailSliceExpiredException;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
-import kakeibo.contexts.imports.mail.application.port.ImportWindow;
-import kakeibo.contexts.imports.mail.application.port.MailImportConnectionStore;
 import kakeibo.contexts.imports.mail.application.port.OversizedExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
+import kakeibo.contexts.imports.mail.domain.run.ImportWindow;
 import kakeibo.contexts.imports.mail.infrastructure.provider.mercari.MercariAuthenticityPolicy;
 import kakeibo.contexts.imports.mail.infrastructure.provider.mercari.MercariProviderAdapter;
 import kakeibo.platform.config.MailImportProperties;
@@ -207,10 +208,11 @@ class GmailInboxAdapterTest {
                                     "mail-import+ABCDEFGHJKMNPQRSTVWZ@example.invalid")))));
     when(raw.setFormat("raw")).thenReturn(raw);
     when(raw.execute()).thenReturn(rawMessage("https://mail.google.com/verification"));
-    MailImportConnectionStore store = mock(MailImportConnectionStore.class);
+    MailConnectionRepository store = mock(MailConnectionRepository.class);
+    MailVerificationRepository verifications = mock(MailVerificationRepository.class);
     UUID userId = UUID.randomUUID();
-    MailImportConnectionStore.Connection connection =
-        new MailImportConnectionStore.Connection(
+    MailConnectionRepository.Connection connection =
+        new MailConnectionRepository.Connection(
             UUID.randomUUID(),
             userId,
             "ABCDEFGHJKMNPQRSTVWZ",
@@ -218,7 +220,7 @@ class GmailInboxAdapterTest {
             OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
             null);
     when(store.findCurrent(userId)).thenReturn(java.util.Optional.of(connection));
-    when(store.recordVerificationIfCurrent(
+    when(verifications.recordVerificationIfCurrent(
             ArgumentMatchers.eq(connection),
             ArgumentMatchers.eq(id),
             ArgumentMatchers.any(),
@@ -227,7 +229,7 @@ class GmailInboxAdapterTest {
             ArgumentMatchers.any()))
         .thenReturn(
             java.util.Optional.of(
-                new MailImportConnectionStore.VerificationSession(
+                new MailVerificationRepository.VerificationSession(
                     UUID.randomUUID(),
                     connection.id(),
                     id,
@@ -245,8 +247,9 @@ class GmailInboxAdapterTest {
     properties.setVerificationAllowedHosts(List.of("mail.google.com"));
 
     assertThat(
-            new MailImportConnectionService(
+            new MailConnectionCommandService(
                     store,
+                    verifications,
                     adapter,
                     properties,
                     Clock.fixed(Instant.parse("2026-08-02T00:00:00Z"), ZoneOffset.UTC))

@@ -33,7 +33,7 @@
 
 ## Lưu ý hiện tại
 - Flow active hiện chỉ còn v2; các lớp và bảng legacy của receipt OCR v1 đã được loại bỏ.
-- Pipeline vẫn đang tập trung nhiều orchestration trong `ReceiptOcrApplicationService`; nếu tiếp tục tách nhỏ thì nên tách theo use case hoặc command handler.
+- Pipeline được phân rã theo các use case và command/query service cụ thể (như register upload, process job, confirm draft, retry receipt...).
 
 ## Tài liệu liên quan
 - [receipt-ocr.md](../../10_product/workflows/receipt-ocr.md)

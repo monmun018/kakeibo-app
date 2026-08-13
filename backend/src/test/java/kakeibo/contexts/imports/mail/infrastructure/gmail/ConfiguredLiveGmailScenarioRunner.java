@@ -10,13 +10,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.port.ConnectionView;
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
-import kakeibo.contexts.imports.mail.application.port.ImportWindow;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
+import kakeibo.contexts.imports.mail.domain.run.ImportWindow;
 import kakeibo.contexts.imports.mail.infrastructure.provider.mercari.MercariProviderAdapter;
 
 /** Executes redacted, operator-authorized Gmail checks through the real application boundaries. */
@@ -44,7 +44,7 @@ final class ConfiguredLiveGmailScenarioRunner implements LiveGmailScenarioRunner
   private final String operatorForwardingConfirmationHash;
   private final UUID userId;
   private final GmailInboxAdapter inbox;
-  private final MailImportConnectionService service;
+  private final MailConnectionCommandService service;
   private final FreshGmailInboxAdapterFactory freshInboxFactory;
   private final MercariProviderAdapter mercari;
   private final Clock clock;
@@ -56,7 +56,7 @@ final class ConfiguredLiveGmailScenarioRunner implements LiveGmailScenarioRunner
       String operatorForwardingConfirmationHash,
       UUID userId,
       GmailInboxAdapter inbox,
-      MailImportConnectionService service,
+      MailConnectionCommandService service,
       FreshGmailInboxAdapterFactory freshInboxFactory,
       MercariProviderAdapter mercari,
       Clock clock) {

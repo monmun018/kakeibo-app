@@ -1,0 +1,536 @@
+package kakeibo.contexts.ledger.transaction.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import kakeibo.contexts.ledger.account.application.AccountBalanceUpdater;
+import kakeibo.contexts.ledger.account.domain.AccountRepository;
+import kakeibo.contexts.ledger.account.domain.AccountType;
+import kakeibo.contexts.ledger.account.domain.WalletAccount;
+import kakeibo.contexts.ledger.category.domain.Category;
+import kakeibo.contexts.ledger.category.domain.CategoryRepository;
+import kakeibo.contexts.ledger.transaction.domain.Money;
+import kakeibo.contexts.ledger.transaction.domain.PostingStatus;
+import kakeibo.contexts.ledger.transaction.domain.Transaction;
+import kakeibo.contexts.ledger.transaction.domain.Transaction.EntryReviewDecision;
+import kakeibo.contexts.ledger.transaction.domain.TransactionRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionType;
+import kakeibo.contexts.ledger.transaction.domain.TransactionWriteFactRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionWriteFacts;
+import kakeibo.platform.id.UuidGenerator;
+import kakeibo.sharedkernel.application.NotFoundException;
+import kakeibo.sharedkernel.domain.CategoryType;
+import kakeibo.sharedkernel.domain.Currency;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+class TransactionCommandServiceTest {
+  private static final UUID USER_ID = UUID.fromString("00000000-0000-7000-8000-000000000001");
+  private static final UUID ACCOUNT_ID = UUID.fromString("00000000-0000-7000-8000-000000000002");
+  private static final UUID CATEGORY_ID = UUID.fromString("00000000-0000-7000-8000-000000000003");
+  private static final UUID TRANSACTION_ID =
+      UUID.fromString("00000000-0000-7000-8000-000000000004");
+  private static final OffsetDateTime NOW = OffsetDateTime.parse("2026-08-12T00:00:00Z");
+
+  @Test
+  void recordEntryPersistsTheAggregateAndAppliesItsBalanceImpact() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.commandLog.normalizeCommandKey(" record-1 ")).thenReturn("record-1");
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    TransactionCommandResult result = new TransactionCommandResult(TRANSACTION_ID, "record-1", NOW);
+    when(dependencies.commandLog.record(
+            USER_ID, "RECORD_TRANSACTION", "record-1", TRANSACTION_ID, NOW))
+        .thenReturn(result);
+
+    TransactionCommandResult actual =
+        dependencies.service.recordEntry(
+            new RecordEntryCommand(
+                USER_ID,
+                " record-1 ",
+                ACCOUNT_ID,
+                CATEGORY_ID,
+                TransactionType.EXPENSE,
+                new BigDecimal("1200"),
+                Currency.JPY,
+                LocalDate.of(2026, 8, 12),
+                " lunch "));
+
+    ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(saved.capture());
+    assertThat(saved.getValue().id()).isEqualTo(TRANSACTION_ID);
+    assertThat(saved.getValue().note()).isEqualTo("lunch");
+    verify(dependencies.balances).apply(saved.getValue().balanceImpact(), NOW);
+    assertThat(actual).isEqualTo(result);
+  }
+
+  @Test
+  void updateEntryResolvesCategoryTypeAndBothAccountCurrenciesBeforeUpdating() {
+    Dependencies dependencies = dependencies();
+    Transaction current =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1200"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 11),
+            null,
+            "old",
+            PostingStatus.POSTED,
+            true,
+            NOW.minusDays(1));
+    UUID nextAccountId = UUID.fromString("00000000-0000-7000-8000-000000000005");
+    when(dependencies.commandLog.normalizeCommandKey("update-1")).thenReturn("update-1");
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(current));
+    when(dependencies.accounts.requireOwned(USER_ID, nextAccountId))
+        .thenReturn(account(nextAccountId, Currency.USD));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.updateEntry(
+        new UpdateEntryCommand(
+            USER_ID,
+            "update-1",
+            TRANSACTION_ID,
+            nextAccountId,
+            null,
+            null,
+            TransactionType.EXPENSE,
+            new BigDecimal("10"),
+            Currency.USD,
+            null,
+            null));
+
+    ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(saved.capture());
+    assertThat(saved.getValue().accountId()).isEqualTo(nextAccountId);
+    assertThat(saved.getValue().money()).isEqualTo(new Money(new BigDecimal("10"), Currency.USD));
+    verify(dependencies.balances).apply(current.balanceImpact().reverse(), NOW);
+    verify(dependencies.balances).apply(saved.getValue().balanceImpact(), NOW);
+  }
+
+  @Test
+  void importedReplayReturnsThePersistedTransactionWithoutRepeatingSideEffects() {
+    Dependencies dependencies = dependencies();
+    Transaction existing =
+        Transaction.reconstitute(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            Currency.JPY,
+            null,
+            null,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1200"), Currency.JPY),
+            LocalDate.of(2026, 8, 12),
+            "Mercari",
+            null,
+            PostingStatus.POSTED,
+            false,
+            "mail:1",
+            NOW,
+            NOW,
+            null);
+    when(dependencies.transactions.findByIdempotencyKey(USER_ID, "mail:1"))
+        .thenReturn(Optional.of(existing));
+
+    UUID actual = dependencies.service.recordImportedTransaction(importedCommand("mail:1"));
+
+    assertThat(actual).isEqualTo(TRANSACTION_ID);
+    org.mockito.Mockito.verifyNoInteractions(dependencies.sources, dependencies.balances);
+  }
+
+  @Test
+  void importedTransactionPersistsSourceSeparatelyAndAppliesTheAggregateImpact() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.writeFacts.lockOwned(USER_ID, ACCOUNT_ID, CATEGORY_ID))
+        .thenReturn(
+            new TransactionWriteFacts(ACCOUNT_ID, Currency.JPY, CATEGORY_ID, CategoryType.EXPENSE));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    RecordImportedTransactionCommand command = importedCommand("mail:2");
+
+    UUID actual = dependencies.service.recordImportedTransaction(command);
+
+    assertThat(actual).isEqualTo(TRANSACTION_ID);
+    verify(dependencies.sources).upsert(TRANSACTION_ID, command.source());
+    ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(saved.capture());
+    verify(dependencies.balances).apply(saved.getValue().balanceImpact(), NOW);
+  }
+
+  @Test
+  void categorizedImportDerivesDirectionCurrencyAndPostedStateFromLockedLedgerFacts() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.writeFacts.lockOwned(USER_ID, ACCOUNT_ID, null))
+        .thenReturn(new TransactionWriteFacts(ACCOUNT_ID, Currency.JPY, null, null));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    var source =
+        new RecordCategorizedImportedTransactionCommand.SourceDetails(
+            "receipt",
+            "receipt_ocr",
+            null,
+            "receipt-1",
+            null,
+            null,
+            null,
+            "draft-1",
+            "receipt-1:draft-1",
+            null,
+            NOW,
+            NOW);
+
+    UUID actual =
+        dependencies.service.recordCategorizedImportedTransaction(
+            new RecordCategorizedImportedTransactionCommand(
+                USER_ID,
+                ACCOUNT_ID,
+                null,
+                new BigDecimal("1200"),
+                LocalDate.of(2026, 8, 9),
+                "Mercari",
+                "Mercari",
+                false,
+                null,
+                NOW,
+                source));
+
+    assertThat(actual).isEqualTo(TRANSACTION_ID);
+    ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(saved.capture());
+    Transaction transaction = saved.getValue();
+    assertThat(transaction.userId()).isEqualTo(USER_ID);
+    assertThat(transaction.accountId()).isEqualTo(ACCOUNT_ID);
+    assertThat(transaction.categoryId()).isNull();
+    assertThat(transaction.type()).isEqualTo(TransactionType.EXPENSE);
+    assertThat(transaction.money().amount()).isEqualByComparingTo("1200");
+    assertThat(transaction.money().currency()).isEqualTo(Currency.JPY);
+    assertThat(transaction.transactionDate()).isEqualTo(LocalDate.of(2026, 8, 9));
+    assertThat(transaction.counterpartyName()).isEqualTo("Mercari");
+    assertThat(transaction.note()).isEqualTo("Mercari");
+    assertThat(transaction.postingStatus()).isEqualTo(PostingStatus.POSTED);
+    assertThat(transaction.userEdited()).isFalse();
+    assertThat(transaction.idempotencyKey()).isNull();
+    assertThat(transaction.createdAt()).isEqualTo(NOW);
+    ArgumentCaptor<TransactionSource> savedSource =
+        ArgumentCaptor.forClass(TransactionSource.class);
+    verify(dependencies.sources)
+        .upsert(org.mockito.ArgumentMatchers.eq(TRANSACTION_ID), savedSource.capture());
+    assertThat(savedSource.getValue())
+        .isEqualTo(
+            new TransactionSource(
+                "receipt",
+                "receipt_ocr",
+                null,
+                "receipt-1",
+                null,
+                null,
+                null,
+                "draft-1",
+                "receipt-1:draft-1",
+                null,
+                NOW,
+                NOW));
+  }
+
+  @Test
+  void categoryValidationPreservesTheLedgerOwnershipFailureContract() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(
+            () ->
+                dependencies.service.validateCategory(
+                    new ValidateTransactionCategoryCommand(USER_ID, CATEGORY_ID)))
+        .isInstanceOf(NotFoundException.class)
+        .hasMessage("Category not found");
+  }
+
+  @Test
+  void importedValidationResolvesOwnershipAndDelegatesToTransactionDomainRules() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.INCOME)));
+
+    assertThatThrownBy(
+            () ->
+                dependencies.service.validate(
+                    new ValidateImportedTransactionCommand(
+                        USER_ID,
+                        ACCOUNT_ID,
+                        CATEGORY_ID,
+                        TransactionType.EXPENSE,
+                        new Money(new BigDecimal("1200"), Currency.JPY),
+                        LocalDate.of(2026, 8, 12),
+                        PostingStatus.POSTED)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("Category type mismatch");
+
+    org.mockito.Mockito.verifyNoInteractions(
+        dependencies.transactions, dependencies.sources, dependencies.balances);
+  }
+
+  @Test
+  void importedValidationRejectsNonPositiveAmountThroughTheRecordingDomainRule() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+
+    assertThatThrownBy(
+            () ->
+                dependencies.service.validate(
+                    new ValidateImportedTransactionCommand(
+                        USER_ID,
+                        ACCOUNT_ID,
+                        CATEGORY_ID,
+                        TransactionType.EXPENSE,
+                        new Money(BigDecimal.ZERO, Currency.JPY),
+                        LocalDate.of(2026, 8, 12),
+                        PostingStatus.POSTED)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("amount must be greater than zero");
+
+    org.mockito.Mockito.verifyNoInteractions(
+        dependencies.transactions, dependencies.sources, dependencies.balances);
+  }
+
+  @Test
+  void importedTargetResolutionKeepsOwnershipAndCompatibilityRulesInLedger() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+
+    var target = dependencies.service.resolve(USER_ID, ACCOUNT_ID, CATEGORY_ID);
+
+    assertThat(target.accountId()).isEqualTo(ACCOUNT_ID);
+    assertThat(target.categoryId()).isEqualTo(CATEGORY_ID);
+    assertThat(target.review(TransactionType.EXPENSE, "JPY"))
+        .isEqualTo(EntryReviewDecision.ACCEPTED);
+    assertThat(target.review(TransactionType.EXPENSE, "USD"))
+        .isEqualTo(EntryReviewDecision.CURRENCY_MISMATCH);
+    assertThat(target.review(TransactionType.INCOME, "JPY"))
+        .isEqualTo(EntryReviewDecision.CATEGORY_MISMATCH);
+  }
+
+  @Test
+  void importedRecordingReloadsFactsRatherThanTrustingAnEarlierReviewSnapshot() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.writeFacts.lockOwned(USER_ID, ACCOUNT_ID, CATEGORY_ID))
+        .thenReturn(
+            new TransactionWriteFacts(ACCOUNT_ID, Currency.USD, CATEGORY_ID, CategoryType.EXPENSE));
+
+    var reviewed = dependencies.service.resolve(USER_ID, ACCOUNT_ID, CATEGORY_ID);
+    assertThat(reviewed.review(TransactionType.EXPENSE, "JPY"))
+        .isEqualTo(EntryReviewDecision.ACCEPTED);
+
+    assertThatThrownBy(
+            () -> dependencies.service.recordImportedTransaction(importedCommand("statement:1")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("Account currency must match transaction currency");
+    verify(dependencies.accounts).requireOwned(USER_ID, ACCOUNT_ID);
+    verify(dependencies.categories).findOwned(USER_ID, CATEGORY_ID);
+    verify(dependencies.writeFacts).lockOwned(USER_ID, ACCOUNT_ID, CATEGORY_ID);
+    verify(dependencies.transactions).findByIdempotencyKey(USER_ID, "statement:1");
+    verify(dependencies.transactions, never()).save(any(Transaction.class));
+    org.mockito.Mockito.verifyNoInteractions(dependencies.sources, dependencies.balances);
+  }
+
+  @Test
+  void recordTransferAppliesBothAccountDeltasAsOneBalanceImpact() {
+    Dependencies dependencies = dependencies();
+    UUID toAccountId = UUID.fromString("00000000-0000-7000-8000-000000000006");
+    when(dependencies.commandLog.normalizeCommandKey("transfer-1")).thenReturn("transfer-1");
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.accounts.requireOwned(USER_ID, toAccountId))
+        .thenReturn(account(toAccountId, Currency.JPY));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.recordTransfer(
+        new RecordTransferCommand(
+            USER_ID,
+            "transfer-1",
+            ACCOUNT_ID,
+            toAccountId,
+            new BigDecimal("500"),
+            LocalDate.of(2026, 8, 12),
+            null));
+
+    ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(saved.capture());
+    assertThat(saved.getValue().balanceImpact().accountDelta()).isEqualByComparingTo("-500");
+    assertThat(saved.getValue().balanceImpact().counterDelta()).isEqualByComparingTo("500");
+    verify(dependencies.balances).apply(saved.getValue().balanceImpact(), NOW);
+  }
+
+  @Test
+  void deleteEntryReversesBalanceAndAppendsOnlyTheDeletionEvent() {
+    Dependencies dependencies = dependencies();
+    Transaction active =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1200"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            null,
+            null,
+            PostingStatus.POSTED,
+            true,
+            NOW.minusDays(1));
+    when(dependencies.commandLog.normalizeCommandKey("delete-1")).thenReturn("delete-1");
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(active));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    List<TransactionDeletedV1> appended = new ArrayList<>();
+    dependencies.events = appended::add;
+    dependencies.rebuildService();
+
+    dependencies.service.deleteEntry(new DeleteEntryCommand(USER_ID, "delete-1", TRANSACTION_ID));
+
+    verify(dependencies.balances).apply(active.balanceImpact().reverse(), NOW);
+    assertThat(appended)
+        .singleElement()
+        .satisfies(
+            event -> {
+              assertThat(event.eventId()).isEqualTo(TRANSACTION_ID);
+              assertThat(event.transactionId()).isEqualTo(TRANSACTION_ID);
+              assertThat(event.deletedAt()).isEqualTo(NOW);
+            });
+  }
+
+  private static RecordImportedTransactionCommand importedCommand(String idempotencyKey) {
+    return new RecordImportedTransactionCommand(
+        USER_ID,
+        ACCOUNT_ID,
+        CATEGORY_ID,
+        TransactionType.EXPENSE,
+        new Money(new BigDecimal("1200"), Currency.JPY),
+        LocalDate.of(2026, 8, 12),
+        "Mercari",
+        null,
+        PostingStatus.POSTED,
+        false,
+        idempotencyKey,
+        NOW,
+        new TransactionSource(
+            "mail",
+            "mercari",
+            "account",
+            "provider-1",
+            null,
+            null,
+            null,
+            null,
+            "mail:1",
+            "{}",
+            NOW,
+            NOW));
+  }
+
+  private static WalletAccount account(UUID id, Currency currency) {
+    return new WalletAccount(
+        id,
+        USER_ID,
+        "Wallet",
+        AccountType.CASH,
+        currency,
+        null,
+        null,
+        BigDecimal.ZERO,
+        null,
+        BigDecimal.ZERO,
+        NOW,
+        NOW);
+  }
+
+  private static Category category(UUID id, CategoryType type) {
+    return new Category(id, USER_ID, "Category", type, null, 0, null, null, NOW, NOW);
+  }
+
+  private static Dependencies dependencies() {
+    return new Dependencies();
+  }
+
+  private static final class Dependencies {
+    private final AccountRepository accounts = mock(AccountRepository.class);
+    private final CategoryRepository categories = mock(CategoryRepository.class);
+    private final TransactionRepository transactions = mock(TransactionRepository.class);
+    private final TransactionSourceRepository sources = mock(TransactionSourceRepository.class);
+    private final TransactionWriteFactRepository writeFacts =
+        mock(TransactionWriteFactRepository.class);
+    private final AccountBalanceUpdater balances = mock(AccountBalanceUpdater.class);
+    private final TransactionCommandLog commandLog = mock(TransactionCommandLog.class);
+    private TransactionEvents events = mock(TransactionEvents.class);
+    private final Clock clock = Clock.fixed(Instant.parse("2026-08-12T00:00:00Z"), ZoneOffset.UTC);
+    private final UuidGenerator ids = mock(UuidGenerator.class);
+    private TransactionCommandService service;
+
+    private Dependencies() {
+      when(ids.generate()).thenReturn(TRANSACTION_ID);
+      rebuildService();
+    }
+
+    private void rebuildService() {
+      service =
+          new TransactionCommandService(
+              accounts,
+              categories,
+              writeFacts,
+              transactions,
+              sources,
+              balances,
+              commandLog,
+              events,
+              clock,
+              ids);
+    }
+  }
+}

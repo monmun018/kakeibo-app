@@ -3,12 +3,13 @@ package kakeibo.contexts.ledger.transaction.application;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
-import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
+import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.sharedkernel.domain.Currency;
 
+/** Carries one transaction read projection to delivery and reporting callers. */
 public record TransactionReadItem(
     UUID transactionId,
-    ReadTransactionType type,
+    TransactionType type,
     BigDecimal amount,
     Currency currency,
     LocalDate txnDate,

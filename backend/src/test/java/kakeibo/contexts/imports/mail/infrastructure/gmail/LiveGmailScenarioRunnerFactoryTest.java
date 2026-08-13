@@ -17,7 +17,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.port.ConnectionView;
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
@@ -34,7 +34,7 @@ class LiveGmailScenarioRunnerFactoryTest {
   private final GmailInboxAdapter inbox = mock(GmailInboxAdapter.class);
   private final FreshGmailInboxAdapterFactory freshInboxFactory =
       mock(FreshGmailInboxAdapterFactory.class);
-  private final MailImportConnectionService service = mock(MailImportConnectionService.class);
+  private final MailConnectionCommandService service = mock(MailConnectionCommandService.class);
   private final OAuthAccessTokenRefresher accessTokenRefresher =
       mock(OAuthAccessTokenRefresher.class);
   private final OAuthScopeInspector scopeInspector = mock(OAuthScopeInspector.class);

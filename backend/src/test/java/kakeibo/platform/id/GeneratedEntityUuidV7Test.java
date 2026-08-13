@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Field;
 import java.util.List;
-import kakeibo.contexts.identity.infrastructure.persistence.AuthSecurityEventEntity;
-import kakeibo.contexts.identity.infrastructure.persistence.PasswordResetTokenEntity;
-import kakeibo.contexts.identity.infrastructure.persistence.RefreshTokenEntity;
-import kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
-import kakeibo.contexts.imports.persistence.TransactionImportSessionEntity;
+import kakeibo.contexts.identity.auth.infrastructure.persistence.AuthSecurityEventEntity;
+import kakeibo.contexts.identity.auth.infrastructure.persistence.RefreshTokenEntity;
+import kakeibo.contexts.identity.passwordreset.infrastructure.persistence.PasswordResetTokenEntity;
+import kakeibo.contexts.identity.user.infrastructure.persistence.UserEntity;
+import kakeibo.contexts.imports.statement.infrastructure.persistence.TransactionImportSessionEntity;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
