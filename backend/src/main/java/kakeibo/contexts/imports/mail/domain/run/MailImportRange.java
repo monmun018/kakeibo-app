@@ -2,7 +2,6 @@ package kakeibo.contexts.imports.mail.domain.run;
 
 import java.time.OffsetDateTime;
 import java.util.Arrays;
-import kakeibo.contexts.imports.mail.application.port.ImportWindow;
 
 /** User-selectable, bounded lookback ranges accepted by the Mail Import API. */
 public enum MailImportRange {

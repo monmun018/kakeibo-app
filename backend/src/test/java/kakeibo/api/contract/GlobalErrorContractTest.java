@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import kakeibo.api.controller.GlobalExceptionHandler;
 import kakeibo.api.error.ApiErrorResponse;
-import kakeibo.contexts.identity.application.AuthEmailAlreadyRegisteredException;
-import kakeibo.contexts.identity.application.AuthGoogleFailedException;
-import kakeibo.contexts.identity.application.AuthInvalidCredentialsException;
-import kakeibo.contexts.identity.application.AuthRateLimitedException;
-import kakeibo.contexts.imports.application.ImportConflictException;
+import kakeibo.contexts.identity.auth.application.AuthEmailAlreadyRegisteredException;
+import kakeibo.contexts.identity.auth.application.AuthGoogleFailedException;
+import kakeibo.contexts.identity.auth.application.AuthInvalidCredentialsException;
+import kakeibo.contexts.identity.auth.application.AuthRateLimitedException;
+import kakeibo.contexts.imports.mail.application.MailImportAccountCurrencyMismatchException;
+import kakeibo.contexts.imports.mail.application.MailImportInvalidCandidateReviewException;
+import kakeibo.contexts.imports.statement.application.ImportConflictException;
 import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
@@ -60,6 +62,36 @@ class GlobalErrorContractTest {
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     assertThat(response.getBody()).isNotNull();
     assertThat(response.getBody().error().code()).isEqualTo("IMPORT_CONFLICT");
+  }
+
+  @Test
+  void mail_import_currency_mismatch_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleMailImportAccountCurrencyMismatch(
+            new MailImportAccountCurrencyMismatchException(
+                new IllegalArgumentException("implementation detail")),
+            request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    assertThat(response.getBody())
+        .isEqualTo(
+            ApiErrorResponse.of(
+                "MAIL_IMPORT_ACCOUNT_CURRENCY_MISMATCH", "Mail import request failed"));
+  }
+
+  @Test
+  void invalid_mail_candidate_review_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleMailImportInvalidCandidateReview(
+            new MailImportInvalidCandidateReviewException(
+                new IllegalArgumentException("implementation detail")),
+            request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    assertThat(response.getBody())
+        .isEqualTo(
+            ApiErrorResponse.of(
+                "MAIL_IMPORT_INVALID_CANDIDATE_REVIEW", "Mail import request failed"));
   }
 
   @Test

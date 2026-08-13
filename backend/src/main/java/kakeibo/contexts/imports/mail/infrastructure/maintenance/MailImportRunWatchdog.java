@@ -2,7 +2,7 @@ package kakeibo.contexts.imports.mail.infrastructure.maintenance;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportRunRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.MailRunJpaRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -14,15 +14,15 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 public class MailImportRunWatchdog {
-  private final MailImportRunRepository runs;
+  private final MailRunJpaRepository runs;
   private final Clock clock;
 
-  public MailImportRunWatchdog(MailImportRunRepository runs) {
+  public MailImportRunWatchdog(MailRunJpaRepository runs) {
     this(runs, Clock.systemUTC());
   }
 
   @Autowired
-  MailImportRunWatchdog(MailImportRunRepository runs, Clock clock) {
+  MailImportRunWatchdog(MailRunJpaRepository runs, Clock clock) {
     this.runs = runs;
     this.clock = clock;
   }

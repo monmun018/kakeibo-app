@@ -12,7 +12,7 @@
 
 | Gap | Mức độ ưu tiên | Effort | Thứ tự refactor đề xuất | Trạng thái |
 | --- | --- | --- | --- | --- |
-| `ReceiptOcrApplicationService` còn ôm quá nhiều orchestration và side effects | Rất cao | L | 1 | `DONE` |
+| Orchestration Receipt OCR từng ôm quá nhiều trách nhiệm và side effects | Rất cao | L | 1 | `DONE` |
 | Thiếu model/provider audit metadata rõ ở từng job/session (`ocr provider`, `parser provider`, `model`, `prompt version`) | Rất cao | M | 2 | `DONE` |
 | Chưa có correction/feedback loop mới sau khi bỏ legacy feedback | Cao | M | 3 | `DONE` |
 | Observability mới ở mức log/counter cơ bản, chưa có per-stage latency và tracing | Cao | M | 4 | `DONE` |
@@ -28,7 +28,7 @@
 ## Tiến độ thực hiện
 
 ### Refactor 1
-- `DONE`: tách workflow receipt OCR thành facade mỏng `ReceiptOcrApplicationService` và các handler nhỏ hơn dưới `contexts/receipt/infrastructure/external/usecase`.
+- `DONE`: phân rã workflow receipt OCR thành các use case / command service nhỏ hơn dưới application layer.
 - Đã giữ nguyên contract API và luồng xử lý hiện có cho controller, consumer, và maintenance job.
 - Đã review bằng subagent; finding về timezone trong watchdog timeout đã được sửa về `UTC`.
 - Xác nhận lại bằng `cd backend && ./gradlew test`.
@@ -64,7 +64,7 @@
 ## Gợi ý triển khai theo phase
 
 ### Phase 1: Ổn định nền application và audit
-- Tách `ReceiptOcrApplicationService` thành các use case nhỏ hơn:
+- Tách workflow Receipt OCR thành các use case nhỏ hơn:
   - `RegisterUpload`
   - `UploadBinary`
   - `ProcessQueuedJob`

@@ -5,7 +5,7 @@ import java.security.MessageDigest;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.api.contract.mailimport.BffMailImportDtos.RedirectPathResponse;
-import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -25,11 +25,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/internal/bff/mail-import/verification")
 public class MailImportBffController {
   private static final String BFF_SECRET_HEADER = "X-BFF-Secret";
-  private final MailImportConnectionService connections;
+  private final MailConnectionCommandService connections;
   private final String secret;
 
   public MailImportBffController(
-      MailImportConnectionService connections,
+      MailConnectionCommandService connections,
       @Value("${app.security.bff.shared-secret}") String secret) {
     this.connections = connections;
     this.secret = secret;

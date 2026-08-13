@@ -1,0 +1,25 @@
+package kakeibo.contexts.ledger.account.domain;
+
+import java.util.List;
+import java.util.UUID;
+
+/** Persists account aggregates and enforces ownership when loading or deleting them. */
+public interface AccountRepository {
+  /** Persists a new account aggregate. */
+  WalletAccount create(WalletAccount account);
+
+  /** Loads an account only when it belongs to the supplied user. */
+  WalletAccount requireOwned(UUID userId, UUID accountId);
+
+  /** Loads an account by identity for trusted internal balance reconciliation. */
+  WalletAccount requireById(UUID accountId);
+
+  /** Returns all account aggregates owned by a user. */
+  List<WalletAccount> findByUserId(UUID userId);
+
+  /** Persists the current state of an existing account aggregate. */
+  WalletAccount save(WalletAccount account);
+
+  /** Deletes an account only when it belongs to the supplied user. */
+  void deleteOwned(UUID userId, UUID accountId);
+}

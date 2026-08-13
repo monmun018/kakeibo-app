@@ -1,0 +1,129 @@
+package kakeibo.contexts.ledger.account.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import java.util.UUID;
+import kakeibo.contexts.ledger.account.domain.AccountType;
+import kakeibo.contexts.ledger.account.domain.WalletAccount;
+import kakeibo.sharedkernel.application.NotFoundException;
+import kakeibo.sharedkernel.domain.Currency;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+class JpaAccountRepositoryTest {
+  private final EntityManager entityManager = mock(EntityManager.class);
+  private final AccountJpaRepository accounts = mock(AccountJpaRepository.class);
+  private final JpaAccountRepository repository = new JpaAccountRepository(entityManager, accounts);
+
+  @Test
+  void createPersistsApplicationAssignedIdentityAndAllAccountFields() {
+    WalletAccount account = account(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("1250"));
+
+    WalletAccount result = repository.create(account);
+
+    ArgumentCaptor<AccountEntity> captured = ArgumentCaptor.forClass(AccountEntity.class);
+    verify(entityManager).persist(captured.capture());
+    AccountEntity entity = captured.getValue();
+    assertThat(entity.getId()).isEqualTo(account.id());
+    assertThat(entity.getUserId()).isEqualTo(account.userId());
+    assertThat(entity.getName()).isEqualTo("Cash");
+    assertThat(entity.getType()).isEqualTo("cash");
+    assertThat(entity.getCurrency()).isEqualTo("JPY");
+    assertThat(entity.getStartingBalance()).isEqualByComparingTo("1250");
+    assertThat(entity.getCurrentBalance()).isEqualByComparingTo("1250");
+    assertThat(result).isEqualTo(account);
+  }
+
+  @Test
+  void saveCopiesMutableAggregateStateOntoExistingEntity() {
+    UUID accountId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+    WalletAccount current = account(accountId, userId, BigDecimal.ZERO);
+    AccountEntity entity = entity(current);
+    WalletAccount changed =
+        new WalletAccount(
+            accountId,
+            userId,
+            "Bank",
+            AccountType.BANK,
+            Currency.USD,
+            "bank",
+            "#112233",
+            BigDecimal.TEN,
+            LocalDate.of(2026, 8, 1),
+            new BigDecimal("15"),
+            current.createdAt(),
+            OffsetDateTime.parse("2026-08-13T00:00:00Z"));
+    when(accounts.findById(accountId)).thenReturn(Optional.of(entity));
+    when(accounts.save(entity)).thenReturn(entity);
+
+    assertThat(repository.save(changed)).isEqualTo(changed);
+    assertThat(entity.getName()).isEqualTo("Bank");
+    assertThat(entity.getType()).isEqualTo("bank");
+    assertThat(entity.getCurrency()).isEqualTo("USD");
+    assertThat(entity.getCurrentBalance()).isEqualByComparingTo("15");
+  }
+
+  @Test
+  void requireOwnedRejectsAnAccountBelongingToAnotherUser() {
+    UUID accountId = UUID.randomUUID();
+    WalletAccount account = account(accountId, UUID.randomUUID(), BigDecimal.ZERO);
+    when(accounts.findById(accountId)).thenReturn(Optional.of(entity(account)));
+
+    assertThatThrownBy(() -> repository.requireOwned(UUID.randomUUID(), accountId))
+        .isInstanceOf(NotFoundException.class)
+        .hasMessage("Account not found");
+  }
+
+  @Test
+  void requireByIdPreservesMissingAccountErrorContract() {
+    UUID accountId = UUID.randomUUID();
+    when(accounts.findById(accountId)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> repository.requireById(accountId))
+        .isInstanceOf(NotFoundException.class)
+        .hasMessage("Account not found");
+  }
+
+  private WalletAccount account(UUID id, UUID userId, BigDecimal balance) {
+    return new WalletAccount(
+        id,
+        userId,
+        "Cash",
+        AccountType.CASH,
+        Currency.JPY,
+        "wallet",
+        "#0ea5e9",
+        balance,
+        LocalDate.of(2026, 8, 1),
+        balance,
+        OffsetDateTime.parse("2026-08-01T00:00:00Z"),
+        OffsetDateTime.parse("2026-08-12T00:00:00Z"));
+  }
+
+  private AccountEntity entity(WalletAccount account) {
+    AccountEntity entity = new AccountEntity();
+    entity.setId(account.id());
+    entity.setUserId(account.userId());
+    entity.setName(account.name());
+    entity.setType(account.type().value());
+    entity.setCurrency(account.currency().code());
+    entity.setIcon(account.icon());
+    entity.setColor(account.color());
+    entity.setStartingBalance(account.startingBalance());
+    entity.setStartingBalanceAt(account.startingBalanceAt());
+    entity.setCurrentBalance(account.currentBalance());
+    entity.setCreatedAt(account.createdAt());
+    entity.setUpdatedAt(account.updatedAt());
+    return entity;
+  }
+}

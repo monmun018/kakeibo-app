@@ -15,10 +15,10 @@ import java.util.UUID;
 import kakeibo.api.contract.mailimport.MailImportDtos.BulkCandidateAction;
 import kakeibo.api.contract.mailimport.MailImportDtos.BulkCandidateRequest;
 import kakeibo.api.contract.mailimport.MailImportDtos.CandidateReviewRequest;
-import kakeibo.contexts.imports.mail.application.MailImportCandidateService;
-import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailCandidateCommandService;
+import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.MailImportQueryService;
-import kakeibo.contexts.imports.mail.application.MailImportRunService;
+import kakeibo.contexts.imports.mail.application.MailRunCommandService;
 import kakeibo.contexts.imports.mail.application.port.CandidatePage;
 import kakeibo.contexts.imports.mail.application.port.CandidateSort;
 import kakeibo.contexts.imports.mail.application.port.CandidateView;
@@ -33,16 +33,16 @@ class MailImportControllerTest {
   private static final UUID OTHER_USER_ID = UUID.fromString("20000000-0000-0000-0000-000000000002");
   private static final UUID CANDIDATE_ID = UUID.fromString("30000000-0000-0000-0000-000000000003");
 
-  private MailImportRunService runs;
-  private MailImportCandidateService candidates;
+  private MailRunCommandService runs;
+  private MailCandidateCommandService candidates;
   private MailImportQueryService queries;
   private MailImportController controller;
 
   @BeforeEach
   void setUp() {
-    MailImportConnectionService connections = mock(MailImportConnectionService.class);
-    runs = mock(MailImportRunService.class);
-    candidates = mock(MailImportCandidateService.class);
+    MailConnectionCommandService connections = mock(MailConnectionCommandService.class);
+    runs = mock(MailRunCommandService.class);
+    candidates = mock(MailCandidateCommandService.class);
     queries = mock(MailImportQueryService.class);
     controller = new MailImportController(connections, runs, candidates, queries);
   }
@@ -110,7 +110,7 @@ class MailImportControllerTest {
             7L, new BigDecimal("1800"), LocalDate.parse("2026-08-02"), "Store", null, null, "memo");
     when(candidates.update(eq(USER_ID), eq(CANDIDATE_ID), eq(7L), any()))
         .thenReturn(
-            new MailImportCandidateService.CandidateActionResult(
+            new MailCandidateCommandService.CandidateActionResult(
                 CANDIDATE_ID, "PENDING_REVIEW", 8));
 
     var response = controller.updateCandidate(user(), CANDIDATE_ID, request);
@@ -140,11 +140,11 @@ class MailImportControllerTest {
                 new BulkCandidateAction(CANDIDATE_ID, 2L), new BulkCandidateAction(secondId, 4L)));
     when(candidates.bulkDefer(eq(USER_ID), any()))
         .thenReturn(
-            new MailImportCandidateService.BulkCandidateActionResult(
+            new MailCandidateCommandService.BulkCandidateActionResult(
                 List.of(
-                    new MailImportCandidateService.BulkCandidateOutcome(
+                    new MailCandidateCommandService.BulkCandidateOutcome(
                         CANDIDATE_ID, "SUCCEEDED", 3L),
-                    new MailImportCandidateService.BulkCandidateOutcome(
+                    new MailCandidateCommandService.BulkCandidateOutcome(
                         secondId, "VERSION_CONFLICT", null))));
 
     var response = controller.bulkDefer(user(), request);

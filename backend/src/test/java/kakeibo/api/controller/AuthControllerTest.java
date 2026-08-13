@@ -9,9 +9,10 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.UUID;
 import kakeibo.api.contract.auth.AuthDtos.RegisterRequest;
-import kakeibo.contexts.identity.application.AuthApplicationService;
-import kakeibo.contexts.identity.application.AuthApplicationService.AuthResult;
-import kakeibo.contexts.identity.application.AuthApplicationService.RegisterCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.AuthResult;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.RegisterCommand;
+import kakeibo.contexts.identity.passwordreset.application.PasswordResetCommandService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -20,7 +21,7 @@ class AuthControllerTest {
 
   @Test
   void registrationUsesResolvedRemoteAddressInsteadOfForwardingHeaders() {
-    AuthApplicationService service = mock(AuthApplicationService.class);
+    AuthCommandService service = mock(AuthCommandService.class);
     Instant accessExpiry = Instant.parse("2026-07-20T00:00:00Z");
     Instant refreshExpiry = Instant.parse("2026-07-27T00:00:00Z");
     when(service.register(any()))
@@ -36,7 +37,8 @@ class AuthControllerTest {
                 refreshExpiry,
                 refreshExpiry,
                 refreshExpiry));
-    AuthController controller = new AuthController(service, 3600, false);
+    AuthController controller =
+        new AuthController(service, mock(PasswordResetCommandService.class), 3600, false);
     MockHttpServletRequest servletRequest = new MockHttpServletRequest();
     servletRequest.setRemoteAddr("203.0.113.9");
     servletRequest.addHeader("X-Forwarded-For", "198.51.100.44");

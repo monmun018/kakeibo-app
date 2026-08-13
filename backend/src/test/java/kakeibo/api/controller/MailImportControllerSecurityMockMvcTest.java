@@ -10,10 +10,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
-import kakeibo.contexts.imports.mail.application.MailImportCandidateService;
-import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailCandidateCommandService;
+import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.MailImportQueryService;
-import kakeibo.contexts.imports.mail.application.MailImportRunService;
+import kakeibo.contexts.imports.mail.application.MailRunCommandService;
 import kakeibo.platform.config.SecurityConfig;
 import kakeibo.platform.security.JwtAuthenticationFilter;
 import kakeibo.platform.security.JwtService;
@@ -44,7 +44,7 @@ class MailImportControllerSecurityMockMvcTest {
 
   @Autowired private MockMvc mockMvc;
   @Autowired private JwtService jwtService;
-  @Autowired private MailImportCandidateService candidates;
+  @Autowired private MailCandidateCommandService candidates;
 
   @Test
   void rejectsUnauthenticatedCandidatePatchBeforeCandidateService() throws Exception {
@@ -57,7 +57,7 @@ class MailImportControllerSecurityMockMvcTest {
   void derivesCandidateOwnerFromAuthenticatedJwtSubject() throws Exception {
     when(candidates.update(eq(USER_ID), eq(CANDIDATE_ID), eq(2L), any()))
         .thenReturn(
-            new MailImportCandidateService.CandidateActionResult(
+            new MailCandidateCommandService.CandidateActionResult(
                 CANDIDATE_ID, "PENDING_REVIEW", 3));
 
     mockMvc
@@ -98,18 +98,18 @@ class MailImportControllerSecurityMockMvcTest {
     }
 
     @Bean
-    MailImportConnectionService mailImportConnectionService() {
-      return mock(MailImportConnectionService.class);
+    MailConnectionCommandService mailImportConnectionService() {
+      return mock(MailConnectionCommandService.class);
     }
 
     @Bean
-    MailImportRunService mailImportRunService() {
-      return mock(MailImportRunService.class);
+    MailRunCommandService mailImportRunService() {
+      return mock(MailRunCommandService.class);
     }
 
     @Bean
-    MailImportCandidateService mailImportCandidateService() {
-      return mock(MailImportCandidateService.class);
+    MailCandidateCommandService mailImportCandidateService() {
+      return mock(MailCandidateCommandService.class);
     }
 
     @Bean
@@ -119,9 +119,9 @@ class MailImportControllerSecurityMockMvcTest {
 
     @Bean
     MailImportController mailImportController(
-        MailImportConnectionService connections,
-        MailImportRunService runs,
-        MailImportCandidateService candidates,
+        MailConnectionCommandService connections,
+        MailRunCommandService runs,
+        MailCandidateCommandService candidates,
         MailImportQueryService queries) {
       return new MailImportController(connections, runs, candidates, queries);
     }

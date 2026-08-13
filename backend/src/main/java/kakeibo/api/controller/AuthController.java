@@ -11,16 +11,17 @@ import kakeibo.api.contract.auth.AuthDtos.RegisterRequest;
 import kakeibo.api.contract.auth.PasswordResetDtos.ForgotPasswordRequest;
 import kakeibo.api.contract.auth.PasswordResetDtos.ForgotPasswordResponse;
 import kakeibo.api.contract.auth.PasswordResetDtos.ResetPasswordRequest;
-import kakeibo.contexts.identity.application.AuthApplicationService;
-import kakeibo.contexts.identity.application.AuthApplicationService.AuthResult;
-import kakeibo.contexts.identity.application.AuthApplicationService.ForgotPasswordCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.ForgotPasswordResult;
-import kakeibo.contexts.identity.application.AuthApplicationService.GoogleLoginCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.LoginCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.LogoutCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.RefreshCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.RegisterCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.ResetPasswordCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.AuthResult;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.GoogleLoginCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.LoginCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.LogoutCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.RefreshCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.RegisterCommand;
+import kakeibo.contexts.identity.passwordreset.application.PasswordResetCommandService;
+import kakeibo.contexts.identity.passwordreset.application.PasswordResetCommandService.ForgotPasswordCommand;
+import kakeibo.contexts.identity.passwordreset.application.PasswordResetCommandService.ForgotPasswordResult;
+import kakeibo.contexts.identity.passwordreset.application.PasswordResetCommandService.ResetPasswordCommand;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,17 +44,20 @@ public class AuthController {
 
   private static final String REFRESH_COOKIE_NAME = "kakeibo_refresh";
 
-  private final AuthApplicationService authApplicationService;
+  private final AuthCommandService authCommandService;
+  private final PasswordResetCommandService passwordResetCommandService;
   private final long refreshCookieMaxAgeSeconds;
   private final boolean refreshCookieSecure;
 
   public AuthController(
-      AuthApplicationService authApplicationService,
+      AuthCommandService authCommandService,
+      PasswordResetCommandService passwordResetCommandService,
       @Value(
               "${app.security.refresh-cookie.max-age-seconds:${app.security.jwt.refresh-expiration-seconds}}")
           long refreshCookieMaxAgeSeconds,
       @Value("${app.security.refresh-cookie.secure:false}") boolean refreshCookieSecure) {
-    this.authApplicationService = authApplicationService;
+    this.authCommandService = authCommandService;
+    this.passwordResetCommandService = passwordResetCommandService;
     this.refreshCookieMaxAgeSeconds = refreshCookieMaxAgeSeconds;
     this.refreshCookieSecure = refreshCookieSecure;
   }
@@ -63,7 +67,7 @@ public class AuthController {
   public ResponseEntity<AuthResponse> register(
       @Valid @RequestBody RegisterRequest request, HttpServletRequest servletRequest) {
     return authResponse(
-        authApplicationService.register(
+        authCommandService.register(
             new RegisterCommand(
                 request.email(),
                 request.password(),
@@ -76,14 +80,14 @@ public class AuthController {
   @MutationAction("auth.login")
   public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
     return authResponse(
-        authApplicationService.login(new LoginCommand(request.email(), request.password())));
+        authCommandService.login(new LoginCommand(request.email(), request.password())));
   }
 
   @PostMapping("/google")
   @MutationAction("auth.google_login")
   public ResponseEntity<AuthResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
     return authResponse(
-        authApplicationService.googleLogin(
+        authCommandService.googleLogin(
             new GoogleLoginCommand(request.idToken(), request.locale())));
   }
 
@@ -100,7 +104,7 @@ public class AuthController {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token is required");
     }
     AuthResult result =
-        authApplicationService.refresh(
+        authCommandService.refresh(
             new RefreshCommand(refreshToken, UuidCreator.getTimeOrderedEpoch(), null));
     return authResponse(result);
   }
@@ -109,7 +113,7 @@ public class AuthController {
   @MutationAction("auth.logout")
   public ResponseEntity<Void> logout(
       @CookieValue(name = REFRESH_COOKIE_NAME, required = false) String refreshCookie) {
-    authApplicationService.logout(new LogoutCommand(refreshCookie));
+    authCommandService.logout(new LogoutCommand(refreshCookie));
     return ResponseEntity.noContent()
         .header(HttpHeaders.SET_COOKIE, expireRefreshCookie().toString())
         .build();
@@ -126,13 +130,14 @@ public class AuthController {
       @Valid @RequestBody ForgotPasswordRequest request) {
     return ResponseEntity.ok(
         toResponse(
-            authApplicationService.forgotPassword(new ForgotPasswordCommand(request.email()))));
+            passwordResetCommandService.forgotPassword(
+                new ForgotPasswordCommand(request.email()))));
   }
 
   @PostMapping("/reset-password")
   @MutationAction("auth.reset_password")
   public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-    authApplicationService.resetPassword(
+    passwordResetCommandService.resetPassword(
         new ResetPasswordCommand(request.token(), request.newPassword()));
     return ResponseEntity.noContent().build();
   }

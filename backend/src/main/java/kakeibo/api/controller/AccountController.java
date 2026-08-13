@@ -7,12 +7,16 @@ import kakeibo.api.contract.accounts.AccountDtos.AccountResponse;
 import kakeibo.api.contract.accounts.AccountDtos.AdjustBalanceRequest;
 import kakeibo.api.contract.accounts.AccountDtos.CreateAccountRequest;
 import kakeibo.api.contract.accounts.AccountDtos.UpdateAccountRequest;
-import kakeibo.contexts.ledger.account.application.WalletAccountApplicationService;
-import kakeibo.contexts.ledger.account.application.WalletAccountApplicationService.AdjustBalanceCommand;
-import kakeibo.contexts.ledger.account.application.WalletAccountApplicationService.CreateAccountCommand;
-import kakeibo.contexts.ledger.account.application.WalletAccountApplicationService.DeleteAccountCommand;
-import kakeibo.contexts.ledger.account.application.WalletAccountApplicationService.ListAccountsQuery;
-import kakeibo.contexts.ledger.account.application.WalletAccountApplicationService.UpdateAccountCommand;
+import kakeibo.api.mapper.AccountTypeMapper;
+import kakeibo.api.mapper.CurrencyMapper;
+import kakeibo.contexts.ledger.account.application.AccountCommandService;
+import kakeibo.contexts.ledger.account.application.AccountCommandService.AdjustBalanceCommand;
+import kakeibo.contexts.ledger.account.application.AccountCommandService.CreateAccountCommand;
+import kakeibo.contexts.ledger.account.application.AccountCommandService.DeleteAccountCommand;
+import kakeibo.contexts.ledger.account.application.AccountCommandService.UpdateAccountCommand;
+import kakeibo.contexts.ledger.account.application.AccountQueryService;
+import kakeibo.contexts.ledger.account.application.AccountQueryService.AccountResult;
+import kakeibo.contexts.ledger.account.application.AccountQueryService.ListAccountsQuery;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
@@ -30,10 +34,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/accounts")
 public class AccountController {
 
-  private final WalletAccountApplicationService walletAccountApplicationService;
+  private final AccountCommandService accountCommands;
+  private final AccountQueryService accountQueries;
 
-  public AccountController(WalletAccountApplicationService walletAccountApplicationService) {
-    this.walletAccountApplicationService = walletAccountApplicationService;
+  public AccountController(
+      AccountCommandService accountCommands, AccountQueryService accountQueries) {
+    this.accountCommands = accountCommands;
+    this.accountQueries = accountQueries;
   }
 
   @PostMapping
@@ -42,12 +49,12 @@ public class AccountController {
       @AuthenticationPrincipal UserPrincipal principal,
       @Valid @RequestBody CreateAccountRequest request) {
     WalletAccount account =
-        walletAccountApplicationService.create(
+        accountCommands.create(
             new CreateAccountCommand(
                 principal.id(),
                 request.name(),
-                request.type(),
-                request.currency(),
+                AccountTypeMapper.toDomain(request.type()),
+                CurrencyMapper.toDomain(request.currency()),
                 request.icon(),
                 request.color(),
                 request.startingBalance()));
@@ -58,7 +65,7 @@ public class AccountController {
   public ResponseEntity<List<AccountResponse>> list(
       @AuthenticationPrincipal UserPrincipal principal) {
     List<AccountResponse> accounts =
-        walletAccountApplicationService.listByUser(new ListAccountsQuery(principal.id())).stream()
+        accountQueries.listByUser(new ListAccountsQuery(principal.id())).stream()
             .map(this::toResponse)
             .toList();
     return ResponseEntity.ok(accounts);
@@ -71,13 +78,13 @@ public class AccountController {
       @PathVariable("id") UUID id,
       @Valid @RequestBody UpdateAccountRequest request) {
     WalletAccount account =
-        walletAccountApplicationService.update(
+        accountCommands.update(
             new UpdateAccountCommand(
                 principal.id(),
                 id,
                 request.name(),
-                request.type(),
-                request.currency(),
+                AccountTypeMapper.toDomain(request.type()),
+                CurrencyMapper.toDomain(request.currency()),
                 request.icon(),
                 request.color(),
                 request.startingBalance()));
@@ -91,7 +98,7 @@ public class AccountController {
       @PathVariable("id") UUID id,
       @Valid @RequestBody AdjustBalanceRequest request) {
     WalletAccount account =
-        walletAccountApplicationService.adjustBalance(
+        accountCommands.adjustBalance(
             new AdjustBalanceCommand(principal.id(), id, request.targetBalance(), request.note()));
     return ResponseEntity.ok(toResponse(account));
   }
@@ -100,8 +107,24 @@ public class AccountController {
   @MutationAction("accounts.delete")
   public ResponseEntity<Void> delete(
       @AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
-    walletAccountApplicationService.delete(new DeleteAccountCommand(principal.id(), id));
+    accountCommands.delete(new DeleteAccountCommand(principal.id(), id));
     return ResponseEntity.noContent().build();
+  }
+
+  private AccountResponse toResponse(AccountResult account) {
+    return new AccountResponse(
+        account.id(),
+        account.userId(),
+        account.name(),
+        AccountTypeMapper.toDto(account.type()),
+        CurrencyMapper.toDto(account.currency()),
+        account.icon(),
+        account.color(),
+        account.startingBalance(),
+        account.startingBalanceAt(),
+        account.currentBalance(),
+        account.createdAt(),
+        account.updatedAt());
   }
 
   private AccountResponse toResponse(WalletAccount walletAccount) {
@@ -117,8 +140,8 @@ public class AccountController {
         walletAccount.id(),
         walletAccount.userId(),
         walletAccount.name(),
-        walletAccount.type(),
-        walletAccount.currency(),
+        AccountTypeMapper.toDto(walletAccount.type()),
+        CurrencyMapper.toDto(walletAccount.currency()),
         icon,
         color,
         walletAccount.startingBalance(),

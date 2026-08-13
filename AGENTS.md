@@ -44,3 +44,12 @@
 - Flyway is enabled; always ship migration files with schema changes.
 - Frontend: use `frontend/.env.local` for `NEXT_PUBLIC_API_BASE_URL`; never commit tokens or secrets.
 - Jenkins owns build and deployment orchestration; `docker-compose.yml` and `docker-compose.prod.yml` remain the checked-in runtime manifests.
+
+## Cross-provider orchestration
+
+Before non-trivial implementation work, read and follow `./AGENT-RULES.md`.
+
+Project-specific rules in this `AGENTS.md` remain authoritative for architecture,
+conventions, testing, and repository-specific constraints.
+
+Use `AGENT-RULES.md` for Codex ↔ Antigravity orchestration behavior.

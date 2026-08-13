@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import java.util.UUID;
-import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.platform.security.UserPrincipal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,12 +22,12 @@ class MailImportBffControllerTest {
   private static final UUID SESSION_ID = UUID.fromString("20000000-0000-0000-0000-000000000002");
   private static final String NONCE = "x".repeat(43);
 
-  private MailImportConnectionService connections;
+  private MailConnectionCommandService connections;
   private MailImportBffController controller;
 
   @BeforeEach
   void setUp() {
-    connections = mock(MailImportConnectionService.class);
+    connections = mock(MailConnectionCommandService.class);
     controller = new MailImportBffController(connections, "test-bff-secret");
   }
 

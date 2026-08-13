@@ -10,16 +10,16 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
-import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
+import kakeibo.contexts.imports.mail.application.MailRunRepository;
 import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportRunEntity;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportRunRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.MailRunJpaRepository;
 import org.junit.jupiter.api.Test;
 
 class MailImportRetryDispatcherTest {
   @Test
   void queuesEachDueRetryThroughTheAtomicStoreTransition() {
-    MailImportRunRepository repository = mock(MailImportRunRepository.class);
-    MailImportRunStore store = mock(MailImportRunStore.class);
+    MailRunJpaRepository repository = mock(MailRunJpaRepository.class);
+    MailRunRepository store = mock(MailRunRepository.class);
     MailImportRunEntity run = new MailImportRunEntity();
     run.setId(UUID.randomUUID());
     when(repository.findRetryEligibleForUpdate(any(), any())).thenReturn(List.of(run));

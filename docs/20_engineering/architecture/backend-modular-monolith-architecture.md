@@ -2,7 +2,7 @@
 
 ## Mục đích
 
-Tài liệu này là mô tả canonical cho hướng kiến trúc backend Kakeibo: một deployment Spring Boot, được chia theo bounded context và bảo vệ bằng Hexagonal boundaries. Command và Query được tách theo trách nhiệm; việc tách này không đồng nghĩa với event sourcing hoặc bắt buộc có hai database.
+Tài liệu này là mô tả canonical cho hướng kiến trúc backend Kakeibo: một deployment Spring Boot, được chia theo bounded context và tổ chức theo mô hình pragmatic Layered DDD + CQRS. Command và Query được tách theo trách nhiệm; việc tách này không đồng nghĩa với event sourcing hoặc bắt buộc có hai database. (Kiến trúc Hexagonal chỉ còn được đề cập như bối cảnh lịch sử hoặc ranh giới cho adapter công nghệ bên thứ ba).
 
 ## Sơ đồ tổng quan
 
@@ -18,19 +18,19 @@ Tài liệu này là mô tả canonical cho hướng kiến trúc backend Kakeib
               │  reporting               │
               └─────────────┬─────────────┘
                             │
-                Hexagonal boundaries
-                inbound / application /
-                  domain / outbound
+            Pragmatic Layered DDD + CQRS
+             api / application / domain /
+                  infrastructure
                             │
                ┌────────────┴────────────┐
                │                         │
           Command side               Query side
                │                         │
-       Application use case         Query handler
+       TransactionCommandService     TransactionQueryService
                │                         │
-          Domain model              Read port
+          Domain model             QueryRepository
                │                         │
-       Repository/ports             Projection
+          Repository                Projection
                │                         │
           Write model               Read model
                │
@@ -52,13 +52,13 @@ Tài liệu này là mô tả canonical cho hướng kiến trúc backend Kakeib
 ## Ranh giới chính
 
 - `api` sở hữu HTTP contract, controller và mapping ở delivery boundary.
-- `contexts/*/application` sở hữu use case, command/query, result và port cần thiết để hoàn thành use case.
+- `contexts/*/application` sở hữu use case, command/query, result và contract cần thiết để hoàn thành use case.
 - `contexts/*/domain` sở hữu business state, invariant, policy và domain event; không phụ thuộc Spring Data hoặc JPA.
-- `contexts/*/infrastructure` triển khai port cho database, OCR, object storage, messaging và observability.
+- `contexts/*/infrastructure` triển khai persistence repository và adapter cho database, OCR, object storage, messaging và observability.
 - `platform` chứa cơ chế dùng chung mang tính kỹ thuật như security và outbox publisher; không sở hữu nghiệp vụ của context.
 - `sharedkernel` chỉ chứa primitive thực sự được chia sẻ và ổn định.
 
-Port hướng vào application: application định nghĩa nhu cầu, infrastructure phụ thuộc vào contract đó để cung cấp adapter. Application không import adapter, JPA entity hoặc Spring Data repository.
+Giao tiếp hướng vào application: application định nghĩa nhu cầu, infrastructure phụ thuộc vào contract đó để cung cấp triển khai. Application không import infrastructure adapter cụ thể, JPA entity hoặc Spring Data repository.
 
 ## Ví dụ Command: tạo transaction
 
@@ -69,19 +69,19 @@ POST /transactions
 TransactionController
         │  Request DTO → RecordEntryCommand
         ▼
-CanonicalTransactionApplicationService
+TransactionCommandService
         │  ownership / category / idempotency checks
         ▼
 Transaction domain operation
         │
         ▼
-Transaction write port
+TransactionRepository
         │
         ▼
 Một database transaction
   ├── persist transaction
   ├── update ledger state bắt buộc
-  └── append outbox event
+  └── append outbox event (nếu có)
         │
         ▼
 COMMIT → HTTP 201 Created
@@ -102,10 +102,10 @@ GET /transactions
 TransactionController
         │  HTTP filters → ListTransactionsQuery
         ▼
-ListTransactionsQueryHandler
+TransactionQueryService
         │
         ▼
-TransactionReadPort
+TransactionQueryRepository
         │
         ▼
 SQL / read projection
@@ -114,7 +114,7 @@ SQL / read projection
 Application result → API response
 ```
 
-Query không đi qua RabbitMQ. List/detail đọc đồng bộ để bảo đảm read-your-writes cho dữ liệu vừa commit. CQRS ở đây là tách model và đường xử lý đọc/ghi khi có ích; read port vẫn có thể dùng cùng PostgreSQL và chỉ dùng projection riêng khi nhu cầu truy vấn yêu cầu.
+Query không đi qua RabbitMQ. List/detail đọc đồng bộ để bảo đảm read-your-writes cho dữ liệu vừa commit. CQRS ở đây là tách model và đường xử lý đọc/ghi khi có ích; read query repository vẫn có thể dùng cùng PostgreSQL và chỉ dùng projection riêng khi nhu cầu truy vấn yêu cầu.
 
 ## Event và Outbox
 
@@ -142,14 +142,14 @@ Consumer của context khác → idempotent side effect
 - Outbox loại bỏ khoảng trống giữa commit business data và publish message bằng cách lưu cả hai trong cùng transaction.
 - Consumer không được dùng để né transaction đồng bộ của command chính; consumer xử lý projection, notification hoặc side effect có thể trễ.
 
-## Receipt là mẫu Hexagonal đã triển khai
+## Context Receipt và mô hình layer
 
-`receipt.application.workflow` điều phối upload, OCR, draft, confirm, retry và query. Workflow chỉ dùng receipt domain model cùng các port do application sở hữu. Các adapter tương ứng nằm trong infrastructure:
+`contexts/receipt` điều phối upload, OCR, draft, confirm, retry và query. Workflow sử dụng receipt domain model và các contract do application/domain sở hữu. Các adapter công nghệ tương ứng nằm trong infrastructure:
 
-- persistence adapter map `ReceiptSession`, `ReceiptProcessingJob`, `ReceiptDraft`, correction và confirm request sang JPA entity;
-- OCR, parser và object-storage adapter implement application capability port;
+- persistence mapping `ReceiptSession`, `ReceiptProcessingJob`, `ReceiptDraft`, correction và confirm request sang JPA entity;
+- OCR, parser và object-storage adapter triển khai application capability interface;
 - preview-token, metrics và outbox adapter che giấu JWT, Micrometer và persistence representation;
-- `ReceiptOcrApplicationService` là façade ổn định cho controller, consumer và scheduled job.
+- Các use case/command service của Receipt làm ranh giới ổn định cho controller, consumer và scheduled job.
 
 Schema, endpoint, state machine và RabbitMQ contract không đổi trong refactor này.
 

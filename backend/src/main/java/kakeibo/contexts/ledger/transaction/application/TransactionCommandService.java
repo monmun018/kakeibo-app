@@ -1,0 +1,419 @@
+package kakeibo.contexts.ledger.transaction.application;
+
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import kakeibo.contexts.ledger.account.application.AccountBalanceUpdater;
+import kakeibo.contexts.ledger.account.domain.AccountRepository;
+import kakeibo.contexts.ledger.account.domain.WalletAccount;
+import kakeibo.contexts.ledger.category.domain.Category;
+import kakeibo.contexts.ledger.category.domain.CategoryRepository;
+import kakeibo.contexts.ledger.transaction.domain.Money;
+import kakeibo.contexts.ledger.transaction.domain.PostingStatus;
+import kakeibo.contexts.ledger.transaction.domain.Transaction;
+import kakeibo.contexts.ledger.transaction.domain.TransactionRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionType;
+import kakeibo.contexts.ledger.transaction.domain.TransactionWriteFactRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionWriteFacts;
+import kakeibo.platform.id.UuidGenerator;
+import kakeibo.sharedkernel.application.NotFoundException;
+import kakeibo.sharedkernel.domain.CategoryType;
+import kakeibo.sharedkernel.domain.Currency;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Coordinates transaction aggregates and the independently persisted effects of each mutation. */
+@Service
+public final class TransactionCommandService
+    implements TransactionCommands,
+        ImportedTransactionValidator,
+        ImportedTransactionTargetResolver {
+  private final AccountRepository accounts;
+  private final CategoryRepository categories;
+  private final TransactionWriteFactRepository writeFacts;
+  private final TransactionRepository transactions;
+  private final TransactionSourceRepository sources;
+  private final AccountBalanceUpdater balances;
+  private final TransactionCommandLog commandLog;
+  private final TransactionEvents events;
+  private final Clock clock;
+  private final UuidGenerator ids;
+
+  /** Creates the Ledger write boundary with persistence, side-effect, time, and identity owners. */
+  public TransactionCommandService(
+      AccountRepository accounts,
+      CategoryRepository categories,
+      TransactionWriteFactRepository writeFacts,
+      TransactionRepository transactions,
+      TransactionSourceRepository sources,
+      AccountBalanceUpdater balances,
+      TransactionCommandLog commandLog,
+      TransactionEvents events,
+      Clock clock,
+      UuidGenerator ids) {
+    this.accounts = accounts;
+    this.categories = categories;
+    this.writeFacts = writeFacts;
+    this.transactions = transactions;
+    this.sources = sources;
+    this.balances = balances;
+    this.commandLog = commandLog;
+    this.events = events;
+    this.clock = clock;
+    this.ids = ids;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional
+  public TransactionCommandResult recordEntry(RecordEntryCommand command) {
+    String commandKey = commandLog.normalizeCommandKey(command.commandKey());
+    TransactionCommandResult existing = commandLog.existingResult(command.userId(), commandKey);
+    if (existing != null) {
+      return existing;
+    }
+
+    WalletAccount account = accounts.requireOwned(command.userId(), command.accountId());
+    Category category = requireCategory(command.userId(), command.categoryId());
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    Transaction transaction =
+        Transaction.recordEntry(
+            ids.generate(),
+            command.userId(),
+            account.id(),
+            category == null ? null : category.id(),
+            category == null ? null : category.type(),
+            command.entryType(),
+            new Money(command.amount(), command.currency()),
+            account.currency(),
+            command.txnDate(),
+            null,
+            command.note(),
+            PostingStatus.POSTED,
+            true,
+            now);
+    Transaction saved = transactions.save(transaction);
+    balances.apply(saved.balanceImpact(), now);
+    return commandLog.record(command.userId(), "RECORD_TRANSACTION", commandKey, saved.id(), now);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional
+  public TransactionCommandResult recordTransfer(RecordTransferCommand command) {
+    String commandKey = commandLog.normalizeCommandKey(command.commandKey());
+    TransactionCommandResult existing = commandLog.existingResult(command.userId(), commandKey);
+    if (existing != null) {
+      return existing;
+    }
+
+    WalletAccount fromAccount = accounts.requireOwned(command.userId(), command.fromAccountId());
+    WalletAccount toAccount = accounts.requireOwned(command.userId(), command.toAccountId());
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    Transaction transaction =
+        Transaction.recordTransfer(
+            ids.generate(),
+            command.userId(),
+            fromAccount.id(),
+            fromAccount.currency(),
+            toAccount.id(),
+            toAccount.currency(),
+            new Money(command.amount(), fromAccount.currency()),
+            command.txnDate(),
+            command.note(),
+            PostingStatus.POSTED,
+            now);
+    Transaction saved = transactions.save(transaction);
+    balances.apply(saved.balanceImpact(), now);
+    return commandLog.record(command.userId(), "RECORD_TRANSFER", commandKey, saved.id(), now);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional
+  public TransactionCommandResult updateEntry(UpdateEntryCommand command) {
+    String commandKey = commandLog.normalizeCommandKey(command.commandKey());
+    TransactionCommandResult existing = commandLog.existingResult(command.userId(), commandKey);
+    if (existing != null) {
+      return existing;
+    }
+
+    Transaction current =
+        transactions
+            .findActive(command.userId(), command.transactionId())
+            .orElseThrow(() -> new NotFoundException("Transaction not found"));
+    TransactionType nextType = command.entryType() == null ? current.type() : command.entryType();
+    UUID accountId = command.accountId() == null ? current.accountId() : command.accountId();
+    WalletAccount account = accounts.requireOwned(command.userId(), accountId);
+    UUID toAccountId =
+        nextType == TransactionType.TRANSFER
+            ? (command.toAccountId() == null ? current.toAccountId() : command.toAccountId())
+            : null;
+    WalletAccount toAccount =
+        toAccountId == null ? null : accounts.requireOwned(command.userId(), toAccountId);
+    UUID categoryId =
+        nextType == TransactionType.TRANSFER
+            ? null
+            : (command.categoryId() == null ? current.categoryId() : command.categoryId());
+    Category category = requireCategory(command.userId(), categoryId);
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    Transaction updated =
+        current.update(
+            account.id(),
+            account.currency(),
+            toAccount == null ? null : toAccount.id(),
+            toAccount == null ? null : toAccount.currency(),
+            category == null ? null : category.id(),
+            category == null ? null : category.type(),
+            nextType,
+            command.amount(),
+            command.currency(),
+            command.txnDate(),
+            command.note(),
+            now);
+    Transaction saved = transactions.save(updated);
+    balances.apply(current.balanceImpact().reverse(), now);
+    balances.apply(saved.balanceImpact(), now);
+    return commandLog.record(command.userId(), "UPDATE_TRANSACTION", commandKey, saved.id(), now);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional
+  public void deleteEntry(DeleteEntryCommand command) {
+    String commandKey = commandLog.normalizeCommandKey(command.commandKey());
+    if (commandLog.existingResult(command.userId(), commandKey) != null) {
+      return;
+    }
+
+    Transaction current =
+        transactions
+            .findActive(command.userId(), command.transactionId())
+            .orElseThrow(() -> new NotFoundException("Transaction not found"));
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    Transaction deleted = transactions.save(current.delete(now));
+    balances.apply(current.balanceImpact().reverse(), now);
+    events.append(new TransactionDeletedV1(ids.generate(), deleted.id(), command.userId(), now));
+    commandLog.record(command.userId(), "DELETE_TRANSACTION", commandKey, deleted.id(), now);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional
+  public UUID recordImportedTransaction(RecordImportedTransactionCommand command) {
+    if (command.idempotencyKey() != null) {
+      Transaction existing =
+          transactions
+              .findByIdempotencyKey(command.userId(), command.idempotencyKey())
+              .orElse(null);
+      if (existing != null) {
+        return existing.id();
+      }
+    }
+
+    OffsetDateTime acceptedAt =
+        command.acceptedAt() != null ? command.acceptedAt() : OffsetDateTime.now(clock);
+    TransactionWriteFacts facts =
+        writeFacts.lockOwned(command.userId(), command.accountId(), command.categoryId());
+    return persistImportedTransaction(command, acceptedAt, facts);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional
+  public UUID recordCategorizedImportedTransaction(
+      RecordCategorizedImportedTransactionCommand command) {
+    if (command.idempotencyKey() != null) {
+      Transaction existing =
+          transactions
+              .findByIdempotencyKey(command.userId(), command.idempotencyKey())
+              .orElse(null);
+      if (existing != null) {
+        return existing.id();
+      }
+    }
+    OffsetDateTime acceptedAt =
+        command.acceptedAt() != null ? command.acceptedAt() : OffsetDateTime.now(clock);
+    TransactionWriteFacts facts =
+        writeFacts.lockOwned(command.userId(), command.accountId(), command.categoryId());
+    TransactionType type =
+        facts.categoryType() == CategoryType.INCOME
+            ? TransactionType.INCOME
+            : TransactionType.EXPENSE;
+    RecordImportedTransactionCommand resolved =
+        new RecordImportedTransactionCommand(
+            command.userId(),
+            facts.accountId(),
+            facts.categoryId(),
+            type,
+            new Money(command.amount(), facts.accountCurrency()),
+            command.transactionDate(),
+            command.counterpartyName(),
+            command.note(),
+            PostingStatus.POSTED,
+            command.userEdited(),
+            command.idempotencyKey(),
+            acceptedAt,
+            toTransactionSource(command.source()));
+    return persistImportedTransaction(resolved, acceptedAt, facts);
+  }
+
+  /** Persists a fully resolved imported aggregate and applies source and balance side effects. */
+  private UUID persistImportedTransaction(
+      RecordImportedTransactionCommand command,
+      OffsetDateTime acceptedAt,
+      TransactionWriteFacts facts) {
+    Transaction transaction =
+        reconstituteImportedTransaction(
+            command,
+            acceptedAt,
+            facts.accountId(),
+            facts.accountCurrency(),
+            facts.categoryId(),
+            facts.categoryType());
+    Transaction saved = transactions.save(transaction);
+    if (command.source() != null) {
+      sources.upsert(saved.id(), defaultSourceTimes(command.source(), acceptedAt));
+    }
+    balances.apply(saved.balanceImpact(), acceptedAt);
+    return saved.id();
+  }
+
+  /** Converts application-boundary source details to Ledger-owned provenance. */
+  private TransactionSource toTransactionSource(
+      RecordCategorizedImportedTransactionCommand.SourceDetails source) {
+    if (source == null) {
+      return null;
+    }
+    return new TransactionSource(
+        source.sourceType(),
+        source.provider(),
+        source.providerAccountRef(),
+        source.providerTransactionId(),
+        source.providerPendingId(),
+        source.importSessionId(),
+        source.sourceFileHash(),
+        source.sourceRowHash(),
+        source.dedupeKey(),
+        source.rawPayloadJson(),
+        source.firstSeenAt(),
+        source.lastSeenAt());
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional(readOnly = true)
+  public void validate(ValidateImportedTransactionCommand command) {
+    OffsetDateTime validatedAt = OffsetDateTime.now(clock);
+    prepareImportedTransaction(
+        new RecordImportedTransactionCommand(
+            command.userId(),
+            command.accountId(),
+            command.categoryId(),
+            command.type(),
+            command.money(),
+            command.transactionDate(),
+            null,
+            null,
+            command.postingStatus(),
+            false,
+            null,
+            validatedAt,
+            null),
+        validatedAt);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional(readOnly = true)
+  public ImportedTransactionTarget resolve(UUID userId, UUID accountId, UUID categoryId) {
+    WalletAccount account = accounts.requireOwned(userId, accountId);
+    Category category = requireCategory(userId, categoryId);
+    return new ImportedTransactionTarget(
+        account.id(),
+        account.currency(),
+        category == null ? null : category.id(),
+        category == null ? null : category.type());
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional(readOnly = true)
+  public void validateCategory(ValidateTransactionCategoryCommand command) {
+    requireCategory(command.userId(), command.categoryId());
+  }
+
+  /** Resolves normal owned relationship facts for the read-only validation capability. */
+  private Transaction prepareImportedTransaction(
+      RecordImportedTransactionCommand command, OffsetDateTime acceptedAt) {
+    WalletAccount account = accounts.requireOwned(command.userId(), command.accountId());
+    Category category = requireCategory(command.userId(), command.categoryId());
+    return reconstituteImportedTransaction(
+        command,
+        acceptedAt,
+        account.id(),
+        account.currency(),
+        category == null ? null : category.id(),
+        category == null ? null : category.type());
+  }
+
+  /** Builds imported aggregate state from relationship facts resolved for the current operation. */
+  private Transaction reconstituteImportedTransaction(
+      RecordImportedTransactionCommand command,
+      OffsetDateTime acceptedAt,
+      UUID accountId,
+      Currency accountCurrency,
+      UUID categoryId,
+      CategoryType categoryType) {
+    return Transaction.reconstitute(
+        ids.generate(),
+        command.userId(),
+        accountId,
+        accountCurrency,
+        null,
+        null,
+        categoryId,
+        categoryType,
+        command.type(),
+        command.money(),
+        command.transactionDate(),
+        command.counterpartyName(),
+        command.note(),
+        command.postingStatus() != null ? command.postingStatus() : PostingStatus.POSTED,
+        command.userEdited(),
+        command.idempotencyKey(),
+        acceptedAt,
+        acceptedAt,
+        null);
+  }
+
+  /** Resolves optional category ownership while retaining the stable not-found response. */
+  private Category requireCategory(UUID userId, UUID categoryId) {
+    if (categoryId == null) {
+      return null;
+    }
+    return categories
+        .findOwned(userId, categoryId)
+        .orElseThrow(() -> new NotFoundException("Category not found"));
+  }
+
+  /** Fills absent source observation timestamps from the accepted Ledger timestamp. */
+  private TransactionSource defaultSourceTimes(
+      TransactionSource source, OffsetDateTime acceptedAt) {
+    return new TransactionSource(
+        source.sourceType(),
+        source.provider(),
+        source.providerAccountRef(),
+        source.providerTransactionId(),
+        source.providerPendingId(),
+        source.importSessionId(),
+        source.sourceFileHash(),
+        source.sourceRowHash(),
+        source.dedupeKey(),
+        source.rawPayloadJson(),
+        source.firstSeenAt() != null ? source.firstSeenAt() : acceptedAt,
+        source.lastSeenAt() != null ? source.lastSeenAt() : acceptedAt);
+  }
+}

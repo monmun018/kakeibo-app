@@ -1,0 +1,190 @@
+package kakeibo.contexts.imports.mail.infrastructure.persistence;
+
+import com.github.f4b6a3.uuid.UuidCreator;
+import jakarta.annotation.PostConstruct;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import kakeibo.contexts.imports.mail.application.MailRunItemRepository;
+import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
+import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
+import kakeibo.contexts.imports.mail.application.port.Parsed;
+import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
+import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
+import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+
+/** Creates at most one outcome per fenced run message and provider event. */
+@Component
+@RequiredArgsConstructor
+public class JpaMailRunItemRepository implements MailRunItemRepository {
+  private static final String PROVIDER_EVENT_UNIQUE_CONSTRAINT =
+      "uq_mail_import_candidate_provider_event";
+  private final MailRunJpaRepository runs;
+  private final MailRunItemJpaRepository items;
+  private final MailMessageJpaRepository messages;
+  private final MailCandidateJpaRepository candidates;
+  private final PlatformTransactionManager transactionManager;
+  private final ObjectMapper objectMapper;
+  private TransactionTemplate requiresNew;
+
+  @PostConstruct
+  void initializeTransactionTemplate() {
+    requiresNew = new TransactionTemplate(transactionManager);
+    requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+  }
+
+  @Override
+  public RecordOutcomeResult recordOutcomeInNewTransaction(
+      ClaimedRunSlice slice,
+      String externalMessageId,
+      String fingerprint,
+      MessageOutcome outcome,
+      String failureCode,
+      Parsed parsedCandidate) {
+    try {
+      return requiresNew.execute(
+          ignored ->
+              recordFencedOutcome(
+                  slice, externalMessageId, fingerprint, outcome, failureCode, parsedCandidate));
+    } catch (DataIntegrityViolationException violation) {
+      if (parsedCandidate == null || !isProviderEventUniqueViolation(violation)) throw violation;
+      MessageOutcome duplicateOutcome =
+          duplicateOutcome(slice.userId(), parsedCandidate, violation);
+      RecordOutcomeResult recovery =
+          requiresNew.execute(
+              ignored ->
+                  recordFencedOutcome(
+                      slice, externalMessageId, fingerprint, duplicateOutcome, failureCode, null));
+      return recovery == RecordOutcomeResult.CREATED
+          ? RecordOutcomeResult.RECORDED_DUPLICATE_EVENT
+          : recovery;
+    }
+  }
+
+  /** Writes every successful per-message effect under one row lock and lease fence. */
+  private RecordOutcomeResult recordFencedOutcome(
+      ClaimedRunSlice slice,
+      String externalMessageId,
+      String fingerprint,
+      MessageOutcome outcome,
+      String failureCode,
+      Parsed parsedCandidate) {
+    Optional<MailImportRunEntity> run = runs.findForFence(slice.runId());
+    if (run.isEmpty()
+        || !slice.leaseOwner().equals(run.get().getLeaseOwner())
+        || slice.leaseGeneration() != run.get().getLeaseGeneration()
+        || run.get().getLeaseUntil() == null
+        || !run.get().getLeaseUntil().isAfter(OffsetDateTime.now()))
+      return RecordOutcomeResult.STALE_FENCE;
+    if (items.existsByRunIdAndMessageFingerprint(slice.runId(), fingerprint))
+      return RecordOutcomeResult.DUPLICATE;
+    OffsetDateTime now = OffsetDateTime.now();
+    MailImportRunItemEntity item = new MailImportRunItemEntity();
+    item.setId(UuidCreator.getTimeOrderedEpoch());
+    item.setRunId(slice.runId());
+    item.setMessageFingerprint(fingerprint);
+    item.setOutcome(outcome.name());
+    item.setCreatedAt(now);
+    try {
+      items.saveAndFlush(item);
+    } catch (DataIntegrityViolationException duplicate) {
+      return RecordOutcomeResult.DUPLICATE;
+    }
+    MailImportMessageEntity message = new MailImportMessageEntity();
+    message.setId(UuidCreator.getTimeOrderedEpoch());
+    message.setUserId(slice.userId());
+    message.setExternalMessageId(externalMessageId);
+    message.setMessageFingerprint(fingerprint);
+    message.setInternalDate(now);
+    message.setNormalizedRecipientsJson("[]");
+    message.setAuthenticationEvidenceJson("{}");
+    message.setOutcome(outcome.name());
+    message.setFailureCode(failureCode);
+    message.setAuditExpiresAt(now.plusDays(90));
+    message.setCreatedAt(now);
+    MailImportMessageEntity persistedMessage =
+        messages
+            .findByUserIdAndMessageFingerprint(slice.userId(), fingerprint)
+            .orElseGet(() -> messages.save(message));
+    if (parsedCandidate != null)
+      saveCandidate(slice, persistedMessage, fingerprint, parsedCandidate, now);
+    return RecordOutcomeResult.CREATED;
+  }
+
+  /** Maps only a verified provider-event conflict; unrelated integrity failures remain visible. */
+  private MessageOutcome duplicateOutcome(
+      java.util.UUID userId, Parsed parsedCandidate, DataIntegrityViolationException violation) {
+    return candidates
+        .findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
+            userId,
+            parsedCandidate.provider(),
+            parsedCandidate.providerMessageType(),
+            parsedCandidate.providerTransactionId())
+        .map(
+            candidate ->
+                switch (CandidateStatus.valueOf(candidate.getStatus())) {
+                  case PENDING_REVIEW -> MessageOutcome.EXISTING_PENDING;
+                  case DEFERRED -> MessageOutcome.EXISTING_DEFERRED;
+                  case CONFIRMED -> MessageOutcome.DUPLICATE_CONFIRMED;
+                  case DISCARDED -> MessageOutcome.DISCARDED_RECENTLY;
+                })
+        .orElseThrow(() -> violation);
+  }
+
+  /** Accepts recovery only when PostgreSQL identifies the dedicated provider-event constraint. */
+  private static boolean isProviderEventUniqueViolation(DataIntegrityViolationException violation) {
+    Throwable cause = violation;
+    while (cause != null) {
+      if (cause instanceof ConstraintViolationException constraintViolation)
+        return PROVIDER_EVENT_UNIQUE_CONSTRAINT.equals(constraintViolation.getConstraintName());
+      cause = cause.getCause();
+    }
+    return false;
+  }
+
+  /** Maps parsed provider data without dropping optional payment or funding evidence. */
+  private void saveCandidate(
+      ClaimedRunSlice slice,
+      MailImportMessageEntity message,
+      String fingerprint,
+      Parsed parsed,
+      OffsetDateTime now) {
+    MailImportCandidateEntity candidate = new MailImportCandidateEntity();
+    candidate.setId(UuidCreator.getTimeOrderedEpoch());
+    candidate.setUserId(slice.userId());
+    candidate.setSourceMessageId(message.getId());
+    candidate.setSourceMessageFingerprint(fingerprint);
+    candidate.setProvider(parsed.provider());
+    candidate.setProviderMessageType(parsed.providerMessageType());
+    candidate.setProviderTransactionId(parsed.providerTransactionId());
+    candidate.setAmount(parsed.amount());
+    candidate.setCurrency(parsed.currency().getCurrencyCode());
+    candidate.setOccurredAt(parsed.occurredAt());
+    candidate.setTransactionDate(parsed.transactionDate());
+    candidate.setMerchant(parsed.merchant());
+    candidate.setPaymentMethod(parsed.paymentMethod());
+    candidate.setFundingBreakdownJson(writeFundingBreakdown(parsed));
+    candidate.setNote(parsed.note());
+    candidate.setPostingStatus(parsed.postingStatus());
+    candidate.setStatus(CandidateStatus.PENDING_REVIEW.name());
+    candidate.setConfirmationGeneration(1);
+    candidate.setCreatedAt(now);
+    candidate.setUpdatedAt(now);
+    candidates.saveAndFlush(candidate);
+  }
+
+  private String writeFundingBreakdown(Parsed parsed) {
+    try {
+      return objectMapper.writeValueAsString(parsed.fundingBreakdown());
+    } catch (JacksonException exception) {
+      throw new IllegalArgumentException("Funding breakdown is not serializable", exception);
+    }
+  }
+}

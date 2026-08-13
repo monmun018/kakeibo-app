@@ -1,5 +1,6 @@
 package kakeibo.architecture;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -7,14 +8,39 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-/** Enforces the hexagonal boundary of the provider-extensible Mail Import core. */
+/** Enforces Mail Import layered dependencies and persistence naming responsibilities. */
 @AnalyzeClasses(packages = "kakeibo", importOptions = ImportOption.DoNotIncludeTests.class)
 class MailImportArchitectureTest {
 
   @Test
-  void domainAndApplicationDoNotDependOnMailAdaptersOrFrameworks() {
+  void domainAndApplicationDoNotDependOnMailInfrastructureOrPersistenceFrameworks() {
     mailCoreBoundary()
+        .check(
+            new ClassFileImporter()
+                .withImportOption(new ImportOption.DoNotIncludeTests())
+                .importPackages("kakeibo"));
+  }
+
+  @Test
+  void domainIsPureAndFrameworkIndependent() {
+    mailDomainBoundary()
+        .check(
+            new ClassFileImporter()
+                .withImportOption(new ImportOption.DoNotIncludeTests())
+                .importPackages("kakeibo"));
+  }
+
+  @Test
+  void springDataRepositoriesHaveAnExplicitJpaSuffix() {
+    classes()
+        .that()
+        .resideInAPackage("..imports.mail.infrastructure.persistence..")
+        .and()
+        .areAssignableTo(JpaRepository.class)
+        .should()
+        .haveSimpleNameEndingWith("JpaRepository")
         .check(
             new ClassFileImporter()
                 .withImportOption(new ImportOption.DoNotIncludeTests())
@@ -31,7 +57,20 @@ class MailImportArchitectureTest {
             "com.google..",
             "jakarta.persistence..",
             "org.springframework.data..",
-            "..imports.mail.infrastructure.gmail..",
-            "..imports.mail.infrastructure.provider.mercari..");
+            "..imports.mail.infrastructure..");
+  }
+
+  private ArchRule mailDomainBoundary() {
+    return noClasses()
+        .that()
+        .resideInAPackage("..imports.mail.domain..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage(
+            "org.springframework..",
+            "jakarta.persistence..",
+            "kakeibo.api..",
+            "..imports.mail.application..",
+            "..imports.mail.infrastructure..");
   }
 }

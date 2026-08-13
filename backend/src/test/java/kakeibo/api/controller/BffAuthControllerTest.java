@@ -13,14 +13,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.util.UUID;
 import java.util.stream.Stream;
-import kakeibo.contexts.identity.application.AuthApplicationService;
-import kakeibo.contexts.identity.application.AuthApplicationService.AuthResult;
-import kakeibo.contexts.identity.application.AuthApplicationService.GoogleLoginCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.LoginCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.LogoutCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.RefreshCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.RegisterCommand;
-import kakeibo.contexts.identity.application.RefreshGrantException;
+import kakeibo.contexts.identity.auth.application.AuthCommandService;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.AuthResult;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.GoogleLoginCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.LoginCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.LogoutCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.RefreshCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.RegisterCommand;
+import kakeibo.contexts.identity.auth.application.RefreshGrantException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,15 +39,15 @@ class BffAuthControllerTest {
   private static final Instant REFRESH_EXPIRES_AT = Instant.parse("2026-07-19T00:00:00Z");
   private static final Instant ABSOLUTE_EXPIRES_AT = Instant.parse("2026-07-25T00:00:00Z");
 
-  private AuthApplicationService authApplicationService;
+  private AuthCommandService authCommandService;
   private MockMvc mockMvc;
 
   @BeforeEach
   void setUp() {
-    authApplicationService = mock(AuthApplicationService.class);
+    authCommandService = mock(AuthCommandService.class);
     mockMvc =
         MockMvcBuilders.standaloneSetup(
-                new BffAuthController(authApplicationService, "test-bff-secret"))
+                new BffAuthController(authCommandService, "test-bff-secret"))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
   }
@@ -60,7 +60,7 @@ class BffAuthControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"user@example.com\",\"password\":\"password123\"}"))
         .andExpect(status().isUnauthorized());
-    verifyNoInteractions(authApplicationService);
+    verifyNoInteractions(authCommandService);
   }
 
   @Test
@@ -72,7 +72,7 @@ class BffAuthControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"user@example.com\",\"password\":\"password123\"}"))
         .andExpect(status().isUnauthorized());
-    verifyNoInteractions(authApplicationService);
+    verifyNoInteractions(authCommandService);
   }
 
   @ParameterizedTest
@@ -81,12 +81,12 @@ class BffAuthControllerTest {
     mockMvc
         .perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
         .andExpect(status().isUnauthorized());
-    verifyNoInteractions(authApplicationService);
+    verifyNoInteractions(authCommandService);
   }
 
   @Test
   void returnsCompleteTokenSetOnlyWithValidBffSecret() throws Exception {
-    when(authApplicationService.login(any()))
+    when(authCommandService.login(any()))
         .thenReturn(
             new AuthResult(
                 USER_ID,
@@ -117,12 +117,12 @@ class BffAuthControllerTest {
         .andExpect(jsonPath("$.idleExpiresAt").value(REFRESH_EXPIRES_AT.toEpochMilli()))
         .andExpect(jsonPath("$.absoluteExpiresAt").value(ABSOLUTE_EXPIRES_AT.toEpochMilli()))
         .andExpect(jsonPath("$.tokenType").value("Bearer"));
-    verify(authApplicationService).login(eq(new LoginCommand("user@example.com", "password123")));
+    verify(authCommandService).login(eq(new LoginCommand("user@example.com", "password123")));
   }
 
   @Test
   void delegatesRegister() throws Exception {
-    when(authApplicationService.register(any())).thenReturn(authResult());
+    when(authCommandService.register(any())).thenReturn(authResult());
     mockMvc
         .perform(
             authorizedPost(
@@ -131,7 +131,7 @@ class BffAuthControllerTest {
                 {"email":"new@example.com","password":"password123","name":"New User","locale":"vi","clientIdentifier":"203.0.113.9"}
                 """))
         .andExpect(status().isOk());
-    verify(authApplicationService)
+    verify(authCommandService)
         .register(
             eq(
                 new RegisterCommand(
@@ -140,18 +140,18 @@ class BffAuthControllerTest {
 
   @Test
   void delegatesGoogleLogin() throws Exception {
-    when(authApplicationService.googleLogin(any())).thenReturn(authResult());
+    when(authCommandService.googleLogin(any())).thenReturn(authResult());
     mockMvc
         .perform(
             authorizedPost(
                 "/internal/bff/auth/google", "{\"idToken\":\"google-token\",\"locale\":\"ja\"}"))
         .andExpect(status().isOk());
-    verify(authApplicationService).googleLogin(eq(new GoogleLoginCommand("google-token", "ja")));
+    verify(authCommandService).googleLogin(eq(new GoogleLoginCommand("google-token", "ja")));
   }
 
   @Test
   void delegatesRefresh() throws Exception {
-    when(authApplicationService.refresh(any())).thenReturn(authResult());
+    when(authCommandService.refresh(any())).thenReturn(authResult());
     mockMvc
         .perform(
             authorizedPost(
@@ -160,14 +160,14 @@ class BffAuthControllerTest {
                 {"refreshToken":"refresh-in","rotationRequestId":"00000000-0000-0000-0000-000000000003"}
                 """))
         .andExpect(status().isOk());
-    verify(authApplicationService).refresh(eq(new RefreshCommand("refresh-in", ROTATION_ID, null)));
+    verify(authCommandService).refresh(eq(new RefreshCommand("refresh-in", ROTATION_ID, null)));
   }
 
   @ParameterizedTest
   @MethodSource("terminalGrantCodes")
   void mapsTerminalRefreshGrantFailuresToStableBadRequestCodes(RefreshGrantException.Code code)
       throws Exception {
-    when(authApplicationService.refresh(any()))
+    when(authCommandService.refresh(any()))
         .thenThrow(new RefreshGrantException(code, "Refresh grant rejected"));
 
     mockMvc
@@ -187,7 +187,7 @@ class BffAuthControllerTest {
     mockMvc
         .perform(authorizedPost("/internal/bff/auth/logout", "{\"refreshToken\":\"refresh-in\"}"))
         .andExpect(status().isNoContent());
-    verify(authApplicationService).logout(eq(new LogoutCommand("refresh-in")));
+    verify(authCommandService).logout(eq(new LogoutCommand("refresh-in")));
   }
 
   private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder authorizedPost(

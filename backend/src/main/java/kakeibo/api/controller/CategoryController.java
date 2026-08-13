@@ -6,12 +6,14 @@ import java.util.UUID;
 import kakeibo.api.contract.categories.CategoryDtos.CategoryResponse;
 import kakeibo.api.contract.categories.CategoryDtos.CreateCategoryRequest;
 import kakeibo.api.contract.categories.CategoryDtos.UpdateCategoryRequest;
-import kakeibo.contexts.ledger.category.application.CategoryApplicationService;
-import kakeibo.contexts.ledger.category.application.CategoryApplicationService.CategoryResult;
-import kakeibo.contexts.ledger.category.application.CategoryApplicationService.CreateCategoryCommand;
-import kakeibo.contexts.ledger.category.application.CategoryApplicationService.DeleteCategoryCommand;
-import kakeibo.contexts.ledger.category.application.CategoryApplicationService.ListCategoriesQuery;
-import kakeibo.contexts.ledger.category.application.CategoryApplicationService.UpdateCategoryCommand;
+import kakeibo.api.mapper.CategoryTypeMapper;
+import kakeibo.contexts.ledger.category.application.CategoryCommandService;
+import kakeibo.contexts.ledger.category.application.CategoryCommandService.CreateCategoryCommand;
+import kakeibo.contexts.ledger.category.application.CategoryCommandService.DeleteCategoryCommand;
+import kakeibo.contexts.ledger.category.application.CategoryCommandService.UpdateCategoryCommand;
+import kakeibo.contexts.ledger.category.application.CategoryQueryService;
+import kakeibo.contexts.ledger.category.application.CategoryQueryService.CategoryResult;
+import kakeibo.contexts.ledger.category.application.CategoryQueryService.ListCategoriesQuery;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.http.ResponseEntity;
@@ -28,10 +30,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/categories")
 public class CategoryController {
 
-  private final CategoryApplicationService categoryApplicationService;
+  private final CategoryCommandService categoryCommands;
+  private final CategoryQueryService categoryQueries;
 
-  public CategoryController(CategoryApplicationService categoryApplicationService) {
-    this.categoryApplicationService = categoryApplicationService;
+  public CategoryController(
+      CategoryCommandService categoryCommands, CategoryQueryService categoryQueries) {
+    this.categoryCommands = categoryCommands;
+    this.categoryQueries = categoryQueries;
   }
 
   @PostMapping
@@ -41,11 +46,11 @@ public class CategoryController {
       @Valid @RequestBody CreateCategoryRequest request) {
     return ResponseEntity.ok(
         toResponse(
-            categoryApplicationService.create(
+            categoryCommands.create(
                 new CreateCategoryCommand(
                     principal.id(),
                     request.name(),
-                    request.type(),
+                    CategoryTypeMapper.toDomain(request.type()),
                     request.parentId(),
                     request.sortOrder(),
                     request.icon(),
@@ -56,7 +61,7 @@ public class CategoryController {
   public ResponseEntity<List<CategoryResponse>> list(
       @AuthenticationPrincipal UserPrincipal principal) {
     return ResponseEntity.ok(
-        categoryApplicationService.listByUser(new ListCategoriesQuery(principal.id())).stream()
+        categoryQueries.listByUser(new ListCategoriesQuery(principal.id())).stream()
             .map(this::toResponse)
             .toList());
   }
@@ -69,12 +74,12 @@ public class CategoryController {
       @Valid @RequestBody UpdateCategoryRequest request) {
     return ResponseEntity.ok(
         toResponse(
-            categoryApplicationService.update(
+            categoryCommands.update(
                 new UpdateCategoryCommand(
                     principal.id(),
                     id,
                     request.name(),
-                    request.type(),
+                    CategoryTypeMapper.toDomain(request.type()),
                     request.parentId(),
                     request.sortOrder(),
                     request.icon(),
@@ -85,7 +90,7 @@ public class CategoryController {
   @MutationAction("categories.delete")
   public ResponseEntity<Void> delete(
       @AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
-    categoryApplicationService.delete(new DeleteCategoryCommand(principal.id(), id));
+    categoryCommands.delete(new DeleteCategoryCommand(principal.id(), id));
     return ResponseEntity.noContent().build();
   }
 
@@ -94,7 +99,7 @@ public class CategoryController {
         result.id(),
         result.userId(),
         result.name(),
-        result.type(),
+        CategoryTypeMapper.toDto(result.type()),
         result.parentId(),
         result.sortOrder(),
         result.icon(),

@@ -8,23 +8,22 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import kakeibo.contexts.ledger.account.domain.AccountType;
-import kakeibo.sharedkernel.domain.Currency;
+import kakeibo.api.contract.common.CurrencyDto;
 
 public class AccountDtos {
 
   public record CreateAccountRequest(
       @NotBlank @Size(max = 100) String name,
-      @NotNull AccountType type,
-      @NotNull Currency currency,
+      @NotNull AccountTypeDto type,
+      @NotNull CurrencyDto currency,
       @Size(max = 64) String icon,
       @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String color,
       BigDecimal startingBalance) {}
 
   public record UpdateAccountRequest(
       @Size(max = 100) String name,
-      AccountType type,
-      Currency currency,
+      AccountTypeDto type,
+      CurrencyDto currency,
       @Size(max = 64) String icon,
       @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String color,
       BigDecimal startingBalance) {}
@@ -36,8 +35,8 @@ public class AccountDtos {
       UUID id,
       UUID userId,
       String name,
-      AccountType type,
-      Currency currency,
+      AccountTypeDto type,
+      CurrencyDto currency,
       String icon,
       String color,
       BigDecimal startingBalance,

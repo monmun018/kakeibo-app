@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import kakeibo.contexts.imports.mail.application.ProcessMailImportRunUseCase;
+import kakeibo.contexts.imports.mail.application.MailImportRunProcessor;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
@@ -77,7 +77,7 @@ class MailImportRabbitConfigTest {
   void malformedRunPayloadIncrementsFailureAndThrowsForDeadLettering() {
     MailImportRunConsumer consumer =
         new MailImportRunConsumer(
-            new ObjectMapper(), mock(ProcessMailImportRunUseCase.class), new SimpleMeterRegistry());
+            new ObjectMapper(), mock(MailImportRunProcessor.class), new SimpleMeterRegistry());
 
     assertThatThrownBy(() -> consumer.onMessage("not-json"))
         .isInstanceOf(IllegalArgumentException.class);

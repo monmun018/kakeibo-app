@@ -157,8 +157,8 @@ contexts/{context}
 
 - Chỉ tạo package khi có implementation thực tế; không scaffold cây DDD bằng `package-info.java` rỗng.
 - Class có thể nằm trực tiếp dưới `application`, `domain`, hoặc `infrastructure/persistence` khi chưa cần một lớp phân cấp sâu hơn.
-- `receipt.application.workflow` giữ orchestration chi tiết; `ReceiptOcrApplicationService` là façade ổn định cho API và integration.
-- Receipt workflow chỉ phụ thuộc domain model và application-owned capability port. JPA, OCR, parser, storage, token, metrics và outbox implementation thuộc infrastructure.
+- `receipt.application` giữ orchestration chi tiết cho các use case (register upload, upload binary, process job, draft edit, retry, confirm draft).
+- Receipt workflow chỉ phụ thuộc domain model và các application capability contract. JPA, OCR, parser, storage, token, metrics và outbox implementation thuộc infrastructure.
 - `imports.persistence` sở hữu import session; outbox dùng chung thuộc `platform.messaging.outbox`.
 
 ## Ngoại lệ đáng chú ý

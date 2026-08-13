@@ -4,11 +4,12 @@ import jakarta.validation.Valid;
 import kakeibo.api.contract.users.UserDtos.ChangePasswordRequest;
 import kakeibo.api.contract.users.UserDtos.UpdateProfileRequest;
 import kakeibo.api.contract.users.UserDtos.UserProfileResponse;
-import kakeibo.contexts.identity.application.UserProfileApplicationService;
-import kakeibo.contexts.identity.application.UserProfileApplicationService.ChangePasswordCommand;
-import kakeibo.contexts.identity.application.UserProfileApplicationService.MeQuery;
-import kakeibo.contexts.identity.application.UserProfileApplicationService.UpdateProfileCommand;
-import kakeibo.contexts.identity.application.UserProfileApplicationService.UserProfileResult;
+import kakeibo.contexts.identity.profile.application.ProfileCommandService;
+import kakeibo.contexts.identity.profile.application.ProfileCommandService.ChangePasswordCommand;
+import kakeibo.contexts.identity.profile.application.ProfileCommandService.UpdateProfileCommand;
+import kakeibo.contexts.identity.profile.application.ProfileQueryService;
+import kakeibo.contexts.identity.profile.application.ProfileQueryService.MeQuery;
+import kakeibo.contexts.identity.profile.application.UserProfileResult;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.http.ResponseEntity;
@@ -24,16 +25,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/users")
 public class UserController {
 
-  private final UserProfileApplicationService userProfileApplicationService;
+  private final ProfileCommandService profileCommandService;
+  private final ProfileQueryService profileQueryService;
 
-  public UserController(UserProfileApplicationService userProfileApplicationService) {
-    this.userProfileApplicationService = userProfileApplicationService;
+  public UserController(
+      ProfileCommandService profileCommandService, ProfileQueryService profileQueryService) {
+    this.profileCommandService = profileCommandService;
+    this.profileQueryService = profileQueryService;
   }
 
   @GetMapping("/me")
   public ResponseEntity<UserProfileResponse> me(@AuthenticationPrincipal UserPrincipal principal) {
-    return ResponseEntity.ok(
-        toResponse(userProfileApplicationService.me(new MeQuery(principal.id()))));
+    return ResponseEntity.ok(toResponse(profileQueryService.me(new MeQuery(principal.id()))));
   }
 
   @PatchMapping("/me")
@@ -43,7 +46,7 @@ public class UserController {
       @Valid @RequestBody UpdateProfileRequest request) {
     return ResponseEntity.ok(
         toResponse(
-            userProfileApplicationService.updateProfile(
+            profileCommandService.updateProfile(
                 new UpdateProfileCommand(principal.id(), request.name(), request.baseCurrency()))));
   }
 
@@ -52,7 +55,7 @@ public class UserController {
   public ResponseEntity<Void> changePassword(
       @AuthenticationPrincipal UserPrincipal principal,
       @Valid @RequestBody ChangePasswordRequest request) {
-    userProfileApplicationService.changePassword(
+    profileCommandService.changePassword(
         new ChangePasswordCommand(
             principal.id(), request.currentPassword(), request.newPassword()));
     return ResponseEntity.noContent().build();

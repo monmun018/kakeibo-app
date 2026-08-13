@@ -15,22 +15,23 @@ import kakeibo.api.contract.imports.TransactionImportDtos.ImportWarning;
 import kakeibo.api.contract.imports.TransactionImportDtos.Metadata;
 import kakeibo.api.contract.imports.TransactionImportDtos.SkippedReason;
 import kakeibo.api.contract.imports.TransactionImportDtos.Stats;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.CommitImportCommand;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportCommitResult;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportHistoryDetailQuery;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportHistoryDetailResult;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportHistoryItemResult;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportHistoryQuery;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportHistoryResult;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportItemResult;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportMetadata;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportPreviewResult;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportSourceFile;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportStats;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.ImportWarningResult;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.PreviewImportCommand;
-import kakeibo.contexts.imports.application.TransactionImportApplicationService.SkippedReasonResult;
+import kakeibo.contexts.imports.statement.application.StatementImportCommandService;
+import kakeibo.contexts.imports.statement.application.StatementImportCommandService.CommitImportCommand;
+import kakeibo.contexts.imports.statement.application.StatementImportCommandService.ImportCommitResult;
+import kakeibo.contexts.imports.statement.application.StatementImportCommandService.ImportItemResult;
+import kakeibo.contexts.imports.statement.application.StatementImportCommandService.ImportMetadata;
+import kakeibo.contexts.imports.statement.application.StatementImportCommandService.ImportPreviewResult;
+import kakeibo.contexts.imports.statement.application.StatementImportCommandService.ImportSourceFile;
+import kakeibo.contexts.imports.statement.application.StatementImportCommandService.ImportStats;
+import kakeibo.contexts.imports.statement.application.StatementImportCommandService.ImportWarningResult;
+import kakeibo.contexts.imports.statement.application.StatementImportCommandService.PreviewImportCommand;
+import kakeibo.contexts.imports.statement.application.StatementImportCommandService.SkippedReasonResult;
+import kakeibo.contexts.imports.statement.application.StatementImportQueryService;
+import kakeibo.contexts.imports.statement.application.StatementImportQueryService.ImportHistoryDetailQuery;
+import kakeibo.contexts.imports.statement.application.StatementImportQueryService.ImportHistoryDetailResult;
+import kakeibo.contexts.imports.statement.application.StatementImportQueryService.ImportHistoryItemResult;
+import kakeibo.contexts.imports.statement.application.StatementImportQueryService.ImportHistoryQuery;
+import kakeibo.contexts.imports.statement.application.StatementImportQueryService.ImportHistoryResult;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.http.ResponseEntity;
@@ -45,17 +46,22 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+/** Exposes authenticated PDF statement preview, commit, and retained-history HTTP contracts. */
 @RestController
 @RequestMapping("/transactions/import/pdf")
 public class TransactionImportController {
 
-  private final TransactionImportApplicationService transactionImportApplicationService;
+  private final StatementImportCommandService commands;
+  private final StatementImportQueryService queries;
 
+  /** Creates the HTTP adapter over Statement Import's command and query boundaries. */
   public TransactionImportController(
-      TransactionImportApplicationService transactionImportApplicationService) {
-    this.transactionImportApplicationService = transactionImportApplicationService;
+      StatementImportCommandService commands, StatementImportQueryService queries) {
+    this.commands = commands;
+    this.queries = queries;
   }
 
+  /** Parses an uploaded statement into a retained, reviewable preview owned by the caller. */
   @PostMapping("/preview")
   @MutationAction("import.preview")
   public ResponseEntity<ImportPreviewResponse> preview(
@@ -68,7 +74,7 @@ public class TransactionImportController {
       @RequestParam(value = "allowBalanceColumn", required = false) Boolean allowBalanceColumn) {
     return ResponseEntity.ok(
         toResponse(
-            transactionImportApplicationService.preview(
+            commands.preview(
                 new PreviewImportCommand(
                     principal.id(),
                     toSourceFile(file),
@@ -79,6 +85,7 @@ public class TransactionImportController {
                     allowBalanceColumn))));
   }
 
+  /** Commits selected rows from an owned active preview through the Statement command workflow. */
   @PostMapping("/commit")
   @MutationAction("import.commit")
   public ResponseEntity<ImportCommitResponse> commit(
@@ -86,7 +93,7 @@ public class TransactionImportController {
       @Valid @RequestBody ImportCommitRequest request) {
     return ResponseEntity.ok(
         toResponse(
-            transactionImportApplicationService.commit(
+            commands.commit(
                 new CommitImportCommand(
                     principal.id(),
                     request.previewId(),
@@ -98,26 +105,25 @@ public class TransactionImportController {
                     request.idempotencyKey()))));
   }
 
+  /** Returns one bounded page of retained previews owned by the authenticated caller. */
   @GetMapping("/history")
   public ResponseEntity<ImportHistoryPageResponse> history(
       @AuthenticationPrincipal UserPrincipal principal,
       @RequestParam(name = "page", defaultValue = "0") int page,
       @RequestParam(name = "size", defaultValue = "20") int size) {
     return ResponseEntity.ok(
-        toResponse(
-            transactionImportApplicationService.history(
-                new ImportHistoryQuery(principal.id(), page, size))));
+        toResponse(queries.history(new ImportHistoryQuery(principal.id(), page, size))));
   }
 
+  /** Returns full retained preview detail only when the requested session belongs to the caller. */
   @GetMapping("/history/{id}")
   public ResponseEntity<ImportHistoryDetailResponse> historyDetail(
       @AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
     return ResponseEntity.ok(
-        toResponse(
-            transactionImportApplicationService.historyDetail(
-                new ImportHistoryDetailQuery(principal.id(), id))));
+        toResponse(queries.historyDetail(new ImportHistoryDetailQuery(principal.id(), id))));
   }
 
+  /** Materializes the upload once so byte limits and parse failures remain application concerns. */
   private ImportSourceFile toSourceFile(MultipartFile file) {
     try {
       return new ImportSourceFile(
@@ -127,6 +133,7 @@ public class TransactionImportController {
     }
   }
 
+  /** Maps the complete application preview without changing response field semantics. */
   private ImportPreviewResponse toResponse(ImportPreviewResult result) {
     return new ImportPreviewResponse(
         result.previewId(),
@@ -137,6 +144,7 @@ public class TransactionImportController {
         result.warnings().stream().map(this::toResponse).toList());
   }
 
+  /** Maps retained statement metadata to its public contract. */
   private Metadata toResponse(ImportMetadata result) {
     return new Metadata(
         result.accountLast4(),
@@ -146,6 +154,7 @@ public class TransactionImportController {
         result.rawTitle());
   }
 
+  /** Maps parser counters to their public contract. */
   private Stats toResponse(ImportStats result) {
     return new Stats(
         result.pageCount(),
@@ -155,6 +164,7 @@ public class TransactionImportController {
         result.warningsCount());
   }
 
+  /** Maps one normalized review row to its public contract. */
   private ImportItem toResponse(ImportItemResult result) {
     return new ImportItem(
         result.id(),
@@ -167,10 +177,12 @@ public class TransactionImportController {
         result.rawLine());
   }
 
+  /** Maps one recoverable parse warning to its public contract. */
   private ImportWarning toResponse(ImportWarningResult result) {
     return new ImportWarning(result.code(), result.message(), result.rowIndex(), result.rawLine());
   }
 
+  /** Maps commit counters and stable skip reasons to the mutation response. */
   private ImportCommitResponse toResponse(ImportCommitResult result) {
     return new ImportCommitResponse(
         result.created(),
@@ -179,10 +191,12 @@ public class TransactionImportController {
         result.skippedReasons().stream().map(this::toResponse).toList());
   }
 
+  /** Maps one stable row-level skip reason. */
   private SkippedReason toResponse(SkippedReasonResult result) {
     return new SkippedReason(result.rowId(), result.reason());
   }
 
+  /** Maps a retained-session page without exposing persistence shapes. */
   private ImportHistoryPageResponse toResponse(ImportHistoryResult result) {
     return new ImportHistoryPageResponse(
         result.items().stream().map(this::toResponse).toList(),
@@ -191,6 +205,7 @@ public class TransactionImportController {
         result.total());
   }
 
+  /** Maps one retained-session summary. */
   private ImportHistoryItem toResponse(ImportHistoryItemResult result) {
     return new ImportHistoryItem(
         result.id(),
@@ -205,6 +220,7 @@ public class TransactionImportController {
         result.expiresAt());
   }
 
+  /** Maps one owned retained-session detail and its original preview. */
   private ImportHistoryDetailResponse toResponse(ImportHistoryDetailResult result) {
     return new ImportHistoryDetailResponse(
         result.id(),

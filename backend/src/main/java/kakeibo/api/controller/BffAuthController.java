@@ -11,13 +11,13 @@ import kakeibo.api.contract.auth.BffAuthDtos.BffLoginRequest;
 import kakeibo.api.contract.auth.BffAuthDtos.BffLogoutRequest;
 import kakeibo.api.contract.auth.BffAuthDtos.BffRefreshRequest;
 import kakeibo.api.contract.auth.BffAuthDtos.BffRegisterRequest;
-import kakeibo.contexts.identity.application.AuthApplicationService;
-import kakeibo.contexts.identity.application.AuthApplicationService.AuthResult;
-import kakeibo.contexts.identity.application.AuthApplicationService.GoogleLoginCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.LoginCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.LogoutCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.RefreshCommand;
-import kakeibo.contexts.identity.application.AuthApplicationService.RegisterCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.AuthResult;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.GoogleLoginCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.LoginCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.LogoutCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.RefreshCommand;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.RegisterCommand;
 import kakeibo.platform.observability.RequestCorrelationFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -33,13 +33,13 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/internal/bff/auth")
 public class BffAuthController {
   private static final String BFF_SECRET_HEADER = "X-BFF-Secret";
-  private final AuthApplicationService authApplicationService;
+  private final AuthCommandService authCommandService;
   private final String bffSharedSecret;
 
   public BffAuthController(
-      AuthApplicationService authApplicationService,
+      AuthCommandService authCommandService,
       @Value("${app.security.bff.shared-secret}") String bffSharedSecret) {
-    this.authApplicationService = authApplicationService;
+    this.authCommandService = authCommandService;
     this.bffSharedSecret = bffSharedSecret;
   }
 
@@ -49,7 +49,7 @@ public class BffAuthController {
       @Valid @RequestBody BffRegisterRequest request) {
     requireBffSecret(secret);
     return toResponse(
-        authApplicationService.register(
+        authCommandService.register(
             new RegisterCommand(
                 request.email(),
                 request.password(),
@@ -64,7 +64,7 @@ public class BffAuthController {
       @Valid @RequestBody BffLoginRequest request) {
     requireBffSecret(secret);
     return toResponse(
-        authApplicationService.login(new LoginCommand(request.email(), request.password())));
+        authCommandService.login(new LoginCommand(request.email(), request.password())));
   }
 
   @PostMapping("/google")
@@ -73,7 +73,7 @@ public class BffAuthController {
       @Valid @RequestBody BffGoogleLoginRequest request) {
     requireBffSecret(secret);
     return toResponse(
-        authApplicationService.googleLogin(
+        authCommandService.googleLogin(
             new GoogleLoginCommand(request.idToken(), request.locale())));
   }
 
@@ -84,7 +84,7 @@ public class BffAuthController {
       HttpServletRequest servletRequest) {
     requireBffSecret(secret);
     return toResponse(
-        authApplicationService.refresh(
+        authCommandService.refresh(
             new RefreshCommand(
                 request.refreshToken(),
                 request.rotationRequestId(),
@@ -96,7 +96,7 @@ public class BffAuthController {
       @RequestHeader(name = BFF_SECRET_HEADER, required = false) String secret,
       @Valid @RequestBody BffLogoutRequest request) {
     requireBffSecret(secret);
-    authApplicationService.logout(new LogoutCommand(request.refreshToken()));
+    authCommandService.logout(new LogoutCommand(request.refreshToken()));
     return ResponseEntity.noContent().build();
   }
 

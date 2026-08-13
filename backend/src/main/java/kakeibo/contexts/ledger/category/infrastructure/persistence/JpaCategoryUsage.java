@@ -1,0 +1,38 @@
+package kakeibo.contexts.ledger.category.infrastructure.persistence;
+
+import java.time.LocalDate;
+import java.util.UUID;
+import kakeibo.contexts.ledger.category.application.CategoryUsage;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Component;
+
+/** Implements category transaction-usage checks against Ledger's JPA transaction store. */
+@Component
+public final class JpaCategoryUsage implements CategoryUsage {
+  private final TransactionJpaRepository transactions;
+
+  /** Creates the JPA-backed category usage checker. */
+  public JpaCategoryUsage(TransactionJpaRepository transactions) {
+    this.transactions = transactions;
+  }
+
+  @Override
+  public void purgeSoftDeletedTransactions(UUID userId, UUID categoryId) {
+    // Canonical transactions keep soft-deleted rows for mutation idempotency and audit history.
+  }
+
+  @Override
+  public boolean hasTransactions(UUID userId, UUID categoryId) {
+    return transactions
+        .searchByUserWithFilters(
+            userId,
+            LocalDate.of(1970, 1, 1),
+            LocalDate.now().plusYears(100),
+            null,
+            categoryId,
+            null,
+            PageRequest.of(0, 1))
+        .hasContent();
+  }
+}

@@ -2,6 +2,7 @@ package kakeibo.contexts.imports.mail.application.port;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import kakeibo.contexts.imports.mail.domain.run.ImportWindow;
 
 /** Fenced lease details a worker must present for every run mutation. */
 public record ClaimedRunSlice(

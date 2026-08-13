@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import kakeibo.contexts.imports.mail.application.port.ImportWindow;
 import org.junit.jupiter.api.Test;
 
 class MailImportRunTest {

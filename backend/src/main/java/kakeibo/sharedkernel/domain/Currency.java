@@ -1,7 +1,5 @@
 package kakeibo.sharedkernel.domain;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.Locale;
 
 public enum Currency {
@@ -9,7 +7,6 @@ public enum Currency {
   USD,
   VND;
 
-  @JsonCreator
   public static Currency of(String raw) {
     if (raw == null || raw.isBlank()) {
       throw new IllegalArgumentException("currency is required");
@@ -21,7 +18,6 @@ public enum Currency {
     }
   }
 
-  @JsonValue
   public String code() {
     return name();
   }

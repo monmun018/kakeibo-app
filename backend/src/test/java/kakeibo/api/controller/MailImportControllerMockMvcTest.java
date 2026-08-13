@@ -12,10 +12,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
-import kakeibo.contexts.imports.mail.application.MailImportCandidateService;
-import kakeibo.contexts.imports.mail.application.MailImportConnectionService;
+import kakeibo.contexts.imports.mail.application.MailCandidateCommandService;
+import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.MailImportQueryService;
-import kakeibo.contexts.imports.mail.application.MailImportRunService;
+import kakeibo.contexts.imports.mail.application.MailRunCommandService;
 import kakeibo.platform.security.UserPrincipal;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,15 +33,15 @@ class MailImportControllerMockMvcTest {
   private static final UUID OTHER_USER_ID = UUID.fromString("20000000-0000-0000-0000-000000000002");
   private static final UUID CANDIDATE_ID = UUID.fromString("30000000-0000-0000-0000-000000000003");
 
-  private MailImportCandidateService candidates;
-  private MailImportRunService runs;
+  private MailCandidateCommandService candidates;
+  private MailRunCommandService runs;
   private MockMvc mockMvc;
 
   @BeforeEach
   void setUp() {
-    MailImportConnectionService connections = mock(MailImportConnectionService.class);
-    candidates = mock(MailImportCandidateService.class);
-    runs = mock(MailImportRunService.class);
+    MailConnectionCommandService connections = mock(MailConnectionCommandService.class);
+    candidates = mock(MailCandidateCommandService.class);
+    runs = mock(MailRunCommandService.class);
     MailImportQueryService queries = mock(MailImportQueryService.class);
     mockMvc =
         MockMvcBuilders.standaloneSetup(
@@ -110,7 +110,7 @@ class MailImportControllerMockMvcTest {
     authenticate(USER_ID);
     when(candidates.update(eq(USER_ID), eq(CANDIDATE_ID), eq(2L), any()))
         .thenReturn(
-            new MailImportCandidateService.CandidateActionResult(
+            new MailCandidateCommandService.CandidateActionResult(
                 CANDIDATE_ID, "PENDING_REVIEW", 3));
 
     mockMvc
@@ -133,7 +133,7 @@ class MailImportControllerMockMvcTest {
     authenticate(OTHER_USER_ID);
     when(candidates.defer(eq(OTHER_USER_ID), eq(CANDIDATE_ID), eq(4L)))
         .thenReturn(
-            new MailImportCandidateService.CandidateActionResult(CANDIDATE_ID, "DEFERRED", 5));
+            new MailCandidateCommandService.CandidateActionResult(CANDIDATE_ID, "DEFERRED", 5));
 
     mockMvc
         .perform(
@@ -150,7 +150,7 @@ class MailImportControllerMockMvcTest {
   void createsOnlyAllowedRunRanges() throws Exception {
     authenticate(USER_ID);
     when(runs.createOrReuseRun(eq(USER_ID), any()))
-        .thenReturn(new MailImportRunService.CreateRunResult(UUID.randomUUID(), false));
+        .thenReturn(new MailRunCommandService.CreateRunResult(UUID.randomUUID(), false));
 
     for (String range : new String[] {"2w", "1m", "3m"}) {
       mockMvc

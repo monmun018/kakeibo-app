@@ -10,14 +10,15 @@ import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
+/** Verifies AppConfig entity and repository package scanning and infrastructure beans. */
 class AppConfigJpaScanningTest {
 
   @Test
-  void scansPlatformOutboxJpaTypes() {
+  void scansContextsAndPlatformOutboxJpaTypes() {
     assertThat(AppConfig.class.getAnnotation(EntityScan.class).basePackages())
-        .contains("kakeibo.platform.messaging.outbox");
+        .containsExactlyInAnyOrder("kakeibo.contexts", "kakeibo.platform.messaging.outbox");
     assertThat(AppConfig.class.getAnnotation(EnableJpaRepositories.class).basePackages())
-        .contains("kakeibo.platform.messaging.outbox");
+        .containsExactlyInAnyOrder("kakeibo.contexts", "kakeibo.platform.messaging.outbox");
   }
 
   @Test

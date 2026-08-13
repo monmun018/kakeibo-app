@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import kakeibo.contexts.imports.mail.application.MailImportAccountCurrencyMismatchException;
+import kakeibo.contexts.imports.mail.application.MailImportInvalidCandidateReviewException;
 import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import org.junit.jupiter.api.Test;
@@ -82,6 +84,44 @@ class MutationMetricsAspectTest {
         .isEqualTo(1.0);
   }
 
+  @Test
+  void recordsMailCurrencyMismatchUsingTheHttpContractErrorCode() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    SampleMutationApi proxy = proxied(registry);
+
+    assertThatThrownBy(proxy::mailCurrencyMismatch)
+        .isInstanceOf(MailImportAccountCurrencyMismatchException.class);
+
+    assertThat(
+            registry
+                .get("kakeibo_mutation_total")
+                .tag("action", "sample.mail_currency")
+                .tag("result", "error")
+                .tag("error_code", "MAIL_IMPORT_ACCOUNT_CURRENCY_MISMATCH")
+                .counter()
+                .count())
+        .isEqualTo(1.0);
+  }
+
+  @Test
+  void recordsInvalidMailReviewUsingTheHttpContractErrorCode() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    SampleMutationApi proxy = proxied(registry);
+
+    assertThatThrownBy(proxy::invalidMailReview)
+        .isInstanceOf(MailImportInvalidCandidateReviewException.class);
+
+    assertThat(
+            registry
+                .get("kakeibo_mutation_total")
+                .tag("action", "sample.mail_review")
+                .tag("result", "error")
+                .tag("error_code", "MAIL_IMPORT_INVALID_CANDIDATE_REVIEW")
+                .counter()
+                .count())
+        .isEqualTo(1.0);
+  }
+
   private SampleMutationApi proxied(SimpleMeterRegistry registry) {
     SampleMutationApi target = new SampleMutationApi();
     AspectJProxyFactory proxyFactory = new AspectJProxyFactory(target);
@@ -104,6 +144,18 @@ class MutationMetricsAspectTest {
     @MutationAction("sample.account_delete")
     public String accountHasTransactions() {
       throw new AccountHasTransactionsException();
+    }
+
+    @MutationAction("sample.mail_currency")
+    public String mailCurrencyMismatch() {
+      throw new MailImportAccountCurrencyMismatchException(
+          new IllegalArgumentException("implementation detail"));
+    }
+
+    @MutationAction("sample.mail_review")
+    public String invalidMailReview() {
+      throw new MailImportInvalidCandidateReviewException(
+          new IllegalArgumentException("implementation detail"));
     }
   }
 }

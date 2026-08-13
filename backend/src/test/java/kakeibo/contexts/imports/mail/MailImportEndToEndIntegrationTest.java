@@ -17,8 +17,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import kakeibo.bootstrap.KakeiboApplication;
-import kakeibo.contexts.identity.infrastructure.persistence.UserEntity;
-import kakeibo.contexts.identity.infrastructure.persistence.UserRepository;
+import kakeibo.contexts.identity.user.infrastructure.persistence.UserEntity;
+import kakeibo.contexts.identity.user.infrastructure.persistence.UserJpaRepository;
 import kakeibo.contexts.imports.mail.application.port.CandidateReviewUpdate;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.EmailPage;
@@ -31,32 +31,34 @@ import kakeibo.contexts.imports.mail.application.port.MailImportProvider;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.ProviderProbeResult;
 import kakeibo.contexts.imports.mail.application.port.ProviderProcessingResult;
-import kakeibo.contexts.imports.mail.infrastructure.external.LedgerMailTransactionCreationAdapter;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailImportCandidateStore;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailImportRunItemStore;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailImportRunStore;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailCandidateRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailRunItemRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailRunRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.MailCandidateJpaRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.MailConnectionJpaRepository;
 import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportCandidateEntity;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportCandidateRepository;
 import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportConnectionEntity;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportConnectionRepository;
 import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportRunEntity;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportRunItemRepository;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportRunRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.MailRunItemJpaRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.MailRunJpaRepository;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
-import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountRepository;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepository;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountBalanceUpdater;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountRepository;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
-import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryRepository;
-import kakeibo.contexts.ledger.transaction.application.CanonicalTransactionApplicationService;
-import kakeibo.contexts.ledger.transaction.infrastructure.external.PersistenceAccountCurrentBalanceAdapter;
-import kakeibo.contexts.ledger.transaction.infrastructure.external.PersistenceCanonicalTransactionAdapter;
-import kakeibo.contexts.ledger.transaction.infrastructure.external.PersistenceTransactionAccountAdapter;
-import kakeibo.contexts.ledger.transaction.infrastructure.external.PersistenceTransactionCategoryAdapter;
-import kakeibo.contexts.ledger.transaction.infrastructure.external.PersistenceTransactionCommandAdapter;
+import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRepository;
+import kakeibo.contexts.ledger.category.infrastructure.persistence.JpaCategoryRepository;
+import kakeibo.contexts.ledger.transaction.application.TransactionCommandService;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransactionCommandLog;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransactionRepository;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransactionSourceRepository;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransactionWriteFactRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionCommandRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
-import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionRepository;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionSourceMetadataRepository;
 import kakeibo.platform.config.MailImportProperties;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -91,8 +93,8 @@ import tools.jackson.databind.ObjectMapper;
 @EntityScan(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
 @EnableJpaRepositories(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
 @Import({
-  JpaMailImportRunStore.class,
-  JpaMailImportRunItemStore.class,
+  JpaMailRunRepository.class,
+  JpaMailRunItemRepository.class,
   MailImportEndToEndIntegrationTest.JsonConfiguration.class
 })
 class MailImportEndToEndIntegrationTest {
@@ -107,16 +109,16 @@ class MailImportEndToEndIntegrationTest {
           .withUsername("kakeibo")
           .withPassword("kakeibo");
 
-  @Autowired private JpaMailImportRunStore runs;
-  @Autowired private JpaMailImportRunItemStore items;
-  @Autowired private UserRepository users;
-  @Autowired private MailImportConnectionRepository connections;
-  @Autowired private MailImportRunRepository runRepository;
-  @Autowired private MailImportRunItemRepository runItems;
-  @Autowired private MailImportCandidateRepository candidates;
-  @Autowired private AccountRepository accounts;
-  @Autowired private CategoryRepository categories;
-  @Autowired private TransactionRepository transactions;
+  @Autowired private JpaMailRunRepository runs;
+  @Autowired private JpaMailRunItemRepository items;
+  @Autowired private UserJpaRepository users;
+  @Autowired private MailConnectionJpaRepository connections;
+  @Autowired private MailRunJpaRepository runRepository;
+  @Autowired private MailRunItemJpaRepository runItems;
+  @Autowired private MailCandidateJpaRepository candidates;
+  @Autowired private AccountJpaRepository accounts;
+  @Autowired private CategoryJpaRepository categories;
+  @Autowired private TransactionJpaRepository transactions;
   @Autowired private TransactionCommandRepository commands;
   @Autowired private TransactionSourceMetadataRepository sourceMetadata;
   @Autowired private OutboxEventRepository outbox;
@@ -176,7 +178,7 @@ class MailImportEndToEndIntegrationTest {
             fixture.accountId(),
             fixture.categoryId(),
             "reviewed from mail");
-    MailImportCandidateService service = candidateService();
+    MailCandidateCommandService service = candidateService();
     CountDownLatch ready = new CountDownLatch(2);
     CountDownLatch start = new CountDownLatch(1);
     try (var executor = Executors.newFixedThreadPool(2)) {
@@ -216,21 +218,21 @@ class MailImportEndToEndIntegrationTest {
     assertThat(confirmed.currentBalance()).isEqualByComparingTo("8800");
   }
 
-  private ProcessMailImportRunUseCase workerAt(EmailInboxPort inbox, OffsetDateTime now) {
+  private MailImportRunProcessor workerAt(EmailInboxPort inbox, OffsetDateTime now) {
     MailImportProperties properties = new MailImportProperties();
     properties.setMailboxAddress("mail-import@example.invalid");
-    return new ProcessMailImportRunUseCase(
+    return new MailImportRunProcessor(
         runs,
         items,
         inbox,
-        List.of(new FakeProvider()),
+        new MailMessageProcessor(List.of(new FakeProvider())),
         new SimpleMeterRegistry(),
         Clock.fixed(now.toInstant(), ZoneOffset.UTC),
         properties);
   }
 
   private String confirmAfterBarrier(
-      MailImportCandidateService service,
+      MailCandidateCommandService service,
       UUID userId,
       UUID candidateId,
       CandidateReviewUpdate review,
@@ -343,19 +345,23 @@ class MailImportEndToEndIntegrationTest {
     return runRepository.saveAndFlush(run).getId();
   }
 
-  private MailImportCandidateService candidateService() {
-    CanonicalTransactionApplicationService ledger =
-        new CanonicalTransactionApplicationService(
-            new PersistenceTransactionAccountAdapter(accounts),
-            new PersistenceTransactionCategoryAdapter(categories),
-            new PersistenceCanonicalTransactionAdapter(
-                entityManager, transactions, sourceMetadata, accounts, categories),
-            new PersistenceAccountCurrentBalanceAdapter(accounts),
-            new PersistenceTransactionCommandAdapter(commands),
-            event -> {});
-    return new MailImportCandidateService(
-        new JpaMailImportCandidateStore(entityManager, candidates),
-        new LedgerMailTransactionCreationAdapter(ledger),
+  private MailCandidateCommandService candidateService() {
+    TransactionCommandService ledger =
+        new TransactionCommandService(
+            new JpaAccountRepository(entityManager, accounts),
+            new JpaCategoryRepository(categories),
+            new JpaTransactionWriteFactRepository(entityManager),
+            new JpaTransactionRepository(entityManager, transactions, accounts, categories),
+            new JpaTransactionSourceRepository(transactions, sourceMetadata),
+            new JpaAccountBalanceUpdater(accounts),
+            new JpaTransactionCommandLog(commands),
+            event -> {},
+            java.time.Clock.systemUTC(),
+            new UuidGenerator());
+    return new MailCandidateCommandService(
+        new JpaMailCandidateRepository(entityManager, candidates),
+        ledger,
+        ledger,
         transactionManager);
   }
 

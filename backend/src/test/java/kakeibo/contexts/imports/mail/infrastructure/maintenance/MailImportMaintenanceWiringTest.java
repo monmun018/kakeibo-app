@@ -6,9 +6,9 @@ import static org.mockito.Mockito.mock;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import kakeibo.contexts.imports.mail.application.port.MailImportRunStore;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailImportCandidateStore;
-import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportRunRepository;
+import kakeibo.contexts.imports.mail.application.MailRunRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailCandidateRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.MailRunJpaRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -50,18 +50,18 @@ class MailImportMaintenanceWiringTest {
     }
 
     @Bean
-    JpaMailImportCandidateStore candidateStore() {
-      return mock(JpaMailImportCandidateStore.class);
+    JpaMailCandidateRepository candidateStore() {
+      return mock(JpaMailCandidateRepository.class);
     }
 
     @Bean
-    MailImportRunRepository runRepository() {
-      return mock(MailImportRunRepository.class);
+    MailRunJpaRepository runRepository() {
+      return mock(MailRunJpaRepository.class);
     }
 
     @Bean
-    MailImportRunStore runStore() {
-      return mock(MailImportRunStore.class);
+    MailRunRepository runStore() {
+      return mock(MailRunRepository.class);
     }
   }
 }
