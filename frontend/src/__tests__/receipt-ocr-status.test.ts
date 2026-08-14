@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canRetryReceipt, formatProcessingStage, formatReceiptStatus } from "../app/(protected)/tools/receipt-ocr/status";
+import { canRetryReceipt, formatProcessingStage, formatReceiptStatus } from "../features/receipts/status";
 
 const t = (key: string) =>
   (

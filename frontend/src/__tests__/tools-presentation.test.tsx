@@ -48,7 +48,7 @@ describe("Import and OCR presentation", () => {
   });
 
   it("uses shared async states and semantic tokens in the OCR inbox", () => {
-    const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/tools/receipt-ocr/page.tsx"), "utf8");
+    const source = readFileSync(resolve(process.cwd(), "src/features/receipts/ReceiptInboxScreen.tsx"), "utf8");
     expect(source).toMatch(/ErrorState/);
     expect(source).toMatch(/LoadingState/);
     expect(source).toMatch(/EmptyState/);
