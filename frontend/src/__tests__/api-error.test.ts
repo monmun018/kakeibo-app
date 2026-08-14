@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { apiRequestError, localizedFetch, parseApiError, presentApiError } from "../lib/api-error";
 import { translate } from "../components/i18n-provider";
+import { BffRequestError } from "../lib/bff-request";
 
 const messages: Record<string, string> = {
   "apiErrors.codes.VALIDATION_ERROR.title": "Some information needs attention",
@@ -187,6 +188,51 @@ describe("API error presentation", () => {
         const key = `apiErrors.fields.${field}`;
         expect(translate(locale, key), `${locale} is missing ${field}`).not.toBe(key);
       }
+    }
+  });
+
+  it("localizes normalized request errors without exposing server wording", () => {
+    const error = new BffRequestError({
+      status: 422,
+      code: "VALIDATION_ERROR",
+      serverMessage: "mutable server detail",
+      details: {
+        fields: {
+          amount: { messageKey: "apiErrors.validation.positive" },
+        },
+      },
+      fields: {
+        amount: { messageKey: "apiErrors.validation.positive" },
+      },
+    });
+
+    const presented = presentApiError(error, t);
+    expect(presented.title).toBe("Some information needs attention");
+    expect(presented.description).toBe("Amount: Must be greater than zero.");
+    expect(presented.description).not.toContain("mutable server detail");
+  });
+
+  it("resolves INVALID_RESPONSE title and description in all supported locales", () => {
+    const expected = {
+      en: {
+        title: "The server returned an unexpected response",
+        description: "Your data may not be up to date. Please try again.",
+      },
+      ja: {
+        title: "サーバーから予期しない応答が返されました",
+        description: "データが最新でない可能性があります。もう一度お試しください。",
+      },
+      vi: {
+        title: "Máy chủ trả về phản hồi không mong đợi",
+        description: "Dữ liệu có thể chưa được cập nhật. Vui lòng thử lại.",
+      },
+    } as const;
+
+    for (const locale of ["en", "ja", "vi"] as const) {
+      const titleKey = "apiErrors.codes.INVALID_RESPONSE.title";
+      const descKey = "apiErrors.codes.INVALID_RESPONSE.description";
+      expect(translate(locale, titleKey)).toBe(expected[locale].title);
+      expect(translate(locale, descKey)).toBe(expected[locale].description);
     }
   });
 });
