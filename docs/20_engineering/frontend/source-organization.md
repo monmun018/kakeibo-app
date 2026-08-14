@@ -119,23 +119,10 @@ Chi tiết trách nhiệm từng nấc:
 
 ## 9. Trạng thái chuyển đổi và legacy allowlist (Migration State & Legacy Allowlist)
 
-- Issue #38 thiết lập target architecture, typed transport `bffRequest` và hệ thống guardrail tests. **Issue #38 không tuyên bố các màn hình cốt lõi đã được migrate**.
-- Danh sách `LEGACY_TRANSPORT_CONSUMERS` được khóa cứng tại issue #38 nhằm khoanh vùng chính xác các file legacy đang trực tiếp sử dụng `localizedBffFetch` hoặc `bffFetch`:
-  - `app/(protected)/accounts/page.tsx`
-  - `app/(protected)/budgets/page.tsx`
-  - `app/(protected)/calendar/page.tsx`
-  - `app/(protected)/categories/page.tsx`
-  - `app/(protected)/profile/page.tsx`
-  - `app/(protected)/settings/page.tsx`
-  - `app/(protected)/tools/import-pdf/history/[fileId]/page.tsx`
-  - `app/(protected)/tools/import-pdf/history/page.tsx`
-  - `app/(protected)/tools/receipt-ocr/api.ts`
-  - `app/(protected)/transactions/new/page.tsx`
-  - `app/(protected)/transactions/page.tsx`
-  - `features/analytics/components/DashboardClient.tsx`
-  - `features/import-pdf/PdfImportFlow.tsx`
-  - `features/mail-import/api.ts`
-- **Quy tắc allowlist**: Không được phép thêm bất kỳ file sản xuất mới nào vào danh sách này. Các issue tiếp theo (#39 đến #42) sẽ từng bước refactor từng màn hình và xóa bớt phần tử tương ứng. Danh sách allowlist này bắt buộc phải thu hẹp về **0** khi hoàn tất issue #42.
+- Issue #38 thiết lập target architecture, typed transport `bffRequest` và hệ thống guardrail tests.
+- Các issue #39 đến #42 đã hoàn tất việc chuyển đổi tất cả các consumer legacy sang ranh giới feature API.
+- Danh sách `LEGACY_TRANSPORT_CONSUMERS` hiện tại là rỗng (`Set([])`).
+- **Quy tắc allowlist**: Không được phép thêm bất kỳ file sản xuất mới nào vào danh sách này. Toàn bộ mã nguồn sản xuất frontend hiện đã tuân thủ chuẩn transport duy nhất qua feature API modules.
 
 ## 10. Lệnh kiểm thử và liên kết tiêu chuẩn (Verification Commands & Policy Links)
 

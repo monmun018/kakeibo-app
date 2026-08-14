@@ -348,9 +348,9 @@ describe("ProtectedShell", () => {
         baseCurrency: "VND",
         days: [{ date: "2026-07-01", income: 0, expense: 100, net: -100 }],
       },
-      "/api/bff/budgets": { items: [] },
+      "/api/bff/budgets": [],
       "/api/bff/transactions": { items: [], page: 0, size: 6, total: 0 },
-      "/api/bff/categories": { items: [] },
+      "/api/bff/categories": [],
     };
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -407,9 +407,9 @@ describe("ProtectedShell", () => {
         baseCurrency: "VND",
         days: [{ date: "2026-07-01", income: 0, expense: 100, net: -100 }],
       },
-      "/api/bff/budgets": { items: [] },
+      "/api/bff/budgets": [],
       "/api/bff/transactions": { items: [], page: 0, size: 6, total: 0 },
-      "/api/bff/categories": { items: [] },
+      "/api/bff/categories": [],
     };
     vi.stubGlobal(
       "fetch",

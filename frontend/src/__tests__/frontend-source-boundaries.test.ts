@@ -15,13 +15,8 @@ const LEGACY_PATTERNS = [
   /\bfetch\s*\(\s*["'`]\/api\/bff/,
 ];
 
-// Legacy transport consumers allowlist (exactly 4)
-const LEGACY_TRANSPORT_CONSUMERS = new Set<string>([
-  "app/(protected)/profile/page.tsx",
-  "app/(protected)/settings/page.tsx",
-  "features/analytics/components/DashboardClient.tsx",
-  "features/mail-import/api.ts",
-]);
+// Legacy transport consumers allowlist (exactly 0)
+const LEGACY_TRANSPORT_CONSUMERS = new Set<string>([]);
 
 function slash(value: string): string {
   return value.split(path.sep).join("/");
@@ -145,7 +140,7 @@ describe("frontend source boundaries", () => {
   const allProductionSourceFiles = walk(SRC);
 
   it("locks the shrinking legacy transport inventory", () => {
-    expect(LEGACY_TRANSPORT_CONSUMERS.size).toBe(4);
+    expect(LEGACY_TRANSPORT_CONSUMERS.size).toBe(0);
     const actualLegacyConsumers: string[] = [];
 
     for (const absolutePath of allProductionSourceFiles) {

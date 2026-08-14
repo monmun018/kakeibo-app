@@ -1,47 +1,48 @@
 import { presentApiError, type Translate } from "../../lib/api-error";
-import { bffFetch } from "../../lib/bff-fetch";
-import type { BulkCandidateAction, BulkCandidateResponse, CandidateActionResponse, CandidateReview, CandidateStatus, CreateRunResponse, MailCandidate, MailCandidatePage, MailImportAccount, MailImportCategory, MailImportConnection, MailImportRange, MailImportRun, VerificationCheck, VerificationRedirect } from "./mail-import-types";
+import { bffRequest } from "../../lib/bff-request";
+import { listAccountOptions, type AccountOption } from "../accounts";
+import { listCategoryOptions, type CategoryOption } from "../categories";
+import type {
+  BulkCandidateAction,
+  BulkCandidateResponse,
+  CandidateActionResponse,
+  CandidateReview,
+  CandidateStatus,
+  CreateRunResponse,
+  MailCandidate,
+  MailCandidatePage,
+  MailImportConnection,
+  MailImportRange,
+  MailImportRun,
+  VerificationCheck,
+  VerificationRedirect,
+} from "./mail-import-types";
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const headers = new Headers(init?.headers);
-  if (init?.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const response = await bffFetch(`/api/bff/mail-import${path}`, { ...init, headers });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) throw Object.assign(new Error(), payload?.error || payload || {});
-  return payload as T;
-}
-
-async function referenceRequest<T>(path: string): Promise<T> {
-  const response = await bffFetch(`/api/bff${path}`);
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) throw Object.assign(new Error(), payload?.error || payload || {});
-  return payload as T;
-}
-
-export const getConnection = () => request<MailImportConnection>("/connection");
-export const createConnection = () => request<MailImportConnection>("/connection", { method: "POST" });
-export const checkVerification = () => request<VerificationCheck>("/connection/verification/check", { method: "POST" });
-export const openVerification = (sessionId: string) => request<VerificationRedirect>(`/verification/${encodeURIComponent(sessionId)}/open`, { method: "POST" });
-export const setupComplete = () => request<void>("/connection/setup-complete", { method: "POST" });
-export const createRun = (range: MailImportRange) => request<CreateRunResponse>("/runs", { method: "POST", body: JSON.stringify({ range }) });
-export const getRun = (runId: string) => request<MailImportRun>(`/runs/${encodeURIComponent(runId)}`);
-export const listRuns = (page = 0, size = 20) => request<{ items: MailImportRun[]; page: number; size: number }>(`/runs?page=${page}&size=${size}`);
+export const getConnection = () => bffRequest<MailImportConnection>("/mail-import/connection");
+export const createConnection = () => bffRequest<MailImportConnection>("/mail-import/connection", { method: "POST" });
+export const checkVerification = () => bffRequest<VerificationCheck>("/mail-import/connection/verification/check", { method: "POST" });
+export const openVerification = (sessionId: string) => bffRequest<VerificationRedirect>(`/mail-import/verification/${encodeURIComponent(sessionId)}/open`, { method: "POST" });
+export const setupComplete = () => bffRequest<void>("/mail-import/connection/setup-complete", { method: "POST" });
+export const createRun = (range: MailImportRange) => bffRequest<CreateRunResponse>("/mail-import/runs", { method: "POST", json: { range } });
+export const getRun = (runId: string) => bffRequest<MailImportRun>(`/mail-import/runs/${encodeURIComponent(runId)}`);
+export const listRuns = (page = 0, size = 20) => bffRequest<{ items: MailImportRun[]; page: number; size: number }>(`/mail-import/runs?page=${page}&size=${size}`);
 export const listCandidates = ({ status = "PENDING_REVIEW", sort = "transactionDate,desc", cursor, limit = 50 }: { status?: CandidateStatus; sort?: "transactionDate,desc" | "transactionDate,asc"; cursor?: string; limit?: number } = {}) => {
   const query = new URLSearchParams({ status, sort, limit: String(Math.min(50, Math.max(1, limit))) });
   if (cursor) query.set("cursor", cursor);
-  return request<MailCandidatePage>(`/candidates?${query}`);
+  return bffRequest<MailCandidatePage>(`/mail-import/candidates?${query}`);
 };
-export const getCandidate = (candidateId: string) => request<MailCandidate>(`/candidates/${encodeURIComponent(candidateId)}`);
-export const patchCandidate = (candidateId: string, review: CandidateReview) => request<CandidateActionResponse>(`/candidates/${encodeURIComponent(candidateId)}`, { method: "PATCH", body: JSON.stringify(review) });
-export const candidateAction = (candidateId: string, action: "confirm" | "defer" | "discard" | "reopen", expectedVersion: number) => request<CandidateActionResponse>(`/candidates/${encodeURIComponent(candidateId)}/${action}`, { method: "POST", body: JSON.stringify({ expectedVersion }) });
-export const bulkAction = (action: "confirm" | "defer" | "discard", actions: BulkCandidateAction[]) => request<BulkCandidateResponse>(`/candidates/bulk-${action}`, { method: "POST", body: JSON.stringify({ actions: actions.slice(0, 50) }) });
-export const listAccounts = async () => {
-  const result = await referenceRequest<MailImportAccount[] | { items?: MailImportAccount[] }>("/accounts");
-  return Array.isArray(result) ? result : result.items || [];
+export const getCandidate = (candidateId: string) => bffRequest<MailCandidate>(`/mail-import/candidates/${encodeURIComponent(candidateId)}`);
+export const patchCandidate = (candidateId: string, review: CandidateReview) => bffRequest<CandidateActionResponse>(`/mail-import/candidates/${encodeURIComponent(candidateId)}`, { method: "PATCH", json: review });
+export const candidateAction = (candidateId: string, action: "confirm" | "defer" | "discard" | "reopen", expectedVersion: number) => bffRequest<CandidateActionResponse>(`/mail-import/candidates/${encodeURIComponent(candidateId)}/${action}`, { method: "POST", json: { expectedVersion } });
+export const bulkAction = (action: "confirm" | "defer" | "discard", actions: BulkCandidateAction[]) => bffRequest<BulkCandidateResponse>(`/mail-import/candidates/bulk-${action}`, { method: "POST", json: { actions: actions.slice(0, 50) } });
+
+export const listAccounts = async (): Promise<AccountOption[]> => {
+  return listAccountOptions();
 };
-export const listExpenseCategories = async () => {
-  const result = await referenceRequest<MailImportCategory[] | { items?: MailImportCategory[] }>("/categories");
-  return (Array.isArray(result) ? result : result.items || []).filter((category) => category.type.toLowerCase() === "expense");
+
+export const listExpenseCategories = async (): Promise<CategoryOption[]> => {
+  const categories = await listCategoryOptions();
+  return categories.filter((category) => category.type.toLowerCase() === "expense");
 };
 
 export function mailImportErrorMessage(reason: unknown, t: Translate, fallbackKey: string) {

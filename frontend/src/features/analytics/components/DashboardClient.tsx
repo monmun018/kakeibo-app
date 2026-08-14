@@ -6,10 +6,9 @@ import { AlertTriangle, ArrowRight, Plus, Tags } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
-import { bffFetch } from "../../../lib/bff-fetch";
 import { formatCompactAmount, formatCurrencyAmount, formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
-import { apiRequestError, extractErrorMessage, type Translate } from "../../../lib/api-error";
+import { extractErrorMessage, type Translate } from "../../../lib/api-error";
 import { PageHeader } from "../../../components/ui/page-header";
 import { TransactionRow } from "../../../components/ui/transaction-row";
 import { BudgetProgress } from "../../../components/ui/budget-progress";
@@ -21,57 +20,8 @@ import {
   buildCumulativeExpense,
   getMonthRange,
 } from "../dashboard-overview-model";
-
-type ApiListResponse<T> = { items?: T[] };
-type PageResponse<T> = { items: T[]; page: number; size: number; total: number };
-type UserProfile = { name?: string | null; baseCurrency?: string | null };
-type NetWorthResponse = { baseCurrency: string; total: number; accounts: unknown[] };
-type MonthlySummaryResponse = {
-  baseCurrency: string;
-  totalIncomeInBase: number;
-  totalExpenseInBase: number;
-  summaries: Array<{
-    currency: string;
-    incomeTotal: number;
-    expenseTotal: number;
-    balance: number;
-    byCategory: Array<{ categoryId: string; name: string; type: "income" | "expense"; total: number }>;
-  }>;
-};
-type CashflowRangeResponse = {
-  baseCurrency: string;
-  days: Array<{ date: string; income: number; expense: number; net: number }>;
-};
-type BudgetResponse = {
-  id: string;
-  categoryId: string;
-  categoryName: string;
-  amount: number;
-  spent: number;
-  remaining: number;
-  percentage: number;
-};
-type CategoryResponse = { id: string; name: string; type: "income" | "expense"; color?: string | null };
-type TransactionResponse = {
-  transactionId: string;
-  type: "income" | "expense" | "transfer";
-  amount: number;
-  currency: string;
-  txnDate: string;
-  accountId: string;
-  toAccountId?: string | null;
-  categoryId?: string | null;
-  note?: string | null;
-};
-type DashboardData = {
-  profile: UserProfile;
-  netWorth: NetWorthResponse;
-  monthly: MonthlySummaryResponse;
-  cashflow: CashflowRangeResponse;
-  budgets: BudgetResponse[];
-  transactions: TransactionResponse[];
-  categories: CategoryResponse[];
-};
+import { fetchDashboardData } from "../api";
+import type { BudgetResponse, DashboardData } from "../model";
 
 function toMonthKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
@@ -93,25 +43,6 @@ function amount(value: number, currency: string) {
   } catch {
     return `${formatNumberAmount(value)} ${currency}`;
   }
-}
-
-async function request<T>(path: string, t: Translate): Promise<T> {
-  let response: Response;
-  try {
-    response = await bffFetch(`/api/bff${path}`);
-  } catch {
-    throw apiRequestError({ error: { code: "NETWORK_ERROR" } }, t);
-  }
-  let payload: unknown;
-  try {
-    const text = await response.text();
-    payload = text ? JSON.parse(text) : null;
-  } catch {
-    throw apiRequestError({ error: { code: "UNKNOWN" } }, t);
-  }
-  if (!response.ok) throw new Error(extractErrorMessage(payload ?? { error: { code: "UNKNOWN" } }, t));
-  if (payload === null || typeof payload !== "object") throw apiRequestError({ error: { code: "UNKNOWN" } }, t);
-  return payload as T;
 }
 
 function Card({ children, className = "", ...props }: React.HTMLAttributes<HTMLElement>) {
@@ -363,18 +294,10 @@ export function DashboardClient() {
       setLoading(true);
       setError(null);
       try {
-        const [profile, netWorth, monthly, cashflow, budgets, txns, categories] = await Promise.all([
-          request<UserProfile>("/users/me", t),
-          request<NetWorthResponse>("/reports/net-worth", t),
-          request<MonthlySummaryResponse>(`/reports/monthly-summary?month=${month}`, t),
-          request<CashflowRangeResponse>(`/reports/cashflow-range?from=${range.from}&to=${range.to}`, t),
-          request<ApiListResponse<BudgetResponse> | BudgetResponse[]>(`/budgets?month=${month}-01`, t),
-          request<PageResponse<TransactionResponse>>("/transactions?page=0&size=6", t),
-          request<ApiListResponse<CategoryResponse> | CategoryResponse[]>("/categories", t),
-        ]);
-        if (!cancelled) setData({ profile, netWorth, monthly, cashflow, budgets: Array.isArray(budgets) ? budgets : budgets.items ?? [], transactions: txns.items ?? [], categories: Array.isArray(categories) ? categories : categories.items ?? [] });
+        const result = await fetchDashboardData(month, range);
+        if (!cancelled) setData(result);
       } catch (cause) {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : t("dashboardOverview.loadErrorDescription"));
+        if (!cancelled) setError(extractErrorMessage(cause, t) || (cause instanceof Error ? cause.message : t("dashboardOverview.loadErrorDescription")));
       } finally {
         if (!cancelled) setLoading(false);
       }

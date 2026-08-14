@@ -38,16 +38,16 @@ const responses: Record<string, unknown> = {
     { date: "2026-07-01", income: 10000, expense: 1000, net: 9000 },
     { date: "2026-07-02", income: 0, expense: 2000, net: -2000 },
   ] },
-  "/api/bff/budgets": { items: [
+  "/api/bff/budgets": [
     { id: "rent", categoryId: "rent", categoryName: "Rent", amount: 100, spent: 130, remaining: -30, percentage: 130 },
     { id: "food", categoryId: "food", categoryName: "Food", amount: 100, spent: 110, remaining: -10, percentage: 110 },
     { id: "travel", categoryId: "travel", categoryName: "Travel", amount: 100, spent: 90, remaining: 10, percentage: 90 },
     { id: "fun", categoryId: "fun", categoryName: "Fun", amount: 100, spent: 85, remaining: 15, percentage: 85 },
-  ] },
+  ],
   "/api/bff/transactions": { items: [
     { transactionId: "tx1", type: "expense", amount: 100, currency: "VND", txnDate: "2026-07-02", accountId: "a", categoryId: null },
   ], page: 0, size: 6, total: 1 },
-  "/api/bff/categories": { items: [] },
+  "/api/bff/categories": [],
 };
 
 function installFetch() {
