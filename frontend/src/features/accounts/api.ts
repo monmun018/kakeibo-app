@@ -73,4 +73,3 @@ export async function deleteAccount(id: string): Promise<void> {
     headers: { "Content-Type": "application/json" },
   });
 }
-

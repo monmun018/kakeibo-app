@@ -70,4 +70,3 @@ export async function deleteCategory(id: string): Promise<void> {
     headers: { "Content-Type": "application/json" },
   });
 }
-

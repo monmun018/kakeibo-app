@@ -48,4 +48,3 @@ export type TransactionMutationResult = {
   commandKey: string;
   acceptedAt: string;
 };
-
