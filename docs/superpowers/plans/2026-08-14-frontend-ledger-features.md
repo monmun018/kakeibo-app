@@ -22,7 +22,7 @@
 - Transport remains translation-independent. Screens convert caught normalized errors through `extractErrorMessage(error, t)` at the presentation boundary.
 - Account/category DTOs are arrays. Transaction pages are canonical `{ items, page, size, total }`. Reject implementations that retain `Array.isArray(...)`, `.data`, optional `.items`, or page fallback normalization in these three features.
 - Backend DTOs stay private to each `api.ts`. Public `index.ts` exports intentional feature models, narrow cross-feature options, screens, and API functions only when another feature genuinely needs them.
-- Cross-feature code imports only `@/features/accounts`, `@/features/categories`, or `@/features/transactions`; no deep feature imports.
+- Cross-feature code uses the repository's existing relative imports and stops at the public feature folder entrypoint (`features/accounts`, `features/categories`, or `features/transactions`); no deep feature imports. Do not add a `@/*` path alias or change `tsconfig` in this issue.
 - Use TDD for behavior changes. Worker success is not completion evidence. Codex reviews `git status`, actual diffs, and reruns every stated command with Node 24.
 - After each objective, run an independent Antigravity review. Fix Critical/Important findings before committing.
 
@@ -187,7 +187,7 @@ git commit -m "feat(frontend): add ledger feature api boundaries"
 
 Create/extend `ledger-feature-boundaries.test.ts` to require:
 
-- the account page imports `AccountsScreen` only from `@/features/accounts` and contains no `"use client"`, BFF path, transport, state hook, DTO, or mutation body;
+- the account page imports `AccountsScreen` only from the public `features/accounts` folder entrypoint and contains no `"use client"`, BFF path, transport, state hook, DTO, or mutation body;
 - `AccountsScreen.tsx` is client-owned and contains no transport import/call;
 - `features/accounts/api.ts` is the only account feature module importing `bff-request`;
 - no deep import from outside `features/accounts`.
@@ -262,7 +262,7 @@ git commit -m "refactor(frontend): move categories into feature ownership"
 
 - [ ] **Step 1: Add RED ownership assertions**
 
-Require root `components/transaction-form-fields.tsx` to be absent, the feature-owned replacement to exist, Calendar and the rapid-capture page to import only from `@/features/transactions`, and no deep import into the transaction feature.
+Require root `components/transaction-form-fields.tsx` to be absent, the feature-owned replacement to exist, Calendar and the rapid-capture page to import only from the public `features/transactions` folder entrypoint, and no deep import into the transaction feature.
 
 - [ ] **Step 2: Move mechanically**
 
@@ -271,7 +271,7 @@ Require root `components/transaction-form-fields.tsx` to be absent, the feature-
 - Make the form component consume public `AccountOption` and `CategoryOption` types from the Accounts/Categories entrypoints instead of retaining duplicate `TransactionFormAccount` or `TransactionFormCategory` shapes.
 - Import `TransactionType` from the transaction model; do not redeclare it in the component.
 - Export `TransactionFormFields`, `TransactionFormModel`, `TransactionFormErrors`, and `TransactionFormFieldKey` from the component through `features/transactions/index.ts`; export `TransactionType` from the transaction model.
-- Update Calendar and the current rapid-capture page to import from `@/features/transactions`.
+- Update Calendar and the current rapid-capture page to import from the public `features/transactions` folder entrypoint using their existing relative-import convention.
 
 - [ ] **Step 3: Verify and commit**
 
@@ -295,7 +295,7 @@ git commit -m "refactor(frontend): move transaction form into feature"
 
 Update `transactions-bff.test.tsx` and `ledger-feature-boundaries.test.ts` so they require:
 
-- both transaction pages are thin and import screens only from `@/features/transactions`;
+- both transaction pages are thin and import screens only from the public `features/transactions` folder entrypoint;
 - `TransactionsScreen` and `NewTransactionScreen` own client state but no transport;
 - exact browser BFF URLs/methods/bodies remain unchanged through rendered route tests;
 - transaction screens import account/category options only through public feature entrypoints;

@@ -66,7 +66,7 @@ Mỗi feature đặt tại `features/<feature-name>` sở hữu toàn bộ vòng
 ## 5. Giao diện công khai của Feature (Public Feature API)
 
 - Mỗi feature công khai các contracts và components của mình qua duy nhất entrypoint `features/<feature-name>/index.ts`.
-- Mọi module bên ngoài (feature khác hoặc App Router pages) chỉ được phép import qua entrypoint public này (ví dụ: `import { AccountOption } from "@/features/accounts";`).
+- Mọi module bên ngoài (feature khác hoặc App Router pages) chỉ được phép import qua entrypoint public này. Dùng relative import theo vị trí consumer và dừng tại folder feature, ví dụ từ Transactions: `import { AccountOption } from "../accounts";`; không import tiếp vào file nội bộ.
 - **Cấm deep import**: Tuyệt đối không import trực tiếp vào các file nội bộ như `features/<feature-name>/api.ts`, internal hooks, DTOs, hay mappers từ ngoài feature.
 - **Quyền riêng tư DTO**: Backend DTOs mặc định là private bên trong feature. Chỉ các contract thu hẹp (gần với nhu cầu của consumer) mới được public khi thực sự có nhu cầu dùng cross-feature (ví dụ `AccountOption`, `CategoryOption`). DTO backend không được export mặc định thành shared type.
 
