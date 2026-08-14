@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Provides read-only category projections for Ledger consumers. */
 @Service
-public final class CategoryQueryService {
+public class CategoryQueryService {
   private static final String DEFAULT_ICON = "dots";
   private static final String DEFAULT_COLOR = "#9ca3af";
 

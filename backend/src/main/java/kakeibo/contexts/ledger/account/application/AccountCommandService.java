@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Coordinates account mutations and their required Ledger transaction effects. */
 @Service
-public final class AccountCommandService {
+public class AccountCommandService {
   private static final String DEFAULT_ICON = "wallet";
   private static final String DEFAULT_COLOR = "#0ea5e9";
 

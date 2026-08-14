@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Implements category aggregate persistence with JPA. */
 @Repository
-public final class JpaCategoryRepository implements CategoryRepository {
+public class JpaCategoryRepository implements CategoryRepository {
   private final CategoryJpaRepository categories;
 
   /** Creates the JPA-backed category repository. */

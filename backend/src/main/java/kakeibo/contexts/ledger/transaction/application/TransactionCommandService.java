@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Coordinates transaction aggregates and the independently persisted effects of each mutation. */
 @Service
-public final class TransactionCommandService
+public class TransactionCommandService
     implements TransactionCommands,
         ImportedTransactionValidator,
         ImportedTransactionTargetResolver {
