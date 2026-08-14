@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const pages = [
-  { name: "accounts", requestCalls: 1 },
   { name: "categories", requestCalls: 1 },
   { name: "budgets", requestCalls: 1 },
   { name: "calendar", requestCalls: 1 },
@@ -21,5 +20,15 @@ describe("protected core page BFF source contracts", () => {
     expect(source).not.toMatch(/\bfetch\s*\(|\bbffFetch\s*\(|\blocalizedFetch\s*\(|\bauthFetch\s*\(/);
     expect(source).not.toMatch(/getAccessToken|Authorization|API_BASE_URL|NEXT_PUBLIC_API_BASE_URL/);
     expect(source).not.toMatch(/https?:\/\/|localhost:\d+|127\.0\.0\.1/);
+  });
+
+  it("routes accounts through a thin server route wrapper rendering AccountsScreen", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/accounts/page.tsx"), "utf8");
+    expect(source).toMatch(/import\s+\{\s*AccountsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/accounts["']/);
+    expect(source).not.toContain('"use client"');
+    expect(source).not.toContain("'use client'");
+    expect(source).not.toContain("localizedBffFetch");
+    expect(source).not.toContain("/api/bff");
+    expect(source).toMatch(/export\s+default\s+function\s+AccountsPage\(\)\s*\{\s*return\s*<AccountsScreen\s*\/>;?\s*\}/);
   });
 });

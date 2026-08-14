@@ -1,0 +1,195 @@
+import fs from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+const SRC = path.resolve(__dirname, "..");
+
+function slash(value: string): string {
+  return value.split(path.sep).join("/");
+}
+
+function relative(file: string): string {
+  return slash(path.relative(SRC, file));
+}
+
+function walk(directory: string): string[] {
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const absolute = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "__tests__") return [];
+      return walk(absolute);
+    }
+    const ext = path.extname(entry.name);
+    if (ext === ".ts" || ext === ".tsx") {
+      const rel = relative(absolute);
+      if (
+        rel.endsWith(".test.ts") ||
+        rel.endsWith(".test.tsx") ||
+        rel.endsWith(".spec.ts") ||
+        rel.endsWith(".spec.tsx")
+      ) {
+        return [];
+      }
+      return [absolute];
+    }
+    return [];
+  });
+}
+
+function sourceFile(file: string, source = fs.readFileSync(file, "utf8")): ts.SourceFile {
+  return ts.createSourceFile(
+    file,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+}
+
+function moduleSpecifiersFromSource(parsed: ts.SourceFile): string[] {
+  const found: string[] = [];
+  function visit(node: ts.Node) {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      found.push(node.moduleSpecifier.text);
+    }
+    if (
+      ts.isCallExpression(node) &&
+      node.arguments.length === 1 &&
+      ts.isStringLiteral(node.arguments[0])
+    ) {
+      if (
+        node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === "require")
+      ) {
+        found.push(node.arguments[0].text);
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(parsed);
+  return found;
+}
+
+function resolveImportTarget(importingFileRel: string, specifier: string): string {
+  const normalizedSpec = slash(specifier);
+  if (normalizedSpec.startsWith(".")) {
+    const importingDir = path.resolve(SRC, path.dirname(slash(importingFileRel)));
+    const resolvedPath = path.resolve(importingDir, normalizedSpec);
+    return slash(path.relative(SRC, resolvedPath));
+  }
+  if (normalizedSpec.startsWith("src/")) {
+    return normalizedSpec.slice(4);
+  }
+  if (normalizedSpec.startsWith("@/")) {
+    return normalizedSpec.slice(2);
+  }
+  return normalizedSpec;
+}
+
+function isAccountsDeepImport(importingFileRel: string, specifier: string): boolean {
+  const target = resolveImportTarget(importingFileRel, specifier);
+  return target.startsWith("features/accounts/");
+}
+
+describe("ledger feature boundaries - accounts", () => {
+  it("correctly resolves relative module specifiers and detects accounts deep imports", () => {
+    expect(isAccountsDeepImport("features/transactions/example.ts", "../accounts/api")).toBe(true);
+    expect(isAccountsDeepImport("app/(protected)/accounts/page.tsx", "../../../features/accounts")).toBe(false);
+    expect(isAccountsDeepImport("features/transactions/example.ts", "../accounts/model")).toBe(true);
+  });
+
+  it("enforces thin accounts page route assertions", () => {
+    const pagePath = path.join(SRC, "app/(protected)/accounts/page.tsx");
+    const content = fs.readFileSync(pagePath, "utf8");
+
+    // Must not have "use client"
+    expect(content).not.toContain('"use client"');
+    expect(content).not.toContain("'use client'");
+
+    // Must not contain React state/effect hooks
+    expect(content).not.toMatch(/\b(useState|useEffect|useCallback|useMemo|useRef|useReducer)\b/);
+
+    // Must not contain /api/bff, bffRequest, bffFetch, localizedBffFetch
+    expect(content).not.toContain("/api/bff");
+    expect(content).not.toMatch(/\bbffRequest\b/);
+    expect(content).not.toMatch(/\bbffFetch\b/);
+    expect(content).not.toMatch(/\blocalizedBffFetch\b/);
+
+    // Must not contain DTO/request/mutation implementation
+    expect(content).not.toMatch(/async\s+function\s+request/);
+    expect(content).not.toMatch(/type\s+ApiListResponse/);
+    expect(content).not.toMatch(/type\s+AccountType/);
+    expect(content).not.toMatch(/type\s+Account\b/);
+
+    // Page imports AccountsScreen from public features/accounts folder entrypoint and only renders it
+    expect(content).toMatch(/import\s+\{\s*AccountsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/accounts["']/);
+    expect(content).toMatch(/export\s+default\s+function\s+AccountsPage\(\)\s*\{\s*return\s*<AccountsScreen\s*\/>;?\s*\}/);
+  });
+
+  it("enforces AccountsScreen boundary contracts", () => {
+    const screenPath = path.join(SRC, "features/accounts/AccountsScreen.tsx");
+    expect(fs.existsSync(screenPath)).toBe(true);
+
+    const content = fs.readFileSync(screenPath, "utf8");
+
+    // Is client-owned
+    expect(content).toMatch(/^["']use client["']/);
+
+    // Contains no bff-request / bff-fetch / localizedBffFetch
+    expect(content).not.toMatch(/bff-request/);
+    expect(content).not.toMatch(/bff-fetch/);
+    expect(content).not.toMatch(/localizedBffFetch/);
+
+    // Contains no local generic request<T>
+    expect(content).not.toMatch(/request\s*</);
+
+    // Contains no response Array.isArray / .data / items fallback
+    expect(content).not.toMatch(/Array\.isArray/);
+    expect(content).not.toMatch(/\.data\b/);
+    expect(content).not.toMatch(/\.items\b/);
+  });
+
+  it("ensures accounts/api.ts is the only accounts feature file importing bff-request", () => {
+    const accountsDir = path.join(SRC, "features/accounts");
+    const files = walk(accountsDir);
+
+    const bffRequestImporters: string[] = [];
+    for (const file of files) {
+      const relPath = relative(file);
+      const content = fs.readFileSync(file, "utf8");
+      if (/bff-request/.test(content)) {
+        bffRequestImporters.push(relPath);
+      }
+    }
+
+    expect(bffRequestImporters).toEqual(["features/accounts/api.ts"]);
+  });
+
+  it("prevents outside files from deep-importing features/accounts submodules", () => {
+    const allFiles = walk(SRC);
+    const deepImports: string[] = [];
+
+    for (const file of allFiles) {
+      const relPath = relative(file);
+      if (relPath.startsWith("features/accounts/")) {
+        continue; // internal to features/accounts is fine
+      }
+
+      const parsed = sourceFile(file);
+      const specifiers = moduleSpecifiersFromSource(parsed);
+
+      for (const spec of specifiers) {
+        if (isAccountsDeepImport(relPath, spec)) {
+          deepImports.push(`${relPath} imports ${spec}`);
+        }
+      }
+    }
+
+    expect(deepImports).toEqual([]);
+  });
+});
