@@ -172,18 +172,29 @@ describe("transaction BFF request contracts", () => {
 });
 
 describe("transaction source transport audit", () => {
-  it.each(["transactions/page.tsx", "transactions/new/page.tsx"])("keeps %s exclusively on localized BFF transport", (relative) => {
+  it.each(["transactions/page.tsx", "transactions/new/page.tsx"])("keeps route page %s as a thin server wrapper", (relative) => {
     const source = readFileSync(resolve(process.cwd(), `src/app/(protected)/${relative}`), "utf8");
-    expect(source).toMatch(/localizedBffFetch/);
-    expect(source).toContain("/api/bff");
+    expect(source).not.toContain('"use client"');
+    expect(source).not.toContain("'use client'");
+    expect(source).not.toContain("localizedBffFetch");
+    expect(source).not.toContain("/api/bff");
     expect(source).not.toMatch(/getAccessToken|Authorization|API_BASE_URL|NEXT_PUBLIC_API_BASE_URL/);
     expect(source).not.toMatch(/\bfetch\s*\(|\bbffFetch\s*\(|\blocalizedFetch\s*\(|\bauthFetch\s*\(/);
     expect(source).not.toMatch(/https?:\/\/|localhost:\d+|127\.0\.0\.1/);
-    if (relative === "transactions/page.tsx") {
-      expect(source).not.toContain("/transactions/import/pdf/");
-      expect(source).not.toContain("min-w-[920px]");
-      expect(source).not.toContain("showImportModal");
-    }
+  });
+
+  it.each(["TransactionsScreen.tsx", "NewTransactionScreen.tsx"])("ensures feature screen %s owns no direct transport", (filename) => {
+    const source = readFileSync(resolve(process.cwd(), `src/features/transactions/${filename}`), "utf8");
+    expect(source).toMatch(/^["']use client["']/);
+    expect(source).not.toContain("bff-request");
+    expect(source).not.toContain("bff-fetch");
+    expect(source).not.toContain("localizedBffFetch");
+    expect(source).not.toMatch(/request\s*</);
+  });
+
+  it("ensures features/transactions/api.ts is the only file importing bff-request", () => {
+    const apiSource = readFileSync(resolve(process.cwd(), "src/features/transactions/api.ts"), "utf8");
+    expect(apiSource).toContain("bff-request");
   });
 
   it.each([

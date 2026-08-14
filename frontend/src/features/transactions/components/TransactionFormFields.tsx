@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { Dispatch, KeyboardEvent, SetStateAction, useEffect, useMemo } from "react";
 import { ArrowLeftRight } from "lucide-react";
-import { useI18n } from "./i18n-provider";
-import { formatNumberAmount } from "../lib/money-format";
-import { getTransactionTypeIcon } from "../lib/transaction-type-icon";
+import { useI18n } from "../../../components/i18n-provider";
+import { formatNumberAmount } from "../../../lib/money-format";
+import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
+import type { AccountOption } from "../../accounts";
+import type { CategoryOption } from "../../categories";
+import type { TransactionType } from "../model";
 
-export type TransactionType = "income" | "expense" | "transfer";
-export type TransactionFormAccount = { id: string; name: string; currency: string; icon?: string; color?: string };
-export type TransactionFormCategory = { id: string; name: string; type: "income" | "expense"; icon?: string; color?: string };
 export type TransactionFormModel = {
   type: TransactionType;
   accountId: string;
@@ -25,8 +25,8 @@ export type TransactionFormErrors = Partial<Record<TransactionFormFieldKey, stri
 type Props = {
   form: TransactionFormModel;
   setForm: Dispatch<SetStateAction<TransactionFormModel>>;
-  accounts: TransactionFormAccount[];
-  categories: TransactionFormCategory[];
+  accounts: AccountOption[];
+  categories: CategoryOption[];
   className?: string;
   showManageCategories?: boolean;
   errors?: TransactionFormErrors;

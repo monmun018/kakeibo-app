@@ -8,7 +8,7 @@ import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { Button } from "../../../components/button";
 import { ProtectedShell } from "../../../components/protected-shell";
-import { TransactionFormFields, TransactionFormModel } from "../../../components/transaction-form-fields";
+import { TransactionFormFields, TransactionFormModel } from "../../../features/transactions";
 import { navigationState } from "../../../lib/navigation-state";
 import { useI18n } from "../../../components/i18n-provider";
 import { useNotification } from "../../../components/notification-provider";
