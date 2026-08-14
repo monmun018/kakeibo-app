@@ -40,4 +40,24 @@ describe("protected core page BFF source contracts", () => {
     expect(source).not.toContain("/api/bff");
     expect(source).toMatch(/export\s+default\s+function\s+CategoriesPage\(\)\s*\{\s*return\s*<CategoriesScreen\s*\/>;?\s*\}/);
   });
+
+  it("routes transactions list through a thin server route wrapper rendering TransactionsScreen", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/transactions/page.tsx"), "utf8");
+    expect(source).toMatch(/import\s+\{\s*TransactionsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/);
+    expect(source).not.toContain('"use client"');
+    expect(source).not.toContain("'use client'");
+    expect(source).not.toContain("localizedBffFetch");
+    expect(source).not.toContain("/api/bff");
+    expect(source).toMatch(/export\s+default\s+function\s+TransactionsPage\(\)\s*\{\s*return\s*<TransactionsScreen\s*\/>;?\s*\}/);
+  });
+
+  it("routes rapid-capture new transaction through a thin server route wrapper rendering NewTransactionScreen", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/transactions/new/page.tsx"), "utf8");
+    expect(source).toMatch(/import\s+\{\s*NewTransactionScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/\.\.\/features\/transactions["']/);
+    expect(source).not.toContain('"use client"');
+    expect(source).not.toContain("'use client'");
+    expect(source).not.toContain("localizedBffFetch");
+    expect(source).not.toContain("/api/bff");
+    expect(source).toMatch(/export\s+default\s+function\s+NewTransactionPage\(\)\s*\{\s*return\s*<NewTransactionScreen\s*\/>;?\s*\}/);
+  });
 });

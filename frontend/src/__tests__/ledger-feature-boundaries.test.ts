@@ -319,11 +319,11 @@ describe("ledger feature boundaries - transaction form", () => {
     expect(content).toMatch(/import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/);
   });
 
-  it("requires rapid-capture transaction page to import form contracts only through public features/transactions entrypoint", () => {
-    const rapidPath = path.join(SRC, "app/(protected)/transactions/new/page.tsx");
+  it("requires rapid-capture transaction screen to import form component/contracts from internal TransactionFormFields module", () => {
+    const rapidPath = path.join(SRC, "features/transactions/NewTransactionScreen.tsx");
     const content = fs.readFileSync(rapidPath, "utf8");
-    expect(content).not.toMatch(/from\s+["'].*components\/transaction-form-fields["']/);
-    expect(content).toMatch(/import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\.\/\.\.\/\.\.\/\.\.\/features\/transactions["']/);
+    expect(content).not.toMatch(/from\s+["']\.\/index["']/);
+    expect(content).toMatch(/import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\/components\/TransactionFormFields["']/);
   });
 
   it("prevents outside files from deep-importing features/transactions submodules", () => {
@@ -347,5 +347,94 @@ describe("ledger feature boundaries - transaction form", () => {
     }
 
     expect(deepImports).toEqual([]);
+  });
+});
+
+describe("ledger feature boundaries - transactions screens", () => {
+  it("enforces thin transactions list page route assertions", () => {
+    const pagePath = path.join(SRC, "app/(protected)/transactions/page.tsx");
+    const content = fs.readFileSync(pagePath, "utf8");
+
+    expect(content).not.toContain('"use client"');
+    expect(content).not.toContain("'use client'");
+    expect(content).not.toMatch(/\b(useState|useEffect|useCallback|useMemo|useRef|useReducer)\b/);
+    expect(content).not.toContain("/api/bff");
+    expect(content).not.toMatch(/\bbffRequest\b/);
+    expect(content).not.toMatch(/\bbffFetch\b/);
+    expect(content).not.toMatch(/\blocalizedBffFetch\b/);
+    expect(content).not.toMatch(/async\s+function\s+request/);
+
+    expect(content).toMatch(/import\s+\{\s*TransactionsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/);
+    expect(content).toMatch(/export\s+default\s+function\s+TransactionsPage\(\)\s*\{\s*return\s*<TransactionsScreen\s*\/>;?\s*\}/);
+  });
+
+  it("enforces thin rapid-capture new transaction page route assertions", () => {
+    const pagePath = path.join(SRC, "app/(protected)/transactions/new/page.tsx");
+    const content = fs.readFileSync(pagePath, "utf8");
+
+    expect(content).not.toContain('"use client"');
+    expect(content).not.toContain("'use client'");
+    expect(content).not.toMatch(/\b(useState|useEffect|useCallback|useMemo|useRef|useReducer)\b/);
+    expect(content).not.toContain("/api/bff");
+    expect(content).not.toMatch(/\bbffRequest\b/);
+    expect(content).not.toMatch(/\bbffFetch\b/);
+    expect(content).not.toMatch(/\blocalizedBffFetch\b/);
+    expect(content).not.toMatch(/async\s+function\s+request/);
+
+    expect(content).toMatch(/import\s+\{\s*NewTransactionScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/\.\.\/features\/transactions["']/);
+    expect(content).toMatch(/export\s+default\s+function\s+NewTransactionPage\(\)\s*\{\s*return\s*<NewTransactionScreen\s*\/>;?\s*\}/);
+  });
+
+  it("enforces TransactionsScreen boundary contracts", () => {
+    const screenPath = path.join(SRC, "features/transactions/TransactionsScreen.tsx");
+    expect(fs.existsSync(screenPath)).toBe(true);
+
+    const content = fs.readFileSync(screenPath, "utf8");
+
+    expect(content).toMatch(/^["']use client["']/);
+    expect(content).not.toMatch(/bff-request/);
+    expect(content).not.toMatch(/bff-fetch/);
+    expect(content).not.toMatch(/localizedBffFetch/);
+    expect(content).not.toMatch(/request\s*</);
+    expect(content).not.toMatch(/Array\.isArray/);
+    expect(content).not.toMatch(/\.data\b/);
+  });
+
+  it("enforces NewTransactionScreen boundary contracts", () => {
+    const screenPath = path.join(SRC, "features/transactions/NewTransactionScreen.tsx");
+    expect(fs.existsSync(screenPath)).toBe(true);
+
+    const content = fs.readFileSync(screenPath, "utf8");
+
+    expect(content).toMatch(/^["']use client["']/);
+    expect(content).not.toMatch(/bff-request/);
+    expect(content).not.toMatch(/bff-fetch/);
+    expect(content).not.toMatch(/localizedBffFetch/);
+    expect(content).not.toMatch(/request\s*</);
+    expect(content).not.toMatch(/Array\.isArray/);
+    expect(content).not.toMatch(/\.data\b/);
+  });
+
+  it("requires root transactions-filter.tsx to be absent and feature-owned replacement to exist", () => {
+    const oldPath = path.join(SRC, "components/transactions-filter.tsx");
+    const newPath = path.join(SRC, "features/transactions/components/TransactionsFilter.tsx");
+    expect(fs.existsSync(oldPath)).toBe(false);
+    expect(fs.existsSync(newPath)).toBe(true);
+  });
+
+  it("ensures transactions/api.ts is the only transactions feature file importing bff-request", () => {
+    const transactionsDir = path.join(SRC, "features/transactions");
+    const files = walk(transactionsDir);
+
+    const bffRequestImporters: string[] = [];
+    for (const file of files) {
+      const relPath = relative(file);
+      const content = fs.readFileSync(file, "utf8");
+      if (/bff-request/.test(content)) {
+        bffRequestImporters.push(relPath);
+      }
+    }
+
+    expect(bffRequestImporters).toEqual(["features/transactions/api.ts"]);
   });
 });

@@ -19,7 +19,7 @@ describe("Phase 3 shared UI adoption", () => {
   });
 
   it("uses canonical primitives in Transactions and Calendar", () => {
-    const transactions = source("src/app/(protected)/transactions/page.tsx");
+    const transactions = source("src/features/transactions/TransactionsScreen.tsx");
     const calendar = source("src/app/(protected)/calendar/page.tsx");
     const dayDetail = source("src/components/calendar/DayDetailPanel.tsx");
 
