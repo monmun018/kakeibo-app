@@ -1,3 +1,9 @@
+import type { AccountOption } from "../accounts";
+import type { CategoryOption } from "../categories";
+
+export type MailImportAccount = AccountOption;
+export type MailImportCategory = CategoryOption;
+
 export type MailImportRange = "2w" | "1m" | "3m";
 export type CandidateStatus = "PENDING_REVIEW" | "DEFERRED" | "CONFIRMED" | "DISCARDED";
 export type RunStatus = "QUEUED" | "RUNNING" | "SUCCEEDED" | "PARTIAL" | "FAILED_RETRYABLE" | "FAILED_PERMANENT" | "TIMED_OUT";
@@ -15,5 +21,3 @@ export interface CandidateActionResponse { candidateId: string; status: Candidat
 export interface BulkCandidateAction { candidateId: string; expectedVersion: number }
 export interface BulkCandidateOutcome { candidateId: string; status: "SUCCEEDED" | "VERSION_CONFLICT" | "FAILED"; version: number | null }
 export interface BulkCandidateResponse { outcomes: BulkCandidateOutcome[] }
-export interface MailImportAccount { id: string; name: string; currency: string }
-export interface MailImportCategory { id: string; name: string; type: string }

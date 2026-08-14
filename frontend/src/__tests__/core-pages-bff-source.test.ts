@@ -2,21 +2,25 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const pages = [
-  { name: "profile", requestCalls: 1 },
-  { name: "settings", requestCalls: 2 },
-];
-
 describe("protected core page BFF source contracts", () => {
-  it.each(pages)("routes every $name page request through the localized token-free BFF helper", ({ name, requestCalls }) => {
-    const source = readFileSync(resolve(process.cwd(), `src/app/(protected)/${name}/page.tsx`), "utf8");
+  it("routes profile through a thin server route wrapper rendering ProfileScreen", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/profile/page.tsx"), "utf8");
+    expect(source).toMatch(/import\s+\{\s*ProfileScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/profile["']/);
+    expect(source).not.toContain('"use client"');
+    expect(source).not.toContain("'use client'");
+    expect(source).not.toContain("localizedBffFetch");
+    expect(source).not.toContain("/api/bff");
+    expect(source).toMatch(/export\s+default\s+function\s+ProfilePage\(\)\s*\{\s*return\s*<ProfileScreen\s*\/>;?\s*\}/);
+  });
 
-    expect(source).toMatch(/import\s+\{\s*localizedBffFetch\s*\}\s+from\s+["'][^"']+\/bff-fetch["']/);
-    expect(source).toContain("/api/bff");
-    expect(source.match(/\blocalizedBffFetch\s*\(/g)).toHaveLength(requestCalls);
-    expect(source).not.toMatch(/\bfetch\s*\(|\bbffFetch\s*\(|\blocalizedFetch\s*\(|\bauthFetch\s*\(/);
-    expect(source).not.toMatch(/getAccessToken|Authorization|API_BASE_URL|NEXT_PUBLIC_API_BASE_URL/);
-    expect(source).not.toMatch(/https?:\/\/|localhost:\d+|127\.0\.0\.1/);
+  it("routes settings through a thin server route wrapper rendering SettingsScreen", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/settings/page.tsx"), "utf8");
+    expect(source).toMatch(/import\s+\{\s*SettingsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/settings["']/);
+    expect(source).not.toContain('"use client"');
+    expect(source).not.toContain("'use client'");
+    expect(source).not.toContain("localizedBffFetch");
+    expect(source).not.toContain("/api/bff");
+    expect(source).toMatch(/export\s+default\s+function\s+SettingsPage\(\)\s*\{\s*return\s*<SettingsScreen\s*\/>;?\s*\}/);
   });
 
   it("routes calendar through a thin server route wrapper rendering CalendarScreen", () => {
