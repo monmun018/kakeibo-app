@@ -9,15 +9,15 @@ import { Button } from "../../../../components/button";
 import { ProtectedShell } from "../../../../components/protected-shell";
 import { useI18n } from "../../../../components/i18n-provider";
 import { useNotification } from "../../../../components/notification-provider";
+import type { AccountOption } from "../../../../features/accounts";
+import type { CategoryOption } from "../../../../features/categories";
 import {
-  TransactionFormAccount,
-  TransactionFormCategory,
   TransactionFormErrors,
   TransactionFormFieldKey,
   TransactionFormFields,
   TransactionFormModel,
   TransactionType,
-} from "../../../../components/transaction-form-fields";
+} from "../../../../features/transactions";
 import { formatNumberAmount } from "../../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../../lib/transaction-type-icon";
 
@@ -111,8 +111,8 @@ function focusFirstError(errors: TransactionFormErrors) {
 export default function NewTransactionPage() {
   const { t, lang } = useI18n();
   const notification = useNotification();
-  const [accounts, setAccounts] = useState<TransactionFormAccount[]>([]);
-  const [categories, setCategories] = useState<TransactionFormCategory[]>([]);
+  const [accounts, setAccounts] = useState<AccountOption[]>([]);
+  const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [loadingRefs, setLoadingRefs] = useState(false);
 
   const [rapidForm, setRapidForm] = useState<TransactionFormModel>({
@@ -170,16 +170,16 @@ export default function NewTransactionPage() {
       setRapidError(null);
       try {
         const [acctRes, catRes] = await Promise.all([
-          request<ApiListResponse<TransactionFormAccount> | TransactionFormAccount[]>("/accounts"),
-          request<ApiListResponse<TransactionFormCategory> | TransactionFormCategory[]>("/categories"),
+          request<ApiListResponse<AccountOption> | AccountOption[]>("/accounts"),
+          request<ApiListResponse<CategoryOption> | CategoryOption[]>("/categories"),
         ]);
         const acctItems = Array.isArray(acctRes) ? acctRes : acctRes.items || [];
         const catItemsRaw = (
           Array.isArray(catRes) ? catRes : catRes.items || (catRes as any).data || []
-        ) as TransactionFormCategory[];
+        ) as CategoryOption[];
         const catItems = catItemsRaw.map((cat) => {
           const normalizedType = typeof cat.type === "string" ? cat.type.toLowerCase() : cat.type;
-          const safeType: TransactionFormCategory["type"] =
+          const safeType: CategoryOption["type"] =
             normalizedType === "income" || normalizedType === "expense" ? normalizedType : "expense";
           return { ...cat, type: safeType };
         });

@@ -295,3 +295,57 @@ describe("ledger feature boundaries - categories", () => {
     expect(deepImports).toEqual([]);
   });
 });
+
+describe("ledger feature boundaries - transaction form", () => {
+  it("correctly resolves relative module specifiers and detects transactions deep imports", () => {
+    expect(isFeatureDeepImport("transactions", "app/(protected)/calendar/page.tsx", "../../../features/transactions/components/TransactionFormFields")).toBe(true);
+    expect(isFeatureDeepImport("transactions", "app/(protected)/calendar/page.tsx", "../../../features/transactions/model")).toBe(true);
+    expect(isFeatureDeepImport("transactions", "app/(protected)/calendar/page.tsx", "../../../features/transactions")).toBe(false);
+    expect(isFeatureDeepImport("transactions", "app/(protected)/transactions/new/page.tsx", "../../../../features/transactions/api")).toBe(true);
+    expect(isFeatureDeepImport("transactions", "app/(protected)/transactions/new/page.tsx", "../../../../features/transactions")).toBe(false);
+  });
+
+  it("requires root transaction-form-fields.tsx to be absent and feature-owned replacement to exist", () => {
+    const oldPath = path.join(SRC, "components/transaction-form-fields.tsx");
+    const newPath = path.join(SRC, "features/transactions/components/TransactionFormFields.tsx");
+    expect(fs.existsSync(oldPath)).toBe(false);
+    expect(fs.existsSync(newPath)).toBe(true);
+  });
+
+  it("requires Calendar to import TransactionFormFields contracts through public features/transactions entrypoint", () => {
+    const calendarPath = path.join(SRC, "app/(protected)/calendar/page.tsx");
+    const content = fs.readFileSync(calendarPath, "utf8");
+    expect(content).not.toMatch(/from\s+["'].*components\/transaction-form-fields["']/);
+    expect(content).toMatch(/import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/);
+  });
+
+  it("requires rapid-capture transaction page to import form contracts only through public features/transactions entrypoint", () => {
+    const rapidPath = path.join(SRC, "app/(protected)/transactions/new/page.tsx");
+    const content = fs.readFileSync(rapidPath, "utf8");
+    expect(content).not.toMatch(/from\s+["'].*components\/transaction-form-fields["']/);
+    expect(content).toMatch(/import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\.\/\.\.\/\.\.\/\.\.\/features\/transactions["']/);
+  });
+
+  it("prevents outside files from deep-importing features/transactions submodules", () => {
+    const allFiles = walk(SRC);
+    const deepImports: string[] = [];
+
+    for (const file of allFiles) {
+      const relPath = relative(file);
+      if (relPath.startsWith("features/transactions/")) {
+        continue; // internal to features/transactions is fine
+      }
+
+      const parsed = sourceFile(file);
+      const specifiers = moduleSpecifiersFromSource(parsed);
+
+      for (const spec of specifiers) {
+        if (isFeatureDeepImport("transactions", relPath, spec)) {
+          deepImports.push(`${relPath} imports ${spec}`);
+        }
+      }
+    }
+
+    expect(deepImports).toEqual([]);
+  });
+});
