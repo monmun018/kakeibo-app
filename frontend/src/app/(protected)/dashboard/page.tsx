@@ -1,4 +1,4 @@
-import { DashboardClient } from "../../../features/analytics/components/DashboardClient";
+import { DashboardClient } from "../../../features/analytics";
 
 export default function DashboardPage() {
   return <DashboardClient />;

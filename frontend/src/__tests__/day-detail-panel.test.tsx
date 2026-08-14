@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { DayDetailPanel, type DayDetailItem } from "../components/calendar/DayDetailPanel";
+import { DayDetailPanel, type DayDetailItem } from "../features/calendar/components/DayDetailPanel";
 
 const labels = {
   income: "Income", expense: "Expense", transfer: "Transfer", net: "Net", txns: "transactions",

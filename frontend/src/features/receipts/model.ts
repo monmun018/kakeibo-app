@@ -1,6 +1,3 @@
-import { extractErrorMessage, type Translate } from "../../../../lib/api-error";
-import { localizedBffFetch } from "../../../../lib/bff-fetch";
-
 export type ReceiptListItem = {
   receiptId: string;
   uploadedAt?: string | null;
@@ -66,6 +63,12 @@ export type ReceiptDraftResponse = {
   editable: boolean;
 };
 
+export type RegisterUploadInput = {
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+};
+
 export type RegisterUploadResponse = {
   receiptId: string;
   receiptStatus: string;
@@ -80,12 +83,24 @@ export type UploadBinaryResponse = {
   uploadedAt: string;
 };
 
-export type RetryReceiptResponse = {
-  receiptId: string;
-  receiptStatus: string;
-  processingStage: string;
-  jobId: string;
-  attemptNo: number;
+export type UpdateDraftInput = {
+  expectedVersion: number;
+  merchantName?: string;
+  purchasedAt?: string;
+  currency?: string;
+  subtotal?: number;
+  tax?: number;
+  total?: number;
+  categoryId?: string;
+  items?: Array<{ name: string; qty?: number; unitPrice?: number; amount: number }>;
+};
+
+export type ConfirmDraftInput = {
+  expectedDraftVersion: number;
+  accountId: string;
+  categoryId?: string;
+  noteTemplate?: string;
+  txnDateOverride?: string;
 };
 
 export type ConfirmDraftResponse = {
@@ -95,39 +110,15 @@ export type ConfirmDraftResponse = {
   receiptStatus: string;
 };
 
-export type Account = { id: string; name: string; currency: string };
-export type Category = { id: string; name: string; type: string };
-export type ApiListResponse<T> = { items?: T[] };
+export type RetryReceiptResponse = {
+  receiptId: string;
+  receiptStatus: string;
+  processingStage: string;
+  jobId: string;
+  attemptNo: number;
+};
 
-export async function requestJson<T>(path: string, t: Translate, options?: RequestInit): Promise<T> {
-  const headers = new Headers(options?.headers || {});
-  if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const res = await localizedBffFetch(t, toBffUrl(path), { ...options, headers });
-  const text = await res.text();
-  let payload: unknown = null;
-  try {
-    payload = text ? JSON.parse(text) : null;
-  } catch {
-    payload = text;
-  }
-  if (!res.ok) throw new Error(extractErrorMessage(payload, t));
-  return payload as T;
-}
-
-export function toBffUrl(path: string): string {
-  const parsed = new URL(path, "http://backend.local");
-  const pathname = parsed.pathname.startsWith("/api/") ? parsed.pathname.slice(4) : parsed.pathname;
-  const normalized = pathname.startsWith("/") ? pathname : `/${pathname}`;
-  return `/api/bff${normalized}${parsed.search}${parsed.hash}`;
-}
-
-export function getOrCreateIdempotencyKey(currentKey: string, generator: () => string): string {
-  return currentKey || generator();
-}
-
-export function generateIdempotencyKey() {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return `${Date.now()}-${Math.random()}`;
-}
+export type ListReceiptsParams = {
+  limit?: number;
+  cursor?: string;
+};

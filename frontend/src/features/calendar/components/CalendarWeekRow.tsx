@@ -1,7 +1,7 @@
 "use client";
 
 import { TriangleAlert } from "lucide-react";
-import { formatNumberAmount } from "../../lib/money-format";
+import { formatNumberAmount } from "../../../lib/money-format";
 
 type CalendarWeekRowProps = {
   date: Date;

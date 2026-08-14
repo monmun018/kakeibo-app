@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getOrCreateIdempotencyKey, requestJson, toBffUrl } from "../app/(protected)/tools/receipt-ocr/api";
+import { getOrCreateIdempotencyKey, requestJson, toBffUrl } from "../features/receipts/api";
 
 const t = (key: string) => key;
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useI18n } from "./i18n-provider";
+import { useI18n } from "../../../components/i18n-provider";
 
 type FilterChoice = "all" | "1m" | "3m" | "custom";
 type TypeChoice = "" | "income" | "expense" | "transfer";

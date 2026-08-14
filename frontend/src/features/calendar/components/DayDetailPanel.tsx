@@ -2,11 +2,11 @@
 
 import { ArrowLeftRight, Plus, Trash2 } from "lucide-react";
 import { useMemo } from "react";
-import { Button } from "../button";
-import { formatNumberAmount } from "../../lib/money-format";
-import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
-import { EmptyState, LoadingState } from "../ui/empty-state";
-import { TransactionRow } from "../ui/transaction-row";
+import { Button } from "../../../components/button";
+import { formatNumberAmount } from "../../../lib/money-format";
+import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
+import { EmptyState, LoadingState } from "../../../components/ui/empty-state";
+import { TransactionRow } from "../../../components/ui/transaction-row";
 
 export type DayDetailItem = {
   id: string;
