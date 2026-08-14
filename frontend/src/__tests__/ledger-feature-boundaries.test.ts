@@ -313,10 +313,10 @@ describe("ledger feature boundaries - transaction form", () => {
   });
 
   it("requires Calendar to import TransactionFormFields contracts through public features/transactions entrypoint", () => {
-    const calendarPath = path.join(SRC, "app/(protected)/calendar/page.tsx");
+    const calendarPath = path.join(SRC, "features/calendar/CalendarScreen.tsx");
     const content = fs.readFileSync(calendarPath, "utf8");
     expect(content).not.toMatch(/from\s+["'].*components\/transaction-form-fields["']/);
-    expect(content).toMatch(/import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/);
+    expect(content).toMatch(/import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\.\/transactions["']/);
   });
 
   it("requires rapid-capture transaction screen to import form component/contracts from internal TransactionFormFields module", () => {

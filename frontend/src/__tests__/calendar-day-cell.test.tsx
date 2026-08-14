@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CalendarDayCell,
   type CalendarDayCellAggregate,
-} from "../components/calendar/CalendarDayCell";
+} from "../features/calendar/components/CalendarDayCell";
 import { formatCalendarCompactAmount } from "../lib/calendar-compact-amount";
 
 const baseAggregate: CalendarDayCellAggregate = {
