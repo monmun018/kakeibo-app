@@ -83,9 +83,9 @@ describe("Calendar mobile month flow", () => {
         const url = String(input);
         let payload: unknown;
         if (url.includes("/api/bff/accounts")) {
-          payload = { items: [{ id: "account-1", name: "Wallet", currency: "JPY" }] };
+          payload = [{ id: "account-1", name: "Wallet", currency: "JPY" }];
         } else if (url.includes("/api/bff/categories")) {
-          payload = { items: [] };
+          payload = [];
         } else if (url.includes("/api/bff/reports/calendar-month")) {
           payload = {
             month: targetKey.slice(0, 7),

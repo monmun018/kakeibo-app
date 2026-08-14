@@ -39,7 +39,7 @@ export type TransactionMutationInput = {
   categoryId?: string | null;
   amount: number;
   currency?: string | null;
-  txnDate: string;
+  txnDate?: string | null;
   note?: string | null;
 };
 

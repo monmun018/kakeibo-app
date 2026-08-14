@@ -3,8 +3,6 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const pages = [
-  { name: "budgets", requestCalls: 1 },
-  { name: "calendar", requestCalls: 1 },
   { name: "profile", requestCalls: 1 },
   { name: "settings", requestCalls: 2 },
 ];
@@ -19,6 +17,26 @@ describe("protected core page BFF source contracts", () => {
     expect(source).not.toMatch(/\bfetch\s*\(|\bbffFetch\s*\(|\blocalizedFetch\s*\(|\bauthFetch\s*\(/);
     expect(source).not.toMatch(/getAccessToken|Authorization|API_BASE_URL|NEXT_PUBLIC_API_BASE_URL/);
     expect(source).not.toMatch(/https?:\/\/|localhost:\d+|127\.0\.0\.1/);
+  });
+
+  it("routes calendar through a thin server route wrapper rendering CalendarScreen", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/calendar/page.tsx"), "utf8");
+    expect(source).toMatch(/import\s+\{\s*CalendarScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/calendar["']/);
+    expect(source).not.toContain('"use client"');
+    expect(source).not.toContain("'use client'");
+    expect(source).not.toContain("localizedBffFetch");
+    expect(source).not.toContain("/api/bff");
+    expect(source).toMatch(/export\s+default\s+function\s+CalendarPage\(\)\s*\{\s*return\s*<CalendarScreen\s*\/>;?\s*\}/);
+  });
+
+  it("routes budgets through a thin server route wrapper rendering BudgetsScreen", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/budgets/page.tsx"), "utf8");
+    expect(source).toMatch(/import\s+\{\s*BudgetsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/budgets["']/);
+    expect(source).not.toContain('"use client"');
+    expect(source).not.toContain("'use client'");
+    expect(source).not.toContain("localizedBffFetch");
+    expect(source).not.toContain("/api/bff");
+    expect(source).toMatch(/export\s+default\s+function\s+BudgetsPage\(\)\s*\{\s*return\s*<BudgetsScreen\s*\/>;?\s*\}/);
   });
 
   it("routes accounts through a thin server route wrapper rendering AccountsScreen", () => {

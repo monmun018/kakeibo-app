@@ -15,10 +15,8 @@ const LEGACY_PATTERNS = [
   /\bfetch\s*\(\s*["'`]\/api\/bff/,
 ];
 
-// Step 2: Populate LEGACY_TRANSPORT_CONSUMERS with the exact set of 10 legacy consumers
+// Step 2: Populate LEGACY_TRANSPORT_CONSUMERS with the exact set of 8 legacy consumers
 const LEGACY_TRANSPORT_CONSUMERS = new Set<string>([
-  "app/(protected)/budgets/page.tsx",
-  "app/(protected)/calendar/page.tsx",
   "app/(protected)/profile/page.tsx",
   "app/(protected)/settings/page.tsx",
   "app/(protected)/tools/import-pdf/history/[fileId]/page.tsx",
@@ -151,7 +149,7 @@ describe("frontend source boundaries", () => {
   const allProductionSourceFiles = walk(SRC);
 
   it("locks the shrinking legacy transport inventory", () => {
-    expect(LEGACY_TRANSPORT_CONSUMERS.size).toBe(10);
+    expect(LEGACY_TRANSPORT_CONSUMERS.size).toBe(8);
     const actualLegacyConsumers: string[] = [];
 
     for (const absolutePath of allProductionSourceFiles) {

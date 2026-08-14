@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCalendarCompactAmount } from "../../lib/calendar-compact-amount";
+import { formatCalendarCompactAmount } from "../../../lib/calendar-compact-amount";
 import type { CalendarDayCellAggregate } from "./CalendarDayCell";
 
 type CalendarCellActivitySummaryProps = {
