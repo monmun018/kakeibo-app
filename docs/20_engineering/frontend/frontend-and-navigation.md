@@ -13,6 +13,10 @@
 - Tailwind CSS
 - Layout ứng dụng theo kiểu protected shell
 
+## Tổ chức source
+- Chi tiết quy tắc tổ chức source code, ranh giới feature và luồng dữ liệu BFF được quy định tại [source-organization.md](./source-organization.md).
+- Các request bảo vệ từ trình duyệt đi qua module API của feature (nằm dưới `features/<feature-name>/`) thay vì gọi trực tiếp `bffRequest` dùng chung hoặc `bffFetch` từ màn hình/component.
+
 ## Ghi chú triển khai điều hướng
 - Sidebar theo nhóm là mô hình điều hướng desktop chính được định hướng.
 - Mobile/tablet nên tái sử dụng cùng kiến trúc thông tin thông qua drawer.
@@ -48,6 +52,7 @@
 - Kế hoạch rapid mode có còn là định hướng đang áp dụng cho branch frontend hiện tại hay không.
 
 ## Tài liệu liên quan
+- [source-organization.md](./source-organization.md)
 - [navigation-and-core-ux.md](../../10_product/workflows/navigation-and-core-ux.md)
 - [calendar.md](../../10_product/workflows/calendar.md)
 - [color-system.md](./color-system.md)
