@@ -91,9 +91,13 @@ function resolveImportTarget(importingFileRel: string, specifier: string): strin
   return normalizedSpec;
 }
 
-function isAccountsDeepImport(importingFileRel: string, specifier: string): boolean {
+function isFeatureDeepImport(feature: string, importingFileRel: string, specifier: string): boolean {
   const target = resolveImportTarget(importingFileRel, specifier);
-  return target.startsWith("features/accounts/");
+  return target.startsWith(`features/${feature}/`);
+}
+
+function isAccountsDeepImport(importingFileRel: string, specifier: string): boolean {
+  return isFeatureDeepImport("accounts", importingFileRel, specifier);
 }
 
 describe("ledger feature boundaries - accounts", () => {
@@ -185,6 +189,104 @@ describe("ledger feature boundaries - accounts", () => {
 
       for (const spec of specifiers) {
         if (isAccountsDeepImport(relPath, spec)) {
+          deepImports.push(`${relPath} imports ${spec}`);
+        }
+      }
+    }
+
+    expect(deepImports).toEqual([]);
+  });
+});
+
+describe("ledger feature boundaries - categories", () => {
+  it("correctly resolves relative module specifiers and detects categories deep imports", () => {
+    expect(isFeatureDeepImport("categories", "features/transactions/example.ts", "../categories/api")).toBe(true);
+    expect(isFeatureDeepImport("categories", "app/(protected)/categories/page.tsx", "../../../features/categories/model")).toBe(true);
+    expect(isFeatureDeepImport("categories", "app/(protected)/categories/page.tsx", "../../../features/categories")).toBe(false);
+  });
+
+  it("enforces thin categories page route assertions", () => {
+    const pagePath = path.join(SRC, "app/(protected)/categories/page.tsx");
+    const content = fs.readFileSync(pagePath, "utf8");
+
+    // Must not have "use client"
+    expect(content).not.toContain('"use client"');
+    expect(content).not.toContain("'use client'");
+
+    // Must not contain React state/effect hooks
+    expect(content).not.toMatch(/\b(useState|useEffect|useCallback|useMemo|useRef|useReducer)\b/);
+
+    // Must not contain /api/bff, bffRequest, bffFetch, localizedBffFetch
+    expect(content).not.toContain("/api/bff");
+    expect(content).not.toMatch(/\bbffRequest\b/);
+    expect(content).not.toMatch(/\bbffFetch\b/);
+    expect(content).not.toMatch(/\blocalizedBffFetch\b/);
+
+    // Must not contain DTO/request/mutation implementation
+    expect(content).not.toMatch(/async\s+function\s+request/);
+    expect(content).not.toMatch(/type\s+ApiListResponse/);
+    expect(content).not.toMatch(/type\s+CategoryType/);
+    expect(content).not.toMatch(/type\s+Category\b/);
+
+    // Page imports CategoriesScreen from public features/categories folder entrypoint and only renders it
+    expect(content).toMatch(/import\s+\{\s*CategoriesScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/categories["']/);
+    expect(content).toMatch(/export\s+default\s+function\s+CategoriesPage\(\)\s*\{\s*return\s*<CategoriesScreen\s*\/>;?\s*\}/);
+  });
+
+  it("enforces CategoriesScreen boundary contracts", () => {
+    const screenPath = path.join(SRC, "features/categories/CategoriesScreen.tsx");
+    expect(fs.existsSync(screenPath)).toBe(true);
+
+    const content = fs.readFileSync(screenPath, "utf8");
+
+    // Is client-owned
+    expect(content).toMatch(/^["']use client["']/);
+
+    // Contains no bff-request / bff-fetch / localizedBffFetch
+    expect(content).not.toMatch(/bff-request/);
+    expect(content).not.toMatch(/bff-fetch/);
+    expect(content).not.toMatch(/localizedBffFetch/);
+
+    // Contains no local generic request<T>
+    expect(content).not.toMatch(/request\s*</);
+
+    // Contains no response Array.isArray / .data / items fallback
+    expect(content).not.toMatch(/Array\.isArray/);
+    expect(content).not.toMatch(/\.data\b/);
+    expect(content).not.toMatch(/\.items\b/);
+  });
+
+  it("ensures categories/api.ts is the only categories feature file importing bff-request", () => {
+    const categoriesDir = path.join(SRC, "features/categories");
+    const files = walk(categoriesDir);
+
+    const bffRequestImporters: string[] = [];
+    for (const file of files) {
+      const relPath = relative(file);
+      const content = fs.readFileSync(file, "utf8");
+      if (/bff-request/.test(content)) {
+        bffRequestImporters.push(relPath);
+      }
+    }
+
+    expect(bffRequestImporters).toEqual(["features/categories/api.ts"]);
+  });
+
+  it("prevents outside files from deep-importing features/categories submodules", () => {
+    const allFiles = walk(SRC);
+    const deepImports: string[] = [];
+
+    for (const file of allFiles) {
+      const relPath = relative(file);
+      if (relPath.startsWith("features/categories/")) {
+        continue; // internal to features/categories is fine
+      }
+
+      const parsed = sourceFile(file);
+      const specifiers = moduleSpecifiersFromSource(parsed);
+
+      for (const spec of specifiers) {
+        if (isFeatureDeepImport("categories", relPath, spec)) {
           deepImports.push(`${relPath} imports ${spec}`);
         }
       }

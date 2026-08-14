@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const pages = [
-  { name: "categories", requestCalls: 1 },
   { name: "budgets", requestCalls: 1 },
   { name: "calendar", requestCalls: 1 },
   { name: "profile", requestCalls: 1 },
@@ -30,5 +29,15 @@ describe("protected core page BFF source contracts", () => {
     expect(source).not.toContain("localizedBffFetch");
     expect(source).not.toContain("/api/bff");
     expect(source).toMatch(/export\s+default\s+function\s+AccountsPage\(\)\s*\{\s*return\s*<AccountsScreen\s*\/>;?\s*\}/);
+  });
+
+  it("routes categories through a thin server route wrapper rendering CategoriesScreen", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/categories/page.tsx"), "utf8");
+    expect(source).toMatch(/import\s+\{\s*CategoriesScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/categories["']/);
+    expect(source).not.toContain('"use client"');
+    expect(source).not.toContain("'use client'");
+    expect(source).not.toContain("localizedBffFetch");
+    expect(source).not.toContain("/api/bff");
+    expect(source).toMatch(/export\s+default\s+function\s+CategoriesPage\(\)\s*\{\s*return\s*<CategoriesScreen\s*\/>;?\s*\}/);
   });
 });
