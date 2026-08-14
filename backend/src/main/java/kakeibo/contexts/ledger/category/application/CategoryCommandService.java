@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Coordinates category creation, updates, and guarded deletion. */
 @Service
-public final class CategoryCommandService {
+public class CategoryCommandService {
   private static final String DEFAULT_ICON = "dots";
   private static final String DEFAULT_COLOR = "#9ca3af";
 

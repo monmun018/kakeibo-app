@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Uses locked scalar reads so final transaction validation cannot reuse stale managed entities. */
 @Repository
-public final class JpaTransactionWriteFactRepository implements TransactionWriteFactRepository {
+public class JpaTransactionWriteFactRepository implements TransactionWriteFactRepository {
 
   static final String ACCOUNT_SQL =
       "select id, currency from accounts where id = :accountId and user_id = :userId for share";

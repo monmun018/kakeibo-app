@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Persists imported-transaction provenance in the dedicated source metadata table. */
 @Repository
-public final class JpaTransactionSourceRepository implements TransactionSourceRepository {
+public class JpaTransactionSourceRepository implements TransactionSourceRepository {
   private final TransactionJpaRepository transactions;
   private final TransactionSourceMetadataRepository sources;
 

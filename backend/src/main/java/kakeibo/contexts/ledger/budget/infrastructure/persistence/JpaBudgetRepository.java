@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Implements monthly budget aggregate persistence with JPA. */
 @Repository
-public final class JpaBudgetRepository implements BudgetRepository {
+public class JpaBudgetRepository implements BudgetRepository {
   private final BudgetJpaRepository budgets;
   private final CategoryJpaRepository categories;
 

@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Combines monthly budget aggregates with transaction spending totals for read responses. */
 @Service
-public final class BudgetQueryService {
+public class BudgetQueryService {
   private final BudgetRepository budgets;
   private final TransactionQueryRepository transactions;
 

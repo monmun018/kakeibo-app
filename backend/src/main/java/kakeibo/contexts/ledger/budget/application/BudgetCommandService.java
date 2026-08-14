@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Coordinates creation and replacement of monthly category budgets. */
 @Service
-public final class BudgetCommandService {
+public class BudgetCommandService {
   private final BudgetRepository budgets;
   private final CategoryRepository categories;
   private final Clock clock;

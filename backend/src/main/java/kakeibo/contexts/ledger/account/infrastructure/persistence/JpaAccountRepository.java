@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Implements account aggregate persistence with JPA and Ledger ownership filters. */
 @Repository
-public final class JpaAccountRepository implements AccountRepository {
+public class JpaAccountRepository implements AccountRepository {
   private final EntityManager entityManager;
   private final AccountJpaRepository accounts;
 

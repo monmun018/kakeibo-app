@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Implements account transaction-usage and cleanup operations against Ledger's JPA store. */
 @Component
-public final class JpaAccountUsage implements AccountUsage {
+public class JpaAccountUsage implements AccountUsage {
   private final TransactionJpaRepository transactions;
 
   /** Creates the JPA-backed account usage boundary. */

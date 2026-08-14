@@ -7,7 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Serves paged transaction reads from the direct projection repository. */
 @Service
-public final class TransactionQueryService {
+public class TransactionQueryService {
 
   private final TransactionQueryRepository transactions;
 

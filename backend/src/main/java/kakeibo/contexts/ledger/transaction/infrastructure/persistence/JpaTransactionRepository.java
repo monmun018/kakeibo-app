@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Maps transaction aggregates to their JPA rows without owning workflow side effects. */
 @Repository
-public final class JpaTransactionRepository implements TransactionRepository {
+public class JpaTransactionRepository implements TransactionRepository {
   private final EntityManager entityManager;
   private final TransactionJpaRepository transactions;
   private final AccountJpaRepository accounts;
