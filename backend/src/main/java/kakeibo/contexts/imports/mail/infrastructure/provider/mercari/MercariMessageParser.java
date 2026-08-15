@@ -17,7 +17,16 @@ import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.ProviderProcessingResult;
 import kakeibo.contexts.imports.mail.application.port.UnsupportedMessageType;
 
-/** Strictly converts recognized Mercari notification layouts into immutable import candidates. */
+/**
+ * Strictly classifies and parses recognized Mercari and Merpay payment notification emails into
+ * immutable import candidates.
+ *
+ * <p>Enforces exact extraction of transaction identifiers, merchant names, monetary values, Tokyo
+ * timestamps, and explicit payment funding breakdowns. Rejects unknown email templates with {@link
+ * UnsupportedMessageType} and fails closed with {@link ParseFailed} upon any syntactic or
+ * contractual anomaly, missing required labels, ambiguous duplicates, or malformed numerical
+ * amounts.
+ */
 public final class MercariMessageParser {
   private static final ZoneId TOKYO = ZoneId.of("Asia/Tokyo");
   private static final Pattern TRANSACTION_ID = Pattern.compile("(?m)^取引番号\\s*[:：]\\s*(\\S+)\\s*$");
@@ -44,7 +53,13 @@ public final class MercariMessageParser {
   private static final Pattern HAS_CREDIT = Pattern.compile("(?m)^(?>(?:\\s*└\\s*)?クレジット)\\s*[:：]");
 
   /**
-   * Parses one trusted email, returning a terminal parse result without inferring absent values.
+   * Parses one trusted Mercari email, returning a terminal result representing the candidate or
+   * failure reason without inferring absent transaction attributes.
+   *
+   * @param email authenticated external email payload containing plain text or sanitized HTML body
+   * @return {@link Parsed} containing immutable candidate values, {@link UnsupportedMessageType}
+   *     when the message template is unrecognized, or {@link ParseFailed} when required fields are
+   *     missing, malformed, or contradictory
    */
   public ProviderProcessingResult parse(ExternalEmail email) {
     String subject = normalize(email.subject());
@@ -109,10 +124,12 @@ public final class MercariMessageParser {
         "MERCARD_AUTHORIZATION".equals(type) ? "pending" : "posted");
   }
 
+  /** Checks whether a specific funding label exists in the message body. */
   private static boolean hasLabel(Pattern pattern, String body) {
     return pattern.matcher(body).find();
   }
 
+  /** Maps canonical email subjects to their deterministic payment transaction types. */
   private static String typeFor(String subject) {
     return switch (subject) {
       case "iD決済でお支払いがありました" -> "ID_PAYMENT";
@@ -125,6 +142,10 @@ public final class MercariMessageParser {
     };
   }
 
+  /**
+   * Classifies variant payment subjects ending with 'お支払いがありました' by inspecting the explicit payment
+   * method stated in the email body against the allowed method registry.
+   */
   private static String typeForVariantSubject(String subject, String body) {
     if (!PAYMENT_SUBJECT.matcher(subject).matches()) return null;
     Optional<String> paymentMethod = capture(PAYMENT_METHOD, body);
@@ -141,17 +162,23 @@ public final class MercariMessageParser {
     };
   }
 
+  /** Normalizes text into Unicode NFKC form with single whitespace separation. */
   private static String normalize(String value) {
     return value == null
         ? ""
         : Normalizer.normalize(value, Normalizer.Form.NFKC).trim().replaceAll("\\s+", " ");
   }
 
+  /** Selects preferred plain-text or sanitized HTML body and converts to Unicode NFKC. */
   private static String normalizeBody(String plainText, String sanitizedHtmlText) {
     String source = plainText != null && !plainText.isBlank() ? plainText : sanitizedHtmlText;
     return source == null ? null : Normalizer.normalize(source, Normalizer.Form.NFKC);
   }
 
+  /**
+   * Captures a single named group from the body, ensuring the pattern matches exactly once. If the
+   * label occurs multiple times (ambiguous/conflicting values), returns empty to fail closed.
+   */
   private static Optional<String> capture(Pattern pattern, String body) {
     Matcher matcher = pattern.matcher(body);
     if (!matcher.find()) return Optional.empty();
@@ -159,10 +186,12 @@ public final class MercariMessageParser {
     return matcher.find() ? Optional.empty() : Optional.of(value);
   }
 
+  /** Extracts and validates a monetary JPY amount from the matched pattern group. */
   private static Optional<BigDecimal> amount(Pattern pattern, String body) {
     return capture(pattern, body).flatMap(MercariMessageParser::jpy);
   }
 
+  /** Parses a canonical non-negative integer JPY amount, rejecting leading zeroes. */
   private static Optional<BigDecimal> jpy(String value) {
     if (!value.matches("(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)")) return Optional.empty();
     try {
@@ -172,6 +201,10 @@ public final class MercariMessageParser {
     }
   }
 
+  /**
+   * Parses the transaction timestamp in Asia/Tokyo zone, supporting slash dates, kanji dates, and
+   * optional seconds. Rejects ambiguous duplicate timestamp labels.
+   */
   private static Optional<OffsetDateTime> occurredAt(String body) {
     Matcher matcher = OCCURRED_AT.matcher(body);
     if (!matcher.find()) return Optional.empty();
