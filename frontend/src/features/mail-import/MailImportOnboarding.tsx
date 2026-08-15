@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import { Check, Copy, ExternalLink, Mail, RotateCw, Settings, ShieldCheck } from "lucide-react";
+import { Check, Copy, Mail, RotateCw, Settings, ShieldCheck } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
@@ -14,9 +14,7 @@ import {
   createRun,
   getConnection,
   mailImportErrorMessage,
-  openVerification,
   rotateConnection,
-  setupComplete,
 } from "./api";
 import type { MailImportConnection, MailImportRange } from "./mail-import-types";
 import { MailImportRunPanel } from "./MailImportRunPanel";
@@ -40,7 +38,6 @@ export function MailImportOnboarding() {
   const [error, setError] = useState("");
   const [rotateError, setRotateError] = useState("");
   const [checkFeedback, setCheckFeedback] = useState<string | null>(null);
-  const [verificationSessionId, setVerificationSessionId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showRotateConfirm, setShowRotateConfirm] = useState(false);
@@ -94,33 +91,14 @@ export function MailImportOnboarding() {
   const handleCheck = async () => {
     await perform(async () => {
       const result = await checkVerification();
-      if (result.ready && result.status === "VERIFICATION_READY" && result.sessionId) {
-        setVerificationSessionId(result.sessionId);
+      if (result.ready && (result.status === "SETUP_READY" || result.status === "ACTIVE")) {
+        setConnection((current) => (current ? { ...current, status: result.status } : current));
         setCheckFeedback(t("mailImport.onboarding.checkSuccess"));
+        notification.success(t("mailImport.onboarding.checkSuccess"));
       } else {
-        setVerificationSessionId(null);
         setCheckFeedback(t("mailImport.onboarding.checkNotFound"));
+        setConnection((current) => (current ? { ...current, status: result.status } : current));
       }
-      setConnection((current) => (current ? { ...current, status: result.status } : current));
-    });
-  };
-
-  const handleOpenVerification = async () => {
-    if (!verificationSessionId) return;
-    await perform(async () => {
-      const redirect = await openVerification(verificationSessionId);
-      if (!redirect.redirectPath.startsWith("/api/")) {
-        throw { code: "INVALID_REDIRECT" };
-      }
-      window.location.assign(redirect.redirectPath);
-    });
-  };
-
-  const handleCompleteSetup = async () => {
-    await perform(async () => {
-      await setupComplete();
-      await load();
-      notification.success(t("mailImport.onboarding.completeSetup"));
     });
   };
 
@@ -130,7 +108,6 @@ export function MailImportOnboarding() {
     try {
       const next = await rotateConnection();
       setConnection(next);
-      setVerificationSessionId(null);
       setShowRotateConfirm(false);
       notification.success(t("mailImport.onboarding.rotateSuccess"));
     } catch (reason) {
@@ -165,8 +142,6 @@ export function MailImportOnboarding() {
   }
 
   const isReady = connection.status === "SETUP_READY" || connection.status === "ACTIVE";
-  const readyToOpen = connection.status === "VERIFICATION_READY" && verificationSessionId !== null;
-  const canCompleteSetup = connection.status === "VERIFICATION_OPENED";
   const statusTone = getStatusTone(connection.status);
 
   // 1. First-run Onboarding State (when forwarding is not yet complete)
@@ -206,7 +181,7 @@ export function MailImportOnboarding() {
             <p
               role="status"
               className={`body-sm p-3 rounded-[10px] border ${
-                verificationSessionId
+                isReady
                   ? "bg-[var(--color-success-50)] text-[var(--color-success-800)] border-[var(--color-success-200)]"
                   : "bg-[var(--color-accent-50)] text-[var(--color-accent-900)] border-[var(--color-accent-200)]"
               }`}
@@ -276,20 +251,14 @@ export function MailImportOnboarding() {
               </li>
               <li
                 className={
-                  connection.status === "VERIFICATION_READY"
-                    ? "font-semibold text-[var(--color-primary-800)]"
+                  connection.status === "ADDRESS_ISSUED"
+                    ? "font-semibold text-[var(--color-text-strong)]"
                     : ""
                 }
               >
                 {t("mailImport.onboarding.step3")}
               </li>
-              <li
-                className={
-                  connection.status === "VERIFICATION_OPENED"
-                    ? "font-semibold text-[var(--color-primary-800)]"
-                    : ""
-                }
-              >
+              <li>
                 {t("mailImport.onboarding.step4")}
               </li>
             </ul>
@@ -297,57 +266,9 @@ export function MailImportOnboarding() {
 
           {/* State-dependent CTA Actions */}
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            {connection.status === "ADDRESS_ISSUED" ||
-            (connection.status === "VERIFICATION_READY" && !verificationSessionId) ? (
-              <Button type="button" loading={busy} onClick={() => void handleCheck()} className="h-11 px-5">
-                {t("mailImport.onboarding.checkVerification")}
-              </Button>
-            ) : null}
-
-            {readyToOpen ? (
-              <>
-                <Button
-                  type="button"
-                  loading={busy}
-                  onClick={() => void handleOpenVerification()}
-                  className="h-11 px-5 flex items-center gap-2"
-                >
-                  <span>{t("mailImport.onboarding.openVerification")}</span>
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  loading={busy}
-                  onClick={() => void handleCheck()}
-                  className="h-11 px-4"
-                >
-                  {t("mailImport.onboarding.recheck")}
-                </Button>
-              </>
-            ) : null}
-
-            {canCompleteSetup ? (
-              <>
-                <Button
-                  type="button"
-                  loading={busy}
-                  onClick={() => void handleCompleteSetup()}
-                  className="h-11 px-5"
-                >
-                  {t("mailImport.onboarding.completeSetup")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  loading={busy}
-                  onClick={() => void handleCheck()}
-                  className="h-11 px-4"
-                >
-                  {t("mailImport.onboarding.recheck")}
-                </Button>
-              </>
-            ) : null}
+            <Button type="button" loading={busy} onClick={() => void handleCheck()} className="h-11 px-5">
+              {t("mailImport.onboarding.checkVerification")}
+            </Button>
 
             <button
               type="button"
@@ -387,6 +308,7 @@ export function MailImportOnboarding() {
                 aria-hidden="true"
               />
             </Transition.Child>
+
             <div className="fixed inset-0 overflow-y-auto">
               <div className="flex min-h-full items-center justify-center p-4">
                 <Transition.Child
@@ -398,32 +320,32 @@ export function MailImportOnboarding() {
                   leaveFrom="opacity-100 scale-100"
                   leaveTo="opacity-0 scale-95"
                 >
-                  <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-6 shadow-xl">
-                    <Dialog.Title className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                  <Dialog.Panel className="w-full max-w-md rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-6 shadow-xl space-y-4">
+                    <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">
                       {t("mailImport.onboarding.rotateConfirmTitle")}
                     </Dialog.Title>
-                    <Dialog.Description className="mt-2 text-[14px] text-[var(--color-text-muted)] leading-relaxed">
+                    <Dialog.Description className="body-sm text-[var(--color-text-muted)] leading-relaxed">
                       {t("mailImport.onboarding.rotateConfirmDescription")}
                     </Dialog.Description>
 
                     {rotateError ? (
                       <p
                         role="alert"
-                        className="body-sm mt-4 text-[var(--color-error-800)] bg-[var(--color-error-50)] p-3 rounded-[10px] border border-[var(--color-error-200)]"
+                        className="body-sm text-[var(--color-error-800)] bg-[var(--color-error-50)] p-3 rounded-[10px] border border-[var(--color-error-200)]"
                       >
                         {rotateError}
                       </p>
                     ) : null}
 
-                    <div className="mt-5 flex justify-end gap-2">
+                    <div className="flex justify-end gap-3 pt-2">
                       <Button
                         type="button"
                         variant="secondary"
+                        disabled={busy}
                         onClick={() => {
                           setShowRotateConfirm(false);
                           setRotateError("");
                         }}
-                        disabled={busy}
                       >
                         {t("common.cancel")}
                       </Button>
@@ -446,96 +368,109 @@ export function MailImportOnboarding() {
     );
   }
 
-  // 2. Active / Ready State: Compact Status & Action Bar
+  // 2. Compact Status Bar (when setup is ready or active)
   return (
     <div className="space-y-4">
       <Surface padding="md" className="border border-[var(--color-border-subtle)]">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          {/* Left: Status & Quick Copy Address */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <Mail className="h-4 w-4 text-[var(--color-primary-600)] shrink-0" aria-hidden="true" />
-              <Badge tone={statusTone}>{t(`mailImport.connectionStatus.${connection.status}`)}</Badge>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-success-50)] text-[var(--color-success-700)]">
+              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </div>
-
-            <div className="flex items-center gap-1.5 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2.5 py-1">
-              <span className="font-mono text-[13px] text-[var(--color-text-strong)] select-all max-w-[240px] sm:max-w-xs md:max-w-sm truncate">
-                {connection.forwardingAddress}
-              </span>
-              <button
-                type="button"
-                onClick={() => void handleCopy()}
-                className="rounded p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-default)] hover:text-[var(--color-text-strong)] transition-colors min-h-[32px] min-w-[32px] flex items-center justify-center"
-                title={t("mailImport.onboarding.copy")}
-                aria-label={t("mailImport.onboarding.copy")}
-              >
-                {copied ? (
-                  <Check className="h-4 w-4 text-[var(--color-success-600)]" aria-hidden="true" />
-                ) : (
-                  <Copy className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[14px] font-semibold text-[var(--color-text-strong)]">
+                  {t("mailImport.onboarding.title")}
+                </span>
+                <Badge tone="success" className="text-[11px] py-0.5 px-2">
+                  {t(`mailImport.connectionStatus.${connection.status}`)}
+                </Badge>
+              </div>
+              <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">
+                {connection.status === "ACTIVE"
+                  ? t("mailImport.onboarding.activeDescription")
+                  : t("mailImport.onboarding.setupReadyDescription")}
+              </p>
             </div>
+          </div>
 
+          <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => void handleCopy()}
+              className="h-9 px-3 text-[13px] flex items-center gap-1.5"
+              aria-label={t("mailImport.onboarding.copy")}
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[var(--color-success-600)]" aria-hidden="true" />
+                  <span>{t("mailImport.onboarding.copied")}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t("mailImport.onboarding.copy")}</span>
+                </>
+              )}
+            </Button>
             <Button
               type="button"
               variant="secondary"
               onClick={() => setSettingsOpen(true)}
-              className="px-3 flex items-center gap-1.5 text-[13px]"
+              className="h-9 px-3 text-[13px] flex items-center gap-1.5"
             >
-              <Settings className="h-4 w-4" aria-hidden="true" />
+              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t("mailImport.onboarding.settings")}</span>
             </Button>
           </div>
+        </div>
+      </Surface>
 
-          {/* Right: Period & Start Import Button */}
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor="mail-import-range">
-              {t("mailImport.onboarding.range")}
-            </label>
+      {/* Run Trigger Form */}
+      <Surface padding="md" className="border border-[var(--color-border-subtle)] space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="text-[14px] font-semibold text-[var(--color-text-strong)]">
+              {t("mailImport.onboarding.runTitle")}
+            </h3>
+            <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">
+              {t("mailImport.onboarding.setupReadyDescription")}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
             <select
-              id="mail-import-range"
-              aria-label={t("mailImport.onboarding.range")}
               value={range}
-              onChange={(event) => setRange(event.target.value as MailImportRange)}
-              className="h-10 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[13px] text-[var(--color-text-strong)]"
+              onChange={(e) => setRange(e.target.value as MailImportRange)}
+              aria-label={t("mailImport.onboarding.range")}
+              className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[13px] text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
             >
-              <option value="2w">{t("mailImport.ranges.2w")}</option>
-              <option value="1m">{t("mailImport.ranges.1m")}</option>
-              <option value="3m">{t("mailImport.ranges.3m")}</option>
+              <option value="2w">2 {t("mailImport.range.2w")}</option>
+              <option value="1m">1 {t("mailImport.range.1m")}</option>
+              <option value="3m">3 {t("mailImport.range.3m")}</option>
             </select>
-
             <Button
               type="button"
               loading={busy}
               onClick={() => void handleStartRun()}
-              className="h-10 px-4 text-[13px]"
+              className="h-9 px-4 text-[13px]"
             >
               {t("mailImport.onboarding.startRun")}
             </Button>
           </div>
         </div>
-
-        {error ? (
-          <p
-            role="alert"
-            className="body-sm mt-3 text-[var(--color-error-800)] bg-[var(--color-error-50)] p-2 rounded-[8px]"
-          >
-            {error}
-          </p>
-        ) : null}
       </Surface>
 
-      {/* Connection Settings Dialog (for maintenance / rotate alias) */}
+      {/* Import Run Status Panel */}
+      {runId ? <MailImportRunPanel runId={runId} /> : null}
+
+      {/* Settings Dialog */}
       <MailImportSettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         connection={connection}
-        onConnectionChange={(next) => setConnection(next)}
+        onConnectionChange={setConnection}
       />
-
-      {/* Active Run Panel */}
-      {runId ? <MailImportRunPanel runId={runId} /> : null}
     </div>
   );
 }

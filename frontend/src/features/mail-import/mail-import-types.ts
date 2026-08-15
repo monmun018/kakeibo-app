@@ -26,15 +26,13 @@ export interface VerificationCheck {
   ready: boolean;
 }
 export type ConnectionStatus =
+  | "ADDRESS_ISSUED"
   | "PENDING_VERIFICATION"
   | "VERIFICATION_READY"
   | "VERIFICATION_OPENED"
   | "SETUP_READY"
   | "ACTIVE"
   | string;
-export interface VerificationRedirect {
-  redirectPath: string;
-}
 export interface MailImportRun {
   id: string;
   range: MailImportRange;

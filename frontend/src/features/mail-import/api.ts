@@ -15,16 +15,11 @@ import type {
   MailImportRange,
   MailImportRun,
   VerificationCheck,
-  VerificationRedirect,
 } from "./mail-import-types";
 
 export const getConnection = () => bffRequest<MailImportConnection>("/mail-import/connection");
 export const checkVerification = () =>
   bffRequest<VerificationCheck>("/mail-import/connection/verification/check", { method: "POST" });
-export const openVerification = (sessionId: string) =>
-  bffRequest<VerificationRedirect>(`/mail-import/verification/${encodeURIComponent(sessionId)}/open`, {
-    method: "POST",
-  });
 export const setupComplete = () =>
   bffRequest<void>("/mail-import/connection/setup-complete", { method: "POST" });
 export const rotateConnection = () =>

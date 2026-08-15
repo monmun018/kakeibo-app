@@ -1070,7 +1070,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         checkVerification: "Check connection",
         checkNotFound:
           "No forwarding request detected from Gmail yet. Please make sure you added the address above in your Gmail Forwarding settings and try again.",
-        checkSuccess: "Forwarding request detected! Click 'Verify with Google' to complete authorization.",
+        checkSuccess: "Connection successful! Forwarding is verified and ready to import.",
         openVerification: "Verify with Google",
         completeSetup: "Complete setup",
         runTitle: "Start import",
@@ -1099,9 +1099,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         step1: "1. Copy your unique forwarding address above.",
         step2:
           "2. In Gmail, go to Settings > Forwarding and POP/IMAP > Add a forwarding address and paste this email.",
-        step3: "3. Click 'Check connection' below, then open the verification link to authorize on Google.",
+        step3: "3. Click 'Check connection' below (Kakeibo will automatically verify with Google).",
         step4:
-          "4. Create a Gmail filter to automatically forward receipt emails to this address, then click 'Complete setup'.",
+          "4. Create a Gmail filter to automatically forward receipt emails to this address.",
         statusLabel: "Connection status",
         addressLabel: "Forwarding address",
         close: "Close",
@@ -2237,8 +2237,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         checkVerification: "接続を確認",
         checkNotFound:
           "Gmail からの転送リクエストがまだ確認できません。Gmail の転送設定に上記のアドレスを追加してから再度お試しください。",
-        checkSuccess:
-          "Gmail からの転送リクエストを確認しました。「Google で認証」をクリックして承認を完了してください。",
+        checkSuccess: "接続が完了しました！メール転送の準備が整いました。",
         openVerification: "Google で認証",
         completeSetup: "設定を完了",
         runTitle: "インポートを開始",
@@ -2267,9 +2266,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         step1: "1. 上記の一意な転送先アドレスをコピーします。",
         step2:
           "2. Gmail の「すべての設定」>「メール転送と POP/IMAP」>「転送先アドレスを追加」で貼り付けます。",
-        step3: "3. 下の「接続を確認」をクリックし、Google で承認を完了します。",
+        step3: "3. 下の「接続を確認」をクリックします（Google と自動的に認証されます）。",
         step4:
-          "4. 取引明細メールをこのアドレスに自動転送するフィルタを作成し、「設定を完了」をクリックします。",
+          "4. 取引明細メールをこのアドレスに自動転送するフィルタを Gmail で作成します。",
         statusLabel: "接続ステータス",
         addressLabel: "転送先アドレス",
         close: "閉じる",
@@ -3403,7 +3402,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         checkNotFound:
           "Chưa phát hiện yêu cầu liên kết từ Gmail. Bạn hãy thêm địa chỉ ở trên vào mục Chuyển tiếp của Gmail và thử lại nhé.",
         checkSuccess:
-          "Đã nhận được yêu cầu liên kết từ Gmail! Bấm 'Xác thực với Google' để hoàn tất cấp quyền.",
+          "Đã kết nối thành công! Kakeibo đã tự động xác thực với Google và sẵn sàng nhập.",
         openVerification: "Xác thực với Google",
         completeSetup: "Hoàn tất thiết lập",
         runTitle: "Bắt đầu nhập",
@@ -3415,7 +3414,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         copied: "Đã sao chép!",
         copyFailed: "Không thể sao chép vào bộ nhớ tạm.",
         recheck: "Kiểm tra lại",
-        activeDescription: "Kết nối chuyển tiếp email đang hoạt động và tự động xử lý các hoá đơn giao dịch.",
+        activeDescription:
+          "Kết nối chuyển tiếp email đang hoạt động và tự động xử lý các hoá đơn giao dịch.",
         setupReadyDescription:
           "Thiết lập đã hoàn tất và sẵn sàng nhập. Bạn có thể bắt đầu quét và nhập các email đã chuyển tiếp.",
         rotate: "Đổi địa chỉ mới",
@@ -3432,9 +3432,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         step1: "1. Sao chép địa chỉ chuyển tiếp duy nhất ở trên.",
         step2:
           "2. Vào Gmail > Cài đặt > Chuyển tiếp và POP/IMAP > Thêm địa chỉ chuyển tiếp và dán địa chỉ vừa copy.",
-        step3: "3. Nhấn 'Kiểm tra kết nối' bên dưới, sau đó xác thực cấp quyền trên Google.",
+        step3: "3. Nhấn 'Kiểm tra kết nối' bên dưới (Kakeibo sẽ tự động xác thực với Google).",
         step4:
-          "4. Tạo bộ lọc (filter) trên Gmail để tự động chuyển tiếp email hoá đơn về địa chỉ này, sau đó bấm 'Hoàn tất thiết lập'.",
+          "4. Tạo bộ lọc (filter) trên Gmail để tự động chuyển tiếp email hoá đơn về địa chỉ này.",
         statusLabel: "Trạng thái kết nối",
         addressLabel: "Địa chỉ email chuyển tiếp",
         close: "Đóng",

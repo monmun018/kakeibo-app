@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({
   getConnection: vi.fn(),
   checkVerification: vi.fn(),
-  openVerification: vi.fn(),
   setupComplete: vi.fn(),
   rotateConnection: vi.fn(),
   createRun: vi.fn(),
@@ -36,10 +35,7 @@ describe("Mail import onboarding and runs", () => {
     api.getConnection.mockResolvedValue({
       connectionId: "connection-1",
       forwardingAddress: "kakeibo+abc@example.test",
-      status: "VERIFICATION_READY",
-    });
-    api.openVerification.mockResolvedValue({
-      redirectPath: "/api/mail-import/verification/a/redirect",
+      status: "ADDRESS_ISSUED",
     });
     api.createRun.mockResolvedValue({ runId: "run-1", reused: false });
     api.getRun.mockResolvedValue({
@@ -83,7 +79,7 @@ describe("Mail import onboarding and runs", () => {
     expect(notificationMock.success).not.toHaveBeenCalledWith("mailImport.onboarding.copied");
   });
 
-  it("renders inline onboarding when connection is ADDRESS_ISSUED and provides feedback on check", async () => {
+  it("renders inline onboarding when connection is ADDRESS_ISSUED and provides feedback on not found", async () => {
     api.getConnection.mockResolvedValue({
       connectionId: "connection-1",
       forwardingAddress: "kakeibo+abc@example.test",
@@ -105,56 +101,27 @@ describe("Mail import onboarding and runs", () => {
     expect(await screen.findByText("mailImport.onboarding.checkNotFound")).toBeInTheDocument();
   });
 
-  it("recovers gracefully on page reload at VERIFICATION_READY without getting stuck", async () => {
-    const assign = vi.fn();
-    Object.defineProperty(window, "location", { configurable: true, value: { assign } });
+  it("automatically advances to SETUP_READY and shows success feedback when checkVerification succeeds", async () => {
     api.getConnection.mockResolvedValue({
       connectionId: "connection-1",
       forwardingAddress: "kakeibo+abc@example.test",
-      status: "VERIFICATION_READY",
+      status: "ADDRESS_ISSUED",
     });
     api.checkVerification.mockResolvedValue({
-      sessionId: "verification-session-1",
-      status: "VERIFICATION_READY",
+      sessionId: null,
+      status: "SETUP_READY",
       ready: true,
     });
     render(<MailImportOnboarding />);
 
-    // Because session id was lost on reload, Check verification is rendered so user can regain session
     const checkBtn = await screen.findByRole("button", {
       name: "mailImport.onboarding.checkVerification",
     });
-    expect(checkBtn).toBeInTheDocument();
-
-    // User clicks check verification
     await userEvent.click(checkBtn);
 
-    // Open verification is now revealed
-    const openBtn = await screen.findByRole("button", {
-      name: "mailImport.onboarding.openVerification",
-    });
-    expect(openBtn).toBeInTheDocument();
-
-    await userEvent.click(openBtn);
-    await waitFor(() => expect(api.openVerification).toHaveBeenCalledWith("verification-session-1"));
-    expect(assign).toHaveBeenCalledWith("/api/mail-import/verification/a/redirect");
-  });
-
-  it("keeps setup completion available after the verification redirect reload", async () => {
-    api.getConnection.mockResolvedValue({
-      connectionId: "connection-1",
-      forwardingAddress: "kakeibo+abc@example.test",
-      status: "VERIFICATION_OPENED",
-    });
-    render(<MailImportOnboarding />);
-
-    const completeBtn = await screen.findByRole("button", {
-      name: "mailImport.onboarding.completeSetup",
-    });
-    expect(completeBtn).toBeEnabled();
-
-    await userEvent.click(completeBtn);
-    expect(api.setupComplete).toHaveBeenCalled();
+    expect(api.checkVerification).toHaveBeenCalled();
+    expect(notificationMock.success).toHaveBeenCalledWith("mailImport.onboarding.checkSuccess");
+    expect(await screen.findByRole("button", { name: "mailImport.onboarding.settings" })).toBeInTheDocument();
   });
 
   it("rotates forwarding address with confirmation dialog in onboarding mode", async () => {
@@ -258,7 +225,7 @@ describe("Mail import onboarding and runs", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.settings" }));
 
-    expect(await screen.findByText("mailImport.onboarding.setupReadyDescription")).toBeInTheDocument();
+    expect((await screen.findAllByText("mailImport.onboarding.setupReadyDescription")).length).toBeGreaterThan(0);
 
     unmount();
 
@@ -271,7 +238,7 @@ describe("Mail import onboarding and runs", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.settings" }));
 
-    expect(await screen.findByText("mailImport.onboarding.activeDescription")).toBeInTheDocument();
+    expect((await screen.findAllByText("mailImport.onboarding.activeDescription")).length).toBeGreaterThan(0);
     expect(
       screen.queryByRole("button", { name: "mailImport.onboarding.checkVerification" }),
     ).not.toBeInTheDocument();

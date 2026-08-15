@@ -205,9 +205,18 @@ class GmailInboxAdapterTest {
                             List.of(
                                 header(
                                     "Delivered-To",
-                                    "mail-import+ABCDEFGHJKMNPQRSTVWZ@example.invalid")))));
+                                    "mail-import+ABCDEFGHJKMNPQRSTVWZ@example.invalid"),
+                                header("From", "forwarding-noreply@google.com"),
+                                header(
+                                    "Authentication-Results",
+                                    "mx.google.com; dkim=pass header.d=google.com; dmarc=pass"
+                                        + " header.from=google.com")))));
     when(raw.setFormat("raw")).thenReturn(raw);
-    when(raw.execute()).thenReturn(rawMessage("https://mail.google.com/verification"));
+    when(raw.execute())
+        .thenReturn(
+            rawVerificationMessage(
+                "mail-import+ABCDEFGHJKMNPQRSTVWZ@example.invalid",
+                "https://mail.google.com/verification"));
     MailConnectionRepository store = mock(MailConnectionRepository.class);
     MailVerificationRepository verifications = mock(MailVerificationRepository.class);
     UUID userId = UUID.randomUUID();
@@ -251,6 +260,7 @@ class GmailInboxAdapterTest {
                     store,
                     verifications,
                     adapter,
+                    uri -> true,
                     properties,
                     Clock.fixed(Instant.parse("2026-08-02T00:00:00Z"), ZoneOffset.UTC))
                 .checkVerification(userId)
@@ -605,6 +615,23 @@ class GmailInboxAdapterTest {
             Base64.getUrlEncoder()
                 .withoutPadding()
                 .encodeToString(("Content-Type: text/plain\r\n\r\n" + body).getBytes()));
+  }
+
+  private Message rawVerificationMessage(String address, String link) {
+    String content =
+        "Delivered-To: "
+            + address
+            + "\r\nFrom: forwarding-noreply@google.com\r\nAuthentication-Results: mx.google.com;"
+            + " dkim=pass header.d=google.com; dmarc=pass header.from=google.com\r\n"
+            + "Content-Type: text/plain\r\n\r\n"
+            + link;
+    return new Message()
+        .setId("verification")
+        .setInternalDate(instantMillis(12))
+        .setRaw(
+            Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(content.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
   }
 
   private void prepareEligibleRaw(String id, Message raw) throws Exception {

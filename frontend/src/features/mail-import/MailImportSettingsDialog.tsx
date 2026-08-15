@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import { Check, Copy, ExternalLink, Mail, RotateCw, ShieldCheck, X } from "lucide-react";
+import { Check, Copy, Mail, RotateCw, ShieldCheck, X } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
@@ -10,9 +10,7 @@ import { Badge } from "../../components/ui/badge";
 import {
   checkVerification,
   mailImportErrorMessage,
-  openVerification,
   rotateConnection,
-  setupComplete,
 } from "./api";
 import type { MailImportConnection } from "./mail-import-types";
 
@@ -41,12 +39,9 @@ export function MailImportSettingsDialog({
   const [error, setError] = useState("");
   const [rotateError, setRotateError] = useState("");
   const [checkFeedback, setCheckFeedback] = useState<string | null>(null);
-  const [verificationSessionId, setVerificationSessionId] = useState<string | null>(null);
   const [showRotateConfirm, setShowRotateConfirm] = useState(false);
 
   const isReady = connection.status === "SETUP_READY" || connection.status === "ACTIVE";
-  const readyToOpen = connection.status === "VERIFICATION_READY" && verificationSessionId !== null;
-  const canCompleteSetup = connection.status === "VERIFICATION_OPENED";
   const statusTone = getStatusTone(connection.status);
 
   const handleCopy = async () => {
@@ -84,7 +79,6 @@ export function MailImportSettingsDialog({
     try {
       const next = await rotateConnection();
       onConnectionChange(next);
-      setVerificationSessionId(null);
       setShowRotateConfirm(false);
       notification.success(t("mailImport.onboarding.rotateSuccess"));
     } catch (reason) {
@@ -97,33 +91,14 @@ export function MailImportSettingsDialog({
   const handleCheck = async () => {
     await perform(async () => {
       const result = await checkVerification();
-      if (result.ready && result.status === "VERIFICATION_READY" && result.sessionId) {
-        setVerificationSessionId(result.sessionId);
+      if (result.ready && (result.status === "SETUP_READY" || result.status === "ACTIVE")) {
+        onConnectionChange({ ...connection, status: result.status });
         setCheckFeedback(t("mailImport.onboarding.checkSuccess"));
+        notification.success(t("mailImport.onboarding.checkSuccess"));
       } else {
-        setVerificationSessionId(null);
         setCheckFeedback(t("mailImport.onboarding.checkNotFound"));
+        onConnectionChange({ ...connection, status: result.status });
       }
-      onConnectionChange({ ...connection, status: result.status });
-    });
-  };
-
-  const handleOpenVerification = async () => {
-    if (!verificationSessionId) return;
-    await perform(async () => {
-      const redirect = await openVerification(verificationSessionId);
-      if (!redirect.redirectPath.startsWith("/api/")) {
-        throw { code: "INVALID_REDIRECT" };
-      }
-      window.location.assign(redirect.redirectPath);
-    });
-  };
-
-  const handleCompleteSetup = async () => {
-    await perform(async () => {
-      await setupComplete();
-      onConnectionChange({ ...connection, status: "SETUP_READY" });
-      notification.success(t("mailImport.onboarding.completeSetup"));
     });
   };
 
@@ -159,28 +134,43 @@ export function MailImportSettingsDialog({
               >
                 <Dialog.Panel className="w-full max-w-lg max-h-[min(90dvh,640px)] flex flex-col rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-xl overflow-hidden">
                   {/* Header */}
-                  <div className="flex items-start justify-between border-b border-[var(--color-border-subtle)] p-5 shrink-0">
-                    <div>
-                      <Dialog.Title className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)] flex items-center gap-2">
-                        <Mail className="h-5 w-5 text-[var(--color-primary-600)]" aria-hidden="true" />
+                  <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-6 py-4 shrink-0">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--color-primary-50)] text-[var(--color-primary-600)]">
+                        <Mail className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <Dialog.Title className="headline-sm text-[var(--color-text-strong)] text-[16px]">
                         {t("mailImport.onboarding.settingsTitle")}
                       </Dialog.Title>
-                      <Dialog.Description className="mt-1 text-[13px] text-[var(--color-text-muted)]">
-                        {t("mailImport.onboarding.settingsDescription")}
-                      </Dialog.Description>
                     </div>
                     <button
                       type="button"
                       onClick={onClose}
+                      className="rounded-[8px] p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition-colors"
                       aria-label={t("mailImport.onboarding.close")}
-                      className="rounded-[8px] p-2 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center"
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
 
-                  {/* Scrollable Content */}
-                  <div className="overflow-y-auto p-5 space-y-4">
+                  {/* Body Content - Scrollable */}
+                  <div className="flex-1 overflow-y-auto p-6 space-y-5">
+                    {/* Status & Intro */}
+                    <div className="flex items-center justify-between">
+                      <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
+                        {t("mailImport.onboarding.statusLabel")}
+                      </span>
+                      <Badge tone={statusTone}>{t(`mailImport.connectionStatus.${connection.status}`)}</Badge>
+                    </div>
+
+                    <p className="text-[13px] text-[var(--color-text-muted)] leading-relaxed">
+                      {isReady
+                        ? connection.status === "ACTIVE"
+                          ? t("mailImport.onboarding.activeDescription")
+                          : t("mailImport.onboarding.setupReadyDescription")
+                        : t("mailImport.onboarding.settingsDescription")}
+                    </p>
+
                     {error ? (
                       <p
                         role="alert"
@@ -194,7 +184,7 @@ export function MailImportSettingsDialog({
                       <p
                         role="status"
                         className={`body-sm p-3 rounded-[10px] border ${
-                          verificationSessionId
+                          isReady
                             ? "bg-[var(--color-success-50)] text-[var(--color-success-800)] border-[var(--color-success-200)]"
                             : "bg-[var(--color-accent-50)] text-[var(--color-accent-900)] border-[var(--color-accent-200)]"
                         }`}
@@ -205,27 +195,22 @@ export function MailImportSettingsDialog({
 
                     {/* Forwarding Address Box */}
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label className="text-[13px] font-medium text-[var(--color-text-muted)]">
-                          {t("mailImport.onboarding.addressLabel")}
-                        </label>
-                        <Badge tone={statusTone}>
-                          {t(`mailImport.connectionStatus.${connection.status}`)}
-                        </Badge>
-                      </div>
+                      <label className="text-[13px] font-medium text-[var(--color-text-muted)] block">
+                        {t("mailImport.onboarding.addressLabel")}
+                      </label>
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
                           readOnly
                           aria-label={t("mailImport.onboarding.addressLabel")}
                           value={connection.forwardingAddress}
-                          className="h-10 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 font-mono text-[13px] text-[var(--color-text-strong)] select-all focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
+                          className="h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 font-mono text-[14px] text-[var(--color-text-strong)] select-all focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
                         />
                         <Button
                           type="button"
                           variant="secondary"
                           onClick={() => void handleCopy()}
-                          className="shrink-0 h-10 px-3.5 flex items-center gap-1.5 min-w-[44px]"
+                          className="shrink-0 h-11 px-4 flex items-center gap-2 min-w-[44px]"
                           aria-label={t("mailImport.onboarding.copy")}
                         >
                           {copied ? (
@@ -243,129 +228,98 @@ export function MailImportSettingsDialog({
                       </div>
                     </div>
 
-                    {/* Status-dependent verification/active state */}
-                    {isReady ? (
-                      <div className="rounded-[12px] border border-[var(--color-success-200)] bg-[var(--color-success-50)] p-4 flex items-start gap-3">
-                        <ShieldCheck
-                          className="h-5 w-5 text-[var(--color-success-700)] shrink-0 mt-0.5"
-                          aria-hidden="true"
-                        />
-                        <div>
-                          <p className="text-[13px] font-semibold text-[var(--color-success-900)]">
-                            {t(`mailImport.connectionStatus.${connection.status}`)}
-                          </p>
-                          <p className="text-[12px] text-[var(--color-success-800)] mt-0.5 leading-relaxed">
-                            {connection.status === "ACTIVE"
-                              ? t("mailImport.onboarding.activeDescription")
-                              : t("mailImport.onboarding.setupReadyDescription")}
-                          </p>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[13px] font-semibold text-[var(--color-text-strong)] flex items-center gap-1.5">
-                            <ShieldCheck
-                              className="h-4 w-4 text-[var(--color-primary-600)]"
-                              aria-hidden="true"
-                            />
-                            {t("mailImport.onboarding.statusLabel")}
-                          </span>
-                          <span className="text-[12px] text-[var(--color-text-muted)] font-medium">
-                            {t(`mailImport.connectionStatus.${connection.status}`)}
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {connection.status === "ADDRESS_ISSUED" ||
-                          (connection.status === "VERIFICATION_READY" && !verificationSessionId) ? (
-                            <Button
-                              type="button"
-                              loading={busy}
-                              onClick={() => void handleCheck()}
-                              className="text-[13px]"
-                            >
-                              {t("mailImport.onboarding.checkVerification")}
-                            </Button>
-                          ) : null}
-
-                          {readyToOpen ? (
-                            <>
-                              <Button
-                                type="button"
-                                loading={busy}
-                                onClick={() => void handleOpenVerification()}
-                                className="text-[13px] flex items-center gap-1.5"
-                              >
-                                <span>{t("mailImport.onboarding.openVerification")}</span>
-                                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                loading={busy}
-                                onClick={() => void handleCheck()}
-                                className="text-[13px]"
-                              >
-                                {t("mailImport.onboarding.recheck")}
-                              </Button>
-                            </>
-                          ) : null}
-
-                          {canCompleteSetup ? (
-                            <>
-                              <Button
-                                type="button"
-                                loading={busy}
-                                onClick={() => void handleCompleteSetup()}
-                                className="text-[13px]"
-                              >
-                                {t("mailImport.onboarding.completeSetup")}
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                loading={busy}
-                                onClick={() => void handleCheck()}
-                                className="text-[13px]"
-                              >
-                                {t("mailImport.onboarding.recheck")}
-                              </Button>
-                            </>
-                          ) : null}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Setup Instructions */}
-                    <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-4 space-y-2">
-                      <p className="text-[12px] font-semibold text-[var(--color-text-strong)]">
+                    {/* Instructions Accordion/Box */}
+                    <div className="rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-4 space-y-2.5">
+                      <p className="text-[13px] font-bold text-[var(--color-text-strong)]">
                         {t("mailImport.onboarding.stepsTitle")}
                       </p>
-                      <ul className="space-y-1.5 text-[12px] text-[var(--color-text-muted)] leading-relaxed">
-                        <li>{t("mailImport.onboarding.step1")}</li>
-                        <li>{t("mailImport.onboarding.step2")}</li>
-                        <li>{t("mailImport.onboarding.step3")}</li>
-                        <li>{t("mailImport.onboarding.step4")}</li>
+                      <ul className="space-y-2 text-[13px] text-[var(--color-text-muted)] leading-relaxed">
+                        <li
+                          className={
+                            connection.status === "ADDRESS_ISSUED"
+                              ? "font-semibold text-[var(--color-text-strong)]"
+                              : ""
+                          }
+                        >
+                          {t("mailImport.onboarding.step1")}
+                        </li>
+                        <li
+                          className={
+                            connection.status === "ADDRESS_ISSUED"
+                              ? "font-semibold text-[var(--color-text-strong)]"
+                              : ""
+                          }
+                        >
+                          {t("mailImport.onboarding.step2")}
+                        </li>
+                        <li
+                          className={
+                            connection.status === "ADDRESS_ISSUED"
+                              ? "font-semibold text-[var(--color-text-strong)]"
+                              : ""
+                          }
+                        >
+                          {t("mailImport.onboarding.step3")}
+                        </li>
+                        <li>
+                          {t("mailImport.onboarding.step4")}
+                        </li>
                       </ul>
                     </div>
+
+                    {/* CTA Actions */}
+                    {!isReady ? (
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                        <Button
+                          type="button"
+                          loading={busy}
+                          onClick={() => void handleCheck()}
+                          className="h-11 px-5"
+                        >
+                          {t("mailImport.onboarding.checkVerification")}
+                        </Button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRotateError("");
+                            setShowRotateConfirm(true);
+                          }}
+                          disabled={busy}
+                          className="ml-auto text-[13px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-error-700)] flex items-center gap-1.5 transition-colors p-2"
+                        >
+                          <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{t("mailImport.onboarding.rotate")}</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-4 flex items-center justify-between">
+                        <div>
+                          <p className="text-[13px] font-medium text-[var(--color-text-strong)]">
+                            {t("mailImport.onboarding.rotatePrompt")}
+                          </p>
+                          <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">
+                            {t("mailImport.onboarding.rotateConfirmDescription")}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => {
+                            setRotateError("");
+                            setShowRotateConfirm(true);
+                          }}
+                          className="h-9 px-3 text-[13px] shrink-0"
+                        >
+                          {t("mailImport.onboarding.rotate")}
+                        </Button>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Footer Actions */}
-                  <div className="flex items-center justify-between border-t border-[var(--color-border-subtle)] p-4 bg-[var(--color-surface-subtle)] shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRotateError("");
-                        setShowRotateConfirm(true);
-                      }}
-                      disabled={busy}
-                      className="text-[13px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-error-700)] flex items-center gap-1.5 transition-colors p-1"
-                    >
-                      <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t("mailImport.onboarding.rotate")}</span>
-                    </button>
-
+                  {/* Footer */}
+                  <div className="border-t border-[var(--color-border-subtle)] px-6 py-3.5 bg-[var(--color-surface-muted)] flex justify-end shrink-0">
                     <Button type="button" variant="secondary" onClick={onClose}>
                       {t("mailImport.onboarding.close")}
                     </Button>
@@ -377,7 +331,7 @@ export function MailImportSettingsDialog({
         </Dialog>
       </Transition>
 
-      {/* Rotate Alias Confirmation Dialog */}
+      {/* Rotate Confirmation Dialog */}
       <Transition show={showRotateConfirm} as={Fragment}>
         <Dialog
           onClose={() => {
@@ -400,6 +354,7 @@ export function MailImportSettingsDialog({
               aria-hidden="true"
             />
           </Transition.Child>
+
           <div className="fixed inset-0 overflow-y-auto">
             <div className="flex min-h-full items-center justify-center p-4">
               <Transition.Child
@@ -411,36 +366,41 @@ export function MailImportSettingsDialog({
                 leaveFrom="opacity-100 scale-100"
                 leaveTo="opacity-0 scale-95"
               >
-                <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-6 shadow-xl">
-                  <Dialog.Title className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
+                <Dialog.Panel className="w-full max-w-md rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-6 shadow-xl space-y-4">
+                  <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">
                     {t("mailImport.onboarding.rotateConfirmTitle")}
                   </Dialog.Title>
-                  <Dialog.Description className="mt-2 text-[14px] text-[var(--color-text-muted)] leading-relaxed">
+                  <Dialog.Description className="body-sm text-[var(--color-text-muted)] leading-relaxed">
                     {t("mailImport.onboarding.rotateConfirmDescription")}
                   </Dialog.Description>
 
                   {rotateError ? (
                     <p
                       role="alert"
-                      className="body-sm mt-4 text-[var(--color-error-800)] bg-[var(--color-error-50)] p-3 rounded-[10px] border border-[var(--color-error-200)]"
+                      className="body-sm text-[var(--color-error-800)] bg-[var(--color-error-50)] p-3 rounded-[10px] border border-[var(--color-error-200)]"
                     >
                       {rotateError}
                     </p>
                   ) : null}
 
-                  <div className="mt-5 flex justify-end gap-2">
+                  <div className="flex justify-end gap-3 pt-2">
                     <Button
                       type="button"
                       variant="secondary"
+                      disabled={busy}
                       onClick={() => {
                         setShowRotateConfirm(false);
                         setRotateError("");
                       }}
-                      disabled={busy}
                     >
                       {t("common.cancel")}
                     </Button>
-                    <Button type="button" variant="danger" loading={busy} onClick={() => void handleRotate()}>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      loading={busy}
+                      onClick={() => void handleRotate()}
+                    >
                       {t("mailImport.onboarding.rotateConfirmAction")}
                     </Button>
                   </div>

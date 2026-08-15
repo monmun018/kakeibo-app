@@ -127,36 +127,26 @@ giữ connection cũ cho audit và từ chối routing mail mới đến alias c
 
 ```text
 ADDRESS_ISSUED
-  -> VERIFICATION_READY
-  -> VERIFICATION_OPENED
   -> SETUP_READY
   -> ACTIVE
 
 Terminal/retired: DISABLED, ROTATED
 ```
 
-- `ADDRESS_ISSUED`: Kakeibo đã phát alias.
-- `VERIFICATION_READY`: manual check đã tìm được verification email hợp lệ.
-- `VERIFICATION_OPENED`: user đã chủ động mở Google verification flow qua Kakeibo.
-- `SETUP_READY`: user xác nhận đã tạo Gmail filter chỉ forward Mercari mail.
-- `ACTIVE`: Kakeibo đã quan sát được ít nhất một provider mail hợp lệ qua alias.
+- `ADDRESS_ISSUED`: Kakeibo đã phát alias duy nhất.
+- `SETUP_READY`: Kakeibo đã nhận diện email từ Google, tự động xác thực thành công qua Java HttpClient và sẵn sàng quét import.
+- `ACTIVE`: Kakeibo đã quan sát và nhập được ít nhất một provider mail hợp lệ qua alias.
 
-Không dùng tên `VERIFIED` để tuyên bố trạng thái Gmail Settings mà Kakeibo không có quyền đọc.
+### 4.3 Automated Verification flow
 
-### 4.3 Verification flow
-
-1. User tạo connection và copy forwarding address.
-2. User thêm address trong Gmail cá nhân; Gmail gửi verification email đến plus alias.
-3. User bấm kiểm tra trong Kakeibo.
-4. Backend search mailbox trung tâm, yêu cầu alias khớp tuyệt đối và message mới hơn connection.
-5. Khi tìm thấy, backend lưu Gmail message ID, thời điểm và link fingerprint; không lưu URL/body.
-6. User bấm xác nhận. Dedicated BFF route gọi backend bằng session hiện tại rồi redirect browser
-   tới Google flow; URL không đi qua React state.
-7. User quay lại Gmail, tạo filter Mercari và đánh dấu setup hoàn tất.
-
-Verification session nonce hết hạn sau 10 phút và chỉ dùng một lần. Backend đọc lại message khi
-user bấm, kiểm tra exact HTTPS host allowlist và từ chối userinfo, HTTP hoặc redirect sang host
-khác. Technical spike phải khóa sender, header và link shape thật trước implementation chính.
+1. User tạo connection và copy forwarding address duy nhất.
+2. User thêm address trong Gmail cá nhân (Settings > Forwarding); Gmail gửi verification email đến plus alias.
+3. User bấm **"Kiểm tra kết nối"** trong Kakeibo.
+4. Backend search mailbox trung tâm, yêu cầu alias khớp tuyệt đối, email gửi từ `forwarding-noreply@google.com` và đạt xác thực DKIM/DMARC.
+5. Backend trích xuất link xác nhận Google (`https://mail-settings.google.com/mail/vf-...` hoặc `mail.google.com/mail/vf-...`), kiểm tra allowlist host an toàn.
+6. Backend sử dụng `HttpGoogleVerificationClient` (`java.net.http.HttpClient`) gửi HTTP POST tự động để xác nhận liên kết forwarding với Google.
+7. Khi Google trả về xác nhận thành công (`200 OK`), connection tự động chuyển trạng thái sang `SETUP_READY`. Giao diện Kakeibo ngay lập tức chuyển sang chế độ sẵn sàng quét và nhập email.
+8. User tạo Gmail filter để tự động chuyển tiếp các email hoá đơn/giao dịch về địa chỉ Kakeibo.
 
 ## 5. Durable import run
 

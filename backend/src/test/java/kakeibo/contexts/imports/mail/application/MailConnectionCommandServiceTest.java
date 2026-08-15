@@ -1,13 +1,12 @@
 package kakeibo.contexts.imports.mail.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -17,20 +16,23 @@ import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
+import kakeibo.contexts.imports.mail.application.port.GoogleVerificationClient;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
+import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
 import kakeibo.platform.config.MailImportProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 class MailConnectionCommandServiceTest {
 
   private static final UUID USER_ID = UUID.fromString("10000000-0000-0000-0000-000000000001");
-  private static final UUID EXPIRED_SESSION_ID =
-      UUID.fromString("20000000-0000-0000-0000-000000000002");
 
   private final MailConnectionRepository connections = mock(MailConnectionRepository.class);
   private final MailVerificationRepository verifications = mock(MailVerificationRepository.class);
   private final EmailInboxPort inbox = mock(EmailInboxPort.class);
+  private final GoogleVerificationClient googleVerificationClient =
+      mock(GoogleVerificationClient.class);
   private MailConnectionCommandService service;
 
   @BeforeEach
@@ -41,6 +43,7 @@ class MailConnectionCommandServiceTest {
             connections,
             verifications,
             inbox,
+            googleVerificationClient,
             properties,
             Clock.fixed(Instant.parse("2026-08-09T00:00:00Z"), ZoneOffset.UTC));
   }
@@ -48,16 +51,14 @@ class MailConnectionCommandServiceTest {
   @Test
   void generatedAliasIsTwentyBase32CharactersAndDoesNotContainUserId() {
     when(connections.create(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any()))
+            ArgumentMatchers.eq(USER_ID), ArgumentMatchers.anyString(), ArgumentMatchers.any()))
         .thenAnswer(
             invocation ->
                 new MailConnectionRepository.Connection(
                     UUID.randomUUID(),
                     USER_ID,
                     invocation.getArgument(1),
-                    kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus.ADDRESS_ISSUED,
+                    ConnectionStatus.ADDRESS_ISSUED,
                     OffsetDateTime.parse("2026-08-09T00:00:00Z"),
                     null));
     assertThat(service.createOrGet(USER_ID).forwardingAddress())
@@ -66,333 +67,152 @@ class MailConnectionCommandServiceTest {
   }
 
   @Test
-  void expiredSessionCannotBeConsumed() {
-    when(verifications.findVerification(EXPIRED_SESSION_ID))
-        .thenReturn(
-            java.util.Optional.of(
-                new MailVerificationRepository.VerificationSession(
-                    EXPIRED_SESSION_ID,
-                    UUID.randomUUID(),
-                    null,
-                    null,
-                    null,
-                    OffsetDateTime.parse("2026-08-08T23:59:59Z"),
-                    null)));
-
-    assertThatThrownBy(() -> service.consumeVerificationRedirect(USER_ID, EXPIRED_SESSION_ID))
-        .isInstanceOf(MailImportVerificationExpiredException.class);
-  }
-
-  @Test
-  void redirectCapabilityReturnsRawBase64UrlNonceButPersistsOnlyItsHash() {
-    UUID sessionId = UUID.randomUUID();
-    when(verifications.issueRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.eq(sessionId),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any()))
-        .thenReturn(true);
-
-    String nonce = service.createRedirectNonce(USER_ID, sessionId);
-
-    assertThat(nonce).matches("^[A-Za-z0-9_-]{43}$");
-    verify(verifications)
-        .issueRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.eq(sessionId),
-            org.mockito.ArgumentMatchers.argThat(
-                value -> !nonce.equals(value) && value.matches("[0-9a-f]{64}")),
-            org.mockito.ArgumentMatchers.eq(OffsetDateTime.parse("2026-08-09T00:10:00Z")),
-            org.mockito.ArgumentMatchers.eq(OffsetDateTime.parse("2026-08-09T00:00:00Z")));
-  }
-
-  @Test
-  void capabilityIsConsumedBeforeGmailEvidenceIsRefetched() {
-    String nonce = "A".repeat(43);
-    var session = validSession();
-    when(verifications.consumeRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any()))
-        .thenReturn(java.util.Optional.of(session));
-    when(connections.findConnection(session.connectionId()))
-        .thenReturn(java.util.Optional.of(readyConnection(session.connectionId())));
-    when(inbox.getMetadataBatch(List.of(session.messageId())))
-        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
-    when(inbox.getRawMessageBatch(List.of(session.messageId())))
-        .thenReturn(List.of(email(alias(), session.messageInternalDate(), true)));
-    when(verifications.transitionConsumedRedirect(
-            USER_ID, session.id(), OffsetDateTime.parse("2026-08-09T00:00:00Z")))
-        .thenReturn(java.util.Optional.of(readyConnection(session.connectionId())));
-
-    assertThat(service.consumeRedirectNonce(USER_ID, nonce))
-        .isEqualTo(java.net.URI.create("https://mail.google.com/verification"));
-
-    var calls = inOrder(verifications, inbox);
-    calls
-        .verify(verifications)
-        .consumeRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any());
-    calls.verify(inbox).getMetadataBatch(List.of(session.messageId()));
-    calls.verify(inbox).getRawMessageBatch(List.of(session.messageId()));
-  }
-
-  @Test
-  void verificationCheckFetchesMetadataBeforeTheOnlyEligibleRawMessage() {
-    var connection = readyConnection();
-    var session = validSession();
+  void checkVerificationAutomaticallyConfirmsWithGoogleAndAdvancesToSetupReady() {
+    var connection = pendingConnection();
     when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
-    when(inbox.search(org.mockito.ArgumentMatchers.any()))
+    when(inbox.search(ArgumentMatchers.any()))
         .thenReturn(
             new kakeibo.contexts.imports.mail.application.port.EmailPage(
                 List.of("gmail-id"), null));
     when(inbox.getMetadataBatch(List.of("gmail-id")))
-        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
+        .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
     when(inbox.getRawMessageBatch(List.of("gmail-id")))
-        .thenReturn(List.of(email(alias(), session.messageInternalDate(), true)));
-    when(verifications.recordVerificationIfCurrent(
-            org.mockito.ArgumentMatchers.eq(connection),
-            org.mockito.ArgumentMatchers.eq("gmail-id"),
-            org.mockito.ArgumentMatchers.eq(session.messageInternalDate()),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any()))
-        .thenReturn(java.util.Optional.of(session));
+        .thenReturn(List.of(email(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"), true)));
+    when(googleVerificationClient.confirm(URI.create("https://mail.google.com/verification")))
+        .thenReturn(true);
 
-    assertThat(service.checkVerification(USER_ID).found()).isTrue();
+    var result = service.checkVerification(USER_ID);
 
-    var calls = inOrder(inbox);
-    calls.verify(inbox).getMetadataBatch(List.of("gmail-id"));
-    calls.verify(inbox).getRawMessageBatch(List.of("gmail-id"));
+    assertThat(result.found()).isTrue();
+    assertThat(result.status()).isEqualTo(ConnectionStatus.SETUP_READY);
+
+    verify(googleVerificationClient).confirm(URI.create("https://mail.google.com/verification"));
+    verify(verifications)
+        .recordVerificationIfCurrent(
+            ArgumentMatchers.eq(connection),
+            ArgumentMatchers.eq("gmail-id"),
+            ArgumentMatchers.eq(OffsetDateTime.parse("2026-08-08T23:00:00Z")),
+            ArgumentMatchers.anyString(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any());
+    verify(connections)
+        .update(
+            ArgumentMatchers.argThat(
+                c -> c.id().equals(connection.id()) && c.status() == ConnectionStatus.SETUP_READY));
   }
 
   @Test
-  void doesNotReissueCapabilityAfterThePreviouslyIssuedCapabilityWasConsumed() {
-    UUID sessionId = UUID.randomUUID();
-    when(verifications.issueRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.eq(sessionId),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any()))
+  void checkVerificationReturnsNotFoundWhenGoogleConfirmationFails() {
+    var connection = pendingConnection();
+    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+    when(inbox.search(ArgumentMatchers.any()))
+        .thenReturn(
+            new kakeibo.contexts.imports.mail.application.port.EmailPage(
+                List.of("gmail-id"), null));
+    when(inbox.getMetadataBatch(List.of("gmail-id")))
+        .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
+    when(inbox.getRawMessageBatch(List.of("gmail-id")))
+        .thenReturn(List.of(email(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"), true)));
+    when(googleVerificationClient.confirm(URI.create("https://mail.google.com/verification")))
         .thenReturn(false);
 
-    assertThatThrownBy(() -> service.createRedirectNonce(USER_ID, sessionId))
-        .isInstanceOf(MailImportVerificationNotFoundException.class);
+    var result = service.checkVerification(USER_ID);
+
+    assertThat(result.found()).isFalse();
+    assertThat(result.status()).isEqualTo(ConnectionStatus.ADDRESS_ISSUED);
+    verify(connections, never()).update(ArgumentMatchers.any());
   }
 
   @Test
-  void ambiguousDeliveryEvidenceDoesNotResolveConnection() {
-    EmailRoutingResolver resolver = new EmailRoutingResolver();
+  void checkVerificationReturnsNotFoundWhenNoMatchingEmailFound() {
+    var connection = pendingConnection();
+    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+    when(inbox.search(ArgumentMatchers.any()))
+        .thenReturn(new kakeibo.contexts.imports.mail.application.port.EmailPage(List.of(), null));
 
-    assertThat(
-            resolver.resolve(
-                List.of(
-                    "mail-import+ABCDEFGHJKMNPQRSTVW@example.invalid",
-                    "mail-import+23456789ABCDEFGHJKM@example.invalid")))
-        .isEmpty();
+    var result = service.checkVerification(USER_ID);
+
+    assertThat(result.found()).isFalse();
+    assertThat(result.status()).isEqualTo(ConnectionStatus.ADDRESS_ISSUED);
+    verify(googleVerificationClient, never()).confirm(ArgumentMatchers.any());
+    verify(connections, never()).update(ArgumentMatchers.any());
   }
 
   @Test
-  void consumedNonceRejectsChangedRawAliasAfterMatchingMetadata() {
-    var session = validSession();
-    when(verifications.consumeRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any()))
-        .thenReturn(java.util.Optional.of(session));
-    when(connections.findConnection(session.connectionId()))
-        .thenReturn(java.util.Optional.of(readyConnection()));
-    when(inbox.getMetadataBatch(List.of(session.messageId())))
-        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
-    when(inbox.getRawMessageBatch(List.of(session.messageId())))
+  void checkVerificationRejectsUntrustedSenderEvidence() {
+    var connection = pendingConnection();
+    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+    when(inbox.search(ArgumentMatchers.any()))
         .thenReturn(
-            List.of(
-                email(
-                    "mail-import+OTHER234567ABCDEFGHJK@example.invalid",
-                    session.messageInternalDate(),
-                    true)));
+            new kakeibo.contexts.imports.mail.application.port.EmailPage(
+                List.of("gmail-id"), null));
+    when(inbox.getMetadataBatch(List.of("gmail-id")))
+        .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
+    when(inbox.getRawMessageBatch(List.of("gmail-id")))
+        .thenReturn(List.of(email(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"), false)));
 
-    assertThatThrownBy(() -> service.consumeRedirectNonce(USER_ID, "A".repeat(43)))
-        .isInstanceOf(MailImportVerificationNotFoundException.class);
+    var result = service.checkVerification(USER_ID);
 
-    verify(verifications)
-        .consumeRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any());
-    verify(inbox).getRawMessageBatch(List.of(session.messageId()));
-    verify(verifications, never())
-        .transitionConsumedRedirect(
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any());
+    assertThat(result.found()).isFalse();
+    verify(googleVerificationClient, never()).confirm(ArgumentMatchers.any());
+    verify(connections, never()).update(ArgumentMatchers.any());
   }
 
   @Test
-  void consumedNonceRejectsChangedRawTimestampAfterMatchingMetadata() {
-    var session = validSession();
-    when(verifications.consumeRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any()))
-        .thenReturn(java.util.Optional.of(session));
-    when(connections.findConnection(session.connectionId()))
-        .thenReturn(java.util.Optional.of(readyConnection()));
-    when(inbox.getMetadataBatch(List.of(session.messageId())))
-        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
-    when(inbox.getRawMessageBatch(List.of(session.messageId())))
-        .thenReturn(List.of(email(alias(), session.messageInternalDate().minusSeconds(1), true)));
+  void markSetupCompleteIsIdempotentWhenAlreadySetupReady() {
+    var connection =
+        new MailConnectionRepository.Connection(
+            UUID.randomUUID(),
+            USER_ID,
+            "ABCDEFGHJKMNPQRSTVWZ",
+            ConnectionStatus.SETUP_READY,
+            OffsetDateTime.parse("2026-08-08T22:00:00Z"),
+            null);
+    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
 
-    assertThatThrownBy(() -> service.consumeRedirectNonce(USER_ID, "A".repeat(43)))
-        .isInstanceOf(MailImportVerificationNotFoundException.class);
+    service.markSetupComplete(USER_ID);
 
-    verify(verifications)
-        .consumeRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any());
-    verify(inbox).getRawMessageBatch(List.of(session.messageId()));
-    verify(verifications, never())
-        .transitionConsumedRedirect(
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any());
+    verify(connections, never()).update(ArgumentMatchers.any());
   }
 
   @Test
-  void consumeRevalidatedMessageOnceAndPersistsOnlyConsumedState() {
-    var session = validSession();
-    when(verifications.findVerification(session.id())).thenReturn(java.util.Optional.of(session));
-    when(verifications.consumeVerificationRedirect(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.eq(session.id()),
-            org.mockito.ArgumentMatchers.any()))
-        .thenReturn(java.util.Optional.of(session));
-    when(connections.findConnection(session.connectionId()))
-        .thenReturn(java.util.Optional.of(readyConnection()));
-    when(inbox.getMetadataBatch(List.of(session.messageId())))
-        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
-    when(inbox.getRawMessageBatch(List.of(session.messageId())))
-        .thenReturn(List.of(email(alias(), session.messageInternalDate(), true)));
-    when(verifications.transitionConsumedRedirect(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.eq(session.id()),
-            org.mockito.ArgumentMatchers.any()))
-        .thenReturn(java.util.Optional.of(readyConnection()));
+  void rotateUpdatesCurrentToRotatedAndIssuesNewAddress() {
+    var initial = pendingConnection();
+    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(initial));
+    when(connections.create(
+            ArgumentMatchers.eq(USER_ID), ArgumentMatchers.anyString(), ArgumentMatchers.any()))
+        .thenAnswer(
+            invocation ->
+                new MailConnectionRepository.Connection(
+                    UUID.randomUUID(),
+                    USER_ID,
+                    invocation.getArgument(1),
+                    ConnectionStatus.ADDRESS_ISSUED,
+                    OffsetDateTime.parse("2026-08-09T00:00:00Z"),
+                    null));
 
-    assertThat(service.consumeVerificationRedirect(USER_ID, session.id()))
-        .isEqualTo(java.net.URI.create("https://mail.google.com/verification"));
+    var rotated = service.rotate(USER_ID);
 
-    verify(verifications)
-        .transitionConsumedRedirect(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.eq(session.id()),
-            org.mockito.ArgumentMatchers.any());
+    assertThat(rotated.status()).isEqualTo(ConnectionStatus.ADDRESS_ISSUED);
+    verify(connections)
+        .update(
+            ArgumentMatchers.argThat(
+                c -> c.id().equals(initial.id()) && c.status() == ConnectionStatus.ROTATED));
+    verify(connections)
+        .create(ArgumentMatchers.eq(USER_ID), ArgumentMatchers.anyString(), ArgumentMatchers.any());
   }
 
-  @Test
-  void consumedNonceRejectsChangedRawLinkAfterMatchingMetadata() {
-    var session = validSession();
-    when(verifications.consumeRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any()))
-        .thenReturn(java.util.Optional.of(session));
-    when(connections.findConnection(session.connectionId()))
-        .thenReturn(java.util.Optional.of(readyConnection()));
-    when(inbox.getMetadataBatch(List.of(session.messageId())))
-        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
-    when(inbox.getRawMessageBatch(List.of(session.messageId())))
-        .thenReturn(
-            List.of(
-                email(
-                    alias(),
-                    session.messageInternalDate(),
-                    true,
-                    "https://mail.google.com/changed-verification")));
-
-    assertThatThrownBy(() -> service.consumeRedirectNonce(USER_ID, "A".repeat(43)))
-        .isInstanceOf(MailImportVerificationNotFoundException.class);
-
-    verify(verifications)
-        .consumeRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any());
-    verify(inbox).getRawMessageBatch(List.of(session.messageId()));
-    verify(verifications, never())
-        .transitionConsumedRedirect(
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any());
-  }
-
-  @Test
-  void consumedNonceRejectsUntrustedRawAuthenticationEvidenceAfterMatchingMetadata() {
-    var session = validSession();
-    when(verifications.consumeRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any()))
-        .thenReturn(java.util.Optional.of(session));
-    when(connections.findConnection(session.connectionId()))
-        .thenReturn(java.util.Optional.of(readyConnection()));
-    when(inbox.getMetadataBatch(List.of(session.messageId())))
-        .thenReturn(List.of(metadata(alias(), session.messageInternalDate())));
-    when(inbox.getRawMessageBatch(List.of(session.messageId())))
-        .thenReturn(List.of(email(alias(), session.messageInternalDate(), false)));
-
-    assertThatThrownBy(() -> service.consumeRedirectNonce(USER_ID, "A".repeat(43)))
-        .isInstanceOf(MailImportVerificationNotFoundException.class);
-
-    verify(verifications)
-        .consumeRedirectNonce(
-            org.mockito.ArgumentMatchers.eq(USER_ID),
-            org.mockito.ArgumentMatchers.anyString(),
-            org.mockito.ArgumentMatchers.any());
-    verify(inbox).getRawMessageBatch(List.of(session.messageId()));
-    verify(verifications, never())
-        .transitionConsumedRedirect(
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any());
-  }
-
-  private MailVerificationRepository.VerificationSession validSession() {
-    return new MailVerificationRepository.VerificationSession(
-        UUID.randomUUID(),
-        UUID.randomUUID(),
-        "gmail-id",
-        OffsetDateTime.parse("2026-08-08T23:00:00Z"),
-        "0f43c80505d6266071040566ccd53c1b42d8837b1be04aa6ee2ec97e586f7182",
-        OffsetDateTime.parse("2026-08-09T00:10:00Z"),
-        null);
-  }
-
-  private MailConnectionRepository.Connection readyConnection() {
-    return readyConnection(UUID.randomUUID());
-  }
-
-  private MailConnectionRepository.Connection readyConnection(UUID connectionId) {
+  private MailConnectionRepository.Connection pendingConnection() {
     return new MailConnectionRepository.Connection(
-        connectionId,
+        UUID.randomUUID(),
         USER_ID,
         "ABCDEFGHJKMNPQRSTVWZ",
-        kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus.VERIFICATION_READY,
+        ConnectionStatus.ADDRESS_ISSUED,
         OffsetDateTime.parse("2026-08-08T22:00:00Z"),
         null);
   }
 
   private ExternalEmail email(String recipient, OffsetDateTime internalDate, boolean trusted) {
-    return email(recipient, internalDate, trusted, "https://mail.google.com/verification");
-  }
-
-  private ExternalEmail email(
-      String recipient, OffsetDateTime internalDate, boolean trusted, String verificationLink) {
     return new ExternalEmail(
         "gmail-id",
         internalDate,
@@ -407,7 +227,7 @@ class MailConnectionCommandServiceTest {
             !trusted),
         "source",
         "subject",
-        verificationLink,
+        "https://mail.google.com/verification",
         null);
   }
 
