@@ -56,11 +56,11 @@ public class GmailInboxAdapter implements EmailInboxPort {
   private static final Set<String> TRUSTED_AUTHSERV_IDS = Set.of("mx.google.com");
   private static final Pattern DKIM =
       Pattern.compile(
-          "(?:^|;)\\s*dkim=(pass|fail)\\b(?:(?!;).)*?\\bheader\\.d=([^\\s;]+)",
+          "(?:^|;)\\s*dkim=(pass|fail)\\b(?:(?!;).)*?\\bheader\\.[di]=@?([^\\s;]+)",
           Pattern.CASE_INSENSITIVE);
   private static final Pattern DMARC =
       Pattern.compile(
-          "(?:^|;)\\s*dmarc=(pass|fail)\\b(?:(?!;).)*?\\bheader\\.from=([^\\s;]+)",
+          "(?:^|;)\\s*dmarc=(pass|fail)\\b(?:(?!;).)*?\\bheader\\.from=@?([^\\s;]+)",
           Pattern.CASE_INSENSITIVE);
   private final Gmail gmail;
   private final GmailMimeDecoder decoder;
@@ -262,14 +262,15 @@ public class GmailInboxAdapter implements EmailInboxPort {
     if (!dkim.find() || !dmarc.find()) return null;
     return new AuthenticationResult(
         "pass".equalsIgnoreCase(dkim.group(1)),
-        dkim.group(2).toLowerCase(Locale.ROOT),
+        domainOf(dkim.group(2)),
         "pass".equalsIgnoreCase(dmarc.group(1)),
-        dmarc.group(2).toLowerCase(Locale.ROOT));
+        domainOf(dmarc.group(2)));
   }
 
-  private String domainOf(String mailbox) {
-    int at = mailbox.lastIndexOf('@');
-    return at < 1 || at == mailbox.length() - 1 ? "" : mailbox.substring(at + 1);
+  private String domainOf(String value) {
+    if (value == null) return "";
+    int at = value.lastIndexOf('@');
+    return (at >= 0 ? value.substring(at + 1) : value).trim().toLowerCase(Locale.ROOT);
   }
 
   private List<String> headers(MessagePart payload, String name) {

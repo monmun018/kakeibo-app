@@ -16,6 +16,7 @@ import {
   mailImportErrorMessage,
   rotateConnection,
 } from "./api";
+import { GmailFilterHelper } from "./GmailFilterHelper";
 import type { MailImportConnection, MailImportRange } from "./mail-import-types";
 import { MailImportRunPanel } from "./MailImportRunPanel";
 import { MailImportSettingsDialog } from "./MailImportSettingsDialog";
@@ -264,6 +265,9 @@ export function MailImportOnboarding() {
             </ul>
           </div>
 
+          {/* Gmail Filter Criteria Helper */}
+          <GmailFilterHelper defaultExpanded={false} />
+
           {/* State-dependent CTA Actions */}
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Button type="button" loading={busy} onClick={() => void handleCheck()} className="h-11 px-5">
@@ -445,9 +449,9 @@ export function MailImportOnboarding() {
               aria-label={t("mailImport.onboarding.range")}
               className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[13px] text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
             >
-              <option value="2w">2 {t("mailImport.range.2w")}</option>
-              <option value="1m">1 {t("mailImport.range.1m")}</option>
-              <option value="3m">3 {t("mailImport.range.3m")}</option>
+              <option value="2w">{t("mailImport.ranges.2w")}</option>
+              <option value="1m">{t("mailImport.ranges.1m")}</option>
+              <option value="3m">{t("mailImport.ranges.3m")}</option>
             </select>
             <Button
               type="button"

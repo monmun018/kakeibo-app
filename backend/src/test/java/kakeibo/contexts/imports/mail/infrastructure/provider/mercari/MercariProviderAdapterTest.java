@@ -82,6 +82,23 @@ class MercariProviderAdapterTest {
   }
 
   @Test
+  void acceptsNoReplySenderAddress() {
+    ExternalEmail trusted =
+        new ExternalEmail(
+            "synthetic-message",
+            OffsetDateTime.parse("2026-08-09T10:15:00+09:00"),
+            List.of("import@example.test"),
+            new HeaderAuthenticationEvidence(
+                "no-reply@mercari.jp", List.of(), "mercari.jp", true, true, true, false),
+            "synthetic-fingerprint",
+            "Mastercardでお支払いがありました",
+            "取引番号: MC-999\nご利用金額: 5,000円\nご利用日時: 2026年8月9日 10:15\n加盟店: Real Store\nポイント: 0円\n残高: 5,000円\nクレジット: 0円\n",
+            null);
+
+    assertThat(provider.process(trusted)).isInstanceOf(Parsed.class);
+  }
+
+  @Test
   void rejectsUntrustedMessageBeforeItsMalformedBodyCanBeParsed() {
     ExternalEmail untrusted =
         new ExternalEmail(
