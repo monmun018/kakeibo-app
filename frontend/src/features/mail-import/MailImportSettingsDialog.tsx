@@ -39,6 +39,7 @@ export function MailImportSettingsDialog({
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [rotateError, setRotateError] = useState("");
   const [checkFeedback, setCheckFeedback] = useState<string | null>(null);
   const [verificationSessionId, setVerificationSessionId] = useState<string | null>(null);
   const [showRotateConfirm, setShowRotateConfirm] = useState(false);
@@ -78,13 +79,19 @@ export function MailImportSettingsDialog({
   };
 
   const handleRotate = async () => {
-    await perform(async () => {
+    setBusy(true);
+    setRotateError("");
+    try {
       const next = await rotateConnection();
       onConnectionChange(next);
       setVerificationSessionId(null);
       setShowRotateConfirm(false);
       notification.success(t("mailImport.onboarding.rotateSuccess"));
-    });
+    } catch (reason) {
+      setRotateError(mailImportErrorMessage(reason, t, "mailImport.errors.connection"));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleCheck = async () => {
@@ -348,7 +355,10 @@ export function MailImportSettingsDialog({
                   <div className="flex items-center justify-between border-t border-[var(--color-border-subtle)] p-4 bg-[var(--color-surface-subtle)] shrink-0">
                     <button
                       type="button"
-                      onClick={() => setShowRotateConfirm(true)}
+                      onClick={() => {
+                        setRotateError("");
+                        setShowRotateConfirm(true);
+                      }}
                       disabled={busy}
                       className="text-[13px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-error-700)] flex items-center gap-1.5 transition-colors p-1"
                     >
@@ -369,7 +379,13 @@ export function MailImportSettingsDialog({
 
       {/* Rotate Alias Confirmation Dialog */}
       <Transition show={showRotateConfirm} as={Fragment}>
-        <Dialog onClose={() => setShowRotateConfirm(false)} className="relative z-50">
+        <Dialog
+          onClose={() => {
+            setShowRotateConfirm(false);
+            setRotateError("");
+          }}
+          className="relative z-50"
+        >
           <Transition.Child
             as={Fragment}
             enter="transition-opacity ease-out duration-200"
@@ -402,11 +418,24 @@ export function MailImportSettingsDialog({
                   <Dialog.Description className="mt-2 text-[14px] text-[var(--color-text-muted)] leading-relaxed">
                     {t("mailImport.onboarding.rotateConfirmDescription")}
                   </Dialog.Description>
+
+                  {rotateError ? (
+                    <p
+                      role="alert"
+                      className="body-sm mt-4 text-[var(--color-error-800)] bg-[var(--color-error-50)] p-3 rounded-[10px] border border-[var(--color-error-200)]"
+                    >
+                      {rotateError}
+                    </p>
+                  ) : null}
+
                   <div className="mt-5 flex justify-end gap-2">
                     <Button
                       type="button"
                       variant="secondary"
-                      onClick={() => setShowRotateConfirm(false)}
+                      onClick={() => {
+                        setShowRotateConfirm(false);
+                        setRotateError("");
+                      }}
                       disabled={busy}
                     >
                       {t("common.cancel")}
