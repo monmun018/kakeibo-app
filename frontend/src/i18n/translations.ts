@@ -1053,8 +1053,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         expenseCategoryRequired: "Choose an expense category.",
       },
       connectionStatus: {
-        ADDRESS_ISSUED: "Forwarding address issued",
-        VERIFICATION_READY: "Verification link ready",
+        ADDRESS_ISSUED: "Pending setup",
+        VERIFICATION_READY: "Ready to verify",
         VERIFICATION_OPENED: "Verification opened",
         SETUP_READY: "Ready to import",
         ACTIVE: "Active",
@@ -1067,17 +1067,17 @@ export const translations: Record<Locale, Record<string, any>> = {
         forwarding: "Forward supported transaction emails to {address}.",
         loading: "Loading email import…",
         createConnection: "Create forwarding address",
-        checkVerification: "Check verification",
+        checkVerification: "Check connection",
         checkNotFound:
-          "No verification email from Google found yet. Make sure you added the address in Gmail Forwarding settings and requested the confirmation code.",
-        checkSuccess: "Verification email found! Click 'Open verification' to approve.",
-        openVerification: "Open verification",
-        completeSetup: "Finish setup",
-        runTitle: "Start an import",
+          "No forwarding request detected from Gmail yet. Please make sure you added the address above in your Gmail Forwarding settings and try again.",
+        checkSuccess: "Forwarding request detected! Click 'Verify with Google' to complete authorization.",
+        openVerification: "Verify with Google",
+        completeSetup: "Complete setup",
+        runTitle: "Start import",
         range: "Period",
         startRun: "Start import",
         runStarted: "Import started.",
-        runUnavailable: "Finish email forwarding setup before starting an import.",
+        runUnavailable: "Complete email forwarding setup before starting an import.",
         copy: "Copy",
         copied: "Copied!",
         copyFailed: "Failed to copy to clipboard.",
@@ -1099,10 +1099,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         step1: "1. Copy your unique forwarding address above.",
         step2:
           "2. In Gmail, go to Settings > Forwarding and POP/IMAP > Add a forwarding address and paste this email.",
-        step3:
-          "3. Click 'Check verification' below. Once Google's confirmation email arrives, open the verification link to approve.",
+        step3: "3. Click 'Check connection' below, then open the verification link to authorize on Google.",
         step4:
-          "4. Create a Gmail filter to automatically forward receipt emails (e.g. from Mercari) to this address, then click 'Finish setup'.",
+          "4. Create a Gmail filter to automatically forward receipt emails to this address, then click 'Complete setup'.",
         statusLabel: "Connection status",
         addressLabel: "Forwarding address",
         close: "Close",
@@ -2221,9 +2220,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         expenseCategoryRequired: "支出カテゴリを選択してください。",
       },
       connectionStatus: {
-        ADDRESS_ISSUED: "転送先を発行済み",
-        VERIFICATION_READY: "確認リンクの準備完了",
-        VERIFICATION_OPENED: "確認を開きました",
+        ADDRESS_ISSUED: "設定待ち",
+        VERIFICATION_READY: "認証待ち",
+        VERIFICATION_OPENED: "認証を開きました",
         SETUP_READY: "インポート可能",
         ACTIVE: "有効",
         DISABLED: "無効",
@@ -2235,11 +2234,12 @@ export const translations: Record<Locale, Record<string, any>> = {
         forwarding: "対応する取引メールを {address} に転送してください。",
         loading: "メールインポートを読み込み中…",
         createConnection: "転送先を作成",
-        checkVerification: "確認をチェック",
+        checkVerification: "接続を確認",
         checkNotFound:
-          "Google からの確認メールがまだ見つかりません。Gmail の転送設定にアドレスを追加し、確認メールを送信したかご確認ください。",
-        checkSuccess: "確認メールが見つかりました。「確認を開く」をクリックして承認してください。",
-        openVerification: "確認を開く",
+          "Gmail からの転送リクエストがまだ確認できません。Gmail の転送設定に上記のアドレスを追加してから再度お試しください。",
+        checkSuccess:
+          "Gmail からの転送リクエストを確認しました。「Google で認証」をクリックして承認を完了してください。",
+        openVerification: "Google で認証",
         completeSetup: "設定を完了",
         runTitle: "インポートを開始",
         range: "期間",
@@ -2267,10 +2267,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         step1: "1. 上記の一意な転送先アドレスをコピーします。",
         step2:
           "2. Gmail の「すべての設定」>「メール転送と POP/IMAP」>「転送先アドレスを追加」で貼り付けます。",
-        step3:
-          "3. 下の「確認をチェック」をクリックします。Google からの確認メールを受信したら、確認リンクを開いて承認します。",
+        step3: "3. 下の「接続を確認」をクリックし、Google で承認を完了します。",
         step4:
-          "4. 取引メール（メルカリなど）をこのアドレスに自動転送するフィルタを作成し、「設定を完了」をクリックします。",
+          "4. 取引明細メールをこのアドレスに自動転送するフィルタを作成し、「設定を完了」をクリックします。",
         statusLabel: "接続ステータス",
         addressLabel: "転送先アドレス",
         close: "閉じる",
@@ -3386,9 +3385,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         expenseCategoryRequired: "Hãy chọn danh mục chi tiêu.",
       },
       connectionStatus: {
-        ADDRESS_ISSUED: "Đã tạo địa chỉ chuyển tiếp",
-        VERIFICATION_READY: "Đã sẵn sàng xác minh",
-        VERIFICATION_OPENED: "Đã mở xác minh",
+        ADDRESS_ISSUED: "Chờ thiết lập",
+        VERIFICATION_READY: "Chờ xác thực",
+        VERIFICATION_OPENED: "Đã mở xác thực",
         SETUP_READY: "Sẵn sàng nhập",
         ACTIVE: "Đang hoạt động",
         DISABLED: "Đã tắt",
@@ -3397,14 +3396,15 @@ export const translations: Record<Locale, Record<string, any>> = {
       onboarding: {
         eyebrow: "Nhập email",
         title: "Thiết lập chuyển tiếp email",
-        forwarding: "Chuyển tiếp email giao dịch được hỗ trợ đến {address}.",
+        forwarding: "Chuyển tiếp email giao dịch đến {address}.",
         loading: "Đang tải nhập email…",
         createConnection: "Tạo địa chỉ chuyển tiếp",
-        checkVerification: "Kiểm tra xác minh",
+        checkVerification: "Kiểm tra kết nối",
         checkNotFound:
-          "Chưa tìm thấy email xác minh từ Google. Hãy đảm bảo bạn đã dán địa chỉ vào Cài đặt chuyển tiếp của Gmail và yêu cầu gửi mã xác nhận.",
-        checkSuccess: "Đã tìm thấy email xác minh từ Google! Vui lòng bấm 'Mở xác minh' để cấp quyền.",
-        openVerification: "Mở xác minh",
+          "Chưa phát hiện yêu cầu liên kết từ Gmail. Bạn hãy thêm địa chỉ ở trên vào mục Chuyển tiếp của Gmail và thử lại nhé.",
+        checkSuccess:
+          "Đã nhận được yêu cầu liên kết từ Gmail! Bấm 'Xác thực với Google' để hoàn tất cấp quyền.",
+        openVerification: "Xác thực với Google",
         completeSetup: "Hoàn tất thiết lập",
         runTitle: "Bắt đầu nhập",
         range: "Khoảng thời gian",
@@ -3432,10 +3432,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         step1: "1. Sao chép địa chỉ chuyển tiếp duy nhất ở trên.",
         step2:
           "2. Vào Gmail > Cài đặt > Chuyển tiếp và POP/IMAP > Thêm địa chỉ chuyển tiếp và dán địa chỉ vừa copy.",
-        step3:
-          "3. Nhấn 'Kiểm tra xác minh' bên dưới. Khi nhận được email từ Google, bấm 'Mở xác minh' để cấp quyền trên Google.",
+        step3: "3. Nhấn 'Kiểm tra kết nối' bên dưới, sau đó xác thực cấp quyền trên Google.",
         step4:
-          "4. Tạo bộ lọc (filter) trên Gmail để tự động chuyển tiếp email hoá đơn (như Mercari) về địa chỉ này, sau đó bấm 'Hoàn tất thiết lập'.",
+          "4. Tạo bộ lọc (filter) trên Gmail để tự động chuyển tiếp email hoá đơn về địa chỉ này, sau đó bấm 'Hoàn tất thiết lập'.",
         statusLabel: "Trạng thái kết nối",
         addressLabel: "Địa chỉ email chuyển tiếp",
         close: "Đóng",
