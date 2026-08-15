@@ -324,9 +324,9 @@ export function MailImportOnboarding() {
                     <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">
                       {t("mailImport.onboarding.rotateConfirmTitle")}
                     </Dialog.Title>
-                    <p className="body-sm text-[var(--color-text-muted)] leading-relaxed">
+                    <Dialog.Description className="body-sm text-[var(--color-text-muted)] leading-relaxed">
                       {t("mailImport.onboarding.rotateConfirmDescription")}
-                    </p>
+                    </Dialog.Description>
 
                     {rotateError ? (
                       <p
