@@ -62,27 +62,37 @@ public final class MercariMessageParser {
    *     missing, malformed, or contradictory
    */
   public ProviderProcessingResult parse(ExternalEmail email) {
+    // Step 1: Normalize subject and resolve transaction type (canonical subject or body-based
+    // fallback)
     String subject = normalize(email.subject());
     String type = typeFor(subject);
     String body = normalizeBody(email.plainText(), email.sanitizedHtmlText());
-    if (type == null && body != null) type = typeForVariantSubject(subject, body);
+    if (type == null && body != null) {
+      type = typeForVariantSubject(subject, body);
+    }
     if (type == null) return new UnsupportedMessageType();
     if (body == null) return new ParseFailed();
 
+    // Step 2: Extract mandatory core transaction fields
     Optional<String> transactionId = capture(TRANSACTION_ID, body);
     Optional<String> merchant = capture(MERCHANT, body);
     Optional<BigDecimal> amount = amount(AMOUNT, body);
     Optional<OffsetDateTime> occurredAt = occurredAt(body);
-    if (transactionId.isEmpty() || merchant.isEmpty() || amount.isEmpty() || occurredAt.isEmpty())
+    if (transactionId.isEmpty() || merchant.isEmpty() || amount.isEmpty() || occurredAt.isEmpty()) {
       return new ParseFailed();
+    }
 
     BigDecimal totalAmount = amount.orElseThrow();
 
+    // Step 3: Validate payment funding source evidence (at least one funding label must be present)
     boolean hasPoints = hasLabel(HAS_POINTS, body);
     boolean hasBalance = hasLabel(HAS_BALANCE, body);
     boolean hasCredit = hasLabel(HAS_CREDIT, body);
-    if (!hasPoints && !hasBalance && !hasCredit) return new ParseFailed();
+    if (!hasPoints && !hasBalance && !hasCredit) {
+      return new ParseFailed();
+    }
 
+    // Step 4: Parse individual funding amounts, defaulting omitted labels to zero
     BigDecimal points = BigDecimal.ZERO;
     if (hasPoints) {
       Optional<BigDecimal> parsedPoints = amount(POINTS, body);
@@ -104,6 +114,7 @@ public final class MercariMessageParser {
       credit = parsedCredit.get();
     }
 
+    // Step 5: Construct immutable Parsed candidate with Tokyo timestamp and posting status
     Map<String, BigDecimal> funding = new LinkedHashMap<>();
     funding.put("POINTS", points);
     funding.put("BALANCE", balance);
@@ -181,8 +192,10 @@ public final class MercariMessageParser {
    */
   private static Optional<String> capture(Pattern pattern, String body) {
     Matcher matcher = pattern.matcher(body);
+    // Step 1: Find first match
     if (!matcher.find()) return Optional.empty();
     String value = matcher.group(1).trim();
+    // Step 2: Uniqueness check - reject if duplicate match occurs
     return matcher.find() ? Optional.empty() : Optional.of(value);
   }
 
@@ -207,23 +220,33 @@ public final class MercariMessageParser {
    */
   private static Optional<OffsetDateTime> occurredAt(String body) {
     Matcher matcher = OCCURRED_AT.matcher(body);
+    // Step 1: Scan for the first matching occurrence of the timestamp pattern
     if (!matcher.find()) return Optional.empty();
-    String group1 = matcher.group(1);
-    String group2 = matcher.group(2);
-    String group3 = matcher.group(3);
-    String group4 = matcher.group(4);
-    String group5 = matcher.group(5);
-    String group6 = matcher.group(6);
+
+    // Step 2: Extract date/time capture groups (Group 1: Year, 2: Month, 3: Day, 4: Hour, 5:
+    // Minute,
+    // 6: Second)
+    String yearGroup = matcher.group(1); // Group 1: Year (YYYY)
+    String monthGroup = matcher.group(2); // Group 2: Month (MM)
+    String dayGroup = matcher.group(3); // Group 3: Day (DD)
+    String hourGroup = matcher.group(4); // Group 4: Hour (HH)
+    String minuteGroup = matcher.group(5); // Group 5: Minute (mm)
+    String secondGroup = matcher.group(6); // Group 6: Optional Seconds (ss)
+
+    // Step 3: Uniqueness check - fail closed if a duplicate timestamp label occurs in the body
     if (matcher.find()) return Optional.empty();
+
+    // Step 4: Parse components into LocalDateTime in Asia/Tokyo zone (defaulting seconds to 0 if
+    // absent)
     try {
-      int second = group6 != null ? Integer.parseInt(group6) : 0;
+      int second = secondGroup != null ? Integer.parseInt(secondGroup) : 0;
       return Optional.of(
           LocalDateTime.of(
-                  Integer.parseInt(group1),
-                  Integer.parseInt(group2),
-                  Integer.parseInt(group3),
-                  Integer.parseInt(group4),
-                  Integer.parseInt(group5),
+                  Integer.parseInt(yearGroup),
+                  Integer.parseInt(monthGroup),
+                  Integer.parseInt(dayGroup),
+                  Integer.parseInt(hourGroup),
+                  Integer.parseInt(minuteGroup),
                   second)
               .atZone(TOKYO)
               .toOffsetDateTime());
