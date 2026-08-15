@@ -43,27 +43,25 @@ public class JpaMailVerificationRepository implements MailVerificationRepository
       String fingerprint,
       OffsetDateTime expiresAt,
       OffsetDateTime createdAt) {
-    return requiresNew.execute(
-        ignored -> {
-          var connection = connections.findLockedById(expectedConnection.id()).orElse(null);
-          if (connection == null
-              || !connection.getUserId().equals(expectedConnection.userId())
-              || !connection.getImportId().equals(expectedConnection.importId())
-              || !(ConnectionStatus.ADDRESS_ISSUED.name().equals(connection.getStatus())
-                  || ConnectionStatus.VERIFICATION_READY.name().equals(connection.getStatus())))
-            return Optional.empty();
-          MailImportVerificationSessionEntity session = new MailImportVerificationSessionEntity();
-          session.setId(UuidCreator.getTimeOrderedEpoch());
-          session.setConnectionId(connection.getId());
-          session.setMessageId(messageId);
-          session.setMessageInternalDate(messageInternalDate);
-          session.setLinkFingerprint(fingerprint);
-          session.setExpiresAt(expiresAt);
-          session.setCreatedAt(createdAt);
-          connection.setStatus(ConnectionStatus.VERIFICATION_READY.name());
-          connections.save(connection);
-          return Optional.of(session(sessions.save(session)));
-        });
+    var connection = connections.findLockedById(expectedConnection.id()).orElse(null);
+    if (connection == null
+        || !connection.getUserId().equals(expectedConnection.userId())
+        || !connection.getImportId().equals(expectedConnection.importId())
+        || !(ConnectionStatus.ADDRESS_ISSUED.name().equals(connection.getStatus())
+            || ConnectionStatus.VERIFICATION_READY.name().equals(connection.getStatus()))) {
+      return Optional.empty();
+    }
+    MailImportVerificationSessionEntity session = new MailImportVerificationSessionEntity();
+    session.setId(UuidCreator.getTimeOrderedEpoch());
+    session.setConnectionId(connection.getId());
+    session.setMessageId(messageId);
+    session.setMessageInternalDate(messageInternalDate);
+    session.setLinkFingerprint(fingerprint);
+    session.setExpiresAt(expiresAt);
+    session.setCreatedAt(createdAt);
+    connection.setStatus(ConnectionStatus.VERIFICATION_READY.name());
+    connections.save(connection);
+    return Optional.of(session(sessions.save(session)));
   }
 
   @Override

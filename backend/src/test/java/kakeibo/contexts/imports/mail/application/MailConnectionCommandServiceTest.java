@@ -80,6 +80,23 @@ class MailConnectionCommandServiceTest {
         .thenReturn(List.of(email(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"), true)));
     when(googleVerificationClient.confirm(URI.create("https://mail.google.com/verification")))
         .thenReturn(true);
+    when(verifications.recordVerificationIfCurrent(
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any()))
+        .thenReturn(
+            java.util.Optional.of(
+                new MailVerificationRepository.VerificationSession(
+                    UUID.randomUUID(),
+                    connection.id(),
+                    "gmail-id",
+                    OffsetDateTime.parse("2026-08-08T23:00:00Z"),
+                    "fingerprint",
+                    OffsetDateTime.now().plusMinutes(10),
+                    null)));
 
     var result = service.checkVerification(USER_ID);
 

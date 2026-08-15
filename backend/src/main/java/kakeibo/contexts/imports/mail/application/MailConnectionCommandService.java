@@ -1,6 +1,5 @@
 package kakeibo.contexts.imports.mail.application;
 
-import jakarta.transaction.Transactional;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -24,7 +23,11 @@ import kakeibo.contexts.imports.mail.domain.run.ImportWindow;
 import kakeibo.platform.config.MailImportProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Owns opt-in forwarding alias issuance and automated one-time verification. */
 @Service
@@ -42,7 +45,45 @@ public class MailConnectionCommandService {
   private final SecureRandom random = new SecureRandom();
   private final EmailRoutingResolver routing = new EmailRoutingResolver();
 
+  private final TransactionTemplate transactionTemplate;
+
   /** Creates the onboarding workflow over separate connection and verification persistence. */
+  @Autowired
+  public MailConnectionCommandService(
+      MailConnectionRepository connections,
+      MailVerificationRepository verifications,
+      EmailInboxPort inbox,
+      GoogleVerificationClient googleVerificationClient,
+      MailImportProperties properties,
+      Clock clock,
+      PlatformTransactionManager transactionManager) {
+    this(
+        connections,
+        verifications,
+        inbox,
+        googleVerificationClient,
+        properties,
+        clock,
+        new TransactionTemplate(transactionManager));
+  }
+
+  public MailConnectionCommandService(
+      MailConnectionRepository connections,
+      MailVerificationRepository verifications,
+      EmailInboxPort inbox,
+      GoogleVerificationClient googleVerificationClient,
+      MailImportProperties properties,
+      Clock clock,
+      TransactionTemplate transactionTemplate) {
+    this.connections = connections;
+    this.verifications = verifications;
+    this.inbox = inbox;
+    this.googleVerificationClient = googleVerificationClient;
+    this.properties = properties;
+    this.clock = clock;
+    this.transactionTemplate = transactionTemplate;
+  }
+
   public MailConnectionCommandService(
       MailConnectionRepository connections,
       MailVerificationRepository verifications,
@@ -50,12 +91,21 @@ public class MailConnectionCommandService {
       GoogleVerificationClient googleVerificationClient,
       MailImportProperties properties,
       Clock clock) {
-    this.connections = connections;
-    this.verifications = verifications;
-    this.inbox = inbox;
-    this.googleVerificationClient = googleVerificationClient;
-    this.properties = properties;
-    this.clock = clock;
+    this(
+        connections,
+        verifications,
+        inbox,
+        googleVerificationClient,
+        properties,
+        clock,
+        new TransactionTemplate() {
+          @Override
+          public <T> T execute(
+              org.springframework.transaction.support.TransactionCallback<T> action) {
+            return action.doInTransaction(
+                new org.springframework.transaction.support.SimpleTransactionStatus());
+          }
+        });
   }
 
   /**
@@ -76,8 +126,7 @@ public class MailConnectionCommandService {
    * When matching evidence is found, it automatically executes Google's confirmation request via
    * HTTP client and advances the connection directly to {@link ConnectionStatus#SETUP_READY}.
    */
-  @org.springframework.transaction.annotation.Transactional(
-      propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+  @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
   public VerificationCheckResult checkVerification(UUID userId) {
     enabled();
     var c = current(userId);
@@ -121,26 +170,50 @@ public class MailConnectionCommandService {
       return new VerificationCheckResult(null, c.status(), false);
     }
 
-    // Persist verification session record for auditability
-    verifications.recordVerificationIfCurrent(
-        c,
-        e.externalMessageId(),
-        e.internalDate(),
-        hash(link.toString()),
-        now().plusMinutes(10),
-        now());
+    // Persist verification record and transition connection status atomically in a short
+    // transaction
+    boolean persisted =
+        Boolean.TRUE.equals(
+            transactionTemplate.execute(
+                status ->
+                    persistSuccessfulVerification(
+                        c,
+                        e.externalMessageId(),
+                        e.internalDate(),
+                        hash(link.toString()),
+                        now().plusMinutes(10),
+                        now())));
 
-    // Advance connection lifecycle directly to SETUP_READY
-    connections.update(
-        new MailConnectionRepository.Connection(
-            c.id(),
-            c.userId(),
-            c.importId(),
-            ConnectionStatus.SETUP_READY,
-            c.createdAt(),
-            c.rotatedAt()));
+    if (!persisted) {
+      log.warn("Failed to persist verification session for user: {}", userId);
+      return new VerificationCheckResult(null, c.status(), false);
+    }
 
     return new VerificationCheckResult(null, ConnectionStatus.SETUP_READY, true);
+  }
+
+  private boolean persistSuccessfulVerification(
+      MailConnectionRepository.Connection connection,
+      String messageId,
+      OffsetDateTime messageInternalDate,
+      String linkHash,
+      OffsetDateTime expiresAt,
+      OffsetDateTime now) {
+    var sessionOpt =
+        verifications.recordVerificationIfCurrent(
+            connection, messageId, messageInternalDate, linkHash, expiresAt, now);
+    if (sessionOpt.isEmpty()) {
+      return false;
+    }
+    connections.update(
+        new MailConnectionRepository.Connection(
+            connection.id(),
+            connection.userId(),
+            connection.importId(),
+            ConnectionStatus.SETUP_READY,
+            connection.createdAt(),
+            connection.rotatedAt()));
+    return true;
   }
 
   /**
