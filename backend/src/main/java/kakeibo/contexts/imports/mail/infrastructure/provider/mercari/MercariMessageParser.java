@@ -62,8 +62,7 @@ public final class MercariMessageParser {
    *     missing, malformed, or contradictory
    */
   public ProviderProcessingResult parse(ExternalEmail email) {
-    // Step 1: Normalize subject and resolve transaction type (canonical subject or body-based
-    // fallback)
+    // Step 1: Normalize subject and resolve transaction type
     String subject = normalize(email.subject());
     String type = typeFor(subject);
     String body = normalizeBody(email.plainText(), email.sanitizedHtmlText());
@@ -223,9 +222,7 @@ public final class MercariMessageParser {
     // Step 1: Scan for the first matching occurrence of the timestamp pattern
     if (!matcher.find()) return Optional.empty();
 
-    // Step 2: Extract date/time capture groups (Group 1: Year, 2: Month, 3: Day, 4: Hour, 5:
-    // Minute,
-    // 6: Second)
+    // Step 2: Extract date and time components
     String yearGroup = matcher.group(1); // Group 1: Year (YYYY)
     String monthGroup = matcher.group(2); // Group 2: Month (MM)
     String dayGroup = matcher.group(3); // Group 3: Day (DD)
@@ -233,11 +230,10 @@ public final class MercariMessageParser {
     String minuteGroup = matcher.group(5); // Group 5: Minute (mm)
     String secondGroup = matcher.group(6); // Group 6: Optional Seconds (ss)
 
-    // Step 3: Uniqueness check - fail closed if a duplicate timestamp label occurs in the body
+    // Step 3: Uniqueness check - fail closed if a duplicate timestamp label occurs
     if (matcher.find()) return Optional.empty();
 
-    // Step 4: Parse components into LocalDateTime in Asia/Tokyo zone (defaulting seconds to 0 if
-    // absent)
+    // Step 4: Construct Tokyo-zoned timestamp (defaulting omitted seconds to 0)
     try {
       int second = secondGroup != null ? Integer.parseInt(secondGroup) : 0;
       return Optional.of(
