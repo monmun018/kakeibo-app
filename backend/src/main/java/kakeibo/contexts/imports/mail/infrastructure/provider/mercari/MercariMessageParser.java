@@ -21,15 +21,24 @@ import kakeibo.contexts.imports.mail.application.port.UnsupportedMessageType;
 public final class MercariMessageParser {
   private static final ZoneId TOKYO = ZoneId.of("Asia/Tokyo");
   private static final Pattern TRANSACTION_ID = Pattern.compile("(?m)^取引番号\\s*[:：]\\s*(\\S+)\\s*$");
-  private static final Pattern AMOUNT = Pattern.compile("(?m)^ご利用金額\\s*[:：]\\s*([0-9,]+)円\\s*$");
+  private static final Pattern AMOUNT =
+      Pattern.compile(
+          "(?m)^(?:取引金額合計|決済金額|ご利用金額|支払い金額(?:\\(税込\\)|（税込）)?)\\s*[:：]\\s*[￥¥]?\\s*([0-9,]+)(?:円)?\\s*$");
   private static final Pattern OCCURRED_AT =
       Pattern.compile(
-          "(?m)^ご利用日時\\s*[:：]\\s*(\\d{4})年(\\d{1,2})月(\\d{1,2})日\\s+(\\d{1,2}):(\\d{2})\\s*$");
+          "(?m)^(?:取引日時|決済日時|ご利用日時)\\s*[:：]\\s*(\\d{4})[/年](\\d{1,2})[/月](\\d{1,2})[日\\s]+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?\\s*$");
   private static final Pattern MERCHANT =
-      Pattern.compile("(?m)^加盟店\\s*[:：]\\s*(\\S(?:.*\\S)?)\\s*$");
-  private static final Pattern POINTS = Pattern.compile("(?m)^ポイント\\s*[:：]\\s*([0-9,]+)円\\s*$");
-  private static final Pattern BALANCE = Pattern.compile("(?m)^残高\\s*[:：]\\s*([0-9,]+)円\\s*$");
-  private static final Pattern CREDIT = Pattern.compile("(?m)^クレジット\\s*[:：]\\s*([0-9,]+)円\\s*$");
+      Pattern.compile("(?m)^(?:店舗名|加盟店|ネットショップ)\\s*[:：]\\s*(\\S(?:.*\\S)?)\\s*$");
+  private static final Pattern POINTS =
+      Pattern.compile("(?m)^(?>(?:\\s*└\\s*)?ポイント)\\s*[:：]\\s*[￥¥P]?\\s*([0-9,]+)(?:円)?\\s*$");
+  private static final Pattern BALANCE =
+      Pattern.compile("(?m)^(?>(?:\\s*└\\s*)?残高)\\s*[:：]\\s*[￥¥]?\\s*([0-9,]+)(?:円)?\\s*$");
+  private static final Pattern CREDIT =
+      Pattern.compile("(?m)^(?>(?:\\s*└\\s*)?クレジット)\\s*[:：]\\s*[￥¥]?\\s*([0-9,]+)(?:円)?\\s*$");
+
+  private static final Pattern HAS_POINTS = Pattern.compile("(?m)^(?>(?:\\s*└\\s*)?ポイント)\\s*[:：]");
+  private static final Pattern HAS_BALANCE = Pattern.compile("(?m)^(?>(?:\\s*└\\s*)?残高)\\s*[:：]");
+  private static final Pattern HAS_CREDIT = Pattern.compile("(?m)^(?>(?:\\s*└\\s*)?クレジット)\\s*[:：]");
 
   /**
    * Parses one trusted email, returning a terminal parse result without inferring absent values.
@@ -38,33 +47,50 @@ public final class MercariMessageParser {
     String type = typeFor(normalize(email.subject()));
     if (type == null) return new UnsupportedMessageType();
     String body = normalizeBody(email.plainText(), email.sanitizedHtmlText());
-    if (body == null || !requiredLabelsOccurExactlyOnce(body)) return new ParseFailed();
+    if (body == null) return new ParseFailed();
 
     Optional<String> transactionId = capture(TRANSACTION_ID, body);
     Optional<String> merchant = capture(MERCHANT, body);
     Optional<BigDecimal> amount = amount(AMOUNT, body);
     Optional<OffsetDateTime> occurredAt = occurredAt(body);
-    Optional<BigDecimal> points = amount(POINTS, body);
-    Optional<BigDecimal> balance = amount(BALANCE, body);
-    Optional<BigDecimal> credit = amount(CREDIT, body);
-    if (transactionId.isEmpty()
-        || merchant.isEmpty()
-        || amount.isEmpty()
-        || occurredAt.isEmpty()
-        || points.isEmpty()
-        || balance.isEmpty()
-        || credit.isEmpty()) return new ParseFailed();
+    if (transactionId.isEmpty() || merchant.isEmpty() || amount.isEmpty() || occurredAt.isEmpty())
+      return new ParseFailed();
+
+    BigDecimal totalAmount = amount.orElseThrow();
+
+    BigDecimal points = BigDecimal.ZERO;
+    if (hasLabel(HAS_POINTS, body)) {
+      Optional<BigDecimal> parsedPoints = amount(POINTS, body);
+      if (parsedPoints.isEmpty()) return new ParseFailed();
+      points = parsedPoints.get();
+    }
+
+    BigDecimal balance = BigDecimal.ZERO;
+    if (hasLabel(HAS_BALANCE, body)) {
+      Optional<BigDecimal> parsedBalance = amount(BALANCE, body);
+      if (parsedBalance.isEmpty()) return new ParseFailed();
+      balance = parsedBalance.get();
+    }
+
+    BigDecimal credit = BigDecimal.ZERO;
+    if (hasLabel(HAS_CREDIT, body)) {
+      Optional<BigDecimal> parsedCredit = amount(CREDIT, body);
+      if (parsedCredit.isEmpty()) return new ParseFailed();
+      credit = parsedCredit.get();
+    } else if (!hasLabel(HAS_POINTS, body) && !hasLabel(HAS_BALANCE, body)) {
+      credit = totalAmount;
+    }
 
     Map<String, BigDecimal> funding = new LinkedHashMap<>();
-    funding.put("POINTS", points.orElseThrow());
-    funding.put("BALANCE", balance.orElseThrow());
-    funding.put("CREDIT", credit.orElseThrow());
+    funding.put("POINTS", points);
+    funding.put("BALANCE", balance);
+    funding.put("CREDIT", credit);
     OffsetDateTime timestamp = occurredAt.orElseThrow();
     return new Parsed(
         "MERCARI",
         type,
         transactionId.orElseThrow(),
-        amount.orElseThrow(),
+        totalAmount,
         Currency.getInstance("JPY"),
         timestamp,
         timestamp.toLocalDate(),
@@ -75,6 +101,10 @@ public final class MercariMessageParser {
         "MERCARD_AUTHORIZATION".equals(type) ? "pending" : "posted");
   }
 
+  private static boolean hasLabel(Pattern pattern, String body) {
+    return pattern.matcher(body).find();
+  }
+
   private static String typeFor(String subject) {
     return switch (subject) {
       case "iD決済でお支払いがありました" -> "ID_PAYMENT";
@@ -82,6 +112,7 @@ public final class MercariMessageParser {
       case "コード決済でお支払いがありました" -> "CODE_PAYMENT";
       case "ネット決済でお支払いがありました" -> "ONLINE_PAYMENT";
       case "メルカードのご利用がありました" -> "MERCARD_AUTHORIZATION";
+      case "Apple Payでお支払いがありました" -> "APPLE_PAY_PAYMENT";
       default -> null;
     };
   }
@@ -120,31 +151,27 @@ public final class MercariMessageParser {
   private static Optional<OffsetDateTime> occurredAt(String body) {
     Matcher matcher = OCCURRED_AT.matcher(body);
     if (!matcher.find()) return Optional.empty();
+    String group1 = matcher.group(1);
+    String group2 = matcher.group(2);
+    String group3 = matcher.group(3);
+    String group4 = matcher.group(4);
+    String group5 = matcher.group(5);
+    String group6 = matcher.group(6);
+    if (matcher.find()) return Optional.empty();
     try {
+      int second = group6 != null ? Integer.parseInt(group6) : 0;
       return Optional.of(
           LocalDateTime.of(
-                  Integer.parseInt(matcher.group(1)),
-                  Integer.parseInt(matcher.group(2)),
-                  Integer.parseInt(matcher.group(3)),
-                  Integer.parseInt(matcher.group(4)),
-                  Integer.parseInt(matcher.group(5)))
+                  Integer.parseInt(group1),
+                  Integer.parseInt(group2),
+                  Integer.parseInt(group3),
+                  Integer.parseInt(group4),
+                  Integer.parseInt(group5),
+                  second)
               .atZone(TOKYO)
               .toOffsetDateTime());
     } catch (RuntimeException exception) {
       return Optional.empty();
     }
-  }
-
-  /**
-   * Requires each contractual label once so a message cannot silently select one conflicting row.
-   */
-  private static boolean requiredLabelsOccurExactlyOnce(String body) {
-    return java.util.stream.Stream.of("取引番号", "加盟店", "ご利用金額", "ご利用日時", "ポイント", "残高", "クレジット")
-        .allMatch(label -> labelCount(body, label) == 1);
-  }
-
-  private static long labelCount(String body, String label) {
-    Pattern pattern = Pattern.compile("(?m)^" + Pattern.quote(label) + "\\s*[:：]");
-    return pattern.matcher(body).results().count();
   }
 }
