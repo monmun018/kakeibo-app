@@ -101,6 +101,19 @@ describe("bffRequest", () => {
     expect(headers.get("Content-Type")).toBe("application/vnd.api+json");
   });
 
+  it.each(["POST", "PATCH", "PUT", "DELETE"])(
+    "sets JSON Content-Type for a bodyless %s mutation",
+    async (method) => {
+      bffFetch.mockResolvedValue(new Response(null, { status: 204 }));
+
+      await bffRequest("/items/1", { method });
+
+      const callArgs = bffFetch.mock.calls[0];
+      expect(callArgs[1].body).toBeUndefined();
+      expect((callArgs[1].headers as Headers).get("Content-Type")).toBe("application/json");
+    },
+  );
+
   it("passes FormData body unchanged without setting Content-Type", async () => {
     bffFetch.mockResolvedValue(new Response(JSON.stringify({ id: "receipt-1" }), { status: 200 }));
 
