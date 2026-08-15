@@ -353,6 +353,29 @@ class MailImportRedirectNonceIntegrationTest {
             });
   }
 
+  @Test
+  void rotateRetiresCurrentConnectionAndIssuesNewOneWithoutUniqueConstraintViolation() {
+    UUID owner = user("rotate-test@example.test");
+    JpaMailConnectionRepository store =
+        new JpaMailConnectionRepository(connections, transactionManager);
+    MailConnectionCommandService service =
+        proxiedService(store, Mockito.mock(EmailInboxPort.class));
+
+    var initial = service.createOrGet(owner);
+    assertThat(initial.status().name()).isEqualTo("ADDRESS_ISSUED");
+
+    var rotated = service.rotate(owner);
+    assertThat(rotated.status().name()).isEqualTo("ADDRESS_ISSUED");
+    assertThat(rotated.forwardingAddress()).isNotEqualTo(initial.forwardingAddress());
+
+    entityManager.clear();
+    var allConnections = connections.findAll();
+    assertThat(allConnections)
+        .filteredOn(c -> c.getUserId().equals(owner))
+        .extracting(MailImportConnectionEntity::getStatus)
+        .containsExactlyInAnyOrder("ROTATED", "ADDRESS_ISSUED");
+  }
+
   private int consumeAfterBarrier(
       UUID owner, String hash, CountDownLatch ready, CountDownLatch start)
       throws InterruptedException {

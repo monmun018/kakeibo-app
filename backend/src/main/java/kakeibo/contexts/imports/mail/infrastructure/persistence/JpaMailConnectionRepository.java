@@ -59,7 +59,7 @@ public class JpaMailConnectionRepository implements MailConnectionRepository {
     e.setImportId(importId);
     e.setStatus(ConnectionStatus.ADDRESS_ISSUED.name());
     e.setCreatedAt(createdAt);
-    return connection(connections.save(e));
+    return connection(connections.saveAndFlush(e));
   }
 
   /**
@@ -71,7 +71,7 @@ public class JpaMailConnectionRepository implements MailConnectionRepository {
     MailImportConnectionEntity e = connections.findLockedById(c.id()).orElseThrow();
     e.setStatus(c.status().name());
     e.setRotatedAt(c.rotatedAt());
-    connections.save(e);
+    connections.saveAndFlush(e);
   }
 
   /** Maps persisted connection state without exposing the JPA entity. */
