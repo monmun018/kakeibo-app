@@ -8,7 +8,7 @@ import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEviden
 /** Defines the non-negotiable sender authentication evidence for Mercari notifications. */
 public final class MercariAuthenticityPolicy {
   private static final Set<String> ALLOWED_FROM =
-      Set.of("notice@mercari.jp", "info@mercari.jp", "noreply@mercari.jp");
+      Set.of("notice@mercari.jp", "info@mercari.jp", "noreply@mercari.jp", "no-reply@mercari.jp");
 
   /** Returns whether the normalized From address identifies Mercari without inspecting its body. */
   public boolean hasAllowedFrom(ExternalEmail email) {

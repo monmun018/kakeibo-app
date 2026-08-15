@@ -56,11 +56,11 @@ public class GmailInboxAdapter implements EmailInboxPort {
   private static final Set<String> TRUSTED_AUTHSERV_IDS = Set.of("mx.google.com");
   private static final Pattern DKIM =
       Pattern.compile(
-          "(?:^|;)\\s*dkim=(pass|fail)\\b(?:(?!;).)*?\\bheader\\.d=([^\\s;]+)",
+          "(?:^|;)\\s*dkim=(pass|fail)\\b(?:(?!;).)*?\\bheader\\.[di]=@?([^\\s;]+)",
           Pattern.CASE_INSENSITIVE);
   private static final Pattern DMARC =
       Pattern.compile(
-          "(?:^|;)\\s*dmarc=(pass|fail)\\b(?:(?!;).)*?\\bheader\\.from=([^\\s;]+)",
+          "(?:^|;)\\s*dmarc=(pass|fail)\\b(?:(?!;).)*?\\bheader\\.from=@?([^\\s;]+)",
           Pattern.CASE_INSENSITIVE);
   private final Gmail gmail;
   private final GmailMimeDecoder decoder;
