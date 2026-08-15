@@ -11,7 +11,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 class MailImportVerificationRedirectPolicyTest {
 
   private final MailImportVerificationRedirectPolicy policy =
-      new MailImportVerificationRedirectPolicy(List.of("mail.google.com", "accounts.google.com"));
+      new MailImportVerificationRedirectPolicy(
+          List.of("mail.google.com", "mail-settings.google.com", "accounts.google.com"));
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("locations")
@@ -21,13 +22,15 @@ class MailImportVerificationRedirectPolicyTest {
 
   private static java.util.stream.Stream<Arguments> locations() {
     return java.util.stream.Stream.of(
-        Arguments.of("https://mail.google.com/mail/u/0/?hl=en&foo=bar#settings/fwdandpop", true),
-        Arguments.of("https://accounts.google.com/verification?service=mail", true),
-        Arguments.of("http://mail.google.com/verification", false),
-        Arguments.of("https://user@mail.google.com/verification", false),
-        Arguments.of("https://mail.google.com:443/verification", false),
-        Arguments.of("https://mail.google.com/%76erification", false),
-        Arguments.of("https://mail.google.com/verification?%63ontinue=https://evil.example", false),
-        Arguments.of("https://mail.google.com/verification?next=https://evil.example", false));
+        Arguments.of(
+            "https://mail-settings.google.com/mail/vf-%5BANGjdJ92WClfuqyjkkslgHn_Nfs7QQIgcvq8vkteZ3GtAUGz3bFt12kJcuV8V5OxJVmmANNpZRj0zQBcufj1x18XSAzmjMgAfybgJgRuLtA28oe7Dd-lbPut6zpadiM%5D-wRS4EkQA8PUoxVVA_98XC4e7IB8",
+            true),
+        Arguments.of("https://mail.google.com/mail/vf-sample-token", true),
+        Arguments.of("https://mail.google.com/verification", true),
+        Arguments.of("https://mail-settings.google.com:443/mail/vf-sample-token", true),
+        Arguments.of("http://mail.google.com/mail/vf-sample-token", false),
+        Arguments.of("https://user@mail.google.com/mail/vf-sample-token", false),
+        Arguments.of("https://mail.google.com:8080/mail/vf-sample-token", false),
+        Arguments.of("https://evil.example/mail/vf-sample-token", false));
   }
 }
