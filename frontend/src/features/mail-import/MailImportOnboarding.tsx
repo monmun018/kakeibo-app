@@ -290,7 +290,8 @@ export function MailImportOnboarding() {
 
           {/* State-dependent CTA Actions */}
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            {connection.status === "ADDRESS_ISSUED" ? (
+            {connection.status === "ADDRESS_ISSUED" ||
+            (connection.status === "VERIFICATION_READY" && !verificationSessionId) ? (
               <Button type="button" loading={busy} onClick={() => void handleCheck()} className="h-11 px-5">
                 {t("mailImport.onboarding.checkVerification")}
               </Button>

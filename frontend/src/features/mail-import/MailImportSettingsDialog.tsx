@@ -248,7 +248,9 @@ export function MailImportSettingsDialog({
                             {t(`mailImport.connectionStatus.${connection.status}`)}
                           </p>
                           <p className="text-[12px] text-[var(--color-success-800)] mt-0.5 leading-relaxed">
-                            {t("mailImport.onboarding.activeDescription")}
+                            {connection.status === "ACTIVE"
+                              ? t("mailImport.onboarding.activeDescription")
+                              : t("mailImport.onboarding.setupReadyDescription")}
                           </p>
                         </div>
                       </div>
@@ -268,7 +270,8 @@ export function MailImportSettingsDialog({
                         </div>
 
                         <div className="flex flex-wrap gap-2 pt-1">
-                          {connection.status === "ADDRESS_ISSUED" ? (
+                          {connection.status === "ADDRESS_ISSUED" ||
+                          (connection.status === "VERIFICATION_READY" && !verificationSessionId) ? (
                             <Button
                               type="button"
                               loading={busy}

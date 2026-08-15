@@ -96,25 +96,22 @@ describe("Mail import onboarding and runs", () => {
     });
     render(<MailImportOnboarding />);
 
-    // Should render inline onboarding title
     expect(await screen.findByText("mailImport.onboarding.title")).toBeInTheDocument();
     expect(screen.getByText("mailImport.onboarding.stepsTitle")).toBeInTheDocument();
 
-    // Check verification button is present
     const checkBtn = screen.getByRole("button", { name: "mailImport.onboarding.checkVerification" });
     await userEvent.click(checkBtn);
 
-    // Feedback message should appear when not found
     expect(await screen.findByText("mailImport.onboarding.checkNotFound")).toBeInTheDocument();
   });
 
-  it("uses the BFF redirect path after verification in inline onboarding", async () => {
+  it("recovers gracefully on page reload at VERIFICATION_READY without getting stuck", async () => {
     const assign = vi.fn();
     Object.defineProperty(window, "location", { configurable: true, value: { assign } });
     api.getConnection.mockResolvedValue({
       connectionId: "connection-1",
       forwardingAddress: "kakeibo+abc@example.test",
-      status: "ADDRESS_ISSUED",
+      status: "VERIFICATION_READY",
     });
     api.checkVerification.mockResolvedValue({
       sessionId: "verification-session-1",
@@ -123,17 +120,22 @@ describe("Mail import onboarding and runs", () => {
     });
     render(<MailImportOnboarding />);
 
-    // Click check verification
-    await userEvent.click(
-      await screen.findByRole("button", { name: "mailImport.onboarding.checkVerification" }),
-    );
+    // Because session id was lost on reload, Check verification is rendered so user can regain session
+    const checkBtn = await screen.findByRole("button", {
+      name: "mailImport.onboarding.checkVerification",
+    });
+    expect(checkBtn).toBeInTheDocument();
 
-    // Open verification button becomes available
+    // User clicks check verification
+    await userEvent.click(checkBtn);
+
+    // Open verification is now revealed
     const openBtn = await screen.findByRole("button", {
       name: "mailImport.onboarding.openVerification",
     });
-    await userEvent.click(openBtn);
+    expect(openBtn).toBeInTheDocument();
 
+    await userEvent.click(openBtn);
     await waitFor(() => expect(api.openVerification).toHaveBeenCalledWith("verification-session-1"));
     expect(assign).toHaveBeenCalledWith("/api/mail-import/verification/a/redirect");
   });
@@ -168,13 +170,10 @@ describe("Mail import onboarding and runs", () => {
     });
     render(<MailImportOnboarding />);
 
-    // Click rotate address
     await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.rotate" }));
 
-    // Confirmation dialog appears
     expect(await screen.findByText("mailImport.onboarding.rotateConfirmTitle")).toBeInTheDocument();
 
-    // Confirm rotate
     await userEvent.click(screen.getByRole("button", { name: "mailImport.onboarding.rotateConfirmAction" }));
 
     await waitFor(() => expect(api.rotateConnection).toHaveBeenCalled());
@@ -189,7 +188,6 @@ describe("Mail import onboarding and runs", () => {
     });
     render(<MailImportOnboarding />);
 
-    // Compact bar rendered with settings button
     expect(await screen.findByRole("button", { name: "mailImport.onboarding.settings" })).toBeInTheDocument();
 
     const startBtn = screen.getByRole("button", { name: "mailImport.onboarding.startRun" });
@@ -199,7 +197,20 @@ describe("Mail import onboarding and runs", () => {
     expect(api.createRun).toHaveBeenCalledWith("2w");
   });
 
-  it("opens settings dialog from compact bar and shows active status banner without check button", async () => {
+  it("opens settings dialog and differentiates SETUP_READY from ACTIVE descriptions", async () => {
+    api.getConnection.mockResolvedValue({
+      connectionId: "connection-1",
+      forwardingAddress: "kakeibo+abc@example.test",
+      status: "SETUP_READY",
+    });
+    const { unmount } = render(<MailImportOnboarding />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.settings" }));
+
+    expect(await screen.findByText("mailImport.onboarding.setupReadyDescription")).toBeInTheDocument();
+
+    unmount();
+
     api.getConnection.mockResolvedValue({
       connectionId: "connection-1",
       forwardingAddress: "kakeibo+abc@example.test",
@@ -209,11 +220,7 @@ describe("Mail import onboarding and runs", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.settings" }));
 
-    // Settings dialog is open
-    expect(await screen.findByText("mailImport.onboarding.settingsTitle")).toBeInTheDocument();
-    expect(screen.getByText("mailImport.onboarding.activeDescription")).toBeInTheDocument();
-
-    // No redundant check verification button
+    expect(await screen.findByText("mailImport.onboarding.activeDescription")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "mailImport.onboarding.checkVerification" }),
     ).not.toBeInTheDocument();

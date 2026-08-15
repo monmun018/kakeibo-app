@@ -1082,7 +1082,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         copied: "Copied!",
         copyFailed: "Failed to copy to clipboard.",
         recheck: "Check again",
-        activeDescription: "Email forwarding is active. You can start importing transactions now.",
+        activeDescription: "Email forwarding is active and processing transaction receipts.",
+        setupReadyDescription:
+          "Setup is complete and your forwarding connection is ready. Start an import run to scan your forwarded emails.",
         rotate: "Change address",
         rotatePrompt: "Change forwarding address?",
         rotateConfirmTitle: "Change forwarding address?",
@@ -2248,7 +2250,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         copied: "コピーしました！",
         copyFailed: "クリップボードにコピーできませんでした。",
         recheck: "再チェック",
-        activeDescription: "メール転送は有効です。今すぐインポートを開始できます。",
+        activeDescription: "メール転送は有効で、取引明細を処理しています。",
+        setupReadyDescription:
+          "設定が完了し、インポートの準備が整いました。転送されたメールのスキャンとインポートを開始できます。",
         rotate: "アドレスを変更",
         rotatePrompt: "転送先アドレスを変更しますか？",
         rotateConfirmTitle: "転送先アドレスを変更しますか？",
@@ -3411,8 +3415,9 @@ export const translations: Record<Locale, Record<string, any>> = {
         copied: "Đã sao chép!",
         copyFailed: "Không thể sao chép vào bộ nhớ tạm.",
         recheck: "Kiểm tra lại",
-        activeDescription:
-          "Kết nối chuyển tiếp email đang hoạt động bình thường. Bạn có thể bắt đầu quét và nhập giao dịch ngay bây giờ.",
+        activeDescription: "Kết nối chuyển tiếp email đang hoạt động và tự động xử lý các hoá đơn giao dịch.",
+        setupReadyDescription:
+          "Thiết lập đã hoàn tất và sẵn sàng nhập. Bạn có thể bắt đầu quét và nhập các email đã chuyển tiếp.",
         rotate: "Đổi địa chỉ mới",
         rotatePrompt: "Đổi địa chỉ chuyển tiếp mới?",
         rotateConfirmTitle: "Đổi địa chỉ chuyển tiếp mới?",
