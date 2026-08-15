@@ -17,7 +17,10 @@ class HttpGoogleVerificationClientTest {
   private final HttpClient httpClient = mock(HttpClient.class);
 
   @SuppressWarnings("unchecked")
-  private final HttpResponse<String> httpResponse = mock(HttpResponse.class);
+  private final HttpResponse<String> getResponse = mock(HttpResponse.class);
+
+  @SuppressWarnings("unchecked")
+  private final HttpResponse<String> postResponse = mock(HttpResponse.class);
 
   private HttpGoogleVerificationClient client;
 
@@ -27,13 +30,13 @@ class HttpGoogleVerificationClientTest {
   }
 
   @Test
-  void returnsTrueWhenGoogleRespondsWith200AndConfirmationSuccess() throws Exception {
-    when(httpResponse.statusCode()).thenReturn(200);
-    when(httpResponse.body())
+  void returnsTrueWhenInitialGetAlreadyContainsSuccess() throws Exception {
+    when(getResponse.statusCode()).thenReturn(200);
+    when(getResponse.body())
         .thenReturn(
             "<html><title>Confirmation Success!</title><body>user@gmail.com may now forward mail"
                 + " to kakeibo+123@gmail.com</body></html>");
-    when(httpClient.send(any(), any(HttpResponse.BodyHandler.class))).thenReturn(httpResponse);
+    when(httpClient.send(any(), any(HttpResponse.BodyHandler.class))).thenReturn(getResponse);
 
     boolean result = client.confirm(URI.create("https://mail-settings.google.com/mail/vf-test"));
 
@@ -41,21 +44,38 @@ class HttpGoogleVerificationClientTest {
   }
 
   @Test
-  void returnsFalseWhenGoogleRespondsWithNon200() throws Exception {
-    when(httpResponse.statusCode()).thenReturn(404);
-    when(httpResponse.body()).thenReturn("Not Found");
-    when(httpClient.send(any(), any(HttpResponse.BodyHandler.class))).thenReturn(httpResponse);
+  void returnsTrueWhenGetReturnsFormAndSubsequentPostConfirmsSuccess() throws Exception {
+    when(getResponse.statusCode()).thenReturn(200);
+    when(getResponse.uri()).thenReturn(URI.create("https://mail.google.com/mail/vf-test"));
+    when(getResponse.body())
+        .thenReturn(
+            "<html><title>Confirmation</title><body><form method=\"post\"><input type=\"submit\" value=\"Confirm\"></form></body></html>");
+
+    when(postResponse.statusCode()).thenReturn(200);
+    when(postResponse.body())
+        .thenReturn(
+            "<html><title>Confirmation Success!</title><body>user@gmail.com may now forward mail"
+                + " to kakeibo+123@gmail.com</body></html>");
+
+    when(httpClient.send(any(), any(HttpResponse.BodyHandler.class)))
+        .thenReturn(getResponse, postResponse);
 
     boolean result = client.confirm(URI.create("https://mail-settings.google.com/mail/vf-test"));
 
-    assertThat(result).isFalse();
+    assertThat(result).isTrue();
   }
 
   @Test
-  void returnsFalseWhenGoogleRespondsWith200ButWithoutSuccessBody() throws Exception {
-    when(httpResponse.statusCode()).thenReturn(200);
-    when(httpResponse.body()).thenReturn("<html><body>Unexpected content</body></html>");
-    when(httpClient.send(any(), any(HttpResponse.BodyHandler.class))).thenReturn(httpResponse);
+  void returnsFalseWhenBothGetAndPostFail() throws Exception {
+    when(getResponse.statusCode()).thenReturn(200);
+    when(getResponse.uri()).thenReturn(URI.create("https://mail.google.com/mail/vf-test"));
+    when(getResponse.body()).thenReturn("<html><title>Confirmation</title></html>");
+
+    when(postResponse.statusCode()).thenReturn(400);
+    when(postResponse.body()).thenReturn("Bad Request");
+
+    when(httpClient.send(any(), any(HttpResponse.BodyHandler.class)))
+        .thenReturn(getResponse, postResponse);
 
     boolean result = client.confirm(URI.create("https://mail-settings.google.com/mail/vf-test"));
 

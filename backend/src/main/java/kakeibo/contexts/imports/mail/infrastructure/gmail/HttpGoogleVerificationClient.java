@@ -1,6 +1,7 @@
 package kakeibo.contexts.imports.mail.infrastructure.gmail;
 
 import java.io.IOException;
+import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -23,11 +24,15 @@ public class HttpGoogleVerificationClient implements GoogleVerificationClient {
 
   private final HttpClient httpClient;
 
-  /** Constructs the verification client with a default redirect-following HTTP client. */
+  /**
+   * Constructs the verification client with a default redirect-following HTTP client and cookie
+   * manager.
+   */
   public HttpGoogleVerificationClient() {
     this(
         HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NORMAL)
+            .followRedirects(HttpClient.Redirect.ALWAYS)
+            .cookieHandler(new CookieManager())
             .connectTimeout(TIMEOUT)
             .build());
   }
@@ -45,22 +50,42 @@ public class HttpGoogleVerificationClient implements GoogleVerificationClient {
   @Override
   public boolean confirm(URI verificationUri) {
     try {
-      HttpRequest request =
+      // Step 1: GET to follow redirects (e.g. mail-settings.google.com -> mail.google.com) and
+      // establish session cookies
+      HttpRequest getRequest =
           HttpRequest.newBuilder(verificationUri)
               .timeout(TIMEOUT)
               .header("User-Agent", USER_AGENT)
+              .GET()
+              .build();
+
+      HttpResponse<String> getResponse =
+          httpClient.send(getRequest, HttpResponse.BodyHandlers.ofString());
+
+      if (isSuccess(getResponse.statusCode(), getResponse.body())) {
+        log.info(
+            "Google forwarding verification confirmed on initial GET for URI: {}",
+            verificationUri.getHost());
+        return true;
+      }
+
+      // Step 2: POST form confirmation to the canonical target URI
+      URI targetUri = getResponse.uri() != null ? getResponse.uri() : verificationUri;
+      HttpRequest postRequest =
+          HttpRequest.newBuilder(targetUri)
+              .timeout(TIMEOUT)
+              .header("User-Agent", USER_AGENT)
+              .header("Content-Type", "application/x-www-form-urlencoded")
               .POST(HttpRequest.BodyPublishers.noBody())
               .build();
 
-      HttpResponse<String> response =
-          httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+      HttpResponse<String> postResponse =
+          httpClient.send(postRequest, HttpResponse.BodyHandlers.ofString());
 
-      int statusCode = response.statusCode();
-      String body = response.body();
+      int statusCode = postResponse.statusCode();
+      String body = postResponse.body();
 
-      if (statusCode == 200
-          && body != null
-          && (body.contains("Confirmation Success") || body.contains("may now forward mail"))) {
+      if (isSuccess(statusCode, body)) {
         log.info(
             "Google forwarding verification confirmed successfully for URI: {}",
             verificationUri.getHost());
@@ -80,5 +105,11 @@ public class HttpGoogleVerificationClient implements GoogleVerificationClient {
       log.error("I/O error while executing Google forwarding verification request", e);
       return false;
     }
+  }
+
+  private boolean isSuccess(int statusCode, String body) {
+    return statusCode == 200
+        && body != null
+        && (body.contains("Confirmation Success") || body.contains("may now forward mail"));
   }
 }
