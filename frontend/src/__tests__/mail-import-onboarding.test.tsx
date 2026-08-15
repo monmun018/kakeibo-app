@@ -180,6 +180,57 @@ describe("Mail import onboarding and runs", () => {
     expect(notificationMock.success).toHaveBeenCalledWith("mailImport.onboarding.rotateSuccess");
   });
 
+  it("displays error inside the rotate confirmation dialog when rotateConnection fails in onboarding mode", async () => {
+    api.getConnection.mockResolvedValue({
+      connectionId: "connection-1",
+      forwardingAddress: "kakeibo+abc@example.test",
+      status: "ADDRESS_ISSUED",
+    });
+    api.rotateConnection.mockRejectedValue(new Error("Network failed"));
+    render(<MailImportOnboarding />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.rotate" }));
+
+    expect(await screen.findByText("mailImport.onboarding.rotateConfirmTitle")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "mailImport.onboarding.rotateConfirmAction" }));
+
+    await waitFor(() => expect(api.rotateConnection).toHaveBeenCalled());
+
+    // Error is visible inside the confirmation dialog
+    expect(await screen.findByRole("alert")).toHaveTextContent("mailImport.errors.connection");
+    expect(screen.getByText("mailImport.onboarding.rotateConfirmTitle")).toBeInTheDocument();
+
+    // Closing the dialog dismisses the modal and clears the error
+    await userEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByText("mailImport.onboarding.rotateConfirmTitle")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("displays error inside the rotate confirmation dialog when rotateConnection fails in settings dialog", async () => {
+    api.getConnection.mockResolvedValue({
+      connectionId: "connection-1",
+      forwardingAddress: "kakeibo+abc@example.test",
+      status: "SETUP_READY",
+    });
+    api.rotateConnection.mockRejectedValue(new Error("Network failed"));
+    render(<MailImportOnboarding />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.settings" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.rotate" }));
+
+    expect(await screen.findByText("mailImport.onboarding.rotateConfirmTitle")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "mailImport.onboarding.rotateConfirmAction" }));
+
+    await waitFor(() => expect(api.rotateConnection).toHaveBeenCalled());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("mailImport.errors.connection");
+    expect(screen.getByText("mailImport.onboarding.rotateConfirmTitle")).toBeInTheDocument();
+  });
+
   it("switches to compact bar and enables start import when connection is SETUP_READY", async () => {
     api.getConnection.mockResolvedValue({
       connectionId: "connection-1",
