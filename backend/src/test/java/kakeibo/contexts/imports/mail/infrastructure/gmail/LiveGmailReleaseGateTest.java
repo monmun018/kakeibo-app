@@ -67,7 +67,8 @@ class LiveGmailReleaseGateTest {
             "MASTERCARD_PAYMENT",
             "CODE_PAYMENT",
             "ONLINE_PAYMENT",
-            "MERCARD_AUTHORIZATION");
+            "MERCARD_AUTHORIZATION",
+            "APPLE_PAY_PAYMENT");
     assertThat(
             evidence.stream()
                 .filter(item -> item.scenario().equals("automatic-forwarding"))

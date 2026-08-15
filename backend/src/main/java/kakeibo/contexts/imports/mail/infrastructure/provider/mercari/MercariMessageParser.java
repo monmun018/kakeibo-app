@@ -21,6 +21,9 @@ import kakeibo.contexts.imports.mail.application.port.UnsupportedMessageType;
 public final class MercariMessageParser {
   private static final ZoneId TOKYO = ZoneId.of("Asia/Tokyo");
   private static final Pattern TRANSACTION_ID = Pattern.compile("(?m)^取引番号\\s*[:：]\\s*(\\S+)\\s*$");
+  private static final Pattern PAYMENT_SUBJECT = Pattern.compile("^.+お支払いがありました$");
+  private static final Pattern PAYMENT_METHOD =
+      Pattern.compile("(?m)^(?:取引方法|決済方法)\\s*[:：]\\s*(\\S(?:.*\\S)?)\\s*$");
   private static final Pattern AMOUNT =
       Pattern.compile(
           "(?m)^(?:取引金額合計|決済金額|ご利用金額|支払い金額(?:\\(税込\\)|（税込）)?)\\s*[:：]\\s*[￥¥]?\\s*([0-9,]+)(?:円)?\\s*$");
@@ -44,9 +47,11 @@ public final class MercariMessageParser {
    * Parses one trusted email, returning a terminal parse result without inferring absent values.
    */
   public ProviderProcessingResult parse(ExternalEmail email) {
-    String type = typeFor(normalize(email.subject()));
-    if (type == null) return new UnsupportedMessageType();
+    String subject = normalize(email.subject());
+    String type = typeFor(subject);
     String body = normalizeBody(email.plainText(), email.sanitizedHtmlText());
+    if (type == null && body != null) type = typeForVariantSubject(subject, body);
+    if (type == null) return new UnsupportedMessageType();
     if (body == null) return new ParseFailed();
 
     Optional<String> transactionId = capture(TRANSACTION_ID, body);
@@ -58,27 +63,30 @@ public final class MercariMessageParser {
 
     BigDecimal totalAmount = amount.orElseThrow();
 
+    boolean hasPoints = hasLabel(HAS_POINTS, body);
+    boolean hasBalance = hasLabel(HAS_BALANCE, body);
+    boolean hasCredit = hasLabel(HAS_CREDIT, body);
+    if (!hasPoints && !hasBalance && !hasCredit) return new ParseFailed();
+
     BigDecimal points = BigDecimal.ZERO;
-    if (hasLabel(HAS_POINTS, body)) {
+    if (hasPoints) {
       Optional<BigDecimal> parsedPoints = amount(POINTS, body);
       if (parsedPoints.isEmpty()) return new ParseFailed();
       points = parsedPoints.get();
     }
 
     BigDecimal balance = BigDecimal.ZERO;
-    if (hasLabel(HAS_BALANCE, body)) {
+    if (hasBalance) {
       Optional<BigDecimal> parsedBalance = amount(BALANCE, body);
       if (parsedBalance.isEmpty()) return new ParseFailed();
       balance = parsedBalance.get();
     }
 
     BigDecimal credit = BigDecimal.ZERO;
-    if (hasLabel(HAS_CREDIT, body)) {
+    if (hasCredit) {
       Optional<BigDecimal> parsedCredit = amount(CREDIT, body);
       if (parsedCredit.isEmpty()) return new ParseFailed();
       credit = parsedCredit.get();
-    } else if (!hasLabel(HAS_POINTS, body) && !hasLabel(HAS_BALANCE, body)) {
-      credit = totalAmount;
     }
 
     Map<String, BigDecimal> funding = new LinkedHashMap<>();
@@ -113,6 +121,22 @@ public final class MercariMessageParser {
       case "ネット決済でお支払いがありました" -> "ONLINE_PAYMENT";
       case "メルカードのご利用がありました" -> "MERCARD_AUTHORIZATION";
       case "Apple Payでお支払いがありました" -> "APPLE_PAY_PAYMENT";
+      default -> null;
+    };
+  }
+
+  private static String typeForVariantSubject(String subject, String body) {
+    if (!PAYMENT_SUBJECT.matcher(subject).matches()) return null;
+    Optional<String> paymentMethod = capture(PAYMENT_METHOD, body);
+    if (paymentMethod.isEmpty()) return null;
+    return switch (paymentMethod.orElseThrow()) {
+      case "iD" -> "ID_PAYMENT";
+      case "Mastercard", "Mastercard (バーチャルカード)" -> "MASTERCARD_PAYMENT";
+      case "コード決済" -> "CODE_PAYMENT";
+      case "ネット決済" -> "ONLINE_PAYMENT";
+      case "メルカード" -> "MERCARD_AUTHORIZATION";
+      case "Apple Pay" -> "APPLE_PAY_PAYMENT";
+      case "Google Pay" -> "GOOGLE_PAY_PAYMENT";
       default -> null;
     };
   }

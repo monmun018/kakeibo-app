@@ -18,7 +18,10 @@
 - Gmail list page is at most 100 IDs; metadata/raw batches at most 50; raw message at most 1 MiB; decoded text part at most 256 KiB; never fetch attachment/remote resource.
 - Rabbit topology is explicit: exchange `kakeibo.mail-import`, DLX `kakeibo.mail-import.dlx`, run queue `kakeibo.mail-import.run`, deletion queue `kakeibo.mail-import.transaction-deleted`, DLQ `kakeibo.mail-import.dlq`; routing keys are `mail-import.run.process` and `ledger.transaction.deleted.v1`. Both consumer queues use the DLX and dedicated listener factory with `defaultRequeueRejected=false`.
 - Routing and authenticity are independent; do not parse mail body before Mercari authenticity passes.
-- Support only `ID_PAYMENT`, `MASTERCARD_PAYMENT`, `CODE_PAYMENT`, `ONLINE_PAYMENT`, `MERCARD_AUTHORIZATION`; all are JPY/BigDecimal/Asia-Tokyo. Authorization creates pending, four payments posted.
+- Support `ID_PAYMENT`, `MASTERCARD_PAYMENT`, `CODE_PAYMENT`, `ONLINE_PAYMENT`,
+  `MERCARD_AUTHORIZATION`, `APPLE_PAY_PAYMENT`, and known body-method variants such as
+  `GOOGLE_PAY_PAYMENT`; all are JPY/BigDecimal/Asia-Tokyo. Authorization creates pending and
+  payment types create posted candidates.
 - Candidate states are `PENDING_REVIEW`, `DEFERRED`, `CONFIRMED`, `DISCARDED`. Bulk takes explicit 1--50 IDs, runs one database transaction per item, and returns partial outcomes with 200.
 - Source identity provider/type/providerTransactionId is immutable. Confirm requires user-owned JPY account; optional category must be user-owned expense.
 - Retain runs/items 30d, terminal verification sessions 7d, message/failure audit and discarded candidates 90d; use strict `< cutoff`. Never retain raw email/header body, verification URL, Gmail token, or persistent provider tombstone.
@@ -931,7 +934,8 @@ class LiveGmailReleaseGateTest {
       assertThat(item.headerNames()).doesNotContain("Authorization");
     });
     assertThat(evidence.stream().filter(item -> item.scenario().equals("automatic-forwarding")).singleElement().subresults())
-        .extracting(RedactedGateSubresult::name).containsExactly("ID_PAYMENT", "MASTERCARD_PAYMENT", "CODE_PAYMENT", "ONLINE_PAYMENT", "MERCARD_AUTHORIZATION");
+        .extracting(RedactedGateSubresult::name)
+        .containsExactly("ID_PAYMENT", "MASTERCARD_PAYMENT", "CODE_PAYMENT", "ONLINE_PAYMENT", "MERCARD_AUTHORIZATION", "APPLE_PAY_PAYMENT");
   }
 }
 enum GateStatus { PASS, FAIL, NOT_EXECUTED }
@@ -941,9 +945,9 @@ record RedactedGmailEvidence(String scenario, GateStatus status, String messageI
 interface LiveGmailScenarioRunner { List<RedactedGmailEvidence> runAllConfiguredScenarios(); }
 ```
 
-`LiveGmailReleaseGateTest` requires `MAIL_IMPORT_LIVE_SCENARIO=all` and asserts all six top-level records plus five forwarding subresults are PASS. `LiveGmailDiagnosticTest` is separately `@Tag("live-gmail")`, accepts exactly one named selector, returns a typed `RedactedGmailEvidence`, and asserts only that selected diagnostic result; it cannot write release evidence.
+`LiveGmailReleaseGateTest` requires `MAIL_IMPORT_LIVE_SCENARIO=all` and asserts all six top-level records plus six forwarding subresults are PASS. `LiveGmailDiagnosticTest` is separately `@Tag("live-gmail")`, accepts exactly one named selector, returns a typed `RedactedGmailEvidence`, and asserts only that selected diagnostic result; it cannot write release evidence.
 
-The runner reads only `MAIL_IMPORT_LIVE_GATE`, `MAIL_IMPORT_LIVE_SCENARIO`, `MAIL_IMPORT_LIVE_EXPECTED_ALIAS_HASH`, and configured server credentials. `MAIL_IMPORT_LIVE_SCENARIO=all` is required for Task12 release evidence and executes fixed order `verification`, `redirect`, `id-authentication`, `epoch-query`, `refresh-after-restart`, `automatic-forwarding`; a named single scenario is permitted only for diagnosis and cannot mark the release gate passed. Release assertion requires six top-level PASS records and `automatic-forwarding` contains five PASS subresults exactly named `ID_PAYMENT`, `MASTERCARD_PAYMENT`, `CODE_PAYMENT`, `ONLINE_PAYMENT`, `MERCARD_AUTHORIZATION`, derived respectively from `id-payment.eml`, `mastercard-payment.eml`, `code-payment.eml`, `online-payment.eml`, `mercard-authorization.eml` through real filter forwarding. It returns one evidence record per scenario and never offers raw mail/URL accessors.
+The runner reads only `MAIL_IMPORT_LIVE_GATE`, `MAIL_IMPORT_LIVE_SCENARIO`, `MAIL_IMPORT_LIVE_EXPECTED_ALIAS_HASH`, and configured server credentials. `MAIL_IMPORT_LIVE_SCENARIO=all` is required for Task12 release evidence and executes fixed order `verification`, `redirect`, `id-authentication`, `epoch-query`, `refresh-after-restart`, `automatic-forwarding`; a named single scenario is permitted only for diagnosis and cannot mark the release gate passed. Release assertion requires six top-level PASS records and `automatic-forwarding` contains six PASS subresults exactly named `ID_PAYMENT`, `MASTERCARD_PAYMENT`, `CODE_PAYMENT`, `ONLINE_PAYMENT`, `MERCARD_AUTHORIZATION`, `APPLE_PAY_PAYMENT` through real filter forwarding. It returns one evidence record per scenario and never offers raw mail/URL accessors.
 
 `LiveGmailScenarioRunnerFactory.create(Environment env, GmailInboxAdapter inbox, MailImportConnectionService service)` returns `ConfiguredLiveGmailScenarioRunner`; it requires `MAIL_IMPORT_LIVE_GATE=true`, `MAIL_IMPORT_LIVE_MAILBOX_PROFILE`, and one scenario selector, otherwise JUnit assumptions skip. Concrete methods are `verification()`, `redirect()`, `idAuthentication()`, `epochQuery()`, `refreshAfterRestart()`, `automaticForwarding()`; each returns a redacted record. Provision/cleanup is manual in Task12 browser procedure; no test creates/deletes user mailbox/filter. `liveGmailTest` compiles this tagged test from `src/test/java` and executes only includeTags as configured in Task1.
 

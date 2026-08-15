@@ -37,7 +37,8 @@ final class ConfiguredLiveGmailScenarioRunner implements LiveGmailScenarioRunner
           "MASTERCARD_PAYMENT",
           "CODE_PAYMENT",
           "ONLINE_PAYMENT",
-          "MERCARD_AUTHORIZATION");
+          "MERCARD_AUTHORIZATION",
+          "APPLE_PAY_PAYMENT");
 
   private final String mailboxProfile;
   private final String selector;

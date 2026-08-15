@@ -227,6 +227,31 @@ class MercariProviderAdapterTest {
         .containsEntry("CREDIT", BigDecimal.ZERO);
   }
 
+  @Test
+  void classifiesKnownBodyPaymentMethodForVariantSubject() {
+    Parsed parsed = (Parsed) provider.process(email("Google Payでお支払いがありました", "google-pay-payment"));
+
+    assertThat(parsed.providerMessageType()).isEqualTo("GOOGLE_PAY_PAYMENT");
+    assertThat(parsed.providerTransactionId()).isEqualTo("GOOGLE-1007");
+    assertThat(parsed.amount()).isEqualByComparingTo("2500");
+    assertThat(parsed.merchant()).isEqualTo("Android Store");
+    assertThat(parsed.postingStatus()).isEqualTo("posted");
+  }
+
+  @Test
+  void rejectsUnknownBodyPaymentMethodInsteadOfGuessingItsType() {
+    String body = fixture("google-pay-payment").replace("Google Pay", "Unknown Wallet");
+
+    assertThat(provider.process(emailWithBody("Unknown Walletでお支払いがありました", body)))
+        .isInstanceOf(UnsupportedMessageType.class);
+  }
+
+  @Test
+  void rejectsPaymentWithoutAnyFundingEvidence() {
+    assertThat(provider.process(email("iD決済でお支払いがありました", "no-funding")))
+        .isInstanceOf(ParseFailed.class);
+  }
+
   @ParameterizedTest
   @MethodSource("duplicateRequiredLabels")
   void rejectsRepeatedRequiredLabelsInsteadOfUsingTheFirstValue(String repeatedLabel) {
