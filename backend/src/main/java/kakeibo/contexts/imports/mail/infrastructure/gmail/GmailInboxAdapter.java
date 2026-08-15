@@ -262,14 +262,19 @@ public class GmailInboxAdapter implements EmailInboxPort {
     if (!dkim.find() || !dmarc.find()) return null;
     return new AuthenticationResult(
         "pass".equalsIgnoreCase(dkim.group(1)),
-        dkim.group(2).toLowerCase(Locale.ROOT),
+        extractDomain(dkim.group(2)),
         "pass".equalsIgnoreCase(dmarc.group(1)),
-        dmarc.group(2).toLowerCase(Locale.ROOT));
+        extractDomain(dmarc.group(2)));
+  }
+
+  private String extractDomain(String value) {
+    if (value == null) return "";
+    int at = value.lastIndexOf('@');
+    return (at >= 0 ? value.substring(at + 1) : value).trim().toLowerCase(Locale.ROOT);
   }
 
   private String domainOf(String mailbox) {
-    int at = mailbox.lastIndexOf('@');
-    return at < 1 || at == mailbox.length() - 1 ? "" : mailbox.substring(at + 1);
+    return extractDomain(mailbox);
   }
 
   private List<String> headers(MessagePart payload, String name) {

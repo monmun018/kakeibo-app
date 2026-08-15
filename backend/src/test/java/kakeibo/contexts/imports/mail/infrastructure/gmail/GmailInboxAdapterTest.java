@@ -511,6 +511,17 @@ class GmailInboxAdapterTest {
                         + " dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=google.com;\r\n"
                         + " dara=pass header.i=@gmail.com")));
 
+    HeaderAuthenticationEvidence localPartHeaderI =
+        evidence(
+            "local-part-header-i",
+            List.of(
+                header("From", "no-reply@mercari.jp"),
+                header(
+                    "Authentication-Results",
+                    "mx.google.com;\r\n"
+                        + " dkim=pass header.i=no-reply@mercari.jp header.s=m001 header.b=LonHTCjH;\r\n"
+                        + " dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mercari.jp")));
+
     assertThat(new MercariAuthenticityPolicy().isTrusted(email(aligned))).isTrue();
     assertThat(mismatch.dmarcPass()).isTrue();
     assertThat(mismatch.dmarcAligned()).isFalse();
@@ -521,6 +532,12 @@ class GmailInboxAdapterTest {
     assertThat(headerIFormat.dmarcPass()).isTrue();
     assertThat(headerIFormat.dmarcAligned()).isTrue();
     assertThat(headerIFormat.identityAmbiguous()).isFalse();
+
+    assertThat(localPartHeaderI.outerDkimPass()).isTrue();
+    assertThat(localPartHeaderI.outerDkimDomain()).isEqualTo("mercari.jp");
+    assertThat(localPartHeaderI.dmarcPass()).isTrue();
+    assertThat(localPartHeaderI.dmarcAligned()).isTrue();
+    assertThat(new MercariAuthenticityPolicy().isTrusted(email(localPartHeaderI))).isTrue();
   }
 
   @Test
