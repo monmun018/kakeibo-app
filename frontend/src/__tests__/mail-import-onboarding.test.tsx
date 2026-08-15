@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   getConnection: vi.fn(),
-  createConnection: vi.fn(),
   checkVerification: vi.fn(),
   openVerification: vi.fn(),
   setupComplete: vi.fn(),
@@ -13,13 +12,19 @@ const api = vi.hoisted(() => ({
   getRun: vi.fn(),
   mailImportErrorMessage: vi.fn(() => "mailImport.errors.connection"),
 }));
+
+const notificationMock = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+}));
+
 const t = (key: string, params?: Record<string, number>) =>
   key === "mailImport.queue.selectPage" ? `Chọn tất cả ${params?.count} mục trên trang này` : key;
 
 vi.mock("../features/mail-import/api", () => api);
 vi.mock("../components/i18n-provider", () => ({ useI18n: () => ({ t }) }));
 vi.mock("../components/notification-provider", () => ({
-  useNotification: () => ({ success: vi.fn() }),
+  useNotification: () => notificationMock,
 }));
 
 import { MailImportOnboarding } from "../features/mail-import/MailImportOnboarding";
@@ -47,18 +52,70 @@ describe("Mail import onboarding and runs", () => {
     });
   });
 
-  it("copies the forwarding address to clipboard from quick bar", async () => {
+  it("copies the forwarding address to clipboard from quick bar and reports success", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
+    api.getConnection.mockResolvedValue({
+      connectionId: "connection-1",
+      forwardingAddress: "kakeibo+abc@example.test",
+      status: "SETUP_READY",
+    });
     render(<MailImportOnboarding />);
     const copyButton = await screen.findByRole("button", { name: "mailImport.onboarding.copy" });
     await userEvent.click(copyButton);
     expect(writeText).toHaveBeenCalledWith("kakeibo+abc@example.test");
+    expect(notificationMock.success).toHaveBeenCalledWith("mailImport.onboarding.copied");
   });
 
-  it("uses the BFF redirect path after verification in settings dialog", async () => {
+  it("shows error toast and does not report success when clipboard copy fails", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("Permission denied"));
+    Object.assign(navigator, { clipboard: { writeText } });
+    api.getConnection.mockResolvedValue({
+      connectionId: "connection-1",
+      forwardingAddress: "kakeibo+abc@example.test",
+      status: "SETUP_READY",
+    });
+    render(<MailImportOnboarding />);
+    const copyButton = await screen.findByRole("button", { name: "mailImport.onboarding.copy" });
+    await userEvent.click(copyButton);
+    expect(writeText).toHaveBeenCalledWith("kakeibo+abc@example.test");
+    expect(notificationMock.error).toHaveBeenCalledWith("mailImport.onboarding.copyFailed");
+    expect(notificationMock.success).not.toHaveBeenCalledWith("mailImport.onboarding.copied");
+  });
+
+  it("renders inline onboarding when connection is ADDRESS_ISSUED and provides feedback on check", async () => {
+    api.getConnection.mockResolvedValue({
+      connectionId: "connection-1",
+      forwardingAddress: "kakeibo+abc@example.test",
+      status: "ADDRESS_ISSUED",
+    });
+    api.checkVerification.mockResolvedValue({
+      sessionId: null,
+      status: "ADDRESS_ISSUED",
+      ready: false,
+    });
+    render(<MailImportOnboarding />);
+
+    // Should render inline onboarding title
+    expect(await screen.findByText("mailImport.onboarding.title")).toBeInTheDocument();
+    expect(screen.getByText("mailImport.onboarding.stepsTitle")).toBeInTheDocument();
+
+    // Check verification button is present
+    const checkBtn = screen.getByRole("button", { name: "mailImport.onboarding.checkVerification" });
+    await userEvent.click(checkBtn);
+
+    // Feedback message should appear when not found
+    expect(await screen.findByText("mailImport.onboarding.checkNotFound")).toBeInTheDocument();
+  });
+
+  it("uses the BFF redirect path after verification in inline onboarding", async () => {
     const assign = vi.fn();
     Object.defineProperty(window, "location", { configurable: true, value: { assign } });
+    api.getConnection.mockResolvedValue({
+      connectionId: "connection-1",
+      forwardingAddress: "kakeibo+abc@example.test",
+      status: "ADDRESS_ISSUED",
+    });
     api.checkVerification.mockResolvedValue({
       sessionId: "verification-session-1",
       status: "VERIFICATION_READY",
@@ -66,29 +123,50 @@ describe("Mail import onboarding and runs", () => {
     });
     render(<MailImportOnboarding />);
 
-    // Open connection settings dialog
-    await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.settings" }));
-
+    // Click check verification
     await userEvent.click(
       await screen.findByRole("button", { name: "mailImport.onboarding.checkVerification" }),
     );
-    await userEvent.click(
-      await screen.findByRole("button", { name: "mailImport.onboarding.openVerification" }),
-    );
+
+    // Open verification button becomes available
+    const openBtn = await screen.findByRole("button", {
+      name: "mailImport.onboarding.openVerification",
+    });
+    await userEvent.click(openBtn);
+
     await waitFor(() => expect(api.openVerification).toHaveBeenCalledWith("verification-session-1"));
     expect(assign).toHaveBeenCalledWith("/api/mail-import/verification/a/redirect");
   });
 
-  it("rotates forwarding address with confirmation dialog", async () => {
+  it("keeps setup completion available after the verification redirect reload", async () => {
+    api.getConnection.mockResolvedValue({
+      connectionId: "connection-1",
+      forwardingAddress: "kakeibo+abc@example.test",
+      status: "VERIFICATION_OPENED",
+    });
+    render(<MailImportOnboarding />);
+
+    const completeBtn = await screen.findByRole("button", {
+      name: "mailImport.onboarding.completeSetup",
+    });
+    expect(completeBtn).toBeEnabled();
+
+    await userEvent.click(completeBtn);
+    expect(api.setupComplete).toHaveBeenCalled();
+  });
+
+  it("rotates forwarding address with confirmation dialog in onboarding mode", async () => {
+    api.getConnection.mockResolvedValue({
+      connectionId: "connection-1",
+      forwardingAddress: "kakeibo+abc@example.test",
+      status: "ADDRESS_ISSUED",
+    });
     api.rotateConnection.mockResolvedValue({
       connectionId: "connection-1",
       forwardingAddress: "kakeibo+xyz@example.test",
       status: "ADDRESS_ISSUED",
     });
     render(<MailImportOnboarding />);
-
-    // Open settings dialog
-    await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.settings" }));
 
     // Click rotate address
     await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.rotate" }));
@@ -100,52 +178,45 @@ describe("Mail import onboarding and runs", () => {
     await userEvent.click(screen.getByRole("button", { name: "mailImport.onboarding.rotateConfirmAction" }));
 
     await waitFor(() => expect(api.rotateConnection).toHaveBeenCalled());
+    expect(notificationMock.success).toHaveBeenCalledWith("mailImport.onboarding.rotateSuccess");
   });
 
-  it("keeps setup completion available after the verification redirect reload", async () => {
+  it("switches to compact bar and enables start import when connection is SETUP_READY", async () => {
     api.getConnection.mockResolvedValue({
       connectionId: "connection-1",
       forwardingAddress: "kakeibo+abc@example.test",
-      status: "VERIFICATION_OPENED",
+      status: "SETUP_READY",
     });
     render(<MailImportOnboarding />);
 
-    // Open settings
+    // Compact bar rendered with settings button
+    expect(await screen.findByRole("button", { name: "mailImport.onboarding.settings" })).toBeInTheDocument();
+
+    const startBtn = screen.getByRole("button", { name: "mailImport.onboarding.startRun" });
+    expect(startBtn).toBeEnabled();
+
+    await userEvent.click(startBtn);
+    expect(api.createRun).toHaveBeenCalledWith("2w");
+  });
+
+  it("opens settings dialog from compact bar and shows active status banner without check button", async () => {
+    api.getConnection.mockResolvedValue({
+      connectionId: "connection-1",
+      forwardingAddress: "kakeibo+abc@example.test",
+      status: "ACTIVE",
+    });
+    render(<MailImportOnboarding />);
+
     await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.settings" }));
 
-    expect(await screen.findByRole("button", { name: "mailImport.onboarding.completeSetup" })).toBeEnabled();
-  });
+    // Settings dialog is open
+    expect(await screen.findByText("mailImport.onboarding.settingsTitle")).toBeInTheDocument();
+    expect(screen.getByText("mailImport.onboarding.activeDescription")).toBeInTheDocument();
 
-  it("starts every import with the two-week range", async () => {
-    api.getConnection.mockResolvedValue({
-      connectionId: "connection-1",
-      forwardingAddress: "kakeibo+abc@example.test",
-      status: "SETUP_READY",
-    });
-    render(<MailImportOnboarding />);
-    await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.startRun" }));
-    expect(api.createRun).toHaveBeenCalledWith("2w");
-  });
-
-  it("only enables start import after setup is ready", async () => {
-    api.getConnection.mockResolvedValue({
-      connectionId: "connection-1",
-      forwardingAddress: "kakeibo+abc@example.test",
-      status: "ADDRESS_ISSUED",
-    });
-    const { unmount } = render(<MailImportOnboarding />);
-    expect(await screen.findByRole("button", { name: "mailImport.onboarding.startRun" })).toBeDisabled();
-    expect(screen.getByText("mailImport.onboarding.runUnavailable")).toBeInTheDocument();
-
-    unmount();
-    api.getConnection.mockResolvedValue({
-      connectionId: "connection-1",
-      forwardingAddress: "kakeibo+abc@example.test",
-      status: "SETUP_READY",
-    });
-    render(<MailImportOnboarding />);
-    await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.startRun" }));
-    expect(api.createRun).toHaveBeenCalledWith("2w");
+    // No redundant check verification button
+    expect(
+      screen.queryByRole("button", { name: "mailImport.onboarding.checkVerification" }),
+    ).not.toBeInTheDocument();
   });
 
   it("polls quickly first, slows down, and clears its timer on unmount", async () => {

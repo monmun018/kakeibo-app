@@ -19,8 +19,6 @@ import type {
 } from "./mail-import-types";
 
 export const getConnection = () => bffRequest<MailImportConnection>("/mail-import/connection");
-export const createConnection = () =>
-  bffRequest<MailImportConnection>("/mail-import/connection", { method: "POST" });
 export const checkVerification = () =>
   bffRequest<VerificationCheck>("/mail-import/connection/verification/check", { method: "POST" });
 export const openVerification = (sessionId: string) =>
