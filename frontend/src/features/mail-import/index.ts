@@ -6,3 +6,4 @@ export * from "./MailCandidateQueue";
 export * from "./MailImportOnboarding";
 export * from "./MailImportSettingsDialog";
 export * from "./MailImportRunPanel";
+export * from "./GmailFilterHelper";

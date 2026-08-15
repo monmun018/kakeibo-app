@@ -16,6 +16,7 @@ import {
   mailImportErrorMessage,
   rotateConnection,
 } from "./api";
+import { GmailFilterHelper } from "./GmailFilterHelper";
 import type { MailImportConnection, MailImportRange } from "./mail-import-types";
 import { MailImportRunPanel } from "./MailImportRunPanel";
 import { MailImportSettingsDialog } from "./MailImportSettingsDialog";
@@ -263,6 +264,9 @@ export function MailImportOnboarding() {
               </li>
             </ul>
           </div>
+
+          {/* Gmail Filter Criteria Helper */}
+          <GmailFilterHelper defaultExpanded={false} />
 
           {/* State-dependent CTA Actions */}
           <div className="flex flex-wrap items-center gap-3 pt-1">

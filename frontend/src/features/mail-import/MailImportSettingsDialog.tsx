@@ -12,6 +12,7 @@ import {
   mailImportErrorMessage,
   rotateConnection,
 } from "./api";
+import { GmailFilterHelper } from "./GmailFilterHelper";
 import type { MailImportConnection } from "./mail-import-types";
 
 function getStatusTone(status: string): "success" | "warning" | "info" | "neutral" {
@@ -266,6 +267,9 @@ export function MailImportSettingsDialog({
                         </li>
                       </ul>
                     </div>
+
+                    {/* Gmail Filter Criteria Helper */}
+                    <GmailFilterHelper defaultExpanded={!isReady} />
 
                     {/* CTA Actions */}
                     {!isReady ? (
