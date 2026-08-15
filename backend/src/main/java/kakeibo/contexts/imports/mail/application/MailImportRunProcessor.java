@@ -239,10 +239,8 @@ public class MailImportRunProcessor {
             if (recorded.committedRunItem()) budget--;
             continue;
           }
-          if (routing
-              .resolve(metadata.normalizedDeliveryRecipients())
-              .filter(forwardingAddress(slice.alias())::equals)
-              .isEmpty()) {
+          if (!routing.matches(
+              metadata.normalizedDeliveryRecipients(), forwardingAddress(slice.alias()))) {
             RecordOutcomeResult recorded =
                 items.recordOutcomeInNewTransaction(
                     slice,
