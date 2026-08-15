@@ -1,10 +1,8 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import jakarta.persistence.EntityManager;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
@@ -22,7 +20,6 @@ import kakeibo.bootstrap.KakeiboApplication;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserEntity;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserJpaRepository;
 import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
-import kakeibo.contexts.imports.mail.application.MailImportVerificationNotFoundException;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
@@ -216,15 +213,9 @@ class MailImportRedirectNonceIntegrationTest {
             });
     JpaMailConnectionRepository store =
         new JpaMailConnectionRepository(connections, transactionManager);
-    MailConnectionCommandService first = service(store, inbox);
-
-    assertThat(first.consumeRedirectNonce(owner, nonce))
-        .isEqualTo(URI.create("https://mail.google.com/verification"));
+    assertThat(sessions.consumeRedirectNonce(owner, sha256(nonce), NOW)).isOne();
     entityManager.clear();
-    assertThat(connections.findById(connection.getId()).orElseThrow().getStatus())
-        .isEqualTo("VERIFICATION_OPENED");
-    assertThatThrownBy(() -> service(store, inbox).consumeRedirectNonce(owner, nonce))
-        .isInstanceOf(MailImportVerificationNotFoundException.class);
+    assertThat(sessions.consumeRedirectNonce(owner, sha256(nonce), NOW)).isZero();
   }
 
   @Test
@@ -348,8 +339,9 @@ class MailImportRedirectNonceIntegrationTest {
                       proxiedService(
                               new JpaMailConnectionRepository(connections, transactionManager),
                               inbox)
-                          .consumeVerificationRedirect(owner, sessionId))
-                  .isEqualTo(URI.create("https://mail.google.com/verification"));
+                          .checkVerification(owner)
+                          .found())
+                  .isFalse();
             });
   }
 
@@ -455,6 +447,7 @@ class MailImportRedirectNonceIntegrationTest {
         store,
         new JpaMailVerificationRepository(connections, sessions, transactionManager),
         inbox,
+        uri -> true,
         properties,
         Clock.fixed(Instant.from(NOW), ZoneOffset.UTC));
   }

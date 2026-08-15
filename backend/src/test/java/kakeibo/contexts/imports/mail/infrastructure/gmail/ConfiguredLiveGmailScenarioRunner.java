@@ -16,6 +16,7 @@ import kakeibo.contexts.imports.mail.application.port.EmailPage;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
+import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
 import kakeibo.contexts.imports.mail.domain.run.ImportWindow;
 import kakeibo.contexts.imports.mail.infrastructure.provider.mercari.MercariProviderAdapter;
 
@@ -123,15 +124,13 @@ final class ConfiguredLiveGmailScenarioRunner implements LiveGmailScenarioRunner
   private RedactedGmailEvidence redirect() {
     ConnectionView connection = connection();
     var verification = service.checkVerification(userId);
-    if (!verification.found() || verification.sessionId() == null)
+    if (!verification.found() || verification.status() != ConnectionStatus.SETUP_READY)
       return evidence("redirect", GateStatus.FAIL, observe(connection), null, List.of());
-    URI redirect = service.consumeVerificationRedirect(userId, verification.sessionId());
-    // Deliberately inspect only the host: this runner never follows or records the redirect URI.
     return evidence(
         "redirect",
-        redirect.getHost() == null ? GateStatus.FAIL : GateStatus.PASS,
+        GateStatus.PASS,
         Observation.empty(connection.forwardingAddress()),
-        redirect,
+        null,
         List.of());
   }
 

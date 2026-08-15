@@ -9,7 +9,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -184,29 +183,23 @@ class LiveGmailScenarioRunnerFactoryTest {
   }
 
   @Test
-  void redirectConsumesFoundVerificationAndRetainsOnlyTheExternalHost() {
+  void redirectPassesWhenVerificationSucceedsAndReachesSetupReady() {
     stubReadonlyGrant();
     ConnectionView connection =
         new ConnectionView(UUID.randomUUID(), ALIAS, ConnectionStatus.ADDRESS_ISSUED);
-    UUID sessionId = UUID.randomUUID();
     when(service.createOrGet(USER_ID)).thenReturn(connection);
     when(service.checkVerification(USER_ID))
-        .thenReturn(
-            new VerificationCheckResult(sessionId, ConnectionStatus.VERIFICATION_READY, true));
-    when(service.consumeVerificationRedirect(USER_ID, sessionId))
-        .thenReturn(URI.create("https://accounts.google.com/o/oauth2/v2/auth?code=never-retain"));
+        .thenReturn(new VerificationCheckResult(null, ConnectionStatus.SETUP_READY, true));
 
     RedactedGmailEvidence evidence =
         create(enabledEnvironment("redirect")).runConfiguredDiagnostic();
 
-    verify(service).consumeVerificationRedirect(USER_ID, sessionId);
+    verify(service).checkVerification(USER_ID);
     assertThat(evidence.status()).isEqualTo(GateStatus.PASS);
-    assertThat(evidence.redirectHost()).isEqualTo("accounts.google.com");
-    assertThat(evidence.toString()).doesNotContain("code=never-retain");
   }
 
   @Test
-  void redirectFailsWithoutVerificationAndDoesNotConsumeAnExternalUri() {
+  void redirectFailsWithoutVerification() {
     stubReadonlyGrant();
     ConnectionView connection =
         new ConnectionView(UUID.randomUUID(), ALIAS, ConnectionStatus.ADDRESS_ISSUED);
@@ -219,8 +212,6 @@ class LiveGmailScenarioRunnerFactoryTest {
         create(enabledEnvironment("redirect")).runConfiguredDiagnostic();
 
     assertThat(evidence.status()).isEqualTo(GateStatus.FAIL);
-    assertThat(evidence.redirectHost()).isNull();
-    verify(service, never()).consumeVerificationRedirect(any(), any());
   }
 
   @Test

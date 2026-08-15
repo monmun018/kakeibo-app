@@ -17,20 +17,26 @@ import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
+import kakeibo.contexts.imports.mail.application.port.GoogleVerificationClient;
 import kakeibo.contexts.imports.mail.application.port.VerificationCheckResult;
 import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
 import kakeibo.contexts.imports.mail.domain.run.ImportWindow;
 import kakeibo.platform.config.MailImportProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-/** Owns opt-in forwarding alias issuance and one-time verification. */
+/** Owns opt-in forwarding alias issuance and automated one-time verification. */
 @Service
 public class MailConnectionCommandService {
+  private static final Logger log = LoggerFactory.getLogger(MailConnectionCommandService.class);
   private static final char[] BASE32 = "ABCDEFGHJKMNPQRSTVWXYZ234567".toCharArray();
   private static final Pattern URL = Pattern.compile("https?://[^\\s<>\\\"]+");
+
   private final MailConnectionRepository connections;
   private final MailVerificationRepository verifications;
   private final EmailInboxPort inbox;
+  private final GoogleVerificationClient googleVerificationClient;
   private final MailImportProperties properties;
   private final Clock clock;
   private final SecureRandom random = new SecureRandom();
@@ -41,11 +47,13 @@ public class MailConnectionCommandService {
       MailConnectionRepository connections,
       MailVerificationRepository verifications,
       EmailInboxPort inbox,
+      GoogleVerificationClient googleVerificationClient,
       MailImportProperties properties,
       Clock clock) {
     this.connections = connections;
     this.verifications = verifications;
     this.inbox = inbox;
+    this.googleVerificationClient = googleVerificationClient;
     this.properties = properties;
     this.clock = clock;
   }
@@ -65,8 +73,8 @@ public class MailConnectionCommandService {
 
   /**
    * Searches Gmail outside a database transaction for trusted forwarding-verification evidence.
-   * When matching evidence is found, it is recorded in a short transaction and the connection
-   * advances to verification-ready; otherwise the current lifecycle state is returned unchanged.
+   * When matching evidence is found, it automatically executes Google's confirmation request via
+   * HTTP client and advances the connection directly to {@link ConnectionStatus#SETUP_READY}.
    */
   @org.springframework.transaction.annotation.Transactional(
       propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
@@ -78,121 +86,35 @@ public class MailConnectionCommandService {
         inbox.search(new EmailSearchRequest(address, new ImportWindow(c.createdAt(), now()), null));
     Optional<ExternalEmail> found = findEligibleRaw(page.externalMessageIds(), c, address);
     if (found.isEmpty()) return new VerificationCheckResult(null, c.status(), false);
+
     var e = found.orElseThrow();
-    var s =
-        verifications
-            .recordVerificationIfCurrent(
-                c,
-                e.externalMessageId(),
-                e.internalDate(),
-                hash(uri(e).orElseThrow().toString()),
-                now().plusMinutes(10),
-                now())
-            .orElseThrow(MailImportConnectionNotReadyException::new);
-    return new VerificationCheckResult(s.id(), ConnectionStatus.VERIFICATION_READY, true);
-  }
+    var linkOpt = uri(e);
+    if (linkOpt.isEmpty()) {
+      return new VerificationCheckResult(null, c.status(), false);
+    }
 
-  /**
-   * Retains the legacy direct redirect flow without holding a database transaction while Gmail is
-   * queried. The session is consumed before evidence revalidation, so a failed revalidation needs a
-   * fresh verification check.
-   */
-  @org.springframework.transaction.annotation.Transactional(
-      propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
-  public URI consumeVerificationRedirect(UUID userId, UUID sessionId) {
-    enabled();
-    var existing =
-        verifications
-            .findVerification(sessionId)
-            .orElseThrow(MailImportVerificationNotFoundException::new);
-    if (existing.consumedAt() != null || !existing.expiresAt().isAfter(now()))
-      throw new MailImportVerificationExpiredException();
-    var s =
-        verifications
-            .consumeVerificationRedirect(userId, sessionId, now())
-            .orElseThrow(MailImportVerificationNotFoundException::new);
-    var c =
-        connections
-            .findConnection(s.connectionId())
-            .orElseThrow(MailImportVerificationNotFoundException::new);
-    if (c.status() != ConnectionStatus.VERIFICATION_READY
-        || s.messageId() == null
-        || s.messageInternalDate() == null
-        || s.linkFingerprint() == null) throw new MailImportConnectionNotReadyException();
-    var e =
-        findEligibleRaw(List.of(s.messageId()), c, address(c.importId()))
-            .orElseThrow(MailImportVerificationNotFoundException::new);
-    var link = uri(e).orElseThrow(MailImportVerificationNotFoundException::new);
-    if (!trustedVerification(e, c)
-        || !s.messageInternalDate().equals(e.internalDate())
-        || !hash(link.toString()).equals(s.linkFingerprint())
-        || !allowed(link)) throw new MailImportVerificationNotFoundException();
-    verifications
-        .transitionConsumedRedirect(userId, s.id(), now())
-        .orElseThrow(MailImportVerificationNotFoundException::new);
-    return link;
-  }
+    URI link = linkOpt.get();
+    if (!trustedVerification(e, c) || !allowed(link)) {
+      log.warn("Verification email found but failed trust or allowlist check for user: {}", userId);
+      return new VerificationCheckResult(null, c.status(), false);
+    }
 
-  /**
-   * Issues a short-lived, one-time opaque browser capability for a verified Gmail message. The raw
-   * nonce is returned only to the caller; persistence receives its SHA-256 digest.
-   */
-  public String createRedirectNonce(UUID userId, UUID sessionId) {
-    enabled();
-    byte[] bytes = new byte[32];
-    random.nextBytes(bytes);
-    String nonce = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    if (!verifications.issueRedirectNonce(
-        userId, sessionId, hash(nonce), now().plusMinutes(10), now()))
-      throw new MailImportVerificationNotFoundException();
-    return nonce;
-  }
+    boolean confirmed = googleVerificationClient.confirm(link);
+    if (!confirmed) {
+      log.warn("Google confirmation HTTP request failed for verification link: {}", link.getHost());
+      return new VerificationCheckResult(null, c.status(), false);
+    }
 
-  /**
-   * Consumes a capability before any Gmail network call, then revalidates the durable message
-   * evidence before deriving an allowed external redirect URI. A Gmail or evidence failure leaves
-   * the capability consumed; a later verification check must create fresh durable evidence.
-   */
-  @org.springframework.transaction.annotation.Transactional(
-      propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
-  public URI consumeRedirectNonce(UUID userId, String nonce) {
-    enabled();
-    var session =
-        verifications
-            .consumeRedirectNonce(userId, hash(nonce), now())
-            .orElseThrow(MailImportVerificationNotFoundException::new);
-    var connection =
-        connections
-            .findConnection(session.connectionId())
-            .orElseThrow(MailImportVerificationNotFoundException::new);
-    if (connection.status() != ConnectionStatus.VERIFICATION_READY
-        || session.messageId() == null
-        || session.messageInternalDate() == null
-        || session.linkFingerprint() == null) throw new MailImportConnectionNotReadyException();
-    var email =
-        findEligibleRaw(List.of(session.messageId()), connection, address(connection.importId()))
-            .orElseThrow(MailImportVerificationNotFoundException::new);
-    var link = uri(email).orElseThrow(MailImportVerificationNotFoundException::new);
-    if (!trustedVerification(email, connection)
-        || !session.messageInternalDate().equals(email.internalDate())
-        || !hash(link.toString()).equals(session.linkFingerprint())
-        || !allowed(link)) throw new MailImportVerificationNotFoundException();
-    verifications
-        .transitionConsumedRedirect(userId, session.id(), now())
-        .orElseThrow(MailImportVerificationNotFoundException::new);
-    return link;
-  }
+    // Persist verification session record for auditability
+    verifications.recordVerificationIfCurrent(
+        c,
+        e.externalMessageId(),
+        e.internalDate(),
+        hash(link.toString()),
+        now().plusMinutes(10),
+        now());
 
-  /**
-   * Marks verification setup complete only after the owned connection reached {@link
-   * ConnectionStatus#VERIFICATION_OPENED}; otherwise the lifecycle transition is rejected.
-   */
-  @Transactional
-  public void markSetupComplete(UUID userId) {
-    enabled();
-    var c = current(userId);
-    if (c.status() != ConnectionStatus.VERIFICATION_OPENED)
-      throw new MailImportConnectionNotReadyException();
+    // Advance connection lifecycle directly to SETUP_READY
     connections.update(
         new MailConnectionRepository.Connection(
             c.id(),
@@ -201,6 +123,34 @@ public class MailConnectionCommandService {
             ConnectionStatus.SETUP_READY,
             c.createdAt(),
             c.rotatedAt()));
+
+    return new VerificationCheckResult(null, ConnectionStatus.SETUP_READY, true);
+  }
+
+  /**
+   * Marks verification setup complete. Idempotent if connection is already {@link
+   * ConnectionStatus#SETUP_READY} or {@link ConnectionStatus#ACTIVE}.
+   */
+  @Transactional
+  public void markSetupComplete(UUID userId) {
+    enabled();
+    var c = current(userId);
+    if (c.status() == ConnectionStatus.SETUP_READY || c.status() == ConnectionStatus.ACTIVE) {
+      return;
+    }
+    if (c.status() == ConnectionStatus.VERIFICATION_OPENED
+        || c.status() == ConnectionStatus.VERIFICATION_READY) {
+      connections.update(
+          new MailConnectionRepository.Connection(
+              c.id(),
+              c.userId(),
+              c.importId(),
+              ConnectionStatus.SETUP_READY,
+              c.createdAt(),
+              c.rotatedAt()));
+      return;
+    }
+    throw new MailImportConnectionNotReadyException();
   }
 
   /**
