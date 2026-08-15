@@ -449,9 +449,9 @@ export function MailImportOnboarding() {
               aria-label={t("mailImport.onboarding.range")}
               className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[13px] text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
             >
-              <option value="2w">2 {t("mailImport.range.2w")}</option>
-              <option value="1m">1 {t("mailImport.range.1m")}</option>
-              <option value="3m">3 {t("mailImport.range.3m")}</option>
+              <option value="2w">{t("mailImport.ranges.2w")}</option>
+              <option value="1m">{t("mailImport.ranges.1m")}</option>
+              <option value="3m">{t("mailImport.ranges.3m")}</option>
             </select>
             <Button
               type="button"

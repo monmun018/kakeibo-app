@@ -69,7 +69,7 @@ export function MailImportRunPanel({
           <Surface key={item.id} padding="md" className="border border-[var(--color-border-subtle)]">
             <div className="flex items-center justify-between">
               <span className="text-[13px] font-semibold text-[var(--color-text-strong)]">
-                {t(`mailImport.range.${item.range}`)}
+                {t(`mailImport.ranges.${item.range}`)}
               </span>
               <Badge tone={getRunStatusTone(item.status)}>
                 {t(`mailImport.run.status.${item.status}`)}
@@ -99,7 +99,7 @@ export function MailImportRunPanel({
           ) : isFailed ? (
             <XCircle className="h-4 w-4 text-[var(--color-error-600)]" aria-hidden="true" />
           ) : (
-            <Clock className="h-4 w-4 text-[var(--color-warning-600)]" aria-hidden="true" />
+            <Clock className="h-4 w-4 text-[var(--color-accent-700)]" aria-hidden="true" />
           )}
           <h3 className="text-[14px] font-semibold text-[var(--color-text-strong)]">
             {t("mailImport.run.title")}
@@ -117,7 +117,7 @@ export function MailImportRunPanel({
       {run.status === "PARTIAL" ? (
         <p
           role="alert"
-          className="text-[12px] text-[var(--color-warning-800)] bg-[var(--color-warning-50)] p-2.5 rounded-[8px] border border-[var(--color-warning-200)]"
+          className="text-[12px] text-[var(--color-accent-900)] bg-[var(--color-accent-50)] p-2.5 rounded-[8px] border border-[var(--color-accent-200)]"
         >
           {t("mailImport.run.partial")}
         </p>
