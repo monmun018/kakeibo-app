@@ -24,8 +24,11 @@ Các quyết định đã chốt:
 - Candidate có bốn trạng thái: `PENDING_REVIEW`, `DEFERRED`, `CONFIRMED`, `DISCARDED`.
 - User có thể confirm, defer hoặc discard từng candidate hoặc tối đa 50 candidate đã chọn rõ
   ràng trong một bulk action.
-- Mercari MVP hỗ trợ năm notification type trong fixtures đã cung cấp.
-- `MERCARD_AUTHORIZATION` tạo transaction `pending`; bốn payment type còn lại tạo `posted`.
+- Mercari MVP hỗ trợ các notification type trong fixtures đã cung cấp, gồm iD, Mastercard, code,
+  online, Mercard authorization và Apple Pay.
+- Google Pay và các subject variant tương tự được phân loại từ `取引方法`/`決済方法` khi method
+  đã nằm trong allowlist; method không biết vẫn là unsupported.
+- `MERCARD_AUTHORIZATION` tạo transaction `pending`; các payment type còn lại tạo `posted`.
 - Candidate và active transaction là nguồn dedup bền vững. Audit kỹ thuật và discarded
   candidate chỉ giữ trong import horizon 90 ngày.
 
@@ -292,9 +295,12 @@ PARSE_FAILED
 | `CODE_PAYMENT` | code-payment subject + required payment labels | `posted` |
 | `ONLINE_PAYMENT` | online-payment subject + required payment labels | `posted` |
 | `MERCARD_AUTHORIZATION` | Mercard authorization subject + required labels | `pending` |
+| `APPLE_PAY_PAYMENT` | Apple Pay subject/body + required payment labels | `posted` |
+| `GOOGLE_PAY_PAYMENT` | Google Pay subject/body variant + required payment labels | `posted` |
 
-Classifier dùng normalized subject và required label set, không chỉ subject. Normalization dùng
-Unicode NFKC và whitespace normalization.
+Classifier ưu tiên normalized subject; subject có suffix `お支払いがありました` có thể fallback sang
+`取引方法`/`決済方法` trong body nếu method thuộc allowlist. Normalization dùng Unicode NFKC và
+whitespace normalization.
 
 Parser rules:
 
@@ -304,7 +310,8 @@ Parser rules:
 - thời gian Mercari parse trong `Asia/Tokyo`;
 - provider transaction ID lấy từ `取引番号`;
 - không suy đoán category;
-- thiếu required field tạo `PARSE_FAILED`;
+- thiếu transaction field hoặc thiếu toàn bộ funding labels tạo `PARSE_FAILED`; thiếu từng funding
+  label riêng lẻ được biểu diễn bằng zero;
 - unknown template tạo `UNSUPPORTED_MESSAGE_TYPE`;
 - không có fallback regex đoán amount/date.
 

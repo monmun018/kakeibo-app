@@ -99,6 +99,80 @@ class MercariProviderAdapterTest {
   }
 
   @Test
+  void parsesRealMercardLayoutWithStoreNameAndSlashDate() {
+    ExternalEmail trusted =
+        new ExternalEmail(
+            "mercard-real",
+            OffsetDateTime.parse("2026-08-15T13:50:52Z"),
+            List.of("import@example.test"),
+            new HeaderAuthenticationEvidence(
+                "no-reply@mercari.jp", List.of(), "mercari.jp", true, true, true, false),
+            "mercard-fingerprint",
+            "メルカードのご利用がありました",
+            "▼決済内容\n店舗名　：　％ＡＭＡＺＯＮ．ＣＯ．ＪＰ\n決済金額　：　￥951\n　└ クレジット　：　￥951\nメルカード還元　：　P9（付与予定）\n決済方法　：　メルカード\n決済日時　：　2026/08/15 22:50:47\n取引番号　：　013835005429\n",
+            null);
+
+    Parsed parsed = (Parsed) provider.process(trusted);
+    assertThat(parsed.provider()).isEqualTo("MERCARI");
+    assertThat(parsed.providerMessageType()).isEqualTo("MERCARD_AUTHORIZATION");
+    assertThat(parsed.providerTransactionId()).isEqualTo("013835005429");
+    assertThat(parsed.amount()).isEqualByComparingTo("951");
+    assertThat(parsed.merchant()).isEqualTo("%AMAZON.CO.JP");
+    assertThat(parsed.occurredAt()).isEqualTo(OffsetDateTime.parse("2026-08-15T22:50:47+09:00"));
+    assertThat(parsed.fundingBreakdown()).containsEntry("CREDIT", new BigDecimal("951"));
+    assertThat(parsed.postingStatus()).isEqualTo("pending");
+  }
+
+  @Test
+  void parsesRealCodePaymentLayoutWithTaxIncludedLabel() {
+    ExternalEmail trusted =
+        new ExternalEmail(
+            "code-real",
+            OffsetDateTime.parse("2026-08-15T06:15:00Z"),
+            List.of("import@example.test"),
+            new HeaderAuthenticationEvidence(
+                "no-reply@mercari.jp", List.of(), "mercari.jp", true, true, true, false),
+            "code-fingerprint",
+            "コード決済でお支払いがありました",
+            "▼取引内容\n支払い金額(税込) : ¥3,399\n └クレジット : ¥3,399\n商品代金 : ¥3,399\nメルカード還元 : P33(付与予定)\n店舗名 : 三和 稲城店\n取引方法 : コード決済\n取引日時 : 2026/08/15 15:15\n取引番号 : 010136241741\n",
+            null);
+
+    Parsed parsed = (Parsed) provider.process(trusted);
+    assertThat(parsed.provider()).isEqualTo("MERCARI");
+    assertThat(parsed.providerMessageType()).isEqualTo("CODE_PAYMENT");
+    assertThat(parsed.providerTransactionId()).isEqualTo("010136241741");
+    assertThat(parsed.amount()).isEqualByComparingTo("3399");
+    assertThat(parsed.merchant()).isEqualTo("三和 稲城店");
+    assertThat(parsed.occurredAt()).isEqualTo(OffsetDateTime.parse("2026-08-15T15:15:00+09:00"));
+    assertThat(parsed.fundingBreakdown()).containsEntry("CREDIT", new BigDecimal("3399"));
+    assertThat(parsed.postingStatus()).isEqualTo("posted");
+  }
+
+  @Test
+  void parsesApplePayPayment() {
+    ExternalEmail trusted =
+        new ExternalEmail(
+            "applepay-real",
+            OffsetDateTime.parse("2026-07-28T03:13:00Z"),
+            List.of("import@example.test"),
+            new HeaderAuthenticationEvidence(
+                "no-reply@mercari.jp", List.of(), "mercari.jp", true, true, true, false),
+            "applepay-fingerprint",
+            "Apple Payでお支払いがありました",
+            "▼取引内容\n取引金額合計 : ￥2,160\n └ クレジット : ￥2,160\nメルカード還元 : P21(付与予定)\n店舗名 : マクドナルドモバイルオーダー／AP\n取引方法 : Apple Pay\n取引日時 : 2026/07/28 12:13\n取引番号 : 12026072812130458B12\n",
+            null);
+
+    Parsed parsed = (Parsed) provider.process(trusted);
+    assertThat(parsed.provider()).isEqualTo("MERCARI");
+    assertThat(parsed.providerMessageType()).isEqualTo("APPLE_PAY_PAYMENT");
+    assertThat(parsed.providerTransactionId()).isEqualTo("12026072812130458B12");
+    assertThat(parsed.amount()).isEqualByComparingTo("2160");
+    assertThat(parsed.merchant()).isEqualTo("マクドナルドモバイルオーダー/AP");
+    assertThat(parsed.occurredAt()).isEqualTo(OffsetDateTime.parse("2026-07-28T12:13:00+09:00"));
+    assertThat(parsed.postingStatus()).isEqualTo("posted");
+  }
+
+  @Test
   void rejectsUntrustedMessageBeforeItsMalformedBodyCanBeParsed() {
     ExternalEmail untrusted =
         new ExternalEmail(
@@ -145,8 +219,36 @@ class MercariProviderAdapterTest {
   }
 
   @Test
-  void rejectsSupportedSubjectWhenAnyRequiredFundingLabelIsMissing() {
-    assertThat(provider.process(email("iD決済でお支払いがありました", "missing-credit")))
+  void acceptsPartialFundingBreakdownWhenFundingLabelsOmitted() {
+    Parsed parsed = (Parsed) provider.process(email("iD決済でお支払いがありました", "missing-credit"));
+    assertThat(parsed.fundingBreakdown())
+        .containsEntry("POINTS", new BigDecimal("100"))
+        .containsEntry("BALANCE", new BigDecimal("900"))
+        .containsEntry("CREDIT", BigDecimal.ZERO);
+  }
+
+  @Test
+  void classifiesKnownBodyPaymentMethodForVariantSubject() {
+    Parsed parsed = (Parsed) provider.process(email("Google Payでお支払いがありました", "google-pay-payment"));
+
+    assertThat(parsed.providerMessageType()).isEqualTo("GOOGLE_PAY_PAYMENT");
+    assertThat(parsed.providerTransactionId()).isEqualTo("GOOGLE-1007");
+    assertThat(parsed.amount()).isEqualByComparingTo("2500");
+    assertThat(parsed.merchant()).isEqualTo("Android Store");
+    assertThat(parsed.postingStatus()).isEqualTo("posted");
+  }
+
+  @Test
+  void rejectsUnknownBodyPaymentMethodInsteadOfGuessingItsType() {
+    String body = fixture("google-pay-payment").replace("Google Pay", "Unknown Wallet");
+
+    assertThat(provider.process(emailWithBody("Unknown Walletでお支払いがありました", body)))
+        .isInstanceOf(UnsupportedMessageType.class);
+  }
+
+  @Test
+  void rejectsPaymentWithoutAnyFundingEvidence() {
+    assertThat(provider.process(email("iD決済でお支払いがありました", "no-funding")))
         .isInstanceOf(ParseFailed.class);
   }
 
