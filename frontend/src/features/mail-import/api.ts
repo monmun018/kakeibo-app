@@ -19,22 +19,60 @@ import type {
 } from "./mail-import-types";
 
 export const getConnection = () => bffRequest<MailImportConnection>("/mail-import/connection");
-export const createConnection = () => bffRequest<MailImportConnection>("/mail-import/connection", { method: "POST" });
-export const checkVerification = () => bffRequest<VerificationCheck>("/mail-import/connection/verification/check", { method: "POST" });
-export const openVerification = (sessionId: string) => bffRequest<VerificationRedirect>(`/mail-import/verification/${encodeURIComponent(sessionId)}/open`, { method: "POST" });
-export const setupComplete = () => bffRequest<void>("/mail-import/connection/setup-complete", { method: "POST" });
-export const createRun = (range: MailImportRange) => bffRequest<CreateRunResponse>("/mail-import/runs", { method: "POST", json: { range } });
-export const getRun = (runId: string) => bffRequest<MailImportRun>(`/mail-import/runs/${encodeURIComponent(runId)}`);
-export const listRuns = (page = 0, size = 20) => bffRequest<{ items: MailImportRun[]; page: number; size: number }>(`/mail-import/runs?page=${page}&size=${size}`);
-export const listCandidates = ({ status = "PENDING_REVIEW", sort = "transactionDate,desc", cursor, limit = 50 }: { status?: CandidateStatus; sort?: "transactionDate,desc" | "transactionDate,asc"; cursor?: string; limit?: number } = {}) => {
+export const checkVerification = () =>
+  bffRequest<VerificationCheck>("/mail-import/connection/verification/check", { method: "POST" });
+export const openVerification = (sessionId: string) =>
+  bffRequest<VerificationRedirect>(`/mail-import/verification/${encodeURIComponent(sessionId)}/open`, {
+    method: "POST",
+  });
+export const setupComplete = () =>
+  bffRequest<void>("/mail-import/connection/setup-complete", { method: "POST" });
+export const rotateConnection = () =>
+  bffRequest<MailImportConnection>("/mail-import/connection/rotate", { method: "POST" });
+export const createRun = (range: MailImportRange) =>
+  bffRequest<CreateRunResponse>("/mail-import/runs", { method: "POST", json: { range } });
+export const getRun = (runId: string) =>
+  bffRequest<MailImportRun>(`/mail-import/runs/${encodeURIComponent(runId)}`);
+export const listRuns = (page = 0, size = 20) =>
+  bffRequest<{ items: MailImportRun[]; page: number; size: number }>(
+    `/mail-import/runs?page=${page}&size=${size}`,
+  );
+export const listCandidates = ({
+  status = "PENDING_REVIEW",
+  sort = "transactionDate,desc",
+  cursor,
+  limit = 50,
+}: {
+  status?: CandidateStatus;
+  sort?: "transactionDate,desc" | "transactionDate,asc";
+  cursor?: string;
+  limit?: number;
+} = {}) => {
   const query = new URLSearchParams({ status, sort, limit: String(Math.min(50, Math.max(1, limit))) });
   if (cursor) query.set("cursor", cursor);
   return bffRequest<MailCandidatePage>(`/mail-import/candidates?${query}`);
 };
-export const getCandidate = (candidateId: string) => bffRequest<MailCandidate>(`/mail-import/candidates/${encodeURIComponent(candidateId)}`);
-export const patchCandidate = (candidateId: string, review: CandidateReview) => bffRequest<CandidateActionResponse>(`/mail-import/candidates/${encodeURIComponent(candidateId)}`, { method: "PATCH", json: review });
-export const candidateAction = (candidateId: string, action: "confirm" | "defer" | "discard" | "reopen", expectedVersion: number) => bffRequest<CandidateActionResponse>(`/mail-import/candidates/${encodeURIComponent(candidateId)}/${action}`, { method: "POST", json: { expectedVersion } });
-export const bulkAction = (action: "confirm" | "defer" | "discard", actions: BulkCandidateAction[]) => bffRequest<BulkCandidateResponse>(`/mail-import/candidates/bulk-${action}`, { method: "POST", json: { actions: actions.slice(0, 50) } });
+export const getCandidate = (candidateId: string) =>
+  bffRequest<MailCandidate>(`/mail-import/candidates/${encodeURIComponent(candidateId)}`);
+export const patchCandidate = (candidateId: string, review: CandidateReview) =>
+  bffRequest<CandidateActionResponse>(`/mail-import/candidates/${encodeURIComponent(candidateId)}`, {
+    method: "PATCH",
+    json: review,
+  });
+export const candidateAction = (
+  candidateId: string,
+  action: "confirm" | "defer" | "discard" | "reopen",
+  expectedVersion: number,
+) =>
+  bffRequest<CandidateActionResponse>(
+    `/mail-import/candidates/${encodeURIComponent(candidateId)}/${action}`,
+    { method: "POST", json: { expectedVersion } },
+  );
+export const bulkAction = (action: "confirm" | "defer" | "discard", actions: BulkCandidateAction[]) =>
+  bffRequest<BulkCandidateResponse>(`/mail-import/candidates/bulk-${action}`, {
+    method: "POST",
+    json: { actions: actions.slice(0, 50) },
+  });
 
 export const listAccounts = async (): Promise<AccountOption[]> => {
   return listAccountOptions();
@@ -46,7 +84,12 @@ export const listExpenseCategories = async (): Promise<CategoryOption[]> => {
 };
 
 export function mailImportErrorMessage(reason: unknown, t: Translate, fallbackKey: string) {
-  const code = typeof reason === "object" && reason !== null && "code" in reason && typeof reason.code === "string" ? reason.code : "UNKNOWN";
+  const code =
+    typeof reason === "object" && reason !== null && "code" in reason && typeof reason.code === "string"
+      ? reason.code
+      : "UNKNOWN";
   const error = presentApiError({ error: { code } }, t);
-  return error.title === t("apiErrors.fallback.title") && code === "UNKNOWN" ? t(fallbackKey) : `${error.title}. ${error.description}`;
+  return error.title === t("apiErrors.fallback.title") && code === "UNKNOWN"
+    ? t(fallbackKey)
+    : `${error.title}. ${error.description}`;
 }
