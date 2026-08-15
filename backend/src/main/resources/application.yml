@@ -45,7 +45,7 @@ app:
     oauth-client-id: ${MAIL_IMPORT_OAUTH_CLIENT_ID:}
     oauth-client-secret: ${MAIL_IMPORT_OAUTH_CLIENT_SECRET:}
     oauth-refresh-token: ${MAIL_IMPORT_OAUTH_REFRESH_TOKEN:}
-    verification-allowed-hosts: ${MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS:mail.google.com,accounts.google.com}
+    verification-allowed-hosts: ${MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS:mail.google.com,mail-settings.google.com,accounts.google.com}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
   observability:

@@ -94,8 +94,24 @@ public class MailConnectionCommandService {
     }
 
     URI link = linkOpt.get();
-    if (!trustedVerification(e, c) || !allowed(link)) {
-      log.warn("Verification email found but failed trust or allowlist check for user: {}", userId);
+    if (!trustedVerification(e, c)) {
+      log.warn(
+          "Verification email {} found for user {} but failed trust checks (sender={}, dkimPass={}, dmarcPass={}, dmarcAligned={}, ambiguous={})",
+          e.externalMessageId(),
+          userId,
+          e.authenticationEvidence() != null ? e.authenticationEvidence().normalizedFrom() : null,
+          e.authenticationEvidence() != null && e.authenticationEvidence().outerDkimPass(),
+          e.authenticationEvidence() != null && e.authenticationEvidence().dmarcPass(),
+          e.authenticationEvidence() != null && e.authenticationEvidence().dmarcAligned(),
+          e.authenticationEvidence() == null || e.authenticationEvidence().identityAmbiguous());
+      return new VerificationCheckResult(null, c.status(), false);
+    }
+
+    if (!allowed(link)) {
+      log.warn(
+          "Verification link host '{}' for user {} is not allowed by redirect policy",
+          link.getHost(),
+          userId);
       return new VerificationCheckResult(null, c.status(), false);
     }
 
