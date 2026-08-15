@@ -92,6 +92,12 @@ export async function bffRequest<T>(
     if (!headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
+  } else if (
+    requestBody === undefined &&
+    !headers.has("Content-Type") &&
+    ["POST", "PATCH", "PUT", "DELETE"].includes(restOptions.method?.toUpperCase() ?? "")
+  ) {
+    headers.set("Content-Type", "application/json");
   }
 
   let response: Response;
