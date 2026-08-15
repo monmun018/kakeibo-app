@@ -88,7 +88,7 @@ The wrapper boundary is:
 agy-worker run --input <file> --worker-command <path> [--logs-dir <path>]
 ```
 
-Resolve the wrapper in this order: project-configured path; `agy-worker` from `PATH`; a known local development path explicitly configured for the environment; otherwise report it unavailable. The local development executable `/Users/quymao/dev/tools/antigravity-worker/bin/agy-worker.mjs` is an optional development fallback, never a portable hardcoded requirement. Resolve `agy` or its configured provider executable independently; never silently invent either path.
+Resolve the wrapper in this order: project-configured path; `agy-worker` from `PATH`; a known local development path explicitly configured for the environment; otherwise report it unavailable. The local development executable `$HOME/dev/tools/antigravity-worker/bin/agy-worker.mjs` is an optional development fallback, never a portable hardcoded requirement. Resolve `agy` or its configured provider executable independently; never silently invent either path.
 
 Construct a JSON `WorkerRequest` with `operation`, `task`, absolute `workspace`, optional `acceptanceCriteria`, optional positive `timeoutMs`, and optional non-secret `metadata`.
 
