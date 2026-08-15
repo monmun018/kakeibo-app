@@ -10,6 +10,8 @@ import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** JPA adapter for redacted verification evidence and one-time redirect capabilities. */
@@ -36,6 +38,7 @@ public class JpaMailVerificationRepository implements MailVerificationRepository
   }
 
   @Override
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public Optional<VerificationSession> recordVerificationIfCurrent(
       MailConnectionRepository.Connection expectedConnection,
       String messageId,
