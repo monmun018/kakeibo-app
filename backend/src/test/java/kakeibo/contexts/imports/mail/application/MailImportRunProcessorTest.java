@@ -2,6 +2,7 @@ package kakeibo.contexts.imports.mail.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -385,6 +386,7 @@ class MailImportRunProcessorTest {
                     List.of("mail-import+ABCDEFGHJKMNPQRSTVWZ@example.invalid"),
                     1,
                     null)));
+    when(inbox.getRawMessageBatch(any(), any())).thenReturn(List.of());
     when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
         .thenReturn(RecordOutcomeResult.CREATED);
 
@@ -403,7 +405,7 @@ class MailImportRunProcessorTest {
     verify(inbox).search(request.capture(), any());
     assertThat(request.getValue().deliveredTo())
         .isEqualTo("mail-import+ABCDEFGHJKMNPQRSTVWZ@example.invalid");
-    verify(inbox, never()).getRawMessageBatch(any(), any());
+    verify(inbox).getRawMessageBatch(eq(List.of("message")), any());
   }
 
   @Test

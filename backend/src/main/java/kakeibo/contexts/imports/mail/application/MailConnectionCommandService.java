@@ -248,10 +248,7 @@ public class MailConnectionCommandService {
     return metadata.rawSizeBytes() <= 1_048_576L
         && metadata.internalDate() != null
         && metadata.internalDate().isAfter(connection.createdAt())
-        && routing
-            .resolve(metadata.normalizedDeliveryRecipients())
-            .filter(value -> value.equalsIgnoreCase(address))
-            .isPresent();
+        && routing.matches(metadata.normalizedDeliveryRecipients(), address);
   }
 
   /**
@@ -262,10 +259,7 @@ public class MailConnectionCommandService {
     var evidence = email.authenticationEvidence();
     return email.internalDate() != null
         && email.internalDate().isAfter(connection.createdAt())
-        && routing
-            .resolve(email.normalizedDeliveryRecipients())
-            .filter(value -> value.equalsIgnoreCase(address(connection.importId())))
-            .isPresent()
+        && routing.matches(email.normalizedDeliveryRecipients(), address(connection.importId()))
         && evidence != null
         && "forwarding-noreply@google.com".equals(evidence.normalizedFrom())
         && evidence.outerDkimPass()
