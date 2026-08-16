@@ -394,10 +394,10 @@ export function BudgetsScreen() {
             <button
               type="button"
               onClick={openCreateCategory}
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98]"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
             >
-              <Plus className="h-4 w-4" />
-              {t("categoriesPage.newCategory")}
+              <Plus className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">{t("categoriesPage.newCategory")}</span>
             </button>
           }
         />
@@ -410,40 +410,40 @@ export function BudgetsScreen() {
 
         {/* Monthly Summary Strip */}
         <section className="rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-soft)]">
-          <div className="grid grid-cols-2 gap-4 divide-y divide-[var(--color-border-subtle)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-            <div className="min-w-0 pr-2">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 sm:gap-4 sm:divide-x sm:divide-[var(--color-border-subtle)]">
+            <div className="min-w-0">
               <span className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
                 {t("budgetsPage.totalBudget")}
               </span>
-              <p className="mt-1 text-xl font-bold text-[var(--color-text-strong)] sm:text-2xl">
+              <p className="mt-1 text-lg font-bold text-[var(--color-text-strong)] sm:text-2xl">
                 {fmt(monthSummary.totalBudget)}
               </p>
             </div>
-            <div className="min-w-0 pt-3 sm:pl-4 sm:pt-0">
+            <div className="min-w-0 sm:pl-4">
               <span className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
                 {t("budgetsPage.totalSpent")}
               </span>
-              <p className="mt-1 text-xl font-bold text-[var(--color-error-700)] sm:text-2xl">
+              <p className="mt-1 text-lg font-bold text-[var(--color-error-700)] sm:text-2xl">
                 {fmt(monthSummary.totalSpent)}
               </p>
             </div>
-            <div className="min-w-0 pt-3 sm:pl-4 sm:pt-0">
+            <div className="min-w-0 border-t border-[var(--color-border-subtle)] pt-3 sm:border-t-0 sm:pl-4 sm:pt-0">
               <span className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
                 {t("budgetsPage.remaining")}
               </span>
               <p
-                className={`mt-1 text-xl font-bold sm:text-2xl ${
+                className={`mt-1 text-lg font-bold sm:text-2xl ${
                   monthSummary.totalRemaining < 0 ? "text-[var(--color-error-700)]" : "text-[var(--color-success-700)]"
                 }`}
               >
                 {fmt(monthSummary.totalRemaining)}
               </p>
             </div>
-            <div className="min-w-0 pt-3 sm:pl-4 sm:pt-0">
+            <div className="min-w-0 border-t border-[var(--color-border-subtle)] pt-3 sm:border-t-0 sm:pl-4 sm:pt-0">
               <span className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
                 {t("budgetsPage.usage")}
               </span>
-              <p className="mt-1 text-xl font-bold text-[var(--color-text-strong)] sm:text-2xl">
+              <p className="mt-1 text-lg font-bold text-[var(--color-text-strong)] sm:text-2xl">
                 {monthSummary.usedPercentage.toFixed(1)}%
               </p>
             </div>

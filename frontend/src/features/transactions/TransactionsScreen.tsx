@@ -422,15 +422,15 @@ export function TransactionsScreen() {
         <CompactHeader
           title={t("transactions.pageTitle")}
           controls={
-            <div className="flex items-center gap-2">
-              <div className="inline-flex rounded-[12px] bg-[var(--color-bg-subtle)] p-1">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <div className="inline-flex max-w-full overflow-x-auto no-scrollbar rounded-[12px] bg-[var(--color-bg-subtle)] p-0.5 sm:p-1">
                 <button
                   type="button"
                   onClick={() => {
                     setActiveType("");
                     setPage(0);
                   }}
-                  className={`rounded-[9px] px-3.5 py-1.5 text-sm font-semibold transition ${
+                  className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
                     activeType === ""
                       ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
                       : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
@@ -444,7 +444,7 @@ export function TransactionsScreen() {
                     setActiveType("expense");
                     setPage(0);
                   }}
-                  className={`rounded-[9px] px-3.5 py-1.5 text-sm font-semibold transition ${
+                  className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
                     activeType === "expense"
                       ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
                       : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
@@ -458,7 +458,7 @@ export function TransactionsScreen() {
                     setActiveType("income");
                     setPage(0);
                   }}
-                  className={`rounded-[9px] px-3.5 py-1.5 text-sm font-semibold transition ${
+                  className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
                     activeType === "income"
                       ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
                       : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
@@ -472,7 +472,7 @@ export function TransactionsScreen() {
                     setActiveType("transfer");
                     setPage(0);
                   }}
-                  className={`rounded-[9px] px-3.5 py-1.5 text-sm font-semibold transition ${
+                  className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
                     activeType === "transfer"
                       ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
                       : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
@@ -487,10 +487,10 @@ export function TransactionsScreen() {
             <button
               type="button"
               onClick={() => router.push("/transactions/new")}
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98]"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
             >
-              <Plus className="h-4 w-4" />
-              {t("transactions.buttons.add")}
+              <Plus className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">{t("transactions.buttons.add")}</span>
             </button>
           }
         />

@@ -808,7 +808,7 @@ export function CalendarScreen() {
 
                 <Popover className="relative">
                   <Popover.Button className="inline-flex h-7 items-center gap-1 rounded-[7px] px-2 text-xs font-bold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)] focus:outline-none">
-                    <span>{monthLabel}</span>
+                    <span className="whitespace-nowrap">{monthLabel}</span>
                     <ChevronDown className="h-3 w-3 text-[var(--color-text-muted)]" />
                   </Popover.Button>
                   <Transition
@@ -864,7 +864,7 @@ export function CalendarScreen() {
                 type="button"
                 variant="secondary"
                 size="sm"
-                className="h-8 px-2.5 text-xs"
+                className="hidden h-8 px-2.5 text-xs sm:inline-flex"
                 onClick={() => {
                   const tKey = todayKey();
                   setSelectedDate(tKey);
@@ -879,10 +879,10 @@ export function CalendarScreen() {
             <button
               type="button"
               onClick={() => addWithDate(selectedDate)}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-sm font-semibold whitespace-nowrap text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98]"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
             >
-              <Plus className="h-4 w-4" />
-              {t("calendar.actions.add")}
+              <Plus className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">{t("calendar.actions.add")}</span>
             </button>
           }
         />

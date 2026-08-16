@@ -31,17 +31,17 @@ export function PageHeader({
         data-variant="compact"
         data-dashboard-section={dataDashboardSection}
         className={cn(
-          "flex h-[72px] items-center justify-between gap-4 border-b border-[var(--color-border-subtle)]",
+          "flex h-[72px] items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] sm:gap-4",
           className,
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
-          <h1 className="shrink-0 whitespace-nowrap text-xl font-bold tracking-normal text-[var(--color-text-strong)] sm:text-2xl">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
+          <h1 className="shrink-0 whitespace-nowrap text-lg font-bold tracking-normal text-[var(--color-text-strong)] sm:text-2xl">
             {title}
           </h1>
-          {controls ? <div className="flex items-center gap-2">{controls}</div> : null}
+          {controls ? <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">{controls}</div> : null}
         </div>
-        {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+        {actions ? <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">{actions}</div> : null}
       </header>
     );
   }

@@ -90,54 +90,54 @@ function FinancialSummaryStrip({
   return (
     <Card data-dashboard-section="financial-status" className="px-4 py-4 sm:px-5">
       <h2 className="sr-only">{t("dashboardOverview.financialStatus") || "Financial status"}</h2>
-      <div className="grid grid-cols-2 gap-4 divide-y divide-[var(--color-border-subtle)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-        <div className="min-w-0 pr-2">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 sm:gap-4 sm:divide-x sm:divide-[var(--color-border-subtle)]">
+        <div className="min-w-0">
           <span className="supporting-text font-medium text-[var(--color-text-muted)]">
             {t("dashboardOverview.netThisMonth")}
           </span>
-          <p className={`mt-1.5 truncate text-2xl font-bold sm:text-3xl ${net >= 0 ? "text-[var(--color-success-700)]" : "text-[var(--color-error-700)]"}`}>
+          <p className={`mt-1 truncate text-lg font-bold sm:text-2xl lg:text-3xl ${net >= 0 ? "text-[var(--color-success-700)]" : "text-[var(--color-error-700)]"}`}>
             {net > 0 ? "+" : ""}{amount(net, currency)}
           </p>
-          <span className="body-xs mt-1 block truncate text-[var(--color-text-muted)]">
+          <span className="body-xs mt-0.5 block truncate text-[var(--color-text-muted)]">
             {net >= 0 ? t("dashboardOverview.positiveNet") : t("dashboardOverview.negativeNet")}
           </span>
         </div>
 
-        <div className="min-w-0 pt-3 sm:pl-4 sm:pt-0">
+        <div className="min-w-0 sm:pl-4">
           <div className="flex items-center gap-1.5">
-            <TrendingUp className="h-3.5 w-3.5 text-[var(--color-success-700)]" />
-            <span className="supporting-text font-medium text-[var(--color-text-muted)]">{t("dashboardOverview.income")}</span>
+            <TrendingUp className="h-3.5 w-3.5 shrink-0 text-[var(--color-success-700)]" />
+            <span className="supporting-text truncate font-medium text-[var(--color-text-muted)]">{t("dashboardOverview.income")}</span>
           </div>
-          <p className="mt-1.5 truncate text-xl font-semibold text-[var(--color-success-700)] sm:text-2xl">
+          <p className="mt-1 truncate text-base font-semibold text-[var(--color-success-700)] sm:text-xl lg:text-2xl">
             +{amount(income, currency)}
           </p>
-          <span className="body-xs mt-1 block truncate text-[var(--color-text-muted)]">{t("dashboardOverview.monthlyInflow")}</span>
+          <span className="body-xs mt-0.5 block truncate text-[var(--color-text-muted)]">{t("dashboardOverview.monthlyInflow")}</span>
         </div>
 
-        <div className="min-w-0 pt-3 sm:pl-4 sm:pt-0">
+        <div className="min-w-0 border-t border-[var(--color-border-subtle)] pt-3 sm:border-t-0 sm:pl-4 sm:pt-0">
           <div className="flex items-center gap-1.5">
-            <TrendingDown className="h-3.5 w-3.5 text-[var(--color-error-700)]" />
-            <span className="supporting-text font-medium text-[var(--color-text-muted)]">{t("dashboardOverview.expense")}</span>
+            <TrendingDown className="h-3.5 w-3.5 shrink-0 text-[var(--color-error-700)]" />
+            <span className="supporting-text truncate font-medium text-[var(--color-text-muted)]">{t("dashboardOverview.expense")}</span>
           </div>
-          <p className="mt-1.5 truncate text-xl font-semibold text-[var(--color-error-700)] sm:text-2xl">
+          <p className="mt-1 truncate text-base font-semibold text-[var(--color-error-700)] sm:text-xl lg:text-2xl">
             -{amount(expense, currency)}
           </p>
-          <span className="body-xs mt-1 block truncate text-[var(--color-text-muted)]">{t("dashboardOverview.monthlyOutflow")}</span>
+          <span className="body-xs mt-0.5 block truncate text-[var(--color-text-muted)]">{t("dashboardOverview.monthlyOutflow")}</span>
         </div>
 
-        <div className="min-w-0 pt-3 sm:pl-4 sm:pt-0">
+        <div className="min-w-0 border-t border-[var(--color-border-subtle)] pt-3 sm:border-t-0 sm:pl-4 sm:pt-0">
           <div className="flex items-center gap-1.5">
             {risky ? (
-              <ShieldAlert className="h-3.5 w-3.5 text-[var(--color-accent-900)]" />
+              <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent-900)]" />
             ) : (
-              <Wallet className="h-3.5 w-3.5 text-[var(--color-primary-700)]" />
+              <Wallet className="h-3.5 w-3.5 shrink-0 text-[var(--color-primary-700)]" />
             )}
-            <span className="supporting-text font-medium text-[var(--color-text-muted)]">{t("dashboardOverview.netWorth")}</span>
+            <span className="supporting-text truncate font-medium text-[var(--color-text-muted)]">{t("dashboardOverview.netWorth")}</span>
           </div>
-          <p className="mt-1.5 truncate text-xl font-semibold sm:text-2xl text-[var(--color-text-strong)]">
+          <p className="mt-1 truncate text-base font-semibold text-[var(--color-text-strong)] sm:text-xl lg:text-2xl">
             {amount(finite(data.netWorth.total), currency)}
           </p>
-          <span className="body-xs mt-1 block truncate text-[var(--color-text-muted)]">
+          <span className="body-xs mt-0.5 block truncate text-[var(--color-text-muted)]">
             {risky ? t("dashboardOverview.budgetNeedsAttention", { count: risky }) : t("dashboardOverview.budgetHealthy")}
           </span>
         </div>
@@ -488,9 +488,10 @@ export function DashboardClient() {
         actions={
           <Link
             href="/transactions/new"
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98]"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
           >
-            <Plus className="h-4 w-4" /> {t("dashboardOverview.addTransaction")}
+            <Plus className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">{t("dashboardOverview.addTransaction")}</span>
           </Link>
         }
       />
