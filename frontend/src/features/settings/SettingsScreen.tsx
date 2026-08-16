@@ -532,6 +532,7 @@ export function SettingsScreen() {
                                 onClick={() => {
                                   setEditingIncomeCat(cat);
                                   setIncomeCatName(cat.name);
+                                  setIncomeCatIcon(cat.icon || "dots");
                                 }}
                                 className="rounded-[6px] p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-default)] hover:text-[var(--color-text-strong)]"
                               >
