@@ -68,10 +68,8 @@ describe("MobileBottomNavigation", () => {
     for (const label of [
       "Accounts",
       "Budgets",
-      "Categories",
       "Import & OCR",
       "Settings",
-      "Profile",
     ]) {
       expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
     }

@@ -70,7 +70,7 @@ services:
       RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:-http://receipt-ocr:8000/ocr/image}
       RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS: ${RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS:-30}
     ports:
-      - "8080:8080"
+      - "${BACKEND_PORT:-8088}:8080"
     restart: unless-stopped
 
   receipt-ocr:

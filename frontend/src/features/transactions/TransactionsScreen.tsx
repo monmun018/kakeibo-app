@@ -5,7 +5,7 @@ import { extractErrorMessage } from "../../lib/api-error";
 import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { ProtectedShell } from "../../components/protected-shell";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -14,7 +14,8 @@ import { navigationState } from "../../lib/navigation-state";
 import { formatNumberAmount } from "../../lib/money-format";
 import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
-import { PageHeader } from "../../components/ui/page-header";
+import { CompactHeader } from "../../components/ui/page-header";
+import { ActionMenu } from "../../components/ui/action-menu";
 import { TransactionRow } from "../../components/ui/transaction-row";
 import { type AccountOption, listAccountOptions } from "../accounts";
 import { type CategoryOption, listCategoryOptions } from "../categories";
@@ -417,202 +418,263 @@ export function TransactionsScreen() {
 
   return (
     <ProtectedShell title={t("transactions.title")} hideContentHeader>
-      <div className="mx-auto w-full max-w-6xl">
-        <PageHeader
-          variant="plain"
+      <div className="mx-auto w-full max-w-7xl space-y-4">
+        <CompactHeader
           title={t("transactions.pageTitle")}
+          controls={
+            <div className="flex min-w-0 items-center gap-1.5">
+              <div className="inline-flex max-w-full overflow-x-auto no-scrollbar rounded-[12px] bg-[var(--color-bg-subtle)] p-0.5 sm:p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveType("");
+                    setPage(0);
+                  }}
+                  className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
+                    activeType === ""
+                      ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
+                      : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+                  }`}
+                >
+                  {t("transactions.types.all") || "Tất cả"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveType("expense");
+                    setPage(0);
+                  }}
+                  className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
+                    activeType === "expense"
+                      ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
+                      : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+                  }`}
+                >
+                  {t("transactions.types.expense")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveType("income");
+                    setPage(0);
+                  }}
+                  className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
+                    activeType === "income"
+                      ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
+                      : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+                  }`}
+                >
+                  {t("transactions.types.income")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveType("transfer");
+                    setPage(0);
+                  }}
+                  className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
+                    activeType === "transfer"
+                      ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
+                      : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+                  }`}
+                >
+                  {t("transactions.types.transfer")}
+                </button>
+              </div>
+            </div>
+          }
           actions={
             <button
               type="button"
               onClick={() => router.push("/transactions/new")}
-              className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98]"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
             >
-              <Plus className="h-4 w-4" />
-              {t("transactions.buttons.add")}
+              <Plus className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">{t("transactions.buttons.add")}</span>
             </button>
-          }
-          controls={
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="relative min-w-[160px] flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
-                <input
-                  value={historyInput}
-                  onChange={(e) => {
-                    setHistoryInput(e.target.value);
-                    if (e.target.value === "") {
-                      setHistoryQuery("");
-                      setPage(0);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleSearchSubmit();
-                    }
-                  }}
-                  placeholder={t("transactions.search.placeholder")}
-                  className="h-10 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] pl-9 pr-3 text-[14px] text-[var(--color-text-strong)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowFilterModal(true)}
-                className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-white px-3.5 text-[14px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-                {t("transactions.buttons.filter")}
-                {activeFilterCount > 0 ? (
-                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-primary-600)] px-1.5 text-[11px] font-bold leading-none text-white">
-                    {activeFilterCount}
-                  </span>
-                ) : null}
-              </button>
-            </div>
           }
         />
 
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-2 px-1 py-3 md:px-2">
-          <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
-            {filteredTransactions.length} {t("transactions.list.countSuffix")}
-          </span>
-          {summaryIncome > 0 && (
-            <span className="text-[14px] font-bold text-[var(--color-success-600)]">
-              +{formatAmount(summaryIncome)}đ
-            </span>
-          )}
-          {summaryExpense > 0 && (
-            <span className="text-[14px] font-bold text-[var(--color-error-700)]">
-              -{formatAmount(summaryExpense)}đ
-            </span>
-          )}
-          {(activeFilterChoice !== "all" || activeFrom || activeTo || activeType) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-3 shadow-xs">
+          <div className="flex flex-1 items-center gap-2.5 min-w-[260px] max-w-lg">
+            <div className="relative w-full">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
+              <input
+                value={historyInput}
+                onChange={(e) => {
+                  setHistoryInput(e.target.value);
+                  if (e.target.value === "") {
+                    setHistoryQuery("");
+                    setPage(0);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleSearchSubmit();
+                  }
+                }}
+                placeholder={t("transactions.search.placeholder")}
+                className="h-10 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] pl-10 pr-3.5 text-sm text-[var(--color-text-strong)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+              />
+            </div>
             <button
               type="button"
-              onClick={resetAdvancedFilters}
-              className="text-[12px] font-semibold text-[var(--color-text-muted)] transition hover:text-[var(--color-text-base)]"
+              onClick={() => setShowFilterModal(true)}
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 text-sm font-semibold text-[var(--color-text-base)] shadow-xs transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
             >
-              {t("transactions.filters.reset")}
+              <SlidersHorizontal className="h-4 w-4" />
+              {t("transactions.buttons.filter")}
+              {activeFilterCount > 0 ? (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-primary-600)] px-1.5 text-[11px] font-bold leading-none text-white">
+                  {activeFilterCount}
+                </span>
+              ) : null}
             </button>
-          )}
-        </div>
-      </div>
+          </div>
 
-      {error ? (
-        <ErrorState className="mx-auto mt-4 w-full max-w-6xl" title={error} />
-      ) : null}
-
-      {loading && filteredTransactions.length === 0 ? (
-        <LoadingState label={t("common.loading")} className="mx-auto mt-4 w-full max-w-6xl" />
-      ) : null}
-
-      {!loading && filteredTransactions.length === 0 ? (
-        <EmptyState
-          className="mx-auto mt-4 w-full max-w-6xl"
-          title={t("transactions.empty.noMatches")}
-          description={t("transactions.empty.noMatchesDesc")}
-        />
-      ) : null}
-
-      {filteredTransactions.length > 0 ? (
-        <div className="mx-auto mt-4 w-full max-w-6xl overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
-          {groupedTransactions.map(([dateKey, items], groupIndex) => (
-            <section key={dateKey}>
-              <div
-                className={`flex items-center justify-between px-4 pb-2 pt-4 md:px-6 ${groupIndex > 0 ? "border-t border-[var(--color-border-subtle)]" : ""}`}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+            <span className="font-medium text-[var(--color-text-muted)]">
+              {filteredTransactions.length} {t("transactions.list.countSuffix")}
+            </span>
+            {summaryIncome > 0 && (
+              <span className="font-bold text-[var(--color-success-600)]">
+                +{formatAmount(summaryIncome)}đ
+              </span>
+            )}
+            {summaryExpense > 0 && (
+              <span className="font-bold text-[var(--color-error-700)]">
+                -{formatAmount(summaryExpense)}đ
+              </span>
+            )}
+            {(activeFilterChoice !== "all" || activeFrom || activeTo || activeType) && (
+              <button
+                type="button"
+                onClick={resetAdvancedFilters}
+                className="font-semibold text-[var(--color-text-muted)] transition hover:text-[var(--color-text-base)] hover:underline"
               >
-                <p className="label-lg text-[var(--color-text-muted)]">{dateGroupLabel(dateKey)}</p>
-                <div className="flex items-center gap-3 text-[13px] font-bold">
-                  {items.some((txn) => txn.type === "income") ? (
-                    <span className="text-[var(--color-success-600)]">
-                      +
-                      {formatAmount(
-                        items.filter((txn) => txn.type === "income").reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
-                      )}
-                    </span>
-                  ) : null}
-                  {items.some((txn) => txn.type === "expense") ? (
-                    <span className="text-[var(--color-error-700)]">
-                      -
-                      {formatAmount(
-                        items.filter((txn) => txn.type === "expense").reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
-                      )}
-                    </span>
-                  ) : null}
+                {t("transactions.filters.reset")}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {error ? (
+          <ErrorState title={error} />
+        ) : null}
+
+        {loading && filteredTransactions.length === 0 ? (
+          <LoadingState label={t("common.loading")} />
+        ) : null}
+
+        {!loading && filteredTransactions.length === 0 ? (
+          <EmptyState
+            title={t("transactions.empty.noMatches")}
+            description={t("transactions.empty.noMatchesDesc")}
+          />
+        ) : null}
+
+        {filteredTransactions.length > 0 ? (
+          <div className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
+            {groupedTransactions.map(([dateKey, items], groupIndex) => (
+              <section key={dateKey}>
+                <div
+                  className={`flex items-center justify-between px-4 pb-2 pt-4 md:px-6 ${groupIndex > 0 ? "border-t border-[var(--color-border-subtle)]" : ""}`}
+                >
+                  <p className="label-lg text-[var(--color-text-muted)]">{dateGroupLabel(dateKey)}</p>
+                  <div className="flex items-center gap-3 text-[13px] font-bold">
+                    {items.some((txn) => txn.type === "income") ? (
+                      <span className="text-[var(--color-success-600)]">
+                        +
+                        {formatAmount(
+                          items.filter((txn) => txn.type === "income").reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+                        )}
+                      </span>
+                    ) : null}
+                    {items.some((txn) => txn.type === "expense") ? (
+                      <span className="text-[var(--color-error-700)]">
+                        -
+                        {formatAmount(
+                          items.filter((txn) => txn.type === "expense").reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+                        )}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
 
-              <div>
-                {items.map((txn) => {
-                  const title =
-                    txn.note?.trim() ||
-                    (txn.type === "transfer"
-                      ? `${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}`
-                      : categoryName(txn.categoryId));
-                  const subtitle =
-                    txn.type === "transfer"
-                      ? `${t("transactions.types.transfer")} · ${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}`
-                      : `${categoryName(txn.categoryId)} · ${accountName(txn.accountId)}`;
-                  const amountPrefix = txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
-                  const TypeIcon = getTransactionTypeIcon(txn.type);
-                  return (
-                    <TransactionRow
-                      key={txn.transactionId}
-                      tone={txn.type}
-                      leading={<TypeIcon className="h-5 w-5" strokeWidth={2.25} />}
-                      title={title}
-                      subtitle={subtitle}
-                      amount={`${amountPrefix}${formatAmount(txn.amount)}đ`}
-                      amountMeta={txn.txnDate ? new Date(txn.txnDate).toLocaleDateString("vi-VN") : "—"}
-                      ariaLabel={`Mở giao dịch ${title}`}
-                      onActivate={() => openEdit(txn)}
-                      className="border-b border-[var(--color-border-subtle)] px-4 last:border-b-0 md:px-6"
-                      actions={
-                        <button
-                          type="button"
-                          onClick={() => setPendingDeleteTxn(txn)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-error-700)]"
-                          aria-label={t("transactions.buttons.delete")}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      }
-                    />
-                  );
-                })}
-              </div>
-            </section>
-          ))}
-        </div>
-      ) : null}
+                <div>
+                  {items.map((txn) => {
+                    const title =
+                      txn.note?.trim() ||
+                      (txn.type === "transfer"
+                        ? `${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}`
+                        : categoryName(txn.categoryId));
+                    const subtitle =
+                      txn.type === "transfer"
+                        ? `${t("transactions.types.transfer")} · ${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}`
+                        : `${categoryName(txn.categoryId)} · ${accountName(txn.accountId)}`;
+                    const amountPrefix = txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
+                    const TypeIcon = getTransactionTypeIcon(txn.type);
+                    return (
+                      <TransactionRow
+                        key={txn.transactionId}
+                        tone={txn.type}
+                        leading={<TypeIcon className="h-5 w-5" strokeWidth={2.25} />}
+                        title={title}
+                        subtitle={subtitle}
+                        amount={`${amountPrefix}${formatAmount(txn.amount)}đ`}
+                        amountMeta={txn.txnDate ? new Date(txn.txnDate).toLocaleDateString("vi-VN") : "—"}
+                        ariaLabel={`Mở giao dịch ${title}`}
+                        onActivate={() => openEdit(txn)}
+                        className="border-b border-[var(--color-border-subtle)] px-4 last:border-b-0 md:px-6"
+                        actions={
+                          <button
+                            type="button"
+                            onClick={() => setPendingDeleteTxn(txn)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-error-700)]"
+                            aria-label={t("transactions.buttons.delete")}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : null}
 
-      {total > 0 ? (
-        <div className="mx-auto mt-5 flex w-full max-w-6xl items-center justify-center gap-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3">
-          <button
-            type="button"
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            disabled={page === 0 || loading}
-            aria-label={t("transactions.pagination.prev")}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <span className="body-md min-w-[60px] text-center text-[var(--color-text-muted)]">
-            {page + 1} / {totalPages}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              const maxPage = Math.max(0, Math.ceil(total / pageSize) - 1);
-              setPage((p) => Math.min(maxPage, p + 1));
-            }}
-            disabled={loading || (page + 1) * pageSize >= total}
-            aria-label={t("transactions.pagination.next")}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-      ) : null}
+        {total > 0 ? (
+          <div className="flex items-center justify-center gap-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={page === 0 || loading}
+              aria-label={t("transactions.pagination.prev")}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="body-md min-w-[60px] text-center text-[var(--color-text-muted)]">
+              {page + 1} / {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const maxPage = Math.max(0, Math.ceil(total / pageSize) - 1);
+                setPage((p) => Math.min(maxPage, p + 1));
+              }}
+              disabled={loading || (page + 1) * pageSize >= total}
+              aria-label={t("transactions.pagination.next")}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        ) : null}
+      </div>
 
       <Transition show={!!pendingDeleteTxn} as={Fragment}>
         <Dialog onClose={() => setPendingDeleteTxn(null)} className="relative z-50">
@@ -625,7 +687,7 @@ export function TransactionsScreen() {
             leaveFrom="opacity-100"
             leaveTo="opacity-0"
           >
-            <div className="fixed inset-0 bg-slate-900/40" aria-hidden="true" />
+            <div className="fixed inset-0 bg-black/40 backdrop-blur-xs" aria-hidden="true" />
           </Transition.Child>
           <div className="fixed inset-0 flex items-center justify-center p-4">
             <Transition.Child
@@ -637,25 +699,25 @@ export function TransactionsScreen() {
               leaveFrom="opacity-100 scale-100"
               leaveTo="opacity-0 scale-95"
             >
-              <Dialog.Panel className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-                <Dialog.Title className="text-lg font-bold text-slate-900">
+              <Dialog.Panel className="w-full max-w-md rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
+                <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
                   {t("transactions.confirm.deleteTitle")}
                 </Dialog.Title>
-                <Dialog.Description className="mt-2 text-sm text-slate-600">
+                <Dialog.Description className="mt-2 text-sm text-[var(--color-text-muted)]">
                   {t("transactions.confirm.deleteDescription")}
                 </Dialog.Description>
                 <div className="mt-5 flex justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setPendingDeleteTxn(null)}
-                    className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 py-2 text-sm font-semibold text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
                   >
                     {t("common.cancel")}
                   </button>
                   <button
                     type="button"
                     onClick={confirmDelete}
-                    className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"
+                    className="rounded-lg bg-[var(--color-error-700)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-error-800)]"
                   >
                     {t("transactions.confirm.deleteAction")}
                   </button>
@@ -677,7 +739,7 @@ export function TransactionsScreen() {
             leaveFrom="opacity-100"
             leaveTo="opacity-0"
           >
-            <div className="fixed inset-0 bg-slate-900/40" aria-hidden="true" />
+            <div className="fixed inset-0 bg-black/40 backdrop-blur-xs" aria-hidden="true" />
           </Transition.Child>
           <div className="fixed inset-0 overflow-y-auto">
             <div className="flex min-h-full items-center justify-center p-4">
@@ -690,7 +752,7 @@ export function TransactionsScreen() {
                 leaveFrom="opacity-100 scale-100"
                 leaveTo="opacity-0 scale-95"
               >
-                <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-[var(--color-border-default)] bg-white p-6 shadow-xl">
+                <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
                   <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
                     Lọc giao dịch
                   </Dialog.Title>
@@ -732,7 +794,7 @@ export function TransactionsScreen() {
             leaveFrom="opacity-100"
             leaveTo="opacity-0"
           >
-            <div className="fixed inset-0 bg-slate-900/40" aria-hidden="true" />
+            <div className="fixed inset-0 bg-black/40 backdrop-blur-xs" aria-hidden="true" />
           </Transition.Child>
 
           <div className="fixed inset-0 overflow-y-auto">
@@ -746,17 +808,17 @@ export function TransactionsScreen() {
                 leaveFrom="opacity-100 scale-100"
                 leaveTo="opacity-0 scale-95"
               >
-                <Dialog.Panel className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-                  <Dialog.Title className="text-xl font-bold text-slate-900">
+                <Dialog.Panel className="w-full max-w-3xl rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
+                  <Dialog.Title className="text-xl font-bold text-[var(--color-text-strong)]">
                     {editing ? t("transactions.editTitle") : t("transactions.new")}
                   </Dialog.Title>
-                  <Dialog.Description className="text-sm text-slate-600">
+                  <Dialog.Description className="text-sm text-[var(--color-text-muted)]">
                     {editing ? t("transactions.editDescription") : t("transactions.createDescription")}
                   </Dialog.Description>
 
                   <form className="mt-4 grid gap-4 md:grid-cols-2" onSubmit={handleSubmit}>
                     <label className="flex flex-col gap-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("transactions.modal.type")}</span>
+                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.modal.type")}</span>
                       <select
                         value={form.type}
                         onChange={(e) => {
@@ -770,7 +832,7 @@ export function TransactionsScreen() {
                             categoryId: nextType === "transfer" ? "" : firstMatch?.id || "",
                           }));
                         }}
-                        className="rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                       >
                         {typeOptions.map((t) => (
                           <option key={t} value={t}>
@@ -781,7 +843,7 @@ export function TransactionsScreen() {
                     </label>
 
                     <label className="flex flex-col gap-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("transactions.modal.account")}</span>
+                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.modal.account")}</span>
                       <select
                         value={form.accountId}
                         onChange={(e) => {
@@ -793,7 +855,7 @@ export function TransactionsScreen() {
                             toAccountId: f.toAccountId === nextAccountId ? "" : f.toAccountId,
                           }));
                         }}
-                        className="rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                         required
                       >
                         <option value="">Select account</option>
@@ -807,13 +869,13 @@ export function TransactionsScreen() {
 
                     {form.type === "transfer" && (
                       <label className="flex flex-col gap-2">
-                        <span className="text-sm font-semibold text-slate-700">
+                        <span className="text-sm font-semibold text-[var(--color-text-strong)]">
                           {t("transactions.modal.toAccount")}
                         </span>
                         <select
                           value={form.toAccountId}
                           onChange={(e) => setForm((f) => ({ ...f, toAccountId: e.target.value }))}
-                          className="rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                          className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                         >
                           <option value="">{t("transactions.modal.toAccountPlaceholder")}</option>
                           {accounts
@@ -829,11 +891,11 @@ export function TransactionsScreen() {
 
                     {form.type !== "transfer" && (
                       <label className="flex flex-col gap-2">
-                        <span className="text-sm font-semibold text-slate-700">{t("transactions.modal.category")}</span>
+                        <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.modal.category")}</span>
                         <select
                           value={form.categoryId}
                           onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
-                          className="rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                          className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                         >
                           <option value="">{t("transactions.modal.categoryPlaceholder")}</option>
                           {categories
@@ -848,47 +910,47 @@ export function TransactionsScreen() {
                     )}
 
                     <label className="flex flex-col gap-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("transactions.modal.amount")}</span>
+                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.modal.amount")}</span>
                       <input
                         type="number"
                         step="0.01"
                         value={form.amount}
                         onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
                         required
-                        className="rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                       />
                     </label>
 
                     <label className="flex flex-col gap-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("transactions.currency")}</span>
-                      <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900 shadow-sm">
+                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.currency")}</span>
+                      <div className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm">
                         {accountCurrency(form.accountId) || "—"}
                       </div>
                     </label>
 
                     <label className="flex flex-col gap-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("transactions.modal.date")}</span>
+                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.modal.date")}</span>
                       <input
                         type="date"
                         value={form.occurredAt}
                         onChange={(e) => setForm((f) => ({ ...f, occurredAt: e.target.value }))}
                         required
-                        className="rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                       />
                     </label>
 
                     <label className="flex flex-col gap-2 md:col-span-2">
-                      <span className="text-sm font-semibold text-slate-700">{t("transactions.modal.note")}</span>
+                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.modal.note")}</span>
                       <textarea
                         value={form.note}
                         onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
                         rows={3}
-                        className="rounded-lg border border-slate-200 px-3 py-2 text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                       />
                     </label>
 
                     {error && (
-                      <div className="md:col-span-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                      <div className="md:col-span-2 rounded-lg border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-3 py-2 text-sm text-[var(--color-error-800)]">
                         {error}
                       </div>
                     )}
@@ -896,7 +958,7 @@ export function TransactionsScreen() {
                     <div className="md:col-span-2 flex justify-end gap-3">
                       <button
                         type="button"
-                        className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                        className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 py-2 text-sm font-semibold text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
                         onClick={closeModal}
                       >
                         {t("common.cancel")}
@@ -904,7 +966,7 @@ export function TransactionsScreen() {
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-70"
+                        className="rounded-lg bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:brightness-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
                       >
                         {submitting
                           ? editing

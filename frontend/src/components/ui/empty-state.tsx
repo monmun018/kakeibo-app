@@ -20,7 +20,7 @@ export function EmptyState({ icon, title, description, action, variant = "card",
       className={cn(variant === "card" ? "app-empty-card px-5 py-6 text-center" : "px-4 py-8 text-center", className)}
     >
       {icon ? (
-        <div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-[14px] border border-[var(--color-border-default)] bg-white text-[var(--color-primary-700)] shadow-[var(--shadow-soft)]">
+        <div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-primary-700)] shadow-[var(--shadow-soft)]">
           {icon}
         </div>
       ) : null}

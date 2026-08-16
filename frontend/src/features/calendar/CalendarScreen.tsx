@@ -23,7 +23,7 @@ import type {
 import { CalendarDayCell } from "./components/CalendarDayCell";
 import { CalendarWeekRow } from "./components/CalendarWeekRow";
 import { DayDetailPanel, type DayDetailItem } from "./components/DayDetailPanel";
-import { PageHeader } from "../../components/ui/page-header";
+import { CompactHeader } from "../../components/ui/page-header";
 import { extractErrorMessage } from "../../lib/api-error";
 import { formatCalendarCompactAmount } from "../../lib/calendar-compact-amount";
 import { formatNumberAmount } from "../../lib/money-format";
@@ -744,18 +744,17 @@ export function CalendarScreen() {
   return (
     <ProtectedShell title={t("calendar.title")} hideContentHeader>
       <div className="mx-auto w-full max-w-7xl space-y-4">
-        <PageHeader
+        <CompactHeader
           title={t("calendar.title")}
-          description={monthLabel}
-          actions={
+          controls={
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-1">
+              <div className="inline-flex rounded-[10px] bg-[var(--color-bg-subtle)] p-0.5">
                 <button
                   type="button"
                   onClick={() => setViewMode("month")}
-                  className={`px-3 py-1 text-[13px] font-semibold transition ${
+                  className={`rounded-[8px] px-2.5 py-1 text-xs font-semibold transition ${
                     viewMode === "month"
-                      ? "rounded-[10px] bg-white text-[var(--color-text-strong)] shadow-sm"
+                      ? "bg-white text-[var(--color-text-strong)] shadow-xs"
                       : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
                   }`}
                 >
@@ -764,9 +763,9 @@ export function CalendarScreen() {
                 <button
                   type="button"
                   onClick={() => setViewMode("week")}
-                  className={`px-3 py-1 text-[13px] font-semibold transition ${
+                  className={`rounded-[8px] px-2.5 py-1 text-xs font-semibold transition ${
                     viewMode === "week"
-                      ? "rounded-[10px] bg-white text-[var(--color-text-strong)] shadow-sm"
+                      ? "bg-white text-[var(--color-text-strong)] shadow-xs"
                       : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
                   }`}
                 >
@@ -775,9 +774,9 @@ export function CalendarScreen() {
                 <button
                   type="button"
                   onClick={() => setViewMode("day")}
-                  className={`px-3 py-1 text-[13px] font-semibold transition ${
+                  className={`rounded-[8px] px-2.5 py-1 text-xs font-semibold transition ${
                     viewMode === "day"
-                      ? "rounded-[10px] bg-white text-[var(--color-text-strong)] shadow-sm"
+                      ? "bg-white text-[var(--color-text-strong)] shadow-xs"
                       : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
                   }`}
                 >
@@ -785,86 +784,43 @@ export function CalendarScreen() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-1 rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-1 shadow-sm">
-                <button
-                  type="button"
-                  aria-label={t("calendar.actions.prev")}
-                  onClick={() => {
-                    if (viewMode === "month") {
-                      setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
-                    } else if (viewMode === "week") {
-                      const next = shiftDate(selectedDate, -7);
-                      setSelectedDate(next);
-                      setCurrentMonth(monthStart(parseDateKey(next)));
-                    } else {
-                      const next = shiftDate(selectedDate, -1);
-                      setSelectedDate(next);
-                      setCurrentMonth(monthStart(parseDateKey(next)));
-                    }
-                  }}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
+              <Popover className="relative">
+                <Popover.Button className="inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2.5 sm:px-3 text-xs sm:text-sm font-semibold capitalize text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)] focus:outline-none">
+                  <span className="whitespace-nowrap">{monthLabel}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-[var(--color-text-muted)]" />
+                </Popover.Button>
+                <Transition
+                  as={Fragment}
+                  enter="transition ease-out duration-100"
+                  enterFrom="transform opacity-0 scale-95"
+                  enterTo="transform opacity-100 scale-100"
+                  leave="transition ease-in duration-75"
+                  leaveFrom="transform opacity-100 scale-100"
+                  leaveTo="transform opacity-0 scale-95"
                 >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-
-                <Popover className="relative">
-                  <Popover.Button className="inline-flex h-8 items-center gap-1 rounded-[10px] px-2 text-[13px] font-bold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)] focus:outline-none">
-                    <span>{monthLabel}</span>
-                    <ChevronDown className="h-3.5 w-3.5 text-[var(--color-text-muted)]" />
-                  </Popover.Button>
-                  <Transition
-                    as={Fragment}
-                    enter="transition ease-out duration-100"
-                    enterFrom="transform opacity-0 scale-95"
-                    enterTo="transform opacity-100 scale-100"
-                    leave="transition ease-in duration-75"
-                    leaveFrom="transform opacity-100 scale-100"
-                    leaveTo="transform opacity-0 scale-95"
-                  >
-                    <Popover.Panel className="absolute left-1/2 z-30 mt-2 w-72 -translate-x-1/2 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
-                      {({ close }) => (
-                        <MonthYearPickerPanel
-                          currentMonth={currentMonth}
-                          monthShortNames={monthShortNames}
-                          locale={locale}
-                          onPick={(year, monthIdx) => {
-                            const pickedMonth = new Date(year, monthIdx, 1);
-                            setCurrentMonth(pickedMonth);
-                            setSelectedDate(toDateKey(pickedMonth));
-                            close();
-                          }}
-                        />
-                      )}
-                    </Popover.Panel>
-                  </Transition>
-                </Popover>
-
-                <button
-                  type="button"
-                  aria-label={t("calendar.actions.next")}
-                  onClick={() => {
-                    if (viewMode === "month") {
-                      setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
-                    } else if (viewMode === "week") {
-                      const next = shiftDate(selectedDate, 7);
-                      setSelectedDate(next);
-                      setCurrentMonth(monthStart(parseDateKey(next)));
-                    } else {
-                      const next = shiftDate(selectedDate, 1);
-                      setSelectedDate(next);
-                      setCurrentMonth(monthStart(parseDateKey(next)));
-                    }
-                  }}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
+                  <Popover.Panel className="absolute left-1/2 z-30 mt-2 w-72 -translate-x-1/2 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-raised)]">
+                    {({ close }) => (
+                      <MonthYearPickerPanel
+                        currentMonth={currentMonth}
+                        monthShortNames={monthShortNames}
+                        locale={locale}
+                        onPick={(year, monthIdx) => {
+                          const pickedMonth = new Date(year, monthIdx, 1);
+                          setCurrentMonth(pickedMonth);
+                          setSelectedDate(toDateKey(pickedMonth));
+                          close();
+                        }}
+                      />
+                    )}
+                  </Popover.Panel>
+                </Transition>
+              </Popover>
 
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
+                className="hidden h-8 px-2.5 text-xs sm:inline-flex"
                 onClick={() => {
                   const tKey = todayKey();
                   setSelectedDate(tKey);
@@ -873,12 +829,17 @@ export function CalendarScreen() {
               >
                 {t("calendar.actions.today")}
               </Button>
-
-              <Button type="button" size="sm" onClick={() => addWithDate(selectedDate)}>
-                <Plus className="mr-1 h-4 w-4" />
-                {t("calendar.actions.add")}
-              </Button>
             </div>
+          }
+          actions={
+            <button
+              type="button"
+              onClick={() => addWithDate(selectedDate)}
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">{t("calendar.actions.add")}</span>
+            </button>
           }
         />
 
@@ -887,7 +848,7 @@ export function CalendarScreen() {
             <select
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
-              className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-white px-3 text-[13px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+              className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[13px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
             >
               <option value="">{t("calendar.filters.allAccounts")}</option>
               {accounts.map((acct) => (
@@ -900,7 +861,7 @@ export function CalendarScreen() {
             <select
               value={type}
               onChange={(e) => setType(e.target.value as TypeFilter)}
-              className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-white px-3 text-[13px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+              className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[13px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
             >
               <option value="">{t("calendar.filters.allTypes")}</option>
               <option value="expense">{t("calendar.type.expense")}</option>
@@ -912,7 +873,7 @@ export function CalendarScreen() {
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
               disabled={type === "transfer"}
-              className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-white px-3 text-[13px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)] disabled:opacity-50"
+              className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[13px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)] disabled:opacity-50"
             >
               <option value="">{t("calendar.filters.allCategories")}</option>
               {categoryOptions.map((cat) => (
@@ -1133,7 +1094,7 @@ export function CalendarScreen() {
                 leaveFrom="opacity-100 translate-y-0 sm:scale-100"
                 leaveTo="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
               >
-                <Dialog.Panel className="w-full max-w-lg overflow-hidden rounded-[24px] bg-white shadow-xl">
+                <Dialog.Panel className="w-full max-w-lg overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] shadow-xl">
                   <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-4 py-3">
                     <Dialog.Title className="text-[15px] font-bold text-[var(--color-text-strong)]">
                       {selectedDateObj.toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" })}
@@ -1179,7 +1140,7 @@ export function CalendarScreen() {
                 leaveFrom="opacity-100 translate-y-0 sm:scale-100"
                 leaveTo="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
               >
-                <Dialog.Panel className="w-full max-w-lg overflow-hidden rounded-[24px] bg-white p-6 shadow-xl">
+                <Dialog.Panel className="w-full max-w-lg overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
                   <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] pb-4">
                     <Dialog.Title className="text-[17px] font-bold text-[var(--color-text-strong)]">
                       {t("calendar.actions.add")} ({createForm.txnDate})
@@ -1242,7 +1203,7 @@ export function CalendarScreen() {
                 leaveFrom="opacity-100 translate-y-0 sm:scale-100"
                 leaveTo="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
               >
-                <Dialog.Panel className="w-full max-w-md overflow-hidden rounded-[24px] bg-white p-6 shadow-xl">
+                <Dialog.Panel className="w-full max-w-md overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
                   <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] pb-4">
                     <Dialog.Title className="text-[17px] font-bold text-[var(--color-text-strong)]">
                       {t("calendar.actions.edit")} {editing?.categoryName || editing?.type}
@@ -1266,7 +1227,7 @@ export function CalendarScreen() {
                         step="any"
                         value={editAmount}
                         onChange={(e) => setEditAmount(e.target.value)}
-                        className="mt-1 w-full rounded-[10px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+                        className="mt-1 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                       />
                     </div>
 
@@ -1278,7 +1239,7 @@ export function CalendarScreen() {
                         type="date"
                         value={editDate}
                         onChange={(e) => setEditDate(e.target.value)}
-                        className="mt-1 w-full rounded-[10px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+                        className="mt-1 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                       />
                     </div>
 
@@ -1290,7 +1251,7 @@ export function CalendarScreen() {
                         type="text"
                         value={editNote}
                         onChange={(e) => setEditNote(e.target.value)}
-                        className="mt-1 w-full rounded-[10px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+                        className="mt-1 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                       />
                     </div>
 
@@ -1333,7 +1294,7 @@ export function CalendarScreen() {
                 leaveFrom="opacity-100 translate-y-0 sm:scale-100"
                 leaveTo="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
               >
-                <Dialog.Panel className="w-full max-w-sm overflow-hidden rounded-[24px] bg-white p-6 shadow-xl">
+                <Dialog.Panel className="w-full max-w-sm overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
                   <Dialog.Title className="text-[17px] font-bold text-[var(--color-text-strong)]">
                     {t("calendar.actions.delete")}
                   </Dialog.Title>

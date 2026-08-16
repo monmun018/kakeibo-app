@@ -15,4 +15,7 @@ public interface BudgetRepository {
 
   /** Creates or updates a budget aggregate. */
   Budget save(Budget budget);
+
+  /** Removes the monthly budget for a user and category if present. */
+  void delete(UUID userId, UUID categoryId, LocalDate monthStart);
 }

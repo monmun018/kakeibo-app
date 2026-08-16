@@ -115,12 +115,17 @@
   --space-7: 28px;
   --space-8: 32px;
 
+  --font-plus-jakarta-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-inter: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-be-vietnam-pro: "Be Vietnam Pro", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-noto-sans-jp: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+
   --font-sans:
-    var(--font-plus-jakarta-sans), var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
+    "Plus Jakarta Sans", "Be Vietnam Pro", "Inter", system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, sans-serif;
   --font-display:
-    var(--font-plus-jakarta-sans), var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
+    "Plus Jakarta Sans", "Be Vietnam Pro", "Inter", system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, sans-serif;
   --tracking-tightest: -0.04em;
   --tracking-tight: -0.03em;
   --tracking-medium: -0.02em;
@@ -149,30 +154,96 @@
 html.dark {
   color-scheme: dark;
 
-  --color-bg-canvas: #0f1412;
-  --color-bg-subtle: #141b18;
-  --color-bg-emphasis: #1a2320;
+  --color-bg-canvas: #0b0f0d;
+  --color-bg-subtle: #121815;
+  --color-bg-emphasis: #18221e;
 
-  --color-surface-default: #121816;
-  --color-surface-muted: #0f1412;
-  --color-surface-raised: #18201d;
-  --color-surface-soft: #1c2622;
+  --color-surface-default: #141b18;
+  --color-surface-muted: #101513;
+  --color-surface-raised: #1a2420;
+  --color-surface-soft: #202c27;
 
   --color-border-subtle: rgba(255, 255, 255, 0.08);
-  --color-border-default: rgba(255, 255, 255, 0.12);
-  --color-border-strong: rgba(255, 255, 255, 0.18);
+  --color-border-default: rgba(255, 255, 255, 0.14);
+  --color-border-strong: rgba(255, 255, 255, 0.22);
 
-  --color-text-strong: rgba(255, 255, 255, 0.92);
-  --color-text-base: rgba(255, 255, 255, 0.78);
-  --color-text-muted: rgba(255, 255, 255, 0.58);
-  --color-text-inverse: #0f1412;
+  --color-text-strong: #f3f5f4;
+  --color-text-base: #c2c9c5;
+  --color-text-muted: #88938d;
+  --color-text-inverse: #0b0f0d;
 
-  --shadow-soft: 0 2px 10px rgba(0, 0, 0, 0.35);
-  --shadow-card: 0 6px 22px rgba(0, 0, 0, 0.38);
-  --shadow-raised: 0 10px 34px rgba(0, 0, 0, 0.46);
-  --shadow-button-secondary: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --color-primary-950: #daf4eb;
+  --color-primary-900: #b2e7d7;
+  --color-primary-800: #83d8bf;
+  --color-primary-700: #57c8a9;
+  --color-primary-600: #2cb896;
+  --color-primary-500: #22a281;
+  --color-primary-400: #1d8c70;
+  --color-primary-300: #17755f;
+  --color-primary-200: rgba(44, 184, 150, 0.25);
+  --color-primary-100: rgba(44, 184, 150, 0.18);
+  --color-primary-50: rgba(44, 184, 150, 0.1);
 
-  --focus-ring: rgba(87, 200, 169, 0.35);
+  --color-neutral-950: #f7f8f7;
+  --color-neutral-900: #ecefed;
+  --color-neutral-800: #d7dbd8;
+  --color-neutral-700: #b6bcb8;
+  --color-neutral-600: #959d99;
+  --color-neutral-500: #747d79;
+  --color-neutral-400: #59615d;
+  --color-neutral-300: #404643;
+  --color-neutral-200: rgba(255, 255, 255, 0.12);
+  --color-neutral-100: rgba(255, 255, 255, 0.08);
+  --color-neutral-50: rgba(255, 255, 255, 0.04);
+
+  --color-error-950: #fce9e9;
+  --color-error-900: #f8cece;
+  --color-error-800: #ef8a8a;
+  --color-error-700: #ea6767;
+  --color-error-600: #e34b4b;
+  --color-error-500: #d92e2e;
+  --color-error-400: #b92323;
+  --color-error-300: #971d1d;
+  --color-error-200: rgba(234, 103, 103, 0.25);
+  --color-error-100: rgba(234, 103, 103, 0.18);
+  --color-error-50: rgba(234, 103, 103, 0.1);
+
+  --color-success-950: #ddf6e2;
+  --color-success-900: #b6e9c4;
+  --color-success-800: #84d89a;
+  --color-success-700: #57c671;
+  --color-success-600: #31b556;
+  --color-success-500: #279948;
+  --color-success-400: #20803c;
+  --color-success-300: #1a6931;
+  --color-success-200: rgba(49, 181, 86, 0.25);
+  --color-success-100: rgba(49, 181, 86, 0.18);
+  --color-success-50: rgba(49, 181, 86, 0.1);
+
+  --color-info-950: #ebf4fe;
+  --color-info-900: #d3e6fb;
+  --color-info-800: #8ab8f1;
+  --color-info-700: #67a1eb;
+  --color-info-600: #468be3;
+  --color-info-500: #2a75d8;
+  --color-info-400: #2062ba;
+  --color-info-300: #1a5098;
+  --color-info-200: rgba(103, 161, 235, 0.25);
+  --color-info-100: rgba(103, 161, 235, 0.18);
+  --color-info-50: rgba(103, 161, 235, 0.1);
+
+  --brand: var(--color-primary-700);
+  --brand-strong: var(--color-primary-800);
+  --brand-soft: rgba(44, 184, 150, 0.15);
+  --success-soft: rgba(49, 181, 86, 0.15);
+  --danger-soft: rgba(234, 103, 103, 0.15);
+
+  --shadow-soft: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --shadow-card: 0 6px 22px rgba(0, 0, 0, 0.55);
+  --shadow-raised: 0 10px 34px rgba(0, 0, 0, 0.65);
+  --shadow-button-secondary: 0 4px 14px rgba(0, 0, 0, 0.4);
+
+  --focus-ring: rgba(87, 200, 169, 0.4);
 }
 
 * {
@@ -213,19 +284,13 @@ html[lang="en"] {
 
 body {
   @apply min-h-screen antialiased;
-  background:
-    radial-gradient(circle at top left, rgba(218, 244, 235, 0.55), transparent 28%),
-    radial-gradient(circle at top right, rgba(251, 245, 223, 0.45), transparent 22%),
-    linear-gradient(180deg, #f8f9f5 0%, var(--color-bg-canvas) 18%, var(--color-bg-canvas) 100%);
+  background: var(--color-bg-canvas);
   color: var(--color-text-strong);
   font-family: inherit;
 }
 
 html.dark body {
-  background:
-    radial-gradient(circle at top left, rgba(44, 184, 150, 0.18), transparent 30%),
-    radial-gradient(circle at top right, rgba(221, 191, 66, 0.12), transparent 24%),
-    linear-gradient(180deg, rgba(15, 20, 18, 0.6) 0%, var(--color-bg-canvas) 22%, var(--color-bg-canvas) 100%);
+  background: var(--color-bg-canvas);
 }
 
 button,
@@ -257,9 +322,7 @@ code {
 
 @layer components {
   .app-shell-bg {
-    background:
-      radial-gradient(circle at top left, rgba(218, 244, 235, 0.42), transparent 24%),
-      radial-gradient(circle at top right, rgba(251, 245, 223, 0.35), transparent 18%), var(--color-bg-canvas);
+    background: var(--color-bg-canvas);
   }
 
   .app-surface {
@@ -389,6 +452,11 @@ code {
     background: rgba(218, 244, 235, 0.52);
   }
 
+  html.dark .app-sidebar-link:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--color-text-strong);
+  }
+
   .app-sidebar-link:focus-visible {
     outline: none;
     box-shadow: 0 0 0 4px var(--focus-ring);
@@ -401,12 +469,19 @@ code {
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
   }
 
+  html.dark .app-sidebar-link-active {
+    color: var(--color-primary-700);
+    background: rgba(44, 184, 150, 0.15);
+    border-color: rgba(87, 200, 169, 0.35);
+    box-shadow: none;
+  }
+
   .app-shell-icon-button {
-    @apply inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] shadow-[var(--shadow-soft)] transition;
+    @apply inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-base)] shadow-[var(--shadow-soft)] transition;
   }
 
   .app-shell-icon-button:hover {
-    background: var(--color-surface-muted);
+    background: var(--color-surface-raised);
     color: var(--color-text-strong);
   }
 
@@ -434,13 +509,13 @@ code {
   .app-soft-chip {
     @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold;
     border: 1px solid var(--color-border-default);
-    background: rgba(255, 255, 255, 0.88);
+    background: var(--color-surface-raised);
     color: var(--color-text-base);
   }
 
   .app-section-card {
     @apply rounded-[16px];
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(250, 251, 249, 0.96) 100%);
+    background: var(--color-surface-default);
     border: 1px solid var(--color-border-default);
     box-shadow: var(--shadow-card);
   }
@@ -448,21 +523,19 @@ code {
   .app-empty-card {
     @apply rounded-[14px];
     border: 1px dashed var(--color-border-strong);
-    background: linear-gradient(180deg, rgba(247, 248, 247, 0.92) 0%, rgba(255, 255, 255, 0.92) 100%);
+    background: var(--color-surface-muted);
   }
 
   .soft-outline-card {
-    border: 1px solid rgba(192, 199, 195, 0.9);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(250, 251, 249, 0.96) 100%);
-    box-shadow:
-      0 4px 16px rgba(15, 23, 42, 0.045),
-      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    border: 1px solid var(--color-border-default);
+    background: var(--color-surface-default);
+    box-shadow: var(--shadow-card);
   }
 
   .mint-pill {
-    background: linear-gradient(180deg, rgba(218, 244, 235, 0.92) 0%, rgba(233, 249, 242, 0.92) 100%);
-    border: 1px solid rgba(135, 211, 186, 0.9);
-    color: var(--color-primary-900);
+    background: rgba(44, 184, 150, 0.12);
+    border: 1px solid rgba(87, 200, 169, 0.35);
+    color: var(--color-primary-700);
   }
 
   .display-lg {

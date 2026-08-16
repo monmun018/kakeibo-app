@@ -86,4 +86,20 @@ class BudgetCommandServiceTest {
 
     verify(budgets).save(current.changeAmount(BigDecimal.TEN, now));
   }
+
+  @Test
+  void setBudgetDeletesWhenAmountIsZero() {
+    UUID userId = UUID.randomUUID();
+    UUID categoryId = UUID.randomUUID();
+    OffsetDateTime now = OffsetDateTime.parse("2026-08-12T00:00:00Z");
+    Category category =
+        new Category(
+            categoryId, userId, "Food", CategoryType.EXPENSE, null, 1, "dots", "gray", now, now);
+    when(categories.findOwned(userId, categoryId)).thenReturn(Optional.of(category));
+
+    commands.setBudget(
+        new SetBudgetCommand(userId, categoryId, BigDecimal.ZERO, LocalDate.of(2026, 8, 20)));
+
+    verify(budgets).delete(userId, categoryId, LocalDate.of(2026, 8, 1));
+  }
 }

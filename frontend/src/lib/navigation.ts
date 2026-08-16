@@ -109,13 +109,13 @@ export const navigationGroups: NavGroup[] = [
       },
       {
         id: "categories",
-        href: "/categories",
+        href: "/budgets",
         labelKey: "nav.categories",
         headerTitleKey: "nav.categories",
         matchPaths: ["/categories"],
         icon: "categories",
-        desktopGroup: "secondary",
-        mobileSlot: "more",
+        desktopGroup: "hidden",
+        mobileSlot: "hidden",
       },
     ],
   },
@@ -173,13 +173,13 @@ export const navigationGroups: NavGroup[] = [
       },
       {
         id: "profile",
-        href: "/profile",
+        href: "/settings",
         labelKey: "nav.profile",
         headerTitleKey: "nav.profile",
         matchPaths: ["/profile"],
         icon: "profile",
-        desktopGroup: "utility",
-        mobileSlot: "more",
+        desktopGroup: "hidden",
+        mobileSlot: "hidden",
       },
     ],
   },
@@ -204,7 +204,7 @@ export const primaryMobileNavItems = navigationGroups.flatMap((group) =>
 const allNavigationItems = navigationGroups.flatMap((group) => group.items);
 const navigationItemsById = new Map(allNavigationItems.map((item) => [item.id, item]));
 
-export const moreMobileNavItems = ["accounts", "budgets", "categories", "tools", "settings", "profile"]
+export const moreMobileNavItems = ["accounts", "budgets", "tools", "settings"]
   .map((id) => navigationItemsById.get(id))
   .filter((item): item is NavItem => Boolean(item));
 

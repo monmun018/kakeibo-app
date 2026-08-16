@@ -8,7 +8,10 @@ import { parseSidebarPreference, SIDEBAR_PREFERENCE_KEY } from "../../lib/sideba
 
 export default async function ProtectedLayout({ children }: { children: ReactNode }) {
   const cookieStore = await cookies();
-  const sessionId = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const sessionId =
+    cookieStore.get(SESSION_COOKIE_NAME)?.value ||
+    cookieStore.get("kakeibo_session")?.value ||
+    cookieStore.get("__Host-kakeibo_session")?.value;
   if (!sessionId) redirect("/");
   if (!isValidSessionId(sessionId)) redirect("/api/auth/session-expired");
 
