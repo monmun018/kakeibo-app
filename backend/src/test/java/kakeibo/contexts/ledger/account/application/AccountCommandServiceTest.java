@@ -18,6 +18,7 @@ import kakeibo.contexts.identity.user.application.IdentityUserDirectory.Identity
 import kakeibo.contexts.ledger.account.application.AccountCommandService.CreateAccountCommand;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.DeleteAccountCommand;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.UpdateAccountCommand;
+import kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
 import kakeibo.contexts.ledger.account.domain.AccountType;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
@@ -106,7 +107,7 @@ class AccountCommandServiceTest {
                 accountCommands.update(
                     new UpdateAccountCommand(
                         userId, accountId, null, null, Currency.USD, null, null, null)))
-        .isInstanceOf(IllegalArgumentException.class)
+        .isInstanceOf(AccountCurrencyCannotChangeException.class)
         .hasMessage("Wallet currency cannot change after transactions exist");
 
     verify(accounts, never()).save(any());

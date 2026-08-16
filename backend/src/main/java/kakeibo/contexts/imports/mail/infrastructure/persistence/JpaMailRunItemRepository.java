@@ -2,6 +2,7 @@ package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
 import com.github.f4b6a3.uuid.UuidCreator;
 import jakarta.annotation.PostConstruct;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import kakeibo.contexts.imports.mail.application.MailRunItemRepository;
@@ -10,8 +11,8 @@ import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
-import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -22,7 +23,6 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Creates at most one outcome per fenced run message and provider event. */
 @Component
-@RequiredArgsConstructor
 public class JpaMailRunItemRepository implements MailRunItemRepository {
   private static final String PROVIDER_EVENT_UNIQUE_CONSTRAINT =
       "uq_mail_import_candidate_provider_event";
@@ -32,7 +32,38 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
   private final MailCandidateJpaRepository candidates;
   private final PlatformTransactionManager transactionManager;
   private final ObjectMapper objectMapper;
+  private final Clock clock;
   private TransactionTemplate requiresNew;
+
+  /** Creates the run item repository with default system UTC clock. */
+  public JpaMailRunItemRepository(
+      MailRunJpaRepository runs,
+      MailRunItemJpaRepository items,
+      MailMessageJpaRepository messages,
+      MailCandidateJpaRepository candidates,
+      PlatformTransactionManager transactionManager,
+      ObjectMapper objectMapper) {
+    this(runs, items, messages, candidates, transactionManager, objectMapper, Clock.systemUTC());
+  }
+
+  /** Creates the run item repository with configurable clock for deterministic test control. */
+  @Autowired
+  public JpaMailRunItemRepository(
+      MailRunJpaRepository runs,
+      MailRunItemJpaRepository items,
+      MailMessageJpaRepository messages,
+      MailCandidateJpaRepository candidates,
+      PlatformTransactionManager transactionManager,
+      ObjectMapper objectMapper,
+      Clock clock) {
+    this.runs = runs;
+    this.items = items;
+    this.messages = messages;
+    this.candidates = candidates;
+    this.transactionManager = transactionManager;
+    this.objectMapper = objectMapper;
+    this.clock = clock != null ? clock : Clock.systemUTC();
+  }
 
   @PostConstruct
   void initializeTransactionTemplate() {
@@ -81,11 +112,11 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
         || !slice.leaseOwner().equals(run.get().getLeaseOwner())
         || slice.leaseGeneration() != run.get().getLeaseGeneration()
         || run.get().getLeaseUntil() == null
-        || !run.get().getLeaseUntil().isAfter(OffsetDateTime.now()))
+        || !run.get().getLeaseUntil().isAfter(OffsetDateTime.now(clock)))
       return RecordOutcomeResult.STALE_FENCE;
     if (items.existsByRunIdAndMessageFingerprint(slice.runId(), fingerprint))
       return RecordOutcomeResult.DUPLICATE;
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = OffsetDateTime.now(clock);
     MailImportRunItemEntity item = new MailImportRunItemEntity();
     item.setId(UuidCreator.getTimeOrderedEpoch());
     item.setRunId(slice.runId());

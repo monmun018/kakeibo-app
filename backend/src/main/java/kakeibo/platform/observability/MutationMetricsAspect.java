@@ -11,6 +11,7 @@ import kakeibo.contexts.imports.statement.domain.EncryptedPdfException;
 import kakeibo.contexts.imports.statement.domain.ParseFailureException;
 import kakeibo.contexts.imports.statement.domain.UnsupportedFormatException;
 import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
+import kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.application.UnprocessableException;
@@ -69,6 +70,9 @@ public class MutationMetricsAspect {
     }
     if (throwable instanceof AccountHasTransactionsException) {
       return "ACCOUNT_HAS_TRANSACTIONS";
+    }
+    if (throwable instanceof AccountCurrencyCannotChangeException) {
+      return "ACCOUNT_CURRENCY_CANNOT_CHANGE";
     }
     if (throwable instanceof MailImportAccountCurrencyMismatchException) {
       return "MAIL_IMPORT_ACCOUNT_CURRENCY_MISMATCH";

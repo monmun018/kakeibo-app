@@ -1,6 +1,7 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
 import com.github.f4b6a3.uuid.UuidCreator;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import kakeibo.contexts.imports.mail.domain.run.MailImportRange;
 import kakeibo.contexts.imports.mail.domain.run.MailImportRun;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -27,19 +29,36 @@ public class JpaMailRunRepository implements MailRunRepository {
   private final MailConnectionJpaRepository connections;
   private final MailRunItemJpaRepository runItems;
   private final ObjectProvider<MailImportOutboxPort> outbox;
+  private final Clock clock;
   private final TransactionTemplate requiresNew;
 
-  /** Creates the aggregate repository with fenced transaction and outbox support. */
+  /**
+   * Creates the aggregate repository with fenced transaction, outbox and default system clock
+   * support.
+   */
   public JpaMailRunRepository(
       MailRunJpaRepository runs,
       MailConnectionJpaRepository connections,
       MailRunItemJpaRepository runItems,
       ObjectProvider<MailImportOutboxPort> outbox,
       PlatformTransactionManager transactionManager) {
+    this(runs, connections, runItems, outbox, transactionManager, Clock.systemUTC());
+  }
+
+  /** Creates the aggregate repository with configurable clock for deterministic test control. */
+  @Autowired
+  public JpaMailRunRepository(
+      MailRunJpaRepository runs,
+      MailConnectionJpaRepository connections,
+      MailRunItemJpaRepository runItems,
+      ObjectProvider<MailImportOutboxPort> outbox,
+      PlatformTransactionManager transactionManager,
+      Clock clock) {
     this.runs = runs;
     this.connections = connections;
     this.runItems = runItems;
     this.outbox = outbox;
+    this.clock = clock != null ? clock : Clock.systemUTC();
     this.requiresNew = new TransactionTemplate(transactionManager);
     this.requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
   }
@@ -140,7 +159,7 @@ public class JpaMailRunRepository implements MailRunRepository {
               run.setFailureClass(failureClass.name());
               run.setLeaseOwner(null);
               run.setLeaseUntil(null);
-              run.setUpdatedAt(OffsetDateTime.now());
+              run.setUpdatedAt(OffsetDateTime.now(clock));
               return true;
             })
         .orElse(false);
@@ -187,11 +206,11 @@ public class JpaMailRunRepository implements MailRunRepository {
         MailImportRun.queued(queued.getId(), queued.getUserId(), queued.getConnectionId()));
   }
 
-  private static boolean owns(MailImportRunEntity run, ClaimedRunSlice slice) {
+  private boolean owns(MailImportRunEntity run, ClaimedRunSlice slice) {
     return slice.leaseOwner().equals(run.getLeaseOwner())
         && slice.leaseGeneration() == run.getLeaseGeneration()
         && run.getLeaseUntil() != null
-        && run.getLeaseUntil().isAfter(OffsetDateTime.now());
+        && run.getLeaseUntil().isAfter(OffsetDateTime.now(clock));
   }
 
   @Override

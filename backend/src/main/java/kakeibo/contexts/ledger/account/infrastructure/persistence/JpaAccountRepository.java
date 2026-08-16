@@ -26,7 +26,6 @@ public class JpaAccountRepository implements AccountRepository {
   @Transactional
   public WalletAccount create(WalletAccount account) {
     AccountEntity entity = new AccountEntity();
-    entity.setId(account.id());
     copyAll(account, entity);
     entityManager.persist(entity);
     return WalletAccountMapper.toDomain(entity);

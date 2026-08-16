@@ -10,8 +10,6 @@ import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** JPA adapter for redacted verification evidence and one-time redirect capabilities. */
@@ -38,7 +36,6 @@ public class JpaMailVerificationRepository implements MailVerificationRepository
   }
 
   @Override
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public Optional<VerificationSession> recordVerificationIfCurrent(
       MailConnectionRepository.Connection expectedConnection,
       String messageId,
@@ -46,31 +43,37 @@ public class JpaMailVerificationRepository implements MailVerificationRepository
       String fingerprint,
       OffsetDateTime expiresAt,
       OffsetDateTime createdAt) {
-    var connection = connections.findLockedById(expectedConnection.id()).orElse(null);
-    if (connection == null
-        || !connection.getUserId().equals(expectedConnection.userId())
-        || !connection.getImportId().equals(expectedConnection.importId())
-        || !(ConnectionStatus.ADDRESS_ISSUED.name().equals(connection.getStatus())
-            || ConnectionStatus.VERIFICATION_READY.name().equals(connection.getStatus()))) {
-      return Optional.empty();
-    }
-    MailImportVerificationSessionEntity session = new MailImportVerificationSessionEntity();
-    session.setId(UuidCreator.getTimeOrderedEpoch());
-    session.setConnectionId(connection.getId());
-    session.setMessageId(messageId);
-    session.setMessageInternalDate(messageInternalDate);
-    session.setLinkFingerprint(fingerprint);
-    session.setExpiresAt(expiresAt);
-    session.setCreatedAt(createdAt);
-    connection.setStatus(ConnectionStatus.VERIFICATION_READY.name());
-    connections.save(connection);
-    return Optional.of(session(sessions.save(session)));
+    return requiresNew.execute(
+        ignored -> {
+          var connection = connections.findLockedById(expectedConnection.id()).orElse(null);
+          if (connection == null
+              || !connection.getUserId().equals(expectedConnection.userId())
+              || !connection.getImportId().equals(expectedConnection.importId())
+              || !(ConnectionStatus.ADDRESS_ISSUED.name().equals(connection.getStatus())
+                  || ConnectionStatus.VERIFICATION_READY.name().equals(connection.getStatus()))) {
+            return Optional.empty();
+          }
+          MailImportVerificationSessionEntity session = new MailImportVerificationSessionEntity();
+          session.setId(UuidCreator.getTimeOrderedEpoch());
+          session.setConnectionId(connection.getId());
+          session.setMessageId(messageId);
+          session.setMessageInternalDate(messageInternalDate);
+          session.setLinkFingerprint(fingerprint);
+          session.setExpiresAt(expiresAt);
+          session.setCreatedAt(createdAt);
+          connection.setStatus(ConnectionStatus.VERIFICATION_READY.name());
+          connections.save(connection);
+          return Optional.of(session(sessions.save(session)));
+        });
   }
 
   @Override
   public boolean issueRedirectNonce(
       UUID userId, UUID sessionId, String nonceHash, OffsetDateTime expiresAt, OffsetDateTime now) {
-    return sessions.issueRedirectNonce(userId, sessionId, nonceHash, expiresAt, now) == 1;
+    return Boolean.TRUE.equals(
+        requiresNew.execute(
+            ignored ->
+                sessions.issueRedirectNonce(userId, sessionId, nonceHash, expiresAt, now) == 1));
   }
 
   @Override

@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 import kakeibo.sharedkernel.domain.Currency;
 
+/** Domain aggregate representing a user's wallet or account in the ledger. */
 public record WalletAccount(
     UUID id,
     UUID userId,
@@ -21,8 +22,8 @@ public record WalletAccount(
     OffsetDateTime updatedAt) {
 
   public WalletAccount {
-    if (id == null || userId == null) {
-      throw new IllegalArgumentException("wallet identity is required");
+    if (userId == null) {
+      throw new IllegalArgumentException("wallet user id is required");
     }
     if (name == null || name.isBlank()) {
       throw new IllegalArgumentException("wallet name is required");
@@ -47,12 +48,13 @@ public record WalletAccount(
     }
   }
 
+  /** Asserts whether this account's currency can change to the requested currency. */
   public void assertCurrencyCanChangeTo(Currency requestedCurrency, boolean hasTransactions) {
     if (requestedCurrency == null || requestedCurrency.equals(currency)) {
       return;
     }
     if (hasTransactions) {
-      throw new IllegalArgumentException("Wallet currency cannot change after transactions exist");
+      throw new AccountCurrencyCannotChangeException();
     }
   }
 

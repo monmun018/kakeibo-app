@@ -77,7 +77,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Exercises candidate review and Ledger deletion atomicity against real PostgreSQL. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Testcontainers
+@Testcontainers(disabledWithoutDocker = true)
 @ContextConfiguration(classes = KakeiboApplication.class)
 @EntityScan(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
 @EnableJpaRepositories(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})

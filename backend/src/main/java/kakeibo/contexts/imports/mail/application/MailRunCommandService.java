@@ -21,8 +21,12 @@ public class MailRunCommandService {
     this(store, outbox, Clock.systemUTC());
   }
 
+  /**
+   * Creates the run command boundary with a configurable clock for deterministic testing and
+   * injection.
+   */
   @Autowired
-  MailRunCommandService(MailRunRepository store, MailImportOutboxPort outbox, Clock clock) {
+  public MailRunCommandService(MailRunRepository store, MailImportOutboxPort outbox, Clock clock) {
     this.store = store;
     this.outbox = outbox;
     this.clock = clock;

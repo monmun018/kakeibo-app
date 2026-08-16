@@ -301,6 +301,13 @@ class MailImportRedirectNonceIntegrationTest {
     sessions.saveAndFlush(session);
 
     EmailInboxPort inbox = Mockito.mock(EmailInboxPort.class);
+    Mockito.when(inbox.search(Mockito.any()))
+        .thenAnswer(
+            ignored -> {
+              assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+              return new kakeibo.contexts.imports.mail.application.port.EmailPage(
+                  List.of("gmail-id"), null);
+            });
     ExternalEmail email =
         new ExternalEmail(
             "gmail-id",
@@ -341,11 +348,12 @@ class MailImportRedirectNonceIntegrationTest {
                               inbox)
                           .checkVerification(owner)
                           .found())
-                  .isFalse();
+                  .isTrue();
             });
   }
 
   @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void rotateRetiresCurrentConnectionAndIssuesNewOneWithoutUniqueConstraintViolation() {
     UUID owner = user("rotate-test@example.test");
     JpaMailConnectionRepository store =

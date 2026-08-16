@@ -56,6 +56,20 @@ class GlobalErrorContractTest {
   }
 
   @Test
+  void account_currency_cannot_change_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleAccountCurrencyCannotChange(
+            new kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException(),
+            request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("ACCOUNT_CURRENCY_CANNOT_CHANGE");
+    assertThat(response.getBody().error().message())
+        .isEqualTo("Wallet currency cannot change after transactions exist");
+  }
+
+  @Test
   void import_conflict_contract_is_locked() {
     ResponseEntity<ApiErrorResponse> response =
         handler.handleImportConflict(new ImportConflictException("duplicate"), request);

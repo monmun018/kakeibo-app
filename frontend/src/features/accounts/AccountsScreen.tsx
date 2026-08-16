@@ -21,6 +21,8 @@ function formatAmount(value?: number) {
   return formatNumberAmount(value);
 }
 
+const CURRENCY_OPTIONS = ["VND", "JPY", "USD"] as const;
+
 export function AccountsScreen() {
   const { t } = useI18n();
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -40,7 +42,7 @@ export function AccountsScreen() {
   }>({
     name: "",
     type: "cash",
-    currency: "USD",
+    currency: "VND",
     startingBalance: "0",
     icon: "wallet",
     color: `var(--color-primary-500)`,
@@ -71,7 +73,7 @@ export function AccountsScreen() {
     setForm({
       name: "",
       type: "cash",
-      currency: "USD",
+      currency: "VND",
       startingBalance: "0",
       icon: "wallet",
       color: `var(--color-primary-500)`,
@@ -85,7 +87,7 @@ export function AccountsScreen() {
     setForm({
       name: account.name || "",
       type: account.type || "cash",
-      currency: account.currency || "USD",
+      currency: account.currency || "VND",
       startingBalance: account.startingBalance !== undefined ? String(account.startingBalance) : "0",
       icon: account.icon || "wallet",
       color: account.color || `var(--color-primary-500)`,
@@ -483,12 +485,27 @@ export function AccountsScreen() {
                       <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
                         {t("accountsPage.table.currency")}
                       </span>
-                      <input
+                      <select
                         value={form.currency}
                         onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value }))}
-                        required
-                        className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
-                      />
+                        disabled={editing !== null}
+                        className={`w-full rounded-[12px] border border-[var(--color-border-default)] px-3 py-2 text-[14px] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)] ${
+                          editing !== null
+                            ? "cursor-not-allowed bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"
+                            : "bg-white text-[var(--color-text-strong)]"
+                        }`}
+                      >
+                        {CURRENCY_OPTIONS.map((cur) => (
+                          <option key={cur} value={cur}>
+                            {cur}
+                          </option>
+                        ))}
+                      </select>
+                      {editing !== null ? (
+                        <p className="text-[11px] text-[var(--color-text-muted)]">
+                          {t("accountsPage.modal.currencyLockedHint")}
+                        </p>
+                      ) : null}
                     </label>
 
                     <label className="block space-y-2">
