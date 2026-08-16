@@ -784,81 +784,37 @@ export function CalendarScreen() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-0.5 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-0.5 shadow-xs">
-                <button
-                  type="button"
-                  aria-label={t("calendar.actions.prev")}
-                  onClick={() => {
-                    if (viewMode === "month") {
-                      setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
-                    } else if (viewMode === "week") {
-                      const next = shiftDate(selectedDate, -7);
-                      setSelectedDate(next);
-                      setCurrentMonth(monthStart(parseDateKey(next)));
-                    } else {
-                      const next = shiftDate(selectedDate, -1);
-                      setSelectedDate(next);
-                      setCurrentMonth(monthStart(parseDateKey(next)));
-                    }
-                  }}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
+              <Popover className="relative">
+                <Popover.Button className="inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2.5 sm:px-3 text-xs sm:text-sm font-semibold capitalize text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)] focus:outline-none">
+                  <span className="whitespace-nowrap">{monthLabel}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-[var(--color-text-muted)]" />
+                </Popover.Button>
+                <Transition
+                  as={Fragment}
+                  enter="transition ease-out duration-100"
+                  enterFrom="transform opacity-0 scale-95"
+                  enterTo="transform opacity-100 scale-100"
+                  leave="transition ease-in duration-75"
+                  leaveFrom="transform opacity-100 scale-100"
+                  leaveTo="transform opacity-0 scale-95"
                 >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                </button>
-
-                <Popover className="relative">
-                  <Popover.Button className="inline-flex h-7 items-center gap-1 rounded-[7px] px-2 text-xs font-bold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)] focus:outline-none">
-                    <span className="whitespace-nowrap">{monthLabel}</span>
-                    <ChevronDown className="h-3 w-3 text-[var(--color-text-muted)]" />
-                  </Popover.Button>
-                  <Transition
-                    as={Fragment}
-                    enter="transition ease-out duration-100"
-                    enterFrom="transform opacity-0 scale-95"
-                    enterTo="transform opacity-100 scale-100"
-                    leave="transition ease-in duration-75"
-                    leaveFrom="transform opacity-100 scale-100"
-                    leaveTo="transform opacity-0 scale-95"
-                  >
-                    <Popover.Panel className="absolute left-1/2 z-30 mt-2 w-72 -translate-x-1/2 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-raised)]">
-                      {({ close }) => (
-                        <MonthYearPickerPanel
-                          currentMonth={currentMonth}
-                          monthShortNames={monthShortNames}
-                          locale={locale}
-                          onPick={(year, monthIdx) => {
-                            const pickedMonth = new Date(year, monthIdx, 1);
-                            setCurrentMonth(pickedMonth);
-                            setSelectedDate(toDateKey(pickedMonth));
-                            close();
-                          }}
-                        />
-                      )}
-                    </Popover.Panel>
-                  </Transition>
-                </Popover>
-
-                <button
-                  type="button"
-                  aria-label={t("calendar.actions.next")}
-                  onClick={() => {
-                    if (viewMode === "month") {
-                      setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
-                    } else if (viewMode === "week") {
-                      const next = shiftDate(selectedDate, 7);
-                      setSelectedDate(next);
-                      setCurrentMonth(monthStart(parseDateKey(next)));
-                    } else {
-                      const next = shiftDate(selectedDate, 1);
-                      setSelectedDate(next);
-                      setCurrentMonth(monthStart(parseDateKey(next)));
-                    }
-                  }}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
-                >
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
+                  <Popover.Panel className="absolute left-1/2 z-30 mt-2 w-72 -translate-x-1/2 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-raised)]">
+                    {({ close }) => (
+                      <MonthYearPickerPanel
+                        currentMonth={currentMonth}
+                        monthShortNames={monthShortNames}
+                        locale={locale}
+                        onPick={(year, monthIdx) => {
+                          const pickedMonth = new Date(year, monthIdx, 1);
+                          setCurrentMonth(pickedMonth);
+                          setSelectedDate(toDateKey(pickedMonth));
+                          close();
+                        }}
+                      />
+                    )}
+                  </Popover.Panel>
+                </Transition>
+              </Popover>
 
               <Button
                 type="button"
