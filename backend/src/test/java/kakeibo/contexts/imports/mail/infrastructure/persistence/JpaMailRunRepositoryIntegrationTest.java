@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -65,7 +66,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Testcontainers
+@Testcontainers(disabledWithoutDocker = true)
 @ContextConfiguration(classes = KakeiboApplication.class)
 @EntityScan(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
 @EnableJpaRepositories(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
@@ -1023,6 +1024,11 @@ class JpaMailRunRepositoryIntegrationTest {
   @TestConfiguration
   static class JsonConfiguration {
     @Bean
+    Clock testClock() {
+      return Clock.fixed(NOW.toInstant(), ZoneOffset.UTC);
+    }
+
+    @Bean
     ObjectMapper objectMapper() {
       return new ObjectMapper();
     }
@@ -1030,8 +1036,9 @@ class JpaMailRunRepositoryIntegrationTest {
     @Bean
     MailRunCommandService mailImportRunService(
         kakeibo.contexts.imports.mail.application.MailRunRepository store,
-        kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort outbox) {
-      return new MailRunCommandService(store, outbox);
+        kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort outbox,
+        Clock clock) {
+      return new MailRunCommandService(store, outbox, clock);
     }
   }
 }

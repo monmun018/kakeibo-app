@@ -88,7 +88,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Testcontainers
+@Testcontainers(disabledWithoutDocker = true)
 @ContextConfiguration(classes = KakeiboApplication.class)
 @EntityScan(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
 @EnableJpaRepositories(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
@@ -508,6 +508,11 @@ class MailImportEndToEndIntegrationTest {
 
   @TestConfiguration
   static class JsonConfiguration {
+    @Bean
+    Clock testClock() {
+      return Clock.fixed(NOW.toInstant(), ZoneOffset.UTC);
+    }
+
     @Bean
     ObjectMapper objectMapper() {
       return new ObjectMapper();
