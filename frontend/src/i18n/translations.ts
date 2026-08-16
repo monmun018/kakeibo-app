@@ -72,6 +72,10 @@ export const translations: Record<Locale, Record<string, any>> = {
           title: "Account cannot be deleted",
           description: "Delete or move its transactions before deleting this account.",
         },
+        ACCOUNT_CURRENCY_CANNOT_CHANGE: {
+          title: "Currency cannot be changed",
+          description: "Account currency cannot be changed after transactions have been recorded.",
+        },
         BAD_REQUEST: {
           title: "Some information is invalid",
           description: "Review your input and try again.",
@@ -957,6 +961,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         createAccount: "Create account",
         saving: "Saving…",
         creating: "Creating…",
+        currencyLockedHint: "Currency cannot be changed after account creation",
       },
       errors: {
         load: "Failed to load accounts.",
@@ -1248,6 +1253,10 @@ export const translations: Record<Locale, Record<string, any>> = {
         ACCOUNT_HAS_TRANSACTIONS: {
           title: "口座を削除できません",
           description: "この口座を削除する前に、取引を削除するか別の口座へ移動してください。",
+        },
+        ACCOUNT_CURRENCY_CANNOT_CHANGE: {
+          title: "通貨は変更できません",
+          description: "取引が記録された後は、口座の通貨を変更することはできません。",
         },
         BAD_REQUEST: {
           title: "入力内容が正しくありません",
@@ -2130,6 +2139,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         createAccount: "口座を作成",
         saving: "保存中…",
         creating: "作成中…",
+        currencyLockedHint: "口座作成後は通貨を変更できません",
       },
       errors: {
         load: "口座の読み込みに失敗しました。",
@@ -2417,6 +2427,10 @@ export const translations: Record<Locale, Record<string, any>> = {
         ACCOUNT_HAS_TRANSACTIONS: {
           title: "Không thể xóa tài khoản",
           description: "Hãy xóa hoặc chuyển các giao dịch trước khi xóa tài khoản này.",
+        },
+        ACCOUNT_CURRENCY_CANNOT_CHANGE: {
+          title: "Không thể đổi loại tiền tệ",
+          description: "Không thể thay đổi loại tiền tệ của tài khoản đã phát sinh giao dịch.",
         },
         BAD_REQUEST: {
           title: "Thông tin gửi lên chưa hợp lệ",
@@ -3300,6 +3314,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         createAccount: "Tạo tài khoản",
         saving: "Đang lưu…",
         creating: "Đang tạo…",
+        currencyLockedHint: "Không thể đổi loại tiền tệ sau khi tạo tài khoản",
       },
       errors: {
         load: "Không tải được danh sách tài khoản.",

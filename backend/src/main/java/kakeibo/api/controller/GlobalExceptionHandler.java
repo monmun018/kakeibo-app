@@ -23,6 +23,7 @@ import kakeibo.contexts.imports.statement.domain.EncryptedPdfException;
 import kakeibo.contexts.imports.statement.domain.ParseFailureException;
 import kakeibo.contexts.imports.statement.domain.UnsupportedFormatException;
 import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
+import kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException;
 import kakeibo.platform.observability.RequestCorrelationFilter;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
@@ -118,6 +119,22 @@ public class GlobalExceptionHandler {
     logWarn(request, HttpStatus.CONFLICT, "ACCOUNT_HAS_TRANSACTIONS", ex);
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(ApiErrorResponse.of("ACCOUNT_HAS_TRANSACTIONS", ex.getMessage()));
+  }
+
+  /**
+   * Maps the account currency immutability invariant to a stable client-facing conflict contract.
+   *
+   * @param ex domain failure raised when attempting to change currency for an account with
+   *     transactions
+   * @param request current request used for correlation-aware logging
+   * @return a conflict response identified by {@code ACCOUNT_CURRENCY_CANNOT_CHANGE}
+   */
+  @ExceptionHandler(AccountCurrencyCannotChangeException.class)
+  public ResponseEntity<ApiErrorResponse> handleAccountCurrencyCannotChange(
+      AccountCurrencyCannotChangeException ex, HttpServletRequest request) {
+    logWarn(request, HttpStatus.CONFLICT, "ACCOUNT_CURRENCY_CANNOT_CHANGE", ex);
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiErrorResponse.of("ACCOUNT_CURRENCY_CANNOT_CHANGE", ex.getMessage()));
   }
 
   public ResponseEntity<ApiErrorResponse> handleConflict(ConflictException ex) {

@@ -13,6 +13,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.UuidGenerator;
 
+/** JPA representation of an account row in the accounts table. */
 @Getter
 @Setter
 @NoArgsConstructor

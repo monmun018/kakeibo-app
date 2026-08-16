@@ -25,22 +25,21 @@ class JpaAccountRepositoryTest {
   private final JpaAccountRepository repository = new JpaAccountRepository(entityManager, accounts);
 
   @Test
-  void createPersistsApplicationAssignedIdentityAndAllAccountFields() {
-    WalletAccount account = account(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("1250"));
+  void createPersistsEntityAndDelegatesIdentityGenerationToHibernate() {
+    WalletAccount account = account(null, UUID.randomUUID(), new BigDecimal("1250"));
 
-    WalletAccount result = repository.create(account);
+    repository.create(account);
 
     ArgumentCaptor<AccountEntity> captured = ArgumentCaptor.forClass(AccountEntity.class);
     verify(entityManager).persist(captured.capture());
     AccountEntity entity = captured.getValue();
-    assertThat(entity.getId()).isEqualTo(account.id());
+    assertThat(entity.getId()).isNull();
     assertThat(entity.getUserId()).isEqualTo(account.userId());
     assertThat(entity.getName()).isEqualTo("Cash");
     assertThat(entity.getType()).isEqualTo("cash");
     assertThat(entity.getCurrency()).isEqualTo("JPY");
     assertThat(entity.getStartingBalance()).isEqualByComparingTo("1250");
     assertThat(entity.getCurrentBalance()).isEqualByComparingTo("1250");
-    assertThat(result).isEqualTo(account);
   }
 
   @Test

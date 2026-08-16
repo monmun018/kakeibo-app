@@ -57,7 +57,7 @@ public class AccountCommandService {
     WalletAccount account =
         accounts.create(
             new WalletAccount(
-                UuidCreator.getTimeOrderedEpoch(),
+                null,
                 command.userId(),
                 command.name(),
                 command.type(),

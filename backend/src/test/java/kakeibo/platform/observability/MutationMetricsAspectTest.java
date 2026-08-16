@@ -85,6 +85,26 @@ class MutationMetricsAspectTest {
   }
 
   @Test
+  void recordsAccountCurrencyCannotChangeUsingTheHttpContractErrorCode() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    SampleMutationApi proxy = proxied(registry);
+
+    assertThatThrownBy(proxy::accountCurrencyCannotChange)
+        .isInstanceOf(
+            kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException.class);
+
+    assertThat(
+            registry
+                .get("kakeibo_mutation_total")
+                .tag("action", "sample.account_update")
+                .tag("result", "error")
+                .tag("error_code", "ACCOUNT_CURRENCY_CANNOT_CHANGE")
+                .counter()
+                .count())
+        .isEqualTo(1.0);
+  }
+
+  @Test
   void recordsMailCurrencyMismatchUsingTheHttpContractErrorCode() {
     SimpleMeterRegistry registry = new SimpleMeterRegistry();
     SampleMutationApi proxy = proxied(registry);
@@ -144,6 +164,11 @@ class MutationMetricsAspectTest {
     @MutationAction("sample.account_delete")
     public String accountHasTransactions() {
       throw new AccountHasTransactionsException();
+    }
+
+    @MutationAction("sample.account_update")
+    public String accountCurrencyCannotChange() {
+      throw new kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException();
     }
 
     @MutationAction("sample.mail_currency")
