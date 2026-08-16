@@ -15,7 +15,7 @@ import { readAuthConfig } from "../../../auth/config";
 
 type PrivateAuthResponse = TokenSet & { userId: string };
 
-const cookieOptions = () => sessionCookieOptions("production");
+const cookieOptions = () => sessionCookieOptions("production", process.env.APP_ORIGIN);
 const PRIVATE_NO_STORE = "private, no-store";
 
 export function withPrivateNoStore<T extends Response>(response: T): T {
@@ -56,11 +56,14 @@ export function authMutationRejection(request: Request): NextResponse | null {
 }
 
 export function sessionIdFrom(request: Request): string | null {
-  const raw = request.headers.get("cookie")
-    ?.split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${SESSION_COOKIE_NAME}=`))
-    ?.slice(SESSION_COOKIE_NAME.length + 1);
+  const parts = request.headers.get("cookie")?.split(";").map((part) => part.trim()) || [];
+  const found = parts.find((part) =>
+    part.startsWith(`${SESSION_COOKIE_NAME}=`) ||
+    part.startsWith("kakeibo_session=") ||
+    part.startsWith("__Host-kakeibo_session=")
+  );
+  if (!found) return null;
+  const raw = found.split("=").slice(1).join("=");
   return isValidSessionId(raw) ? raw : null;
 }
 

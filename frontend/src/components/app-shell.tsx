@@ -29,6 +29,8 @@ import {
 } from "../lib/navigation";
 import { MobileBottomNavigation } from "./mobile-bottom-navigation";
 import { sidebarPreferenceCookie, SIDEBAR_PREFERENCE_KEY } from "../lib/sidebar-preference";
+import { ViewModeProvider } from "../hooks/use-view-mode";
+import { ViewModeToggle } from "./view-mode-toggle";
 
 export type AppShellPageMetadata = {
   title: string;
@@ -287,7 +289,11 @@ function Sidebar({
         collapseLabel={t("shell.collapseSidebar")}
       />
 
-      <div className={`flex-1 overflow-y-auto ${collapsed ? "px-2 py-5" : "px-4 py-5"}`}>
+      <div className={`flex-1 overflow-y-auto ${collapsed ? "px-2 py-4" : "px-4 py-4"}`}>
+        <div className={`mb-3 ${collapsed ? "flex justify-center" : ""}`}>
+          <ViewModeToggle collapsed={collapsed} />
+        </div>
+
         <nav className="space-y-1.5" aria-label={t("shell.primaryNavigation")}>
           {primaryItems.map((item) => (
             <SidebarNavItem
@@ -357,37 +363,27 @@ export function AppShellContent({
   showContentHeader: boolean;
   children: ReactNode;
 }) {
-  const scrollRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (!scrollRef.current) return;
-    scrollRef.current.scrollTop = 0;
-    scrollRef.current.scrollLeft = 0;
-  }, [pathname]);
+  if (hideContentHeader) {
+    return <>{children}</>;
+  }
 
   return (
-    <main
-      ref={scrollRef}
-      className="fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] top-0 overflow-y-auto px-4 pb-6 pt-5 transition-[left] duration-[var(--sidebar-transition-duration)] ease-out md:px-5 lg:bottom-0 lg:left-[var(--sidebar-width)] lg:px-6 lg:pt-6"
-    >
-      <div className="mx-auto max-w-[1680px] space-y-5">
-        {!hideContentHeader && ((showContentHeader && description) || actions) ? (
-          <section className="app-card px-5 py-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="min-w-0">
-                <h1 className="title-lg text-[var(--color-text-strong)]">{title}</h1>
-                {description ? (
-                  <p className="body-md mt-2 max-w-3xl text-[var(--color-text-muted)]">{description}</p>
-                ) : null}
-              </div>
-              {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+    <div className="mx-auto w-full max-w-7xl space-y-4">
+      {((showContentHeader && description) || actions) ? (
+        <section className="app-card px-5 py-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0">
+              <h1 className="title-lg text-[var(--color-text-strong)]">{title}</h1>
+              {description ? (
+                <p className="body-md mt-2 max-w-3xl text-[var(--color-text-muted)]">{description}</p>
+              ) : null}
             </div>
-          </section>
-        ) : null}
-
-        {children}
-      </div>
-    </main>
+            {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+          </div>
+        </section>
+      ) : null}
+      {children}
+    </div>
   );
 }
 
@@ -434,15 +430,16 @@ function ShellFrame({
         logoutPending={logoutPending}
       />
 
-      <div
-        className={`h-screen min-w-0 lg:ml-[var(--sidebar-width)] ${
+      <main
+        data-testid="app-shell"
+        className={`h-screen min-w-0 overflow-y-auto px-4 pb-24 pt-0 md:px-6 md:pb-12 lg:ml-[var(--sidebar-width)] lg:px-8 lg:pb-12 lg:pt-0 ${
           sidebarReady ? "" : "lg:invisible"
         } ${
           sidebarTransitionsEnabled ? "transition-[margin] duration-300 ease-out" : "transition-none"
         }`}
       >
-        {children}
-      </div>
+        <div className="mx-auto max-w-[1680px]">{children}</div>
+      </main>
       <MobileBottomNavigation pathname={pathname} />
     </div>
   );
@@ -511,16 +508,18 @@ export function AppShell({
   };
 
   return (
-    <ShellFrame
-      pathname={pathname}
-      sidebarCollapsed={sidebarCollapsed}
-      sidebarReady={sidebarReady}
-      sidebarTransitionsEnabled={sidebarTransitionsEnabled}
-      onToggleCollapsed={toggleSidebar}
-      logout={logout}
-      logoutPending={logoutPending}
-    >
-      <div data-testid="app-shell">{children}</div>
-    </ShellFrame>
+    <ViewModeProvider>
+      <ShellFrame
+        pathname={pathname}
+        sidebarCollapsed={sidebarCollapsed}
+        sidebarReady={sidebarReady}
+        sidebarTransitionsEnabled={sidebarTransitionsEnabled}
+        onToggleCollapsed={toggleSidebar}
+        logout={logout}
+        logoutPending={logoutPending}
+      >
+        {children}
+      </ShellFrame>
+    </ViewModeProvider>
   );
 }

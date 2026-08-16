@@ -17,8 +17,8 @@ describe("navigation information architecture", () => {
       "budgets",
       "accounts",
     ]);
-    expect(secondaryDesktopNavItems.map(({ id }) => id)).toEqual(["categories", "tools"]);
-    expect(utilityDesktopNavItems.map(({ id }) => id)).toEqual(["settings", "profile"]);
+    expect(secondaryDesktopNavItems.map(({ id }) => id)).toEqual(["tools"]);
+    expect(utilityDesktopNavItems.map(({ id }) => id)).toEqual(["settings"]);
   });
 
   it("exposes the mobile tabs, add actions, and more destinations", () => {
@@ -35,10 +35,8 @@ describe("navigation information architecture", () => {
     expect(moreMobileNavItems.map(({ id }) => id)).toEqual([
       "accounts",
       "budgets",
-      "categories",
       "tools",
       "settings",
-      "profile",
     ]);
   });
 });

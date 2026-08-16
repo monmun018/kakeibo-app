@@ -5,6 +5,7 @@ import { ChevronRight, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-rea
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
+import { CompactHeader } from "../../components/ui/page-header";
 import { Skeleton } from "../../components/skeleton";
 import { extractErrorMessage } from "../../lib/api-error";
 import { getProfile, updatePassword, updateProfile } from "./api";
@@ -103,6 +104,8 @@ export function ProfileScreen() {
       )}
 
       <div className="mx-auto max-w-[760px] space-y-5">
+        <CompactHeader title={t("profile.title")} />
+
         <section className="rounded-[16px] bg-[linear-gradient(135deg,var(--color-primary-900)_0%,var(--color-primary-600)_100%)] px-5 py-5 text-white shadow-[0_10px_28px_rgba(18,97,79,0.2)]">
           <div className="flex items-center gap-4">
             <div className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-white/30 bg-white/15 text-lg font-extrabold">

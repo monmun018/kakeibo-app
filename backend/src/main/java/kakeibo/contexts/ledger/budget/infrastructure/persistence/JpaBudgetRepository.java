@@ -58,6 +58,14 @@ public class JpaBudgetRepository implements BudgetRepository {
     return toDomain(budgets.save(entity));
   }
 
+  @Override
+  @Transactional
+  public void delete(UUID userId, UUID categoryId, LocalDate monthStart) {
+    budgets
+        .findByUserIdAndCategoryIdAndStartDate(userId, categoryId, monthStart)
+        .ifPresent(budgets::delete);
+  }
+
   /** Resolves the mandatory category relationship while preserving its not-found contract. */
   private CategoryEntity requireCategory(UUID categoryId) {
     return categories

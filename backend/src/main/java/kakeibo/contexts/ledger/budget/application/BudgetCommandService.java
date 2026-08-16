@@ -13,7 +13,7 @@ import kakeibo.sharedkernel.application.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Coordinates creation and replacement of monthly category budgets. */
+/** Coordinates creation, replacement, and clearing of monthly category budgets. */
 @Service
 public class BudgetCommandService {
   private final BudgetRepository budgets;
@@ -28,14 +28,28 @@ public class BudgetCommandService {
     this.clock = clock;
   }
 
-  /** Creates or changes the monthly budget for an owned category. */
+  /**
+   * Creates, updates, or deletes the monthly budget for an owned category. If the configured amount
+   * is zero or negative, the budget is removed.
+   */
   @Transactional
   public void setBudget(SetBudgetCommand command) {
+    // Step 1: Verify category ownership
     Category category =
         categories
             .findOwned(command.userId(), command.categoryId())
             .orElseThrow(() -> new NotFoundException("Category not found"));
+
+    // Step 2: Normalize to the first day of the month
     LocalDate monthStart = command.month().withDayOfMonth(1);
+
+    // Step 3: If amount is zero or negative, delete the budget entry
+    if (command.amount().compareTo(BigDecimal.ZERO) <= 0) {
+      budgets.delete(command.userId(), category.id(), monthStart);
+      return;
+    }
+
+    // Step 4: Create or update the monthly budget aggregate
     OffsetDateTime now = OffsetDateTime.now(clock);
     Budget budget =
         budgets

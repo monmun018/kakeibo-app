@@ -1,0 +1,98 @@
+"use client";
+
+import { Pencil, Trash2 } from "lucide-react";
+import { getCategoryIcon } from "../../../lib/category-icons";
+import { formatNumberAmount } from "../../../lib/money-format";
+import { ActionMenu } from "../../../components/ui/action-menu";
+import { useI18n } from "../../../components/i18n-provider";
+import type { Account } from "../model";
+
+function formatAmount(value?: number) {
+  if (value === undefined || value === null || Number.isNaN(value)) return formatNumberAmount(0);
+  return formatNumberAmount(value);
+}
+
+type Props = {
+  account: Account;
+  onEdit: (account: Account) => void;
+  onDelete: (account: Account) => void;
+};
+
+export function AccountCard({ account, onEdit, onDelete }: Props) {
+  const { t } = useI18n();
+  const Icon = getCategoryIcon(account.icon || "wallet");
+  const balance = account.currentBalance ?? account.startingBalance ?? 0;
+
+  return (
+    <div className="group relative flex flex-col justify-between rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-soft)] transition-all duration-150 hover:border-[var(--color-border-strong)] hover:shadow-[var(--shadow-card)]">
+      <div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-[var(--color-border-subtle)]"
+              style={{
+                backgroundColor: account.color ? `${account.color}18` : "var(--color-surface-muted)",
+              }}
+            >
+              <Icon className="h-5 w-5" style={{ color: account.color || "var(--color-primary-600)" }} />
+            </span>
+            <div className="min-w-0">
+              <h3 className="truncate text-base font-semibold text-[var(--color-text-strong)]">
+                {account.name}
+              </h3>
+              <span className="inline-flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
+                <span className="capitalize">{account.type}</span>
+                <span>·</span>
+                <span>{account.currency}</span>
+              </span>
+            </div>
+          </div>
+
+          <ActionMenu
+            items={[
+              {
+                label: t("transactions.buttons.edit"),
+                icon: Pencil,
+                onClick: () => onEdit(account),
+              },
+              {
+                label: t("transactions.buttons.delete"),
+                icon: Trash2,
+                variant: "danger",
+                onClick: () => onDelete(account),
+              },
+            ]}
+          />
+        </div>
+      </div>
+
+      <div className="mt-5 border-t border-[var(--color-border-subtle)] pt-4">
+        <span className="text-xs font-medium text-[var(--color-text-muted)]">
+          {t("dashboard.cards.balance")}
+        </span>
+        <div className="mt-1 flex items-baseline justify-between">
+          <span className="text-2xl font-bold tracking-tight text-[var(--color-text-strong)] tabular-nums">
+            {formatAmount(balance)} {account.currency}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AddAccountCard({ onClick }: { onClick: () => void }) {
+  const { t } = useI18n();
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-[160px] flex-col items-center justify-center gap-2 rounded-[18px] border-2 border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-5 text-[var(--color-text-muted)] transition-all hover:border-[var(--color-primary-400)] hover:bg-[var(--color-surface-default)] hover:text-[var(--color-primary-700)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+    >
+      <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-bg-emphasis)]">
+        <span className="text-xl font-bold">+</span>
+      </div>
+      <span className="text-sm font-semibold">{t("accountsPage.actions.create")}</span>
+    </button>
+  );
+}

@@ -46,7 +46,7 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
               className={`rounded-[12px] border px-3 py-2 text-sm font-semibold transition ${
                 choice === opt.value
                   ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
-                  : "border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] hover:border-[var(--color-border-strong)]"
+                  : "border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-base)] hover:border-[var(--color-border-strong)]"
               }`}
             >
               {opt.label}
@@ -61,7 +61,7 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
                 type="date"
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
-                className="rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)]"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm text-[var(--color-text-base)]">
@@ -70,7 +70,7 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
                 type="date"
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
-                className="rounded-[12px] border border-[var(--color-border-default)] bg-white px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)]"
               />
             </label>
           </div>
@@ -92,7 +92,7 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
               className={`rounded-[12px] border px-3 py-2 text-sm font-semibold transition ${
                 type === opt.value
                   ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
-                  : "border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] hover:border-[var(--color-border-strong)]"
+                  : "border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-base)] hover:border-[var(--color-border-strong)]"
               }`}
             >
               {opt.label}

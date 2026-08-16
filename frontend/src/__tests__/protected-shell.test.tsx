@@ -485,8 +485,8 @@ describe("ProtectedShell", () => {
 
   it("starts content at the viewport top and reserves mobile navigation space", () => {
     const source = readFileSync(join(process.cwd(), "src/components/app-shell.tsx"), "utf8");
-    expect(source).toContain("bottom-[calc(72px+env(safe-area-inset-bottom))] top-0");
-    expect(source).toContain("lg:bottom-0");
+    expect(source).toContain("pb-24");
+    expect(source).toContain("pt-0");
     expect(source).not.toContain("top-[72px]");
   });
 });

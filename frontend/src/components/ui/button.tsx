@@ -21,7 +21,7 @@ const variantClasses: Record<ButtonVariant, string> = {
   primary:
     "border-transparent bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] hover:brightness-[0.98]",
   secondary:
-    "border-[var(--color-border-default)] bg-[rgba(255,255,255,0.92)] text-[var(--color-text-strong)] shadow-[var(--shadow-button-secondary)] hover:bg-[var(--color-surface-raised)] hover:border-[var(--color-border-strong)]",
+    "border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-[var(--shadow-button-secondary)] hover:bg-[var(--color-surface-raised)] hover:border-[var(--color-border-strong)]",
   danger:
     "border-transparent bg-[var(--color-error-700)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-secondary)] hover:bg-[var(--color-error-800)]",
   ghost:
@@ -84,7 +84,7 @@ export function Button({
       disabled={isDisabled}
       aria-busy={loading || undefined}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-[14px] border font-semibold transition-[background-color,border-color,box-shadow,transform,color,filter] duration-150 ease-out motion-reduce:transition-none",
+        "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border font-semibold transition-[background-color,border-color,box-shadow,transform,color,filter] duration-150 ease-out motion-reduce:transition-none",
         "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-0",
         "active:translate-y-px disabled:pointer-events-none disabled:opacity-60",
         variantClasses[variant],
