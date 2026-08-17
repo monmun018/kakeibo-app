@@ -76,13 +76,20 @@ public class CategoryCommandService {
   /** Deletes an owned category only when no active transaction still uses it. */
   @Transactional
   public void delete(DeleteCategoryCommand command) {
+    // Step 1: Verify category exists and is owned by the user
     categories
         .findOwned(command.userId(), command.categoryId())
         .orElseThrow(() -> new NotFoundException("Category not found"));
+
+    // Step 2: Purge soft-deleted transactions if needed
     usage.purgeSoftDeletedTransactions(command.userId(), command.categoryId());
+
+    // Step 3: Reject deletion if active transactions still reference this category
     if (usage.hasTransactions(command.userId(), command.categoryId())) {
-      throw new IllegalArgumentException("Cannot delete category with existing transactions");
+      throw new CategoryHasTransactionsException();
     }
+
+    // Step 4: Delete the category and let database cascade cleanup dependent entities
     categories.deleteOwned(command.userId(), command.categoryId());
   }
 

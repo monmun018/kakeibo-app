@@ -80,9 +80,24 @@ class CategoryCommandServiceTest {
     when(usage.hasTransactions(userId, categoryId)).thenReturn(true);
 
     assertThatThrownBy(() -> commands.delete(new DeleteCategoryCommand(userId, categoryId)))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessage("Cannot delete category with existing transactions");
+        .isInstanceOf(CategoryHasTransactionsException.class)
+        .hasMessage("Category has existing transactions");
     verify(categories, never()).deleteOwned(userId, categoryId);
+  }
+
+  @Test
+  void deleteSuccessfullyDeletesUnusedCategory() {
+    UUID userId = UUID.randomUUID();
+    UUID categoryId = UUID.randomUUID();
+    when(categories.findOwned(userId, categoryId))
+        .thenReturn(Optional.of(category(categoryId, userId, "Food")));
+    when(usage.hasTransactions(userId, categoryId)).thenReturn(false);
+
+    commands.delete(new DeleteCategoryCommand(userId, categoryId));
+
+    verify(usage).purgeSoftDeletedTransactions(userId, categoryId);
+    verify(usage).hasTransactions(userId, categoryId);
+    verify(categories).deleteOwned(userId, categoryId);
   }
 
   private Category category(UUID id, UUID userId, String name) {

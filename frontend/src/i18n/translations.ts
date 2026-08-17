@@ -13,7 +13,27 @@ export const translations: Record<Locale, Record<string, any>> = {
       queueDescription: "Discard {count} selected candidates permanently? This cannot be undone.",
       confirm: "Discard permanently",
     },
-    notifications: { dismiss: "Dismiss notification" },
+    notifications: {
+      title: "Notifications",
+      unread: "Unread",
+      all: "All",
+      alerts: "Alerts",
+      markAllRead: "Mark all read",
+      markRead: "Mark as read",
+      clearAll: "Clear all",
+      empty: "No notifications",
+      emptyDescription: "Updates about budgets, statements, and receipts will appear here.",
+      viewDetails: "View details",
+      delete: "Delete",
+      today: "Today",
+      yesterday: "Yesterday",
+      justNow: "Just now",
+      minutesAgo: "m ago",
+      hoursAgo: "h ago",
+      daysAgo: "d ago",
+      unreadBadge: "new",
+      dismiss: "Dismiss notification",
+    },
     apiErrors: {
       fallback: { title: "Unable to complete the request", description: "Please try again later." },
       fields: {
@@ -71,6 +91,14 @@ export const translations: Record<Locale, Record<string, any>> = {
         ACCOUNT_HAS_TRANSACTIONS: {
           title: "Account cannot be deleted",
           description: "Delete or move its transactions before deleting this account.",
+        },
+        CATEGORY_HAS_TRANSACTIONS: {
+          title: "Category cannot be deleted",
+          description: "Delete or reassign its transactions before deleting this category.",
+        },
+        DATA_CONFLICT: {
+          title: "Data conflict",
+          description: "This item cannot be deleted because it is still referenced by other records.",
         },
         ACCOUNT_CURRENCY_CANNOT_CHANGE: {
           title: "Currency cannot be changed",
@@ -1222,7 +1250,27 @@ export const translations: Record<Locale, Record<string, any>> = {
       queueDescription: "選択した {count} 件の候補を完全に破棄します。この操作は元に戻せません。",
       confirm: "完全に破棄",
     },
-    notifications: { dismiss: "通知を閉じる" },
+    notifications: {
+      title: "通知",
+      unread: "未読",
+      all: "すべて",
+      alerts: "アラート",
+      markAllRead: "すべて既読",
+      markRead: "既読にする",
+      clearAll: "すべて削除",
+      empty: "通知はありません",
+      emptyDescription: "予算、明細、レシートの更新がここに表示されます。",
+      viewDetails: "詳細を見る",
+      delete: "削除",
+      today: "今日",
+      yesterday: "昨日",
+      justNow: "たった今",
+      minutesAgo: "分前",
+      hoursAgo: "時間前",
+      daysAgo: "日前",
+      unreadBadge: "件",
+      dismiss: "通知を閉じる",
+    },
     apiErrors: {
       fallback: {
         title: "リクエストを完了できません",
@@ -1283,6 +1331,14 @@ export const translations: Record<Locale, Record<string, any>> = {
         ACCOUNT_HAS_TRANSACTIONS: {
           title: "口座を削除できません",
           description: "この口座を削除する前に、取引を削除するか別の口座へ移動してください。",
+        },
+        CATEGORY_HAS_TRANSACTIONS: {
+          title: "カテゴリを削除できません",
+          description: "このカテゴリを削除する前に、取引を削除するか別のカテゴリへ移動してください。",
+        },
+        DATA_CONFLICT: {
+          title: "データ競合",
+          description: "この項目は他のデータから参照されているため削除できません。",
         },
         ACCOUNT_CURRENCY_CANNOT_CHANGE: {
           title: "通貨は変更できません",
@@ -2429,7 +2485,27 @@ export const translations: Record<Locale, Record<string, any>> = {
       queueDescription: "Bỏ vĩnh viễn {count} gợi ý đã chọn? Thao tác này không thể hoàn tác.",
       confirm: "Bỏ vĩnh viễn",
     },
-    notifications: { dismiss: "Đóng thông báo" },
+    notifications: {
+      title: "Thông báo",
+      unread: "Chưa đọc",
+      all: "Tất cả",
+      alerts: "Cảnh báo",
+      markAllRead: "Đã đọc tất cả",
+      markRead: "Đánh dấu đã đọc",
+      clearAll: "Xóa tất cả",
+      empty: "Không có thông báo nào",
+      emptyDescription: "Các cập nhật về ngân sách, sao kê và hóa đơn sẽ xuất hiện tại đây.",
+      viewDetails: "Xem chi tiết",
+      delete: "Xóa",
+      today: "Hôm nay",
+      yesterday: "Hôm qua",
+      justNow: "Vừa xong",
+      minutesAgo: "phút trước",
+      hoursAgo: "giờ trước",
+      daysAgo: "ngày trước",
+      unreadBadge: "mới",
+      dismiss: "Đóng thông báo",
+    },
     apiErrors: {
       fallback: { title: "Không thể hoàn tất yêu cầu", description: "Vui lòng thử lại sau." },
       fields: {
@@ -2487,6 +2563,14 @@ export const translations: Record<Locale, Record<string, any>> = {
         ACCOUNT_HAS_TRANSACTIONS: {
           title: "Không thể xóa tài khoản",
           description: "Hãy xóa hoặc chuyển các giao dịch trước khi xóa tài khoản này.",
+        },
+        CATEGORY_HAS_TRANSACTIONS: {
+          title: "Không thể xóa danh mục",
+          description: "Hãy xóa hoặc chuyển các giao dịch trước khi xóa danh mục này.",
+        },
+        DATA_CONFLICT: {
+          title: "Xung đột dữ liệu",
+          description: "Không thể xóa mục này vì vẫn đang được liên kết với dữ liệu khác.",
         },
         ACCOUNT_CURRENCY_CANNOT_CHANGE: {
           title: "Không thể đổi loại tiền tệ",

@@ -56,6 +56,35 @@ class GlobalErrorContractTest {
   }
 
   @Test
+  void category_has_transactions_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleCategoryHasTransactions(
+            new kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException(),
+            request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("CATEGORY_HAS_TRANSACTIONS");
+    assertThat(response.getBody().error().message())
+        .isEqualTo("Category has existing transactions");
+  }
+
+  @Test
+  void data_integrity_violation_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleDataIntegrityViolation(
+            new org.springframework.dao.DataIntegrityViolationException("foreign key violation"),
+            request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("DATA_CONFLICT");
+    assertThat(response.getBody().error().message())
+        .isEqualTo(
+            "Cannot complete operation because the data is still referenced by other records.");
+  }
+
+  @Test
   void account_currency_cannot_change_contract_is_locked() {
     ResponseEntity<ApiErrorResponse> response =
         handler.handleAccountCurrencyCannotChange(

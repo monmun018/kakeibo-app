@@ -24,12 +24,14 @@ import kakeibo.contexts.imports.statement.domain.ParseFailureException;
 import kakeibo.contexts.imports.statement.domain.UnsupportedFormatException;
 import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
 import kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException;
+import kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException;
 import kakeibo.platform.observability.RequestCorrelationFilter;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.application.UnprocessableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -122,6 +124,21 @@ public class GlobalExceptionHandler {
   }
 
   /**
+   * Maps the category deletion invariant to a stable client-facing conflict contract.
+   *
+   * @param ex domain failure raised when active transactions reference the category
+   * @param request current request used for correlation-aware logging
+   * @return a conflict response identified by {@code CATEGORY_HAS_TRANSACTIONS}
+   */
+  @ExceptionHandler(CategoryHasTransactionsException.class)
+  public ResponseEntity<ApiErrorResponse> handleCategoryHasTransactions(
+      CategoryHasTransactionsException ex, HttpServletRequest request) {
+    logWarn(request, HttpStatus.CONFLICT, "CATEGORY_HAS_TRANSACTIONS", ex);
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiErrorResponse.of("CATEGORY_HAS_TRANSACTIONS", ex.getMessage()));
+  }
+
+  /**
    * Maps the account currency immutability invariant to a stable client-facing conflict contract.
    *
    * @param ex domain failure raised when attempting to change currency for an account with
@@ -135,6 +152,25 @@ public class GlobalExceptionHandler {
     logWarn(request, HttpStatus.CONFLICT, "ACCOUNT_CURRENCY_CANNOT_CHANGE", ex);
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(ApiErrorResponse.of("ACCOUNT_CURRENCY_CANNOT_CHANGE", ex.getMessage()));
+  }
+
+  /**
+   * Maps unhandled database integrity constraint violations to a stable client-facing conflict
+   * contract.
+   *
+   * @param ex data integrity violation raised by foreign key or unique constraint failures
+   * @param request current request used for correlation-aware logging
+   * @return a conflict response identified by {@code DATA_CONFLICT}
+   */
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  public ResponseEntity<ApiErrorResponse> handleDataIntegrityViolation(
+      DataIntegrityViolationException ex, HttpServletRequest request) {
+    logWarn(request, HttpStatus.CONFLICT, "DATA_CONFLICT", ex);
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiErrorResponse.of(
+                "DATA_CONFLICT",
+                "Cannot complete operation because the data is still referenced by other records."));
   }
 
   public ResponseEntity<ApiErrorResponse> handleConflict(ConflictException ex) {

@@ -85,6 +85,45 @@ class MutationMetricsAspectTest {
   }
 
   @Test
+  void recordsCategoryHasTransactionsUsingTheHttpContractErrorCode() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    SampleMutationApi proxy = proxied(registry);
+
+    assertThatThrownBy(proxy::categoryHasTransactions)
+        .isInstanceOf(
+            kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException.class);
+
+    assertThat(
+            registry
+                .get("kakeibo_mutation_total")
+                .tag("action", "sample.category_delete")
+                .tag("result", "error")
+                .tag("error_code", "CATEGORY_HAS_TRANSACTIONS")
+                .counter()
+                .count())
+        .isEqualTo(1.0);
+  }
+
+  @Test
+  void recordsDataIntegrityViolationUsingTheHttpContractErrorCode() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    SampleMutationApi proxy = proxied(registry);
+
+    assertThatThrownBy(proxy::dataIntegrityViolation)
+        .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+
+    assertThat(
+            registry
+                .get("kakeibo_mutation_total")
+                .tag("action", "sample.data_conflict")
+                .tag("result", "error")
+                .tag("error_code", "DATA_CONFLICT")
+                .counter()
+                .count())
+        .isEqualTo(1.0);
+  }
+
+  @Test
   void recordsAccountCurrencyCannotChangeUsingTheHttpContractErrorCode() {
     SimpleMeterRegistry registry = new SimpleMeterRegistry();
     SampleMutationApi proxy = proxied(registry);
@@ -164,6 +203,16 @@ class MutationMetricsAspectTest {
     @MutationAction("sample.account_delete")
     public String accountHasTransactions() {
       throw new AccountHasTransactionsException();
+    }
+
+    @MutationAction("sample.category_delete")
+    public String categoryHasTransactions() {
+      throw new kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException();
+    }
+
+    @MutationAction("sample.data_conflict")
+    public String dataIntegrityViolation() {
+      throw new org.springframework.dao.DataIntegrityViolationException("foreign key violation");
     }
 
     @MutationAction("sample.account_update")
