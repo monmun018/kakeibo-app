@@ -1,7 +1,5 @@
 package kakeibo.contexts.dataportability.csv.application;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.OffsetDateTime;
@@ -17,6 +15,8 @@ import kakeibo.contexts.dataportability.shared.domain.ExportType;
 import kakeibo.contexts.dataportability.shared.infrastructure.ExportFileStorage;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /** Application service orchestrating CSV and XLSX transaction export job creation and downloads. */
 @Service
@@ -110,7 +110,7 @@ public class CsvExportService {
   private String serializeFilters(TransactionExportFilter filter) {
     try {
       return objectMapper.writeValueAsString(filter);
-    } catch (JsonProcessingException ex) {
+    } catch (JacksonException ex) {
       return "{}";
     }
   }

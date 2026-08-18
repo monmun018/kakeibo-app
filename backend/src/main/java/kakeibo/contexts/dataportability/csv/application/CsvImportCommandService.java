@@ -1,6 +1,5 @@
 package kakeibo.contexts.dataportability.csv.application;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.f4b6a3.uuid.UuidCreator;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -44,6 +43,8 @@ import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /** Application service orchestrating CSV file upload, preview, mapping, and ledger commit. */
 @Service
@@ -515,10 +516,7 @@ public class CsvImportCommandService {
     }
     try {
       java.util.Map<String, String> map =
-          objectMapper.readValue(
-              json,
-              new com.fasterxml.jackson.core.type.TypeReference<
-                  java.util.Map<String, String>>() {});
+          objectMapper.readValue(json, new TypeReference<java.util.Map<String, String>>() {});
       return new CsvColumnMapping(
           map.get("txnDateColumn"),
           map.get("amountColumn"),
