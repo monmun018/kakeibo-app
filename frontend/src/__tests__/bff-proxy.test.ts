@@ -39,6 +39,8 @@ describe("business BFF allowlist", () => {
     ["POST", ["mail-import", "candidates", "id", "discard"]], ["POST", ["mail-import", "candidates", "id", "reopen"]],
     ["POST", ["mail-import", "candidates", "bulk-confirm"]], ["POST", ["mail-import", "candidates", "bulk-defer"]], ["POST", ["mail-import", "candidates", "bulk-discard"]],
     ["POST", ["export", "transactions"]], ["GET", ["export", "jobs"]], ["GET", ["export", "jobs", "id"]], ["GET", ["export", "jobs", "id", "download"]],
+    ["POST", ["import", "csv", "upload"]], ["GET", ["import", "csv", "sessions", "id"]], ["PATCH", ["import", "csv", "sessions", "id"]],
+    ["POST", ["import", "csv", "sessions", "id", "commit"]], ["GET", ["import", "csv", "sessions", "id", "error-report"]], ["GET", ["import", "csv", "history"]],
   ])("allows %s /%s", (method, path) => expect(isAllowed(method, path)).toBe(true));
 
   it.each([
@@ -58,6 +60,7 @@ describe("business BFF allowlist", () => {
     expect(mutationContentType(["transactions"])).toBe("json");
     expect(mutationContentType(["transactions", "import", "pdf", "preview"])).toBe("multipart");
     expect(mutationContentType(["receipts", "id", "binary"])).toBe("multipart");
+    expect(mutationContentType(["import", "csv", "upload"])).toBe("multipart");
   });
 });
 

@@ -87,6 +87,13 @@ export default function ToolsLandingPage() {
             icon={<Mail className="h-5 w-5" aria-hidden="true" />}
           />
           <EntryCard
+            title="Import CSV"
+            description="Nhập dữ liệu giao dịch từ file sao kê CSV/TXT với cơ chế ghép cột và tách báo cáo lỗi tự động."
+            href="/tools/import-csv"
+            label="Import CSV"
+            icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
+          />
+          <EntryCard
             title="Export dữ liệu"
             description="Xuất dữ liệu giao dịch dưới định dạng CSV hoặc Excel (XLSX) theo bộ lọc."
             href="/tools/export"
