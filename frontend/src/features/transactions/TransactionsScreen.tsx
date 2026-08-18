@@ -4,8 +4,9 @@ import { extractErrorMessage } from "../../lib/api-error";
 
 import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Pencil, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Pencil, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { ProtectedShell } from "../../components/protected-shell";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -531,6 +532,14 @@ export function TransactionsScreen() {
                 </span>
               ) : null}
             </button>
+            <Link
+              href="/tools/export"
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3.5 text-sm font-semibold text-[var(--color-text-base)] shadow-xs transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
+              title="Xuất dữ liệu giao dịch"
+            >
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">Export</span>
+            </Link>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">

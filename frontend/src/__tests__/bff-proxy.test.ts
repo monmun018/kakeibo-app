@@ -38,6 +38,7 @@ describe("business BFF allowlist", () => {
     ["POST", ["mail-import", "candidates", "id", "confirm"]], ["POST", ["mail-import", "candidates", "id", "defer"]],
     ["POST", ["mail-import", "candidates", "id", "discard"]], ["POST", ["mail-import", "candidates", "id", "reopen"]],
     ["POST", ["mail-import", "candidates", "bulk-confirm"]], ["POST", ["mail-import", "candidates", "bulk-defer"]], ["POST", ["mail-import", "candidates", "bulk-discard"]],
+    ["POST", ["export", "transactions"]], ["GET", ["export", "jobs"]], ["GET", ["export", "jobs", "id"]], ["GET", ["export", "jobs", "id", "download"]],
   ])("allows %s /%s", (method, path) => expect(isAllowed(method, path)).toBe(true));
 
   it.each([
