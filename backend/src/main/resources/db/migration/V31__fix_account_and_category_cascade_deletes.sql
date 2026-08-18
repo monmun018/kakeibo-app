@@ -30,13 +30,7 @@ ALTER TABLE categories
     ADD CONSTRAINT categories_parent_id_fkey
         FOREIGN KEY (parent_id) REFERENCES categories (id) ON DELETE SET NULL;
 
--- 6. Set category_suggested_id to NULL on receipt_sessions when category is deleted
-ALTER TABLE receipt_sessions
-    DROP CONSTRAINT IF EXISTS receipt_sessions_category_suggested_id_fkey,
-    ADD CONSTRAINT receipt_sessions_category_suggested_id_fkey
-        FOREIGN KEY (category_suggested_id) REFERENCES categories (id) ON DELETE SET NULL;
-
--- 7. Set category_id to NULL on receipt_drafts when category is deleted
+-- 6. Set category_id to NULL on receipt_drafts when category is deleted
 ALTER TABLE receipt_drafts
     DROP CONSTRAINT IF EXISTS receipt_drafts_category_id_fkey,
     ADD CONSTRAINT receipt_drafts_category_id_fkey

@@ -111,10 +111,18 @@ export function NotificationCenterProvider({ children }: { children: React.React
     loadStoredNotifications(),
   );
   const [isOpen, setIsOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    saveNotifications(notifications);
-  }, [notifications]);
+    setNotifications(loadStoredNotifications());
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (mounted) {
+      saveNotifications(notifications);
+    }
+  }, [notifications, mounted]);
 
   const unreadCount = useMemo(
     () => notifications.filter((item) => !item.read).length,

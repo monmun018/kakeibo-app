@@ -123,4 +123,15 @@ public interface TransactionJpaRepository extends JpaRepository<TransactionEntit
                         """)
   long deleteSoftDeletedByUserIdAndAccountId(
       @Param("userId") UUID userId, @Param("accountId") UUID accountId);
+
+  @Modifying
+  @Query(
+      """
+                        delete from TransactionEntity t
+                        where t.userId = :userId
+                          and t.deletedAt is not null
+                          and t.category.id = :categoryId
+                        """)
+  long deleteSoftDeletedByUserIdAndCategoryId(
+      @Param("userId") UUID userId, @Param("categoryId") UUID categoryId);
 }

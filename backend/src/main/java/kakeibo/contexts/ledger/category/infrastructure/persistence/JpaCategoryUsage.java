@@ -6,6 +6,7 @@ import kakeibo.contexts.ledger.category.application.CategoryUsage;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Implements category transaction-usage checks against Ledger's JPA transaction store. */
 @Component
@@ -18,8 +19,9 @@ public final class JpaCategoryUsage implements CategoryUsage {
   }
 
   @Override
+  @Transactional
   public void purgeSoftDeletedTransactions(UUID userId, UUID categoryId) {
-    // Canonical transactions keep soft-deleted rows for mutation idempotency and audit history.
+    transactions.deleteSoftDeletedByUserIdAndCategoryId(userId, categoryId);
   }
 
   @Override

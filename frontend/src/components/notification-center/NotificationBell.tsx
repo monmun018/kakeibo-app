@@ -41,7 +41,7 @@ export function NotificationBell({
 
       {!collapsed ? (
         <div className="flex flex-1 items-center justify-between overflow-hidden">
-          <span className="truncate text-xs font-semibold text-[var(--color-text-strong)]">
+          <span className="truncate text-[14px] font-medium text-[var(--color-text-strong)]">
             {label}
           </span>
           {unreadCount > 0 ? (
