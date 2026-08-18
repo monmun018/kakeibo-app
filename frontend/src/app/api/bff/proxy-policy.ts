@@ -58,6 +58,11 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
   if (path[0] === "mail-import" && path[1] === "candidates" && path.length === 3 && isId(path[2])) return normalizedMethod === "GET" || normalizedMethod === "PATCH";
   if (path[0] === "mail-import" && path[1] === "candidates" && path.length === 4 && isId(path[2]) && ["confirm", "defer", "discard", "reopen"].includes(path[3])) return normalizedMethod === "POST";
 
+  if (exact(path, "export", "transactions")) return normalizedMethod === "POST";
+  if (exact(path, "export", "jobs")) return normalizedMethod === "GET";
+  if (path[0] === "export" && path[1] === "jobs" && path.length === 3 && isId(path[2])) return normalizedMethod === "GET";
+  if (path[0] === "export" && path[1] === "jobs" && path.length === 4 && isId(path[2]) && path[3] === "download") return normalizedMethod === "GET";
+
   return false;
 }
 

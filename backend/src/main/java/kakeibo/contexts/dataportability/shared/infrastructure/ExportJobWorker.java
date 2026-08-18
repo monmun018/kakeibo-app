@@ -1,0 +1,191 @@
+package kakeibo.contexts.dataportability.shared.infrastructure;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.OutputStream;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import kakeibo.contexts.dataportability.csv.application.TransactionExportFilter;
+import kakeibo.contexts.dataportability.csv.infrastructure.CsvTransactionWriter;
+import kakeibo.contexts.dataportability.csv.infrastructure.XlsxTransactionWriter;
+import kakeibo.contexts.dataportability.shared.domain.ExportFormat;
+import kakeibo.contexts.dataportability.shared.domain.ExportJob;
+import kakeibo.contexts.dataportability.shared.domain.ExportJobRepository;
+import kakeibo.contexts.dataportability.shared.domain.ExportType;
+import kakeibo.contexts.ledger.account.application.AccountQueryService;
+import kakeibo.contexts.ledger.account.application.AccountQueryService.ListAccountsQuery;
+import kakeibo.contexts.ledger.category.application.CategoryQueryService;
+import kakeibo.contexts.ledger.category.application.CategoryQueryService.ListCategoriesQuery;
+import kakeibo.contexts.ledger.transaction.application.ListTransactionsQuery;
+import kakeibo.contexts.ledger.transaction.application.TransactionQueryService;
+import kakeibo.contexts.ledger.transaction.domain.TransactionType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/** Background worker that continuously polls and processes queued export jobs. */
+@Component
+public class ExportJobWorker {
+
+  private static final Logger log = LoggerFactory.getLogger(ExportJobWorker.class);
+
+  private final ExportJobRepository exportJobs;
+  private final ExportFileStorage fileStorage;
+  private final TransactionQueryService transactionQueries;
+  private final AccountQueryService accountQueries;
+  private final CategoryQueryService categoryQueries;
+  private final CsvTransactionWriter csvWriter;
+  private final XlsxTransactionWriter xlsxWriter;
+  private final ObjectMapper objectMapper;
+
+  /** Constructs the worker with necessary query services and format writers. */
+  public ExportJobWorker(
+      ExportJobRepository exportJobs,
+      ExportFileStorage fileStorage,
+      TransactionQueryService transactionQueries,
+      AccountQueryService accountQueries,
+      CategoryQueryService categoryQueries,
+      CsvTransactionWriter csvWriter,
+      XlsxTransactionWriter xlsxWriter,
+      ObjectMapper objectMapper) {
+    this.exportJobs = exportJobs;
+    this.fileStorage = fileStorage;
+    this.transactionQueries = transactionQueries;
+    this.accountQueries = accountQueries;
+    this.categoryQueries = categoryQueries;
+    this.csvWriter = csvWriter;
+    this.xlsxWriter = xlsxWriter;
+    this.objectMapper = objectMapper;
+  }
+
+  /**
+   * Scheduled poller that claims and executes pending export jobs one by one. Uses SKIP LOCKED in
+   * repository query to support concurrent workers safely.
+   */
+  @Scheduled(fixedDelay = 2000)
+  public void pollAndProcess() {
+    Optional<ExportJob> optionalJob = exportJobs.claimNextQueuedJob();
+    if (optionalJob.isEmpty()) {
+      return;
+    }
+
+    ExportJob job = optionalJob.get();
+    processSingleJob(job);
+  }
+
+  /** Executes the full lifecycle of a single claimed export job. */
+  public void processSingleJob(ExportJob job) {
+    // Step 1: Mark job as PROCESSING
+    OffsetDateTime startedAt = OffsetDateTime.now();
+    job = job.markProcessing(startedAt);
+    exportJobs.save(job);
+    log.info(
+        "Started processing export job [id={}, type={}, format={}]",
+        job.id(),
+        job.exportType(),
+        job.format());
+
+    try {
+      if (job.exportType() == ExportType.TRANSACTIONS) {
+        processTransactionExport(job);
+      } else {
+        throw new UnsupportedOperationException(
+            "Export type not yet implemented: " + job.exportType());
+      }
+    } catch (Exception ex) {
+      log.error("Failed executing export job [id={}]", job.id(), ex);
+      // Step 2 (Error): Mark job as FAILED
+      job =
+          job.markFailed(
+              ex.getMessage() != null ? ex.getMessage() : "Unknown error", OffsetDateTime.now());
+      exportJobs.save(job);
+    }
+  }
+
+  private void processTransactionExport(ExportJob job) throws Exception {
+    // Step 1: Parse filter snapshot
+    TransactionExportFilter filter = parseFilters(job.filtersJson());
+
+    // Step 2: Resolve account and category names for human-readable output
+    Map<UUID, String> accountsById =
+        accountQueries.listByUser(new ListAccountsQuery(job.userId())).stream()
+            .collect(
+                Collectors.toMap(
+                    AccountQueryService.AccountResult::id,
+                    AccountQueryService.AccountResult::name));
+
+    Map<UUID, String> categoriesById =
+        categoryQueries.listByUser(new ListCategoriesQuery(job.userId())).stream()
+            .collect(
+                Collectors.toMap(
+                    CategoryQueryService.CategoryResult::id,
+                    CategoryQueryService.CategoryResult::name));
+
+    // Step 3: Build query criteria
+    LocalDate fromDate = filter.from();
+    LocalDate toDate = filter.to();
+    TransactionType txType = normalizeType(filter.type());
+
+    ListTransactionsQuery query =
+        new ListTransactionsQuery(
+            job.userId(),
+            fromDate,
+            toDate,
+            filter.accountId(),
+            filter.categoryId(),
+            txType,
+            0,
+            500);
+
+    // Step 4: Resolve target file path and open output stream
+    String filename = "transactions" + job.format().extension();
+    Path targetPath = fileStorage.resolvePath(job.id(), filename);
+
+    int rowsWritten;
+    try (OutputStream outputStream = fileStorage.openOutputStream(targetPath)) {
+      if (job.format() == ExportFormat.XLSX) {
+        rowsWritten =
+            xlsxWriter.write(query, accountsById, categoriesById, transactionQueries, outputStream);
+      } else {
+        rowsWritten =
+            csvWriter.write(query, accountsById, categoriesById, transactionQueries, outputStream);
+      }
+    }
+
+    // Step 5: Mark job as COMPLETED
+    long fileSizeBytes = fileStorage.getFileSize(targetPath.toString());
+    ExportJob completed =
+        job.markCompleted(targetPath.toString(), fileSizeBytes, rowsWritten, OffsetDateTime.now());
+    exportJobs.save(completed);
+    log.info(
+        "Export job [id={}] completed: {} rows, {} bytes", job.id(), rowsWritten, fileSizeBytes);
+  }
+
+  private TransactionExportFilter parseFilters(String json) {
+    if (json == null || json.isBlank()) {
+      return new TransactionExportFilter(null, null, null, null, null, null, null);
+    }
+    try {
+      return objectMapper.readValue(json, TransactionExportFilter.class);
+    } catch (Exception ex) {
+      log.warn("Could not parse filters JSON, falling back to empty filters: {}", json);
+      return new TransactionExportFilter(null, null, null, null, null, null, null);
+    }
+  }
+
+  private TransactionType normalizeType(String raw) {
+    if (raw == null || raw.isBlank() || raw.equalsIgnoreCase("all")) {
+      return null;
+    }
+    try {
+      return TransactionType.valueOf(raw.toUpperCase());
+    } catch (IllegalArgumentException ex) {
+      return null;
+    }
+  }
+}

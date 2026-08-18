@@ -86,6 +86,13 @@ export default function ToolsLandingPage() {
             secondary={{ href: "/tools/mail-import/history", label: t("shell.history") }}
             icon={<Mail className="h-5 w-5" aria-hidden="true" />}
           />
+          <EntryCard
+            title="Export dữ liệu"
+            description="Xuất dữ liệu giao dịch dưới định dạng CSV hoặc Excel (XLSX) theo bộ lọc."
+            href="/tools/export"
+            label="Xuất dữ liệu"
+            icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
+          />
         </div>
       </div>
     </ProtectedShell>

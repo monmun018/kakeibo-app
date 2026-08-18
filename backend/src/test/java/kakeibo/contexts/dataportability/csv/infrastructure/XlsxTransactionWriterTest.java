@@ -1,0 +1,93 @@
+package kakeibo.contexts.dataportability.csv.infrastructure;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import kakeibo.contexts.ledger.transaction.application.ListTransactionsQuery;
+import kakeibo.contexts.ledger.transaction.application.PageResult;
+import kakeibo.contexts.ledger.transaction.application.TransactionQueryService;
+import kakeibo.contexts.ledger.transaction.application.TransactionReadItem;
+import kakeibo.contexts.ledger.transaction.domain.TransactionType;
+import kakeibo.sharedkernel.domain.Currency;
+import org.apache.poi.xssf.usermodel.XSSFRow;
+import org.apache.poi.xssf.usermodel.XSSFSheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class XlsxTransactionWriterTest {
+
+  @Test
+  @DisplayName("Should write XLSX workbook with Transactions sheet and Metadata sheet")
+  void shouldWriteXlsxWorkbookWithTwoSheets() throws Exception {
+    TransactionQueryService queryService = mock(TransactionQueryService.class);
+
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    UUID toAccountId = UUID.randomUUID();
+
+    TransactionReadItem transferItem =
+        new TransactionReadItem(
+            UUID.randomUUID(),
+            TransactionType.TRANSFER,
+            BigDecimal.valueOf(50000),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 2),
+            accountId,
+            toAccountId,
+            null,
+            null,
+            "ATM withdrawal",
+            "posted");
+
+    when(queryService.list(any()))
+        .thenReturn(new PageResult<>(List.of(transferItem), 0, 500, 1))
+        .thenReturn(new PageResult<>(List.of(), 1, 500, 1));
+
+    Map<UUID, String> accounts = Map.of(accountId, "Bank Account", toAccountId, "Wallet");
+    Map<UUID, String> categories = Map.of();
+
+    XlsxTransactionWriter writer = new XlsxTransactionWriter();
+    ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+
+    ListTransactionsQuery query =
+        new ListTransactionsQuery(userId, null, null, null, null, null, 0, 500);
+    int written = writer.write(query, accounts, categories, queryService, outputStream);
+
+    assertThat(written).isEqualTo(1);
+
+    // Read back with standard XSSFWorkbook
+    try (XSSFWorkbook workbook =
+        new XSSFWorkbook(new ByteArrayInputStream(outputStream.toByteArray()))) {
+      assertThat(workbook.getNumberOfSheets()).isEqualTo(2);
+
+      XSSFSheet txSheet = workbook.getSheet("Transactions");
+      assertThat(txSheet).isNotNull();
+
+      XSSFRow headerRow = txSheet.getRow(0);
+      assertThat(headerRow.getCell(0).getStringCellValue()).isEqualTo("Date");
+      assertThat(headerRow.getCell(1).getStringCellValue()).isEqualTo("Type");
+      assertThat(headerRow.getCell(2).getStringCellValue()).isEqualTo("Amount");
+
+      XSSFRow dataRow = txSheet.getRow(1);
+      assertThat(dataRow.getCell(0).getStringCellValue()).isEqualTo("2026-08-02");
+      assertThat(dataRow.getCell(1).getStringCellValue()).isEqualTo("transfer");
+      assertThat(dataRow.getCell(2).getNumericCellValue()).isEqualTo(50000.0);
+      assertThat(dataRow.getCell(4).getStringCellValue()).isEqualTo("Bank Account");
+      assertThat(dataRow.getCell(5).getStringCellValue()).isEqualTo("Wallet");
+
+      XSSFSheet metaSheet = workbook.getSheet("Metadata");
+      assertThat(metaSheet).isNotNull();
+      assertThat(metaSheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("Exported At");
+    }
+  }
+}
