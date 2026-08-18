@@ -76,4 +76,49 @@ class CsvTransactionWriterTest {
         .contains(
             "2026-08-01,expense,1500,JPY,Wallet (Cash),,Food & Dining,7-Eleven,\"Lunch, bento\",posted");
   }
+
+  @Test
+  @DisplayName("Should neutralize formula triggers in user-supplied text fields")
+  void shouldNeutralizeFormulaTriggersInTextFields() throws Exception {
+    TransactionQueryService queryService = mock(TransactionQueryService.class);
+
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    UUID categoryId = UUID.randomUUID();
+
+    TransactionReadItem item =
+        new TransactionReadItem(
+            UUID.randomUUID(),
+            TransactionType.EXPENSE,
+            BigDecimal.valueOf(1000),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 1),
+            accountId,
+            null,
+            categoryId,
+            "=cmd|' /C calc'!A0",
+            "@dangerous_formula",
+            "posted");
+
+    when(queryService.list(any()))
+        .thenReturn(new PageResult<>(List.of(item), 0, 500, 1))
+        .thenReturn(new PageResult<>(List.of(), 1, 500, 1));
+
+    Map<UUID, String> accounts = Map.of(accountId, "+SpecialAccount");
+    Map<UUID, String> categories = Map.of(categoryId, "-DiscountCat");
+
+    CsvTransactionWriter writer = new CsvTransactionWriter();
+    ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+
+    ListTransactionsQuery query =
+        new ListTransactionsQuery(userId, null, null, null, null, null, 0, 500);
+    writer.write(query, accounts, categories, queryService, outputStream);
+
+    String content = new String(outputStream.toByteArray(), StandardCharsets.UTF_8);
+    // Formulas neutralized with single-quote prefix
+    assertThat(content).contains("'+SpecialAccount");
+    assertThat(content).contains("'-DiscountCat");
+    assertThat(content).contains("'=cmd|' /C calc'!A0");
+    assertThat(content).contains("'@dangerous_formula");
+  }
 }
