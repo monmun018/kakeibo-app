@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Implements category transaction-usage checks against Ledger's JPA transaction store. */
 @Component
-public final class JpaCategoryUsage implements CategoryUsage {
+public class JpaCategoryUsage implements CategoryUsage {
   private final TransactionJpaRepository transactions;
 
   /** Creates the JPA-backed category usage checker. */
