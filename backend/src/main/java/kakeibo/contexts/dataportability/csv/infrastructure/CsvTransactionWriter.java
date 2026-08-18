@@ -85,11 +85,11 @@ public class CsvTransactionWriter {
                 escapeCsv(item.type() != null ? item.type().name().toLowerCase() : ""),
                 escapeCsv(item.amount() != null ? item.amount().toPlainString() : "0"),
                 escapeCsv(item.currency() != null ? item.currency().name() : ""),
-                escapeCsv(accountName),
-                escapeCsv(toAccountName),
-                escapeCsv(categoryName),
-                escapeCsv(item.counterpartyName() != null ? item.counterpartyName() : ""),
-                escapeCsv(item.note() != null ? item.note() : ""),
+                escapeCsvText(accountName),
+                escapeCsvText(toAccountName),
+                escapeCsvText(categoryName),
+                escapeCsvText(item.counterpartyName() != null ? item.counterpartyName() : ""),
+                escapeCsvText(item.note() != null ? item.note() : ""),
                 escapeCsv(item.postingStatus() != null ? item.postingStatus() : "posted"));
 
         writer.write(line);
@@ -105,6 +105,23 @@ public class CsvTransactionWriter {
 
     writer.flush();
     return totalWritten;
+  }
+
+  /** Neutralizes formula execution triggers in spreadsheet applications for text values. */
+  private String escapeCsvText(String value) {
+    if (value == null) {
+      return "";
+    }
+    String sanitized = value;
+    if (sanitized.startsWith("=")
+        || sanitized.startsWith("+")
+        || sanitized.startsWith("-")
+        || sanitized.startsWith("@")
+        || sanitized.startsWith("\t")
+        || sanitized.startsWith("\r")) {
+      sanitized = "'" + sanitized;
+    }
+    return escapeCsv(sanitized);
   }
 
   /** Escapes a single CSV cell value according to RFC 4180 rules. */

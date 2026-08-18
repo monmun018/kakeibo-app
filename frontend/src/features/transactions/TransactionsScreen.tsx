@@ -6,7 +6,11 @@ import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+<<<<<<< HEAD
 import { ChevronLeft, ChevronRight, Download, Pencil, Plus, Search, SlidersHorizontal, Trash2, Upload } from "lucide-react";
+=======
+import { ChevronLeft, ChevronRight, Download, Pencil, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
+>>>>>>> origin/master
 import { ProtectedShell } from "../../components/protected-shell";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";

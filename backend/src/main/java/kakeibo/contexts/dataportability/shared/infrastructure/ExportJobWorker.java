@@ -15,6 +15,7 @@ import kakeibo.contexts.dataportability.csv.infrastructure.XlsxTransactionWriter
 import kakeibo.contexts.dataportability.shared.domain.ExportFormat;
 import kakeibo.contexts.dataportability.shared.domain.ExportJob;
 import kakeibo.contexts.dataportability.shared.domain.ExportJobRepository;
+import kakeibo.contexts.dataportability.shared.domain.ExportStatus;
 import kakeibo.contexts.dataportability.shared.domain.ExportType;
 import kakeibo.contexts.ledger.account.application.AccountQueryService;
 import kakeibo.contexts.ledger.account.application.AccountQueryService.ListAccountsQuery;
@@ -80,10 +81,10 @@ public class ExportJobWorker {
 
   /** Executes the full lifecycle of a single claimed export job. */
   public void processSingleJob(ExportJob job) {
-    // Step 1: Mark job as PROCESSING
-    OffsetDateTime startedAt = OffsetDateTime.now();
-    job = job.markProcessing(startedAt);
-    exportJobs.save(job);
+    if (job.status() == ExportStatus.QUEUED) {
+      job = job.markProcessing(OffsetDateTime.now());
+      exportJobs.save(job);
+    }
     log.info(
         "Started processing export job [id={}, type={}, format={}]",
         job.id(),

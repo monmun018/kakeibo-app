@@ -53,7 +53,15 @@ public class JpaExportJobRepository implements ExportJobRepository {
   @Override
   @Transactional
   public Optional<ExportJob> claimNextQueuedJob() {
-    return jpaRepository.claimNextQueuedJob().map(this::toDomain);
+    return jpaRepository
+        .claimNextQueuedJob()
+        .map(
+            entity -> {
+              entity.setStatus(ExportStatus.PROCESSING.name());
+              entity.setStartedAt(OffsetDateTime.now());
+              ExportJobEntity saved = jpaRepository.save(entity);
+              return toDomain(saved);
+            });
   }
 
   @Override
