@@ -1,6 +1,8 @@
 import "./globals.css";
 import type { ReactNode } from "react";
 import { I18nProvider } from "../components/i18n-provider";
+import { NotificationCenter } from "../components/notification-center/NotificationCenter";
+import { NotificationCenterProvider } from "../components/notification-center/notification-center-provider";
 import { NotificationProvider } from "../components/notification-provider";
 import { ThemeProvider } from "../components/theme-provider";
 
@@ -23,7 +25,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-screen bg-[var(--color-bg-canvas)] text-[var(--color-text-strong)]">
         <ThemeProvider>
           <I18nProvider>
-            <NotificationProvider>{children}</NotificationProvider>
+            <NotificationCenterProvider>
+              <NotificationProvider>
+                {children}
+                <NotificationCenter />
+              </NotificationProvider>
+            </NotificationCenterProvider>
           </I18nProvider>
         </ThemeProvider>
       </body>

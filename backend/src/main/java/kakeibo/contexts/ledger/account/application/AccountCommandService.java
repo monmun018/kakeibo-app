@@ -142,10 +142,16 @@ public class AccountCommandService {
   /** Deletes an owned account only when no active transactions remain. */
   @Transactional
   public void delete(DeleteAccountCommand command) {
+    // Step 1: Purge soft-deleted transactions before active transaction check
     accountUsage.purgeSoftDeletedTransactions(command.userId(), command.accountId());
+
+    // Step 2: Reject deletion if active transactions still reference this account
     if (accountUsage.hasTransactions(command.userId(), command.accountId())) {
       throw new AccountHasTransactionsException();
     }
+
+    // Step 3: Delete the account and let database cascade cleanup dependent entities (import
+    // sessions)
     accounts.deleteOwned(command.userId(), command.accountId());
   }
 

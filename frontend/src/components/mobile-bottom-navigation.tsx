@@ -2,6 +2,7 @@
 
 import { Dialog, Transition } from "@headlessui/react";
 import {
+  Bell,
   CalendarDays,
   ChartPie,
   CreditCard,
@@ -28,6 +29,7 @@ import {
   type NavItem,
 } from "../lib/navigation";
 import { useI18n } from "./i18n-provider";
+import { useNotificationCenter } from "./notification-center/notification-center-provider";
 
 type OpenSheet = "add" | "more" | null;
 
@@ -131,6 +133,7 @@ function BottomSheet({
 
 export function MobileBottomNavigation({ pathname }: { pathname: string }) {
   const { t } = useI18n();
+  const { unreadCount, toggleOpen } = useNotificationCenter();
   const [openSheet, setOpenSheet] = useState<OpenSheet>(null);
   const homeItem = primaryMobileNavItems.find((item) => item.id === "dashboard");
   const transactionsItem = primaryMobileNavItems.find((item) => item.id === "transactions");
@@ -183,12 +186,17 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
           <button
             type="button"
             onClick={() => setOpenSheet("more")}
-            className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-[12px] px-1 py-1.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
+            className={`relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-[12px] px-1 py-1.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
               moreActive ? "text-[var(--brand-strong)]" : "text-[var(--color-text-muted)]"
             }`}
             aria-expanded={openSheet === "more"}
           >
-            <Ellipsis className="h-5 w-5" aria-hidden="true" />
+            <div className="relative inline-flex items-center justify-center">
+              <Ellipsis className="h-5 w-5" aria-hidden="true" />
+              {unreadCount > 0 ? (
+                <span className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-[var(--color-error-500)]" />
+              ) : null}
+            </div>
             <span>{t("shell.more")}</span>
           </button>
         </div>
@@ -214,6 +222,27 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
         title={t("shell.more")}
         onClose={() => setOpenSheet(null)}
       >
+        <button
+          type="button"
+          onClick={() => {
+            setOpenSheet(null);
+            toggleOpen();
+          }}
+          className="flex min-h-12 w-full items-center justify-between gap-3 rounded-[14px] px-3 py-2.5 text-[14px] font-semibold text-[var(--color-text-base)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+        >
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+              <Bell className="h-[18px] w-[18px]" />
+            </span>
+            <span>{t("notifications.title") || "Thông báo"}</span>
+          </div>
+          {unreadCount > 0 ? (
+            <span className="flex h-5 items-center justify-center rounded-full bg-[var(--color-error-500)] px-2 text-xs font-bold text-white shadow-xs">
+              {unreadCount}
+            </span>
+          ) : null}
+        </button>
+
         {moreMobileNavItems.map((item) => (
           <SheetLink
             key={item.id}

@@ -30,6 +30,7 @@ import {
 import { MobileBottomNavigation } from "./mobile-bottom-navigation";
 import { sidebarPreferenceCookie, SIDEBAR_PREFERENCE_KEY } from "../lib/sidebar-preference";
 import { ViewModeProvider } from "../hooks/use-view-mode";
+import { NotificationBell } from "./notification-center/NotificationBell";
 import { ViewModeToggle } from "./view-mode-toggle";
 
 export type AppShellPageMetadata = {
@@ -290,7 +291,8 @@ function Sidebar({
       />
 
       <div className={`flex-1 overflow-y-auto ${collapsed ? "px-2 py-4" : "px-4 py-4"}`}>
-        <div className={`mb-3 ${collapsed ? "flex justify-center" : ""}`}>
+        <div className={`mb-3 flex flex-col gap-2 ${collapsed ? "items-center" : ""}`}>
+          <NotificationBell collapsed={collapsed} />
           <ViewModeToggle collapsed={collapsed} />
         </div>
 

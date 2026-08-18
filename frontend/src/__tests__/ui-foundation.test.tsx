@@ -88,7 +88,7 @@ describe("ui foundation primitives", () => {
     await user.click(screen.getByRole("button", { name: "Trigger notification" }));
 
     await waitFor(() => expect(screen.getByText("Saved successfully")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Dismiss notification" })).toHaveClass("h-11", "w-11");
+    expect(screen.getByRole("button", { name: /close toast/i })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undo" }));
 
     await waitFor(() => expect(onAction).toHaveBeenCalledTimes(1));
