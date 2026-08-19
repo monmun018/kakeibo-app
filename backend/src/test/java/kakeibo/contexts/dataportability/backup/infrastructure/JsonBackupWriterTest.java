@@ -1,0 +1,123 @@
+package kakeibo.contexts.dataportability.backup.infrastructure;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import kakeibo.contexts.dataportability.backup.domain.BackupManifest;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepository;
+import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
+import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetJpaRepository;
+import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
+import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRepository;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+
+class JsonBackupWriterTest {
+
+  private AccountJpaRepository accountRepo;
+  private CategoryJpaRepository categoryRepo;
+  private TransactionJpaRepository transactionRepo;
+  private BudgetJpaRepository budgetRepo;
+  private ObjectMapper objectMapper;
+  private JsonBackupWriter writer;
+
+  @BeforeEach
+  void setUp() {
+    accountRepo = mock(AccountJpaRepository.class);
+    categoryRepo = mock(CategoryJpaRepository.class);
+    transactionRepo = mock(TransactionJpaRepository.class);
+    budgetRepo = mock(BudgetJpaRepository.class);
+    objectMapper = new ObjectMapper();
+    writer =
+        new JsonBackupWriter(accountRepo, categoryRepo, transactionRepo, budgetRepo, objectMapper);
+  }
+
+  @Test
+  @DisplayName("Should write all 5 JSON entries and compute valid manifest")
+  void shouldWriteCompleteBackupArchive() throws Exception {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    UUID categoryId = UUID.randomUUID();
+
+    AccountEntity account = new AccountEntity();
+    account.setId(accountId);
+    account.setUserId(userId);
+    account.setName("Cash");
+    account.setType("cash");
+    account.setCurrency("JPY");
+    account.setCurrentBalance(BigDecimal.valueOf(10000));
+    when(accountRepo.findByUserId(userId)).thenReturn(List.of(account));
+
+    CategoryEntity category = new CategoryEntity();
+    category.setId(categoryId);
+    category.setUserId(userId);
+    category.setName("Groceries");
+    category.setType("expense");
+    category.setSortOrder(1);
+    when(categoryRepo.findByUserIdOrderBySortOrderAscNameAsc(userId)).thenReturn(List.of(category));
+
+    TransactionEntity transaction = new TransactionEntity();
+    transaction.setId(UUID.randomUUID());
+    transaction.setUserId(userId);
+    transaction.setAccount(account);
+    transaction.setCategory(category);
+    transaction.setType("expense");
+    transaction.setAmount(BigDecimal.valueOf(1500));
+    transaction.setCurrency("JPY");
+    transaction.setTxnDate(LocalDate.of(2026, 8, 1));
+    when(transactionRepo.findByUserId(userId)).thenReturn(List.of(transaction));
+
+    BudgetEntity budget = new BudgetEntity();
+    budget.setId(UUID.randomUUID());
+    budget.setUserId(userId);
+    budget.setCategory(category);
+    budget.setAmount(BigDecimal.valueOf(50000));
+    budget.setPeriod("monthly");
+    budget.setStartDate(LocalDate.of(2026, 8, 1));
+    budget.setEndDate(LocalDate.of(2026, 8, 31));
+    when(budgetRepo.findByUserId(userId)).thenReturn(List.of(budget));
+
+    ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+    BackupManifest manifest = writer.write(userId, outputStream);
+
+    assertThat(manifest.accountCount()).isEqualTo(1);
+    assertThat(manifest.categoryCount()).isEqualTo(1);
+    assertThat(manifest.transactionCount()).isEqualTo(1);
+    assertThat(manifest.budgetCount()).isEqualTo(1);
+    assertThat(manifest.totalEntities()).isEqualTo(4);
+    assertThat(manifest.checksumSha256()).isNotEmpty();
+
+    // Verify ZIP contains 5 expected files
+    Map<String, byte[]> entries = new HashMap<>();
+    try (ZipInputStream zis =
+        new ZipInputStream(new ByteArrayInputStream(outputStream.toByteArray()))) {
+      ZipEntry entry;
+      while ((entry = zis.getNextEntry()) != null) {
+        entries.put(entry.getName(), zis.readAllBytes());
+        zis.closeEntry();
+      }
+    }
+
+    assertThat(entries).containsKey("manifest.json");
+    assertThat(entries).containsKey("accounts.json");
+    assertThat(entries).containsKey("categories.json");
+    assertThat(entries).containsKey("transactions.json");
+    assertThat(entries).containsKey("budgets.json");
+  }
+}

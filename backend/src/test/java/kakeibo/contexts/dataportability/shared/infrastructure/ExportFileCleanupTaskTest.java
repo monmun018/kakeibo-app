@@ -10,6 +10,10 @@ import static org.mockito.Mockito.when;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import kakeibo.contexts.dataportability.backup.domain.RestoreSession;
+import kakeibo.contexts.dataportability.backup.domain.RestoreSessionRepository;
+import kakeibo.contexts.dataportability.backup.domain.RestoreStatus;
+import kakeibo.contexts.dataportability.backup.domain.RestoreStrategy;
 import kakeibo.contexts.dataportability.csv.domain.CsvImportSession;
 import kakeibo.contexts.dataportability.csv.domain.CsvImportSessionRepository;
 import kakeibo.contexts.dataportability.csv.domain.CsvImportStatus;
@@ -28,6 +32,7 @@ class ExportFileCleanupTaskTest {
 
   private ExportJobRepository exportJobs;
   private CsvImportSessionRepository importSessions;
+  private RestoreSessionRepository restoreSessions;
   private ExportFileStorage fileStorage;
   private ExportFileCleanupTask cleanupTask;
 
@@ -35,8 +40,10 @@ class ExportFileCleanupTaskTest {
   void setUp() {
     exportJobs = mock(ExportJobRepository.class);
     importSessions = mock(CsvImportSessionRepository.class);
+    restoreSessions = mock(RestoreSessionRepository.class);
     fileStorage = mock(ExportFileStorage.class);
-    cleanupTask = new ExportFileCleanupTask(exportJobs, importSessions, fileStorage);
+    cleanupTask =
+        new ExportFileCleanupTask(exportJobs, importSessions, restoreSessions, fileStorage);
   }
 
   @Test
@@ -66,6 +73,7 @@ class ExportFileCleanupTaskTest {
 
     when(exportJobs.findExpiredJobs(any(), eq(50))).thenReturn(List.of(expiredJob));
     when(importSessions.findExpiredSessions(any(), eq(50))).thenReturn(List.of());
+    when(restoreSessions.findExpiredSessions(any(), eq(50))).thenReturn(List.of());
 
     cleanupTask.purgeExpiredFiles();
 
@@ -110,6 +118,7 @@ class ExportFileCleanupTaskTest {
 
     when(exportJobs.findExpiredJobs(any(), eq(50))).thenReturn(List.of());
     when(importSessions.findExpiredSessions(any(), eq(50))).thenReturn(List.of(expiredSession));
+    when(restoreSessions.findExpiredSessions(any(), eq(50))).thenReturn(List.of());
 
     cleanupTask.purgeExpiredFiles();
 
@@ -126,15 +135,53 @@ class ExportFileCleanupTaskTest {
   }
 
   @Test
+  @DisplayName("Should delete temporary file and mark expired restore sessions as EXPIRED")
+  void shouldPurgeExpiredRestoreSessions() {
+    UUID sessionId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+    String filePath = "sessions/backup.zip";
+
+    RestoreSession expiredSession =
+        new RestoreSession(
+            sessionId,
+            userId,
+            RestoreStrategy.CLEAN_RESTORE,
+            RestoreStatus.COMMITTED,
+            "{}",
+            "{}",
+            filePath,
+            null,
+            OffsetDateTime.now().minusHours(26),
+            OffsetDateTime.now().minusHours(25),
+            OffsetDateTime.now().minusHours(1));
+
+    when(exportJobs.findExpiredJobs(any(), eq(50))).thenReturn(List.of());
+    when(importSessions.findExpiredSessions(any(), eq(50))).thenReturn(List.of());
+    when(restoreSessions.findExpiredSessions(any(), eq(50))).thenReturn(List.of(expiredSession));
+
+    cleanupTask.purgeExpiredFiles();
+
+    verify(fileStorage).deleteIfExists(filePath);
+
+    ArgumentCaptor<RestoreSession> sessionCaptor = ArgumentCaptor.forClass(RestoreSession.class);
+    verify(restoreSessions).save(sessionCaptor.capture());
+    RestoreSession updated = sessionCaptor.getValue();
+    org.assertj.core.api.Assertions.assertThat(updated.status()).isEqualTo(RestoreStatus.EXPIRED);
+    org.assertj.core.api.Assertions.assertThat(updated.filePath()).isNull();
+  }
+
+  @Test
   @DisplayName("Should skip cleanup when no expired records are found")
   void shouldSkipWhenNoExpiredRecords() {
     when(exportJobs.findExpiredJobs(any(), eq(50))).thenReturn(List.of());
     when(importSessions.findExpiredSessions(any(), eq(50))).thenReturn(List.of());
+    when(restoreSessions.findExpiredSessions(any(), eq(50))).thenReturn(List.of());
 
     cleanupTask.purgeExpiredFiles();
 
     verify(fileStorage, never()).deleteIfExists(any());
     verify(exportJobs, never()).save(any());
     verify(importSessions, never()).save(any());
+    verify(restoreSessions, never()).save(any());
   }
 }

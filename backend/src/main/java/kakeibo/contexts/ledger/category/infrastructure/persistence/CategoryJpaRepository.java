@@ -11,4 +11,7 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryEntity, UUI
 
   /** Reports whether a user has any persisted categories. */
   boolean existsByUserId(UUID userId);
+
+  /** Removes all categories belonging to a user. */
+  long deleteByUserId(UUID userId);
 }

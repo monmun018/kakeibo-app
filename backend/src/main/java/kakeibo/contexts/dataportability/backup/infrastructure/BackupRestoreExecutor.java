@@ -1,0 +1,292 @@
+package kakeibo.contexts.dataportability.backup.infrastructure;
+
+import com.github.f4b6a3.uuid.UuidCreator;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import kakeibo.contexts.dataportability.backup.application.RestoreCommandService.RestoreCommitResult;
+import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.ParsedBackupArchive;
+import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.AccountSnapshot;
+import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.BudgetSnapshot;
+import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.CategorySnapshot;
+import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.TransactionSnapshot;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepository;
+import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
+import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetJpaRepository;
+import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
+import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRepository;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Infrastructure component responsible for executing atomic database operations for clean and merge
+ * restore strategies.
+ */
+@Component
+public class BackupRestoreExecutor {
+
+  private final AccountJpaRepository accountRepo;
+  private final CategoryJpaRepository categoryRepo;
+  private final TransactionJpaRepository transactionRepo;
+  private final BudgetJpaRepository budgetRepo;
+
+  /** Constructs the restore executor with required JPA repositories. */
+  public BackupRestoreExecutor(
+      AccountJpaRepository accountRepo,
+      CategoryJpaRepository categoryRepo,
+      TransactionJpaRepository transactionRepo,
+      BudgetJpaRepository budgetRepo) {
+    this.accountRepo = accountRepo;
+    this.categoryRepo = categoryRepo;
+    this.transactionRepo = transactionRepo;
+    this.budgetRepo = budgetRepo;
+  }
+
+  /**
+   * Executes a CLEAN_RESTORE by purging existing data in strict foreign key order and recreating
+   * exact snapshot records.
+   */
+  @Transactional
+  public RestoreCommitResult executeCleanRestore(UUID userId, ParsedBackupArchive archive) {
+    OffsetDateTime now = OffsetDateTime.now();
+
+    // Step 1: Purge all existing user records in strict FK order
+    budgetRepo.deleteByUserId(userId);
+    transactionRepo.deleteByUserId(userId);
+    categoryRepo.deleteByUserId(userId);
+    accountRepo.deleteByUserId(userId);
+
+    // Step 2: Re-insert accounts
+    int accountsRestored = 0;
+    for (AccountSnapshot s : archive.accounts()) {
+      AccountEntity a = new AccountEntity();
+      a.setId(s.id() != null ? s.id() : UuidCreator.getTimeOrderedEpoch());
+      a.setUserId(userId);
+      a.setName(s.name());
+      a.setType(s.type());
+      a.setCurrency(s.currency());
+      a.setIcon(s.icon());
+      a.setColor(s.color());
+      a.setStartingBalance(s.startingBalance() != null ? s.startingBalance() : BigDecimal.ZERO);
+      a.setStartingBalanceAt(s.startingBalanceAt());
+      a.setCurrentBalance(s.currentBalance() != null ? s.currentBalance() : BigDecimal.ZERO);
+      a.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
+      a.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
+      accountRepo.save(a);
+      accountsRestored++;
+    }
+
+    // Step 3: Re-insert categories
+    int categoriesRestored = 0;
+    for (CategorySnapshot s : archive.categories()) {
+      CategoryEntity c = new CategoryEntity();
+      c.setId(s.id() != null ? s.id() : UuidCreator.getTimeOrderedEpoch());
+      c.setUserId(userId);
+      c.setName(s.name());
+      c.setType(s.type());
+      c.setColor(s.color());
+      c.setIcon(s.icon());
+      c.setSortOrder(s.sortOrder());
+      c.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
+      c.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
+      categoryRepo.save(c);
+      categoriesRestored++;
+    }
+
+    // Step 4: Re-insert transactions
+    int transactionsRestored = 0;
+    for (TransactionSnapshot s : archive.transactions()) {
+      TransactionEntity t = new TransactionEntity();
+      t.setId(s.id() != null ? s.id() : UuidCreator.getTimeOrderedEpoch());
+      t.setUserId(userId);
+      t.setType(s.type());
+      t.setAmount(s.amount());
+      t.setCurrency(s.currency());
+      t.setTxnDate(s.txnDate());
+      if (s.accountId() != null) {
+        accountRepo.findById(s.accountId()).ifPresent(t::setAccount);
+      }
+      if (s.toAccountId() != null) {
+        accountRepo.findById(s.toAccountId()).ifPresent(t::setToAccount);
+      }
+      if (s.categoryId() != null) {
+        categoryRepo.findById(s.categoryId()).ifPresent(t::setCategory);
+      }
+      t.setCounterpartyName(s.counterpartyName());
+      t.setNote(s.note());
+      t.setPostingStatus(s.postingStatus() != null ? s.postingStatus() : "posted");
+      t.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
+      transactionRepo.save(t);
+      transactionsRestored++;
+    }
+
+    // Step 5: Re-insert budgets
+    int budgetsRestored = 0;
+    for (BudgetSnapshot s : archive.budgets()) {
+      BudgetEntity b = new BudgetEntity();
+      b.setId(s.id() != null ? s.id() : UuidCreator.getTimeOrderedEpoch());
+      b.setUserId(userId);
+      if (s.categoryId() != null) {
+        categoryRepo.findById(s.categoryId()).ifPresent(b::setCategory);
+      }
+      b.setAmount(s.amount());
+      b.setPeriod(s.period() != null ? s.period() : "monthly");
+      b.setStartDate(s.startDate());
+      b.setEndDate(s.endDate());
+      b.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
+      b.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
+      budgetRepo.save(b);
+      budgetsRestored++;
+    }
+
+    return new RestoreCommitResult(
+        accountsRestored, categoriesRestored, transactionsRestored, budgetsRestored);
+  }
+
+  /**
+   * Executes a MERGE restore by preserving existing records, remapping IDs, and inserting new
+   * items.
+   */
+  @Transactional
+  public RestoreCommitResult executeMergeRestore(UUID userId, ParsedBackupArchive archive) {
+    OffsetDateTime now = OffsetDateTime.now();
+
+    // Step 1: Map and create missing accounts
+    Map<String, AccountEntity> existingAccountsByName = new HashMap<>();
+    for (AccountEntity a : accountRepo.findByUserId(userId)) {
+      existingAccountsByName.put(a.getName().trim().toLowerCase(), a);
+    }
+
+    Map<UUID, UUID> accountIdMap = new HashMap<>();
+    int accountsRestored = 0;
+    for (AccountSnapshot s : archive.accounts()) {
+      String key = s.name().trim().toLowerCase();
+      if (existingAccountsByName.containsKey(key)) {
+        accountIdMap.put(s.id(), existingAccountsByName.get(key).getId());
+      } else {
+        AccountEntity a = new AccountEntity();
+        UUID newId = UuidCreator.getTimeOrderedEpoch();
+        a.setId(newId);
+        a.setUserId(userId);
+        a.setName(s.name());
+        a.setType(s.type());
+        a.setCurrency(s.currency());
+        a.setIcon(s.icon());
+        a.setColor(s.color());
+        a.setStartingBalance(s.startingBalance() != null ? s.startingBalance() : BigDecimal.ZERO);
+        a.setStartingBalanceAt(s.startingBalanceAt());
+        a.setCurrentBalance(s.currentBalance() != null ? s.currentBalance() : BigDecimal.ZERO);
+        a.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
+        a.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
+        AccountEntity saved = accountRepo.save(a);
+        existingAccountsByName.put(key, saved);
+        accountIdMap.put(s.id(), newId);
+        accountsRestored++;
+      }
+    }
+
+    // Step 2: Map and create missing categories
+    Map<String, CategoryEntity> existingCategoriesByNameAndType = new HashMap<>();
+    for (CategoryEntity c : categoryRepo.findByUserIdOrderBySortOrderAscNameAsc(userId)) {
+      existingCategoriesByNameAndType.put(c.getName().trim().toLowerCase() + ":" + c.getType(), c);
+    }
+
+    Map<UUID, UUID> categoryIdMap = new HashMap<>();
+    int categoriesRestored = 0;
+    for (CategorySnapshot s : archive.categories()) {
+      String key = s.name().trim().toLowerCase() + ":" + s.type();
+      if (existingCategoriesByNameAndType.containsKey(key)) {
+        categoryIdMap.put(s.id(), existingCategoriesByNameAndType.get(key).getId());
+      } else {
+        CategoryEntity c = new CategoryEntity();
+        UUID newId = UuidCreator.getTimeOrderedEpoch();
+        c.setId(newId);
+        c.setUserId(userId);
+        c.setName(s.name());
+        c.setType(s.type());
+        c.setColor(s.color());
+        c.setIcon(s.icon());
+        c.setSortOrder(s.sortOrder());
+        c.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
+        c.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
+        CategoryEntity saved = categoryRepo.save(c);
+        existingCategoriesByNameAndType.put(key, saved);
+        categoryIdMap.put(s.id(), newId);
+        categoriesRestored++;
+      }
+    }
+
+    // Step 3: Insert non-duplicate transactions
+    int transactionsRestored = 0;
+    for (TransactionSnapshot s : archive.transactions()) {
+      UUID mappedAccountId = s.accountId() != null ? accountIdMap.get(s.accountId()) : null;
+      UUID mappedToAccountId = s.toAccountId() != null ? accountIdMap.get(s.toAccountId()) : null;
+      UUID mappedCategoryId = s.categoryId() != null ? categoryIdMap.get(s.categoryId()) : null;
+
+      if (mappedAccountId != null
+          && transactionRepo.existsDuplicate(
+              userId, mappedAccountId, s.txnDate(), s.amount(), s.note())) {
+        continue; // Skip duplicate
+      }
+
+      TransactionEntity t = new TransactionEntity();
+      t.setId(UuidCreator.getTimeOrderedEpoch());
+      t.setUserId(userId);
+      t.setType(s.type());
+      t.setAmount(s.amount());
+      t.setCurrency(s.currency());
+      t.setTxnDate(s.txnDate());
+      if (mappedAccountId != null) {
+        accountRepo.findById(mappedAccountId).ifPresent(t::setAccount);
+      }
+      if (mappedToAccountId != null) {
+        accountRepo.findById(mappedToAccountId).ifPresent(t::setToAccount);
+      }
+      if (mappedCategoryId != null) {
+        categoryRepo.findById(mappedCategoryId).ifPresent(t::setCategory);
+      }
+      t.setCounterpartyName(s.counterpartyName());
+      t.setNote(s.note());
+      t.setPostingStatus(s.postingStatus() != null ? s.postingStatus() : "posted");
+      t.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
+      transactionRepo.save(t);
+      transactionsRestored++;
+    }
+
+    // Step 4: Upsert budgets
+    int budgetsRestored = 0;
+    for (BudgetSnapshot s : archive.budgets()) {
+      UUID mappedCategoryId = s.categoryId() != null ? categoryIdMap.get(s.categoryId()) : null;
+      if (mappedCategoryId == null) {
+        continue;
+      }
+
+      Optional<BudgetEntity> existingBudget =
+          budgetRepo.findByUserIdAndCategoryIdAndStartDate(userId, mappedCategoryId, s.startDate());
+
+      BudgetEntity b = existingBudget.orElseGet(BudgetEntity::new);
+      if (b.getId() == null) {
+        b.setId(UuidCreator.getTimeOrderedEpoch());
+        b.setCreatedAt(now);
+      }
+      b.setUserId(userId);
+      categoryRepo.findById(mappedCategoryId).ifPresent(b::setCategory);
+      b.setAmount(s.amount());
+      b.setPeriod(s.period() != null ? s.period() : "monthly");
+      b.setStartDate(s.startDate());
+      b.setEndDate(s.endDate());
+      b.setUpdatedAt(now);
+      budgetRepo.save(b);
+      budgetsRestored++;
+    }
+
+    return new RestoreCommitResult(
+        accountsRestored, categoriesRestored, transactionsRestored, budgetsRestored);
+  }
+}

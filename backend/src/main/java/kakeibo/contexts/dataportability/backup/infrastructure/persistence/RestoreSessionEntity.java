@@ -1,0 +1,52 @@
+package kakeibo.contexts.dataportability.backup.infrastructure.persistence;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import lombok.Getter;
+import lombok.Setter;
+
+/** JPA entity mapping the restore_sessions table. */
+@Entity
+@Table(name = "restore_sessions")
+@Getter
+@Setter
+public class RestoreSessionEntity {
+
+  @Id
+  @Column(name = "id", nullable = false)
+  private UUID id;
+
+  @Column(name = "user_id", nullable = false)
+  private UUID userId;
+
+  @Column(name = "strategy", length = 32)
+  private String strategy;
+
+  @Column(name = "status", nullable = false, length = 32)
+  private String status;
+
+  @Column(name = "manifest_json", nullable = false, columnDefinition = "jsonb")
+  private String manifestJson;
+
+  @Column(name = "preview_json", columnDefinition = "jsonb")
+  private String previewJson;
+
+  @Column(name = "file_path", length = 500)
+  private String filePath;
+
+  @Column(name = "error_message", length = 500)
+  private String errorMessage;
+
+  @Column(name = "created_at", nullable = false)
+  private OffsetDateTime createdAt;
+
+  @Column(name = "completed_at")
+  private OffsetDateTime completedAt;
+
+  @Column(name = "expires_at", nullable = false)
+  private OffsetDateTime expiresAt;
+}

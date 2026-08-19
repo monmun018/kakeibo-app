@@ -134,4 +134,7 @@ public interface TransactionJpaRepository extends JpaRepository<TransactionEntit
                         """)
   long deleteSoftDeletedByUserIdAndCategoryId(
       @Param("userId") UUID userId, @Param("categoryId") UUID categoryId);
+
+  /** Removes all transactions belonging to a user. */
+  long deleteByUserId(UUID userId);
 }

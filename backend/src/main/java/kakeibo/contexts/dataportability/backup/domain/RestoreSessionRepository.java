@@ -1,0 +1,22 @@
+package kakeibo.contexts.dataportability.backup.domain;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Domain port for persisting and querying restore sessions. */
+public interface RestoreSessionRepository {
+
+  /** Saves a restore session aggregate. */
+  RestoreSession save(RestoreSession session);
+
+  /** Finds a restore session by its ID and user. */
+  Optional<RestoreSession> findByIdAndUserId(UUID id, UUID userId);
+
+  /** Lists past restore sessions for a user. */
+  List<RestoreSession> findByUserId(UUID userId, int limit);
+
+  /** Finds sessions that have expired past the given timestamp. */
+  List<RestoreSession> findExpiredSessions(OffsetDateTime now, int limit);
+}

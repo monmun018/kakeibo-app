@@ -41,6 +41,12 @@ public class JpaBudgetRepository implements BudgetRepository {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public List<Budget> findByUserId(UUID userId) {
+    return budgets.findByUserId(userId).stream().map(this::toDomain).toList();
+  }
+
+  @Override
   @Transactional
   public Budget save(Budget budget) {
     BudgetEntity entity =
@@ -64,6 +70,12 @@ public class JpaBudgetRepository implements BudgetRepository {
     budgets
         .findByUserIdAndCategoryIdAndStartDate(userId, categoryId, monthStart)
         .ifPresent(budgets::delete);
+  }
+
+  @Override
+  @Transactional
+  public void deleteByUserId(UUID userId) {
+    budgets.deleteByUserId(userId);
   }
 
   /** Resolves the mandatory category relationship while preserving its not-found contract. */

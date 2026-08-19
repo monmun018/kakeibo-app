@@ -13,9 +13,15 @@ public interface BudgetRepository {
   /** Returns a user's budgets for a normalized month start. */
   List<Budget> findByUserAndMonth(UUID userId, LocalDate monthStart);
 
+  /** Returns all budgets belonging to a user across all periods. */
+  List<Budget> findByUserId(UUID userId);
+
   /** Creates or updates a budget aggregate. */
   Budget save(Budget budget);
 
   /** Removes the monthly budget for a user and category if present. */
   void delete(UUID userId, UUID categoryId, LocalDate monthStart);
+
+  /** Removes all budgets belonging to a user. */
+  void deleteByUserId(UUID userId);
 }
