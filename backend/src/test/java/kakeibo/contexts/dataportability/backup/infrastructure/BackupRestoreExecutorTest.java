@@ -2,6 +2,7 @@ package kakeibo.contexts.dataportability.backup.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,6 +45,10 @@ class BackupRestoreExecutorTest {
     categoryRepo = mock(CategoryJpaRepository.class);
     transactionRepo = mock(TransactionJpaRepository.class);
     budgetRepo = mock(BudgetJpaRepository.class);
+    when(accountRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(categoryRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(transactionRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(budgetRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     executor = new BackupRestoreExecutor(accountRepo, categoryRepo, transactionRepo, budgetRepo);
   }
 
@@ -52,7 +57,8 @@ class BackupRestoreExecutorTest {
   void shouldExecuteCleanRestore() {
     UUID userId = UUID.randomUUID();
     UUID accountId = UUID.randomUUID();
-    UUID categoryId = UUID.randomUUID();
+    UUID parentCategoryId = UUID.randomUUID();
+    UUID childCategoryId = UUID.randomUUID();
 
     AccountSnapshot account =
         new AccountSnapshot(
@@ -67,9 +73,20 @@ class BackupRestoreExecutorTest {
             BigDecimal.valueOf(5000),
             null,
             null);
-    CategorySnapshot category =
+    CategorySnapshot parentCategory =
         new CategorySnapshot(
-            categoryId, "Food", "expense", null, 0, "utensils", "#FF0000", null, null);
+            parentCategoryId, "Food", "expense", null, 0, "utensils", "#FF0000", null, null);
+    CategorySnapshot childCategory =
+        new CategorySnapshot(
+            childCategoryId,
+            "Groceries",
+            "expense",
+            parentCategoryId,
+            1,
+            "cart",
+            "#FF5555",
+            null,
+            null);
     TransactionSnapshot transaction =
         new TransactionSnapshot(
             UUID.randomUUID(),
@@ -79,7 +96,7 @@ class BackupRestoreExecutorTest {
             LocalDate.of(2026, 8, 1),
             accountId,
             null,
-            categoryId,
+            childCategoryId,
             "Store",
             "Lunch",
             "posted",
@@ -87,8 +104,8 @@ class BackupRestoreExecutorTest {
     BudgetSnapshot budget =
         new BudgetSnapshot(
             UUID.randomUUID(),
-            categoryId,
-            "Food",
+            childCategoryId,
+            "Groceries",
             BigDecimal.valueOf(30000),
             "monthly",
             LocalDate.of(2026, 8, 1),
@@ -98,16 +115,16 @@ class BackupRestoreExecutorTest {
 
     ParsedBackupArchive archive =
         new ParsedBackupArchive(
-            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 1, 1, 1, 1, "sha"),
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 1, 2, 1, 1, "sha"),
             List.of(account),
-            List.of(category),
+            List.of(parentCategory, childCategory),
             List.of(transaction),
             List.of(budget));
 
     RestoreCommitResult result = executor.executeCleanRestore(userId, archive);
 
     assertThat(result.accountsRestored()).isEqualTo(1);
-    assertThat(result.categoriesRestored()).isEqualTo(1);
+    assertThat(result.categoriesRestored()).isEqualTo(2);
     assertThat(result.transactionsRestored()).isEqualTo(1);
     assertThat(result.budgetsRestored()).isEqualTo(1);
 
@@ -116,10 +133,10 @@ class BackupRestoreExecutorTest {
     verify(categoryRepo).deleteByUserId(userId);
     verify(accountRepo).deleteByUserId(userId);
 
-    verify(accountRepo).save(any(AccountEntity.class));
-    verify(categoryRepo).save(any(CategoryEntity.class));
-    verify(transactionRepo).save(any(TransactionEntity.class));
-    verify(budgetRepo).save(any(BudgetEntity.class));
+    verify(accountRepo, atLeastOnce()).save(any(AccountEntity.class));
+    verify(categoryRepo, atLeastOnce()).save(any(CategoryEntity.class));
+    verify(transactionRepo, atLeastOnce()).save(any(TransactionEntity.class));
+    verify(budgetRepo, atLeastOnce()).save(any(BudgetEntity.class));
   }
 
   @Test

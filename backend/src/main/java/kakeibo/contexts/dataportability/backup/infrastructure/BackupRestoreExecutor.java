@@ -82,11 +82,14 @@ public class BackupRestoreExecutor {
       accountsRestored++;
     }
 
-    // Step 3: Re-insert categories
+    // Step 3: Re-insert categories (Pass 1: Insert records without self-referential parent to avoid
+    // FK order conflicts)
     int categoriesRestored = 0;
+    Map<UUID, CategoryEntity> restoredCategories = new HashMap<>();
     for (CategorySnapshot s : archive.categories()) {
       CategoryEntity c = new CategoryEntity();
-      c.setId(s.id() != null ? s.id() : UuidCreator.getTimeOrderedEpoch());
+      UUID catId = s.id() != null ? s.id() : UuidCreator.getTimeOrderedEpoch();
+      c.setId(catId);
       c.setUserId(userId);
       c.setName(s.name());
       c.setType(s.type());
@@ -95,8 +98,20 @@ public class BackupRestoreExecutor {
       c.setSortOrder(s.sortOrder());
       c.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
       c.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
-      categoryRepo.save(c);
+      CategoryEntity saved = categoryRepo.save(c);
+      restoredCategories.put(catId, saved);
       categoriesRestored++;
+    }
+
+    // Step 3b: Set category parent references in Pass 2
+    for (CategorySnapshot s : archive.categories()) {
+      if (s.parentId() != null && restoredCategories.containsKey(s.parentId())) {
+        CategoryEntity child = restoredCategories.get(s.id());
+        if (child != null) {
+          child.setParent(restoredCategories.get(s.parentId()));
+          categoryRepo.save(child);
+        }
+      }
     }
 
     // Step 4: Re-insert transactions
@@ -191,7 +206,7 @@ public class BackupRestoreExecutor {
       }
     }
 
-    // Step 2: Map and create missing categories
+    // Step 2: Map and create missing categories (Pass 1: Save base categories)
     Map<String, CategoryEntity> existingCategoriesByNameAndType = new HashMap<>();
     for (CategoryEntity c : categoryRepo.findByUserIdOrderBySortOrderAscNameAsc(userId)) {
       existingCategoriesByNameAndType.put(c.getName().trim().toLowerCase() + ":" + c.getType(), c);
@@ -219,6 +234,32 @@ public class BackupRestoreExecutor {
         existingCategoriesByNameAndType.put(key, saved);
         categoryIdMap.put(s.id(), newId);
         categoriesRestored++;
+      }
+    }
+
+    // Step 2b: Link parent relationships for merged/created categories in Pass 2
+    for (CategorySnapshot s : archive.categories()) {
+      if (s.parentId() != null && categoryIdMap.containsKey(s.parentId())) {
+        UUID effectiveId = categoryIdMap.get(s.id());
+        UUID effectiveParentId = categoryIdMap.get(s.parentId());
+        if (effectiveId != null
+            && effectiveParentId != null
+            && !effectiveId.equals(effectiveParentId)) {
+          categoryRepo
+              .findById(effectiveId)
+              .ifPresent(
+                  child -> {
+                    if (child.getParent() == null) {
+                      categoryRepo
+                          .findById(effectiveParentId)
+                          .ifPresent(
+                              parent -> {
+                                child.setParent(parent);
+                                categoryRepo.save(child);
+                              });
+                    }
+                  });
+        }
       }
     }
 

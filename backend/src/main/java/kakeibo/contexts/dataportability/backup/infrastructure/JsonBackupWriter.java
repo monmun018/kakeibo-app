@@ -60,6 +60,7 @@ public class JsonBackupWriter {
    * @return the generated BackupManifest metadata
    * @throws IOException if writing ZIP entries fails
    */
+  @org.springframework.transaction.annotation.Transactional(readOnly = true)
   public BackupManifest write(UUID userId, OutputStream outputStream) throws IOException {
     OffsetDateTime exportedAt = OffsetDateTime.now();
 
