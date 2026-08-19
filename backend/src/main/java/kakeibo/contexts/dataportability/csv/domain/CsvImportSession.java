@@ -99,4 +99,30 @@ public record CsvImportSession(
         createdAt,
         expiresAt);
   }
+
+  /** Marks the session as EXPIRED and clears references to stored files. */
+  public CsvImportSession markExpired() {
+    return new CsvImportSession(
+        id,
+        userId,
+        originalFilename,
+        fileSha256,
+        detectedEncoding,
+        detectedDelimiter,
+        columnMappingJson,
+        previewRowsJson,
+        null,
+        totalRows,
+        validRows,
+        errorRows,
+        unmatchedStrategy,
+        CsvImportStatus.EXPIRED,
+        committedCount,
+        skippedCount,
+        null,
+        targetAccountId,
+        targetCategoryId,
+        createdAt,
+        expiresAt);
+  }
 }

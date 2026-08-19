@@ -23,7 +23,7 @@ public interface CsvImportSessionJpaRepository extends JpaRepository<CsvImportSe
 
   @Query(
       value =
-          "SELECT * FROM csv_import_sessions WHERE status IN ('COMMITTED', 'EXPIRED') AND"
+          "SELECT * FROM csv_import_sessions WHERE (status != 'EXPIRED' OR raw_payload_path IS NOT NULL OR error_report_path IS NOT NULL) AND"
               + " expires_at <= :now ORDER BY expires_at ASC LIMIT :limit",
       nativeQuery = true)
   List<CsvImportSessionEntity> findExpiredSessions(
