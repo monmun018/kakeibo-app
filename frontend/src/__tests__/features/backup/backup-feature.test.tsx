@@ -122,4 +122,26 @@ describe("BackupScreen", () => {
       expect(screen.getByText("COMMITTED")).toBeInTheDocument();
     });
   });
+
+  it("renders error alert and retry button when history fetch fails", async () => {
+    vi.mocked(api.listRestoreHistory).mockRejectedValueOnce(new Error("Lỗi kết nối máy chủ"));
+
+    renderComponent();
+
+    const historyTab = screen.getByText("Lịch sử phục hồi");
+    fireEvent.click(historyTab);
+
+    await waitFor(() => {
+      expect(screen.getByText("Lỗi kết nối máy chủ")).toBeInTheDocument();
+      expect(screen.getByText("Thử lại")).toBeInTheDocument();
+    });
+
+    // Test retry
+    vi.mocked(api.listRestoreHistory).mockResolvedValueOnce([]);
+    fireEvent.click(screen.getByText("Thử lại"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Chưa có phiên phục hồi nào được ghi nhận.")).toBeInTheDocument();
+    });
+  });
 });

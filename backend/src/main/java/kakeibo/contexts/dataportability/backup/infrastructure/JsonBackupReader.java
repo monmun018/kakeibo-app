@@ -17,9 +17,16 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-/** Validates and parses structured JSON backup ZIP archives with Zip Slip protection. */
+/**
+ * Validates and parses structured JSON backup ZIP archives with Zip Slip and ZIP bomb protection.
+ */
 @Component
 public class JsonBackupReader {
+
+  private static final int MAX_ENTRIES = 20;
+  private static final long MAX_ENTRY_SIZE_BYTES = 25 * 1024 * 1024L; // 25 MB per JSON file
+  private static final long MAX_TOTAL_UNCOMPRESSED_BYTES =
+      50 * 1024 * 1024L; // 50 MB total decompressed
 
   private final ObjectMapper objectMapper;
 
@@ -38,10 +45,18 @@ public class JsonBackupReader {
    */
   public ParsedBackupArchive read(InputStream inputStream) throws IOException {
     Map<String, byte[]> entries = new HashMap<>();
+    int entryCount = 0;
+    long totalBytesRead = 0;
 
     try (ZipInputStream zis = new ZipInputStream(inputStream)) {
       ZipEntry entry;
       while ((entry = zis.getNextEntry()) != null) {
+        entryCount++;
+        if (entryCount > MAX_ENTRIES) {
+          throw new IllegalArgumentException(
+              "Backup archive exceeds maximum allowed entry count: " + MAX_ENTRIES);
+        }
+
         String name = entry.getName();
 
         // Step 1: Zip Slip defense - reject malicious path traversals
@@ -52,7 +67,22 @@ public class JsonBackupReader {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
         int len;
+        long entryBytes = 0;
         while ((len = zis.read(buffer)) > 0) {
+          entryBytes += len;
+          totalBytesRead += len;
+          if (entryBytes > MAX_ENTRY_SIZE_BYTES) {
+            throw new IllegalArgumentException(
+                String.format(
+                    "Zip entry %s exceeds maximum allowed size of %d bytes",
+                    name, MAX_ENTRY_SIZE_BYTES));
+          }
+          if (totalBytesRead > MAX_TOTAL_UNCOMPRESSED_BYTES) {
+            throw new IllegalArgumentException(
+                String.format(
+                    "Backup archive decompressed size exceeds limit of %d bytes",
+                    MAX_TOTAL_UNCOMPRESSED_BYTES));
+          }
           baos.write(buffer, 0, len);
         }
         entries.put(name, baos.toByteArray());

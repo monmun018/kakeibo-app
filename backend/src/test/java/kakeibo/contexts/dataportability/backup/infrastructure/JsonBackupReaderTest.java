@@ -102,6 +102,23 @@ class JsonBackupReaderTest {
   }
 
   @Test
+  @DisplayName("Should reject archives exceeding maximum allowed entry count")
+  void shouldRejectExcessiveEntries() throws Exception {
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (ZipOutputStream zos = new ZipOutputStream(baos)) {
+      for (int i = 0; i < 25; i++) {
+        zos.putNextEntry(new ZipEntry("file_" + i + ".json"));
+        zos.write("{}".getBytes());
+        zos.closeEntry();
+      }
+    }
+
+    assertThatThrownBy(() -> reader.read(new ByteArrayInputStream(baos.toByteArray())))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("maximum allowed entry count");
+  }
+
+  @Test
   @DisplayName("Should reject archives missing manifest.json")
   void shouldRejectMissingManifest() throws Exception {
     ByteArrayOutputStream baos = new ByteArrayOutputStream();

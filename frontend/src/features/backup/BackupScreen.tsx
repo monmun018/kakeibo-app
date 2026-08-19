@@ -40,6 +40,7 @@ export function BackupScreen() {
   // ─── History State ───
   const [historyList, setHistoryList] = useState<RestoreSessionDto[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   // Polling for backup job progress
   useEffect(() => {
@@ -81,11 +82,14 @@ export function BackupScreen() {
 
   const fetchHistory = async () => {
     setIsLoadingHistory(true);
+    setHistoryError(null);
     try {
       const data = await listRestoreHistory(15);
       setHistoryList(data);
-    } catch (err) {
+    } catch (err: unknown) {
       console.error("Failed to load restore history", err);
+      const message = err instanceof Error ? err.message : "Không thể tải lịch sử phục hồi";
+      setHistoryError(message);
     } finally {
       setIsLoadingHistory(false);
     }
@@ -596,17 +600,31 @@ export function BackupScreen() {
               type="button"
               onClick={fetchHistory}
               disabled={isLoadingHistory}
-              className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+              className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline disabled:opacity-50"
             >
               {isLoadingHistory ? "Đang tải..." : "Làm mới"}
             </button>
           </div>
 
-          {historyList.length === 0 ? (
+          {historyError && (
+            <div className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg flex items-center justify-between">
+              <span className="text-sm text-red-700 dark:text-red-300">{historyError}</span>
+              <button
+                type="button"
+                onClick={fetchHistory}
+                disabled={isLoadingHistory}
+                className="text-xs font-semibold text-red-700 dark:text-red-300 hover:underline ml-4"
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
+
+          {!historyError && historyList.length === 0 ? (
             <div className="text-center py-10 text-sm text-gray-500 dark:text-gray-400">
               Chưa có phiên phục hồi nào được ghi nhận.
             </div>
-          ) : (
+          ) : !historyError ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm text-gray-700 dark:text-gray-300">
                 <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs font-medium uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
@@ -655,7 +673,7 @@ export function BackupScreen() {
                 </tbody>
               </table>
             </div>
-          )}
+          ) : null}
         </div>
       )}
     </div>
