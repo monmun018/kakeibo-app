@@ -25,7 +25,9 @@ public class JpaRestoreSessionRepository implements RestoreSessionRepository {
   @Override
   @Transactional
   public RestoreSession save(RestoreSession session) {
-    RestoreSessionEntity entity = toEntity(session);
+    RestoreSessionEntity entity =
+        jpaRepository.findById(session.id()).orElseGet(RestoreSessionEntity::new);
+    copyToEntity(session, entity);
     RestoreSessionEntity saved = jpaRepository.save(entity);
     return toDomain(saved);
   }
@@ -48,8 +50,7 @@ public class JpaRestoreSessionRepository implements RestoreSessionRepository {
     return jpaRepository.findExpiredSessions(now, limit).stream().map(this::toDomain).toList();
   }
 
-  private RestoreSessionEntity toEntity(RestoreSession domain) {
-    RestoreSessionEntity entity = new RestoreSessionEntity();
+  private void copyToEntity(RestoreSession domain, RestoreSessionEntity entity) {
     entity.setId(domain.id());
     entity.setUserId(domain.userId());
     entity.setStrategy(domain.strategy() != null ? domain.strategy().name() : null);
@@ -61,7 +62,6 @@ public class JpaRestoreSessionRepository implements RestoreSessionRepository {
     entity.setCreatedAt(domain.createdAt());
     entity.setCompletedAt(domain.completedAt());
     entity.setExpiresAt(domain.expiresAt());
-    return entity;
   }
 
   private RestoreSession toDomain(RestoreSessionEntity entity) {
