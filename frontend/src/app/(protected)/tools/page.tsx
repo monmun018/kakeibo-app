@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FileStack, Mail, ScanSearch } from "lucide-react";
+import { Database, FileStack, Mail, ScanSearch } from "lucide-react";
 import { ProtectedShell } from "../../../components/protected-shell";
 import { useI18n } from "../../../components/i18n-provider";
 import { CompactHeader } from "../../../components/ui/compact-header";
@@ -99,6 +99,13 @@ export default function ToolsLandingPage() {
             href="/tools/export"
             label="Xuất dữ liệu"
             icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
+          />
+          <EntryCard
+            title="Sao lưu & Phục hồi"
+            description="Đóng gói toàn bộ tài khoản, danh mục, giao dịch và ngân sách thành file JSON ZIP, hoặc khôi phục dữ liệu."
+            href="/tools/backup"
+            label="Sao lưu & Phục hồi"
+            icon={<Database className="h-5 w-5" aria-hidden="true" />}
           />
         </div>
       </div>

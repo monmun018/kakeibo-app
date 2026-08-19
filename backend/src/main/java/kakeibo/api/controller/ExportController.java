@@ -34,10 +34,15 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 public class ExportController {
 
   private final CsvExportService csvExportService;
+  private final kakeibo.contexts.dataportability.backup.application.BackupExportService
+      backupExportService;
 
   /** Constructs the export REST delivery boundary. */
-  public ExportController(CsvExportService csvExportService) {
+  public ExportController(
+      CsvExportService csvExportService,
+      kakeibo.contexts.dataportability.backup.application.BackupExportService backupExportService) {
     this.csvExportService = csvExportService;
+    this.backupExportService = backupExportService;
   }
 
   /** Initiates an asynchronous transaction export job in the requested format. */
@@ -53,6 +58,15 @@ public class ExportController {
             : new CreateTransactionExportRequest(null, null, null, null, null, null, null);
 
     ExportJob job = csvExportService.createExportJob(principal.id(), safeRequest.toFilter());
+    return ResponseEntity.status(HttpStatus.ACCEPTED).body(ExportJobResponse.fromDomain(job));
+  }
+
+  /** Initiates an asynchronous full backup export job. */
+  @PostMapping("/backup")
+  @MutationAction("export.backup")
+  public ResponseEntity<ExportJobResponse> createBackupExport(
+      @AuthenticationPrincipal UserPrincipal principal) {
+    ExportJob job = backupExportService.queueBackup(principal.id());
     return ResponseEntity.status(HttpStatus.ACCEPTED).body(ExportJobResponse.fromDomain(job));
   }
 

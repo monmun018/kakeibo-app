@@ -25,7 +25,9 @@ public class JpaCsvImportSessionRepository implements CsvImportSessionRepository
   @Override
   @Transactional
   public CsvImportSession save(CsvImportSession session) {
-    CsvImportSessionEntity entity = toEntity(session);
+    CsvImportSessionEntity entity =
+        jpaRepository.findById(session.id()).orElseGet(CsvImportSessionEntity::new);
+    copyToEntity(session, entity);
     CsvImportSessionEntity saved = jpaRepository.save(entity);
     return toDomain(saved);
   }
@@ -48,8 +50,7 @@ public class JpaCsvImportSessionRepository implements CsvImportSessionRepository
     return jpaRepository.findExpiredSessions(now, limit).stream().map(this::toDomain).toList();
   }
 
-  private CsvImportSessionEntity toEntity(CsvImportSession domain) {
-    CsvImportSessionEntity entity = new CsvImportSessionEntity();
+  private void copyToEntity(CsvImportSession domain, CsvImportSessionEntity entity) {
     entity.setId(domain.id());
     entity.setUserId(domain.userId());
     entity.setOriginalFilename(domain.originalFilename());
@@ -71,7 +72,6 @@ public class JpaCsvImportSessionRepository implements CsvImportSessionRepository
     entity.setTargetCategoryId(domain.targetCategoryId());
     entity.setCreatedAt(domain.createdAt());
     entity.setExpiresAt(domain.expiresAt());
-    return entity;
   }
 
   private CsvImportSession toDomain(CsvImportSessionEntity entity) {

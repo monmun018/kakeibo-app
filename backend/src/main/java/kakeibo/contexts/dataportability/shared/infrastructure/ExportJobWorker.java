@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import kakeibo.contexts.dataportability.backup.domain.BackupManifest;
+import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter;
 import kakeibo.contexts.dataportability.csv.application.TransactionExportFilter;
 import kakeibo.contexts.dataportability.csv.infrastructure.CsvTransactionWriter;
 import kakeibo.contexts.dataportability.csv.infrastructure.XlsxTransactionWriter;
@@ -42,6 +44,7 @@ public class ExportJobWorker {
   private final CategoryQueryService categoryQueries;
   private final CsvTransactionWriter csvWriter;
   private final XlsxTransactionWriter xlsxWriter;
+  private final JsonBackupWriter backupWriter;
   private final ObjectMapper objectMapper;
 
   /** Constructs the worker with necessary query services and format writers. */
@@ -53,6 +56,7 @@ public class ExportJobWorker {
       CategoryQueryService categoryQueries,
       CsvTransactionWriter csvWriter,
       XlsxTransactionWriter xlsxWriter,
+      JsonBackupWriter backupWriter,
       ObjectMapper objectMapper) {
     this.exportJobs = exportJobs;
     this.fileStorage = fileStorage;
@@ -61,6 +65,7 @@ public class ExportJobWorker {
     this.categoryQueries = categoryQueries;
     this.csvWriter = csvWriter;
     this.xlsxWriter = xlsxWriter;
+    this.backupWriter = backupWriter;
     this.objectMapper = objectMapper;
   }
 
@@ -94,6 +99,8 @@ public class ExportJobWorker {
     try {
       if (job.exportType() == ExportType.TRANSACTIONS) {
         processTransactionExport(job);
+      } else if (job.exportType() == ExportType.BACKUP) {
+        processBackupExport(job);
       } else {
         throw new UnsupportedOperationException(
             "Export type not yet implemented: " + job.exportType());
@@ -165,6 +172,27 @@ public class ExportJobWorker {
     exportJobs.save(completed);
     log.info(
         "Export job [id={}] completed: {} rows, {} bytes", job.id(), rowsWritten, fileSizeBytes);
+  }
+
+  private void processBackupExport(ExportJob job) throws Exception {
+    String filename = "kakeibo-backup-" + job.id() + job.format().extension();
+    Path targetPath = fileStorage.resolvePath(job.id(), filename);
+
+    BackupManifest manifest;
+    try (OutputStream outputStream = fileStorage.openOutputStream(targetPath)) {
+      manifest = backupWriter.write(job.userId(), outputStream);
+    }
+
+    long fileSizeBytes = fileStorage.getFileSize(targetPath.toString());
+    ExportJob completed =
+        job.markCompleted(
+            targetPath.toString(), fileSizeBytes, manifest.totalEntities(), OffsetDateTime.now());
+    exportJobs.save(completed);
+    log.info(
+        "Backup job [id={}] completed: {} total entities, {} bytes",
+        job.id(),
+        manifest.totalEntities(),
+        fileSizeBytes);
   }
 
   private TransactionExportFilter parseFilters(String json) {

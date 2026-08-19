@@ -15,6 +15,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import kakeibo.api.contract.export.ExportDtos.CreateTransactionExportRequest;
+import kakeibo.api.contract.export.ExportDtos.ExportJobResponse;
+import kakeibo.contexts.dataportability.backup.application.BackupExportService;
 import kakeibo.contexts.dataportability.csv.application.CsvExportService;
 import kakeibo.contexts.dataportability.csv.application.CsvExportService.DownloadResult;
 import kakeibo.contexts.dataportability.csv.application.TransactionExportFilter;
@@ -40,7 +42,8 @@ class ExportControllerTest {
   @DisplayName("POST /export/transactions returns 202 ACCEPTED with newly queued job")
   void createTransactionExportReturnsAccepted() {
     CsvExportService exportService = mock(CsvExportService.class);
-    ExportController controller = new ExportController(exportService);
+    BackupExportService backupService = mock(BackupExportService.class);
+    ExportController controller = new ExportController(exportService, backupService);
 
     ExportJob job =
         new ExportJob(
@@ -87,10 +90,46 @@ class ExportControllerTest {
   }
 
   @Test
+  @DisplayName("POST /export/backup returns 202 ACCEPTED with queued backup job")
+  void createBackupExportReturnsAccepted() {
+    CsvExportService exportService = mock(CsvExportService.class);
+    BackupExportService backupService = mock(BackupExportService.class);
+    ExportController controller = new ExportController(exportService, backupService);
+
+    ExportJob job =
+        new ExportJob(
+            JOB_ID,
+            USER_ID,
+            ExportType.BACKUP,
+            ExportFormat.JSON_ZIP,
+            ExportScope.ALL,
+            "{}",
+            ExportStatus.QUEUED,
+            null,
+            0L,
+            0,
+            null,
+            null,
+            null,
+            OffsetDateTime.now().plusHours(24),
+            OffsetDateTime.now());
+
+    when(backupService.queueBackup(USER_ID)).thenReturn(job);
+
+    ResponseEntity<ExportJobResponse> response = controller.createBackupExport(principal());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().exportType()).isEqualTo("BACKUP");
+    assertThat(response.getBody().format()).isEqualTo("JSON_ZIP");
+  }
+
+  @Test
   @DisplayName("GET /export/jobs lists user's recent jobs")
   void listJobsReturnsUserJobs() {
     CsvExportService exportService = mock(CsvExportService.class);
-    ExportController controller = new ExportController(exportService);
+    BackupExportService backupService = mock(BackupExportService.class);
+    ExportController controller = new ExportController(exportService, backupService);
 
     ExportJob job =
         new ExportJob(
@@ -125,7 +164,8 @@ class ExportControllerTest {
   @DisplayName("GET /export/jobs/{jobId}/download returns streaming response")
   void downloadJobReturnsStreamingResponse() throws IOException {
     CsvExportService exportService = mock(CsvExportService.class);
-    ExportController controller = new ExportController(exportService);
+    BackupExportService backupService = mock(BackupExportService.class);
+    ExportController controller = new ExportController(exportService, backupService);
 
     byte[] payload = "test,csv,data\n".getBytes();
     DownloadResult downloadResult =

@@ -8,4 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface AccountJpaRepository extends JpaRepository<AccountEntity, UUID> {
   /** Returns account rows owned by a user. */
   List<AccountEntity> findByUserId(UUID userId);
+
+  /** Removes all accounts belonging to a user. */
+  long deleteByUserId(UUID userId);
 }

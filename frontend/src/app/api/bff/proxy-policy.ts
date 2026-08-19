@@ -59,6 +59,7 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
   if (path[0] === "mail-import" && path[1] === "candidates" && path.length === 4 && isId(path[2]) && ["confirm", "defer", "discard", "reopen"].includes(path[3])) return normalizedMethod === "POST";
 
   if (exact(path, "export", "transactions")) return normalizedMethod === "POST";
+  if (exact(path, "export", "backup")) return normalizedMethod === "POST";
   if (exact(path, "export", "jobs")) return normalizedMethod === "GET";
   if (path[0] === "export" && path[1] === "jobs" && path.length === 3 && isId(path[2])) return normalizedMethod === "GET";
   if (path[0] === "export" && path[1] === "jobs" && path.length === 4 && isId(path[2]) && path[3] === "download") return normalizedMethod === "GET";
@@ -69,6 +70,11 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
   if (path[0] === "import" && path[1] === "csv" && path[2] === "sessions" && path.length === 5 && isId(path[3]) && path[4] === "error-report") return normalizedMethod === "GET";
   if (exact(path, "import", "csv", "history")) return normalizedMethod === "GET";
 
+  if (exact(path, "restore", "upload")) return normalizedMethod === "POST";
+  if (path[0] === "restore" && path[1] === "sessions" && path.length === 4 && isId(path[2]) && path[3] === "commit") return normalizedMethod === "POST";
+  if (path[0] === "restore" && path[1] === "sessions" && path.length === 3 && isId(path[2])) return normalizedMethod === "GET";
+  if (exact(path, "restore", "history")) return normalizedMethod === "GET";
+
   return false;
 }
 
@@ -77,6 +83,7 @@ export type MutationContentType = "json" | "multipart";
 export function mutationContentType(path: readonly string[]): MutationContentType {
   if (exact(path, "transactions", "import", "pdf", "preview")) return "multipart";
   if (exact(path, "import", "csv", "upload")) return "multipart";
+  if (exact(path, "restore", "upload")) return "multipart";
   if (path[0] === "receipts" && path.length === 3 && isId(path[1]) && path[2] === "binary") return "multipart";
   return "json";
 }

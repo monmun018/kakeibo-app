@@ -27,7 +27,8 @@ public class JpaExportJobRepository implements ExportJobRepository {
   @Override
   @Transactional
   public ExportJob save(ExportJob job) {
-    ExportJobEntity entity = toEntity(job);
+    ExportJobEntity entity = jpaRepository.findById(job.id()).orElseGet(ExportJobEntity::new);
+    copyToEntity(job, entity);
     ExportJobEntity saved = jpaRepository.save(entity);
     return toDomain(saved);
   }
@@ -70,8 +71,7 @@ public class JpaExportJobRepository implements ExportJobRepository {
     return jpaRepository.findExpiredJobs(now, limit).stream().map(this::toDomain).toList();
   }
 
-  private ExportJobEntity toEntity(ExportJob domain) {
-    ExportJobEntity entity = new ExportJobEntity();
+  private void copyToEntity(ExportJob domain, ExportJobEntity entity) {
     entity.setId(domain.id());
     entity.setUserId(domain.userId());
     entity.setExportType(domain.exportType().name());
@@ -87,7 +87,6 @@ public class JpaExportJobRepository implements ExportJobRepository {
     entity.setCompletedAt(domain.completedAt());
     entity.setExpiresAt(domain.expiresAt());
     entity.setCreatedAt(domain.createdAt());
-    return entity;
   }
 
   private ExportJob toDomain(ExportJobEntity entity) {

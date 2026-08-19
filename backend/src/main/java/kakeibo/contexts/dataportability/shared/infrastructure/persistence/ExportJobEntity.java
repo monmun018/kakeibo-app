@@ -9,7 +9,6 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.UuidGenerator;
 
 /** JPA entity representing an export job record in the database. */
 @Getter
@@ -20,7 +19,7 @@ import org.hibernate.annotations.UuidGenerator;
 public class ExportJobEntity {
 
   @Id
-  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+  @Column(name = "id", nullable = false)
   private UUID id;
 
   @Column(name = "user_id", nullable = false)
