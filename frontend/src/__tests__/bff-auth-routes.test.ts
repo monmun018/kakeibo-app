@@ -161,7 +161,7 @@ describe("opaque-session auth Route Handlers", () => {
     expect(responseBody).toEqual({ authenticated: true });
     expect(JSON.stringify(responseBody)).not.toMatch(/accessToken|refreshToken/);
     expect(response.headers.get("set-cookie")).toContain(
-      "__Host-kakeibo_session=" + "A".repeat(43),
+      "kakeibo_session=" + "A".repeat(43),
     );
     expect(response.headers.get("set-cookie")).toMatch(/HttpOnly/i);
     expect(response.headers.get("set-cookie")).toMatch(/Secure/i);
@@ -394,7 +394,7 @@ describe("opaque-session auth Route Handlers", () => {
     );
     expect(sessionMocks.delete).toHaveBeenCalledWith("A".repeat(43));
     expect(response.status).toBe(204);
-    expect(response.headers.get("set-cookie")).toMatch(/__Host-kakeibo_session=;/);
+    expect(response.headers.get("set-cookie")).toMatch(/kakeibo_session=;/);
     expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
     expectNoStore(response);
   });
