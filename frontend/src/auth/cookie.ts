@@ -3,8 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 
 export const SESSION_COOKIE_NAME =
-  process.env.SESSION_COOKIE_NAME ||
-  (process.env.APP_ORIGIN?.startsWith("http://") ? "kakeibo_session" : "__Host-kakeibo_session");
+  process.env.SESSION_COOKIE_NAME || "kakeibo_session";
 
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
