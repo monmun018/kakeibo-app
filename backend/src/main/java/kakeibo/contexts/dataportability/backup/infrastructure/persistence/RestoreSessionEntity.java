@@ -8,6 +8,8 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** JPA entity mapping the restore_sessions table. */
 @Entity
@@ -29,9 +31,11 @@ public class RestoreSessionEntity {
   @Column(name = "status", nullable = false, length = 32)
   private String status;
 
+  @JdbcTypeCode(SqlTypes.JSON)
   @Column(name = "manifest_json", nullable = false, columnDefinition = "jsonb")
   private String manifestJson;
 
+  @JdbcTypeCode(SqlTypes.JSON)
   @Column(name = "preview_json", columnDefinition = "jsonb")
   private String previewJson;
 

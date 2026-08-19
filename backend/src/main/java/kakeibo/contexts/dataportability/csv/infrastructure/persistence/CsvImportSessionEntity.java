@@ -9,6 +9,8 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** JPA entity representing a CSV import session row in the database. */
 @Getter
@@ -37,9 +39,11 @@ public class CsvImportSessionEntity {
   @Column(name = "detected_delimiter", nullable = false, length = 1)
   private String detectedDelimiter;
 
+  @JdbcTypeCode(SqlTypes.JSON)
   @Column(name = "column_mapping_json", columnDefinition = "jsonb", nullable = false)
   private String columnMappingJson;
 
+  @JdbcTypeCode(SqlTypes.JSON)
   @Column(name = "preview_rows_json", columnDefinition = "jsonb", nullable = false)
   private String previewRowsJson;
 
