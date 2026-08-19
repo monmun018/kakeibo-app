@@ -72,6 +72,18 @@ export function expireSessionCookie(response: NextResponse): void {
     ...cookieOptions(),
     maxAge: 0,
   });
+  if (SESSION_COOKIE_NAME !== "kakeibo_session") {
+    response.cookies.set("kakeibo_session", "", {
+      ...cookieOptions(),
+      maxAge: 0,
+    });
+  }
+  if (SESSION_COOKIE_NAME !== "__Host-kakeibo_session") {
+    response.cookies.set("__Host-kakeibo_session", "", {
+      ...cookieOptions(),
+      maxAge: 0,
+    });
+  }
 }
 
 function privateAuthResponse(value: unknown): value is PrivateAuthResponse {

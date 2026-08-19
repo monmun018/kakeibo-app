@@ -2,6 +2,7 @@ vi.mock("server-only", () => ({}));
 
 import {
   createSessionId,
+  isIpOrInsecureOrigin,
   isValidSessionId,
   sessionCookieOptions,
 } from "../auth/cookie";
@@ -37,6 +38,17 @@ describe("session cookie", () => {
     expect(isValidSessionId("a".repeat(44))).toBe(false);
     expect(isValidSessionId(`${"a".repeat(42)}+`)).toBe(false);
     expect(isValidSessionId(null)).toBe(false);
+  });
+
+  it("detects IP origins and insecure origins", () => {
+    expect(isIpOrInsecureOrigin("http://example.com")).toBe(true);
+    expect(isIpOrInsecureOrigin("http://138.2.70.245")).toBe(true);
+    expect(isIpOrInsecureOrigin("https://138.2.70.245")).toBe(true);
+    expect(isIpOrInsecureOrigin("https://138.2.70.245:3000")).toBe(true);
+    expect(isIpOrInsecureOrigin("http://localhost:3000")).toBe(true);
+    expect(isIpOrInsecureOrigin("https://localhost")).toBe(true);
+    expect(isIpOrInsecureOrigin("https://app.kakeibo.com")).toBe(false);
+    expect(isIpOrInsecureOrigin(undefined)).toBe(false);
   });
 });
 
