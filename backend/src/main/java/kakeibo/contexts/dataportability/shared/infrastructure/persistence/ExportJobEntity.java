@@ -9,6 +9,8 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** JPA entity representing an export job record in the database. */
 @Getter
@@ -34,6 +36,7 @@ public class ExportJobEntity {
   @Column(name = "scope", length = 16)
   private String scope;
 
+  @JdbcTypeCode(SqlTypes.JSON)
   @Column(name = "filters_json", columnDefinition = "jsonb")
   private String filtersJson;
 
