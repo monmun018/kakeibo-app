@@ -8,6 +8,8 @@ import { AppShell } from "../components/app-shell";
 import { QueryProvider } from "../components/query-provider";
 import { getQueryClient } from "../lib/query-client";
 import { TransactionsScreen } from "../features/transactions/TransactionsScreen";
+import { NewTransactionScreen } from "../features/transactions/NewTransactionScreen";
+import { transactionsKeys } from "../features/transactions/queries";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
@@ -76,6 +78,20 @@ function renderTransactionsScreen() {
         <NotificationProvider>
           <AppShell>
             <TransactionsScreen />
+          </AppShell>
+        </NotificationProvider>
+      </I18nProvider>
+    </QueryProvider>,
+  );
+}
+
+function renderNewTransactionScreen() {
+  return render(
+    <QueryProvider>
+      <I18nProvider>
+        <NotificationProvider>
+          <AppShell>
+            <NewTransactionScreen />
           </AppShell>
         </NotificationProvider>
       </I18nProvider>
@@ -456,6 +472,70 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     );
 
     renderTransactionsScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Unable to complete the request|Failed to load reference data/i)).toBeInTheDocument();
+    });
+  });
+
+  it("invalidates the cached transaction list after rapid-entry save", async () => {
+    const queryClient = getQueryClient();
+    const listQueryKey = transactionsKeys.list({ page: 0, size: 10 });
+    queryClient.setQueryData(listQueryKey, {
+      items: mockTransactions,
+      page: 0,
+      size: 10,
+      total: mockTransactions.length,
+    });
+
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions") && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            transactionId: "txn-new",
+            commandKey: "record-command",
+            acceptedAt: "2026-08-20T00:00:00Z",
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderNewTransactionScreen();
+
+    const amountInput = await screen.findByPlaceholderText("0");
+    await user.type(amountInput, "50000");
+    await user.click(screen.getByRole("button", { name: /save & next/i }));
+
+    await waitFor(() => {
+      expect(queryClient.getQueryState(listQueryKey)?.isInvalidated).toBe(true);
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/bff/transactions",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("renders reference-data errors on the rapid-entry screen", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) {
+          return new Response(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }), { status: 503 });
+        }
+        if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderNewTransactionScreen();
 
     await waitFor(() => {
       expect(screen.getByText(/Unable to complete the request|Failed to load reference data/i)).toBeInTheDocument();

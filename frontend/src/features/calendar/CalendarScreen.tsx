@@ -122,8 +122,8 @@ export function CalendarScreen() {
   const queryClient = useQueryClient();
   const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
 
-  const { data: accounts = EMPTY_ACCOUNTS } = useAccounts();
-  const { data: categories = EMPTY_CATEGORIES } = useCategories();
+  const { data: accounts = EMPTY_ACCOUNTS, error: accountsError } = useAccounts();
+  const { data: categories = EMPTY_CATEGORIES, error: categoriesError } = useCategories();
 
   const [currentMonth, setCurrentMonth] = useState<Date>(() => monthStart(new Date()));
   const [selectedDate, setSelectedDate] = useState<string>(todayKey());
@@ -626,8 +626,11 @@ export function CalendarScreen() {
     [monthKey, t],
   );
 
+  const refQueryError = accountsError || categoriesError;
+
   const displayError =
     error ||
+    (refQueryError ? (extractErrorMessage(refQueryError, t) || t("calendar.errors.loadRefs")) : null) ||
     (monthQueryError ? (extractErrorMessage(monthQueryError, t) || t("calendar.errors.loadMonth")) : null) ||
     (dayQueryError ? (extractErrorMessage(dayQueryError, t) || t("calendar.errors.loadDay")) : null);
 

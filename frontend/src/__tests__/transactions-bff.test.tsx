@@ -146,7 +146,7 @@ describe("transaction BFF request contracts", () => {
       return json({ transactionId: "new-id" });
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<NewTransactionPage />);
+    renderWithProviders(<NewTransactionPage />);
     await screen.findByRole("option", { name: "Cash (JPY)" });
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "500" } });
     await user.click(screen.getByRole("button", { name: "transactions.rapid.saveNext" }));

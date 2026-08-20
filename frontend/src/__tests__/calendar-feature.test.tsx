@@ -308,6 +308,34 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     });
   });
 
+  it("renders error state when account reference query fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) {
+          return new Response(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }), { status: 503 });
+        }
+        if (url.includes("/api/bff/categories")) {
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        }
+        if (url.includes("/api/bff/reports/calendar-month")) {
+          return new Response(
+            JSON.stringify({ month: monthStr, days: [] }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderCalendarScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Unable to complete the request|Failed to load reference data/i)).toBeInTheDocument();
+    });
+  });
+
   it("displays transaction items in day detail panel when day is selected", async () => {
     renderCalendarScreen();
 
