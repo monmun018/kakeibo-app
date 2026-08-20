@@ -125,19 +125,50 @@ export function BudgetsScreen() {
     };
   }, []);
 
+  const currentMonthRef = useRef(month);
+  const initialServerAmountsRef = useRef<Record<string, string>>({});
+
   useEffect(() => {
     if (categories.length === 0 && budgets.length === 0) return;
     const budgetMap = new Map(budgets.map((budget) => [budget.categoryId, budget]));
-    setDraftAmounts(
-      Object.fromEntries(
-        categories.map((category) => {
-          const amount = Number(budgetMap.get(category.id)?.amount ?? 0);
-          if (!budgetMap.has(category.id)) return [category.id, ""];
-          return [category.id, fractionDigits === 0 ? String(Math.round(amount)) : amount.toFixed(fractionDigits)];
-        }),
-      ),
-    );
-  }, [categories, budgets, fractionDigits]);
+    const monthChanged = currentMonthRef.current !== month;
+    if (monthChanged) {
+      currentMonthRef.current = month;
+    }
+
+    const newServerAmounts: Record<string, string> = {};
+    for (const category of categories) {
+      const budget = budgetMap.get(category.id);
+      const amount = Number(budget?.amount ?? 0);
+      newServerAmounts[category.id] = !budgetMap.has(category.id)
+        ? ""
+        : fractionDigits === 0
+          ? String(Math.round(amount))
+          : amount.toFixed(fractionDigits);
+    }
+
+    setDraftAmounts((prevDrafts) => {
+      if (monthChanged || Object.keys(prevDrafts).length === 0) {
+        initialServerAmountsRef.current = newServerAmounts;
+        return newServerAmounts;
+      }
+
+      // Merge: preserve unsaved edits on other rows while adopting new server values for clean rows
+      const oldServerAmounts = initialServerAmountsRef.current;
+      const merged: Record<string, string> = { ...newServerAmounts };
+
+      for (const [catId, currentDraft] of Object.entries(prevDrafts)) {
+        const oldServerVal = oldServerAmounts[catId];
+        const isDirty = oldServerVal !== undefined && currentDraft !== oldServerVal;
+        if (isDirty) {
+          merged[catId] = currentDraft;
+        }
+      }
+
+      initialServerAmountsRef.current = newServerAmounts;
+      return merged;
+    });
+  }, [categories, budgets, fractionDigits, month]);
 
   const budgetRows = useMemo(() => {
     const budgetMap = new Map(budgets.map((budget) => [budget.categoryId, budget]));

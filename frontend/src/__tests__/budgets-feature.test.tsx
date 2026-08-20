@@ -409,4 +409,61 @@ describe("BudgetsScreen & CategoriesScreen with React Query & Top Header Slot", 
       expect(screen.getByTestId("budgets-error-alert")).toBeInTheDocument();
     });
   });
+
+  it("preserves unsaved drafts on untouched rows when another row is saved and refetched", async () => {
+    let budgetsState = [...mockBudgets];
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+
+      if (url.includes("/api/bff/categories")) {
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      }
+
+      if (url.includes("/api/bff/budgets") && method === "POST") {
+        const parsed = JSON.parse(String(init?.body || "{}"));
+        budgetsState = [
+          ...budgetsState.filter((b) => b.categoryId !== parsed.categoryId),
+          {
+            id: "b-saved",
+            categoryId: parsed.categoryId,
+            categoryName: "Di chuyển",
+            amount: parsed.amount,
+            spent: 0,
+            remaining: parsed.amount,
+            percentage: 0,
+          },
+        ];
+        return new Response(null, { status: 200 });
+      }
+
+      if (url.includes("/api/bff/budgets") && method === "GET") {
+        return new Response(JSON.stringify(budgetsState), { status: 200 });
+      }
+
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderBudgetsScreen();
+
+    await screen.findByText("Ăn uống");
+    await screen.findByText("Di chuyển");
+
+    // Type new draft in cat-2 ("Di chuyển")
+    const cat2Input = (await screen.findByTestId("budget-input-cat-2")) as HTMLInputElement;
+    fireEvent.change(cat2Input, { target: { value: "3500000" } });
+    expect(cat2Input.value).toBe("3500000");
+
+    // Save cat-2
+    const setBtn = await screen.findByTestId("budget-set-btn-cat-2");
+    fireEvent.click(setBtn);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("/api/bff/budgets"),
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+  });
 });

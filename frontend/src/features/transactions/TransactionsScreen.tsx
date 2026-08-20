@@ -108,8 +108,8 @@ export function TransactionsScreen() {
     note: "",
   });
 
-  const { data: accounts = EMPTY_ACCOUNTS } = useAccounts();
-  const { data: categories = EMPTY_CATEGORIES } = useCategories();
+  const { data: accounts = EMPTY_ACCOUNTS, error: accountsError } = useAccounts();
+  const { data: categories = EMPTY_CATEGORIES, error: categoriesError } = useCategories();
 
   const createMutation = useCreateTransactionMutation();
   const updateMutation = useUpdateTransactionMutation();
@@ -141,7 +141,7 @@ export function TransactionsScreen() {
     [page, pageSize, dateRange, activeType],
   );
 
-  const { data: pageRes, isLoading: loading, error: queryError } = useTransactions(queryFilters);
+  const { data: pageRes, isLoading: loading, error: transactionsError } = useTransactions(queryFilters);
   const transactions = pageRes?.items ?? EMPTY_TRANSACTIONS;
   const total = pageRes?.total ?? 0;
 
@@ -477,10 +477,15 @@ export function TransactionsScreen() {
     [activeType, t],
   );
 
+  const queryError = transactionsError || accountsError || categoriesError;
+
   const displayError =
     error ||
     (queryError
-      ? extractErrorMessage(queryError, t) || t("transactions.errors.loadTransactions")
+      ? extractErrorMessage(queryError, t) ||
+        (accountsError || categoriesError
+          ? t("transactions.errors.loadRefs")
+          : t("transactions.errors.loadTransactions"))
       : null);
 
   return (

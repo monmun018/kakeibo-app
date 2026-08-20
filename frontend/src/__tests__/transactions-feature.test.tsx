@@ -435,4 +435,30 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       expect(screen.getByText(/Unable to complete the request|Failed to load transactions/i)).toBeInTheDocument();
     });
   });
+
+  it("renders error state when accounts or categories reference query fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) {
+          return new Response(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }), { status: 503 });
+        }
+        if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(
+            JSON.stringify({ items: mockTransactions, page: 0, size: 10, total: mockTransactions.length }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderTransactionsScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Unable to complete the request|Failed to load reference data/i)).toBeInTheDocument();
+    });
+  });
 });
