@@ -764,10 +764,10 @@ export function TransactionsScreen() {
               >
                 <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
                   <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
-                    {t("transactions.filters.title") || "Lọc giao dịch"}
+                    {t("transactions.filters.title")}
                   </Dialog.Title>
                   <Dialog.Description className="text-sm text-[var(--color-text-muted)]">
-                    {t("transactions.filters.description") || "Chọn khoảng thời gian và loại giao dịch. Để trống để xem toàn bộ."}
+                    {t("transactions.filters.description")}
                   </Dialog.Description>
 
                   <div className="mt-4">
@@ -891,7 +891,7 @@ export function TransactionsScreen() {
                           onChange={(e) => setForm((f) => ({ ...f, toAccountId: e.target.value }))}
                           className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                         >
-                          <option value="">{t("transactions.modal?.toAccountPlaceholder") || "Select receiving account"}</option>
+                          <option value="">{t("transactions.modal.toAccountPlaceholder")}</option>
                           {accounts
                             .filter((a) => a.id !== form.accountId)
                             .map((a) => (
@@ -913,7 +913,7 @@ export function TransactionsScreen() {
                           onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
                           className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                         >
-                          <option value="">{t("transactions.modal?.categoryPlaceholder") || "Select category"}</option>
+                          <option value="">{t("transactions.modal.categoryPlaceholder")}</option>
                           {categories
                             .filter((c) => (form.type === "income" ? c.type === "income" : c.type === "expense"))
                             .map((c) => (

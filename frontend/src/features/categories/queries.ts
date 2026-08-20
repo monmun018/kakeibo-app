@@ -13,6 +13,10 @@ const transactionsKeys = {
   all: ["transactions"] as const,
 };
 
+const calendarKeys = {
+  all: ["calendar"] as const,
+};
+
 export function useCategories() {
   return useQuery({
     queryKey: categoriesKeys.all,
@@ -30,6 +34,7 @@ export function useCreateCategoryMutation() {
       queryClient.invalidateQueries({ queryKey: budgetsKeys.all });
       queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
       queryClient.invalidateQueries({ queryKey: transactionsKeys.all });
+      queryClient.invalidateQueries({ queryKey: calendarKeys.all });
     },
   });
 }
@@ -44,6 +49,7 @@ export function useUpdateCategoryMutation() {
       queryClient.invalidateQueries({ queryKey: budgetsKeys.all });
       queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
       queryClient.invalidateQueries({ queryKey: transactionsKeys.all });
+      queryClient.invalidateQueries({ queryKey: calendarKeys.all });
     },
   });
 }
@@ -57,6 +63,7 @@ export function useDeleteCategoryMutation() {
       queryClient.invalidateQueries({ queryKey: budgetsKeys.all });
       queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
       queryClient.invalidateQueries({ queryKey: transactionsKeys.all });
+      queryClient.invalidateQueries({ queryKey: calendarKeys.all });
     },
   });
 }

@@ -598,6 +598,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         transferLabel: "Transfer · {from} → {to}",
       },
       filters: {
+        title: "Advanced filters",
+        description: "Choose a date range and transaction type. Leave blank to view all.",
         reset: "Clear filters",
       },
       empty: {
@@ -1840,6 +1842,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         transferLabel: "振替 · {from} → {to}",
       },
       filters: {
+        title: "高度なフィルター",
+        description: "期間と取引種別を選択します。すべて表示する場合は空欄にします。",
         reset: "フィルターをリセット",
       },
       empty: {
@@ -3068,6 +3072,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         transferLabel: "Chuyển khoản · {from} → {to}",
       },
       filters: {
+        title: "Bộ lọc nâng cao",
+        description: "Chọn khoảng thời gian và loại giao dịch. Để trống để xem toàn bộ.",
         reset: "Xóa bộ lọc",
       },
       empty: {

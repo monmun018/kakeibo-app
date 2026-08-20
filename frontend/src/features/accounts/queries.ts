@@ -24,6 +24,7 @@ export function useCreateAccountMutation() {
       queryClient.invalidateQueries({ queryKey: accountsKeys.all });
       queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["calendar"] });
     },
   });
 }
@@ -37,6 +38,7 @@ export function useUpdateAccountMutation() {
       queryClient.invalidateQueries({ queryKey: accountsKeys.all });
       queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["calendar"] });
     },
   });
 }
@@ -49,6 +51,7 @@ export function useDeleteAccountMutation() {
       queryClient.invalidateQueries({ queryKey: accountsKeys.all });
       queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["calendar"] });
     },
   });
 }
