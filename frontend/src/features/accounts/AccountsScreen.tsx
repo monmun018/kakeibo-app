@@ -1,28 +1,25 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, FormEvent, useMemo, useState } from "react";
 import { Plus, Check } from "lucide-react";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
-import { ProtectedShell } from "../../components/protected-shell";
 import { Skeleton } from "../../components/skeleton";
-import { useIsPhone } from "../../hooks/use-is-phone";
 import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
-import { formatNumberAmount } from "../../lib/money-format";
 import { extractErrorMessage } from "../../lib/api-error";
 import { Button } from "../../components/button";
-import { EmptyState, LoadingState } from "../../components/ui/empty-state";
-import { CompactHeader } from "../../components/ui/compact-header";
+import { EmptyState } from "../../components/ui/empty-state";
 import { SegmentedTabs } from "../../components/ui/segmented-tabs";
+import { usePageHeader } from "../../hooks/use-page-header";
 import { AccountCard, AddAccountCard } from "./components/AccountCard";
 import type { Account, AccountType } from "./model";
-import { listAccounts, createAccount, updateAccount, deleteAccount } from "./api";
-
-function formatAmount(value?: number) {
-  if (value === undefined || value === null || Number.isNaN(value)) return formatNumberAmount(0);
-  return formatNumberAmount(value);
-}
+import {
+  useAccounts,
+  useCreateAccountMutation,
+  useUpdateAccountMutation,
+  useDeleteAccountMutation,
+} from "./queries";
 
 const CURRENCY_OPTIONS = ["VND", "JPY", "USD"] as const;
 
@@ -33,10 +30,14 @@ const ACCOUNT_COLORS = [
 
 export function AccountsScreen() {
   const { t } = useI18n();
-  const [accounts, setAccounts] = useState<Account[]>([]);
+  const notification = useNotification();
+
+  const { data: accounts = [], isLoading: loading, error: queryError } = useAccounts();
+  const createAccountMutation = useCreateAccountMutation();
+  const updateAccountMutation = useUpdateAccountMutation();
+  const deleteAccountMutation = useDeleteAccountMutation();
+
   const [activeFilter, setActiveFilter] = useState<"all" | "cash" | "bank" | "card" | "ewallet">("all");
-  const [loading, setLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
@@ -56,25 +57,7 @@ export function AccountsScreen() {
     color: `var(--color-primary-500)`,
   });
 
-  const isPhone = useIsPhone();
-  const notification = useNotification();
-
-  const loadAccounts = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const items = await listAccounts();
-      setAccounts(items);
-    } catch (err: any) {
-      setError(extractErrorMessage(err, t) || t("accountsPage.errors.load"));
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
-
-  useEffect(() => {
-    loadAccounts();
-  }, [loadAccounts]);
+  const submitting = createAccountMutation.isPending || updateAccountMutation.isPending;
 
   const openCreate = () => {
     setEditing(null);
@@ -107,43 +90,38 @@ export function AccountsScreen() {
   const closeModal = () => {
     setShowModal(false);
     setEditing(null);
+    setError(null);
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setError(null);
+    const body = {
+      name: form.name.trim(),
+      type: form.type,
+      currency: form.currency.trim().toUpperCase(),
+      startingBalance: Number(form.startingBalance || 0),
+      icon: form.icon.trim() || "wallet",
+      color: form.color.trim() || `var(--color-primary-500)`,
+    };
+    if (!body.name) {
+      setError(t("accountsPage.errors.nameRequired"));
+      return;
+    }
+    if (!body.currency) {
+      setError(t("accountsPage.errors.currencyRequired"));
+      return;
+    }
     try {
-      const body = {
-        name: form.name.trim(),
-        type: form.type,
-        currency: form.currency.trim().toUpperCase(),
-        startingBalance: Number(form.startingBalance || 0),
-        icon: form.icon.trim() || "wallet",
-        color: form.color.trim() || `var(--color-primary-500)`,
-      };
-      if (!body.name) {
-        setError(t("accountsPage.errors.nameRequired"));
-        setSubmitting(false);
-        return;
-      }
-      if (!body.currency) {
-        setError(t("accountsPage.errors.currencyRequired"));
-        setSubmitting(false);
-        return;
-      }
       if (editing) {
-        await updateAccount(editing.id, body);
+        await updateAccountMutation.mutateAsync({ id: editing.id, data: body });
       } else {
-        await createAccount(body);
+        await createAccountMutation.mutateAsync(body);
       }
-      await loadAccounts();
       closeModal();
       notification.success(editing ? t("accountsPage.status.updated") : t("accountsPage.status.created"));
     } catch (err: any) {
       setError(extractErrorMessage(err, t) || t("accountsPage.errors.save"));
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -151,8 +129,7 @@ export function AccountsScreen() {
     if (!confirm(t("accountsPage.confirmDelete").replace("%s", account.name))) return;
     setError(null);
     try {
-      await deleteAccount(account.id);
-      await loadAccounts();
+      await deleteAccountMutation.mutateAsync(account.id);
       notification.success(t("accountsPage.status.deleted"));
     } catch (err: any) {
       setError(extractErrorMessage(err, t) || t("accountsPage.errors.delete"));
@@ -172,86 +149,90 @@ export function AccountsScreen() {
     { value: "ewallet" as const, label: t("accountsPage.filters.ewallet") },
   ];
 
+  usePageHeader(
+    {
+      title: t("nav.accounts"),
+      actions: (
+        <button
+          type="button"
+          onClick={openCreate}
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
+        >
+          <Plus className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">{t("accountsPage.newAccount")}</span>
+        </button>
+      ),
+    },
+    [t],
+  );
+
+  const displayError = error || (queryError ? (extractErrorMessage(queryError, t) || t("accountsPage.errors.load")) : null);
+
   return (
-    <ProtectedShell title={t("accountsPage.title")} hideContentHeader>
-      <div className="mx-auto w-full max-w-7xl space-y-4">
-        <CompactHeader
-          title={t("accountsPage.title")}
-          controls={
-            <SegmentedTabs
-              value={activeFilter}
-              onChange={(val) => setActiveFilter(val as typeof activeFilter)}
-              options={filterOptions}
-            />
-          }
-          actions={
-            <button
-              type="button"
-              onClick={openCreate}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
-            >
-              <Plus className="h-4 w-4 shrink-0" />
-              <span className="hidden sm:inline">{t("accountsPage.newAccount")}</span>
-            </button>
-          }
+    <div className="mx-auto w-full max-w-7xl space-y-4">
+      <div className="flex items-center justify-between">
+        <SegmentedTabs
+          value={activeFilter}
+          onChange={(val) => setActiveFilter(val as typeof activeFilter)}
+          options={filterOptions}
         />
+      </div>
 
-        {error ? (
-          <div className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
-            {error}
-          </div>
-        ) : null}
+      {displayError ? (
+        <div className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
+          {displayError}
+        </div>
+      ) : null}
 
-        {loading && filteredAccounts.length === 0 ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="flex min-h-[160px] flex-col justify-between rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-soft)]"
-              >
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-10 w-10 rounded-[12px]" />
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-4 w-24" />
-                    <Skeleton className="h-3 w-16" />
-                  </div>
-                </div>
-                <div className="border-t border-[var(--color-border-subtle)] pt-3">
-                  <Skeleton className="h-6 w-28" />
+      {loading && filteredAccounts.length === 0 ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="flex min-h-[160px] flex-col justify-between rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-soft)]"
+            >
+              <div className="flex items-center gap-3">
+                <Skeleton className="h-10 w-10 rounded-[12px]" />
+                <div className="space-y-1.5">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-3 w-16" />
                 </div>
               </div>
-            ))}
-          </div>
-        ) : null}
+              <div className="border-t border-[var(--color-border-subtle)] pt-3">
+                <Skeleton className="h-6 w-28" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
-        {!loading && filteredAccounts.length === 0 ? (
-          <div className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-8 shadow-[var(--shadow-soft)]">
-            <EmptyState
-              title={t("transactions.noData")}
-              description={t("accountsPage.description")}
-              action={
-                <Button variant="primary" onClick={openCreate}>
-                  {t("accountsPage.newAccount")}
-                </Button>
-              }
+      {!loading && filteredAccounts.length === 0 ? (
+        <div className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-8 shadow-[var(--shadow-soft)]">
+          <EmptyState
+            title={t("transactions.noData")}
+            description={t("accountsPage.description")}
+            action={
+              <Button variant="primary" onClick={openCreate}>
+                {t("accountsPage.newAccount")}
+              </Button>
+            }
+          />
+        </div>
+      ) : null}
+
+      {filteredAccounts.length > 0 ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {filteredAccounts.map((account) => (
+            <AccountCard
+              key={account.id}
+              account={account}
+              onEdit={openEdit}
+              onDelete={handleDelete}
             />
-          </div>
-        ) : null}
-
-        {filteredAccounts.length > 0 ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {filteredAccounts.map((account) => (
-              <AccountCard
-                key={account.id}
-                account={account}
-                onEdit={openEdit}
-                onDelete={handleDelete}
-              />
-            ))}
-            <AddAccountCard onClick={openCreate} />
-          </div>
-        ) : null}
-      </div>
+          ))}
+          <AddAccountCard onClick={openCreate} />
+        </div>
+      ) : null}
 
       <Transition show={showModal} as={Fragment}>
         <Dialog onClose={closeModal} className="relative z-50">
@@ -437,6 +418,7 @@ export function AccountsScreen() {
           </div>
         </Dialog>
       </Transition>
-    </ProtectedShell>
+    </div>
   );
 }
+

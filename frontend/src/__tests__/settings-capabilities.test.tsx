@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { I18nProvider } from "../components/i18n-provider";
+import { QueryProvider } from "../components/query-provider";
+import { getQueryClient } from "../lib/query-client";
 import SettingsPage from "../app/(protected)/settings/page";
 
 vi.mock("../components/protected-shell", () => ({
@@ -15,14 +17,23 @@ vi.mock("../components/notification-provider", () => ({
 
 describe("Settings capability states", () => {
   beforeEach(() => {
+    const qc = getQueryClient();
+    qc.clear();
+    qc.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } });
     localStorage.clear();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ baseCurrency: "VND" }), { status: 200 })));
   });
 
   it("keeps supported preferences active and unsupported capabilities inert", async () => {
     const user = userEvent.setup();
-    render(<I18nProvider><SettingsPage /></I18nProvider>);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    render(
+      <QueryProvider>
+        <I18nProvider>
+          <SettingsPage />
+        </I18nProvider>
+      </QueryProvider>,
+    );
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
 
     expect(screen.getByRole("button", { name: /base currency|tiền tệ cơ sở/i })).toBeEnabled();
     expect(screen.getByRole("button", { name: /^language|ngôn ngữ/i })).toBeEnabled();

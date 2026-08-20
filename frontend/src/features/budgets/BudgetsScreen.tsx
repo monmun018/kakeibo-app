@@ -2,15 +2,13 @@
 
 import { Dialog, Transition } from "@headlessui/react";
 import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState, FormEvent } from "react";
-import { AlertTriangle, ChevronDown, Check, Pencil, Plus, Trash2, Wallet } from "lucide-react";
+import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
-import { ProtectedShell } from "../../components/protected-shell";
-import { CompactHeader } from "../../components/ui/compact-header";
 import { MonthNavigator } from "../../components/ui/month-navigator";
 import { ActionMenu } from "../../components/ui/action-menu";
-import { EmptyState, LoadingState } from "../../components/ui/empty-state";
+import { LoadingState } from "../../components/ui/empty-state";
 import { BudgetProgress, type BudgetProgressStatus } from "../../components/ui/budget-progress";
 import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
 import {
@@ -20,12 +18,13 @@ import {
   getMoneyFractionMode,
 } from "../../lib/money-format";
 import { extractErrorMessage } from "../../lib/api-error";
-import { listBudgets, saveBudget } from "./api";
+import { usePageHeader } from "../../hooks/use-page-header";
+import { useBudgets, useSaveBudgetMutation } from "./queries";
 import {
-  listCategories,
-  createCategory,
-  updateCategory,
-  deleteCategory,
+  useCategories,
+  useCreateCategoryMutation,
+  useUpdateCategoryMutation,
+  useDeleteCategoryMutation,
   type Category,
   type CategoryType,
 } from "../categories";
@@ -54,15 +53,36 @@ const CATEGORY_COLORS = [
   "#3b82f6", "#6366f1", "#8b5cf6", "#ec4899", "#64748b",
 ];
 
+const EMPTY_CATEGORIES: Category[] = [];
+const EMPTY_BUDGETS: Budget[] = [];
+
 export function BudgetsScreen() {
   const { t } = useI18n();
   const notification = useNotification();
   const [month, setMonth] = useState(currentMonth());
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [budgets, setBudgets] = useState<Budget[]>([]);
+
+  const categoriesQuery = useCategories();
+  const budgetsQuery = useBudgets(month);
+
+  const rawCategories = categoriesQuery.data ?? EMPTY_CATEGORIES;
+  const rawBudgets = budgetsQuery.data ?? EMPTY_BUDGETS;
+  const categoriesLoading = categoriesQuery.isLoading;
+  const budgetsLoading = budgetsQuery.isLoading;
+  const categoriesError = categoriesQuery.error;
+  const budgetsError = budgetsQuery.error;
+
+  const saveBudgetMutation = useSaveBudgetMutation();
+  const createCategoryMutation = useCreateCategoryMutation();
+  const updateCategoryMutation = useUpdateCategoryMutation();
+  const deleteCategoryMutation = useDeleteCategoryMutation();
+
+  const categories = useMemo(() => rawCategories.filter((c) => c.type === "expense"), [rawCategories]);
+  const budgets = rawBudgets;
+  const loading = categoriesLoading || budgetsLoading;
+  const queryError = categoriesError || budgetsError;
+
   const [draftAmounts, setDraftAmounts] = useState<Record<string, string>>({});
   const [moneyFractionMode, setMoneyFractionMode] = useState<MoneyFractionMode>("two_decimals");
-  const [loading, setLoading] = useState(false);
   const [rowActionState, setRowActionState] = useState<Record<string, "idle" | "saving" | "success">>({});
   const [rowSuccessHighlight, setRowSuccessHighlight] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +92,6 @@ export function BudgetsScreen() {
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [showIconPicker, setShowIconPicker] = useState(false);
-  const [categorySubmitting, setCategorySubmitting] = useState(false);
   const [categoryForm, setCategoryForm] = useState<{
     name: string;
     type: CategoryType;
@@ -106,42 +125,19 @@ export function BudgetsScreen() {
     };
   }, []);
 
-  const loadData = useCallback(
-    async (options?: { silent?: boolean }) => {
-      const silent = options?.silent === true;
-      if (!silent) setLoading(true);
-      setError(null);
-      try {
-        const [rawCategories, rawBudgets] = await Promise.all([
-          listCategories(),
-          listBudgets(monthToDate(month)),
-        ]);
-        const expenseCategories = rawCategories.filter((c) => c.type === "expense");
-        const budgetItems = rawBudgets || [];
-        const budgetMap = new Map(budgetItems.map((budget) => [budget.categoryId, budget]));
-        setCategories(expenseCategories);
-        setBudgets(budgetItems);
-        setDraftAmounts(
-          Object.fromEntries(
-            expenseCategories.map((category) => {
-              const amount = Number(budgetMap.get(category.id)?.amount ?? 0);
-              if (!budgetMap.has(category.id)) return [category.id, ""];
-              return [category.id, fractionDigits === 0 ? String(Math.round(amount)) : amount.toFixed(fractionDigits)];
-            }),
-          ),
-        );
-      } catch (err: any) {
-        setError(extractErrorMessage(err, t) || t("budgetsPage.errors.load"));
-      } finally {
-        if (!silent) setLoading(false);
-      }
-    },
-    [fractionDigits, month, t],
-  );
-
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (categories.length === 0 && budgets.length === 0) return;
+    const budgetMap = new Map(budgets.map((budget) => [budget.categoryId, budget]));
+    setDraftAmounts(
+      Object.fromEntries(
+        categories.map((category) => {
+          const amount = Number(budgetMap.get(category.id)?.amount ?? 0);
+          if (!budgetMap.has(category.id)) return [category.id, ""];
+          return [category.id, fractionDigits === 0 ? String(Math.round(amount)) : amount.toFixed(fractionDigits)];
+        }),
+      ),
+    );
+  }, [categories, budgets, fractionDigits]);
 
   const budgetRows = useMemo(() => {
     const budgetMap = new Map(budgets.map((budget) => [budget.categoryId, budget]));
@@ -248,36 +244,9 @@ export function BudgetsScreen() {
       return;
     }
     setRowActionState((prev) => ({ ...prev, [categoryId]: "saving" }));
-    const previousBudgets = budgets;
-    const existingBudget = budgets.find((budget) => budget.categoryId === categoryId) ?? null;
-    const spent = Number(existingBudget?.spent ?? 0);
-    const remaining = numericAmount - spent;
-    const percentage = numericAmount > 0 ? (spent / numericAmount) * 100 : 0;
-    const categoryName =
-      categories.find((category) => category.id === categoryId)?.name ??
-      existingBudget?.categoryName ??
-      t("budgetsPage.categoryFallback");
-    const optimisticBudget: Budget = {
-      id: existingBudget?.id ?? `tmp-${categoryId}-${monthToDate(month)}`,
-      categoryId,
-      categoryName,
-      amount: numericAmount,
-      spent,
-      remaining,
-      percentage,
-    };
     const requestStartedAt = performance.now();
-    setBudgets((prev) => {
-      const index = prev.findIndex((budget) => budget.categoryId === categoryId);
-      if (index < 0) return [...prev, optimisticBudget];
-      return prev.map((budget, budgetIndex) => (budgetIndex === index ? optimisticBudget : budget));
-    });
-    setDraftAmounts((prev) => ({
-      ...prev,
-      [categoryId]: formatDraftAmount(numericAmount),
-    }));
     try {
-      await saveBudget({
+      await saveBudgetMutation.mutateAsync({
         categoryId,
         month: monthToDate(month),
         amount: numericAmount,
@@ -298,20 +267,19 @@ export function BudgetsScreen() {
       rowTimersRef.current[categoryId] = [processingTimer];
       notification.success(t("budgetsPage.status.saved"));
     } catch (err: any) {
-      setBudgets(previousBudgets);
       setRowActionState((prev) => ({ ...prev, [categoryId]: "idle" }));
       setError(extractErrorMessage(err, t) || t("budgetsPage.errors.save"));
     }
   };
 
   const handleClearBudget = async (categoryId: string) => {
+    setError(null);
     try {
-      await saveBudget({
+      await saveBudgetMutation.mutateAsync({
         categoryId,
         month: monthToDate(month),
         amount: 0,
       });
-      await loadData({ silent: true });
       notification.success(t("budgetsPage.status.saved"));
     } catch (err: any) {
       setError(extractErrorMessage(err, t) || t("budgetsPage.errors.save"));
@@ -343,18 +311,21 @@ export function BudgetsScreen() {
   const handleCategorySubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!categoryForm.name.trim()) return;
-    setCategorySubmitting(true);
+    setError(null);
     try {
       if (editingCategory) {
-        await updateCategory(editingCategory.id, {
-          name: categoryForm.name.trim(),
-          type: "expense",
-          icon: categoryForm.icon,
-          color: categoryForm.color,
+        await updateCategoryMutation.mutateAsync({
+          id: editingCategory.id,
+          data: {
+            name: categoryForm.name.trim(),
+            type: "expense",
+            icon: categoryForm.icon,
+            color: categoryForm.color,
+          },
         });
         notification.success(t("categoriesPage.status.updated"));
       } else {
-        await createCategory({
+        await createCategoryMutation.mutateAsync({
           name: categoryForm.name.trim(),
           type: "expense",
           icon: categoryForm.icon,
@@ -363,11 +334,8 @@ export function BudgetsScreen() {
         notification.success(t("categoriesPage.status.created"));
       }
       setShowCategoryModal(false);
-      await loadData({ silent: true });
     } catch (err: any) {
       setError(extractErrorMessage(err, t) || t("categoriesPage.errors.save"));
-    } finally {
-      setCategorySubmitting(false);
     }
   };
 
@@ -375,335 +343,344 @@ export function BudgetsScreen() {
     const cat = categories.find((c) => c.id === catId);
     if (!cat) return;
     if (!confirm(t("categoriesPage.confirmDelete").replace("%s", cat.name))) return;
+    setError(null);
     try {
-      await deleteCategory(cat.id);
-      await loadData({ silent: true });
+      await deleteCategoryMutation.mutateAsync(cat.id);
       notification.success(t("categoriesPage.status.deleted"));
     } catch (err: any) {
       setError(extractErrorMessage(err, t) || t("categoriesPage.errors.delete"));
     }
   };
 
-  return (
-    <ProtectedShell title={t("budgetsPage.title")} hideContentHeader>
-      <div className="mx-auto w-full max-w-7xl space-y-4">
-        <CompactHeader
-          title={t("budgetsPage.title")}
-          controls={<MonthNavigator value={month} onChange={setMonth} />}
-          actions={
-            <button
-              type="button"
-              onClick={openCreateCategory}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
-            >
-              <Plus className="h-4 w-4 shrink-0" />
-              <span className="hidden sm:inline">{t("categoriesPage.newCategory")}</span>
-            </button>
-          }
-        />
+  const categorySubmitting = createCategoryMutation.isPending || updateCategoryMutation.isPending;
 
-        {error ? (
-          <div className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
-            {error}
+  usePageHeader(
+    {
+      title: t("nav.budgets"),
+      controls: <MonthNavigator value={month} onChange={setMonth} />,
+      actions: (
+        <button
+          type="button"
+          onClick={openCreateCategory}
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
+        >
+          <Plus className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">{t("categoriesPage.newCategory")}</span>
+        </button>
+      ),
+    },
+    [month, t],
+  );
+
+  const displayError = error || (queryError ? (extractErrorMessage(queryError, t) || t("budgetsPage.errors.load")) : null);
+
+  return (
+    <div className="mx-auto w-full max-w-7xl space-y-4">
+      {displayError ? (
+        <div data-testid="budgets-error-alert" className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
+          {displayError}
+        </div>
+      ) : null}
+
+      {/* Monthly Summary Strip */}
+      <section className="rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-soft)]">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 sm:gap-4 sm:divide-x sm:divide-[var(--color-border-subtle)]">
+          <div className="min-w-0">
+            <span className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
+              {t("budgetsPage.totalBudget")}
+            </span>
+            <p className="mt-1 text-lg font-bold text-[var(--color-text-strong)] sm:text-2xl">
+              {fmt(monthSummary.totalBudget)}
+            </p>
+          </div>
+          <div className="min-w-0 sm:pl-4">
+            <span className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
+              {t("budgetsPage.totalSpent")}
+            </span>
+            <p className="mt-1 text-lg font-bold text-[var(--color-error-700)] sm:text-2xl">
+              {fmt(monthSummary.totalSpent)}
+            </p>
+          </div>
+          <div className="min-w-0 border-t border-[var(--color-border-subtle)] pt-3 sm:border-t-0 sm:pl-4 sm:pt-0">
+            <span className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
+              {t("budgetsPage.remaining")}
+            </span>
+            <p
+              className={`mt-1 text-lg font-bold sm:text-2xl ${
+                monthSummary.totalRemaining < 0 ? "text-[var(--color-error-700)]" : "text-[var(--color-success-700)]"
+              }`}
+            >
+              {fmt(monthSummary.totalRemaining)}
+            </p>
+          </div>
+          <div className="min-w-0 border-t border-[var(--color-border-subtle)] pt-3 sm:border-t-0 sm:pl-4 sm:pt-0">
+            <span className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
+              {t("budgetsPage.usage")}
+            </span>
+            <p className="mt-1 text-lg font-bold text-[var(--color-text-strong)] sm:text-2xl">
+              {monthSummary.usedPercentage.toFixed(1)}%
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {loading && budgetRows.length === 0 ? <LoadingState label={t("common.loading")} /> : null}
+
+      {/* Section 1: Budgeted Categories */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+            {t("budgetsPage.budgetedSection")} ({budgetedRows.length})
+          </h2>
+        </div>
+
+        {budgetedRows.length === 0 && !loading ? (
+          <div className="rounded-[18px] border border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-6 text-center">
+            <p className="text-sm text-[var(--color-text-muted)]">{t("budgetsPage.noBudgetedMsg")}</p>
           </div>
         ) : null}
 
-        {/* Monthly Summary Strip */}
-        <section className="rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-soft)]">
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 sm:gap-4 sm:divide-x sm:divide-[var(--color-border-subtle)]">
-            <div className="min-w-0">
-              <span className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
-                {t("budgetsPage.totalBudget")}
-              </span>
-              <p className="mt-1 text-lg font-bold text-[var(--color-text-strong)] sm:text-2xl">
-                {fmt(monthSummary.totalBudget)}
-              </p>
-            </div>
-            <div className="min-w-0 sm:pl-4">
-              <span className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
-                {t("budgetsPage.totalSpent")}
-              </span>
-              <p className="mt-1 text-lg font-bold text-[var(--color-error-700)] sm:text-2xl">
-                {fmt(monthSummary.totalSpent)}
-              </p>
-            </div>
-            <div className="min-w-0 border-t border-[var(--color-border-subtle)] pt-3 sm:border-t-0 sm:pl-4 sm:pt-0">
-              <span className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
-                {t("budgetsPage.remaining")}
-              </span>
-              <p
-                className={`mt-1 text-lg font-bold sm:text-2xl ${
-                  monthSummary.totalRemaining < 0 ? "text-[var(--color-error-700)]" : "text-[var(--color-success-700)]"
-                }`}
-              >
-                {fmt(monthSummary.totalRemaining)}
-              </p>
-            </div>
-            <div className="min-w-0 border-t border-[var(--color-border-subtle)] pt-3 sm:border-t-0 sm:pl-4 sm:pt-0">
-              <span className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
-                {t("budgetsPage.usage")}
-              </span>
-              <p className="mt-1 text-lg font-bold text-[var(--color-text-strong)] sm:text-2xl">
-                {monthSummary.usedPercentage.toFixed(1)}%
-              </p>
-            </div>
-          </div>
-        </section>
+        {budgetedRows.map((row) => {
+          const rowState = rowActionState[row.categoryId] ?? "idle";
+          const isSaving = rowState === "saving";
+          const isHighlighted = rowSuccessHighlight[row.categoryId] === true;
+          const CategoryIcon = getCategoryIcon(row.categoryIcon);
+          const status: BudgetProgressStatus =
+            row.percentage > 100 ? "over" : row.percentage > 70 ? "warning" : "healthy";
+          const statusLabel =
+            row.percentage > 100
+              ? t("budgetsPage.status.overBudget")
+              : row.percentage > 70
+              ? t("budgetsPage.status.warningZone")
+              : t("budgetsPage.status.healthy");
 
-        {loading && budgetRows.length === 0 ? <LoadingState label={t("common.loading")} /> : null}
-
-        {/* Section 1: Budgeted Categories */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-              {t("budgetsPage.budgetedSection")} ({budgetedRows.length})
-            </h2>
-          </div>
-
-          {budgetedRows.length === 0 && !loading ? (
-            <div className="rounded-[18px] border border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-6 text-center">
-              <p className="text-sm text-[var(--color-text-muted)]">{t("budgetsPage.noBudgetedMsg")}</p>
-            </div>
-          ) : null}
-
-          {budgetedRows.map((row) => {
-            const rowState = rowActionState[row.categoryId] ?? "idle";
-            const isSaving = rowState === "saving";
-            const isHighlighted = rowSuccessHighlight[row.categoryId] === true;
-            const CategoryIcon = getCategoryIcon(row.categoryIcon);
-            const status: BudgetProgressStatus =
-              row.percentage > 100 ? "over" : row.percentage > 70 ? "warning" : "healthy";
-            const statusLabel =
-              row.percentage > 100
-                ? t("budgetsPage.status.overBudget")
-                : row.percentage > 70
-                ? t("budgetsPage.status.warningZone")
-                : t("budgetsPage.status.healthy");
-
-            return (
-              <form
-                key={row.categoryId}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void handleSaveCategory(row.categoryId);
-                }}
-                className={`overflow-hidden rounded-[18px] border bg-[var(--color-surface-default)] p-4 shadow-[var(--shadow-soft)] transition ${
-                  isHighlighted
-                    ? "border-[var(--color-success-300)] ring-2 ring-[var(--color-success-100)]"
-                    : "border-[var(--color-border-subtle)]"
-                }`}
-              >
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="flex-1 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
-                          style={{
-                            backgroundColor: row.categoryColor ? `${row.categoryColor}18` : "var(--color-surface-muted)",
-                          }}
-                        >
-                          <CategoryIcon className="h-4.5 w-4.5" style={{ color: row.categoryColor || "var(--color-primary-600)" }} />
-                        </span>
-                        <span className="text-base font-bold text-[var(--color-text-strong)]">{row.categoryName}</span>
-                      </div>
-
-                      <div className="lg:hidden">
-                        <ActionMenu
-                          items={[
-                            {
-                              label: t("common.edit"),
-                              icon: Pencil,
-                              onClick: () => openEditCategory(row.categoryId),
-                            },
-                            {
-                              label: t("budgetsPage.removeBudget"),
-                              onClick: () => handleClearBudget(row.categoryId),
-                            },
-                            {
-                              label: t("transactions.buttons.delete"),
-                              icon: Trash2,
-                              variant: "danger",
-                              onClick: () => handleDeleteCategory(row.categoryId),
-                            },
-                          ]}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2">
-                      <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
-                          {t("budgetsPage.budgetLabel")}
-                        </p>
-                        <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">{fmt(row.amount)}</p>
-                      </div>
-                      <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
-                          {t("budgetsPage.spent")}
-                        </p>
-                        <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">{fmt(row.spent)}</p>
-                      </div>
-                      <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
-                          {t("budgetsPage.remaining")}
-                        </p>
-                        <p
-                          className={`mt-0.5 text-sm font-bold ${
-                            row.remaining < 0 ? "text-[var(--color-error-700)]" : "text-[var(--color-text-strong)]"
-                          }`}
-                        >
-                          {fmt(row.remaining)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <BudgetProgress
-                      percentage={row.percentage}
-                      status={status}
-                      label={t("budgetsPage.usage")}
-                      statusLabel={statusLabel}
-                      meta={
-                        <div className="flex items-center justify-between text-[10px] font-medium text-[var(--color-text-muted)]">
-                          <span>0%</span>
-                          <span>{row.percentage.toFixed(1)}%</span>
-                          <span>100%</span>
-                        </div>
-                      }
-                    />
-                  </div>
-
-                  <div className="min-w-64 rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3 lg:w-72">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
-                        {t("budgetsPage.editBudget")}
-                      </p>
-                      <div className="hidden lg:block">
-                        <ActionMenu
-                          items={[
-                            {
-                              label: t("common.edit"),
-                              icon: Pencil,
-                              onClick: () => openEditCategory(row.categoryId),
-                            },
-                            {
-                              label: t("budgetsPage.removeBudget"),
-                              onClick: () => handleClearBudget(row.categoryId),
-                            },
-                            {
-                              label: t("transactions.buttons.delete"),
-                              icon: Trash2,
-                              variant: "danger",
-                              onClick: () => handleDeleteCategory(row.categoryId),
-                            },
-                          ]}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="mt-2 flex gap-2">
-                      <input
-                        type="text"
-                        inputMode={fractionDigits === 0 ? "numeric" : "decimal"}
-                        value={draftAmounts[row.categoryId] ?? ""}
-                        onChange={(event) =>
-                          setDraftAmounts((prev) => ({
-                            ...prev,
-                            [row.categoryId]: sanitizeDraftInput(event.target.value),
-                          }))
-                        }
-                        placeholder={inputPlaceholder}
-                        disabled={isSaving}
-                        className="w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1.5 text-sm text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
-                      />
-                      <Button type="submit" size="sm" disabled={isSaving}>
-                        {t("budgetsPage.update")}
-                      </Button>
-                    </div>
-
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {quickAdjustValues.map((value) => (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() => applyQuickAdjust(row.categoryId, value)}
-                          disabled={isSaving}
-                          className="rounded-[6px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-primary-300)] hover:bg-[var(--color-primary-50)] hover:text-[var(--color-primary-700)]"
-                        >
-                          +{value >= 1000 ? `${value / 1000}K` : value}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => applyRowPreset(row.categoryId, row.spent)}
-                        disabled={isSaving}
-                        className="rounded-[6px] border border-[var(--color-success-200)] bg-[var(--color-success-50)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-success-700)] transition hover:bg-[var(--color-success-100)]"
-                      >
-                        {t("budgetsPage.useSpent")}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </form>
-            );
-          })}
-        </div>
-
-        {/* Section 2: Unbudgeted Categories */}
-        {unbudgetedRows.length > 0 ? (
-          <div className="space-y-2 pt-2">
-            <h2 className="px-1 text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-              {t("budgetsPage.unbudgetedSection")} ({unbudgetedRows.length})
-            </h2>
-
-            <div className="divide-y divide-[var(--color-border-subtle)] overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
-              {unbudgetedRows.map((row) => {
-                const CategoryIcon = getCategoryIcon(row.categoryIcon);
-                return (
-                  <div key={row.categoryId} className="flex items-center justify-between gap-3 px-4 py-3">
-                    <div className="flex items-center gap-3">
+          return (
+            <form
+              key={row.categoryId}
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleSaveCategory(row.categoryId);
+              }}
+              className={`overflow-hidden rounded-[18px] border bg-[var(--color-surface-default)] p-4 shadow-[var(--shadow-soft)] transition ${
+                isHighlighted
+                  ? "border-[var(--color-success-300)] ring-2 ring-[var(--color-success-100)]"
+                  : "border-[var(--color-border-subtle)]"
+              }`}
+            >
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div className="flex-1 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
                       <span
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-[var(--color-border-subtle)]"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
                         style={{
                           backgroundColor: row.categoryColor ? `${row.categoryColor}18` : "var(--color-surface-muted)",
                         }}
                       >
-                        <CategoryIcon className="h-4 w-4" style={{ color: row.categoryColor || "var(--color-text-muted)" }} />
+                        <CategoryIcon className="h-4.5 w-4.5" style={{ color: row.categoryColor || "var(--color-primary-600)" }} />
                       </span>
-                      <div>
-                        <p className="text-sm font-semibold text-[var(--color-text-strong)]">{row.categoryName}</p>
-                        {row.spent > 0 ? (
-                          <p className="text-xs text-[var(--color-error-700)] font-medium">
-                            {t("budgetsPage.spent")}: {fmt(row.spent)}
-                          </p>
-                        ) : null}
-                      </div>
+                      <span className="text-base font-bold text-[var(--color-text-strong)]">{row.categoryName}</span>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="text"
-                          inputMode={fractionDigits === 0 ? "numeric" : "decimal"}
-                          value={draftAmounts[row.categoryId] ?? ""}
-                          onChange={(e) =>
-                            setDraftAmounts((prev) => ({
-                              ...prev,
-                              [row.categoryId]: sanitizeDraftInput(e.target.value),
-                            }))
-                          }
-                          placeholder={inputPlaceholder}
-                          className="h-8 w-24 rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2.5 text-xs text-[var(--color-text-strong)] outline-none focus:border-[var(--color-primary-400)]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleSaveCategory(row.categoryId)}
-                          className="inline-flex h-8 items-center justify-center rounded-[8px] bg-[var(--color-primary-50)] px-3 text-xs font-semibold text-[var(--color-primary-800)] transition hover:bg-[var(--color-primary-100)]"
-                        >
-                          {t("budgetsPage.setBudget")}
-                        </button>
-                      </div>
+                    <div className="lg:hidden">
+                      <ActionMenu
+                        items={[
+                          {
+                            label: t("common.edit"),
+                            icon: Pencil,
+                            onClick: () => openEditCategory(row.categoryId),
+                          },
+                          {
+                            label: t("budgetsPage.removeBudget"),
+                            onClick: () => handleClearBudget(row.categoryId),
+                          },
+                          {
+                            label: t("transactions.buttons.delete"),
+                            icon: Trash2,
+                            variant: "danger",
+                            onClick: () => handleDeleteCategory(row.categoryId),
+                          },
+                        ]}
+                      />
+                    </div>
+                  </div>
 
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                        {t("budgetsPage.budgetLabel")}
+                      </p>
+                      <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">{fmt(row.amount)}</p>
+                    </div>
+                    <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                        {t("budgetsPage.spent")}
+                      </p>
+                      <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">{fmt(row.spent)}</p>
+                    </div>
+                    <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                        {t("budgetsPage.remaining")}
+                      </p>
+                      <p
+                        className={`mt-0.5 text-sm font-bold ${
+                          row.remaining < 0 ? "text-[var(--color-error-700)]" : "text-[var(--color-text-strong)]"
+                        }`}
+                      >
+                        {fmt(row.remaining)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <BudgetProgress
+                    percentage={row.percentage}
+                    status={status}
+                    label={t("budgetsPage.usage")}
+                    statusLabel={statusLabel}
+                    meta={
+                      <div className="flex items-center justify-between text-[10px] font-medium text-[var(--color-text-muted)]">
+                        <span>0%</span>
+                        <span>{row.percentage.toFixed(1)}%</span>
+                        <span>100%</span>
+                      </div>
+                    }
+                  />
+                </div>
+
+                <div className="min-w-64 rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3 lg:w-72">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                      {t("budgetsPage.editBudget")}
+                    </p>
+                    <div className="hidden lg:block" data-testid={`budgeted-actions-${row.categoryId}`}>
+                      <ActionMenu
+                        items={[
+                          {
+                            label: t("common.edit"),
+                            icon: Pencil,
+                            onClick: () => openEditCategory(row.categoryId),
+                          },
+                          {
+                            label: t("budgetsPage.removeBudget"),
+                            onClick: () => handleClearBudget(row.categoryId),
+                          },
+                          {
+                            label: t("transactions.buttons.delete"),
+                            icon: Trash2,
+                            variant: "danger",
+                            onClick: () => handleDeleteCategory(row.categoryId),
+                          },
+                        ]}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      type="text"
+                      inputMode={fractionDigits === 0 ? "numeric" : "decimal"}
+                      value={draftAmounts[row.categoryId] ?? ""}
+                      onChange={(event) =>
+                        setDraftAmounts((prev) => ({
+                          ...prev,
+                          [row.categoryId]: sanitizeDraftInput(event.target.value),
+                        }))
+                      }
+                      placeholder={inputPlaceholder}
+                      disabled={isSaving}
+                      className="w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1.5 text-sm text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+                    />
+                    <Button type="submit" size="sm" disabled={isSaving}>
+                      {t("budgetsPage.update")}
+                    </Button>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {quickAdjustValues.map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => applyQuickAdjust(row.categoryId, value)}
+                        disabled={isSaving}
+                        className="rounded-[6px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-primary-300)] hover:bg-[var(--color-primary-50)] hover:text-[var(--color-primary-700)]"
+                      >
+                        +{value >= 1000 ? `${value / 1000}K` : value}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => applyRowPreset(row.categoryId, row.spent)}
+                      disabled={isSaving}
+                      className="rounded-[6px] border border-[var(--color-success-200)] bg-[var(--color-success-50)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-success-700)] transition hover:bg-[var(--color-success-100)]"
+                    >
+                      {t("budgetsPage.useSpent")}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </form>
+          );
+        })}
+      </div>
+
+      {/* Section 2: Unbudgeted Categories */}
+      {unbudgetedRows.length > 0 ? (
+        <div className="space-y-2 pt-2">
+          <h2 className="px-1 text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+            {t("budgetsPage.unbudgetedSection")} ({unbudgetedRows.length})
+          </h2>
+
+          <div className="divide-y divide-[var(--color-border-subtle)] overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
+            {unbudgetedRows.map((row) => {
+              const CategoryIcon = getCategoryIcon(row.categoryIcon);
+              return (
+                <div key={row.categoryId} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <span
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-[var(--color-border-subtle)]"
+                      style={{
+                        backgroundColor: row.categoryColor ? `${row.categoryColor}18` : "var(--color-surface-muted)",
+                      }}
+                    >
+                      <CategoryIcon className="h-4 w-4" style={{ color: row.categoryColor || "var(--color-text-muted)" }} />
+                    </span>
+                    <div>
+                      <p className="text-sm font-semibold text-[var(--color-text-strong)]">{row.categoryName}</p>
+                      {row.spent > 0 ? (
+                        <p className="text-xs text-[var(--color-error-700)] font-medium">
+                          {t("budgetsPage.spent")}: {fmt(row.spent)}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        data-testid={`budget-input-${row.categoryId}`}
+                        inputMode={fractionDigits === 0 ? "numeric" : "decimal"}
+                        value={draftAmounts[row.categoryId] ?? ""}
+                        onChange={(e) =>
+                          setDraftAmounts((prev) => ({
+                            ...prev,
+                            [row.categoryId]: sanitizeDraftInput(e.target.value),
+                          }))
+                        }
+                        placeholder={inputPlaceholder}
+                        className="h-8 w-24 rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2.5 text-xs text-[var(--color-text-strong)] outline-none focus:border-[var(--color-primary-400)]"
+                      />
+                      <button
+                        type="button"
+                        data-testid={`budget-set-btn-${row.categoryId}`}
+                        onClick={() => handleSaveCategory(row.categoryId)}
+                        className="inline-flex h-8 items-center justify-center rounded-[8px] bg-[var(--color-primary-50)] px-3 text-xs font-semibold text-[var(--color-primary-800)] transition hover:bg-[var(--color-primary-100)]"
+                      >
+                        {t("budgetsPage.setBudget")}
+                      </button>
+                    </div>
+
+                    <div data-testid={`unbudgeted-actions-${row.categoryId}`}>
                       <ActionMenu
                         items={[
                           {
@@ -721,12 +698,12 @@ export function BudgetsScreen() {
                       />
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                </div>
+              );
+            })}
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {/* Category Create/Edit Modal */}
       <Transition show={showCategoryModal} as={Fragment}>
@@ -765,6 +742,8 @@ export function BudgetsScreen() {
                         {t("categoriesPage.form.name")}
                       </label>
                       <input
+                        id="category-name"
+                        data-testid="category-name-input"
                         type="text"
                         required
                         value={categoryForm.name}
@@ -833,6 +812,7 @@ export function BudgetsScreen() {
                       </Button>
                       <Button
                         type="submit"
+                        data-testid="category-submit-btn"
                         variant="primary"
                         size="md"
                         loading={categorySubmitting}
@@ -847,6 +827,7 @@ export function BudgetsScreen() {
           </div>
         </Dialog>
       </Transition>
-    </ProtectedShell>
+
+    </div>
   );
 }

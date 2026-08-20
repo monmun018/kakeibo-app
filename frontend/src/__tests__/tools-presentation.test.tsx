@@ -3,12 +3,22 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/tools",
+  useRouter: () => ({
+    replace: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
 vi.mock("../components/protected-shell", () => ({
   ProtectedShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 vi.mock("../components/i18n-provider", () => ({
   useI18n: () => ({ t: (key: string) => ({
     "navGroups.tools": "Import & OCR",
+    "nav.importAndOcr": "Import & OCR",
+    "nav.tools": "Tools",
     "nav.importStatement": "Import statement",
     "nav.scanReceipt": "Scan receipt",
     "toolsPage.title": "Add financial data",
@@ -21,13 +31,18 @@ vi.mock("../components/i18n-provider", () => ({
   } as Record<string, string>)[key] || key }),
 }));
 
+import { AppShell } from "../components/app-shell";
 import ToolsLandingPage from "../app/(protected)/tools/page";
 import ImportPdfPage from "../app/(protected)/tools/import-pdf/page";
 
 describe("Import and OCR presentation", () => {
   it("presents tools as user-facing data entry methods", () => {
-    render(<ToolsLandingPage />);
-    expect(screen.getByRole("heading", { name: "Add financial data" })).toBeInTheDocument();
+    render(
+      <AppShell>
+        <ToolsLandingPage />
+      </AppShell>,
+    );
+    expect(screen.getByRole("heading", { name: "Import & OCR" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Import statement" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Scan receipt" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Start import" })).toHaveAttribute("href", "/tools/import-pdf/start");

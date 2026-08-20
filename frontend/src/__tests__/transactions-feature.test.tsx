@@ -1,0 +1,438 @@
+import React from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "../components/i18n-provider";
+import { NotificationProvider } from "../components/notification-provider";
+import { AppShell } from "../components/app-shell";
+import { QueryProvider } from "../components/query-provider";
+import { getQueryClient } from "../lib/query-client";
+import { TransactionsScreen } from "../features/transactions/TransactionsScreen";
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/transactions",
+  useRouter: () => ({
+    replace: vi.fn(),
+    push: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
+const mockAccounts = [
+  { id: "acc-1", name: "Ví tiền mặt", type: "cash", currency: "VND" },
+  { id: "acc-2", name: "Tài khoản VCB", type: "bank", currency: "VND" },
+];
+
+const mockCategories = [
+  { id: "cat-1", name: "Ăn uống", type: "expense" },
+  { id: "cat-2", name: "Lương", type: "income" },
+];
+
+const mockTransactions = [
+  {
+    transactionId: "txn-1",
+    type: "expense" as const,
+    amount: 50000,
+    currency: "VND",
+    txnDate: "2026-08-15",
+    accountId: "acc-1",
+    categoryId: "cat-1",
+    note: "Cà phê sáng",
+  },
+  {
+    transactionId: "txn-2",
+    type: "income" as const,
+    amount: 10000000,
+    currency: "VND",
+    txnDate: "2026-08-14",
+    accountId: "acc-2",
+    categoryId: "cat-2",
+    note: "Tiền lương tháng 8",
+  },
+  {
+    transactionId: "txn-3",
+    type: "transfer" as const,
+    amount: 500000,
+    currency: "VND",
+    txnDate: "2026-08-13",
+    accountId: "acc-2",
+    toAccountId: "acc-1",
+    note: "Rút tiền ATM",
+  },
+];
+
+function renderTransactionsScreen() {
+  return render(
+    <QueryProvider>
+      <I18nProvider>
+        <NotificationProvider>
+          <AppShell>
+            <TransactionsScreen />
+          </AppShell>
+        </NotificationProvider>
+      </I18nProvider>
+    </QueryProvider>,
+  );
+}
+
+describe("TransactionsScreen with React Query & Top Header Slot", () => {
+  beforeEach(() => {
+    global.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    const qc = getQueryClient();
+    qc.clear();
+    qc.setDefaultOptions({ queries: { retry: false } });
+    localStorage.clear();
+    window.history.replaceState({}, "", "/transactions");
+  });
+
+  it("renders the transactions list and populates the persistent top header slot", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) {
+          return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        }
+        if (url.includes("/api/bff/categories")) {
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        }
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(
+            JSON.stringify({
+              items: mockTransactions,
+              page: 0,
+              size: 10,
+              total: mockTransactions.length,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderTransactionsScreen();
+
+    // Top header populated via usePageHeader
+    expect(screen.getByTestId("app-shell-top-header")).toBeInTheDocument();
+    expect(within(screen.getByTestId("app-shell-top-header")).getByText(/transactions/i)).toBeInTheDocument();
+    expect(within(screen.getByTestId("app-shell-top-header")).getByRole("link", { name: /add/i })).toHaveAttribute(
+      "href",
+      "/transactions/new",
+    );
+
+    // Items rendered
+    await screen.findByText("Cà phê sáng");
+    expect(screen.getByText("Tiền lương tháng 8")).toBeInTheDocument();
+    expect(screen.getByText("Rút tiền ATM")).toBeInTheDocument();
+  });
+
+  it("filters transactions by type using header controls", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts")) {
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      }
+      if (url.includes("/api/bff/categories")) {
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      }
+      if (url.includes("/api/bff/transactions")) {
+        if (url.includes("type=expense")) {
+          return new Response(
+            JSON.stringify({
+              items: [mockTransactions[0]],
+              page: 0,
+              size: 10,
+              total: 1,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            items: mockTransactions,
+            page: 0,
+            size: 10,
+            total: mockTransactions.length,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+
+    // Click Expense button in header controls
+    const header = screen.getByTestId("app-shell-top-header");
+    const expenseBtn = within(header).getByRole("button", { name: /expense/i });
+    fireEvent.click(expenseBtn);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("type=expense"),
+        expect.anything(),
+      );
+    });
+  });
+
+  it("filters transactions using local search input", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(
+            JSON.stringify({
+              items: mockTransactions,
+              page: 0,
+              size: 10,
+              total: mockTransactions.length,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+    expect(screen.getByText("Tiền lương tháng 8")).toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText(/search/i);
+    fireEvent.change(searchInput, { target: { value: "lương" } });
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(screen.getByText("Tiền lương tháng 8")).toBeInTheDocument();
+      expect(screen.queryByText("Cà phê sáng")).not.toBeInTheDocument();
+    });
+  });
+
+  it("opens edit modal and updates a transaction via updateMutation", async () => {
+    let txns = [...mockTransactions];
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+
+      if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+
+      if (url.includes("/api/bff/transactions/txn-1") && method === "PATCH") {
+        const parsed = JSON.parse(String(init?.body || "{}"));
+        txns = txns.map((t) => (t.transactionId === "txn-1" ? { ...t, ...parsed } : t));
+        return new Response(
+          JSON.stringify({ transactionId: "txn-1", commandKey: "cmd-1", acceptedAt: new Date().toISOString() }),
+          { status: 200 },
+        );
+      }
+
+      if (url.includes("/api/bff/transactions") && method === "GET") {
+        return new Response(
+          JSON.stringify({ items: txns, page: 0, size: 10, total: txns.length }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+
+    // Click row to open edit modal
+    const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
+    await user.click(rowBtn);
+
+    // Edit modal heading
+    await screen.findByRole("heading", { name: /edit transaction/i });
+
+    // Change note
+    const noteInput = screen.getByLabelText(/^note$/i);
+    fireEvent.change(noteInput, { target: { value: "Cà phê sáng Highland" } });
+
+    // Submit edit
+    const saveBtn = screen.getByRole("button", { name: /save changes/i });
+    await user.click(saveBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText("Cà phê sáng Highland")).toBeInTheDocument();
+    });
+  });
+
+  it("opens delete modal and deletes a transaction via deleteMutation", async () => {
+    let txns = [...mockTransactions];
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+
+      if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+
+      if (url.includes("/api/bff/transactions/txn-3/delete") && method === "POST") {
+        txns = txns.filter((t) => t.transactionId !== "txn-3");
+        return new Response(null, { status: 204 });
+      }
+
+      if (url.includes("/api/bff/transactions") && method === "GET") {
+        return new Response(
+          JSON.stringify({ items: txns, page: 0, size: 10, total: txns.length }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await screen.findByText("Rút tiền ATM");
+
+    // Click delete icon on third transaction row
+    const deleteButtons = screen.getAllByRole("button", { name: /delete/i });
+    await user.click(deleteButtons[2]);
+
+    // Confirm dialog appears
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("heading", { name: /delete transaction/i });
+
+    // Click delete confirmation action
+    const confirmDeleteBtn = within(dialog).getByRole("button", { name: /delete/i });
+    await user.click(confirmDeleteBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByText("Rút tiền ATM")).not.toBeInTheDocument();
+    });
+  });
+
+  it("navigates pagination when clicking next and prev buttons", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions")) {
+        if (url.includes("page=1")) {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  transactionId: "txn-page-2",
+                  type: "expense" as const,
+                  amount: 150000,
+                  currency: "VND",
+                  txnDate: "2026-08-01",
+                  accountId: "acc-1",
+                  categoryId: "cat-1",
+                  note: "Giao dịch trang 2",
+                },
+              ],
+              page: 1,
+              size: 10,
+              total: 20,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            items: mockTransactions,
+            page: 0,
+            size: 10,
+            total: 20,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+
+    // Click Next button
+    const nextBtn = screen.getByRole("button", { name: /next/i });
+    fireEvent.click(nextBtn);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("page=1"),
+        expect.anything(),
+      );
+      expect(screen.getByText("Giao dịch trang 2")).toBeInTheDocument();
+      expect(screen.getByText("2 / 2")).toBeInTheDocument();
+    });
+  });
+
+  it("renders empty state when no transactions exist", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(
+            JSON.stringify({ items: [], page: 0, size: 10, total: 0 }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderTransactionsScreen();
+
+    await screen.findByText(/No transactions yet/i);
+  });
+
+  it("renders error state when transactions query fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(
+            JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }),
+            { status: 503 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderTransactionsScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Unable to complete the request|Failed to load transactions/i)).toBeInTheDocument();
+    });
+  });
+});

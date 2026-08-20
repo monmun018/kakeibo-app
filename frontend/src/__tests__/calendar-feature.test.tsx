@@ -1,0 +1,326 @@
+import React from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "../components/i18n-provider";
+import { NotificationProvider } from "../components/notification-provider";
+import { AppShell } from "../components/app-shell";
+import { QueryProvider } from "../components/query-provider";
+import { getQueryClient } from "../lib/query-client";
+import { CalendarScreen } from "../features/calendar/CalendarScreen";
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/calendar",
+  useRouter: () => ({
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    push: vi.fn(),
+  }),
+}));
+
+const mockAccounts = [
+  {
+    id: "acc-1",
+    name: "Ví tiền mặt",
+    type: "cash",
+    currency: "VND",
+    startingBalance: 1000000,
+    currentBalance: 1500000,
+    icon: "wallet",
+    color: "#10b981",
+  },
+  {
+    id: "acc-2",
+    name: "Tài khoản VCB",
+    type: "bank",
+    currency: "VND",
+    startingBalance: 5000000,
+    currentBalance: 8200000,
+    icon: "landmark",
+    color: "#3b82f6",
+  },
+];
+
+const mockCategories = [
+  {
+    id: "cat-1",
+    name: "Ăn uống",
+    type: "expense",
+    icon: "utensils",
+    color: "#f59e0b",
+  },
+  {
+    id: "cat-2",
+    name: "Lương",
+    type: "income",
+    icon: "briefcase",
+    color: "#10b981",
+  },
+];
+
+function dateKey(date: Date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function renderCalendarScreen() {
+  return render(
+    <QueryProvider>
+      <I18nProvider>
+        <NotificationProvider>
+          <AppShell>
+            <CalendarScreen />
+          </AppShell>
+        </NotificationProvider>
+      </I18nProvider>
+    </QueryProvider>,
+  );
+}
+
+describe("CalendarScreen with React Query & Top Header Slot", () => {
+  const now = new Date();
+  const targetDate = new Date(now.getFullYear(), now.getMonth(), 15);
+  const targetDateKey = dateKey(targetDate);
+  const monthStr = targetDateKey.slice(0, 7);
+
+  beforeEach(() => {
+    global.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: true, // desktop mode by default
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+    const qc = getQueryClient();
+    qc.clear();
+    qc.setDefaultOptions({ queries: { retry: false } });
+    localStorage.clear();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) {
+          return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        }
+        if (url.includes("/api/bff/categories")) {
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        }
+        if (url.includes("/api/bff/reports/calendar-month")) {
+          return new Response(
+            JSON.stringify({
+              month: monthStr,
+              days: [
+                {
+                  date: targetDateKey,
+                  incomeTotal: 2000000,
+                  expenseTotal: 500000,
+                  net: 1500000,
+                  incomeCount: 1,
+                  expenseCount: 2,
+                  transferCount: 0,
+                  transactionCount: 3,
+                  topCategories: [],
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/bff/reports/calendar-day")) {
+          return new Response(
+            JSON.stringify({
+              date: targetDateKey,
+              incomeTotal: 2000000,
+              expenseTotal: 500000,
+              net: 1500000,
+              transferCount: 0,
+              items: [
+                {
+                  id: "txn-1",
+                  type: "expense",
+                  accountId: "acc-1",
+                  accountName: "Ví tiền mặt",
+                  categoryId: "cat-1",
+                  categoryName: "Ăn uống",
+                  amount: -200000,
+                  currency: "VND",
+                  txnDate: targetDateKey,
+                  note: "Ăn trưa",
+                },
+                {
+                  id: "txn-2",
+                  type: "expense",
+                  accountId: "acc-1",
+                  accountName: "Ví tiền mặt",
+                  categoryId: "cat-1",
+                  categoryName: "Ăn uống",
+                  amount: -300000,
+                  currency: "VND",
+                  txnDate: targetDateKey,
+                  note: "Cà phê",
+                },
+                {
+                  id: "txn-3",
+                  type: "income",
+                  accountId: "acc-2",
+                  accountName: "Tài khoản VCB",
+                  categoryId: "cat-2",
+                  categoryName: "Lương",
+                  amount: 2000000,
+                  currency: "VND",
+                  txnDate: targetDateKey,
+                  note: "Thưởng dự án",
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+  });
+
+  it("populates the persistent top header slot with title, MonthNavigator, and Add Transaction button", async () => {
+    renderCalendarScreen();
+
+    // Top Header slot populated via usePageHeader in AppShell
+    const topHeader = screen.getByTestId("app-shell-top-header");
+    expect(topHeader).toBeInTheDocument();
+    expect(within(topHeader).getByText(/calendar/i)).toBeInTheDocument();
+
+    // Action button links to /transactions/new
+    const addBtn = within(topHeader).getByRole("link", { name: /add transaction/i });
+    expect(addBtn).toBeInTheDocument();
+    expect(addBtn).toHaveAttribute("href", "/transactions/new");
+  });
+
+  it("renders calendar month grid with day cell activity and aggregates", async () => {
+    renderCalendarScreen();
+
+    // Month grid renders
+    await waitFor(() => {
+      const grid = document.querySelector('[data-ui="calendar-month-grid"]');
+      expect(grid).toBeInTheDocument();
+    });
+
+    // Day cell displays activity counts and amounts
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    expect(cell).toBeInTheDocument();
+  });
+
+  it("allows switching between month, week, and day view modes", async () => {
+    renderCalendarScreen();
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-ui="calendar-month-grid"]')).toBeInTheDocument();
+    });
+
+    // Switch to week view
+    const weekBtn = screen.getByRole("button", { name: /^week$/i });
+    fireEvent.click(weekBtn);
+
+    // Week header should be rendered
+    await waitFor(() => {
+      expect(screen.getByText(/avg\/day/i)).toBeInTheDocument();
+    });
+
+    // Switch to day view
+    const dayBtn = screen.getByRole("button", { name: /^day$/i });
+    fireEvent.click(dayBtn);
+
+    // Switch back to month view
+    const monthBtn = screen.getByRole("button", { name: /^month$/i });
+    fireEvent.click(monthBtn);
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-ui="calendar-month-grid"]')).toBeInTheDocument();
+    });
+  });
+
+  it("allows filtering by account, type, and category", async () => {
+    renderCalendarScreen();
+
+    await screen.findByText(/all accounts/i);
+
+    // Filter by type
+    const typeSelect = screen.getByDisplayValue(/all types/i);
+    fireEvent.change(typeSelect, { target: { value: "expense" } });
+
+    // Clear filters button appears
+    const clearBtn = await screen.findByRole("button", { name: /clear/i });
+    expect(clearBtn).toBeInTheDocument();
+
+    // Clear filters
+    fireEvent.click(clearBtn);
+    expect(screen.queryByRole("button", { name: /clear/i })).not.toBeInTheDocument();
+  });
+
+  it("renders error state when calendar query fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (url.includes("/api/bff/categories")) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (url.includes("/api/bff/reports/calendar-month")) {
+          return new Response(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }), {
+            status: 503,
+          });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderCalendarScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Unable to complete the request|Failed to load calendar/i)).toBeInTheDocument();
+    });
+  });
+
+  it("displays transaction items in day detail panel when day is selected", async () => {
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    fireEvent.click(cell);
+
+    // Day detail items should appear
+    await screen.findByText(/Ăn trưa/);
+    expect(screen.getByText(/Cà phê/)).toBeInTheDocument();
+    expect(screen.getByText(/Thưởng dự án/)).toBeInTheDocument();
+  });
+
+});

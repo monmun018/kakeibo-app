@@ -1,0 +1,420 @@
+import React from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "../components/i18n-provider";
+import { NotificationProvider } from "../components/notification-provider";
+import { AppShell } from "../components/app-shell";
+import { QueryProvider } from "../components/query-provider";
+import { getQueryClient } from "../lib/query-client";
+import { ProfileScreen, profileKeys } from "../features/profile";
+import { SettingsScreen, settingsKeys } from "../features/settings";
+import ToolsLandingPage from "../app/(protected)/tools/page";
+import ExportPage from "../app/(protected)/tools/export/page";
+import BackupPage from "../app/(protected)/tools/backup/page";
+import ImportCsvPage from "../app/(protected)/tools/import-csv/page";
+import ImportPdfPage from "../app/(protected)/tools/import-pdf/page";
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+let mockPathname = "/profile";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => mockPathname,
+  useRouter: () => ({
+    replace: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
+const mockProfile = {
+  id: "user-123",
+  email: "user@example.com",
+  name: "Nguyễn Văn A",
+  baseCurrency: "VND",
+  googleLinked: false,
+  hasPassword: true,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-08-01T00:00:00Z",
+};
+
+const mockCategories = [
+  {
+    id: "cat-inc-1",
+    name: "Lương tháng",
+    type: "income",
+    icon: "banknote",
+    color: "#10b981",
+  },
+  {
+    id: "cat-exp-1",
+    name: "Ăn uống",
+    type: "expense",
+    icon: "food",
+    color: "#f59e0b",
+  },
+];
+
+function renderWithShell(ui: React.ReactElement) {
+  return render(
+    <QueryProvider>
+      <I18nProvider>
+        <NotificationProvider>
+          <AppShell>{ui}</AppShell>
+        </NotificationProvider>
+      </I18nProvider>
+    </QueryProvider>,
+  );
+}
+
+describe("Profile & Settings Feature Integration", () => {
+  beforeEach(() => {
+    const qc = getQueryClient();
+    qc.clear();
+    qc.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } });
+    localStorage.clear();
+  });
+
+  describe("Query Keys contract", () => {
+    it("provides stable key structures for profileKeys", () => {
+      expect(profileKeys.all).toEqual(["profile"]);
+      expect(profileKeys.me()).toEqual(["profile", "me"]);
+    });
+
+    it("provides stable key structures for settingsKeys", () => {
+      expect(settingsKeys.all).toEqual(["settings"]);
+      expect(settingsKeys.user()).toEqual(["settings", "user"]);
+    });
+  });
+
+  describe("ProfileScreen", () => {
+    beforeEach(() => {
+      mockPathname = "/profile";
+    });
+
+    it("renders profile screen inside app shell and updates header title", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(JSON.stringify(mockProfile), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
+      );
+
+      renderWithShell(<ProfileScreen />);
+
+      // Top header renders localized title
+      await waitFor(() => {
+        expect(screen.getByRole("heading", { level: 1, name: "Profile" })).toBeInTheDocument();
+      });
+
+      // Profile details render
+      expect(await screen.findByDisplayValue("Nguyễn Văn A")).toBeInTheDocument();
+      expect(screen.getAllByText("user@example.com")[0]).toBeInTheDocument();
+    });
+
+    it("updates display name through useUpdateProfileMutation", async () => {
+      const user = userEvent.setup();
+      const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        const method = init?.method || "GET";
+        if (method === "PATCH") {
+          return new Response(JSON.stringify({ ...mockProfile, name: "Nguyễn Văn B" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify(mockProfile), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      renderWithShell(<ProfileScreen />);
+
+      const nameInput = await screen.findByDisplayValue("Nguyễn Văn A");
+      await user.clear(nameInput);
+      await user.type(nameInput, "Nguyễn Văn B");
+
+      const saveButtons = screen.getAllByRole("button", { name: /save profile/i });
+      await user.click(saveButtons[saveButtons.length - 1]);
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          "/api/bff/users/me",
+          expect.objectContaining({
+            method: "PATCH",
+            body: JSON.stringify({ name: "Nguyễn Văn B" }),
+          }),
+        );
+      });
+    });
+
+    it("submits password change through useUpdatePasswordMutation", async () => {
+      const user = userEvent.setup();
+      const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const urlStr = String(url);
+        if (urlStr.endsWith("/password") && init?.method === "POST") {
+          return new Response(JSON.stringify({ success: true }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify(mockProfile), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      renderWithShell(<ProfileScreen />);
+
+      const currentPwdInput = await screen.findByLabelText(/current password/i);
+      const newPwdInput = screen.getByLabelText(/new password/i);
+
+      await user.type(currentPwdInput, "old-password123");
+      await user.type(newPwdInput, "new-password123");
+
+      const updatePwdBtn = screen.getByRole("button", { name: /update password/i });
+      await user.click(updatePwdBtn);
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          "/api/bff/users/me/password",
+          expect.objectContaining({
+            method: "POST",
+            body: JSON.stringify({
+              currentPassword: "old-password123",
+              newPassword: "new-password123",
+            }),
+          }),
+        );
+      });
+    });
+  });
+
+  describe("SettingsScreen", () => {
+    beforeEach(() => {
+      mockPathname = "/settings";
+    });
+
+    it("renders settings screen and sets page header title", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: RequestInfo | URL) => {
+          const urlStr = String(url);
+          if (urlStr.endsWith("/categories")) {
+            return new Response(JSON.stringify(mockCategories), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          return new Response(JSON.stringify(mockProfile), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }),
+      );
+
+      renderWithShell(<SettingsScreen />);
+
+      await waitFor(() => {
+        expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+      });
+
+      expect(screen.getByRole("button", { name: /base currency/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^language/i })).toBeInTheDocument();
+      expect(screen.getByRole("switch", { name: /dark theme/i })).toBeInTheDocument();
+    });
+
+    it("changes base currency via mutation", async () => {
+      const user = userEvent.setup();
+      const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const method = init?.method || "GET";
+        const urlStr = String(url);
+        if (urlStr.endsWith("/categories")) {
+          return new Response(JSON.stringify(mockCategories), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (method === "PATCH") {
+          return new Response(JSON.stringify({ ...mockProfile, baseCurrency: "JPY" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify(mockProfile), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      renderWithShell(<SettingsScreen />);
+
+      const currencyBtn = await screen.findByRole("button", { name: /base currency/i });
+      await user.click(currencyBtn);
+
+      const jpyOption = await screen.findByRole("button", { name: "JPY" });
+      await user.click(jpyOption);
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          "/api/bff/users/me",
+          expect.objectContaining({
+            method: "PATCH",
+            body: JSON.stringify({ baseCurrency: "JPY" }),
+          }),
+        );
+      });
+    });
+
+    it("manages income categories inside modal using category mutations", async () => {
+      const user = userEvent.setup();
+      const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const method = init?.method || "GET";
+        const urlStr = String(url);
+        if (urlStr.endsWith("/categories") && method === "POST") {
+          return new Response(
+            JSON.stringify({
+              id: "cat-inc-2",
+              name: "Thưởng",
+              type: "income",
+              icon: "dots",
+              color: "#10b981",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (urlStr.endsWith("/categories")) {
+          return new Response(JSON.stringify(mockCategories), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify(mockProfile), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      renderWithShell(<SettingsScreen />);
+
+      const incomeRow = await screen.findByRole("button", { name: /income categories/i });
+      await user.click(incomeRow);
+
+      const modal = await screen.findByRole("dialog");
+      expect(within(modal).getByText("Lương tháng")).toBeInTheDocument();
+      // Expense category is filtered out
+      expect(within(modal).queryByText("Ăn uống")).not.toBeInTheDocument();
+
+      // Add a new income category
+      const input = within(modal).getByRole("textbox");
+      await user.type(input, "Thưởng");
+      const addBtn = within(modal).getByRole("button", { name: /add/i });
+      await user.click(addBtn);
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          "/api/bff/categories",
+          expect.objectContaining({
+            method: "POST",
+            body: JSON.stringify({
+              name: "Thưởng",
+              type: "income",
+              icon: "dots",
+              color: "#10b981",
+            }),
+          }),
+        );
+      });
+    });
+  });
+
+  describe("Tools Hub & Subpages Page Headers", () => {
+    it("renders Tools landing page and sets PageHeader title", async () => {
+      mockPathname = "/tools";
+      renderWithShell(<ToolsLandingPage />);
+
+      await waitFor(() => {
+        const topHeader = screen.getByTestId("app-shell-top-header");
+        expect(within(topHeader).getByRole("heading", { name: /import & ocr|công cụ/i })).toBeInTheDocument();
+      });
+      expect(screen.getByText("Import statement")).toBeInTheDocument();
+      expect(screen.getByText("Scan receipt")).toBeInTheDocument();
+      expect(screen.getAllByText("Import CSV")[0]).toBeInTheDocument();
+      expect(screen.getAllByText("Export dữ liệu")[0]).toBeInTheDocument();
+      expect(screen.getAllByText("Sao lưu & Phục hồi")[0]).toBeInTheDocument();
+    });
+
+    it("renders Export page and sets PageHeader title", async () => {
+      mockPathname = "/tools/export";
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(JSON.stringify({ items: [] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
+      );
+
+      renderWithShell(<ExportPage />);
+
+      await waitFor(() => {
+        const topHeader = screen.getByTestId("app-shell-top-header");
+        expect(within(topHeader).getByRole("heading", { name: "Export dữ liệu" })).toBeInTheDocument();
+      });
+    });
+
+    it("renders Backup page and sets PageHeader title", async () => {
+      mockPathname = "/tools/backup";
+      renderWithShell(<BackupPage />);
+
+      await waitFor(() => {
+        const topHeader = screen.getByTestId("app-shell-top-header");
+        expect(within(topHeader).getByRole("heading", { name: "Sao lưu & Phục hồi" })).toBeInTheDocument();
+      });
+    });
+
+    it("renders Import CSV page and sets PageHeader title", async () => {
+      mockPathname = "/tools/import-csv";
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
+      );
+
+      renderWithShell(<ImportCsvPage />);
+
+      await waitFor(() => {
+        const topHeader = screen.getByTestId("app-shell-top-header");
+        expect(within(topHeader).getByRole("heading", { name: "Import CSV" })).toBeInTheDocument();
+      });
+    });
+
+    it("renders Import PDF page and sets PageHeader title", async () => {
+      mockPathname = "/tools/import-pdf";
+      renderWithShell(<ImportPdfPage />);
+
+      await waitFor(() => {
+        const topHeader = screen.getByTestId("app-shell-top-header");
+        expect(within(topHeader).getByRole("heading", { name: "Import statement" })).toBeInTheDocument();
+      });
+    });
+  });
+});

@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { Database, FileStack, Mail, ScanSearch } from "lucide-react";
-import { ProtectedShell } from "../../../components/protected-shell";
 import { useI18n } from "../../../components/i18n-provider";
-import { CompactHeader } from "../../../components/ui/compact-header";
 import { Surface } from "../../../components/ui/surface";
+import { usePageHeader } from "../../../hooks/use-page-header";
 
 function EntryCard({
   title,
@@ -57,58 +56,61 @@ function EntryCard({
 export default function ToolsLandingPage() {
   const { t } = useI18n();
 
-  return (
-    <ProtectedShell title={t("navGroups.tools")} hideContentHeader>
-      <div className="mx-auto w-full max-w-7xl space-y-4">
-        <CompactHeader title={t("toolsPage.title")} />
+  usePageHeader(
+    {
+      title: t("nav.importAndOcr"),
+    },
+    [t],
+  );
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <EntryCard
-            title={t("nav.importStatement")}
-            description={t("toolsPage.importDescription")}
-            href="/tools/import-pdf/start"
-            label={t("toolsPage.startImport")}
-            secondary={{ href: "/tools/import-pdf/history", label: t("toolsPage.importHistory") }}
-            icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
-          />
-          <EntryCard
-            title={t("nav.scanReceipt")}
-            description={t("toolsPage.scanDescription")}
-            href="/tools/receipt-ocr"
-            label={t("toolsPage.openScanner")}
-            icon={<ScanSearch className="h-5 w-5" aria-hidden="true" />}
-          />
-          <EntryCard
-            title={t("mailImport.title")}
-            description={t("mailImport.description")}
-            href="/tools/mail-import"
-            label={t("mailImport.onboarding.startRun")}
-            secondary={{ href: "/tools/mail-import/history", label: t("shell.history") }}
-            icon={<Mail className="h-5 w-5" aria-hidden="true" />}
-          />
-          <EntryCard
-            title="Import CSV"
-            description="Nhập dữ liệu giao dịch từ file sao kê CSV/TXT với cơ chế ghép cột và tách báo cáo lỗi tự động."
-            href="/tools/import-csv"
-            label="Import CSV"
-            icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
-          />
-          <EntryCard
-            title="Export dữ liệu"
-            description="Xuất dữ liệu giao dịch dưới định dạng CSV hoặc Excel (XLSX) theo bộ lọc."
-            href="/tools/export"
-            label="Xuất dữ liệu"
-            icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
-          />
-          <EntryCard
-            title="Sao lưu & Phục hồi"
-            description="Đóng gói toàn bộ tài khoản, danh mục, giao dịch và ngân sách thành file JSON ZIP, hoặc khôi phục dữ liệu."
-            href="/tools/backup"
-            label="Sao lưu & Phục hồi"
-            icon={<Database className="h-5 w-5" aria-hidden="true" />}
-          />
-        </div>
+  return (
+    <div className="mx-auto w-full max-w-7xl space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <EntryCard
+          title={t("nav.importStatement")}
+          description={t("toolsPage.importDescription")}
+          href="/tools/import-pdf/start"
+          label={t("toolsPage.startImport")}
+          secondary={{ href: "/tools/import-pdf/history", label: t("toolsPage.importHistory") }}
+          icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
+        />
+        <EntryCard
+          title={t("nav.scanReceipt")}
+          description={t("toolsPage.scanDescription")}
+          href="/tools/receipt-ocr"
+          label={t("toolsPage.openScanner")}
+          icon={<ScanSearch className="h-5 w-5" aria-hidden="true" />}
+        />
+        <EntryCard
+          title={t("mailImport.title")}
+          description={t("mailImport.description")}
+          href="/tools/mail-import"
+          label={t("mailImport.onboarding.startRun")}
+          secondary={{ href: "/tools/mail-import/history", label: t("shell.history") }}
+          icon={<Mail className="h-5 w-5" aria-hidden="true" />}
+        />
+        <EntryCard
+          title="Import CSV"
+          description="Nhập dữ liệu giao dịch từ file sao kê CSV/TXT với cơ chế ghép cột và tách báo cáo lỗi tự động."
+          href="/tools/import-csv"
+          label="Import CSV"
+          icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
+        />
+        <EntryCard
+          title="Export dữ liệu"
+          description="Xuất dữ liệu giao dịch dưới định dạng CSV hoặc Excel (XLSX) theo bộ lọc."
+          href="/tools/export"
+          label="Xuất dữ liệu"
+          icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
+        />
+        <EntryCard
+          title="Sao lưu & Phục hồi"
+          description="Đóng gói toàn bộ tài khoản, danh mục, giao dịch và ngân sách thành file JSON ZIP, hoặc khôi phục dữ liệu."
+          href="/tools/backup"
+          label="Sao lưu & Phục hồi"
+          icon={<Database className="h-5 w-5" aria-hidden="true" />}
+        />
       </div>
-    </ProtectedShell>
+    </div>
   );
 }

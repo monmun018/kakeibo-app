@@ -1,13 +1,10 @@
 "use client";
 
-import { extractErrorMessage } from "../../lib/api-error";
-
 import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Download, Pencil, Plus, Search, SlidersHorizontal, Trash2, Upload } from "lucide-react";
-import { ProtectedShell } from "../../components/protected-shell";
+import { ChevronLeft, ChevronRight, Download, Plus, Search, SlidersHorizontal, Trash2, Upload } from "lucide-react";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { TransactionsFilter } from "./components/TransactionsFilter";
@@ -15,18 +12,22 @@ import { navigationState } from "../../lib/navigation-state";
 import { formatNumberAmount } from "../../lib/money-format";
 import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
-import { CompactHeader } from "../../components/ui/page-header";
-import { ActionMenu } from "../../components/ui/action-menu";
 import { TransactionRow } from "../../components/ui/transaction-row";
-import { type AccountOption, listAccountOptions } from "../accounts";
-import { type CategoryOption, listCategoryOptions } from "../categories";
+import { usePageHeader } from "../../hooks/use-page-header";
+import { extractErrorMessage } from "../../lib/api-error";
+import { type AccountOption, useAccounts } from "../accounts";
+import { type CategoryOption, useCategories } from "../categories";
 import {
-  createTransaction,
-  deleteTransaction,
-  listTransactions,
-  updateTransaction,
-} from "./api";
-import type { Transaction, TransactionType } from "./model";
+  useCreateTransactionMutation,
+  useDeleteTransactionMutation,
+  useTransactions,
+  useUpdateTransactionMutation,
+} from "./queries";
+import type { Transaction, TransactionListQuery, TransactionType } from "./model";
+
+const EMPTY_ACCOUNTS: AccountOption[] = [];
+const EMPTY_CATEGORIES: CategoryOption[] = [];
+const EMPTY_TRANSACTIONS: Transaction[] = [];
 
 function formatAmount(value?: number | string) {
   if (value === undefined || value === null) return formatNumberAmount(0);
@@ -70,19 +71,17 @@ export function TransactionsScreen() {
   const router = useRouter();
   const pathname = usePathname();
   const filterStatePath = "/transactions";
-  const [accounts, setAccounts] = useState<AccountOption[]>([]);
-  const [categories, setCategories] = useState<CategoryOption[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [loading, setLoading] = useState(false);
+
+  const { t } = useI18n();
+  const notification = useNotification();
+
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
-  const [total, setTotal] = useState(0);
   const [activeFilterChoice, setActiveFilterChoice] = useState<"all" | "1m" | "3m" | "custom">("all");
   const [activeFrom, setActiveFrom] = useState("");
   const [activeTo, setActiveTo] = useState("");
   const [activeType, setActiveType] = useState<"" | TransactionType>("");
   const [showFilterModal, setShowFilterModal] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Transaction | null>(null);
@@ -109,21 +108,42 @@ export function TransactionsScreen() {
     note: "",
   });
 
-  const { t } = useI18n();
-  const notification = useNotification();
+  const { data: accounts = EMPTY_ACCOUNTS } = useAccounts();
+  const { data: categories = EMPTY_CATEGORIES } = useCategories();
 
-  const loadRefs = useCallback(async () => {
-    try {
-      const [acctItems, catItems] = await Promise.all([
-        listAccountOptions(),
-        listCategoryOptions(),
-      ]);
-      setAccounts(acctItems);
-      setCategories(catItems);
-    } catch (err: any) {
-      setError(extractErrorMessage(err, t) || t("transactions.errors.loadRefs"));
+  const createMutation = useCreateTransactionMutation();
+  const updateMutation = useUpdateTransactionMutation();
+  const deleteMutation = useDeleteTransactionMutation();
+
+  const submitting = createMutation.isPending || updateMutation.isPending;
+
+  const dateRange = useMemo(() => {
+    if (activeFilterChoice === "1m") {
+      return { from: subtractDays(30), to: currentDateInput() };
     }
-  }, [t]);
+    if (activeFilterChoice === "3m") {
+      return { from: subtractDays(90), to: currentDateInput() };
+    }
+    if (activeFilterChoice === "custom" && activeFrom && activeTo) {
+      return { from: activeFrom, to: activeTo };
+    }
+    return null;
+  }, [activeFilterChoice, activeFrom, activeTo]);
+
+  const queryFilters: TransactionListQuery = useMemo(
+    () => ({
+      page,
+      size: pageSize,
+      from: dateRange?.from,
+      to: dateRange?.to,
+      type: activeType || undefined,
+    }),
+    [page, pageSize, dateRange, activeType],
+  );
+
+  const { data: pageRes, isLoading: loading, error: queryError } = useTransactions(queryFilters);
+  const transactions = pageRes?.items ?? EMPTY_TRANSACTIONS;
+  const total = pageRes?.total ?? 0;
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -171,44 +191,10 @@ export function TransactionsScreen() {
     };
   }, [pathname]);
 
-  const loadTransactions = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const range =
-        activeFilterChoice === "1m"
-          ? { from: subtractDays(30), to: currentDateInput() }
-          : activeFilterChoice === "3m"
-            ? { from: subtractDays(90), to: currentDateInput() }
-            : activeFilterChoice === "custom" && activeFrom && activeTo
-              ? { from: activeFrom, to: activeTo }
-              : null;
-
-      const pageRes = await listTransactions({
-        page,
-        size: pageSize,
-        from: range?.from,
-        to: range?.to,
-        type: activeType || undefined,
-      });
-
-      setTransactions(pageRes.items);
-      setTotal(pageRes.total);
-    } catch (err: any) {
-      setError(extractErrorMessage(err, t) || t("transactions.errors.loadTransactions"));
-    } finally {
-      setLoading(false);
-    }
-  }, [activeFilterChoice, activeFrom, activeTo, activeType, page, pageSize, t]);
-
-  useEffect(() => {
-    (async () => {
-      await loadRefs();
-      await loadTransactions();
-    })();
-  }, [loadRefs, loadTransactions]);
-
-  const accountCurrency = (id?: string) => accounts.find((a) => a.id === id)?.currency || "";
+  const accountCurrency = useCallback(
+    (id?: string) => accounts.find((a) => a.id === id)?.currency || "",
+    [accounts],
+  );
 
   const openEdit = (txn: Transaction) => {
     setEditing(txn);
@@ -233,13 +219,11 @@ export function TransactionsScreen() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setError(null);
     try {
       const derivedCurrency = accountCurrency(form.accountId);
       if (!derivedCurrency) {
         setError(t("transactions.errors.accountCurrencyMissing"));
-        setSubmitting(false);
         return;
       }
 
@@ -247,22 +231,18 @@ export function TransactionsScreen() {
 
       if (!form.accountId) {
         setError(t("transactions.errors.accountRequired"));
-        setSubmitting(false);
         return;
       }
       if (form.type === "transfer" && !form.toAccountId) {
         setError(t("transactions.errors.toAccountRequired"));
-        setSubmitting(false);
         return;
       }
       if (form.type !== "transfer" && !form.categoryId) {
         setError(t("transactions.errors.categoryRequired"));
-        setSubmitting(false);
         return;
       }
       if (amount <= 0) {
         setError(t("transactions.errors.amountInvalid"));
-        setSubmitting(false);
         return;
       }
 
@@ -278,9 +258,12 @@ export function TransactionsScreen() {
           note: form.note || null,
         };
         if (editing) {
-          await updateTransaction(editing.transactionId, payload);
+          await updateMutation.mutateAsync({
+            transactionId: editing.transactionId,
+            data: payload,
+          });
         } else {
-          await createTransaction(payload);
+          await createMutation.mutateAsync(payload);
         }
       } else {
         const payload = {
@@ -295,18 +278,18 @@ export function TransactionsScreen() {
           note: form.note || null,
         };
         if (editing) {
-          await updateTransaction(editing.transactionId, payload);
+          await updateMutation.mutateAsync({
+            transactionId: editing.transactionId,
+            data: payload,
+          });
         } else {
-          await createTransaction(payload);
+          await createMutation.mutateAsync(payload);
         }
       }
-      await loadTransactions();
       closeModal();
       notification.success(editing ? t("transactions.updated") : t("transactions.created"));
     } catch (err: any) {
       setError(extractErrorMessage(err, t) || t("transactions.errors.saveFailed"));
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -316,11 +299,10 @@ export function TransactionsScreen() {
     setPendingDeleteTxn(null);
     setError(null);
     try {
-      await deleteTransaction(
-        deletingTxn.transactionId,
-        generateCommandKey("delete"),
-      );
-      setTransactions((prev) => prev.filter((txn) => txn.transactionId !== deletingTxn.transactionId));
+      await deleteMutation.mutateAsync({
+        transactionId: deletingTxn.transactionId,
+        commandKey: generateCommandKey("delete"),
+      });
       notification.success(t("transactions.deleted"));
     } catch (err: any) {
       setError(extractErrorMessage(err, t) || t("transactions.errors.deleteFailed"));
@@ -346,7 +328,7 @@ export function TransactionsScreen() {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [transactions, historyQuery]);
+  }, [transactions, historyQuery, accounts, categories]);
 
   const groupedTransactions = useMemo(() => {
     const grouped = new Map<string, Transaction[]>();
@@ -382,12 +364,18 @@ export function TransactionsScreen() {
   };
 
   const summaryIncome = useMemo(
-    () => filteredTransactions.filter((txn) => txn.type === "income").reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+    () =>
+      filteredTransactions
+        .filter((txn) => txn.type === "income")
+        .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
     [filteredTransactions],
   );
 
   const summaryExpense = useMemo(
-    () => filteredTransactions.filter((txn) => txn.type === "expense").reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+    () =>
+      filteredTransactions
+        .filter((txn) => txn.type === "expense")
+        .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
     [filteredTransactions],
   );
 
@@ -395,12 +383,6 @@ export function TransactionsScreen() {
 
   const handleSearchSubmit = () => {
     setHistoryQuery(historyInput.trim());
-    setPage(0);
-  };
-
-  const clearSearch = () => {
-    setHistoryInput("");
-    setHistoryQuery("");
     setPage(0);
   };
 
@@ -417,85 +399,93 @@ export function TransactionsScreen() {
     Boolean(activeType),
   ].filter(Boolean).length;
 
-  return (
-    <ProtectedShell title={t("transactions.title")} hideContentHeader>
-      <div className="mx-auto w-full max-w-7xl space-y-4">
-        <CompactHeader
-          title={t("transactions.pageTitle")}
-          controls={
-            <div className="flex min-w-0 items-center gap-1.5">
-              <div className="inline-flex max-w-full overflow-x-auto no-scrollbar rounded-[12px] bg-[var(--color-bg-subtle)] p-0.5 sm:p-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveType("");
-                    setPage(0);
-                  }}
-                  className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
-                    activeType === ""
-                      ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
-                      : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-                  }`}
-                >
-                  {t("transactions.types.all") || "Tất cả"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveType("expense");
-                    setPage(0);
-                  }}
-                  className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
-                    activeType === "expense"
-                      ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
-                      : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-                  }`}
-                >
-                  {t("transactions.types.expense")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveType("income");
-                    setPage(0);
-                  }}
-                  className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
-                    activeType === "income"
-                      ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
-                      : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-                  }`}
-                >
-                  {t("transactions.types.income")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveType("transfer");
-                    setPage(0);
-                  }}
-                  className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
-                    activeType === "transfer"
-                      ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
-                      : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-                  }`}
-                >
-                  {t("transactions.types.transfer")}
-                </button>
-              </div>
-            </div>
-          }
-          actions={
+  usePageHeader(
+    {
+      title: t("nav.transactions"),
+      controls: (
+        <div className="flex min-w-0 items-center gap-1.5">
+          <div className="inline-flex max-w-full overflow-x-auto no-scrollbar rounded-[12px] bg-[var(--color-bg-subtle)] p-0.5 sm:p-1">
             <button
               type="button"
-              onClick={() => router.push("/transactions/new")}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
+              onClick={() => {
+                setActiveType("");
+                setPage(0);
+              }}
+              className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
+                activeType === ""
+                  ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
+                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+              }`}
             >
-              <Plus className="h-4 w-4 shrink-0" />
-              <span className="hidden sm:inline">{t("transactions.buttons.add")}</span>
+              {t("transactions.types.all") || "Tất cả"}
             </button>
-          }
-        />
+            <button
+              type="button"
+              onClick={() => {
+                setActiveType("expense");
+                setPage(0);
+              }}
+              className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
+                activeType === "expense"
+                  ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
+                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+              }`}
+            >
+              {t("transactions.types.expense")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveType("income");
+                setPage(0);
+              }}
+              className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
+                activeType === "income"
+                  ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
+                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+              }`}
+            >
+              {t("transactions.types.income")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveType("transfer");
+                setPage(0);
+              }}
+              className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
+                activeType === "transfer"
+                  ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
+                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+              }`}
+            >
+              {t("transactions.types.transfer")}
+            </button>
+          </div>
+        </div>
+      ),
+      actions: (
+        <Link
+          href="/transactions/new"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
+        >
+          <Plus className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">{t("transactions.buttons.add")}</span>
+        </Link>
+      ),
+    },
+    [activeType, t],
+  );
 
+  const displayError =
+    error ||
+    (queryError
+      ? extractErrorMessage(queryError, t) || t("transactions.errors.loadTransactions")
+      : null);
+
+  return (
+    <>
+      <div className="mx-auto w-full max-w-7xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-3 shadow-xs">
           <div className="flex flex-1 items-center gap-2.5 min-w-[260px] max-w-lg">
             <div className="relative w-full">
@@ -576,18 +566,16 @@ export function TransactionsScreen() {
           </div>
         </div>
 
-        {error ? (
-          <ErrorState title={error} />
-        ) : null}
+        {displayError ? <ErrorState title={displayError} /> : null}
 
         {loading && filteredTransactions.length === 0 ? (
           <LoadingState label={t("common.loading")} />
         ) : null}
 
-        {!loading && filteredTransactions.length === 0 ? (
+        {!loading && filteredTransactions.length === 0 && !displayError ? (
           <EmptyState
-            title={t("transactions.empty.noMatches")}
-            description={t("transactions.empty.noMatchesDesc")}
+            title={t("transactions.noData")}
+            description={t("transactions.description")}
           />
         ) : null}
 
@@ -604,7 +592,9 @@ export function TransactionsScreen() {
                       <span className="text-[var(--color-success-600)]">
                         +
                         {formatAmount(
-                          items.filter((txn) => txn.type === "income").reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+                          items
+                            .filter((txn) => txn.type === "income")
+                            .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
                         )}
                       </span>
                     ) : null}
@@ -612,7 +602,9 @@ export function TransactionsScreen() {
                       <span className="text-[var(--color-error-700)]">
                         -
                         {formatAmount(
-                          items.filter((txn) => txn.type === "expense").reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+                          items
+                            .filter((txn) => txn.type === "expense")
+                            .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
                         )}
                       </span>
                     ) : null}
@@ -734,7 +726,8 @@ export function TransactionsScreen() {
                   <button
                     type="button"
                     onClick={confirmDelete}
-                    className="rounded-lg bg-[var(--color-error-700)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-error-800)]"
+                    disabled={deleteMutation.isPending}
+                    className="rounded-lg bg-[var(--color-error-700)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-error-800)] disabled:opacity-50"
                   >
                     {t("transactions.confirm.deleteAction")}
                   </button>
@@ -771,10 +764,10 @@ export function TransactionsScreen() {
               >
                 <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
                   <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
-                    Lọc giao dịch
+                    {t("transactions.filters.title") || "Lọc giao dịch"}
                   </Dialog.Title>
                   <Dialog.Description className="text-sm text-[var(--color-text-muted)]">
-                    Chọn khoảng thời gian và loại giao dịch. Để trống để xem toàn bộ.
+                    {t("transactions.filters.description") || "Chọn khoảng thời gian và loại giao dịch. Để trống để xem toàn bộ."}
                   </Dialog.Description>
 
                   <div className="mt-4">
@@ -835,7 +828,9 @@ export function TransactionsScreen() {
 
                   <form className="mt-4 grid gap-4 md:grid-cols-2" onSubmit={handleSubmit}>
                     <label className="flex flex-col gap-2">
-                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.modal.type")}</span>
+                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">
+                        {t("transactions.type") || t("transactions.modal.type")}
+                      </span>
                       <select
                         value={form.type}
                         onChange={(e) => {
@@ -851,16 +846,18 @@ export function TransactionsScreen() {
                         }}
                         className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                       >
-                        {typeOptions.map((t) => (
-                          <option key={t} value={t}>
-                            {t}
+                        {typeOptions.map((tOpt) => (
+                          <option key={tOpt} value={tOpt}>
+                            {tOpt}
                           </option>
                         ))}
                       </select>
                     </label>
 
                     <label className="flex flex-col gap-2">
-                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.modal.account")}</span>
+                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">
+                        {t("transactions.account") || t("transactions.modal.account")}
+                      </span>
                       <select
                         value={form.accountId}
                         onChange={(e) => {
@@ -887,14 +884,14 @@ export function TransactionsScreen() {
                     {form.type === "transfer" && (
                       <label className="flex flex-col gap-2">
                         <span className="text-sm font-semibold text-[var(--color-text-strong)]">
-                          {t("transactions.modal.toAccount")}
+                          {t("transactions.toAccount") || t("transactions.modal.toAccount")}
                         </span>
                         <select
                           value={form.toAccountId}
                           onChange={(e) => setForm((f) => ({ ...f, toAccountId: e.target.value }))}
                           className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                         >
-                          <option value="">{t("transactions.modal.toAccountPlaceholder")}</option>
+                          <option value="">{t("transactions.modal?.toAccountPlaceholder") || "Select receiving account"}</option>
                           {accounts
                             .filter((a) => a.id !== form.accountId)
                             .map((a) => (
@@ -908,13 +905,15 @@ export function TransactionsScreen() {
 
                     {form.type !== "transfer" && (
                       <label className="flex flex-col gap-2">
-                        <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.modal.category")}</span>
+                        <span className="text-sm font-semibold text-[var(--color-text-strong)]">
+                          {t("transactions.category") || t("transactions.modal.category")}
+                        </span>
                         <select
                           value={form.categoryId}
                           onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
                           className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                         >
-                          <option value="">{t("transactions.modal.categoryPlaceholder")}</option>
+                          <option value="">{t("transactions.modal?.categoryPlaceholder") || "Select category"}</option>
                           {categories
                             .filter((c) => (form.type === "income" ? c.type === "income" : c.type === "expense"))
                             .map((c) => (
@@ -927,7 +926,9 @@ export function TransactionsScreen() {
                     )}
 
                     <label className="flex flex-col gap-2">
-                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.modal.amount")}</span>
+                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">
+                        {t("transactions.amount") || t("transactions.modal.amount")}
+                      </span>
                       <input
                         type="number"
                         step="0.01"
@@ -939,14 +940,18 @@ export function TransactionsScreen() {
                     </label>
 
                     <label className="flex flex-col gap-2">
-                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.currency")}</span>
+                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">
+                        {t("transactions.currency")}
+                      </span>
                       <div className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm">
                         {accountCurrency(form.accountId) || "—"}
                       </div>
                     </label>
 
                     <label className="flex flex-col gap-2">
-                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.modal.date")}</span>
+                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">
+                        {t("transactions.date") || t("transactions.modal.date")}
+                      </span>
                       <input
                         type="date"
                         value={form.occurredAt}
@@ -957,7 +962,9 @@ export function TransactionsScreen() {
                     </label>
 
                     <label className="flex flex-col gap-2 md:col-span-2">
-                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">{t("transactions.modal.note")}</span>
+                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">
+                        {t("transactions.note") || t("transactions.modal.note")}
+                      </span>
                       <textarea
                         value={form.note}
                         onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
@@ -1001,6 +1008,6 @@ export function TransactionsScreen() {
           </div>
         </Dialog>
       </Transition>
-    </ProtectedShell>
+    </>
   );
 }
