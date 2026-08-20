@@ -3,9 +3,30 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CalendarPage from "../app/(protected)/calendar/page";
 
+import { QueryProvider } from "../components/query-provider";
+import { AppShell } from "../components/app-shell";
+import { getQueryClient } from "../lib/query-client";
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/calendar",
+  useRouter: () => ({
+    replace: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
 vi.mock("../components/protected-shell", () => ({
   ProtectedShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
+
 
 vi.mock("../components/i18n-provider", () => ({
   useI18n: (() => {
@@ -58,6 +79,9 @@ function dateKey(date: Date) {
 
 describe("Calendar mobile month flow", () => {
   beforeEach(() => {
+    const qc = getQueryClient();
+    qc.clear();
+    qc.setDefaultOptions({ queries: { retry: false } });
     localStorage.clear();
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
@@ -121,12 +145,22 @@ describe("Calendar mobile month flow", () => {
     );
   });
 
+  function renderCalendar() {
+    return render(
+      <QueryProvider>
+        <AppShell>
+          <CalendarPage />
+        </AppShell>
+      </QueryProvider>,
+    );
+  }
+
   it("passes exact mobile activity into an accessible day cell and opens full day detail", async () => {
     const user = userEvent.setup();
     const now = new Date();
     const target = new Date(now.getFullYear(), now.getMonth(), 12);
     const monthName = target.toLocaleDateString("en-US", { month: "long" });
-    render(<CalendarPage />);
+    renderCalendar();
 
     const day = await screen.findByRole("button", {
       name: new RegExp(`${monthName} 12.*3 Expense.*2 Income`),
@@ -141,7 +175,7 @@ describe("Calendar mobile month flow", () => {
   });
 
   it("keeps the seven-column month grid shrinkable without horizontal scrolling", async () => {
-    render(<CalendarPage />);
+    renderCalendar();
 
     const grid = await waitFor(() => {
       const element = document.querySelector('[data-ui="calendar-month-grid"]');
@@ -152,3 +186,4 @@ describe("Calendar mobile month flow", () => {
     expect(grid).not.toHaveClass("overflow-x-auto");
   });
 });
+

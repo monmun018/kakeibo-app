@@ -23,12 +23,13 @@ describe("Phase 3 shared UI adoption", () => {
     const calendar = source("src/features/calendar/CalendarScreen.tsx");
     const dayDetail = source("src/features/calendar/components/DayDetailPanel.tsx");
 
-    expect(transactions).toContain('components/ui/page-header');
+    expect(transactions).toContain('hooks/use-page-header');
     expect(transactions).toContain('components/ui/transaction-row');
     expect(transactions).toContain('components/ui/empty-state');
-    expect(calendar).toContain('components/ui/page-header');
+    expect(calendar).toContain('hooks/use-page-header');
     expect(dayDetail).toContain('ui/transaction-row');
     expect(dayDetail).toContain('ui/empty-state');
+
   });
 
   it("does not keep the legacy analytics implementation", () => {

@@ -8,8 +8,9 @@ import { Button } from "../../components/button";
 import { ProtectedShell } from "../../components/protected-shell";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
-import { type AccountOption, listAccountOptions } from "../accounts";
-import { type CategoryOption, listCategoryOptions } from "../categories";
+import { usePageHeader } from "../../hooks/use-page-header";
+import { useAccounts, type AccountOption } from "../accounts";
+import { useCategories, type CategoryOption } from "../categories";
 import {
   TransactionFormFields,
   type TransactionFormErrors,
@@ -17,7 +18,7 @@ import {
   type TransactionFormModel,
 } from "./components/TransactionFormFields";
 import type { TransactionType } from "./model";
-import { createTransaction } from "./api";
+import { useCreateTransactionMutation } from "./queries";
 import { formatNumberAmount } from "../../lib/money-format";
 import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
 
@@ -49,6 +50,8 @@ type TxnInput = {
 
 const RECENT_CAPTURE_LIMIT = 10;
 const FIELD_FOCUS_ORDER: TransactionFormFieldKey[] = ["amount", "accountId", "toAccountId", "categoryId"];
+const EMPTY_ACCOUNTS: AccountOption[] = [];
+const EMPTY_CATEGORIES: CategoryOption[] = [];
 
 function currentDateInput() {
   const now = new Date();
@@ -110,9 +113,29 @@ function focusFirstError(errors: TransactionFormErrors) {
 export function NewTransactionScreen() {
   const { t, lang } = useI18n();
   const notification = useNotification();
-  const [accounts, setAccounts] = useState<AccountOption[]>([]);
-  const [categories, setCategories] = useState<CategoryOption[]>([]);
-  const [loadingRefs, setLoadingRefs] = useState(false);
+
+  const { data: rawAccounts = EMPTY_ACCOUNTS, isLoading: loadingAccounts, error: accountsError } = useAccounts();
+  const { data: rawCategories = EMPTY_CATEGORIES, isLoading: loadingCategories, error: categoriesError } = useCategories();
+  const createMutation = useCreateTransactionMutation();
+
+  const accounts: AccountOption[] = useMemo(
+    () => rawAccounts.map((a) => ({ id: a.id, name: a.name, currency: a.currency, icon: a.icon, color: a.color })),
+    [rawAccounts],
+  );
+  const categories: CategoryOption[] = useMemo(
+    () => rawCategories.map((c) => ({ id: c.id, name: c.name, type: c.type, icon: c.icon, color: c.color })),
+    [rawCategories],
+  );
+
+  const loadingRefs = loadingAccounts || loadingCategories;
+  const refError = accountsError || categoriesError;
+
+  usePageHeader(
+    {
+      title: t("transactions.new"),
+    },
+    [t],
+  );
 
   const [rapidForm, setRapidForm] = useState<TransactionFormModel>({
     type: "expense",
@@ -143,26 +166,6 @@ export function NewTransactionScreen() {
     setRapidForm((prev) => ({ ...prev, txnDate: date }));
   }, []);
 
-  useEffect(() => {
-    const loadRefs = async () => {
-      setLoadingRefs(true);
-      setRapidError(null);
-      try {
-        const [acctItems, catItems] = await Promise.all([
-          listAccountOptions(),
-          listCategoryOptions(),
-        ]);
-        setAccounts(acctItems);
-        setCategories(catItems);
-      } catch (err: any) {
-        setRapidError(extractErrorMessage(err, t) || t("transactions.errors.loadRefs"));
-      } finally {
-        setLoadingRefs(false);
-      }
-    };
-    loadRefs();
-  }, [t]);
-
   const accountCurrency = useCallback(
     (id?: string) => accounts.find((account) => account.id === id)?.currency || "",
     [accounts],
@@ -192,7 +195,7 @@ export function NewTransactionScreen() {
     async (input: TxnInput, dateKey: string) => {
       const amount = Number(input.amount || 0);
       if (input.type === "transfer") {
-        await createTransaction({
+        await createMutation.mutateAsync({
           commandKey: generateCommandKey("transfer"),
           type: "transfer",
           accountId: input.accountId,
@@ -205,7 +208,7 @@ export function NewTransactionScreen() {
       }
 
       const currency = accountCurrency(input.accountId).trim().toUpperCase();
-      await createTransaction({
+      await createMutation.mutateAsync({
         commandKey: generateCommandKey("record"),
         type: input.type,
         accountId: input.accountId,
@@ -216,7 +219,7 @@ export function NewTransactionScreen() {
         note: input.note || null,
       });
     },
-    [accountCurrency],
+    [accountCurrency, createMutation],
   );
 
   const clearRapidDraft = () => {
@@ -328,6 +331,9 @@ export function NewTransactionScreen() {
   const summaryNet = summaryIncome - summaryExpense;
   const savedCount = recentCaptures.filter((item) => item.saveState === "saved").length;
   const errorCount = recentCaptures.filter((item) => item.saveState === "error").length;
+  const referenceErrorMessage = refError
+    ? extractErrorMessage(refError, t) || t("transactions.errors.loadRefs")
+    : null;
 
   const rapidStateBadge = (item: RapidCaptureItem) => {
     if (item.saveState === "processing") {
@@ -397,6 +403,7 @@ export function NewTransactionScreen() {
           ) : null}
 
           {loadingRefs ? <div className="rounded-xl border border-[var(--color-border-default)] bg-white px-4 py-3 text-sm text-slate-500">{t("common.loading")}</div> : null}
+          {referenceErrorMessage ? <div className="rounded-xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-700)]">{referenceErrorMessage}</div> : null}
           {rapidError ? <div className="rounded-xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-700)]">{rapidError}</div> : null}
 
           <form onSubmit={handleRapidSubmit}>

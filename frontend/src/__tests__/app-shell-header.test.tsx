@@ -50,4 +50,22 @@ describe("AppShell Persistent Top Header", () => {
     expect(screen.queryByTestId("app-shell-top-header")).not.toBeInTheDocument();
     expect(screen.getByText("Child No Header")).toBeInTheDocument();
   });
+
+  it("renders header content within a centered max-w-7xl container matching page width", () => {
+    render(
+      <QueryProvider>
+        <I18nProvider>
+          <AppShell>
+            <TestChildWithHeader />
+          </AppShell>
+        </I18nProvider>
+      </QueryProvider>,
+    );
+
+    const header = screen.getByTestId("app-shell-top-header");
+    const container = header.querySelector(".max-w-7xl");
+    expect(container).toBeInTheDocument();
+  });
 });
+
+

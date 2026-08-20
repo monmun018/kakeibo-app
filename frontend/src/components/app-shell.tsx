@@ -451,19 +451,21 @@ function ShellFrame({
         {!headerHidden && hasHeaderContent ? (
           <header
             data-testid="app-shell-top-header"
-            className="sticky top-0 z-20 flex h-[72px] shrink-0 items-center justify-between border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/85 px-4 backdrop-blur-md transition-colors sm:px-6 lg:px-8"
+            className="sticky top-0 z-20 flex h-[72px] shrink-0 items-center border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/85 px-4 backdrop-blur-md transition-colors sm:px-6 lg:px-8"
           >
-            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
-              <h1 className="shrink-0 whitespace-nowrap text-lg font-bold tracking-normal text-[var(--color-text-strong)] sm:text-2xl">
-                {headerTitle}
-              </h1>
-              {headerControls ? (
-                <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">{headerControls}</div>
+            <div className="mx-auto flex w-full max-w-7xl items-center justify-between">
+              <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
+                <h1 className="shrink-0 whitespace-nowrap text-lg font-bold tracking-normal text-[var(--color-text-strong)] sm:text-2xl">
+                  {headerTitle}
+                </h1>
+                {headerControls ? (
+                  <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">{headerControls}</div>
+                ) : null}
+              </div>
+              {headerActions ? (
+                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">{headerActions}</div>
               ) : null}
             </div>
-            {headerActions ? (
-              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">{headerActions}</div>
-            ) : null}
           </header>
         ) : null}
 

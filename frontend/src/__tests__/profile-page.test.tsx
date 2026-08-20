@@ -3,6 +3,8 @@ import { render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
+import { QueryProvider } from "../components/query-provider";
+import { getQueryClient } from "../lib/query-client";
 import ProfilePage from "../app/(protected)/profile/page";
 
 const { navigateToSessionExpired } = vi.hoisted(() => ({ navigateToSessionExpired: vi.fn() }));
@@ -24,8 +26,21 @@ vi.mock("../components/notification-provider", () => ({
   }),
 }));
 
+function renderProfilePage() {
+  return render(
+    <QueryProvider>
+      <I18nProvider>
+        <ProfilePage />
+      </I18nProvider>
+    </QueryProvider>,
+  );
+}
+
 describe("ProfilePage", () => {
   beforeEach(() => {
+    const qc = getQueryClient();
+    qc.clear();
+    qc.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } });
     localStorage.clear();
     localStorage.setItem("session-marker", "preserved");
     navigateToSessionExpired.mockClear();
@@ -47,11 +62,7 @@ describe("ProfilePage", () => {
       }),
     );
 
-    const view = render(
-      <I18nProvider>
-        <ProfilePage />
-      </I18nProvider>,
-    );
+    const view = renderProfilePage();
 
     await waitFor(() => expect(view.getByRole("heading", { name: /set password/i })).toBeInTheDocument());
     expect(view.queryByLabelText(/current password/i)).not.toBeInTheDocument();
@@ -74,11 +85,7 @@ describe("ProfilePage", () => {
       }),
     );
 
-    const view = render(
-      <I18nProvider>
-        <ProfilePage />
-      </I18nProvider>,
-    );
+    const view = renderProfilePage();
 
     await waitFor(() => expect(view.getByRole("heading", { name: /change password/i })).toBeInTheDocument());
     expect(view.getByLabelText(/current password/i)).toBeInTheDocument();
@@ -86,36 +93,38 @@ describe("ProfilePage", () => {
 
   it("reads and updates the profile through same-origin BFF requests without browser authorization", async () => {
     const user = userEvent.setup();
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method || "GET";
+      if (method === "PATCH") {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              id: "user-id",
+              email: "user@example.com",
+              name: "After",
+              googleLinked: false,
+              hasPassword: true,
+            }),
+        };
+      }
+      return {
         ok: true,
         status: 200,
-        text: async () => JSON.stringify({
-          id: "user-id",
-          email: "user@example.com",
-          name: "Before",
-          googleLinked: false,
-          hasPassword: true,
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        text: async () => JSON.stringify({
-          id: "user-id",
-          email: "user@example.com",
-          name: "After",
-          googleLinked: false,
-          hasPassword: true,
-        }),
-      });
+        text: async () =>
+          JSON.stringify({
+            id: "user-id",
+            email: "user@example.com",
+            name: "Before",
+            googleLinked: false,
+            hasPassword: true,
+          }),
+      };
+    });
     vi.stubGlobal("fetch", fetchMock);
 
-    const view = render(
-      <I18nProvider>
-        <ProfilePage />
-      </I18nProvider>,
-    );
+    const view = renderProfilePage();
 
     const name = await view.findByLabelText(/display name/i);
     await waitFor(() => expect(name).toHaveValue("Before"));
@@ -123,7 +132,7 @@ describe("ProfilePage", () => {
     await user.type(name, "After");
     await user.click(view.getAllByRole("button", { name: /save profile/i })[1]);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     for (const [url, init] of fetchMock.mock.calls) {
       expect(url).toBe("/api/bff/users/me");
       expect(init).toMatchObject({ credentials: "same-origin" });
@@ -143,7 +152,7 @@ describe("ProfilePage", () => {
       text: async () => JSON.stringify({ error: { code: "FEATURE_TEMP_DISABLED" } }),
     }));
 
-    const view = render(<I18nProvider><ProfilePage /></I18nProvider>);
+    const view = renderProfilePage();
 
     expect(await view.findByText(/feature temporarily unavailable/i)).toBeInTheDocument();
     expect(navigateToSessionExpired).not.toHaveBeenCalled();
@@ -167,7 +176,7 @@ describe("ProfilePage", () => {
       });
     vi.stubGlobal("fetch", fetchMock);
 
-    const view = render(<I18nProvider><ProfilePage /></I18nProvider>);
+    const view = renderProfilePage();
     const name = await view.findByLabelText(/display name/i);
     await waitFor(() => expect(name).toHaveValue("Before"));
     await user.clear(name);
@@ -182,7 +191,7 @@ describe("ProfilePage", () => {
   it("localizes a rejected profile read without exposing the raw transport error", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("raw socket exploded")));
 
-    const view = render(<I18nProvider><ProfilePage /></I18nProvider>);
+    const view = renderProfilePage();
 
     expect(await view.findByText(/cannot connect to the system/i)).toBeInTheDocument();
     expect(view.queryByText(/raw socket exploded/i)).not.toBeInTheDocument();
@@ -200,7 +209,7 @@ describe("ProfilePage", () => {
       })
       .mockRejectedValueOnce(new TypeError("raw patch exploded")));
 
-    const view = render(<I18nProvider><ProfilePage /></I18nProvider>);
+    const view = renderProfilePage();
     const name = await view.findByLabelText(/display name/i);
     await waitFor(() => expect(name).toHaveValue("Before"));
     await user.clear(name);

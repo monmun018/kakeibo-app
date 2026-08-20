@@ -23,3 +23,8 @@ export async function listCalendarDay(params: CalendarDayQuery): Promise<Calenda
 
   return bffRequest<CalendarDayResponse>(`/reports/calendar-day?${query.toString()}`);
 }
+
+export async function getCalendarSummary(month: string): Promise<CalendarMonthResponse> {
+  return listCalendarMonth({ month });
+}
+

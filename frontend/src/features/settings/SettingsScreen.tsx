@@ -2,7 +2,7 @@
 
 import { Dialog, Transition } from "@headlessui/react";
 import Link from "next/link";
-import { Fragment, FormEvent, ReactNode, useEffect, useState, useCallback } from "react";
+import { Fragment, FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import {
   BellRing,
   CalendarDays,
@@ -24,30 +24,27 @@ import {
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
-import { ProtectedShell } from "../../components/protected-shell";
-import { CompactHeader } from "../../components/ui/page-header";
 import { Surface } from "../../components/ui/surface";
 import { ToggleSwitch } from "../../components/ui/toggle-switch";
 import { getCategoryIcon } from "../../lib/category-icons";
 import { extractErrorMessage } from "../../lib/api-error";
 import { applyThemeToDocument, loadAppSettings, saveAppSettings, type AppSettings } from "../../lib/app-settings";
 import type { Locale } from "../../i18n/translations";
+import { usePageHeader } from "../../hooks/use-page-header";
 import {
-  getProfile,
-  updateProfile,
-  updatePassword,
-  updateBaseCurrency,
-} from "./api";
-import type { Profile } from "./model";
+  useUserSettings,
+  useUpdateSettingsMutation,
+  useUpdateProfileMutation,
+} from "./queries";
 import {
-  listCategories,
-  createCategory,
-  updateCategory,
-  deleteCategory,
+  useCategories,
+  useCreateCategoryMutation,
+  useUpdateCategoryMutation,
+  useDeleteCategoryMutation,
   type Category,
 } from "../categories";
 
-const currencyOptions = ["VND", "JPY", "USD"];
+const currencyOptions = ["VND", "JPY", "USD"] as const;
 const languageOptions: Array<{ id: Locale; label: string }> = [
   { id: "vi", label: "Tiếng Việt" },
   { id: "en", label: "English" },
@@ -141,65 +138,79 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/**
+ * SettingsScreen component provides configuration of user preferences, currency,
+ * theme, locale, profile display names, and category management.
+ */
 export function SettingsScreen() {
   const { lang, setLang, t } = useI18n();
   const notification = useNotification();
+
+  const { data: profile } = useUserSettings();
+  const updateSettingsMutation = useUpdateSettingsMutation();
+  const updateProfileMutation = useUpdateProfileMutation();
+
+  const { data: allCategories = [], isLoading: loadingIncome } = useCategories();
+  const createCategoryMutation = useCreateCategoryMutation();
+  const updateCategoryMutation = useUpdateCategoryMutation();
+  const deleteCategoryMutation = useDeleteCategoryMutation();
+
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
   const [baseCurrency, setBaseCurrency] = useState(settings.preferredCurrency);
   const [currencyOpen, setCurrencyOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const [savingCurrency, setSavingCurrency] = useState(false);
 
-  // Profile state
-  const [profile, setProfile] = useState<Profile | null>(null);
+  // Profile inline editing state
   const [editingProfile, setEditingProfile] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Password state
-  const [pwdForm, setPwdForm] = useState({ currentPassword: "", newPassword: "" });
-  const [savingPassword, setSavingPassword] = useState(false);
-
   // Income Categories state
   const [showIncomeModal, setShowIncomeModal] = useState(false);
-  const [incomeCategories, setIncomeCategories] = useState<Category[]>([]);
-  const [loadingIncome, setLoadingIncome] = useState(false);
   const [editingIncomeCat, setEditingIncomeCat] = useState<Category | null>(null);
   const [incomeCatName, setIncomeCatName] = useState("");
   const [incomeCatIcon, setIncomeCatIcon] = useState("dots");
+
+  const incomeCategories = useMemo(
+    () => allCategories.filter((c) => c.type === "income"),
+    [allCategories],
+  );
 
   useEffect(() => {
     applyThemeToDocument(settings.theme);
     saveAppSettings(settings);
   }, [settings]);
 
-  const loadUserProfile = useCallback(async () => {
-    try {
-      const res = await getProfile();
-      setProfile(res);
-      setNameInput(res.name || "");
-      if (res.baseCurrency) {
-        setBaseCurrency(res.baseCurrency);
-        setSettings((curr) => ({ ...curr, preferredCurrency: res.baseCurrency! }));
-      }
-    } catch {
-      // Best effort
-    }
-  }, []);
-
+  // Synchronize profile data into settings when loaded
   useEffect(() => {
-    loadUserProfile();
-  }, [loadUserProfile]);
+    if (profile) {
+      if (profile.name) {
+        setNameInput(profile.name);
+      }
+      if (profile.baseCurrency) {
+        setBaseCurrency(profile.baseCurrency);
+        setSettings((curr) => ({ ...curr, preferredCurrency: profile.baseCurrency! }));
+      }
+    }
+  }, [profile]);
+
+  usePageHeader(
+    {
+      title: t("nav.settings"),
+    },
+    [t],
+  );
 
   const saveBaseCurrency = async (currency: string) => {
     setSavingCurrency(true);
     try {
-      await updateBaseCurrency({ baseCurrency: currency });
+      await updateSettingsMutation.mutateAsync({ baseCurrency: currency });
       setBaseCurrency(currency);
       setSettings((current) => ({ ...current, preferredCurrency: currency }));
       setCurrencyOpen(false);
       notification.success(t("settingsPage.currencySaved"));
-    } catch (reason) {
+    } catch (reason: unknown) {
       notification.error(extractErrorMessage(reason, t) || t("settingsPage.currencyError"));
     } finally {
       setSavingCurrency(false);
@@ -210,49 +221,18 @@ export function SettingsScreen() {
     e.preventDefault();
     setSavingProfile(true);
     try {
-      const res = await updateProfile({ name: nameInput.trim() });
-      setProfile(res);
+      await updateProfileMutation.mutateAsync({ name: nameInput.trim() });
       setEditingProfile(false);
       notification.success(t("profile.status.profileUpdated"));
-    } catch (err: any) {
+    } catch (err: unknown) {
       notification.error(extractErrorMessage(err, t) || t("profile.errors.updateProfile"));
     } finally {
       setSavingProfile(false);
     }
   };
 
-  const handlePasswordSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setSavingPassword(true);
-    try {
-      await updatePassword({
-        currentPassword: pwdForm.currentPassword,
-        newPassword: pwdForm.newPassword,
-      });
-      notification.success(t("profile.status.passwordUpdated"));
-      setPwdForm({ currentPassword: "", newPassword: "" });
-    } catch (err: any) {
-      notification.error(extractErrorMessage(err, t) || t("profile.errors.updatePassword"));
-    } finally {
-      setSavingPassword(false);
-    }
-  };
-
-  const loadIncomeCategories = async () => {
-    setLoadingIncome(true);
-    try {
-      const all = await listCategories();
-      setIncomeCategories(all.filter((c) => c.type === "income"));
-    } catch {
-      // Best effort
-    } finally {
-      setLoadingIncome(false);
-    }
-  };
-
   const openIncomeCategories = () => {
     setShowIncomeModal(true);
-    loadIncomeCategories();
   };
 
   const handleSaveIncomeCat = async (e: FormEvent) => {
@@ -260,14 +240,17 @@ export function SettingsScreen() {
     if (!incomeCatName.trim()) return;
     try {
       if (editingIncomeCat) {
-        await updateCategory(editingIncomeCat.id, {
-          name: incomeCatName.trim(),
-          type: "income",
-          icon: incomeCatIcon,
+        await updateCategoryMutation.mutateAsync({
+          id: editingIncomeCat.id,
+          data: {
+            name: incomeCatName.trim(),
+            type: "income",
+            icon: incomeCatIcon,
+          },
         });
         notification.success(t("categoriesPage.status.updated"));
       } else {
-        await createCategory({
+        await createCategoryMutation.mutateAsync({
           name: incomeCatName.trim(),
           type: "income",
           icon: incomeCatIcon,
@@ -277,8 +260,7 @@ export function SettingsScreen() {
       }
       setEditingIncomeCat(null);
       setIncomeCatName("");
-      await loadIncomeCategories();
-    } catch (err: any) {
+    } catch (err: unknown) {
       notification.error(extractErrorMessage(err, t) || t("categoriesPage.errors.save"));
     }
   };
@@ -286,143 +268,136 @@ export function SettingsScreen() {
   const handleDeleteIncomeCat = async (cat: Category) => {
     if (!confirm(t("categoriesPage.confirmDelete").replace("%s", cat.name))) return;
     try {
-      await deleteCategory(cat.id);
-      await loadIncomeCategories();
+      await deleteCategoryMutation.mutateAsync(cat.id);
       notification.success(t("categoriesPage.status.deleted"));
-    } catch (err: any) {
+    } catch (err: unknown) {
       notification.error(extractErrorMessage(err, t) || t("categoriesPage.errors.delete"));
     }
   };
 
   const currentLanguage = languageOptions.find((option) => option.id === lang)?.label || "English";
   const iconClass = "h-4 w-4";
-  const heroName = profile?.name?.trim() || nameInput.trim() || "User";
-  const heroEmail = profile?.email || "—";
 
   return (
-    <ProtectedShell title={t("nav.settings")} hideContentHeader>
-      <div className="mx-auto w-full max-w-2xl space-y-6">
-        <CompactHeader title={t("settingsPage.title")} />
-
-        {/* Profile Card */}
-        <Surface padding="none" className="overflow-hidden">
-          <div className="flex items-center justify-between p-5">
-            <div className="flex items-center gap-3.5">
-              <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-lg font-bold text-white shadow-xs">
-                <UserRound className="h-6 w-6" aria-hidden="true" />
-              </span>
-              <div>
-                <h2 className="text-base font-bold text-[var(--color-text-strong)]">{t("settingsPage.profileTitle")}</h2>
-                <p className="text-xs text-[var(--color-text-muted)]">{t("settingsPage.profileDescription")}</p>
-              </div>
+    <div className="mx-auto w-full max-w-2xl space-y-6">
+      {/* Profile Card */}
+      <Surface padding="none" className="overflow-hidden">
+        <div className="flex items-center justify-between p-5">
+          <div className="flex items-center gap-3.5">
+            <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-lg font-bold text-white shadow-xs">
+              <UserRound className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="text-base font-bold text-[var(--color-text-strong)]">{t("settingsPage.profileTitle")}</h2>
+              <p className="text-xs text-[var(--color-text-muted)]">{t("settingsPage.profileDescription")}</p>
             </div>
-            <Link
-              href="/profile"
-              className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-xs font-semibold text-[var(--color-text-strong)] shadow-xs transition hover:bg-[var(--color-surface-muted)]"
-            >
-              {t("settingsPage.manageProfile")}
-            </Link>
           </div>
-
-          {editingProfile && (
-            <form onSubmit={handleProfileSubmit} className="border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-5">
-              <label className="block">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                  {t("profile.displayName")}
-                </span>
-                <input
-                  type="text"
-                  required
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  placeholder={t("profile.displayNamePlaceholder")}
-                  className="mt-1 h-9 w-full rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-sm text-[var(--color-text-strong)] outline-none focus:border-[var(--color-primary-400)]"
-                />
-              </label>
-              <div className="mt-3 flex justify-end gap-2">
-                <Button type="button" variant="secondary" size="sm" onClick={() => setEditingProfile(false)}>
-                  {t("common.cancel")}
-                </Button>
-                <Button type="submit" variant="primary" size="sm" loading={savingProfile}>
-                  {t("common.save")}
-                </Button>
-              </div>
-            </form>
-          )}
-        </Surface>
-
-        {/* Preferences Section */}
-        <Section title={t("settingsPage.sections.preferences")}>
-          <SettingRow
-            icon={<Coins className={iconClass} />}
-            title={t("settingsPage.baseCurrency")}
-            subtitle={baseCurrency}
-            onClick={() => setCurrencyOpen(true)}
-          />
-          <SettingRow
-            icon={<Globe className={iconClass} />}
-            title={t("settingsPage.language")}
-            subtitle={currentLanguage}
-            onClick={() => setLanguageOpen(true)}
-          />
-          <SettingRow
-            icon={<Moon className={iconClass} />}
-            title={t("settingsPage.darkTheme")}
-            subtitle={t("settingsPage.savedOnDevice")}
-            trailing={
-              <ToggleSwitch
-                checked={settings.theme === "dark"}
-                onChange={(checked) => setSettings((current) => ({ ...current, theme: checked ? "dark" : "light" }))}
-                aria-label={t("settingsPage.darkTheme")}
-              />
-            }
-          />
-        </Section>
-
-        {/* Categories Management Section */}
-        <Section title={t("nav.categories")}>
-          <SettingRow
-            icon={<Tag className={iconClass} />}
-            title={t("categoriesPage.incomeSection") || "Income categories"}
-            subtitle={t("categoriesPage.description") || "Manage income types"}
-            onClick={openIncomeCategories}
-          />
-        </Section>
-
-        {/* Notifications Section */}
-        <Section title={t("settingsPage.sections.notifications")}>
-          <SettingRow icon={<BellRing className={iconClass} />} title={t("settingsPage.budgetAlerts")} subtitle={t("settingsPage.budgetAlertsDescription")} comingSoon />
-          <SettingRow icon={<CalendarDays className={iconClass} />} title={t("settingsPage.dailyReminder")} comingSoon />
-          <SettingRow icon={<CalendarDays className={iconClass} />} title={t("settingsPage.weeklySummary")} comingSoon />
-          <SettingRow icon={<BellRing className={iconClass} />} title={t("settingsPage.cardReminder")} comingSoon />
-        </Section>
-
-        {/* Security Section */}
-        <Section title={t("settingsPage.sections.security")}>
-          <SettingRow
-            icon={<KeyRound className={iconClass} />}
-            title={t("settingsPage.changePassword")}
-            subtitle={t("settingsPage.changePasswordDescription")}
+          <Link
             href="/profile"
-          />
-          <SettingRow icon={<ShieldCheck className={iconClass} />} title={t("settingsPage.twoFactor")} comingSoon />
-          <SettingRow icon={<LockKeyhole className={iconClass} />} title={t("settingsPage.appLock")} comingSoon />
-        </Section>
+            className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-xs font-semibold text-[var(--color-text-strong)] shadow-xs transition hover:bg-[var(--color-surface-muted)]"
+          >
+            {t("settingsPage.manageProfile")}
+          </Link>
+        </div>
 
-        {/* Data & Account Section */}
-        <Section title={t("settingsPage.sections.dataAccount")}>
-          <SettingRow icon={<Sparkles className={iconClass} />} title={t("settingsPage.premium")} comingSoon />
-          <SettingRow icon={<Download className={iconClass} />} title={t("settingsPage.exportData")} comingSoon />
-          <SettingRow icon={<Trash2 className={iconClass} />} title={t("settingsPage.deleteAccount")} subtitle={t("settingsPage.deleteAccountDescription")} comingSoon danger />
-        </Section>
+        {editingProfile && (
+          <form onSubmit={handleProfileSubmit} className="border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-5">
+            <label className="block">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+                {t("profile.displayName")}
+              </span>
+              <input
+                type="text"
+                required
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder={t("profile.displayNamePlaceholder")}
+                className="mt-1 h-9 w-full rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-sm text-[var(--color-text-strong)] outline-none focus:border-[var(--color-primary-400)]"
+              />
+            </label>
+            <div className="mt-3 flex justify-end gap-2">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setEditingProfile(false)}>
+                {t("common.cancel")}
+              </Button>
+              <Button type="submit" variant="primary" size="sm" loading={savingProfile}>
+                {t("common.save")}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Surface>
 
-        {/* Information */}
-        <Section title={t("settingsPage.sections.information")}>
-          <SettingRow icon={<FileText className={iconClass} />} title={t("settingsPage.version")} subtitle="Kakeibo v2.0" />
-          <SettingRow icon={<FileText className={iconClass} />} title={t("settingsPage.terms")} comingSoon />
-          <SettingRow icon={<ShieldCheck className={iconClass} />} title={t("settingsPage.privacy")} comingSoon />
-        </Section>
-      </div>
+      {/* Preferences Section */}
+      <Section title={t("settingsPage.sections.preferences")}>
+        <SettingRow
+          icon={<Coins className={iconClass} />}
+          title={t("settingsPage.baseCurrency")}
+          subtitle={baseCurrency}
+          onClick={() => setCurrencyOpen(true)}
+        />
+        <SettingRow
+          icon={<Globe className={iconClass} />}
+          title={t("settingsPage.language")}
+          subtitle={currentLanguage}
+          onClick={() => setLanguageOpen(true)}
+        />
+        <SettingRow
+          icon={<Moon className={iconClass} />}
+          title={t("settingsPage.darkTheme")}
+          subtitle={t("settingsPage.savedOnDevice")}
+          trailing={
+            <ToggleSwitch
+              checked={settings.theme === "dark"}
+              onChange={(checked) => setSettings((current) => ({ ...current, theme: checked ? "dark" : "light" }))}
+              aria-label={t("settingsPage.darkTheme")}
+            />
+          }
+        />
+      </Section>
+
+      {/* Categories Management Section */}
+      <Section title={t("nav.categories")}>
+        <SettingRow
+          icon={<Tag className={iconClass} />}
+          title={t("categoriesPage.incomeSection") || "Income categories"}
+          subtitle={t("categoriesPage.description") || "Manage income types"}
+          onClick={openIncomeCategories}
+        />
+      </Section>
+
+      {/* Notifications Section */}
+      <Section title={t("settingsPage.sections.notifications")}>
+        <SettingRow icon={<BellRing className={iconClass} />} title={t("settingsPage.budgetAlerts")} subtitle={t("settingsPage.budgetAlertsDescription")} comingSoon />
+        <SettingRow icon={<CalendarDays className={iconClass} />} title={t("settingsPage.dailyReminder")} comingSoon />
+        <SettingRow icon={<CalendarDays className={iconClass} />} title={t("settingsPage.weeklySummary")} comingSoon />
+        <SettingRow icon={<BellRing className={iconClass} />} title={t("settingsPage.cardReminder")} comingSoon />
+      </Section>
+
+      {/* Security Section */}
+      <Section title={t("settingsPage.sections.security")}>
+        <SettingRow
+          icon={<KeyRound className={iconClass} />}
+          title={t("settingsPage.changePassword")}
+          subtitle={t("settingsPage.changePasswordDescription")}
+          href="/profile"
+        />
+        <SettingRow icon={<ShieldCheck className={iconClass} />} title={t("settingsPage.twoFactor")} comingSoon />
+        <SettingRow icon={<LockKeyhole className={iconClass} />} title={t("settingsPage.appLock")} comingSoon />
+      </Section>
+
+      {/* Data & Account Section */}
+      <Section title={t("settingsPage.sections.dataAccount")}>
+        <SettingRow icon={<Sparkles className={iconClass} />} title={t("settingsPage.premium")} comingSoon />
+        <SettingRow icon={<Download className={iconClass} />} title={t("settingsPage.exportData")} comingSoon />
+        <SettingRow icon={<Trash2 className={iconClass} />} title={t("settingsPage.deleteAccount")} subtitle={t("settingsPage.deleteAccountDescription")} comingSoon danger />
+      </Section>
+
+      {/* Information */}
+      <Section title={t("settingsPage.sections.information")}>
+        <SettingRow icon={<FileText className={iconClass} />} title={t("settingsPage.version")} subtitle="Kakeibo v2.0" />
+        <SettingRow icon={<FileText className={iconClass} />} title={t("settingsPage.terms")} comingSoon />
+        <SettingRow icon={<ShieldCheck className={iconClass} />} title={t("settingsPage.privacy")} comingSoon />
+      </Section>
 
       {/* Currency Modal */}
       <ChoiceDialog
@@ -563,7 +538,7 @@ export function SettingsScreen() {
           </div>
         </Dialog>
       </Transition>
-    </ProtectedShell>
+    </div>
   );
 }
 
@@ -580,6 +555,8 @@ function ChoiceDialog({
   description: string;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
+
   return (
     <Transition show={open} as={Fragment}>
       <Dialog onClose={onClose} className="relative z-50">
@@ -612,7 +589,7 @@ function ChoiceDialog({
               <div className="mt-5 grid gap-2">{children}</div>
               <div className="mt-4 flex justify-end">
                 <Button variant="ghost" onClick={onClose}>
-                  {"Close"}
+                  {t("common.close") || "Close"}
                 </Button>
               </div>
             </Dialog.Panel>

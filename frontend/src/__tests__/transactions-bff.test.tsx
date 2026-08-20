@@ -26,6 +26,9 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/transactions",
 }));
 
+import { AppShell } from "../components/app-shell";
+import { QueryProvider } from "../components/query-provider";
+import { getQueryClient } from "../lib/query-client";
 import TransactionsPage from "../app/(protected)/transactions/page";
 import NewTransactionPage from "../app/(protected)/transactions/new/page";
 
@@ -44,9 +47,20 @@ function requestHeaders(call: unknown[]) {
   return new Headers((call[1] as RequestInit | undefined)?.headers);
 }
 
+function renderWithProviders(ui: React.ReactElement) {
+  return render(
+    <QueryProvider>
+      <AppShell>{ui}</AppShell>
+    </QueryProvider>,
+  );
+}
+
 describe("transaction BFF request contracts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    const qc = getQueryClient();
+    qc.clear();
+    qc.setDefaultOptions({ queries: { retry: false } });
     localStorage.clear();
     window.history.replaceState({}, "", "/transactions");
   });
@@ -65,10 +79,10 @@ describe("transaction BFF request contracts", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const { container } = render(<TransactionsPage />);
+    const { container } = renderWithProviders(<TransactionsPage />);
 
     await screen.findByText("Lunch");
-    expect(container.querySelector('[data-ui="page-header"]')).toBeInTheDocument();
+    expect(screen.getByTestId("app-shell-top-header")).toBeInTheDocument();
     expect(container.querySelector('[data-ui="transaction-row"]')).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
       "/api/bff/accounts", "/api/bff/categories", "/api/bff/transactions?page=0&size=10",
@@ -88,7 +102,7 @@ describe("transaction BFF request contracts", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<TransactionsPage />);
+    renderWithProviders(<TransactionsPage />);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       "/api/bff/transactions?page=2&size=25&from=2026-06-01&to=2026-06-30&type=income",
@@ -107,7 +121,7 @@ describe("transaction BFF request contracts", () => {
       return json({});
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<TransactionsPage />);
+    renderWithProviders(<TransactionsPage />);
     await user.click(await screen.findByRole("button", { name: "Mở giao dịch Lunch" }));
     await user.click(screen.getByRole("button", { name: "transactions.buttons.save" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/bff/transactions/txn-1", expect.objectContaining({ method: "PATCH" })));
@@ -132,7 +146,7 @@ describe("transaction BFF request contracts", () => {
       return json({ transactionId: "new-id" });
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<NewTransactionPage />);
+    renderWithProviders(<NewTransactionPage />);
     await screen.findByRole("option", { name: "Cash (JPY)" });
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "500" } });
     await user.click(screen.getByRole("button", { name: "transactions.rapid.saveNext" }));
@@ -152,19 +166,19 @@ describe("transaction BFF request contracts", () => {
       return json({}, 404);
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<TransactionsPage />);
+    renderWithProviders(<TransactionsPage />);
     await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/tools/import-pdf/start"));
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/import/pdf/"))).toBe(false);
   });
 
   it("shares one login redirect across concurrent transaction 401s while 503 remains in-page", async () => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(json({ error: { code: "SERVICE_UNAVAILABLE" } }, 401))));
-    const first = render(<TransactionsPage />);
+    const first = renderWithProviders(<TransactionsPage />);
     await waitFor(() => expect(navigateToSessionExpired).toHaveBeenCalledTimes(1));
     first.unmount();
 
     vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(json({ error: { code: "SERVICE_UNAVAILABLE" } }, 503))));
-    const { container } = render(<TransactionsPage />);
+    const { container } = renderWithProviders(<TransactionsPage />);
     await screen.findByText(/apiErrors\.fallback\.title/);
     expect(container.querySelector('[data-ui="error-state"]')).toBeInTheDocument();
     expect(navigateToSessionExpired).toHaveBeenCalledTimes(1);

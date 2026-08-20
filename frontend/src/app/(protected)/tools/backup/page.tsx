@@ -1,11 +1,23 @@
-import { Metadata } from 'next';
-import { BackupScreen } from '../../../../features/backup';
+"use client";
 
-export const metadata: Metadata = {
-  title: 'Sao lưu & Phục hồi dữ liệu | Kakeibo',
-  description: 'Đóng gói toàn bộ dữ liệu tài chính hoặc phục hồi từ file ZIP sao lưu',
-};
+import { Breadcrumb } from "../../../../components/breadcrumb";
+import { usePageHeader } from "../../../../hooks/use-page-header";
+import { BackupScreen } from "../../../../features/backup";
 
 export default function BackupPage() {
-  return <BackupScreen />;
+  usePageHeader({
+    title: "Sao lưu & Phục hồi",
+  });
+
+  return (
+    <div className="space-y-4">
+      <Breadcrumb
+        items={[
+          { label: "Công cụ", href: "/tools" },
+          { label: "Sao lưu & Phục hồi" },
+        ]}
+      />
+      <BackupScreen />
+    </div>
+  );
 }

@@ -1,12 +1,16 @@
 "use client";
 
 import { Breadcrumb } from "../../../../components/breadcrumb";
-import { ProtectedShell } from "../../../../components/protected-shell";
+import { usePageHeader } from "../../../../hooks/use-page-header";
 import { ExportScreen } from "../../../../features/export";
 
 export default function ExportPage() {
+  usePageHeader({
+    title: "Export dữ liệu",
+  });
+
   return (
-    <ProtectedShell title="Export dữ liệu" showRouteBreadcrumb={false} hideContentHeader>
+    <div className="space-y-4">
       <Breadcrumb
         items={[
           { label: "Công cụ", href: "/tools" },
@@ -16,6 +20,6 @@ export default function ExportPage() {
       <div className="mt-4">
         <ExportScreen />
       </div>
-    </ProtectedShell>
+    </div>
   );
 }
