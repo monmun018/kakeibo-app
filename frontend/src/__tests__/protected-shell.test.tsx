@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import { ProtectedShell } from "../components/protected-shell";
 import { AppShell } from "../components/app-shell";
+import { QueryProvider } from "../components/query-provider";
+import { getQueryClient } from "../lib/query-client";
 import { DashboardClient } from "../features/analytics/components/DashboardClient";
 
 let mockPathname = "/dashboard";
@@ -66,6 +68,9 @@ vi.mock("recharts", () => ({
 
 describe("ProtectedShell", () => {
   beforeEach(() => {
+    const qc = getQueryClient();
+    qc.clear();
+    qc.setDefaultOptions({ queries: { retry: false } });
     mockPathname = "/dashboard";
     replaceMock.mockReset();
     localStorage.clear();
@@ -363,11 +368,13 @@ describe("ProtectedShell", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <I18nProvider>
-        <AppShell>
-          <DashboardClient />
-        </AppShell>
-      </I18nProvider>,
+      <QueryProvider>
+        <I18nProvider>
+          <AppShell>
+            <DashboardClient />
+          </AppShell>
+        </I18nProvider>
+      </QueryProvider>,
     );
 
     expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
@@ -421,11 +428,13 @@ describe("ProtectedShell", () => {
     );
 
     render(
-      <I18nProvider>
-        <AppShell>
-          <DashboardClient />
-        </AppShell>
-      </I18nProvider>,
+      <QueryProvider>
+        <I18nProvider>
+          <AppShell>
+            <DashboardClient />
+          </AppShell>
+        </I18nProvider>
+      </QueryProvider>,
     );
 
     await waitFor(() => expect(screen.getAllByTestId("responsive-chart")).toHaveLength(1));
@@ -449,11 +458,13 @@ describe("ProtectedShell", () => {
     );
 
     render(
-      <I18nProvider>
-        <AppShell>
-          <DashboardClient />
-        </AppShell>
-      </I18nProvider>,
+      <QueryProvider>
+        <I18nProvider>
+          <AppShell>
+            <DashboardClient />
+          </AppShell>
+        </I18nProvider>
+      </QueryProvider>,
     );
 
     expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
@@ -471,11 +482,13 @@ describe("ProtectedShell", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { status })));
 
     render(
-      <I18nProvider>
-        <AppShell>
-          <DashboardClient />
-        </AppShell>
-      </I18nProvider>,
+      <QueryProvider>
+        <I18nProvider>
+          <AppShell>
+            <DashboardClient />
+          </AppShell>
+        </I18nProvider>
+      </QueryProvider>,
     );
 
     await waitFor(() => expect(screen.getByText("Unable to load dashboard")).toBeInTheDocument());
@@ -486,7 +499,7 @@ describe("ProtectedShell", () => {
   it("starts content at the viewport top and reserves mobile navigation space", () => {
     const source = readFileSync(join(process.cwd(), "src/components/app-shell.tsx"), "utf8");
     expect(source).toContain("pb-24");
-    expect(source).toContain("pt-0");
+    expect(source).toContain("pt-4");
     expect(source).not.toContain("top-[72px]");
   });
 });

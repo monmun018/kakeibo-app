@@ -11,7 +11,7 @@ describe("Phase 3 shared UI adoption", () => {
     const dashboard = source("src/features/analytics/components/DashboardClient.tsx");
     const budgets = source("src/features/budgets/BudgetsScreen.tsx");
 
-    expect(dashboard).toContain('components/ui/page-header');
+    expect(dashboard).toContain('hooks/use-page-header');
     expect(dashboard).toContain('components/ui/transaction-row');
     expect(dashboard).toContain('components/ui/budget-progress');
     expect(dashboard).toContain('components/ui/empty-state');

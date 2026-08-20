@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AlertTriangle, ArrowRight, Plus, Tags, TrendingUp, TrendingDown, Wallet, ShieldAlert } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Skeleton } from "../../../components/skeleton";
@@ -9,11 +9,11 @@ import { useI18n } from "../../../components/i18n-provider";
 import { formatCompactAmount, formatCurrencyAmount, formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { extractErrorMessage, type Translate } from "../../../lib/api-error";
-import { CompactHeader } from "../../../components/ui/page-header";
 import { MonthNavigator } from "../../../components/ui/month-navigator";
 import { TransactionRow } from "../../../components/ui/transaction-row";
 import { BudgetProgress } from "../../../components/ui/budget-progress";
 import { EmptyState, ErrorState } from "../../../components/ui/empty-state";
+import { usePageHeader } from "../../../hooks/use-page-header";
 import {
   buildAttentionItems,
   buildBudgetRisks,
@@ -21,7 +21,7 @@ import {
   buildCumulativeExpense,
   getMonthRange,
 } from "../dashboard-overview-model";
-import { fetchDashboardData } from "../api";
+import { useDashboardData } from "../queries";
 import type { BudgetResponse, DashboardData } from "../model";
 
 function toMonthKey(date: Date) {
@@ -411,10 +411,9 @@ function Empty({ label }: { label: string }) {
   );
 }
 
-function DashboardSkeleton() {
+function DashboardCardsSkeleton() {
   return (
-    <div className="space-y-4">
-      <Skeleton className="h-14 w-full rounded-[14px]" />
+    <div className="mx-auto w-full max-w-7xl space-y-4" data-testid="dashboard-cards-skeleton">
       <Skeleton className="h-24 w-full rounded-[18px]" />
       <div className="grid gap-4 xl:grid-cols-[1.3fr_1fr]">
         <Skeleton className="h-80 w-full rounded-[18px]" />
@@ -434,68 +433,53 @@ export function DashboardClient() {
   const now = useMemo(() => new Date(), []);
   const maxMonth = useMemo(() => toMonthKey(now), [now]);
   const [month, setMonth] = useState(maxMonth);
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const range = useMemo(() => getMonthRange(month, now), [month, now]);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      setLoading(true);
-      setError(null);
-      try {
-        const result = await fetchDashboardData(month, range);
-        if (!cancelled) setData(result);
-      } catch (cause) {
-        if (!cancelled)
-          setError(
-            extractErrorMessage(cause, t) ||
-              (cause instanceof Error ? cause.message : t("dashboardOverview.loadErrorDescription")),
-          );
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [month, range, t]);
+  const { data, isLoading, isError, error } = useDashboardData(month, range);
 
-  if (loading) return <DashboardSkeleton />;
-  if (error || !data)
+  usePageHeader(
+    {
+      title: (
+        <>
+          {t("nav.dashboard")}
+          {data?.profile.name ? <span className="sr-only">{data.profile.name}</span> : null}
+        </>
+      ),
+      controls: <MonthNavigator value={month} max={maxMonth} onChange={setMonth} />,
+      actions: (
+        <Link
+          href="/transactions/new"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
+        >
+          <Plus className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">{t("dashboardOverview.addTransaction")}</span>
+        </Link>
+      ),
+    },
+    [month, maxMonth, data?.profile.name, t],
+  );
+
+  if (isLoading) return <DashboardCardsSkeleton />;
+  if (isError || !data) {
     return (
-      <ErrorState
-        title={t("dashboardOverview.loadError")}
-        description={error ?? t("dashboardOverview.loadErrorDescription")}
-      />
+      <div className="mx-auto w-full max-w-7xl">
+        <ErrorState
+          title={t("dashboardOverview.loadError")}
+          description={
+            error
+              ? extractErrorMessage(error, t) ||
+                (error instanceof Error ? error.message : t("dashboardOverview.loadErrorDescription"))
+              : t("dashboardOverview.loadErrorDescription")
+          }
+        />
+      </div>
     );
+  }
 
   const currency = data.netWorth.baseCurrency || data.monthly.baseCurrency || data.profile.baseCurrency || "VND";
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">
-      <CompactHeader
-        data-dashboard-section="header"
-        title={
-          <>
-            {t("nav.dashboard")}
-            {data.profile.name ? <span className="sr-only">{data.profile.name}</span> : null}
-          </>
-        }
-        controls={<MonthNavigator value={month} max={maxMonth} onChange={setMonth} />}
-        actions={
-          <Link
-            href="/transactions/new"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
-          >
-            <Plus className="h-4 w-4 shrink-0" />
-            <span className="hidden sm:inline">{t("dashboardOverview.addTransaction")}</span>
-          </Link>
-        }
-      />
-
       <FinancialSummaryStrip data={data} currency={currency} t={t} />
 
       <Attention data={data} t={t} />

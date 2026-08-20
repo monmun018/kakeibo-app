@@ -46,7 +46,9 @@ function dateKey(year: number, monthIndex: number, day: number) {
   return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-export function getMonthRange(month: string, now = new Date()) {
+export type MonthRange = { from: string; to: string };
+
+export function getMonthRange(month: string, now = new Date()): MonthRange {
   const [year, monthNumber] = month.split("-").map(Number);
   const monthIndex = monthNumber - 1;
   const lastDay = new Date(year, monthIndex + 1, 0).getDate();

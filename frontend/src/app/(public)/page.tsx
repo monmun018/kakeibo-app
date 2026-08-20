@@ -5,6 +5,7 @@ import { Noto_Sans_JP, Plus_Jakarta_Sans } from "next/font/google";
 import { useRouter } from "next/navigation";
 import { useI18n } from "../../components/i18n-provider";
 import { ApiRequestError, apiRequestError, localizedFetch } from "../../lib/api-error";
+import { clearQueryCache } from "../../lib/query-client";
 
 type AuthResponse = { authenticated: true };
 type AuthMode = "login" | "register";
@@ -206,6 +207,7 @@ export default function LoginPage() {
 
               const auth = payload as Partial<AuthResponse>;
               if (auth.authenticated !== true) throw new Error(t("auth.requestFailed"));
+              clearQueryCache();
               router.replace("/transactions/new");
             } catch (error: unknown) {
               googleAuthLockedRef.current = false;
@@ -278,6 +280,7 @@ export default function LoginPage() {
 
       const auth = payload as Partial<AuthResponse>;
       if (auth.authenticated !== true) throw new Error(t("auth.requestFailed"));
+      clearQueryCache();
       setPassword("");
       router.replace("/transactions/new");
     } catch (error: unknown) {
