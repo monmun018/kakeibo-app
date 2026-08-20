@@ -34,22 +34,19 @@ export function ViewModeProvider({
   initialMode?: ViewMode;
   children: ReactNode;
 }) {
-  const [mode, setModeState] = useState<ViewMode>(() => {
-    if (initialMode) return initialMode;
-    const fromCookie = getCookie(COOKIE_NAME);
-    if (fromCookie === "desktop" || fromCookie === "mobile") return fromCookie;
-    if (typeof window !== "undefined" && window.innerWidth < 1024) return "mobile";
-    return "desktop";
-  });
+  const [mode, setModeState] = useState<ViewMode>(initialMode ?? "desktop");
 
   useEffect(() => {
+    if (initialMode) return;
     const fromCookie = getCookie(COOKIE_NAME);
-    if (fromCookie === "desktop" || fromCookie === "mobile") {
-      if (fromCookie !== mode) {
-        setModeState(fromCookie);
-      }
-    }
-  }, [mode]);
+    const nextMode =
+      fromCookie === "desktop" || fromCookie === "mobile"
+        ? fromCookie
+        : window.innerWidth < 1024
+          ? "mobile"
+          : "desktop";
+    setModeState(nextMode);
+  }, [initialMode]);
 
   const setMode = (nextMode: ViewMode) => {
     setModeState(nextMode);
