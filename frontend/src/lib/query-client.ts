@@ -24,3 +24,9 @@ export function getQueryClient() {
   }
   return browserQueryClient;
 }
+
+export function clearQueryCache() {
+  if (browserQueryClient) {
+    browserQueryClient.clear();
+  }
+}

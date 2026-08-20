@@ -33,6 +33,7 @@ import { ViewModeProvider } from "../hooks/use-view-mode";
 import { NotificationBell } from "./notification-center/NotificationBell";
 import { ViewModeToggle } from "./view-mode-toggle";
 import { useHeaderStore } from "../stores/header-store";
+import { clearQueryCache } from "../lib/query-client";
 
 export type AppShellPageMetadata = {
   title: string;
@@ -532,6 +533,7 @@ export function AppShell({
         body: "{}",
       });
       if (!response.ok) return;
+      clearQueryCache();
       router.replace("/");
       router.refresh();
     } catch {

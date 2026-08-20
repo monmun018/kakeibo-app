@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { type HeaderSlotConfig, useHeaderStore } from "../stores/header-store";
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export function usePageHeader(config: HeaderSlotConfig, deps: unknown[] = []) {
   const setHeader = useHeaderStore((s) => s.setHeader);
   const clearHeader = useHeaderStore((s) => s.clearHeader);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     setHeader(config);
     return () => {
       clearHeader();
