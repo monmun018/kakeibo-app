@@ -32,6 +32,7 @@ import { sidebarPreferenceCookie, SIDEBAR_PREFERENCE_KEY } from "../lib/sidebar-
 import { ViewModeProvider } from "../hooks/use-view-mode";
 import { NotificationBell } from "./notification-center/NotificationBell";
 import { ViewModeToggle } from "./view-mode-toggle";
+import { useHeaderStore } from "../stores/header-store";
 
 export type AppShellPageMetadata = {
   title: string;
@@ -408,6 +409,13 @@ function ShellFrame({
   logout: () => void;
   logoutPending: boolean;
 }) {
+  const headerTitle = useHeaderStore((s) => s.title);
+  const headerControls = useHeaderStore((s) => s.controls);
+  const headerActions = useHeaderStore((s) => s.actions);
+  const headerHidden = useHeaderStore((s) => s.hidden);
+
+  const hasHeaderContent = Boolean(headerTitle || headerControls || headerActions);
+
   return (
     <div
       className="app-shell-bg h-screen overflow-hidden"
@@ -432,16 +440,40 @@ function ShellFrame({
         logoutPending={logoutPending}
       />
 
-      <main
-        data-testid="app-shell"
-        className={`h-screen min-w-0 overflow-y-auto px-4 pb-24 pt-0 md:px-6 md:pb-12 lg:ml-[var(--sidebar-width)] lg:px-8 lg:pb-12 lg:pt-0 ${
+      <div
+        className={`flex h-screen flex-1 flex-col min-w-0 overflow-hidden lg:ml-[var(--sidebar-width)] ${
           sidebarReady ? "" : "lg:invisible"
         } ${
           sidebarTransitionsEnabled ? "transition-[margin] duration-300 ease-out" : "transition-none"
         }`}
       >
-        <div className="mx-auto max-w-[1680px]">{children}</div>
-      </main>
+        {!headerHidden && hasHeaderContent ? (
+          <header
+            data-testid="app-shell-top-header"
+            className="sticky top-0 z-20 flex h-[72px] shrink-0 items-center justify-between border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/85 px-4 backdrop-blur-md transition-colors sm:px-6 lg:px-8"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
+              <h1 className="shrink-0 whitespace-nowrap text-lg font-bold tracking-normal text-[var(--color-text-strong)] sm:text-2xl">
+                {headerTitle}
+              </h1>
+              {headerControls ? (
+                <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">{headerControls}</div>
+              ) : null}
+            </div>
+            {headerActions ? (
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">{headerActions}</div>
+            ) : null}
+          </header>
+        ) : null}
+
+        <main
+          data-testid="app-shell"
+          className="flex-1 min-w-0 overflow-y-auto px-4 pb-24 pt-4 md:px-6 md:pb-12 lg:px-8 lg:pb-12"
+        >
+          <div className="mx-auto max-w-[1680px]">{children}</div>
+        </main>
+      </div>
+
       <MobileBottomNavigation pathname={pathname} />
     </div>
   );

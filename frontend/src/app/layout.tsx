@@ -4,6 +4,7 @@ import { I18nProvider } from "../components/i18n-provider";
 import { NotificationCenter } from "../components/notification-center/NotificationCenter";
 import { NotificationCenterProvider } from "../components/notification-center/notification-center-provider";
 import { NotificationProvider } from "../components/notification-provider";
+import { QueryProvider } from "../components/query-provider";
 import { ThemeProvider } from "../components/theme-provider";
 
 export const metadata = {
@@ -24,14 +25,16 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="min-h-screen bg-[var(--color-bg-canvas)] text-[var(--color-text-strong)]">
         <ThemeProvider>
-          <I18nProvider>
-            <NotificationCenterProvider>
-              <NotificationProvider>
-                {children}
-                <NotificationCenter />
-              </NotificationProvider>
-            </NotificationCenterProvider>
-          </I18nProvider>
+          <QueryProvider>
+            <I18nProvider>
+              <NotificationCenterProvider>
+                <NotificationProvider>
+                  {children}
+                  <NotificationCenter />
+                </NotificationProvider>
+              </NotificationCenterProvider>
+            </I18nProvider>
+          </QueryProvider>
         </ThemeProvider>
       </body>
     </html>
