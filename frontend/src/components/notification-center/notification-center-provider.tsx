@@ -107,9 +107,7 @@ function saveNotifications(items: AppNotification[]) {
 }
 
 export function NotificationCenterProvider({ children }: { children: React.ReactNode }) {
-  const [notifications, setNotifications] = useState<AppNotification[]>(() =>
-    loadStoredNotifications(),
-  );
+  const [notifications, setNotifications] = useState<AppNotification[]>(DEFAULT_NOTIFICATIONS);
   const [isOpen, setIsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
