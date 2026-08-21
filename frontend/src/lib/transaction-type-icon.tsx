@@ -1,3 +1,5 @@
+"use client";
+
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, LucideIcon } from "lucide-react";
 
 export type TransactionType = "income" | "expense" | "transfer";

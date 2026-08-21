@@ -29,6 +29,10 @@ spring:
       simple:
         missing-queues-fatal: false
 
+# The generated frontend client follows the authenticated BFF surface, not direct auth/internal endpoints.
+springdoc:
+  paths-to-exclude: /auth/**,/internal/**,/health/**,/actuator/**,/v3/api-docs/**
+
 kakeibo:
   fx:
     base: VND

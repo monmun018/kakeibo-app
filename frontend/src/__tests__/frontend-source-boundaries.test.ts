@@ -172,7 +172,8 @@ describe("frontend source boundaries", () => {
 
     for (const absolutePath of allProductionSourceFiles) {
       const relPath = relative(absolutePath);
-      if (relPath === "lib/bff-request.ts") {
+      // Orval's generated transport adapter is the single approved non-feature boundary.
+      if (relPath === "lib/bff-request.ts" || relPath === "lib/orval-fetch.ts") {
         continue;
       }
 

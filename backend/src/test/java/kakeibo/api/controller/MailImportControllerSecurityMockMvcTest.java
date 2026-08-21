@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -45,6 +46,11 @@ class MailImportControllerSecurityMockMvcTest {
   @Autowired private MockMvc mockMvc;
   @Autowired private JwtService jwtService;
   @Autowired private MailCandidateCommandService candidates;
+
+  @Test
+  void exposesOpenApiDocumentForClientGeneration() throws Exception {
+    mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk());
+  }
 
   @Test
   void rejectsUnauthenticatedCandidatePatchBeforeCandidateService() throws Exception {
