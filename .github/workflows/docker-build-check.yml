@@ -18,6 +18,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  packages: read
 
 jobs:
   changes:
@@ -78,24 +79,24 @@ jobs:
           amd_services='[]'
 
           add_arm_service() {
-            arm_services="$(jq -c --arg service "$1" --arg context "$2" --arg dockerfile "$3" \
-              '. + [{service: $service, context: $context, dockerfile: $dockerfile}]' <<< "$arm_services")"
+            arm_services="$(jq -c --arg service "$1" --arg image "$2" --arg context "$3" --arg dockerfile "$4" --arg variant "${5:-}" \
+              '. + [{service: $service, image: $image, context: $context, dockerfile: $dockerfile, variant: $variant}]' <<< "$arm_services")"
           }
 
           add_amd_service() {
-            amd_services="$(jq -c --arg service "$1" --arg context "$2" --arg dockerfile "$3" \
-              '. + [{service: $service, context: $context, dockerfile: $dockerfile}]' <<< "$amd_services")"
+            amd_services="$(jq -c --arg service "$1" --arg image "$2" --arg context "$3" --arg dockerfile "$4" --arg variant "${5:-}" \
+              '. + [{service: $service, image: $image, context: $context, dockerfile: $dockerfile, variant: $variant}]' <<< "$amd_services")"
           }
 
           if [ "$include_all" = "true" ] || [ "${BACKEND_CHANGED:-false}" = "true" ]; then
-            add_arm_service backend ./backend ./backend/Dockerfile
+            add_arm_service backend backend ./backend ./backend/Dockerfile
           fi
           if [ "$include_all" = "true" ] || [ "${FRONTEND_CHANGED:-false}" = "true" ]; then
-            add_arm_service frontend ./frontend ./frontend/Dockerfile
+            add_arm_service frontend frontend ./frontend ./frontend/Dockerfile
           fi
           if [ "$include_all" = "true" ] || [ "${RECEIPT_OCR_CHANGED:-false}" = "true" ]; then
-            add_arm_service receipt-ocr-arm ./ocr-service ./ocr-service/Dockerfile.arm
-            add_amd_service receipt-ocr-lambda ./ocr-service ./ocr-service/Dockerfile
+            add_arm_service receipt-ocr-arm receipt-ocr ./ocr-service ./ocr-service/Dockerfile.arm arm
+            add_amd_service receipt-ocr-lambda receipt-ocr ./ocr-service ./ocr-service/Dockerfile lambda
           fi
 
           echo "arm_services={\"include\":$arm_services}" >> "$GITHUB_OUTPUT"
@@ -134,6 +135,28 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve cache ref
+        id: cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          owner="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          repo="$(printf '%s' "${{ github.event.repository.name }}" | tr '[:upper:]' '[:lower:]')"
+          variant="${{ matrix.variant }}"
+          tag_suffix=""
+          if [ -n "$variant" ]; then
+            tag_suffix="-$variant"
+          fi
+          image="ghcr.io/$owner/$repo-${{ matrix.image }}"
+          echo "ref=$image:buildcache$tag_suffix" >> "$GITHUB_OUTPUT"
+
       - name: Build image without push
         uses: docker/build-push-action@v6
         with:
@@ -142,8 +165,9 @@ jobs:
           platforms: linux/arm64
           push: false
           tags: kakeibo/${{ matrix.service }}:build-check
-          cache-from: type=gha,scope=build-check-${{ matrix.service }}
-          cache-to: type=gha,mode=max,scope=build-check-${{ matrix.service }}
+          cache-from: |
+            type=registry,ref=${{ steps.cache.outputs.ref }}
+            type=gha,scope=build-check-${{ matrix.service }}
           provenance: false
           sbom: false
 
@@ -162,6 +186,28 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve cache ref
+        id: cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          owner="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          repo="$(printf '%s' "${{ github.event.repository.name }}" | tr '[:upper:]' '[:lower:]')"
+          variant="${{ matrix.variant }}"
+          tag_suffix=""
+          if [ -n "$variant" ]; then
+            tag_suffix="-$variant"
+          fi
+          image="ghcr.io/$owner/$repo-${{ matrix.image }}"
+          echo "ref=$image:buildcache$tag_suffix" >> "$GITHUB_OUTPUT"
+
       - name: Build image without push
         uses: docker/build-push-action@v6
         with:
@@ -170,8 +216,9 @@ jobs:
           platforms: linux/amd64
           push: false
           tags: kakeibo/${{ matrix.service }}:build-check
-          cache-from: type=gha,scope=build-check-${{ matrix.service }}
-          cache-to: type=gha,mode=max,scope=build-check-${{ matrix.service }}
+          cache-from: |
+            type=registry,ref=${{ steps.cache.outputs.ref }}
+            type=gha,scope=build-check-${{ matrix.service }}
           provenance: false
           sbom: false
 
