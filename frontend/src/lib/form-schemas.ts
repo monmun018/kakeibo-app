@@ -13,7 +13,7 @@ type PasswordSchemaMessages = {
 };
 
 export const profileFormSchema = z.object({
-  name: z.string().trim().max(100),
+  name: z.string().trim().max(120),
 });
 
 export function createTransactionFormSchema(messages: TransactionSchemaMessages = {}) {
