@@ -178,7 +178,8 @@ public class JsonBackupWriter {
         entity.getCounterpartyName(),
         entity.getNote(),
         entity.getPostingStatus(),
-        entity.getCreatedAt());
+        entity.getCreatedAt(),
+        entity.getUpdatedAt());
   }
 
   private BudgetSnapshot toBudgetSnapshot(BudgetEntity entity) {
@@ -233,7 +234,8 @@ public class JsonBackupWriter {
       String counterpartyName,
       String note,
       String postingStatus,
-      OffsetDateTime createdAt) {}
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt) {}
 
   /** Budget entity snapshot format. */
   public record BudgetSnapshot(
