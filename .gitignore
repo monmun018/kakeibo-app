@@ -22,6 +22,7 @@ Thumbs.db
 # Node/JS (frontend)
 node_modules/
 .next/
+next-env.d.ts
 .turbo/
 .vercel/
 dist/
