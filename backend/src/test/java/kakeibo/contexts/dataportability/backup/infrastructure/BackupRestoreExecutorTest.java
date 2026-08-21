@@ -100,6 +100,7 @@ class BackupRestoreExecutorTest {
             "Store",
             "Lunch",
             "posted",
+            null,
             null);
     BudgetSnapshot budget =
         new BudgetSnapshot(
@@ -135,7 +136,10 @@ class BackupRestoreExecutorTest {
 
     verify(accountRepo, atLeastOnce()).save(any(AccountEntity.class));
     verify(categoryRepo, atLeastOnce()).save(any(CategoryEntity.class));
-    verify(transactionRepo, atLeastOnce()).save(any(TransactionEntity.class));
+    org.mockito.ArgumentCaptor<TransactionEntity> txnCaptor =
+        org.mockito.ArgumentCaptor.forClass(TransactionEntity.class);
+    verify(transactionRepo).save(txnCaptor.capture());
+    assertThat(txnCaptor.getValue().getUpdatedAt()).isNotNull();
     verify(budgetRepo, atLeastOnce()).save(any(BudgetEntity.class));
   }
 
@@ -178,5 +182,141 @@ class BackupRestoreExecutorTest {
     RestoreCommitResult result = executor.executeMergeRestore(userId, archive);
 
     assertThat(result.accountsRestored()).isEqualTo(0);
+  }
+
+  @Test
+  @DisplayName("Should insert non-duplicate transactions with non-null updatedAt during MERGE")
+  void shouldExecuteMergeRestoreForTransactions() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    AccountEntity account = new AccountEntity();
+    account.setId(accountId);
+    account.setName("Wallet");
+    account.setUserId(userId);
+
+    AccountSnapshot backupAccount =
+        new AccountSnapshot(
+            accountId,
+            "Wallet",
+            "cash",
+            "JPY",
+            null,
+            null,
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.valueOf(5000),
+            null,
+            null);
+
+    TransactionSnapshot backupTxn =
+        new TransactionSnapshot(
+            UUID.randomUUID(),
+            "expense",
+            BigDecimal.valueOf(1000),
+            "JPY",
+            LocalDate.of(2026, 8, 1),
+            accountId,
+            null,
+            null,
+            "Store",
+            "Lunch",
+            "posted",
+            null,
+            null);
+
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 1, 0, 1, 0, "sha"),
+            List.of(backupAccount),
+            List.of(),
+            List.of(backupTxn),
+            List.of());
+
+    when(accountRepo.findByUserId(userId)).thenReturn(List.of(account));
+    when(accountRepo.findById(accountId)).thenReturn(java.util.Optional.of(account));
+    when(transactionRepo.existsDuplicate(any(), any(), any(), any(), any())).thenReturn(false);
+
+    RestoreCommitResult result = executor.executeMergeRestore(userId, archive);
+
+    assertThat(result.transactionsRestored()).isEqualTo(1);
+    org.mockito.ArgumentCaptor<TransactionEntity> txnCaptor =
+        org.mockito.ArgumentCaptor.forClass(TransactionEntity.class);
+    verify(transactionRepo).save(txnCaptor.capture());
+    assertThat(txnCaptor.getValue().getUpdatedAt()).isNotNull();
+  }
+
+  @Test
+  @DisplayName("Should preserve snapshot updatedAt or fallback to createdAt on clean restore")
+  void shouldPreserveTransactionTimestampsOnCleanRestore() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    OffsetDateTime customCreated = OffsetDateTime.parse("2026-08-01T10:00:00Z");
+    OffsetDateTime customUpdated = OffsetDateTime.parse("2026-08-02T12:00:00Z");
+
+    AccountSnapshot account =
+        new AccountSnapshot(
+            accountId,
+            "Wallet",
+            "cash",
+            "JPY",
+            null,
+            null,
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.valueOf(5000),
+            customCreated,
+            customUpdated);
+
+    TransactionSnapshot txnWithUpdated =
+        new TransactionSnapshot(
+            UUID.randomUUID(),
+            "expense",
+            BigDecimal.valueOf(1000),
+            "JPY",
+            LocalDate.of(2026, 8, 1),
+            accountId,
+            null,
+            null,
+            "Store",
+            "Lunch",
+            "posted",
+            customCreated,
+            customUpdated);
+
+    TransactionSnapshot legacyTxnWithoutUpdated =
+        new TransactionSnapshot(
+            UUID.randomUUID(),
+            "expense",
+            BigDecimal.valueOf(500),
+            "JPY",
+            LocalDate.of(2026, 8, 2),
+            accountId,
+            null,
+            null,
+            "Cafe",
+            "Coffee",
+            "posted",
+            customCreated,
+            null);
+
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 1, 0, 2, 0, "sha"),
+            List.of(account),
+            List.of(),
+            List.of(txnWithUpdated, legacyTxnWithoutUpdated),
+            List.of());
+
+    RestoreCommitResult result = executor.executeCleanRestore(userId, archive);
+
+    assertThat(result.transactionsRestored()).isEqualTo(2);
+    org.mockito.ArgumentCaptor<TransactionEntity> txnCaptor =
+        org.mockito.ArgumentCaptor.forClass(TransactionEntity.class);
+    verify(transactionRepo, org.mockito.Mockito.times(2)).save(txnCaptor.capture());
+    List<TransactionEntity> savedTxns = txnCaptor.getAllValues();
+    assertThat(savedTxns.get(0).getCreatedAt()).isEqualTo(customCreated);
+    assertThat(savedTxns.get(0).getUpdatedAt()).isEqualTo(customUpdated);
+    assertThat(savedTxns.get(1).getCreatedAt()).isEqualTo(customCreated);
+    assertThat(savedTxns.get(1).getUpdatedAt()).isEqualTo(customCreated);
   }
 }

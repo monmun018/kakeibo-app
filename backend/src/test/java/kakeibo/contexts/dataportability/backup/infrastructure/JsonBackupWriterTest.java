@@ -8,6 +8,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +82,8 @@ class JsonBackupWriterTest {
     transaction.setAmount(BigDecimal.valueOf(1500));
     transaction.setCurrency("JPY");
     transaction.setTxnDate(LocalDate.of(2026, 8, 1));
+    transaction.setCreatedAt(OffsetDateTime.parse("2026-08-01T10:00:00Z"));
+    transaction.setUpdatedAt(OffsetDateTime.parse("2026-08-01T12:00:00Z"));
     when(transactionRepo.findByUserId(userId)).thenReturn(List.of(transaction));
 
     BudgetEntity budget = new BudgetEntity();
@@ -119,5 +122,9 @@ class JsonBackupWriterTest {
     assertThat(entries).containsKey("categories.json");
     assertThat(entries).containsKey("transactions.json");
     assertThat(entries).containsKey("budgets.json");
+
+    String txnsJson =
+        new String(entries.get("transactions.json"), java.nio.charset.StandardCharsets.UTF_8);
+    assertThat(txnsJson).contains("2026-08-01T12:00:00Z");
   }
 }

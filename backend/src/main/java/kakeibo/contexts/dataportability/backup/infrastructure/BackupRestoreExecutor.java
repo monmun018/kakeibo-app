@@ -137,6 +137,8 @@ public class BackupRestoreExecutor {
       t.setNote(s.note());
       t.setPostingStatus(s.postingStatus() != null ? s.postingStatus() : "posted");
       t.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
+      t.setUpdatedAt(
+          s.updatedAt() != null ? s.updatedAt() : (s.createdAt() != null ? s.createdAt() : now));
       transactionRepo.save(t);
       transactionsRestored++;
     }
@@ -296,6 +298,8 @@ public class BackupRestoreExecutor {
       t.setNote(s.note());
       t.setPostingStatus(s.postingStatus() != null ? s.postingStatus() : "posted");
       t.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
+      t.setUpdatedAt(
+          s.updatedAt() != null ? s.updatedAt() : (s.createdAt() != null ? s.createdAt() : now));
       transactionRepo.save(t);
       transactionsRestored++;
     }
