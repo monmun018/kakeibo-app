@@ -18,6 +18,7 @@ import {
   getMoneyFractionMode,
 } from "../../lib/money-format";
 import { extractErrorMessage } from "../../lib/api-error";
+import { monthKey } from "../../lib/date-utils";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { useBudgets, useSaveBudgetMutation } from "./queries";
 import {
@@ -34,11 +35,6 @@ const FAST_SAVE_THRESHOLD_MS = 300;
 const MIN_PROCESSING_VISIBLE_MS = 500;
 const SUCCESS_VISIBLE_MS = 800;
 const ROW_SUCCESS_HIGHLIGHT_MS = 3000;
-
-function currentMonth() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-}
 
 function monthToDate(month: string) {
   return month ? `${month}-01` : "";
@@ -67,7 +63,7 @@ const EMPTY_BUDGETS: Budget[] = [];
 export function BudgetsScreen() {
   const { t } = useI18n();
   const notification = useNotification();
-  const [month, setMonth] = useState(currentMonth());
+  const [month, setMonth] = useState(monthKey());
 
   const categoriesQuery = useCategories();
   const budgetsQuery = useBudgets(month);

@@ -21,6 +21,8 @@ import type { TransactionType } from "./model";
 import { useCreateTransactionMutation } from "./queries";
 import { formatNumberAmount } from "../../lib/money-format";
 import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
+import { toDateInputValue } from "../../lib/date-utils";
+import { createTransactionFormSchema } from "../../lib/form-schemas";
 
 type RapidCaptureState = "processing" | "saved" | "error";
 
@@ -39,14 +41,10 @@ type RapidCaptureItem = {
   createdAt: number;
 };
 
-type TxnInput = {
-  type: TransactionType;
-  accountId: string;
-  toAccountId: string;
-  categoryId: string;
-  amount: string;
-  note: string;
-};
+type TxnInput = Pick<
+  TransactionFormModel,
+  "type" | "accountId" | "toAccountId" | "categoryId" | "amount" | "txnDate" | "note"
+>;
 
 const RECENT_CAPTURE_LIMIT = 10;
 const FIELD_FOCUS_ORDER: TransactionFormFieldKey[] = ["amount", "accountId", "toAccountId", "categoryId"];
@@ -54,11 +52,7 @@ const EMPTY_ACCOUNTS: AccountOption[] = [];
 const EMPTY_CATEGORIES: CategoryOption[] = [];
 
 function currentDateInput() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return toDateInputValue();
 }
 
 function createRowId() {
@@ -186,24 +180,40 @@ export function NewTransactionScreen() {
     [accounts],
   );
 
+  const transactionSchema = useMemo(
+    () =>
+      createTransactionFormSchema({
+        accountRequired: t("transactions.errors.accountRequired"),
+        amountInvalid: t("transactions.errors.amountInvalid"),
+        categoryRequired: t("transactions.errors.categoryRequired"),
+        toAccountRequired: t("transactions.errors.toAccountRequired"),
+      }),
+    [t],
+  );
+
   const validateInput = useCallback(
     (input: TxnInput) => {
-      const amount = Number(input.amount || 0);
       const next: TransactionFormErrors = {};
-      if (!input.accountId) next.accountId = t("transactions.errors.accountRequired");
-      if (input.type === "transfer") {
-        if (!input.toAccountId || input.toAccountId === input.accountId) {
-          next.toAccountId = t("transactions.errors.toAccountRequired");
+      const result = transactionSchema.safeParse(input);
+      if (!result.success) {
+        for (const issue of result.error.issues) {
+          const field = issue.path[0];
+          if (
+            field === "amount" ||
+            field === "accountId" ||
+            field === "toAccountId" ||
+            field === "categoryId"
+          ) {
+            next[field] = issue.message;
+          }
         }
-      } else {
-        if (!input.categoryId) next.categoryId = t("transactions.errors.categoryRequired");
-        const currency = accountCurrency(input.accountId);
-        if (input.accountId && !currency) next.accountId = t("transactions.errors.accountCurrencyMissing");
       }
-      if (!Number.isFinite(amount) || amount <= 0) next.amount = t("transactions.errors.amountInvalid");
+      if (input.type !== "transfer" && input.accountId && !accountCurrency(input.accountId)) {
+        next.accountId = t("transactions.errors.accountCurrencyMissing");
+      }
       return next;
     },
-    [accountCurrency, t],
+    [accountCurrency, t, transactionSchema],
   );
 
   const submitTransaction = useCallback(

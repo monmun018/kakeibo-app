@@ -1,13 +1,23 @@
 "use client";
 
-import React, { FormEvent, useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronRight, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { Skeleton } from "../../components/skeleton";
 import { extractErrorMessage } from "../../lib/api-error";
 import { usePageHeader } from "../../hooks/use-page-header";
+import { createPasswordFormSchema, profileFormSchema } from "../../lib/form-schemas";
 import { useUserProfile, useUpdateProfileMutation, useUpdatePasswordMutation } from "./queries";
+
+type ProfileFormValues = z.input<typeof profileFormSchema>;
+type PasswordFormValues = {
+  currentPassword: string;
+  newPassword: string;
+};
 
 /**
  * Formats an ISO date string into a user-friendly localized date string.
@@ -31,20 +41,33 @@ export function ProfileScreen() {
   const updateProfileMutation = useUpdateProfileMutation();
   const updatePasswordMutation = useUpdatePasswordMutation();
 
-  const [nameInput, setNameInput] = useState("");
   const [profileError, setProfileError] = useState<string | null>(null);
-
-  const [pwdForm, setPwdForm] = useState({ currentPassword: "", newPassword: "" });
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const isSettingPassword = Boolean(profile?.googleLinked && !profile?.hasPassword);
+  const profileForm = useForm<ProfileFormValues>({
+    resolver: zodResolver(profileFormSchema),
+    defaultValues: { name: "" },
+  });
+  const passwordSchema = useMemo(
+    () =>
+      createPasswordFormSchema(!isSettingPassword, {
+        currentPasswordRequired: t("apiErrors.validation.required"),
+        newPasswordInvalid: t("profile.passwordHint"),
+      }),
+    [isSettingPassword, t],
+  );
+  const passwordForm = useForm<PasswordFormValues>({
+    resolver: zodResolver(passwordSchema),
+    defaultValues: { currentPassword: "", newPassword: "" },
+  });
 
   // Synchronize local name input with fetched profile data
   useEffect(() => {
     if (profile?.name !== undefined) {
-      setNameInput(profile.name || "");
+      profileForm.reset({ name: profile.name || "" });
     }
-  }, [profile?.name]);
+  }, [profile?.name, profileForm]);
 
   usePageHeader(
     {
@@ -60,28 +83,26 @@ export function ProfileScreen() {
   const savingProfile = updateProfileMutation.isPending;
   const savingPassword = updatePasswordMutation.isPending;
 
-  const handleProfileSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleProfileSubmit = async (data: ProfileFormValues) => {
     setProfileError(null);
     try {
-      await updateProfileMutation.mutateAsync({ name: nameInput });
+      await updateProfileMutation.mutateAsync(data);
       notification.success(t("profile.status.profileUpdated"));
     } catch (err: unknown) {
       setProfileError(extractErrorMessage(err, t) || t("profile.errors.updateProfile"));
     }
   };
 
-  const handlePasswordSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const handlePasswordSubmit = async (data: PasswordFormValues) => {
     setPasswordError(null);
     try {
       await updatePasswordMutation.mutateAsync(
         isSettingPassword
-          ? { newPassword: pwdForm.newPassword }
-          : { currentPassword: pwdForm.currentPassword, newPassword: pwdForm.newPassword },
+          ? { newPassword: data.newPassword }
+          : { currentPassword: data.currentPassword, newPassword: data.newPassword },
       );
       notification.success(t("profile.status.passwordUpdated"));
-      setPwdForm({ currentPassword: "", newPassword: "" });
+      passwordForm.reset();
     } catch (err: unknown) {
       setPasswordError(extractErrorMessage(err, t) || t("profile.errors.updatePassword"));
     }
@@ -92,7 +113,7 @@ export function ProfileScreen() {
     : profile?.hasPassword
       ? t("profile.changePassword")
       : t("profile.setPassword");
-  const heroName = profile?.name?.trim() || nameInput.trim() || t("profile.userProfile");
+  const heroName = profile?.name?.trim() || profileForm.watch("name")?.trim() || t("profile.userProfile");
   const heroEmail = profile?.email?.trim() || "user@example.com";
 
   return (
@@ -132,7 +153,7 @@ export function ProfileScreen() {
       <section>
         <p className="eyebrow-label px-1">{t("profile.info")}</p>
         <div className="app-section-card mt-2 overflow-hidden">
-          <form onSubmit={handleProfileSubmit}>
+          <form onSubmit={profileForm.handleSubmit(handleProfileSubmit)}>
             <div className="flex items-center gap-3 border-b border-[var(--color-border-subtle)] px-4 py-3">
               <div className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
                 <Mail className="h-4 w-4" />
@@ -159,11 +180,16 @@ export function ProfileScreen() {
                   </label>
                   <input
                     id="profile-display-name"
-                    value={nameInput}
-                    onChange={(e) => setNameInput(e.target.value)}
+                    {...profileForm.register("name")}
                     placeholder={t("profile.displayNamePlaceholder")}
+                    aria-invalid={profileForm.formState.errors.name ? "true" : undefined}
                     className="body-md mt-2 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2.5 text-slate-900 outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                   />
+                  {profileForm.formState.errors.name ? (
+                    <p className="body-sm mt-2 text-rose-700" role="alert">
+                      {profileForm.formState.errors.name.message}
+                    </p>
+                  ) : null}
                   <p className="body-sm mt-2 text-[var(--color-text-muted)]">
                     {t("profile.displayNameHint")}
                   </p>
@@ -223,7 +249,7 @@ export function ProfileScreen() {
             <ChevronRight className="h-4 w-4 text-[var(--color-text-muted)]" />
           </div>
 
-          <form className="px-4 py-3" onSubmit={handlePasswordSubmit}>
+          <form className="px-4 py-3" onSubmit={passwordForm.handleSubmit(handlePasswordSubmit)}>
             {profile?.googleLinked ? (
               <div className="body-md mb-3 rounded-[10px] border border-sky-100 bg-sky-50 px-3 py-2 text-sky-700">
                 {isSettingPassword ? t("profile.googleOnlyHint") : t("profile.googleLinkedHint")}
@@ -237,13 +263,17 @@ export function ProfileScreen() {
                   <KeyRound className="h-4 w-4 text-[var(--color-text-muted)]" />
                   <input
                     type="password"
-                    value={pwdForm.currentPassword}
-                    onChange={(e) => setPwdForm((f) => ({ ...f, currentPassword: e.target.value }))}
-                    required
+                    {...passwordForm.register("currentPassword")}
+                    aria-invalid={passwordForm.formState.errors.currentPassword ? "true" : undefined}
                     autoComplete="current-password"
                     className="body-md min-w-0 flex-1 bg-transparent text-slate-900 outline-none"
                   />
                 </div>
+                {passwordForm.formState.errors.currentPassword ? (
+                  <p className="body-sm mt-2 text-rose-700" role="alert">
+                    {passwordForm.formState.errors.currentPassword.message}
+                  </p>
+                ) : null}
               </label>
             ) : null}
 
@@ -253,15 +283,18 @@ export function ProfileScreen() {
                 <KeyRound className="h-4 w-4 text-[var(--color-text-muted)]" />
                 <input
                   type="password"
-                  value={pwdForm.newPassword}
-                  onChange={(e) => setPwdForm((f) => ({ ...f, newPassword: e.target.value }))}
-                  required
-                  minLength={6}
+                  {...passwordForm.register("newPassword")}
+                  aria-invalid={passwordForm.formState.errors.newPassword ? "true" : undefined}
                   autoComplete="new-password"
                   className="body-md min-w-0 flex-1 bg-transparent text-slate-900 outline-none"
                 />
               </div>
               <p className="body-sm mt-2 text-slate-500">{t("profile.passwordHint")}</p>
+              {passwordForm.formState.errors.newPassword ? (
+                <p className="body-sm mt-2 text-rose-700" role="alert">
+                  {passwordForm.formState.errors.newPassword.message}
+                </p>
+              ) : null}
             </label>
 
             {passwordError ? (

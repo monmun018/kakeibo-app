@@ -2,6 +2,7 @@
 
 import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { startOfMonth } from "date-fns";
 import { Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,6 +28,7 @@ import { formatNumberAmount } from "../../lib/money-format";
 import { navigationState } from "../../lib/navigation-state";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
+import { parseDateKey, shiftDateKey, toDateKey } from "../../lib/date-utils";
 
 type ViewMode = "month" | "week" | "day";
 type TypeFilter = "" | "income" | "expense" | "transfer";
@@ -45,26 +47,8 @@ function toMonthKey(date: Date) {
   return `${y}-${m}`;
 }
 
-function toDateKey(date: Date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
-function parseDateKey(key: string) {
-  const [y, m, d] = key.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
-function monthStart(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
 function shiftDate(key: string, delta: number) {
-  const d = parseDateKey(key);
-  d.setDate(d.getDate() + delta);
-  return toDateKey(d);
+  return shiftDateKey(key, delta);
 }
 
 function formatAmount(value: number) {
@@ -92,7 +76,7 @@ function weekdayNames(locale: string) {
 }
 
 function monthGrid(monthDate: Date) {
-  const start = monthStart(monthDate);
+  const start = startOfMonth(monthDate);
   const gridStart = new Date(start);
   gridStart.setDate(start.getDate() - start.getDay());
   return Array.from({ length: 42 }).map((_, idx) => {
@@ -122,7 +106,7 @@ export function CalendarScreen() {
   const { data: accounts = EMPTY_ACCOUNTS, error: accountsError } = useAccounts();
   const { data: categories = EMPTY_CATEGORIES, error: categoriesError } = useCategories();
 
-  const [currentMonth, setCurrentMonth] = useState<Date>(() => monthStart(new Date()));
+  const [currentMonth, setCurrentMonth] = useState<Date>(() => startOfMonth(new Date()));
   const [selectedDate, setSelectedDate] = useState<string>(todayKey());
   const [viewMode, setViewMode] = useState<ViewMode>("month");
   const [accountId, setAccountId] = useState("");
@@ -268,19 +252,19 @@ export function CalendarScreen() {
       if (event.key === "ArrowLeft") {
         const next = shiftDate(selectedDate, -1);
         setSelectedDate(next);
-        setCurrentMonth(monthStart(parseDateKey(next)));
+        setCurrentMonth(startOfMonth(parseDateKey(next)));
       } else if (event.key === "ArrowRight") {
         const next = shiftDate(selectedDate, 1);
         setSelectedDate(next);
-        setCurrentMonth(monthStart(parseDateKey(next)));
+        setCurrentMonth(startOfMonth(parseDateKey(next)));
       } else if (event.key.toLowerCase() === "j") {
         const next = shiftDate(selectedDate, 7);
         setSelectedDate(next);
-        setCurrentMonth(monthStart(parseDateKey(next)));
+        setCurrentMonth(startOfMonth(parseDateKey(next)));
       } else if (event.key.toLowerCase() === "k") {
         const next = shiftDate(selectedDate, -7);
         setSelectedDate(next);
-        setCurrentMonth(monthStart(parseDateKey(next)));
+        setCurrentMonth(startOfMonth(parseDateKey(next)));
       } else if (event.key.toLowerCase() === "n") {
         addWithDate(selectedDate);
       }
@@ -429,7 +413,7 @@ export function CalendarScreen() {
       }
 
       const createdDate = createForm.txnDate || selectedDate;
-      const createdMonth = monthStart(parseDateKey(createdDate));
+      const createdMonth = startOfMonth(parseDateKey(createdDate));
       setCreateForm((prev) => ({ ...prev, amount: "", note: "" }));
       setShowCreateDialog(false);
       setSelectedDate(createdDate);
@@ -607,7 +591,7 @@ export function CalendarScreen() {
             onClick={() => {
               const tKey = todayKey();
               setSelectedDate(tKey);
-              setCurrentMonth(monthStart(parseDateKey(tKey)));
+              setCurrentMonth(startOfMonth(parseDateKey(tKey)));
             }}
           >
             {t("calendar.actions.today")}
