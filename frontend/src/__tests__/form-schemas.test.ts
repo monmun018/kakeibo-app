@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import { createPasswordFormSchema, profileFormSchema, transactionFormSchema } from "../lib/form-schemas";
 
 describe("form schemas", () => {
-  it("allows a trimmed display name within the profile limit", () => {
+  it("allows a trimmed display name within the profile limit up to 120 characters", () => {
     expect(profileFormSchema.parse({ name: "  Nguyen Van A  " })).toEqual({ name: "Nguyen Van A" });
+
+    const exact120Chars = "a".repeat(120);
+    expect(profileFormSchema.parse({ name: `  ${exact120Chars}  ` })).toEqual({ name: exact120Chars });
+
+    const tooLong121Chars = "a".repeat(121);
+    expect(profileFormSchema.safeParse({ name: tooLong121Chars }).success).toBe(false);
   });
 
   it("rejects an invalid transaction selection", () => {
