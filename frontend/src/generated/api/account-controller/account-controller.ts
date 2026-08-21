@@ -52,18 +52,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type list2Response200 = {
-  data: AccountResponse[]
-  status: 200
-}
-
-export type list2ResponseSuccess = (list2Response200) & {
-  headers: Headers;
-};
-;
-
-export type list2Response = (list2ResponseSuccess)
-
 export const getList2Url = () => {
 
 
@@ -72,9 +60,9 @@ export const getList2Url = () => {
   return `/accounts`
 }
 
-export const list2 = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<list2Response> => {
+export const list2 = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<AccountResponse[]> => {
 
-  return orvalFetch<list2Response>(getList2Url(),
+  return orvalFetch<AccountResponse[]>(getList2Url(),
   {
     ...options,
     method: 'GET'
@@ -158,18 +146,6 @@ export function useList2<TData = Awaited<ReturnType<typeof list2>>, TError = unk
 
 
 
-export type create2Response200 = {
-  data: AccountResponse
-  status: 200
-}
-
-export type create2ResponseSuccess = (create2Response200) & {
-  headers: Headers;
-};
-;
-
-export type create2Response = (create2ResponseSuccess)
-
 export const getCreate2Url = () => {
 
 
@@ -178,9 +154,9 @@ export const getCreate2Url = () => {
   return `/accounts`
 }
 
-export const create2 = async (createAccountRequest: CreateAccountRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<create2Response> => {
+export const create2 = async (createAccountRequest: CreateAccountRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<AccountResponse> => {
 
-  return orvalFetch<create2Response>(getCreate2Url(),
+  return orvalFetch<AccountResponse>(getCreate2Url(),
   {
     ...options,
     method: 'POST',
@@ -234,19 +210,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCreate2MutationOptions(options), queryClient);
     }
-    export type delete2Response200 = {
-  data: void
-  status: 200
-}
-
-export type delete2ResponseSuccess = (delete2Response200) & {
-  headers: Headers;
-};
-;
-
-export type delete2Response = (delete2ResponseSuccess)
-
-export const getDelete2Url = (id: string,) => {
+    export const getDelete2Url = (id: string,) => {
 
 
 
@@ -254,9 +218,9 @@ export const getDelete2Url = (id: string,) => {
   return `/accounts/${id}/delete`
 }
 
-export const delete2 = async (id: string, options?: Parameters<typeof orvalFetch>[1]): Promise<delete2Response> => {
+export const delete2 = async (id: string, options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
 
-  return orvalFetch<delete2Response>(getDelete2Url(id),
+  return orvalFetch<void>(getDelete2Url(id),
   {
     ...options,
     method: 'POST'
@@ -310,19 +274,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getDelete2MutationOptions(options), queryClient);
     }
-    export type adjustBalanceResponse200 = {
-  data: AccountResponse
-  status: 200
-}
-
-export type adjustBalanceResponseSuccess = (adjustBalanceResponse200) & {
-  headers: Headers;
-};
-;
-
-export type adjustBalanceResponse = (adjustBalanceResponseSuccess)
-
-export const getAdjustBalanceUrl = (id: string,) => {
+    export const getAdjustBalanceUrl = (id: string,) => {
 
 
 
@@ -331,9 +283,9 @@ export const getAdjustBalanceUrl = (id: string,) => {
 }
 
 export const adjustBalance = async (id: string,
-    adjustBalanceRequest: AdjustBalanceRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<adjustBalanceResponse> => {
+    adjustBalanceRequest: AdjustBalanceRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<AccountResponse> => {
 
-  return orvalFetch<adjustBalanceResponse>(getAdjustBalanceUrl(id),
+  return orvalFetch<AccountResponse>(getAdjustBalanceUrl(id),
   {
     ...options,
     method: 'POST',
@@ -387,19 +339,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getAdjustBalanceMutationOptions(options), queryClient);
     }
-    export type update2Response200 = {
-  data: AccountResponse
-  status: 200
-}
-
-export type update2ResponseSuccess = (update2Response200) & {
-  headers: Headers;
-};
-;
-
-export type update2Response = (update2ResponseSuccess)
-
-export const getUpdate2Url = (id: string,) => {
+    export const getUpdate2Url = (id: string,) => {
 
 
 
@@ -408,9 +348,9 @@ export const getUpdate2Url = (id: string,) => {
 }
 
 export const update2 = async (id: string,
-    updateAccountRequest: UpdateAccountRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<update2Response> => {
+    updateAccountRequest: UpdateAccountRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<AccountResponse> => {
 
-  return orvalFetch<update2Response>(getUpdate2Url(id),
+  return orvalFetch<AccountResponse>(getUpdate2Url(id),
   {
     ...options,
     method: 'PATCH',

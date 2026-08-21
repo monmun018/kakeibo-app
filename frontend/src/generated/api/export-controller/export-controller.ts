@@ -27,8 +27,7 @@ import type {
   CreateTransactionExportRequest,
   ExportJobListResponse,
   ExportJobResponse,
-  ListJobsParams,
-  StreamingResponseBody
+  ListJobsParams
 } from '../model';
 
 import { orvalFetch } from '../../../lib/orval-fetch';
@@ -53,18 +52,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type createTransactionExportResponse200 = {
-  data: ExportJobResponse
-  status: 200
-}
-
-export type createTransactionExportResponseSuccess = (createTransactionExportResponse200) & {
-  headers: Headers;
-};
-;
-
-export type createTransactionExportResponse = (createTransactionExportResponseSuccess)
-
 export const getCreateTransactionExportUrl = () => {
 
 
@@ -73,9 +60,9 @@ export const getCreateTransactionExportUrl = () => {
   return `/export/transactions`
 }
 
-export const createTransactionExport = async (createTransactionExportRequest?: CreateTransactionExportRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<createTransactionExportResponse> => {
+export const createTransactionExport = async (createTransactionExportRequest?: CreateTransactionExportRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<ExportJobResponse> => {
 
-  return orvalFetch<createTransactionExportResponse>(getCreateTransactionExportUrl(),
+  return orvalFetch<ExportJobResponse>(getCreateTransactionExportUrl(),
   {
     ...options,
     method: 'POST',
@@ -129,19 +116,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCreateTransactionExportMutationOptions(options), queryClient);
     }
-    export type createBackupExportResponse200 = {
-  data: ExportJobResponse
-  status: 200
-}
-
-export type createBackupExportResponseSuccess = (createBackupExportResponse200) & {
-  headers: Headers;
-};
-;
-
-export type createBackupExportResponse = (createBackupExportResponseSuccess)
-
-export const getCreateBackupExportUrl = () => {
+    export const getCreateBackupExportUrl = () => {
 
 
 
@@ -149,9 +124,9 @@ export const getCreateBackupExportUrl = () => {
   return `/export/backup`
 }
 
-export const createBackupExport = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<createBackupExportResponse> => {
+export const createBackupExport = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<ExportJobResponse> => {
 
-  return orvalFetch<createBackupExportResponse>(getCreateBackupExportUrl(),
+  return orvalFetch<ExportJobResponse>(getCreateBackupExportUrl(),
   {
     ...options,
     method: 'POST'
@@ -205,19 +180,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCreateBackupExportMutationOptions(options), queryClient);
     }
-    export type listJobsResponse200 = {
-  data: ExportJobListResponse
-  status: 200
-}
-
-export type listJobsResponseSuccess = (listJobsResponse200) & {
-  headers: Headers;
-};
-;
-
-export type listJobsResponse = (listJobsResponseSuccess)
-
-export const getListJobsUrl = (params?: ListJobsParams,) => {
+    export const getListJobsUrl = (params?: ListJobsParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -232,9 +195,9 @@ export const getListJobsUrl = (params?: ListJobsParams,) => {
   return stringifiedParams.length > 0 ? `/export/jobs?${stringifiedParams}` : `/export/jobs`
 }
 
-export const listJobs = async (params?: ListJobsParams, options?: Parameters<typeof orvalFetch>[1]): Promise<listJobsResponse> => {
+export const listJobs = async (params?: ListJobsParams, options?: Parameters<typeof orvalFetch>[1]): Promise<ExportJobListResponse> => {
 
-  return orvalFetch<listJobsResponse>(getListJobsUrl(params),
+  return orvalFetch<ExportJobListResponse>(getListJobsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -318,18 +281,6 @@ export function useListJobs<TData = Awaited<ReturnType<typeof listJobs>>, TError
 
 
 
-export type getJobResponse200 = {
-  data: ExportJobResponse
-  status: 200
-}
-
-export type getJobResponseSuccess = (getJobResponse200) & {
-  headers: Headers;
-};
-;
-
-export type getJobResponse = (getJobResponseSuccess)
-
 export const getGetJobUrl = (jobId: string,) => {
 
 
@@ -338,9 +289,9 @@ export const getGetJobUrl = (jobId: string,) => {
   return `/export/jobs/${jobId}`
 }
 
-export const getJob = async (jobId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<getJobResponse> => {
+export const getJob = async (jobId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<ExportJobResponse> => {
 
-  return orvalFetch<getJobResponse>(getGetJobUrl(jobId),
+  return orvalFetch<ExportJobResponse>(getGetJobUrl(jobId),
   {
     ...options,
     method: 'GET'
@@ -424,18 +375,6 @@ export function useGetJob<TData = Awaited<ReturnType<typeof getJob>>, TError = u
 
 
 
-export type downloadJobResponse200 = {
-  data: StreamingResponseBody
-  status: 200
-}
-
-export type downloadJobResponseSuccess = (downloadJobResponse200) & {
-  headers: Headers;
-};
-;
-
-export type downloadJobResponse = (downloadJobResponseSuccess)
-
 export const getDownloadJobUrl = (jobId: string,) => {
 
 
@@ -444,9 +383,9 @@ export const getDownloadJobUrl = (jobId: string,) => {
   return `/export/jobs/${jobId}/download`
 }
 
-export const downloadJob = async (jobId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<downloadJobResponse> => {
+export const downloadJob = async (jobId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<Blob> => {
 
-  return orvalFetch<downloadJobResponse>(getDownloadJobUrl(jobId),
+  return orvalFetch<Blob>(getDownloadJobUrl(jobId),
   {
     ...options,
     method: 'GET'

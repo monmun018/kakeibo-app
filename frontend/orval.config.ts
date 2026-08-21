@@ -15,6 +15,10 @@ export default defineConfig({
       httpClient: "fetch",
       clean: true,
       override: {
+        fetch: {
+          // The BFF mutator returns the parsed body, not Orval's raw response envelope.
+          includeHttpResponseReturnType: false,
+        },
         mutator: {
           path: "./src/lib/orval-fetch.ts",
           name: "orvalFetch",

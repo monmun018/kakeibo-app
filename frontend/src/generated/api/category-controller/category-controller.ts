@@ -51,18 +51,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type list1Response200 = {
-  data: CategoryResponse[]
-  status: 200
-}
-
-export type list1ResponseSuccess = (list1Response200) & {
-  headers: Headers;
-};
-;
-
-export type list1Response = (list1ResponseSuccess)
-
 export const getList1Url = () => {
 
 
@@ -71,9 +59,9 @@ export const getList1Url = () => {
   return `/categories`
 }
 
-export const list1 = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<list1Response> => {
+export const list1 = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<CategoryResponse[]> => {
 
-  return orvalFetch<list1Response>(getList1Url(),
+  return orvalFetch<CategoryResponse[]>(getList1Url(),
   {
     ...options,
     method: 'GET'
@@ -157,18 +145,6 @@ export function useList1<TData = Awaited<ReturnType<typeof list1>>, TError = unk
 
 
 
-export type create1Response200 = {
-  data: CategoryResponse
-  status: 200
-}
-
-export type create1ResponseSuccess = (create1Response200) & {
-  headers: Headers;
-};
-;
-
-export type create1Response = (create1ResponseSuccess)
-
 export const getCreate1Url = () => {
 
 
@@ -177,9 +153,9 @@ export const getCreate1Url = () => {
   return `/categories`
 }
 
-export const create1 = async (createCategoryRequest: CreateCategoryRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<create1Response> => {
+export const create1 = async (createCategoryRequest: CreateCategoryRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CategoryResponse> => {
 
-  return orvalFetch<create1Response>(getCreate1Url(),
+  return orvalFetch<CategoryResponse>(getCreate1Url(),
   {
     ...options,
     method: 'POST',
@@ -233,19 +209,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCreate1MutationOptions(options), queryClient);
     }
-    export type delete1Response200 = {
-  data: void
-  status: 200
-}
-
-export type delete1ResponseSuccess = (delete1Response200) & {
-  headers: Headers;
-};
-;
-
-export type delete1Response = (delete1ResponseSuccess)
-
-export const getDelete1Url = (id: string,) => {
+    export const getDelete1Url = (id: string,) => {
 
 
 
@@ -253,9 +217,9 @@ export const getDelete1Url = (id: string,) => {
   return `/categories/${id}/delete`
 }
 
-export const delete1 = async (id: string, options?: Parameters<typeof orvalFetch>[1]): Promise<delete1Response> => {
+export const delete1 = async (id: string, options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
 
-  return orvalFetch<delete1Response>(getDelete1Url(id),
+  return orvalFetch<void>(getDelete1Url(id),
   {
     ...options,
     method: 'POST'
@@ -309,19 +273,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getDelete1MutationOptions(options), queryClient);
     }
-    export type update1Response200 = {
-  data: CategoryResponse
-  status: 200
-}
-
-export type update1ResponseSuccess = (update1Response200) & {
-  headers: Headers;
-};
-;
-
-export type update1Response = (update1ResponseSuccess)
-
-export const getUpdate1Url = (id: string,) => {
+    export const getUpdate1Url = (id: string,) => {
 
 
 
@@ -330,9 +282,9 @@ export const getUpdate1Url = (id: string,) => {
 }
 
 export const update1 = async (id: string,
-    updateCategoryRequest: UpdateCategoryRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<update1Response> => {
+    updateCategoryRequest: UpdateCategoryRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CategoryResponse> => {
 
-  return orvalFetch<update1Response>(getUpdate1Url(id),
+  return orvalFetch<CategoryResponse>(getUpdate1Url(id),
   {
     ...options,
     method: 'PATCH',

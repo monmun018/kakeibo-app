@@ -51,18 +51,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type changePasswordResponse200 = {
-  data: void
-  status: 200
-}
-
-export type changePasswordResponseSuccess = (changePasswordResponse200) & {
-  headers: Headers;
-};
-;
-
-export type changePasswordResponse = (changePasswordResponseSuccess)
-
 export const getChangePasswordUrl = () => {
 
 
@@ -71,9 +59,9 @@ export const getChangePasswordUrl = () => {
   return `/users/me/password`
 }
 
-export const changePassword = async (changePasswordRequest: ChangePasswordRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<changePasswordResponse> => {
+export const changePassword = async (changePasswordRequest: ChangePasswordRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
 
-  return orvalFetch<changePasswordResponse>(getChangePasswordUrl(),
+  return orvalFetch<void>(getChangePasswordUrl(),
   {
     ...options,
     method: 'POST',
@@ -127,19 +115,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getChangePasswordMutationOptions(options), queryClient);
     }
-    export type meResponse200 = {
-  data: UserProfileResponse
-  status: 200
-}
-
-export type meResponseSuccess = (meResponse200) & {
-  headers: Headers;
-};
-;
-
-export type meResponse = (meResponseSuccess)
-
-export const getMeUrl = () => {
+    export const getMeUrl = () => {
 
 
 
@@ -147,9 +123,9 @@ export const getMeUrl = () => {
   return `/users/me`
 }
 
-export const me = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<meResponse> => {
+export const me = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<UserProfileResponse> => {
 
-  return orvalFetch<meResponse>(getMeUrl(),
+  return orvalFetch<UserProfileResponse>(getMeUrl(),
   {
     ...options,
     method: 'GET'
@@ -233,18 +209,6 @@ export function useMe<TData = Awaited<ReturnType<typeof me>>, TError = unknown>(
 
 
 
-export type updateProfileResponse200 = {
-  data: UserProfileResponse
-  status: 200
-}
-
-export type updateProfileResponseSuccess = (updateProfileResponse200) & {
-  headers: Headers;
-};
-;
-
-export type updateProfileResponse = (updateProfileResponseSuccess)
-
 export const getUpdateProfileUrl = () => {
 
 
@@ -253,9 +217,9 @@ export const getUpdateProfileUrl = () => {
   return `/users/me`
 }
 
-export const updateProfile = async (updateProfileRequest: UpdateProfileRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<updateProfileResponse> => {
+export const updateProfile = async (updateProfileRequest: UpdateProfileRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<UserProfileResponse> => {
 
-  return orvalFetch<updateProfileResponse>(getUpdateProfileUrl(),
+  return orvalFetch<UserProfileResponse>(getUpdateProfileUrl(),
   {
     ...options,
     method: 'PATCH',

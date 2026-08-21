@@ -53,18 +53,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type listResponse200 = {
-  data: PageResponseTransactionReadResponse
-  status: 200
-}
-
-export type listResponseSuccess = (listResponse200) & {
-  headers: Headers;
-};
-;
-
-export type listResponse = (listResponseSuccess)
-
 export const getListUrl = (params?: ListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -80,9 +68,9 @@ export const getListUrl = (params?: ListParams,) => {
   return stringifiedParams.length > 0 ? `/transactions?${stringifiedParams}` : `/transactions`
 }
 
-export const list = async (params?: ListParams, options?: Parameters<typeof orvalFetch>[1]): Promise<listResponse> => {
+export const list = async (params?: ListParams, options?: Parameters<typeof orvalFetch>[1]): Promise<PageResponseTransactionReadResponse> => {
 
-  return orvalFetch<listResponse>(getListUrl(params),
+  return orvalFetch<PageResponseTransactionReadResponse>(getListUrl(params),
   {
     ...options,
     method: 'GET'
@@ -166,18 +154,6 @@ export function useList<TData = Awaited<ReturnType<typeof list>>, TError = unkno
 
 
 
-export type createResponse200 = {
-  data: TransactionMutationResponse
-  status: 200
-}
-
-export type createResponseSuccess = (createResponse200) & {
-  headers: Headers;
-};
-;
-
-export type createResponse = (createResponseSuccess)
-
 export const getCreateUrl = () => {
 
 
@@ -186,9 +162,9 @@ export const getCreateUrl = () => {
   return `/transactions`
 }
 
-export const create = async (transactionMutationRequest: TransactionMutationRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<createResponse> => {
+export const create = async (transactionMutationRequest: TransactionMutationRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<TransactionMutationResponse> => {
 
-  return orvalFetch<createResponse>(getCreateUrl(),
+  return orvalFetch<TransactionMutationResponse>(getCreateUrl(),
   {
     ...options,
     method: 'POST',
@@ -242,19 +218,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCreateMutationOptions(options), queryClient);
     }
-    export type _deleteResponse200 = {
-  data: void
-  status: 200
-}
-
-export type _deleteResponseSuccess = (_deleteResponse200) & {
-  headers: Headers;
-};
-;
-
-export type _deleteResponse = (_deleteResponseSuccess)
-
-export const getDeleteUrl = (transactionId: string,) => {
+    export const getDeleteUrl = (transactionId: string,) => {
 
 
 
@@ -263,9 +227,9 @@ export const getDeleteUrl = (transactionId: string,) => {
 }
 
 export const _delete = async (transactionId: string,
-    deleteTransactionRequest: DeleteTransactionRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<_deleteResponse> => {
+    deleteTransactionRequest: DeleteTransactionRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
 
-  return orvalFetch<_deleteResponse>(getDeleteUrl(transactionId),
+  return orvalFetch<void>(getDeleteUrl(transactionId),
   {
     ...options,
     method: 'POST',
@@ -319,19 +283,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getDeleteMutationOptions(options), queryClient);
     }
-    export type updateResponse200 = {
-  data: TransactionMutationResponse
-  status: 200
-}
-
-export type updateResponseSuccess = (updateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type updateResponse = (updateResponseSuccess)
-
-export const getUpdateUrl = (transactionId: string,) => {
+    export const getUpdateUrl = (transactionId: string,) => {
 
 
 
@@ -340,9 +292,9 @@ export const getUpdateUrl = (transactionId: string,) => {
 }
 
 export const update = async (transactionId: string,
-    transactionMutationRequest: TransactionMutationRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<updateResponse> => {
+    transactionMutationRequest: TransactionMutationRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<TransactionMutationResponse> => {
 
-  return orvalFetch<updateResponse>(getUpdateUrl(transactionId),
+  return orvalFetch<TransactionMutationResponse>(getUpdateUrl(transactionId),
   {
     ...options,
     method: 'PATCH',

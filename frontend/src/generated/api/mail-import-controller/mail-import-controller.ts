@@ -63,18 +63,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type runsResponse200 = {
-  data: RunHistoryResponse
-  status: 200
-}
-
-export type runsResponseSuccess = (runsResponse200) & {
-  headers: Headers;
-};
-;
-
-export type runsResponse = (runsResponseSuccess)
-
 export const getRunsUrl = (params?: RunsParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -90,9 +78,9 @@ export const getRunsUrl = (params?: RunsParams,) => {
   return stringifiedParams.length > 0 ? `/mail-import/runs?${stringifiedParams}` : `/mail-import/runs`
 }
 
-export const runs = async (params?: RunsParams, options?: Parameters<typeof orvalFetch>[1]): Promise<runsResponse> => {
+export const runs = async (params?: RunsParams, options?: Parameters<typeof orvalFetch>[1]): Promise<RunHistoryResponse> => {
 
-  return orvalFetch<runsResponse>(getRunsUrl(params),
+  return orvalFetch<RunHistoryResponse>(getRunsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -176,18 +164,6 @@ export function useRuns<TData = Awaited<ReturnType<typeof runs>>, TError = unkno
 
 
 
-export type createRunResponse200 = {
-  data: CreateRunResponse
-  status: 200
-}
-
-export type createRunResponseSuccess = (createRunResponse200) & {
-  headers: Headers;
-};
-;
-
-export type createRunResponse = (createRunResponseSuccess)
-
 export const getCreateRunUrl = () => {
 
 
@@ -196,9 +172,9 @@ export const getCreateRunUrl = () => {
   return `/mail-import/runs`
 }
 
-export const createRun = async (createRunRequest: CreateRunRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<createRunResponse> => {
+export const createRun = async (createRunRequest: CreateRunRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CreateRunResponse> => {
 
-  return orvalFetch<createRunResponse>(getCreateRunUrl(),
+  return orvalFetch<CreateRunResponse>(getCreateRunUrl(),
   {
     ...options,
     method: 'POST',
@@ -252,19 +228,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCreateRunMutationOptions(options), queryClient);
     }
-    export type connectionResponse200 = {
-  data: ConnectionResponse
-  status: 200
-}
-
-export type connectionResponseSuccess = (connectionResponse200) & {
-  headers: Headers;
-};
-;
-
-export type connectionResponse = (connectionResponseSuccess)
-
-export const getConnectionUrl = () => {
+    export const getConnectionUrl = () => {
 
 
 
@@ -272,9 +236,9 @@ export const getConnectionUrl = () => {
   return `/mail-import/connection`
 }
 
-export const connection = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<connectionResponse> => {
+export const connection = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<ConnectionResponse> => {
 
-  return orvalFetch<connectionResponse>(getConnectionUrl(),
+  return orvalFetch<ConnectionResponse>(getConnectionUrl(),
   {
     ...options,
     method: 'GET'
@@ -358,18 +322,6 @@ export function useConnection<TData = Awaited<ReturnType<typeof connection>>, TE
 
 
 
-export type createConnectionResponse200 = {
-  data: ConnectionResponse
-  status: 200
-}
-
-export type createConnectionResponseSuccess = (createConnectionResponse200) & {
-  headers: Headers;
-};
-;
-
-export type createConnectionResponse = (createConnectionResponseSuccess)
-
 export const getCreateConnectionUrl = () => {
 
 
@@ -378,9 +330,9 @@ export const getCreateConnectionUrl = () => {
   return `/mail-import/connection`
 }
 
-export const createConnection = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<createConnectionResponse> => {
+export const createConnection = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<ConnectionResponse> => {
 
-  return orvalFetch<createConnectionResponse>(getCreateConnectionUrl(),
+  return orvalFetch<ConnectionResponse>(getCreateConnectionUrl(),
   {
     ...options,
     method: 'POST'
@@ -434,19 +386,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCreateConnectionMutationOptions(options), queryClient);
     }
-    export type checkResponse200 = {
-  data: VerificationCheckResponse
-  status: 200
-}
-
-export type checkResponseSuccess = (checkResponse200) & {
-  headers: Headers;
-};
-;
-
-export type checkResponse = (checkResponseSuccess)
-
-export const getCheckUrl = () => {
+    export const getCheckUrl = () => {
 
 
 
@@ -454,9 +394,9 @@ export const getCheckUrl = () => {
   return `/mail-import/connection/verification/check`
 }
 
-export const check = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<checkResponse> => {
+export const check = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<VerificationCheckResponse> => {
 
-  return orvalFetch<checkResponse>(getCheckUrl(),
+  return orvalFetch<VerificationCheckResponse>(getCheckUrl(),
   {
     ...options,
     method: 'POST'
@@ -510,19 +450,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCheckMutationOptions(options), queryClient);
     }
-    export type setupCompleteResponse200 = {
-  data: void
-  status: 200
-}
-
-export type setupCompleteResponseSuccess = (setupCompleteResponse200) & {
-  headers: Headers;
-};
-;
-
-export type setupCompleteResponse = (setupCompleteResponseSuccess)
-
-export const getSetupCompleteUrl = () => {
+    export const getSetupCompleteUrl = () => {
 
 
 
@@ -530,9 +458,9 @@ export const getSetupCompleteUrl = () => {
   return `/mail-import/connection/setup-complete`
 }
 
-export const setupComplete = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<setupCompleteResponse> => {
+export const setupComplete = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
 
-  return orvalFetch<setupCompleteResponse>(getSetupCompleteUrl(),
+  return orvalFetch<void>(getSetupCompleteUrl(),
   {
     ...options,
     method: 'POST'
@@ -586,19 +514,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getSetupCompleteMutationOptions(options), queryClient);
     }
-    export type rotateResponse200 = {
-  data: ConnectionResponse
-  status: 200
-}
-
-export type rotateResponseSuccess = (rotateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type rotateResponse = (rotateResponseSuccess)
-
-export const getRotateUrl = () => {
+    export const getRotateUrl = () => {
 
 
 
@@ -606,9 +522,9 @@ export const getRotateUrl = () => {
   return `/mail-import/connection/rotate`
 }
 
-export const rotate = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<rotateResponse> => {
+export const rotate = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<ConnectionResponse> => {
 
-  return orvalFetch<rotateResponse>(getRotateUrl(),
+  return orvalFetch<ConnectionResponse>(getRotateUrl(),
   {
     ...options,
     method: 'POST'
@@ -662,19 +578,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getRotateMutationOptions(options), queryClient);
     }
-    export type reopenResponse200 = {
-  data: CandidateActionResponse
-  status: 200
-}
-
-export type reopenResponseSuccess = (reopenResponse200) & {
-  headers: Headers;
-};
-;
-
-export type reopenResponse = (reopenResponseSuccess)
-
-export const getReopenUrl = (candidateId: string,) => {
+    export const getReopenUrl = (candidateId: string,) => {
 
 
 
@@ -683,9 +587,9 @@ export const getReopenUrl = (candidateId: string,) => {
 }
 
 export const reopen = async (candidateId: string,
-    candidateActionRequest: CandidateActionRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<reopenResponse> => {
+    candidateActionRequest: CandidateActionRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CandidateActionResponse> => {
 
-  return orvalFetch<reopenResponse>(getReopenUrl(candidateId),
+  return orvalFetch<CandidateActionResponse>(getReopenUrl(candidateId),
   {
     ...options,
     method: 'POST',
@@ -739,19 +643,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getReopenMutationOptions(options), queryClient);
     }
-    export type discardResponse200 = {
-  data: CandidateActionResponse
-  status: 200
-}
-
-export type discardResponseSuccess = (discardResponse200) & {
-  headers: Headers;
-};
-;
-
-export type discardResponse = (discardResponseSuccess)
-
-export const getDiscardUrl = (candidateId: string,) => {
+    export const getDiscardUrl = (candidateId: string,) => {
 
 
 
@@ -760,9 +652,9 @@ export const getDiscardUrl = (candidateId: string,) => {
 }
 
 export const discard = async (candidateId: string,
-    candidateActionRequest: CandidateActionRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<discardResponse> => {
+    candidateActionRequest: CandidateActionRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CandidateActionResponse> => {
 
-  return orvalFetch<discardResponse>(getDiscardUrl(candidateId),
+  return orvalFetch<CandidateActionResponse>(getDiscardUrl(candidateId),
   {
     ...options,
     method: 'POST',
@@ -816,19 +708,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getDiscardMutationOptions(options), queryClient);
     }
-    export type deferResponse200 = {
-  data: CandidateActionResponse
-  status: 200
-}
-
-export type deferResponseSuccess = (deferResponse200) & {
-  headers: Headers;
-};
-;
-
-export type deferResponse = (deferResponseSuccess)
-
-export const getDeferUrl = (candidateId: string,) => {
+    export const getDeferUrl = (candidateId: string,) => {
 
 
 
@@ -837,9 +717,9 @@ export const getDeferUrl = (candidateId: string,) => {
 }
 
 export const defer = async (candidateId: string,
-    candidateActionRequest: CandidateActionRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<deferResponse> => {
+    candidateActionRequest: CandidateActionRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CandidateActionResponse> => {
 
-  return orvalFetch<deferResponse>(getDeferUrl(candidateId),
+  return orvalFetch<CandidateActionResponse>(getDeferUrl(candidateId),
   {
     ...options,
     method: 'POST',
@@ -893,19 +773,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getDeferMutationOptions(options), queryClient);
     }
-    export type confirmResponse200 = {
-  data: CandidateActionResponse
-  status: 200
-}
-
-export type confirmResponseSuccess = (confirmResponse200) & {
-  headers: Headers;
-};
-;
-
-export type confirmResponse = (confirmResponseSuccess)
-
-export const getConfirmUrl = (candidateId: string,) => {
+    export const getConfirmUrl = (candidateId: string,) => {
 
 
 
@@ -914,9 +782,9 @@ export const getConfirmUrl = (candidateId: string,) => {
 }
 
 export const confirm = async (candidateId: string,
-    candidateActionRequest: CandidateActionRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<confirmResponse> => {
+    candidateActionRequest: CandidateActionRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CandidateActionResponse> => {
 
-  return orvalFetch<confirmResponse>(getConfirmUrl(candidateId),
+  return orvalFetch<CandidateActionResponse>(getConfirmUrl(candidateId),
   {
     ...options,
     method: 'POST',
@@ -970,19 +838,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getConfirmMutationOptions(options), queryClient);
     }
-    export type bulkDiscardResponse200 = {
-  data: BulkCandidateResponse
-  status: 200
-}
-
-export type bulkDiscardResponseSuccess = (bulkDiscardResponse200) & {
-  headers: Headers;
-};
-;
-
-export type bulkDiscardResponse = (bulkDiscardResponseSuccess)
-
-export const getBulkDiscardUrl = () => {
+    export const getBulkDiscardUrl = () => {
 
 
 
@@ -990,9 +846,9 @@ export const getBulkDiscardUrl = () => {
   return `/mail-import/candidates/bulk-discard`
 }
 
-export const bulkDiscard = async (bulkCandidateRequest: BulkCandidateRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<bulkDiscardResponse> => {
+export const bulkDiscard = async (bulkCandidateRequest: BulkCandidateRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<BulkCandidateResponse> => {
 
-  return orvalFetch<bulkDiscardResponse>(getBulkDiscardUrl(),
+  return orvalFetch<BulkCandidateResponse>(getBulkDiscardUrl(),
   {
     ...options,
     method: 'POST',
@@ -1046,19 +902,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getBulkDiscardMutationOptions(options), queryClient);
     }
-    export type bulkDeferResponse200 = {
-  data: BulkCandidateResponse
-  status: 200
-}
-
-export type bulkDeferResponseSuccess = (bulkDeferResponse200) & {
-  headers: Headers;
-};
-;
-
-export type bulkDeferResponse = (bulkDeferResponseSuccess)
-
-export const getBulkDeferUrl = () => {
+    export const getBulkDeferUrl = () => {
 
 
 
@@ -1066,9 +910,9 @@ export const getBulkDeferUrl = () => {
   return `/mail-import/candidates/bulk-defer`
 }
 
-export const bulkDefer = async (bulkCandidateRequest: BulkCandidateRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<bulkDeferResponse> => {
+export const bulkDefer = async (bulkCandidateRequest: BulkCandidateRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<BulkCandidateResponse> => {
 
-  return orvalFetch<bulkDeferResponse>(getBulkDeferUrl(),
+  return orvalFetch<BulkCandidateResponse>(getBulkDeferUrl(),
   {
     ...options,
     method: 'POST',
@@ -1122,19 +966,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getBulkDeferMutationOptions(options), queryClient);
     }
-    export type bulkConfirmResponse200 = {
-  data: BulkCandidateResponse
-  status: 200
-}
-
-export type bulkConfirmResponseSuccess = (bulkConfirmResponse200) & {
-  headers: Headers;
-};
-;
-
-export type bulkConfirmResponse = (bulkConfirmResponseSuccess)
-
-export const getBulkConfirmUrl = () => {
+    export const getBulkConfirmUrl = () => {
 
 
 
@@ -1142,9 +974,9 @@ export const getBulkConfirmUrl = () => {
   return `/mail-import/candidates/bulk-confirm`
 }
 
-export const bulkConfirm = async (bulkCandidateRequest: BulkCandidateRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<bulkConfirmResponse> => {
+export const bulkConfirm = async (bulkCandidateRequest: BulkCandidateRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<BulkCandidateResponse> => {
 
-  return orvalFetch<bulkConfirmResponse>(getBulkConfirmUrl(),
+  return orvalFetch<BulkCandidateResponse>(getBulkConfirmUrl(),
   {
     ...options,
     method: 'POST',
@@ -1198,19 +1030,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getBulkConfirmMutationOptions(options), queryClient);
     }
-    export type candidateResponse200 = {
-  data: CandidateResponse
-  status: 200
-}
-
-export type candidateResponseSuccess = (candidateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type candidateResponse = (candidateResponseSuccess)
-
-export const getCandidateUrl = (candidateId: string,) => {
+    export const getCandidateUrl = (candidateId: string,) => {
 
 
 
@@ -1218,9 +1038,9 @@ export const getCandidateUrl = (candidateId: string,) => {
   return `/mail-import/candidates/${candidateId}`
 }
 
-export const candidate = async (candidateId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<candidateResponse> => {
+export const candidate = async (candidateId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<CandidateResponse> => {
 
-  return orvalFetch<candidateResponse>(getCandidateUrl(candidateId),
+  return orvalFetch<CandidateResponse>(getCandidateUrl(candidateId),
   {
     ...options,
     method: 'GET'
@@ -1304,18 +1124,6 @@ export function useCandidate<TData = Awaited<ReturnType<typeof candidate>>, TErr
 
 
 
-export type updateCandidateResponse200 = {
-  data: CandidateActionResponse
-  status: 200
-}
-
-export type updateCandidateResponseSuccess = (updateCandidateResponse200) & {
-  headers: Headers;
-};
-;
-
-export type updateCandidateResponse = (updateCandidateResponseSuccess)
-
 export const getUpdateCandidateUrl = (candidateId: string,) => {
 
 
@@ -1325,9 +1133,9 @@ export const getUpdateCandidateUrl = (candidateId: string,) => {
 }
 
 export const updateCandidate = async (candidateId: string,
-    candidateReviewRequest: CandidateReviewRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<updateCandidateResponse> => {
+    candidateReviewRequest: CandidateReviewRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CandidateActionResponse> => {
 
-  return orvalFetch<updateCandidateResponse>(getUpdateCandidateUrl(candidateId),
+  return orvalFetch<CandidateActionResponse>(getUpdateCandidateUrl(candidateId),
   {
     ...options,
     method: 'PATCH',
@@ -1381,19 +1189,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUpdateCandidateMutationOptions(options), queryClient);
     }
-    export type runResponse200 = {
-  data: RunResponse
-  status: 200
-}
-
-export type runResponseSuccess = (runResponse200) & {
-  headers: Headers;
-};
-;
-
-export type runResponse = (runResponseSuccess)
-
-export const getRunUrl = (runId: string,) => {
+    export const getRunUrl = (runId: string,) => {
 
 
 
@@ -1401,9 +1197,9 @@ export const getRunUrl = (runId: string,) => {
   return `/mail-import/runs/${runId}`
 }
 
-export const run = async (runId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<runResponse> => {
+export const run = async (runId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<RunResponse> => {
 
-  return orvalFetch<runResponse>(getRunUrl(runId),
+  return orvalFetch<RunResponse>(getRunUrl(runId),
   {
     ...options,
     method: 'GET'
@@ -1487,18 +1283,6 @@ export function useRun<TData = Awaited<ReturnType<typeof run>>, TError = unknown
 
 
 
-export type listCandidatesResponse200 = {
-  data: CandidatePageResponse
-  status: 200
-}
-
-export type listCandidatesResponseSuccess = (listCandidatesResponse200) & {
-  headers: Headers;
-};
-;
-
-export type listCandidatesResponse = (listCandidatesResponseSuccess)
-
 export const getListCandidatesUrl = (params?: ListCandidatesParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -1514,9 +1298,9 @@ export const getListCandidatesUrl = (params?: ListCandidatesParams,) => {
   return stringifiedParams.length > 0 ? `/mail-import/candidates?${stringifiedParams}` : `/mail-import/candidates`
 }
 
-export const listCandidates = async (params?: ListCandidatesParams, options?: Parameters<typeof orvalFetch>[1]): Promise<listCandidatesResponse> => {
+export const listCandidates = async (params?: ListCandidatesParams, options?: Parameters<typeof orvalFetch>[1]): Promise<CandidatePageResponse> => {
 
-  return orvalFetch<listCandidatesResponse>(getListCandidatesUrl(params),
+  return orvalFetch<CandidatePageResponse>(getListCandidatesUrl(params),
   {
     ...options,
     method: 'GET'

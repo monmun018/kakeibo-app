@@ -53,18 +53,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type netWorthResponse200 = {
-  data: NetWorthResponse
-  status: 200
-}
-
-export type netWorthResponseSuccess = (netWorthResponse200) & {
-  headers: Headers;
-};
-;
-
-export type netWorthResponse = (netWorthResponseSuccess)
-
 export const getNetWorthUrl = () => {
 
 
@@ -73,9 +61,9 @@ export const getNetWorthUrl = () => {
   return `/reports/net-worth`
 }
 
-export const netWorth = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<netWorthResponse> => {
+export const netWorth = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<NetWorthResponse> => {
 
-  return orvalFetch<netWorthResponse>(getNetWorthUrl(),
+  return orvalFetch<NetWorthResponse>(getNetWorthUrl(),
   {
     ...options,
     method: 'GET'
@@ -159,18 +147,6 @@ export function useNetWorth<TData = Awaited<ReturnType<typeof netWorth>>, TError
 
 
 
-export type monthlySummaryResponse200 = {
-  data: MonthlySummaryResponse
-  status: 200
-}
-
-export type monthlySummaryResponseSuccess = (monthlySummaryResponse200) & {
-  headers: Headers;
-};
-;
-
-export type monthlySummaryResponse = (monthlySummaryResponseSuccess)
-
 export const getMonthlySummaryUrl = (params: MonthlySummaryParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -186,9 +162,9 @@ export const getMonthlySummaryUrl = (params: MonthlySummaryParams,) => {
   return stringifiedParams.length > 0 ? `/reports/monthly-summary?${stringifiedParams}` : `/reports/monthly-summary`
 }
 
-export const monthlySummary = async (params: MonthlySummaryParams, options?: Parameters<typeof orvalFetch>[1]): Promise<monthlySummaryResponse> => {
+export const monthlySummary = async (params: MonthlySummaryParams, options?: Parameters<typeof orvalFetch>[1]): Promise<MonthlySummaryResponse> => {
 
-  return orvalFetch<monthlySummaryResponse>(getMonthlySummaryUrl(params),
+  return orvalFetch<MonthlySummaryResponse>(getMonthlySummaryUrl(params),
   {
     ...options,
     method: 'GET'
@@ -272,18 +248,6 @@ export function useMonthlySummary<TData = Awaited<ReturnType<typeof monthlySumma
 
 
 
-export type cashflowRangeResponse200 = {
-  data: CashflowRangeResponse
-  status: 200
-}
-
-export type cashflowRangeResponseSuccess = (cashflowRangeResponse200) & {
-  headers: Headers;
-};
-;
-
-export type cashflowRangeResponse = (cashflowRangeResponseSuccess)
-
 export const getCashflowRangeUrl = (params: CashflowRangeParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -299,9 +263,9 @@ export const getCashflowRangeUrl = (params: CashflowRangeParams,) => {
   return stringifiedParams.length > 0 ? `/reports/cashflow-range?${stringifiedParams}` : `/reports/cashflow-range`
 }
 
-export const cashflowRange = async (params: CashflowRangeParams, options?: Parameters<typeof orvalFetch>[1]): Promise<cashflowRangeResponse> => {
+export const cashflowRange = async (params: CashflowRangeParams, options?: Parameters<typeof orvalFetch>[1]): Promise<CashflowRangeResponse> => {
 
-  return orvalFetch<cashflowRangeResponse>(getCashflowRangeUrl(params),
+  return orvalFetch<CashflowRangeResponse>(getCashflowRangeUrl(params),
   {
     ...options,
     method: 'GET'
@@ -385,18 +349,6 @@ export function useCashflowRange<TData = Awaited<ReturnType<typeof cashflowRange
 
 
 
-export type calendarMonthResponse200 = {
-  data: CalendarMonthResponse
-  status: 200
-}
-
-export type calendarMonthResponseSuccess = (calendarMonthResponse200) & {
-  headers: Headers;
-};
-;
-
-export type calendarMonthResponse = (calendarMonthResponseSuccess)
-
 export const getCalendarMonthUrl = (params: CalendarMonthParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -412,9 +364,9 @@ export const getCalendarMonthUrl = (params: CalendarMonthParams,) => {
   return stringifiedParams.length > 0 ? `/reports/calendar-month?${stringifiedParams}` : `/reports/calendar-month`
 }
 
-export const calendarMonth = async (params: CalendarMonthParams, options?: Parameters<typeof orvalFetch>[1]): Promise<calendarMonthResponse> => {
+export const calendarMonth = async (params: CalendarMonthParams, options?: Parameters<typeof orvalFetch>[1]): Promise<CalendarMonthResponse> => {
 
-  return orvalFetch<calendarMonthResponse>(getCalendarMonthUrl(params),
+  return orvalFetch<CalendarMonthResponse>(getCalendarMonthUrl(params),
   {
     ...options,
     method: 'GET'
@@ -498,18 +450,6 @@ export function useCalendarMonth<TData = Awaited<ReturnType<typeof calendarMonth
 
 
 
-export type calendarDayResponse200 = {
-  data: CalendarDayResponse
-  status: 200
-}
-
-export type calendarDayResponseSuccess = (calendarDayResponse200) & {
-  headers: Headers;
-};
-;
-
-export type calendarDayResponse = (calendarDayResponseSuccess)
-
 export const getCalendarDayUrl = (params: CalendarDayParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -525,9 +465,9 @@ export const getCalendarDayUrl = (params: CalendarDayParams,) => {
   return stringifiedParams.length > 0 ? `/reports/calendar-day?${stringifiedParams}` : `/reports/calendar-day`
 }
 
-export const calendarDay = async (params: CalendarDayParams, options?: Parameters<typeof orvalFetch>[1]): Promise<calendarDayResponse> => {
+export const calendarDay = async (params: CalendarDayParams, options?: Parameters<typeof orvalFetch>[1]): Promise<CalendarDayResponse> => {
 
-  return orvalFetch<calendarDayResponse>(getCalendarDayUrl(params),
+  return orvalFetch<CalendarDayResponse>(getCalendarDayUrl(params),
   {
     ...options,
     method: 'GET'

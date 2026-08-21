@@ -56,18 +56,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type previewResponse200 = {
-  data: ImportPreviewResponse
-  status: 200
-}
-
-export type previewResponseSuccess = (previewResponse200) & {
-  headers: Headers;
-};
-;
-
-export type previewResponse = (previewResponseSuccess)
-
 export const getPreviewUrl = (params?: PreviewParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -84,14 +72,18 @@ export const getPreviewUrl = (params?: PreviewParams,) => {
 }
 
 export const preview = async (previewBody?: PreviewBody,
-    params?: PreviewParams, options?: Parameters<typeof orvalFetch>[1]): Promise<previewResponse> => {
+    params?: PreviewParams, options?: Parameters<typeof orvalFetch>[1]): Promise<ImportPreviewResponse> => {
+    const formData = new FormData();
+if(previewBody?.file !== undefined) {
+ formData.append(`file`, previewBody.file);
+ }
 
-  return orvalFetch<previewResponse>(getPreviewUrl(params),
+  return orvalFetch<ImportPreviewResponse>(getPreviewUrl(params),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(previewBody)
+    method: 'POST'
+    ,
+    body: formData
   }
 );}
 
@@ -140,19 +132,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getPreviewMutationOptions(options), queryClient);
     }
-    export type commitResponse200 = {
-  data: ImportCommitResponse
-  status: 200
-}
-
-export type commitResponseSuccess = (commitResponse200) & {
-  headers: Headers;
-};
-;
-
-export type commitResponse = (commitResponseSuccess)
-
-export const getCommitUrl = () => {
+    export const getCommitUrl = () => {
 
 
 
@@ -160,9 +140,9 @@ export const getCommitUrl = () => {
   return `/transactions/import/pdf/commit`
 }
 
-export const commit = async (importCommitRequest: ImportCommitRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<commitResponse> => {
+export const commit = async (importCommitRequest: ImportCommitRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<ImportCommitResponse> => {
 
-  return orvalFetch<commitResponse>(getCommitUrl(),
+  return orvalFetch<ImportCommitResponse>(getCommitUrl(),
   {
     ...options,
     method: 'POST',
@@ -216,19 +196,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCommitMutationOptions(options), queryClient);
     }
-    export type historyResponse200 = {
-  data: ImportHistoryPageResponse
-  status: 200
-}
-
-export type historyResponseSuccess = (historyResponse200) & {
-  headers: Headers;
-};
-;
-
-export type historyResponse = (historyResponseSuccess)
-
-export const getHistoryUrl = (params?: HistoryParams,) => {
+    export const getHistoryUrl = (params?: HistoryParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -243,9 +211,9 @@ export const getHistoryUrl = (params?: HistoryParams,) => {
   return stringifiedParams.length > 0 ? `/transactions/import/pdf/history?${stringifiedParams}` : `/transactions/import/pdf/history`
 }
 
-export const history = async (params?: HistoryParams, options?: Parameters<typeof orvalFetch>[1]): Promise<historyResponse> => {
+export const history = async (params?: HistoryParams, options?: Parameters<typeof orvalFetch>[1]): Promise<ImportHistoryPageResponse> => {
 
-  return orvalFetch<historyResponse>(getHistoryUrl(params),
+  return orvalFetch<ImportHistoryPageResponse>(getHistoryUrl(params),
   {
     ...options,
     method: 'GET'
@@ -329,18 +297,6 @@ export function useHistory<TData = Awaited<ReturnType<typeof history>>, TError =
 
 
 
-export type historyDetailResponse200 = {
-  data: ImportHistoryDetailResponse
-  status: 200
-}
-
-export type historyDetailResponseSuccess = (historyDetailResponse200) & {
-  headers: Headers;
-};
-;
-
-export type historyDetailResponse = (historyDetailResponseSuccess)
-
 export const getHistoryDetailUrl = (id: string,) => {
 
 
@@ -349,9 +305,9 @@ export const getHistoryDetailUrl = (id: string,) => {
   return `/transactions/import/pdf/history/${id}`
 }
 
-export const historyDetail = async (id: string, options?: Parameters<typeof orvalFetch>[1]): Promise<historyDetailResponse> => {
+export const historyDetail = async (id: string, options?: Parameters<typeof orvalFetch>[1]): Promise<ImportHistoryDetailResponse> => {
 
-  return orvalFetch<historyDetailResponse>(getHistoryDetailUrl(id),
+  return orvalFetch<ImportHistoryDetailResponse>(getHistoryDetailUrl(id),
   {
     ...options,
     method: 'GET'

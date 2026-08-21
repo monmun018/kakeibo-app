@@ -51,18 +51,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type getBudgetsResponse200 = {
-  data: BudgetResponse[]
-  status: 200
-}
-
-export type getBudgetsResponseSuccess = (getBudgetsResponse200) & {
-  headers: Headers;
-};
-;
-
-export type getBudgetsResponse = (getBudgetsResponseSuccess)
-
 export const getGetBudgetsUrl = (params?: GetBudgetsParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -78,9 +66,9 @@ export const getGetBudgetsUrl = (params?: GetBudgetsParams,) => {
   return stringifiedParams.length > 0 ? `/budgets?${stringifiedParams}` : `/budgets`
 }
 
-export const getBudgets = async (params?: GetBudgetsParams, options?: Parameters<typeof orvalFetch>[1]): Promise<getBudgetsResponse> => {
+export const getBudgets = async (params?: GetBudgetsParams, options?: Parameters<typeof orvalFetch>[1]): Promise<BudgetResponse[]> => {
 
-  return orvalFetch<getBudgetsResponse>(getGetBudgetsUrl(params),
+  return orvalFetch<BudgetResponse[]>(getGetBudgetsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -164,18 +152,6 @@ export function useGetBudgets<TData = Awaited<ReturnType<typeof getBudgets>>, TE
 
 
 
-export type setBudgetResponse200 = {
-  data: void
-  status: 200
-}
-
-export type setBudgetResponseSuccess = (setBudgetResponse200) & {
-  headers: Headers;
-};
-;
-
-export type setBudgetResponse = (setBudgetResponseSuccess)
-
 export const getSetBudgetUrl = () => {
 
 
@@ -184,9 +160,9 @@ export const getSetBudgetUrl = () => {
   return `/budgets`
 }
 
-export const setBudget = async (setBudgetRequest: SetBudgetRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<setBudgetResponse> => {
+export const setBudget = async (setBudgetRequest: SetBudgetRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
 
-  return orvalFetch<setBudgetResponse>(getSetBudgetUrl(),
+  return orvalFetch<void>(getSetBudgetUrl(),
   {
     ...options,
     method: 'POST',

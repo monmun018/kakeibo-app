@@ -54,18 +54,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type uploadBackupArchiveResponse200 = {
-  data: RestorePreviewResponse
-  status: 200
-}
-
-export type uploadBackupArchiveResponseSuccess = (uploadBackupArchiveResponse200) & {
-  headers: Headers;
-};
-;
-
-export type uploadBackupArchiveResponse = (uploadBackupArchiveResponseSuccess)
-
 export const getUploadBackupArchiveUrl = () => {
 
 
@@ -74,13 +62,13 @@ export const getUploadBackupArchiveUrl = () => {
   return `/restore/upload`
 }
 
-export const uploadBackupArchive = async (uploadBackupArchiveBody?: UploadBackupArchiveBody, options?: Parameters<typeof orvalFetch>[1]): Promise<uploadBackupArchiveResponse> => {
+export const uploadBackupArchive = async (uploadBackupArchiveBody?: UploadBackupArchiveBody, options?: Parameters<typeof orvalFetch>[1]): Promise<RestorePreviewResponse> => {
     const formData = new FormData();
 if(uploadBackupArchiveBody?.file !== undefined) {
  formData.append(`file`, uploadBackupArchiveBody.file);
  }
 
-  return orvalFetch<uploadBackupArchiveResponse>(getUploadBackupArchiveUrl(),
+  return orvalFetch<RestorePreviewResponse>(getUploadBackupArchiveUrl(),
   {
     ...options,
     method: 'POST'
@@ -134,19 +122,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUploadBackupArchiveMutationOptions(options), queryClient);
     }
-    export type commitRestoreResponse200 = {
-  data: RestoreCommitResponse
-  status: 200
-}
-
-export type commitRestoreResponseSuccess = (commitRestoreResponse200) & {
-  headers: Headers;
-};
-;
-
-export type commitRestoreResponse = (commitRestoreResponseSuccess)
-
-export const getCommitRestoreUrl = (sessionId: string,) => {
+    export const getCommitRestoreUrl = (sessionId: string,) => {
 
 
 
@@ -155,9 +131,9 @@ export const getCommitRestoreUrl = (sessionId: string,) => {
 }
 
 export const commitRestore = async (sessionId: string,
-    commitRestoreRequest: CommitRestoreRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<commitRestoreResponse> => {
+    commitRestoreRequest: CommitRestoreRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<RestoreCommitResponse> => {
 
-  return orvalFetch<commitRestoreResponse>(getCommitRestoreUrl(sessionId),
+  return orvalFetch<RestoreCommitResponse>(getCommitRestoreUrl(sessionId),
   {
     ...options,
     method: 'POST',
@@ -211,19 +187,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCommitRestoreMutationOptions(options), queryClient);
     }
-    export type getSession1Response200 = {
-  data: RestoreSessionDto
-  status: 200
-}
-
-export type getSession1ResponseSuccess = (getSession1Response200) & {
-  headers: Headers;
-};
-;
-
-export type getSession1Response = (getSession1ResponseSuccess)
-
-export const getGetSession1Url = (sessionId: string,) => {
+    export const getGetSession1Url = (sessionId: string,) => {
 
 
 
@@ -231,9 +195,9 @@ export const getGetSession1Url = (sessionId: string,) => {
   return `/restore/sessions/${sessionId}`
 }
 
-export const getSession1 = async (sessionId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<getSession1Response> => {
+export const getSession1 = async (sessionId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<RestoreSessionDto> => {
 
-  return orvalFetch<getSession1Response>(getGetSession1Url(sessionId),
+  return orvalFetch<RestoreSessionDto>(getGetSession1Url(sessionId),
   {
     ...options,
     method: 'GET'
@@ -317,18 +281,6 @@ export function useGetSession1<TData = Awaited<ReturnType<typeof getSession1>>, 
 
 
 
-export type listHistoryResponse200 = {
-  data: RestoreSessionDto[]
-  status: 200
-}
-
-export type listHistoryResponseSuccess = (listHistoryResponse200) & {
-  headers: Headers;
-};
-;
-
-export type listHistoryResponse = (listHistoryResponseSuccess)
-
 export const getListHistoryUrl = (params?: ListHistoryParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -344,9 +296,9 @@ export const getListHistoryUrl = (params?: ListHistoryParams,) => {
   return stringifiedParams.length > 0 ? `/restore/history?${stringifiedParams}` : `/restore/history`
 }
 
-export const listHistory = async (params?: ListHistoryParams, options?: Parameters<typeof orvalFetch>[1]): Promise<listHistoryResponse> => {
+export const listHistory = async (params?: ListHistoryParams, options?: Parameters<typeof orvalFetch>[1]): Promise<RestoreSessionDto[]> => {
 
-  return orvalFetch<listHistoryResponse>(getListHistoryUrl(params),
+  return orvalFetch<RestoreSessionDto[]>(getListHistoryUrl(params),
   {
     ...options,
     method: 'GET'

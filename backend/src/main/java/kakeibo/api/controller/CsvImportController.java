@@ -1,5 +1,8 @@
 package kakeibo.api.controller;
 
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
@@ -49,7 +52,7 @@ public class CsvImportController {
   }
 
   /** Uploads a CSV file, detects format properties, and creates an initial preview session. */
-  @PostMapping("/upload")
+  @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @MutationAction("import.csv.upload")
   public ResponseEntity<CsvUploadResponse> uploadFile(
       @AuthenticationPrincipal UserPrincipal principal, @RequestParam("file") MultipartFile file)
@@ -122,7 +125,11 @@ public class CsvImportController {
   }
 
   /** Streams the error report CSV containing isolated invalid rows. */
-  @GetMapping("/sessions/{sessionId}/error-report")
+  @GetMapping(value = "/sessions/{sessionId}/error-report", produces = "text/csv")
+  @ApiResponse(
+      responseCode = "200",
+      content =
+          @Content(mediaType = "text/csv", schema = @Schema(type = "string", format = "binary")))
   public ResponseEntity<StreamingResponseBody> downloadErrorReport(
       @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID sessionId)
       throws IOException {

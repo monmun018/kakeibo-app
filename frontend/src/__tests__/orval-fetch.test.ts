@@ -34,6 +34,24 @@ describe("orvalFetch", () => {
     expect(bffRequest).toHaveBeenCalledWith("/transactions", { method: "GET" });
   });
 
+  it("requests Blob parsing for generated binary response paths", async () => {
+    await orvalFetch("/export/jobs/job-1/download", { method: "GET" });
+
+    expect(bffRequest).toHaveBeenCalledWith("/export/jobs/job-1/download", {
+      method: "GET",
+      responseType: "blob",
+    });
+  });
+
+  it("keeps query strings out of binary path matching", async () => {
+    await orvalFetch("/import/csv/sessions/session-1/error-report?download=1", { method: "GET" });
+
+    expect(bffRequest).toHaveBeenCalledWith("/import/csv/sessions/session-1/error-report?download=1", {
+      method: "GET",
+      responseType: "blob",
+    });
+  });
+
   it("preserves BFF errors for callers to handle", async () => {
     const error = new Error("UNAUTHORIZED");
     bffRequest.mockRejectedValueOnce(error);

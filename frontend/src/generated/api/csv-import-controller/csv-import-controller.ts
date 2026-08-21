@@ -29,7 +29,6 @@ import type {
   CsvImportSessionResponse,
   CsvUploadResponse,
   ListHistory1Params,
-  StreamingResponseBody,
   UpdateMappingRequest,
   UploadFileBody
 } from '../model';
@@ -56,18 +55,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type uploadFileResponse200 = {
-  data: CsvUploadResponse
-  status: 200
-}
-
-export type uploadFileResponseSuccess = (uploadFileResponse200) & {
-  headers: Headers;
-};
-;
-
-export type uploadFileResponse = (uploadFileResponseSuccess)
-
 export const getUploadFileUrl = () => {
 
 
@@ -76,14 +63,18 @@ export const getUploadFileUrl = () => {
   return `/import/csv/upload`
 }
 
-export const uploadFile = async (uploadFileBody?: UploadFileBody, options?: Parameters<typeof orvalFetch>[1]): Promise<uploadFileResponse> => {
+export const uploadFile = async (uploadFileBody?: UploadFileBody, options?: Parameters<typeof orvalFetch>[1]): Promise<CsvUploadResponse> => {
+    const formData = new FormData();
+if(uploadFileBody?.file !== undefined) {
+ formData.append(`file`, uploadFileBody.file);
+ }
 
-  return orvalFetch<uploadFileResponse>(getUploadFileUrl(),
+  return orvalFetch<CsvUploadResponse>(getUploadFileUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(uploadFileBody)
+    method: 'POST'
+    ,
+    body: formData
   }
 );}
 
@@ -132,19 +123,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUploadFileMutationOptions(options), queryClient);
     }
-    export type commitImportResponse200 = {
-  data: CsvCommitResponse
-  status: 200
-}
-
-export type commitImportResponseSuccess = (commitImportResponse200) & {
-  headers: Headers;
-};
-;
-
-export type commitImportResponse = (commitImportResponseSuccess)
-
-export const getCommitImportUrl = (sessionId: string,) => {
+    export const getCommitImportUrl = (sessionId: string,) => {
 
 
 
@@ -152,9 +131,9 @@ export const getCommitImportUrl = (sessionId: string,) => {
   return `/import/csv/sessions/${sessionId}/commit`
 }
 
-export const commitImport = async (sessionId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<commitImportResponse> => {
+export const commitImport = async (sessionId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<CsvCommitResponse> => {
 
-  return orvalFetch<commitImportResponse>(getCommitImportUrl(sessionId),
+  return orvalFetch<CsvCommitResponse>(getCommitImportUrl(sessionId),
   {
     ...options,
     method: 'POST'
@@ -208,19 +187,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCommitImportMutationOptions(options), queryClient);
     }
-    export type getSessionResponse200 = {
-  data: CsvImportSessionResponse
-  status: 200
-}
-
-export type getSessionResponseSuccess = (getSessionResponse200) & {
-  headers: Headers;
-};
-;
-
-export type getSessionResponse = (getSessionResponseSuccess)
-
-export const getGetSessionUrl = (sessionId: string,) => {
+    export const getGetSessionUrl = (sessionId: string,) => {
 
 
 
@@ -228,9 +195,9 @@ export const getGetSessionUrl = (sessionId: string,) => {
   return `/import/csv/sessions/${sessionId}`
 }
 
-export const getSession = async (sessionId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<getSessionResponse> => {
+export const getSession = async (sessionId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<CsvImportSessionResponse> => {
 
-  return orvalFetch<getSessionResponse>(getGetSessionUrl(sessionId),
+  return orvalFetch<CsvImportSessionResponse>(getGetSessionUrl(sessionId),
   {
     ...options,
     method: 'GET'
@@ -314,18 +281,6 @@ export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TE
 
 
 
-export type updateMappingResponse200 = {
-  data: CsvImportSessionResponse
-  status: 200
-}
-
-export type updateMappingResponseSuccess = (updateMappingResponse200) & {
-  headers: Headers;
-};
-;
-
-export type updateMappingResponse = (updateMappingResponseSuccess)
-
 export const getUpdateMappingUrl = (sessionId: string,) => {
 
 
@@ -335,9 +290,9 @@ export const getUpdateMappingUrl = (sessionId: string,) => {
 }
 
 export const updateMapping = async (sessionId: string,
-    updateMappingRequest: UpdateMappingRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<updateMappingResponse> => {
+    updateMappingRequest: UpdateMappingRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CsvImportSessionResponse> => {
 
-  return orvalFetch<updateMappingResponse>(getUpdateMappingUrl(sessionId),
+  return orvalFetch<CsvImportSessionResponse>(getUpdateMappingUrl(sessionId),
   {
     ...options,
     method: 'PATCH',
@@ -391,19 +346,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUpdateMappingMutationOptions(options), queryClient);
     }
-    export type downloadErrorReportResponse200 = {
-  data: StreamingResponseBody
-  status: 200
-}
-
-export type downloadErrorReportResponseSuccess = (downloadErrorReportResponse200) & {
-  headers: Headers;
-};
-;
-
-export type downloadErrorReportResponse = (downloadErrorReportResponseSuccess)
-
-export const getDownloadErrorReportUrl = (sessionId: string,) => {
+    export const getDownloadErrorReportUrl = (sessionId: string,) => {
 
 
 
@@ -411,9 +354,9 @@ export const getDownloadErrorReportUrl = (sessionId: string,) => {
   return `/import/csv/sessions/${sessionId}/error-report`
 }
 
-export const downloadErrorReport = async (sessionId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<downloadErrorReportResponse> => {
+export const downloadErrorReport = async (sessionId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<Blob> => {
 
-  return orvalFetch<downloadErrorReportResponse>(getDownloadErrorReportUrl(sessionId),
+  return orvalFetch<Blob>(getDownloadErrorReportUrl(sessionId),
   {
     ...options,
     method: 'GET'
@@ -497,18 +440,6 @@ export function useDownloadErrorReport<TData = Awaited<ReturnType<typeof downloa
 
 
 
-export type listHistory1Response200 = {
-  data: CsvImportHistoryListResponse
-  status: 200
-}
-
-export type listHistory1ResponseSuccess = (listHistory1Response200) & {
-  headers: Headers;
-};
-;
-
-export type listHistory1Response = (listHistory1ResponseSuccess)
-
 export const getListHistory1Url = (params?: ListHistory1Params,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -524,9 +455,9 @@ export const getListHistory1Url = (params?: ListHistory1Params,) => {
   return stringifiedParams.length > 0 ? `/import/csv/history?${stringifiedParams}` : `/import/csv/history`
 }
 
-export const listHistory1 = async (params?: ListHistory1Params, options?: Parameters<typeof orvalFetch>[1]): Promise<listHistory1Response> => {
+export const listHistory1 = async (params?: ListHistory1Params, options?: Parameters<typeof orvalFetch>[1]): Promise<CsvImportHistoryListResponse> => {
 
-  return orvalFetch<listHistory1Response>(getListHistory1Url(params),
+  return orvalFetch<CsvImportHistoryListResponse>(getListHistory1Url(params),
   {
     ...options,
     method: 'GET'

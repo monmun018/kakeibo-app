@@ -96,7 +96,7 @@ public class ExportController {
   }
 
   /** Streams the generated export artifact file to the client for download. */
-  @GetMapping("/jobs/{jobId}/download")
+  @GetMapping(value = "/jobs/{jobId}/download", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
   public ResponseEntity<StreamingResponseBody> downloadJob(
       @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID jobId)
       throws IOException {

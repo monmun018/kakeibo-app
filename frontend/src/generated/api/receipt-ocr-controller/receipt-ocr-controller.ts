@@ -62,18 +62,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type retryReceiptResponse200 = {
-  data: RetryReceiptResponse
-  status: 200
-}
-
-export type retryReceiptResponseSuccess = (retryReceiptResponse200) & {
-  headers: Headers;
-};
-;
-
-export type retryReceiptResponse = (retryReceiptResponseSuccess)
-
 export const getRetryReceiptUrl = (receiptId: string,) => {
 
 
@@ -82,9 +70,9 @@ export const getRetryReceiptUrl = (receiptId: string,) => {
   return `/receipts/${receiptId}/retry`
 }
 
-export const retryReceipt = async (receiptId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<retryReceiptResponse> => {
+export const retryReceipt = async (receiptId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<RetryReceiptResponse> => {
 
-  return orvalFetch<retryReceiptResponse>(getRetryReceiptUrl(receiptId),
+  return orvalFetch<RetryReceiptResponse>(getRetryReceiptUrl(receiptId),
   {
     ...options,
     method: 'POST'
@@ -138,19 +126,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getRetryReceiptMutationOptions(options), queryClient);
     }
-    export type uploadBinaryResponse200 = {
-  data: UploadBinaryResponse
-  status: 200
-}
-
-export type uploadBinaryResponseSuccess = (uploadBinaryResponse200) & {
-  headers: Headers;
-};
-;
-
-export type uploadBinaryResponse = (uploadBinaryResponseSuccess)
-
-export const getUploadBinaryUrl = (receiptId: string,) => {
+    export const getUploadBinaryUrl = (receiptId: string,) => {
 
 
 
@@ -159,14 +135,18 @@ export const getUploadBinaryUrl = (receiptId: string,) => {
 }
 
 export const uploadBinary = async (receiptId: string,
-    uploadBinaryBody?: UploadBinaryBody, options?: Parameters<typeof orvalFetch>[1]): Promise<uploadBinaryResponse> => {
+    uploadBinaryBody?: UploadBinaryBody, options?: Parameters<typeof orvalFetch>[1]): Promise<UploadBinaryResponse> => {
+    const formData = new FormData();
+if(uploadBinaryBody?.file !== undefined) {
+ formData.append(`file`, uploadBinaryBody.file);
+ }
 
-  return orvalFetch<uploadBinaryResponse>(getUploadBinaryUrl(receiptId),
+  return orvalFetch<UploadBinaryResponse>(getUploadBinaryUrl(receiptId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(uploadBinaryBody)
+    method: 'POST'
+    ,
+    body: formData
   }
 );}
 
@@ -215,19 +195,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUploadBinaryMutationOptions(options), queryClient);
     }
-    export type registerUploadResponse200 = {
-  data: RegisterUploadResponse
-  status: 200
-}
-
-export type registerUploadResponseSuccess = (registerUploadResponse200) & {
-  headers: Headers;
-};
-;
-
-export type registerUploadResponse = (registerUploadResponseSuccess)
-
-export const getRegisterUploadUrl = () => {
+    export const getRegisterUploadUrl = () => {
 
 
 
@@ -235,9 +203,9 @@ export const getRegisterUploadUrl = () => {
   return `/receipts/uploads/register`
 }
 
-export const registerUpload = async (registerUploadRequest: RegisterUploadRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<registerUploadResponse> => {
+export const registerUpload = async (registerUploadRequest: RegisterUploadRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<RegisterUploadResponse> => {
 
-  return orvalFetch<registerUploadResponse>(getRegisterUploadUrl(),
+  return orvalFetch<RegisterUploadResponse>(getRegisterUploadUrl(),
   {
     ...options,
     method: 'POST',
@@ -291,19 +259,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getRegisterUploadMutationOptions(options), queryClient);
     }
-    export type confirmDraftResponse200 = {
-  data: ConfirmDraftResponse
-  status: 200
-}
-
-export type confirmDraftResponseSuccess = (confirmDraftResponse200) & {
-  headers: Headers;
-};
-;
-
-export type confirmDraftResponse = (confirmDraftResponseSuccess)
-
-export const getConfirmDraftUrl = (draftId: string,) => {
+    export const getConfirmDraftUrl = (draftId: string,) => {
 
 
 
@@ -312,9 +268,9 @@ export const getConfirmDraftUrl = (draftId: string,) => {
 }
 
 export const confirmDraft = async (draftId: string,
-    confirmDraftRequest: ConfirmDraftRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<confirmDraftResponse> => {
+    confirmDraftRequest: ConfirmDraftRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<ConfirmDraftResponse> => {
 
-  return orvalFetch<confirmDraftResponse>(getConfirmDraftUrl(draftId),
+  return orvalFetch<ConfirmDraftResponse>(getConfirmDraftUrl(draftId),
   {
     ...options,
     method: 'POST',
@@ -368,19 +324,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getConfirmDraftMutationOptions(options), queryClient);
     }
-    export type updateDraftResponse200 = {
-  data: ReceiptDraftResponse
-  status: 200
-}
-
-export type updateDraftResponseSuccess = (updateDraftResponse200) & {
-  headers: Headers;
-};
-;
-
-export type updateDraftResponse = (updateDraftResponseSuccess)
-
-export const getUpdateDraftUrl = (draftId: string,) => {
+    export const getUpdateDraftUrl = (draftId: string,) => {
 
 
 
@@ -389,9 +333,9 @@ export const getUpdateDraftUrl = (draftId: string,) => {
 }
 
 export const updateDraft = async (draftId: string,
-    updateDraftRequest: UpdateDraftRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<updateDraftResponse> => {
+    updateDraftRequest: UpdateDraftRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<ReceiptDraftResponse> => {
 
-  return orvalFetch<updateDraftResponse>(getUpdateDraftUrl(draftId),
+  return orvalFetch<ReceiptDraftResponse>(getUpdateDraftUrl(draftId),
   {
     ...options,
     method: 'PATCH',
@@ -445,19 +389,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUpdateDraftMutationOptions(options), queryClient);
     }
-    export type listReceiptsResponse200 = {
-  data: ReceiptListResponse
-  status: 200
-}
-
-export type listReceiptsResponseSuccess = (listReceiptsResponse200) & {
-  headers: Headers;
-};
-;
-
-export type listReceiptsResponse = (listReceiptsResponseSuccess)
-
-export const getListReceiptsUrl = (params?: ListReceiptsParams,) => {
+    export const getListReceiptsUrl = (params?: ListReceiptsParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -472,9 +404,9 @@ export const getListReceiptsUrl = (params?: ListReceiptsParams,) => {
   return stringifiedParams.length > 0 ? `/receipts?${stringifiedParams}` : `/receipts`
 }
 
-export const listReceipts = async (params?: ListReceiptsParams, options?: Parameters<typeof orvalFetch>[1]): Promise<listReceiptsResponse> => {
+export const listReceipts = async (params?: ListReceiptsParams, options?: Parameters<typeof orvalFetch>[1]): Promise<ReceiptListResponse> => {
 
-  return orvalFetch<listReceiptsResponse>(getListReceiptsUrl(params),
+  return orvalFetch<ReceiptListResponse>(getListReceiptsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -558,18 +490,6 @@ export function useListReceipts<TData = Awaited<ReturnType<typeof listReceipts>>
 
 
 
-export type getReceiptResponse200 = {
-  data: ReceiptDetailResponse
-  status: 200
-}
-
-export type getReceiptResponseSuccess = (getReceiptResponse200) & {
-  headers: Headers;
-};
-;
-
-export type getReceiptResponse = (getReceiptResponseSuccess)
-
 export const getGetReceiptUrl = (receiptId: string,) => {
 
 
@@ -578,9 +498,9 @@ export const getGetReceiptUrl = (receiptId: string,) => {
   return `/receipts/${receiptId}`
 }
 
-export const getReceipt = async (receiptId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<getReceiptResponse> => {
+export const getReceipt = async (receiptId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<ReceiptDetailResponse> => {
 
-  return orvalFetch<getReceiptResponse>(getGetReceiptUrl(receiptId),
+  return orvalFetch<ReceiptDetailResponse>(getGetReceiptUrl(receiptId),
   {
     ...options,
     method: 'GET'
@@ -664,18 +584,6 @@ export function useGetReceipt<TData = Awaited<ReturnType<typeof getReceipt>>, TE
 
 
 
-export type getPreviewResponse200 = {
-  data: PreviewInfo
-  status: 200
-}
-
-export type getPreviewResponseSuccess = (getPreviewResponse200) & {
-  headers: Headers;
-};
-;
-
-export type getPreviewResponse = (getPreviewResponseSuccess)
-
 export const getGetPreviewUrl = (receiptId: string,) => {
 
 
@@ -684,9 +592,9 @@ export const getGetPreviewUrl = (receiptId: string,) => {
   return `/receipts/${receiptId}/preview`
 }
 
-export const getPreview = async (receiptId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<getPreviewResponse> => {
+export const getPreview = async (receiptId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<PreviewInfo> => {
 
-  return orvalFetch<getPreviewResponse>(getGetPreviewUrl(receiptId),
+  return orvalFetch<PreviewInfo>(getGetPreviewUrl(receiptId),
   {
     ...options,
     method: 'GET'
@@ -770,18 +678,6 @@ export function useGetPreview<TData = Awaited<ReturnType<typeof getPreview>>, TE
 
 
 
-export type getPreviewContentResponse200 = {
-  data: Blob
-  status: 200
-}
-
-export type getPreviewContentResponseSuccess = (getPreviewContentResponse200) & {
-  headers: Headers;
-};
-;
-
-export type getPreviewContentResponse = (getPreviewContentResponseSuccess)
-
 export const getGetPreviewContentUrl = (receiptId: string,
     params: GetPreviewContentParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -799,9 +695,9 @@ export const getGetPreviewContentUrl = (receiptId: string,
 }
 
 export const getPreviewContent = async (receiptId: string,
-    params: GetPreviewContentParams, options?: Parameters<typeof orvalFetch>[1]): Promise<getPreviewContentResponse> => {
+    params: GetPreviewContentParams, options?: Parameters<typeof orvalFetch>[1]): Promise<Blob> => {
 
-  return orvalFetch<getPreviewContentResponse>(getGetPreviewContentUrl(receiptId,params),
+  return orvalFetch<Blob>(getGetPreviewContentUrl(receiptId,params),
   {
     ...options,
     method: 'GET'
@@ -891,18 +787,6 @@ export function useGetPreviewContent<TData = Awaited<ReturnType<typeof getPrevie
 
 
 
-export type getDraftResponse200 = {
-  data: ReceiptDraftResponse
-  status: 200
-}
-
-export type getDraftResponseSuccess = (getDraftResponse200) & {
-  headers: Headers;
-};
-;
-
-export type getDraftResponse = (getDraftResponseSuccess)
-
 export const getGetDraftUrl = (receiptId: string,) => {
 
 
@@ -911,9 +795,9 @@ export const getGetDraftUrl = (receiptId: string,) => {
   return `/receipts/${receiptId}/draft`
 }
 
-export const getDraft = async (receiptId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<getDraftResponse> => {
+export const getDraft = async (receiptId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<ReceiptDraftResponse> => {
 
-  return orvalFetch<getDraftResponse>(getGetDraftUrl(receiptId),
+  return orvalFetch<ReceiptDraftResponse>(getGetDraftUrl(receiptId),
   {
     ...options,
     method: 'GET'
