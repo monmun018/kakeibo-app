@@ -24,6 +24,7 @@ import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-
 import { TransactionRow } from "../../components/ui/transaction-row";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { extractErrorMessage } from "../../lib/api-error";
+import { parseDateKey, shiftDateKey, toDateInputValue } from "../../lib/date-utils";
 import { type AccountOption, useAccounts } from "../accounts";
 import { type CategoryOption, useCategories } from "../categories";
 import {
@@ -45,28 +46,15 @@ function formatAmount(value?: number | string) {
   return formatNumberAmount(num);
 }
 
-function currentDateInputFromDate(d: Date) {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 function currentDateInput() {
-  return currentDateInputFromDate(new Date());
+  return toDateInputValue();
 }
 
 function toInputDate(value?: string) {
   if (!value) return "";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "";
-  return currentDateInputFromDate(d);
-}
-
-function subtractDays(days: number) {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return currentDateInputFromDate(d);
+  return toDateInputValue(d);
 }
 
 function generateCommandKey(prefix: string) {
@@ -128,10 +116,10 @@ export function TransactionsScreen() {
 
   const dateRange = useMemo(() => {
     if (activeFilterChoice === "1m") {
-      return { from: subtractDays(30), to: currentDateInput() };
+      return { from: shiftDateKey(currentDateInput(), -30), to: currentDateInput() };
     }
     if (activeFilterChoice === "3m") {
-      return { from: subtractDays(90), to: currentDateInput() };
+      return { from: shiftDateKey(currentDateInput(), -90), to: currentDateInput() };
     }
     if (activeFilterChoice === "custom" && activeFrom && activeTo) {
       return { from: activeFrom, to: activeTo };
@@ -358,13 +346,11 @@ export function TransactionsScreen() {
     const value = new Date(dateValue);
     if (Number.isNaN(value.getTime())) return dateValue;
     const today = new Date();
-    const todayKey = currentDateInputFromDate(today);
-    const yesterday = new Date();
-    yesterday.setDate(today.getDate() - 1);
-    const yesterdayKey = currentDateInputFromDate(yesterday);
+    const todayKey = toDateInputValue(today);
+    const yesterdayKey = shiftDateKey(todayKey, -1);
     if (dateValue === todayKey) return t("transactions.list.today");
     if (dateValue === yesterdayKey) return t("transactions.list.yesterday");
-    return value.toLocaleDateString("vi-VN", {
+    return parseDateKey(dateValue).toLocaleDateString("vi-VN", {
       weekday: "long",
       day: "2-digit",
       month: "2-digit",

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Dispatch, KeyboardEvent, SetStateAction, useEffect, useMemo } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import { useI18n } from "../../../components/i18n-provider";
+import { cn } from "../../../lib/cn";
 import { formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import type { AccountOption } from "../../accounts";
@@ -134,7 +135,10 @@ export function TransactionFormFields({
   };
 
   const selectClass = (field: TransactionFormFieldKey) =>
-    `h-11 w-full min-w-0 rounded-lg border bg-[var(--color-surface-default)] px-3 text-sm font-semibold text-[var(--color-text-base)] outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)] ${fieldBorder(errors[field])}`;
+    cn(
+      "h-11 w-full min-w-0 rounded-lg border bg-[var(--color-surface-default)] px-3 text-sm font-semibold text-[var(--color-text-base)] outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)]",
+      fieldBorder(errors[field]),
+    );
 
   const renderAccountChoices = () => {
     if (compactChoices) {

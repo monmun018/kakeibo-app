@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "tsc --noEmit",
+    "lint": "next typegen && tsc --noEmit",
     "api:generate": "orval --config ./orval.config.ts",
     "api:generate:check": "npm run api:generate && git diff --exit-code -- src/generated/api",
     "format": "prettier --write .",
