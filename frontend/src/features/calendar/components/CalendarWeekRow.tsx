@@ -86,12 +86,8 @@ export function CalendarWeekRow({
         {isTopExpense ? (
           <TriangleAlert className="h-3.5 w-3.5 text-[var(--color-error-700)]" aria-hidden />
         ) : null}
-        {expense > 0 ? (
-          <span className="text-[var(--color-error-700)]">-{formatAmount(expense)}</span>
-        ) : null}
-        {income > 0 ? (
-          <span className="text-[var(--color-success-600)]">+{formatAmount(income)}</span>
-        ) : null}
+        {expense > 0 ? <span className="text-[var(--color-error-700)]">-{formatAmount(expense)}</span> : null}
+        {income > 0 ? <span className="text-[var(--color-success-600)]">+{formatAmount(income)}</span> : null}
         <span className="font-medium text-[var(--color-text-muted)]">
           {count} {txnsLabel}
         </span>

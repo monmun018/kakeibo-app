@@ -33,9 +33,7 @@ describe("BackupScreen", () => {
   it("renders backup tab by default with start backup button", () => {
     renderComponent();
 
-    expect(
-      screen.getByText("Sao lưu & Phục hồi dữ liệu (Full Backup / Restore)")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Sao lưu & Phục hồi dữ liệu (Full Backup / Restore)")).toBeInTheDocument();
     expect(screen.getByText("Tạo bản sao lưu mới")).toBeInTheDocument();
   });
 
@@ -81,9 +79,7 @@ describe("BackupScreen", () => {
     const restoreTab = screen.getByText("Phục hồi dữ liệu (Restore)");
     fireEvent.click(restoreTab);
 
-    expect(
-      screen.getByText("Phục hồi dữ liệu từ file sao lưu (ZIP)")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Phục hồi dữ liệu từ file sao lưu (ZIP)")).toBeInTheDocument();
 
     const fileInput = document.querySelector("#restore-upload") as HTMLInputElement;
     const testFile = new File(["dummy_zip_bytes"], "backup.zip", {

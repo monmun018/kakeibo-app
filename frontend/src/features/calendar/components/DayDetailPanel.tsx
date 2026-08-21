@@ -139,7 +139,9 @@ export function DayDetailPanel({
             {income > 0 || expense > 0 ? (
               <span className="text-[var(--color-text-muted)]">
                 · {labels.net}{" "}
-                <span className={net >= 0 ? "text-[var(--color-success-600)]" : "text-[var(--color-error-700)]"}>
+                <span
+                  className={net >= 0 ? "text-[var(--color-success-600)]" : "text-[var(--color-error-700)]"}
+                >
                   {net >= 0 ? "+" : "-"}
                   {formatAmount(Math.abs(net))}
                 </span>
@@ -170,7 +172,10 @@ export function DayDetailPanel({
       ) : (
         <div>
           {groups.map((group, groupIdx) => (
-            <section key={group.key} className={groupIdx > 0 ? "border-t border-[var(--color-border-subtle)]" : ""}>
+            <section
+              key={group.key}
+              className={groupIdx > 0 ? "border-t border-[var(--color-border-subtle)]" : ""}
+            >
               <header className="flex items-baseline justify-between bg-[var(--color-surface-muted)]/40 px-4 py-2 md:px-6">
                 <p className="label-sm uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                   {group.label}
@@ -190,8 +195,7 @@ export function DayDetailPanel({
               </header>
               <div>
                 {group.items.map((item, itemIdx) => {
-                  const amountPrefix =
-                    item.type === "income" ? "+" : item.type === "transfer" ? "" : "-";
+                  const amountPrefix = item.type === "income" ? "+" : item.type === "transfer" ? "" : "-";
                   const TypeIcon = getTransactionTypeIcon(item.type);
                   const title =
                     item.type === "transfer"

@@ -47,22 +47,27 @@ describe("SettingsPage BFF transport errors", () => {
 
   it("localizes a rejected settings currency mutation without exposing raw TypeError text", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const method = init?.method || "GET";
-      if (method === "PATCH") {
-        throw new TypeError("raw settings patch exploded");
-      }
-      return new Response(JSON.stringify({ baseCurrency: "VND" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const method = init?.method || "GET";
+        if (method === "PATCH") {
+          throw new TypeError("raw settings patch exploded");
+        }
+        return new Response(JSON.stringify({ baseCurrency: "VND" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
 
     const view = renderSettingsPage();
     await user.click(view.getByRole("button", { name: /base currency|tiền tệ cơ sở/i }));
     await user.click(await view.findByRole("button", { name: "USD" }));
 
-    await waitFor(() => expect(notificationError).toHaveBeenCalledWith(expect.stringMatching(/cannot connect to the system/i)));
+    await waitFor(() =>
+      expect(notificationError).toHaveBeenCalledWith(expect.stringMatching(/cannot connect to the system/i)),
+    );
     expect(notificationError).not.toHaveBeenCalledWith(expect.stringMatching(/raw settings patch exploded/i));
   });
 });

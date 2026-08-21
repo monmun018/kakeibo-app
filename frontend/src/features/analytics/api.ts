@@ -11,7 +11,10 @@ import type {
   UserProfile,
 } from "./model";
 
-export async function fetchDashboardData(month: string, range: { from: string; to: string }): Promise<DashboardData> {
+export async function fetchDashboardData(
+  month: string,
+  range: { from: string; to: string },
+): Promise<DashboardData> {
   const [profile, netWorth, monthly, cashflow, budgets, txns, categories] = await Promise.all([
     bffRequest<UserProfile>("/users/me"),
     bffRequest<NetWorthResponse>("/reports/net-worth"),

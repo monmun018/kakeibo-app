@@ -41,9 +41,7 @@ export function NotificationBell({
 
       {!collapsed ? (
         <div className="flex flex-1 items-center justify-between overflow-hidden">
-          <span className="truncate text-[14px] font-medium text-[var(--color-text-strong)]">
-            {label}
-          </span>
+          <span className="truncate text-[14px] font-medium text-[var(--color-text-strong)]">{label}</span>
           {unreadCount > 0 ? (
             <span className="rounded-full bg-[var(--color-error-50)] px-2 py-0.5 text-[11px] font-bold text-[var(--color-error-700)]">
               {unreadCount} {t("notifications.unreadBadge") || "mới"}

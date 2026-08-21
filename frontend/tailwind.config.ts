@@ -100,7 +100,14 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ["var(--font-plus-jakarta-sans)", "var(--font-noto-sans-jp)", "Inter", "system-ui", "-apple-system", "sans-serif"],
+        sans: [
+          "var(--font-plus-jakarta-sans)",
+          "var(--font-noto-sans-jp)",
+          "Inter",
+          "system-ui",
+          "-apple-system",
+          "sans-serif",
+        ],
       },
       borderRadius: {
         sm: "var(--radius-sm)",

@@ -18,10 +18,7 @@ import {
   type TransactionFormModel,
 } from "../transactions";
 import { calendarKeys, useCalendarDay, useCalendarSummary } from "./queries";
-import type {
-  CalendarDayAggregate,
-  CalendarDayItem,
-} from "./model";
+import type { CalendarDayAggregate, CalendarDayItem } from "./model";
 import { CalendarDayCell } from "./components/CalendarDayCell";
 import { CalendarWeekRow } from "./components/CalendarWeekRow";
 import { DayDetailPanel, type DayDetailItem } from "./components/DayDetailPanel";
@@ -263,7 +260,10 @@ export function CalendarScreen() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (showCreateDialog || Boolean(editing) || Boolean(pendingDeleteTxn)) return;
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT"))
+      if (
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")
+      )
         return;
       if (event.key === "ArrowLeft") {
         const next = shiftDate(selectedDate, -1);
@@ -397,7 +397,8 @@ export function CalendarScreen() {
       const amount = Number(createForm.amount || 0);
       const currency = accountCurrency(createForm.accountId).trim().toUpperCase();
       if (!createForm.accountId) throw new Error(t("transactions.errors.accountRequired"));
-      if (!currency && createForm.type !== "transfer") throw new Error(t("transactions.errors.accountCurrencyMissing"));
+      if (!currency && createForm.type !== "transfer")
+        throw new Error(t("transactions.errors.accountCurrencyMissing"));
       if (createForm.type === "transfer" && !createForm.toAccountId)
         throw new Error(t("transactions.errors.toAccountRequired"));
       if (createForm.type !== "transfer" && !createForm.categoryId)
@@ -630,9 +631,9 @@ export function CalendarScreen() {
 
   const displayError =
     error ||
-    (refQueryError ? (extractErrorMessage(refQueryError, t) || t("calendar.errors.loadRefs")) : null) ||
-    (monthQueryError ? (extractErrorMessage(monthQueryError, t) || t("calendar.errors.loadMonth")) : null) ||
-    (dayQueryError ? (extractErrorMessage(dayQueryError, t) || t("calendar.errors.loadDay")) : null);
+    (refQueryError ? extractErrorMessage(refQueryError, t) || t("calendar.errors.loadRefs") : null) ||
+    (monthQueryError ? extractErrorMessage(monthQueryError, t) || t("calendar.errors.loadMonth") : null) ||
+    (dayQueryError ? extractErrorMessage(dayQueryError, t) || t("calendar.errors.loadDay") : null);
 
   const renderDayDetail = () => (
     <DayDetailPanel
@@ -649,7 +650,10 @@ export function CalendarScreen() {
       onEdit={openEdit}
       onDeleteRequest={(item) => setPendingDeleteTxn(item)}
       onDragStart={(event, item) => {
-        event.dataTransfer.setData("application/kakeibo-txn", JSON.stringify({ id: item.id, fromDate: item.txnDate }));
+        event.dataTransfer.setData(
+          "application/kakeibo-txn",
+          JSON.stringify({ id: item.id, fromDate: item.txnDate }),
+        );
       }}
     />
   );
@@ -777,14 +781,19 @@ export function CalendarScreen() {
           <section className="min-w-0 overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
             <div className="grid min-w-0 grid-cols-7 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 text-center">
               {weekdayLabels.map((name) => (
-                <div key={name} className="py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                <div
+                  key={name}
+                  className="py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+                >
                   {name}
                 </div>
               ))}
             </div>
 
             {monthLoading ? (
-              <div className="p-12 text-center text-[13px] text-[var(--color-text-muted)]">{t("calendar.loading.month")}</div>
+              <div className="p-12 text-center text-[13px] text-[var(--color-text-muted)]">
+                {t("calendar.loading.month")}
+              </div>
             ) : (
               <div data-ui="calendar-month-grid" className="grid min-w-0 grid-cols-7">
                 {gridDates.map((date) => {
@@ -859,7 +868,11 @@ export function CalendarScreen() {
                 </h3>
                 <p className="supporting-text mt-0.5 text-[var(--color-text-muted)]">
                   {weekTotals.count} {t("calendar.labels.txns")} · {t("calendar.labels.net")}{" "}
-                  <span className={weekNet >= 0 ? "text-[var(--color-success-600)]" : "text-[var(--color-error-700)]"}>
+                  <span
+                    className={
+                      weekNet >= 0 ? "text-[var(--color-success-600)]" : "text-[var(--color-error-700)]"
+                    }
+                  >
                     {weekNet >= 0 ? "+" : "-"}
                     {formatAmount(Math.abs(weekNet))}
                   </span>
@@ -883,7 +896,8 @@ export function CalendarScreen() {
                 const weekdayLabel = weekdayLabels[day.date.getDay()];
                 const isSelected = day.key === selectedDate;
                 const isTodayDate = day.key === todayKey();
-                const barWidth = weekMaxExpense > 0 ? Math.min(100, Math.round((day.expense / weekMaxExpense) * 100)) : 0;
+                const barWidth =
+                  weekMaxExpense > 0 ? Math.min(100, Math.round((day.expense / weekMaxExpense) * 100)) : 0;
                 const isTopExp = topExpenseDayKey === day.key;
 
                 return (
@@ -945,7 +959,11 @@ export function CalendarScreen() {
                 <Dialog.Panel className="w-full max-w-lg overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] shadow-xl">
                   <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-4 py-3">
                     <Dialog.Title className="text-[15px] font-bold text-[var(--color-text-strong)]">
-                      {selectedDateObj.toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" })}
+                      {selectedDateObj.toLocaleDateString(locale, {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                      })}
                     </Dialog.Title>
                     <button
                       type="button"
@@ -1011,7 +1029,12 @@ export function CalendarScreen() {
                     />
 
                     <div className="flex items-center justify-end gap-2 pt-2">
-                      <Button type="button" variant="secondary" onClick={closeCreateDialog} disabled={creating}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={closeCreateDialog}
+                        disabled={creating}
+                      >
                         {t("common.cancel")}
                       </Button>
                       <Button type="submit" disabled={creating}>

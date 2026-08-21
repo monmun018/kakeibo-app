@@ -28,14 +28,15 @@ import { Surface } from "../../components/ui/surface";
 import { ToggleSwitch } from "../../components/ui/toggle-switch";
 import { getCategoryIcon } from "../../lib/category-icons";
 import { extractErrorMessage } from "../../lib/api-error";
-import { applyThemeToDocument, loadAppSettings, saveAppSettings, type AppSettings } from "../../lib/app-settings";
+import {
+  applyThemeToDocument,
+  loadAppSettings,
+  saveAppSettings,
+  type AppSettings,
+} from "../../lib/app-settings";
 import type { Locale } from "../../i18n/translations";
 import { usePageHeader } from "../../hooks/use-page-header";
-import {
-  useUserSettings,
-  useUpdateSettingsMutation,
-  useUpdateProfileMutation,
-} from "./queries";
+import { useUserSettings, useUpdateSettingsMutation, useUpdateProfileMutation } from "./queries";
 import {
   useCategories,
   useCreateCategoryMutation,
@@ -84,10 +85,14 @@ function SettingRow({
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className={`block text-sm font-semibold ${danger ? "text-[var(--color-error-900)]" : "text-[var(--color-text-strong)]"}`}>
+        <span
+          className={`block text-sm font-semibold ${danger ? "text-[var(--color-error-900)]" : "text-[var(--color-text-strong)]"}`}
+        >
           {title}
         </span>
-        {subtitle ? <span className="mt-0.5 block text-xs text-[var(--color-text-muted)]">{subtitle}</span> : null}
+        {subtitle ? (
+          <span className="mt-0.5 block text-xs text-[var(--color-text-muted)]">{subtitle}</span>
+        ) : null}
       </span>
       {comingSoon ? (
         <span className="shrink-0 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2.5 py-0.5 text-xs text-[var(--color-text-muted)]">
@@ -105,7 +110,11 @@ function SettingRow({
 
   if (comingSoon) {
     return (
-      <div data-setting-state="coming-soon" aria-disabled="true" className={`${classes} cursor-not-allowed opacity-60`}>
+      <div
+        data-setting-state="coming-soon"
+        aria-disabled="true"
+        className={`${classes} cursor-not-allowed opacity-60`}
+      >
         {content}
       </div>
     );
@@ -130,7 +139,9 @@ function SettingRow({
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-1.5">
-      <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">{title}</h2>
+      <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+        {title}
+      </h2>
       <Surface padding="none" className="overflow-hidden">
         <div className="divide-y divide-[var(--color-border-subtle)]">{children}</div>
       </Surface>
@@ -172,10 +183,7 @@ export function SettingsScreen() {
   const [incomeCatName, setIncomeCatName] = useState("");
   const [incomeCatIcon, setIncomeCatIcon] = useState("dots");
 
-  const incomeCategories = useMemo(
-    () => allCategories.filter((c) => c.type === "income"),
-    [allCategories],
-  );
+  const incomeCategories = useMemo(() => allCategories.filter((c) => c.type === "income"), [allCategories]);
 
   useEffect(() => {
     applyThemeToDocument(settings.theme);
@@ -288,7 +296,9 @@ export function SettingsScreen() {
               <UserRound className="h-6 w-6" aria-hidden="true" />
             </span>
             <div>
-              <h2 className="text-base font-bold text-[var(--color-text-strong)]">{t("settingsPage.profileTitle")}</h2>
+              <h2 className="text-base font-bold text-[var(--color-text-strong)]">
+                {t("settingsPage.profileTitle")}
+              </h2>
               <p className="text-xs text-[var(--color-text-muted)]">{t("settingsPage.profileDescription")}</p>
             </div>
           </div>
@@ -301,7 +311,10 @@ export function SettingsScreen() {
         </div>
 
         {editingProfile && (
-          <form onSubmit={handleProfileSubmit} className="border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-5">
+          <form
+            onSubmit={handleProfileSubmit}
+            className="border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-5"
+          >
             <label className="block">
               <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
                 {t("profile.displayName")}
@@ -348,7 +361,9 @@ export function SettingsScreen() {
           trailing={
             <ToggleSwitch
               checked={settings.theme === "dark"}
-              onChange={(checked) => setSettings((current) => ({ ...current, theme: checked ? "dark" : "light" }))}
+              onChange={(checked) =>
+                setSettings((current) => ({ ...current, theme: checked ? "dark" : "light" }))
+              }
               aria-label={t("settingsPage.darkTheme")}
             />
           }
@@ -367,10 +382,27 @@ export function SettingsScreen() {
 
       {/* Notifications Section */}
       <Section title={t("settingsPage.sections.notifications")}>
-        <SettingRow icon={<BellRing className={iconClass} />} title={t("settingsPage.budgetAlerts")} subtitle={t("settingsPage.budgetAlertsDescription")} comingSoon />
-        <SettingRow icon={<CalendarDays className={iconClass} />} title={t("settingsPage.dailyReminder")} comingSoon />
-        <SettingRow icon={<CalendarDays className={iconClass} />} title={t("settingsPage.weeklySummary")} comingSoon />
-        <SettingRow icon={<BellRing className={iconClass} />} title={t("settingsPage.cardReminder")} comingSoon />
+        <SettingRow
+          icon={<BellRing className={iconClass} />}
+          title={t("settingsPage.budgetAlerts")}
+          subtitle={t("settingsPage.budgetAlertsDescription")}
+          comingSoon
+        />
+        <SettingRow
+          icon={<CalendarDays className={iconClass} />}
+          title={t("settingsPage.dailyReminder")}
+          comingSoon
+        />
+        <SettingRow
+          icon={<CalendarDays className={iconClass} />}
+          title={t("settingsPage.weeklySummary")}
+          comingSoon
+        />
+        <SettingRow
+          icon={<BellRing className={iconClass} />}
+          title={t("settingsPage.cardReminder")}
+          comingSoon
+        />
       </Section>
 
       {/* Security Section */}
@@ -381,22 +413,48 @@ export function SettingsScreen() {
           subtitle={t("settingsPage.changePasswordDescription")}
           href="/profile"
         />
-        <SettingRow icon={<ShieldCheck className={iconClass} />} title={t("settingsPage.twoFactor")} comingSoon />
-        <SettingRow icon={<LockKeyhole className={iconClass} />} title={t("settingsPage.appLock")} comingSoon />
+        <SettingRow
+          icon={<ShieldCheck className={iconClass} />}
+          title={t("settingsPage.twoFactor")}
+          comingSoon
+        />
+        <SettingRow
+          icon={<LockKeyhole className={iconClass} />}
+          title={t("settingsPage.appLock")}
+          comingSoon
+        />
       </Section>
 
       {/* Data & Account Section */}
       <Section title={t("settingsPage.sections.dataAccount")}>
         <SettingRow icon={<Sparkles className={iconClass} />} title={t("settingsPage.premium")} comingSoon />
-        <SettingRow icon={<Download className={iconClass} />} title={t("settingsPage.exportData")} comingSoon />
-        <SettingRow icon={<Trash2 className={iconClass} />} title={t("settingsPage.deleteAccount")} subtitle={t("settingsPage.deleteAccountDescription")} comingSoon danger />
+        <SettingRow
+          icon={<Download className={iconClass} />}
+          title={t("settingsPage.exportData")}
+          comingSoon
+        />
+        <SettingRow
+          icon={<Trash2 className={iconClass} />}
+          title={t("settingsPage.deleteAccount")}
+          subtitle={t("settingsPage.deleteAccountDescription")}
+          comingSoon
+          danger
+        />
       </Section>
 
       {/* Information */}
       <Section title={t("settingsPage.sections.information")}>
-        <SettingRow icon={<FileText className={iconClass} />} title={t("settingsPage.version")} subtitle="Kakeibo v2.0" />
+        <SettingRow
+          icon={<FileText className={iconClass} />}
+          title={t("settingsPage.version")}
+          subtitle="Kakeibo v2.0"
+        />
         <SettingRow icon={<FileText className={iconClass} />} title={t("settingsPage.terms")} comingSoon />
-        <SettingRow icon={<ShieldCheck className={iconClass} />} title={t("settingsPage.privacy")} comingSoon />
+        <SettingRow
+          icon={<ShieldCheck className={iconClass} />}
+          title={t("settingsPage.privacy")}
+          comingSoon
+        />
       </Section>
 
       {/* Currency Modal */}
@@ -491,7 +549,9 @@ export function SettingsScreen() {
                     {loadingIncome ? (
                       <div className="p-4 text-center text-xs text-[var(--color-text-muted)]">Loading...</div>
                     ) : incomeCategories.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-[var(--color-text-muted)]">No income categories.</div>
+                      <div className="p-4 text-center text-xs text-[var(--color-text-muted)]">
+                        No income categories.
+                      </div>
                     ) : (
                       incomeCategories.map((cat) => {
                         const Icon = getCategoryIcon(cat.icon || "dots");
@@ -499,7 +559,9 @@ export function SettingsScreen() {
                           <div key={cat.id} className="flex items-center justify-between p-2.5">
                             <div className="flex items-center gap-2">
                               <Icon className="h-4 w-4 text-[var(--color-primary-700)]" />
-                              <span className="text-sm font-semibold text-[var(--color-text-strong)]">{cat.name}</span>
+                              <span className="text-sm font-semibold text-[var(--color-text-strong)]">
+                                {cat.name}
+                              </span>
                             </div>
                             <div className="flex items-center gap-1">
                               <button

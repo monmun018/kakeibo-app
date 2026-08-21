@@ -33,8 +33,7 @@ export function AppToaster() {
             "bg-[#fef2f2] border border-[#fecaca]/90 text-[#7f1d1d] shadow-[0_16px_40px_-8px_rgba(185,28,28,0.16),0_6px_16px_-4px_rgba(0,0,0,0.04)] dark:bg-[#450a0a] dark:border-[#7f1d1d] dark:text-[#fecaca] [&_[data-title]]:text-[#7f1d1d] dark:[&_[data-title]]:text-[#fecaca] [&_[data-description]]:text-[#991b1b] dark:[&_[data-description]]:text-[#fca5a5] [&_[data-button]]:bg-[#dc2626] [&_[data-button]]:text-white",
           warning:
             "bg-[#fffbeb] border border-[#fde68a]/90 text-[#78350f] shadow-[0_16px_40px_-8px_rgba(180,83,9,0.16),0_6px_16px_-4px_rgba(0,0,0,0.04)] dark:bg-[#451a03] dark:border-[#78350f] dark:text-[#fde68a] [&_[data-title]]:text-[#78350f] dark:[&_[data-title]]:text-[#fde68a] [&_[data-description]]:text-[#92400e] dark:[&_[data-description]]:text-[#fcd34d] [&_[data-button]]:bg-[#d97706] [&_[data-button]]:text-white",
-          info:
-            "bg-[#f0f9ff] border border-[#bae6fd]/90 text-[#0c4a6e] shadow-[0_16px_40px_-8px_rgba(3,105,161,0.16),0_6px_16px_-4px_rgba(0,0,0,0.04)] dark:bg-[#082f49] dark:border-[#0c4a6e] dark:text-[#bae6fd] [&_[data-title]]:text-[#0c4a6e] dark:[&_[data-title]]:text-[#bae6fd] [&_[data-description]]:text-[#0369a1] dark:[&_[data-description]]:text-[#7dd3fc] [&_[data-button]]:bg-[#0284c7] [&_[data-button]]:text-white",
+          info: "bg-[#f0f9ff] border border-[#bae6fd]/90 text-[#0c4a6e] shadow-[0_16px_40px_-8px_rgba(3,105,161,0.16),0_6px_16px_-4px_rgba(0,0,0,0.04)] dark:bg-[#082f49] dark:border-[#0c4a6e] dark:text-[#bae6fd] [&_[data-title]]:text-[#0c4a6e] dark:[&_[data-title]]:text-[#bae6fd] [&_[data-description]]:text-[#0369a1] dark:[&_[data-description]]:text-[#7dd3fc] [&_[data-button]]:bg-[#0284c7] [&_[data-button]]:text-white",
         },
       }}
       icons={{

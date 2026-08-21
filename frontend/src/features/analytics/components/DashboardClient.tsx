@@ -2,7 +2,16 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { AlertTriangle, ArrowRight, Plus, Tags, TrendingUp, TrendingDown, Wallet, ShieldAlert } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Plus,
+  Tags,
+  TrendingUp,
+  TrendingDown,
+  Wallet,
+  ShieldAlert,
+} from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
@@ -35,7 +44,9 @@ function finite(value: number | string | null | undefined) {
 
 function friendlyDate(raw: string, locale: string) {
   const date = new Date(`${raw}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? raw : date.toLocaleDateString(locale, { month: "short", day: "numeric" });
+  return Number.isNaN(date.getTime())
+    ? raw
+    : date.toLocaleDateString(locale, { month: "short", day: "numeric" });
 }
 
 function amount(value: number, currency: string) {
@@ -57,7 +68,15 @@ function Card({ children, className = "", ...props }: React.HTMLAttributes<HTMLE
   );
 }
 
-function SectionHeader({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
+function SectionHeader({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+}) {
   return (
     <div className="flex items-start justify-between gap-3">
       <div>
@@ -95,8 +114,11 @@ function FinancialSummaryStrip({
           <span className="supporting-text font-medium text-[var(--color-text-muted)]">
             {t("dashboardOverview.netThisMonth")}
           </span>
-          <p className={`mt-1 truncate text-lg font-bold sm:text-2xl lg:text-3xl ${net >= 0 ? "text-[var(--color-success-700)]" : "text-[var(--color-error-700)]"}`}>
-            {net > 0 ? "+" : ""}{amount(net, currency)}
+          <p
+            className={`mt-1 truncate text-lg font-bold sm:text-2xl lg:text-3xl ${net >= 0 ? "text-[var(--color-success-700)]" : "text-[var(--color-error-700)]"}`}
+          >
+            {net > 0 ? "+" : ""}
+            {amount(net, currency)}
           </p>
           <span className="body-xs mt-0.5 block truncate text-[var(--color-text-muted)]">
             {net >= 0 ? t("dashboardOverview.positiveNet") : t("dashboardOverview.negativeNet")}
@@ -106,23 +128,31 @@ function FinancialSummaryStrip({
         <div className="min-w-0 sm:pl-4">
           <div className="flex items-center gap-1.5">
             <TrendingUp className="h-3.5 w-3.5 shrink-0 text-[var(--color-success-700)]" />
-            <span className="supporting-text truncate font-medium text-[var(--color-text-muted)]">{t("dashboardOverview.income")}</span>
+            <span className="supporting-text truncate font-medium text-[var(--color-text-muted)]">
+              {t("dashboardOverview.income")}
+            </span>
           </div>
           <p className="mt-1 truncate text-base font-semibold text-[var(--color-success-700)] sm:text-xl lg:text-2xl">
             +{amount(income, currency)}
           </p>
-          <span className="body-xs mt-0.5 block truncate text-[var(--color-text-muted)]">{t("dashboardOverview.monthlyInflow")}</span>
+          <span className="body-xs mt-0.5 block truncate text-[var(--color-text-muted)]">
+            {t("dashboardOverview.monthlyInflow")}
+          </span>
         </div>
 
         <div className="min-w-0 border-t border-[var(--color-border-subtle)] pt-3 sm:border-t-0 sm:pl-4 sm:pt-0">
           <div className="flex items-center gap-1.5">
             <TrendingDown className="h-3.5 w-3.5 shrink-0 text-[var(--color-error-700)]" />
-            <span className="supporting-text truncate font-medium text-[var(--color-text-muted)]">{t("dashboardOverview.expense")}</span>
+            <span className="supporting-text truncate font-medium text-[var(--color-text-muted)]">
+              {t("dashboardOverview.expense")}
+            </span>
           </div>
           <p className="mt-1 truncate text-base font-semibold text-[var(--color-error-700)] sm:text-xl lg:text-2xl">
             -{amount(expense, currency)}
           </p>
-          <span className="body-xs mt-0.5 block truncate text-[var(--color-text-muted)]">{t("dashboardOverview.monthlyOutflow")}</span>
+          <span className="body-xs mt-0.5 block truncate text-[var(--color-text-muted)]">
+            {t("dashboardOverview.monthlyOutflow")}
+          </span>
         </div>
 
         <div className="min-w-0 border-t border-[var(--color-border-subtle)] pt-3 sm:border-t-0 sm:pl-4 sm:pt-0">
@@ -132,13 +162,17 @@ function FinancialSummaryStrip({
             ) : (
               <Wallet className="h-3.5 w-3.5 shrink-0 text-[var(--color-primary-700)]" />
             )}
-            <span className="supporting-text truncate font-medium text-[var(--color-text-muted)]">{t("dashboardOverview.netWorth")}</span>
+            <span className="supporting-text truncate font-medium text-[var(--color-text-muted)]">
+              {t("dashboardOverview.netWorth")}
+            </span>
           </div>
           <p className="mt-1 truncate text-base font-semibold text-[var(--color-text-strong)] sm:text-xl lg:text-2xl">
             {amount(finite(data.netWorth.total), currency)}
           </p>
           <span className="body-xs mt-0.5 block truncate text-[var(--color-text-muted)]">
-            {risky ? t("dashboardOverview.budgetNeedsAttention", { count: risky }) : t("dashboardOverview.budgetHealthy")}
+            {risky
+              ? t("dashboardOverview.budgetNeedsAttention", { count: risky })
+              : t("dashboardOverview.budgetHealthy")}
           </span>
         </div>
       </div>
@@ -152,7 +186,10 @@ function Attention({ data, t }: { data: DashboardData; t: Translate }) {
 
   return (
     <Card data-dashboard-section="attention" className="px-4 py-4 sm:px-5">
-      <SectionHeader title={t("dashboardOverview.attention")} description={t("dashboardOverview.attentionDescription")} />
+      <SectionHeader
+        title={t("dashboardOverview.attention")}
+        description={t("dashboardOverview.attentionDescription")}
+      />
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((item) => (
           <Link
@@ -172,13 +209,20 @@ function Attention({ data, t }: { data: DashboardData; t: Translate }) {
             )}
             <div className="min-w-0">
               <p className="title-sm text-[var(--color-text-strong)]">
-                {item.kind === "budget" ? item.categoryName : t("dashboardOverview.uncategorizedAttentionTitle")}
+                {item.kind === "budget"
+                  ? item.categoryName
+                  : t("dashboardOverview.uncategorizedAttentionTitle")}
               </p>
               <p className="body-sm mt-1 text-[var(--color-text-muted)]">
                 {item.kind === "budget"
-                  ? t(item.status === "over" ? "dashboardOverview.overBudgetAttention" : "dashboardOverview.warningBudgetAttention", {
-                      percentage: Math.round(item.percentage),
-                    })
+                  ? t(
+                      item.status === "over"
+                        ? "dashboardOverview.overBudgetAttention"
+                        : "dashboardOverview.warningBudgetAttention",
+                      {
+                        percentage: Math.round(item.percentage),
+                      },
+                    )
                   : t("dashboardOverview.uncategorizedAttention", { count: item.count })}
               </p>
             </div>
@@ -214,13 +258,18 @@ function SpendingPace({
 
   return (
     <Card data-dashboard-section="spending-pace" className="min-w-0 px-4 py-4 sm:px-5">
-      <SectionHeader title={t("dashboardOverview.spendingPace")} description={t("dashboardOverview.spendingPaceDescription")} />
+      <SectionHeader
+        title={t("dashboardOverview.spendingPace")}
+        description={t("dashboardOverview.spendingPaceDescription")}
+      />
       <div className="mt-3 flex flex-wrap gap-2">
         <span className="label-md rounded-full bg-[var(--color-primary-50)] px-3 py-1 text-[var(--color-primary-800)]">
           {t("dashboardOverview.monthElapsed", { percentage: elapsed })}
         </span>
         <span className="label-md rounded-full bg-[var(--color-surface-muted)] px-3 py-1 text-[var(--color-text-muted)]">
-          {budgetUsed === null ? t("dashboardOverview.noBudgetRatio") : t("dashboardOverview.budgetUsed", { percentage: budgetUsed })}
+          {budgetUsed === null
+            ? t("dashboardOverview.noBudgetRatio")
+            : t("dashboardOverview.budgetUsed", { percentage: budgetUsed })}
         </span>
       </div>
       {points.length === 0 ? (
@@ -319,10 +368,22 @@ function CategoryRanking({ data, currency, t }: { data: DashboardData; currency:
   );
 }
 
-function BudgetOverview({ budgets, currency, t }: { budgets: BudgetResponse[]; currency: string; t: Translate }) {
+function BudgetOverview({
+  budgets,
+  currency,
+  t,
+}: {
+  budgets: BudgetResponse[];
+  currency: string;
+  t: Translate;
+}) {
   const items = buildBudgetRisks(budgets);
   return (
-    <Card data-testid="budget-overview" data-dashboard-section="budget-overview" className="px-4 py-4 sm:px-5">
+    <Card
+      data-testid="budget-overview"
+      data-dashboard-section="budget-overview"
+      className="px-4 py-4 sm:px-5"
+    >
       <SectionHeader
         title={t("dashboardOverview.budgetOverview")}
         description={t("dashboardOverview.budgetOverviewDescription")}
@@ -355,7 +416,9 @@ function BudgetOverview({ budgets, currency, t }: { budgets: BudgetResponse[]; c
 
 function RecentTransactions({ data, locale, t }: { data: DashboardData; locale: string; t: Translate }) {
   const categoryName = (id?: string | null) =>
-    id ? data.categories.find((category) => category.id === id)?.name ?? t("dashboardOverview.uncategorized") : t("dashboardOverview.uncategorized");
+    id
+      ? (data.categories.find((category) => category.id === id)?.name ?? t("dashboardOverview.uncategorized"))
+      : t("dashboardOverview.uncategorized");
 
   return (
     <Card data-dashboard-section="recent-transactions" className="overflow-hidden">
@@ -381,7 +444,10 @@ function RecentTransactions({ data, locale, t }: { data: DashboardData; locale: 
         <div className="divide-y divide-[var(--color-border-subtle)]">
           {data.transactions.slice(0, 5).map((transaction) => {
             const Icon = getTransactionTypeIcon(transaction.type);
-            const label = transaction.type === "transfer" ? t("dashboardOverview.transfer") : categoryName(transaction.categoryId);
+            const label =
+              transaction.type === "transfer"
+                ? t("dashboardOverview.transfer")
+                : categoryName(transaction.categoryId);
             return (
               <Link key={transaction.transactionId} href="/transactions" className="block">
                 <TransactionRow
@@ -389,7 +455,12 @@ function RecentTransactions({ data, locale, t }: { data: DashboardData; locale: 
                   density="compact"
                   leading={<Icon className="h-4 w-4" />}
                   title={label}
-                  subtitle={<>{friendlyDate(transaction.txnDate, locale)}{transaction.note ? ` · ${transaction.note}` : ""}</>}
+                  subtitle={
+                    <>
+                      {friendlyDate(transaction.txnDate, locale)}
+                      {transaction.note ? ` · ${transaction.note}` : ""}
+                    </>
+                  }
                   amount={`${transaction.type === "income" ? "+" : transaction.type === "expense" ? "-" : ""}${amount(Math.abs(finite(transaction.amount)), transaction.currency)}`}
                 />
               </Link>
@@ -476,7 +547,8 @@ export function DashboardClient() {
     );
   }
 
-  const currency = data.netWorth.baseCurrency || data.monthly.baseCurrency || data.profile.baseCurrency || "VND";
+  const currency =
+    data.netWorth.baseCurrency || data.monthly.baseCurrency || data.profile.baseCurrency || "VND";
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">

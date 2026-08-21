@@ -1165,8 +1165,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         step2:
           "2. In Gmail, go to Settings > Forwarding and POP/IMAP > Add a forwarding address and paste this email.",
         step3: "3. Click 'Check connection' below (Kakeibo will automatically verify with Google).",
-        step4:
-          "4. Create a Gmail filter to automatically forward receipt emails to this address.",
+        step4: "4. Create a Gmail filter to automatically forward receipt emails to this address.",
         statusLabel: "Connection status",
         addressLabel: "Forwarding address",
         filterHelpTitle: "Gmail Filter Settings (Mercari / Merpay)",
@@ -2403,8 +2402,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         step2:
           "2. Gmail の「すべての設定」>「メール転送と POP/IMAP」>「転送先アドレスを追加」で貼り付けます。",
         step3: "3. 下の「接続を確認」をクリックします（Google と自動的に認証されます）。",
-        step4:
-          "4. 取引明細メールをこのアドレスに自動転送するフィルタを Gmail で作成します。",
+        step4: "4. 取引明細メールをこのアドレスに自動転送するフィルタを Gmail で作成します。",
         statusLabel: "接続ステータス",
         addressLabel: "転送先アドレス",
         filterHelpTitle: "Gmail フィルタ設定（メルカリ / メルペイ）",
@@ -3608,8 +3606,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         checkVerification: "Kiểm tra kết nối",
         checkNotFound:
           "Chưa phát hiện yêu cầu liên kết từ Gmail. Bạn hãy thêm địa chỉ ở trên vào mục Chuyển tiếp của Gmail và thử lại nhé.",
-        checkSuccess:
-          "Đã kết nối thành công! Kakeibo đã tự động xác thực với Google và sẵn sàng nhập.",
+        checkSuccess: "Đã kết nối thành công! Kakeibo đã tự động xác thực với Google và sẵn sàng nhập.",
         openVerification: "Xác thực với Google",
         completeSetup: "Hoàn tất thiết lập",
         runTitle: "Bắt đầu nhập",
@@ -3621,8 +3618,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         copied: "Đã sao chép!",
         copyFailed: "Không thể sao chép vào bộ nhớ tạm.",
         recheck: "Kiểm tra lại",
-        activeDescription:
-          "Kết nối chuyển tiếp email đang hoạt động và tự động xử lý các hoá đơn giao dịch.",
+        activeDescription: "Kết nối chuyển tiếp email đang hoạt động và tự động xử lý các hoá đơn giao dịch.",
         setupReadyDescription:
           "Thiết lập đã hoàn tất và sẵn sàng nhập. Bạn có thể bắt đầu quét và nhập các email đã chuyển tiếp.",
         rotate: "Đổi địa chỉ mới",
@@ -3640,8 +3636,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         step2:
           "2. Vào Gmail > Cài đặt > Chuyển tiếp và POP/IMAP > Thêm địa chỉ chuyển tiếp và dán địa chỉ vừa copy.",
         step3: "3. Nhấn 'Kiểm tra kết nối' bên dưới (Kakeibo sẽ tự động xác thực với Google).",
-        step4:
-          "4. Tạo bộ lọc (filter) trên Gmail để tự động chuyển tiếp email hoá đơn về địa chỉ này.",
+        step4: "4. Tạo bộ lọc (filter) trên Gmail để tự động chuyển tiếp email hoá đơn về địa chỉ này.",
         statusLabel: "Trạng thái kết nối",
         addressLabel: "Địa chỉ email chuyển tiếp",
         filterHelpTitle: "Cấu hình bộ lọc Gmail (Mercari / Merpay)",

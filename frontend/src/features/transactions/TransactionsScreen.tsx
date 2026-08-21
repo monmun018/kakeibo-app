@@ -4,7 +4,16 @@ import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Download, Plus, Search, SlidersHorizontal, Trash2, Upload } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { TransactionsFilter } from "./components/TransactionsFilter";
@@ -573,15 +582,10 @@ export function TransactionsScreen() {
 
         {displayError ? <ErrorState title={displayError} /> : null}
 
-        {loading && filteredTransactions.length === 0 ? (
-          <LoadingState label={t("common.loading")} />
-        ) : null}
+        {loading && filteredTransactions.length === 0 ? <LoadingState label={t("common.loading")} /> : null}
 
         {!loading && filteredTransactions.length === 0 && !displayError ? (
-          <EmptyState
-            title={t("transactions.noData")}
-            description={t("transactions.description")}
-          />
+          <EmptyState title={t("transactions.noData")} description={t("transactions.description")} />
         ) : null}
 
         {filteredTransactions.length > 0 ? (
@@ -920,7 +924,9 @@ export function TransactionsScreen() {
                         >
                           <option value="">{t("transactions.modal.categoryPlaceholder")}</option>
                           {categories
-                            .filter((c) => (form.type === "income" ? c.type === "income" : c.type === "expense"))
+                            .filter((c) =>
+                              form.type === "income" ? c.type === "income" : c.type === "expense",
+                            )
                             .map((c) => (
                               <option key={c.id} value={c.id}>
                                 {c.name}

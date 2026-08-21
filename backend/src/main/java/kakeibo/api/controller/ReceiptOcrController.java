@@ -98,7 +98,9 @@ public class ReceiptOcrController {
   }
 
   /** Accepts binary content for an owned registered receipt. */
-  @PostMapping("/receipts/{receiptId}/binary")
+  @PostMapping(
+      value = "/receipts/{receiptId}/binary",
+      consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @MutationAction("receipt.upload_binary")
   public ResponseEntity<UploadBinaryResponse> uploadBinary(
       @AuthenticationPrincipal UserPrincipal principal,

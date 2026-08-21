@@ -99,22 +99,34 @@ describe("MemorySessionStore", () => {
     await store.create("sid", session());
     await store.prepareRotation("sid", 0, "rotation-a");
 
-    expect(await store.completeRotation("sid", {
-      expectedFamilyId: "family-1",
-      expectedVersion: 0,
-      pendingRotationId: "rotation-a",
-    }, tokens())).toBe("updated");
+    expect(
+      await store.completeRotation(
+        "sid",
+        {
+          expectedFamilyId: "family-1",
+          expectedVersion: 0,
+          pendingRotationId: "rotation-a",
+        },
+        tokens(),
+      ),
+    ).toBe("updated");
     expect(await store.get("sid")).toEqual({
       ...session(),
       ...tokens(),
       tokenVersion: 1,
       pendingRotationId: null,
     });
-    expect(await store.completeRotation("sid", {
-      expectedFamilyId: "family-1",
-      expectedVersion: 0,
-      pendingRotationId: "rotation-a",
-    }, tokens())).toBe("version-conflict");
+    expect(
+      await store.completeRotation(
+        "sid",
+        {
+          expectedFamilyId: "family-1",
+          expectedVersion: 0,
+          pendingRotationId: "rotation-a",
+        },
+        tokens(),
+      ),
+    ).toBe("version-conflict");
   });
 
   it("adopts an authoritative family only for a migrated null-family session", async () => {
@@ -122,21 +134,39 @@ describe("MemorySessionStore", () => {
     await store.create("sid", session({ familyId: null }));
     await store.prepareRotation("sid", 0, "rotation-a");
 
-    expect(await store.completeRotation("sid", {
-      expectedFamilyId: null,
-      expectedVersion: 0,
-      pendingRotationId: "stale-id",
-    }, tokens())).toBe("pending-conflict");
-    expect(await store.completeRotation("sid", {
-      expectedFamilyId: "wrong-family",
-      expectedVersion: 0,
-      pendingRotationId: "rotation-a",
-    }, tokens())).toBe("family-conflict");
-    expect(await store.completeRotation("sid", {
-      expectedFamilyId: null,
-      expectedVersion: 0,
-      pendingRotationId: "rotation-a",
-    }, tokens())).toBe("updated");
+    expect(
+      await store.completeRotation(
+        "sid",
+        {
+          expectedFamilyId: null,
+          expectedVersion: 0,
+          pendingRotationId: "stale-id",
+        },
+        tokens(),
+      ),
+    ).toBe("pending-conflict");
+    expect(
+      await store.completeRotation(
+        "sid",
+        {
+          expectedFamilyId: "wrong-family",
+          expectedVersion: 0,
+          pendingRotationId: "rotation-a",
+        },
+        tokens(),
+      ),
+    ).toBe("family-conflict");
+    expect(
+      await store.completeRotation(
+        "sid",
+        {
+          expectedFamilyId: null,
+          expectedVersion: 0,
+          pendingRotationId: "rotation-a",
+        },
+        tokens(),
+      ),
+    ).toBe("updated");
     expect((await store.get("sid"))?.familyId).toBe("family-1");
   });
 
@@ -175,10 +205,7 @@ describe("MemorySessionStore", () => {
       refreshTokenExpiresAt: 4_000,
     });
 
-    await Promise.all([
-      store.touch("sid"),
-      store.replaceTokens("sid", 0, refreshed),
-    ]);
+    await Promise.all([store.touch("sid"), store.replaceTokens("sid", 0, refreshed)]);
 
     expect(await store.get("sid")).toEqual({
       ...session(),
@@ -207,12 +234,8 @@ describe("MemorySessionStore", () => {
     "rejects invalid lock lease %s",
     async (leaseMs) => {
       const store = new MemorySessionStore({ now: () => 1_000 });
-      await expect(store.acquire("sid", "owner", leaseMs)).rejects.toThrow(
-        "leaseMs",
-      );
-      await expect(store.extend("sid", "owner", leaseMs)).rejects.toThrow(
-        "leaseMs",
-      );
+      await expect(store.acquire("sid", "owner", leaseMs)).rejects.toThrow("leaseMs");
+      await expect(store.extend("sid", "owner", leaseMs)).rejects.toThrow("leaseMs");
     },
   );
 });

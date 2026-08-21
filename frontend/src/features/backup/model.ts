@@ -1,8 +1,8 @@
-export type RestoreStrategy = 'CLEAN_RESTORE' | 'MERGE';
+export type RestoreStrategy = "CLEAN_RESTORE" | "MERGE";
 
-export type RestoreStatus = 'UPLOADED' | 'VALIDATED' | 'COMMITTED' | 'FAILED' | 'EXPIRED';
+export type RestoreStatus = "UPLOADED" | "VALIDATED" | "COMMITTED" | "FAILED" | "EXPIRED";
 
-export type ExportJobStatus = 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'EXPIRED';
+export type ExportJobStatus = "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED" | "EXPIRED";
 
 export interface BackupJobDto {
   jobId: string;

@@ -118,7 +118,9 @@ export function ProfileScreen() {
           <button
             type="button"
             onClick={() =>
-              document.getElementById("profile-display-name")?.scrollIntoView({ behavior: "smooth", block: "center" })
+              document
+                .getElementById("profile-display-name")
+                ?.scrollIntoView({ behavior: "smooth", block: "center" })
             }
             className="label-lg inline-flex rounded-[10px] border border-white/30 px-3 py-2 text-white transition hover:bg-white/10"
           >
@@ -149,7 +151,10 @@ export function ProfileScreen() {
                   <UserRound className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <label htmlFor="profile-display-name" className="title-sm block text-[var(--color-text-base)]">
+                  <label
+                    htmlFor="profile-display-name"
+                    className="title-sm block text-[var(--color-text-base)]"
+                  >
                     {t("profile.displayName")}
                   </label>
                   <input
@@ -159,7 +164,9 @@ export function ProfileScreen() {
                     placeholder={t("profile.displayNamePlaceholder")}
                     className="body-md mt-2 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2.5 text-slate-900 outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                   />
-                  <p className="body-sm mt-2 text-[var(--color-text-muted)]">{t("profile.displayNameHint")}</p>
+                  <p className="body-sm mt-2 text-[var(--color-text-muted)]">
+                    {t("profile.displayNameHint")}
+                  </p>
                 </div>
               </div>
             </div>

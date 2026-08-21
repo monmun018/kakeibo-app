@@ -181,10 +181,14 @@ describe("bffRequest", () => {
 
   it("rejects invalid path forms before fetch with TypeError", async () => {
     await expect(bffRequest("transactions")).rejects.toThrow(TypeError);
-    await expect(bffRequest("transactions")).rejects.toThrow("bffRequest requires a relative path beginning with /");
+    await expect(bffRequest("transactions")).rejects.toThrow(
+      "bffRequest requires a relative path beginning with /",
+    );
 
     await expect(bffRequest("//evil.example/transactions")).rejects.toThrow(TypeError);
-    await expect(bffRequest("//evil.example/transactions")).rejects.toThrow("bffRequest requires a relative path beginning with /");
+    await expect(bffRequest("//evil.example/transactions")).rejects.toThrow(
+      "bffRequest requires a relative path beginning with /",
+    );
 
     expect(bffFetch).not.toHaveBeenCalled();
   });

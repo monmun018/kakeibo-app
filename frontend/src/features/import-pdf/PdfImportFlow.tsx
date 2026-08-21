@@ -163,7 +163,10 @@ export function PdfImportFlow() {
             <span>{result.warnings} warnings</span>
           </div>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
-            <Link href="/transactions" className="label-lg rounded-[14px] bg-[var(--color-primary-700)] px-4 py-2.5 text-white">
+            <Link
+              href="/transactions"
+              className="label-lg rounded-[14px] bg-[var(--color-primary-700)] px-4 py-2.5 text-white"
+            >
               View transactions
             </Link>
             <Link
@@ -289,7 +292,12 @@ export function PdfImportFlow() {
                   />
                 </label>
               </div>
-              <Button className="mt-5" onClick={() => void handleCreatePreview()} loading={previewing} disabled={!file || !accountId}>
+              <Button
+                className="mt-5"
+                onClick={() => void handleCreatePreview()}
+                loading={previewing}
+                disabled={!file || !accountId}
+              >
                 Create preview
               </Button>
             </Surface>
@@ -308,15 +316,28 @@ export function PdfImportFlow() {
                   variant="ghost"
                   size="sm"
                   onClick={() =>
-                    setSelectedIds(selectedIds.size === preview.items.length ? new Set() : new Set(preview.items.map((item) => item.id)))
+                    setSelectedIds(
+                      selectedIds.size === preview.items.length
+                        ? new Set()
+                        : new Set(preview.items.map((item) => item.id)),
+                    )
                   }
                 >
                   {selectedIds.size === preview.items.length ? "Clear all" : "Select all"}
                 </Button>
               </div>
-              <div data-layout="import-mobile-cards" className="divide-y divide-[var(--color-border-subtle)] md:hidden">
+              <div
+                data-layout="import-mobile-cards"
+                className="divide-y divide-[var(--color-border-subtle)] md:hidden"
+              >
                 {preview.items.map((item, index) => (
-                  <ImportCard key={item.id} item={item} index={index} checked={selectedIds.has(item.id)} onToggle={() => toggleRow(item.id)} />
+                  <ImportCard
+                    key={item.id}
+                    item={item}
+                    index={index}
+                    checked={selectedIds.has(item.id)}
+                    onToggle={() => toggleRow(item.id)}
+                  />
                 ))}
               </div>
               <div data-layout="import-desktop-table" className="hidden md:block">
@@ -342,7 +363,9 @@ export function PdfImportFlow() {
                           />
                         </td>
                         <td className="px-4 py-3">{item.txnDate || "—"}</td>
-                        <td className="px-4 py-3 font-medium text-[var(--color-text-strong)]">{itemLabel(item)}</td>
+                        <td className="px-4 py-3 font-medium text-[var(--color-text-strong)]">
+                          {itemLabel(item)}
+                        </td>
                         <td className="px-4 py-3 text-right tabular-nums">
                           {item.currency} {formatNumberAmount(item.amountSigned || 0)}
                         </td>
@@ -366,7 +389,9 @@ export function PdfImportFlow() {
           {step === "issues" && preview ? (
             <Surface padding="lg">
               <h2 className="headline-md text-[var(--color-text-strong)]">Resolve issues</h2>
-              <p className="body-md mt-1 text-[var(--color-text-muted)]">Review parser warnings. You can exclude affected rows before importing.</p>
+              <p className="body-md mt-1 text-[var(--color-text-muted)]">
+                Review parser warnings. You can exclude affected rows before importing.
+              </p>
               {preview.warnings.length === 0 ? (
                 <EmptyState variant="compact" title="No issues found" />
               ) : (
@@ -375,22 +400,36 @@ export function PdfImportFlow() {
                     const affected =
                       warning.rowIndex === undefined
                         ? undefined
-                        : preview.items.find((item, itemIndex) => rowIndex(item, itemIndex) === warning.rowIndex);
+                        : preview.items.find(
+                            (item, itemIndex) => rowIndex(item, itemIndex) === warning.rowIndex,
+                          );
                     return (
-                      <article key={`${warning.code}-${index}`} className="rounded-[14px] border border-[var(--color-warning-300)] bg-[var(--color-warning-50)] p-4">
+                      <article
+                        key={`${warning.code}-${index}`}
+                        className="rounded-[14px] border border-[var(--color-warning-300)] bg-[var(--color-warning-50)] p-4"
+                      >
                         <div className="flex items-start gap-3">
                           <AlertTriangle className="mt-0.5 h-5 w-5 text-[var(--color-warning-800)]" />
                           <div className="min-w-0 flex-1">
-                            <p className="title-sm text-[var(--color-text-strong)]">{warning.code || "Parser warning"}</p>
+                            <p className="title-sm text-[var(--color-text-strong)]">
+                              {warning.code || "Parser warning"}
+                            </p>
                             <p className="body-sm mt-1 text-[var(--color-text-base)]">
                               {warning.message || warning.rawLine || "Review this row before importing."}
                             </p>
                             {affected && selectedIds.has(affected.id) ? (
-                              <Button variant="secondary" size="sm" className="mt-3" onClick={() => toggleRow(affected.id)}>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                className="mt-3"
+                                onClick={() => toggleRow(affected.id)}
+                              >
                                 Exclude {itemLabel(affected)}
                               </Button>
                             ) : affected ? (
-                              <p className="label-md mt-3 text-[var(--color-text-muted)]">Excluded: {itemLabel(affected)}</p>
+                              <p className="label-md mt-3 text-[var(--color-text-muted)]">
+                                Excluded: {itemLabel(affected)}
+                              </p>
                             ) : null}
                           </div>
                         </div>
@@ -432,7 +471,11 @@ export function PdfImportFlow() {
                 <Button variant="secondary" onClick={() => setStep("issues")}>
                   Back to issues
                 </Button>
-                <Button loading={committing} disabled={selectedItems.length === 0} onClick={() => void handleCommit()}>
+                <Button
+                  loading={committing}
+                  disabled={selectedItems.length === 0}
+                  onClick={() => void handleCommit()}
+                >
                   Import {selectedItems.length} {selectedItems.length === 1 ? "transaction" : "transactions"}
                 </Button>
               </div>

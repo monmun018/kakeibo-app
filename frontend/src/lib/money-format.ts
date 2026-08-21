@@ -29,7 +29,11 @@ export function formatNumberAmount(value: number, mode: MoneyFractionMode = getM
   });
 }
 
-export function formatCurrencyAmount(value: number, currency: string, mode: MoneyFractionMode = getMoneyFractionMode()) {
+export function formatCurrencyAmount(
+  value: number,
+  currency: string,
+  mode: MoneyFractionMode = getMoneyFractionMode(),
+) {
   const digits = getMoneyFractionDigits(mode);
   return new Intl.NumberFormat(undefined, {
     style: "currency",

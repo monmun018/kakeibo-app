@@ -35,8 +35,14 @@ import NewTransactionPage from "../app/(protected)/transactions/new/page";
 const accounts = [{ id: "acct-1", name: "Cash", currency: "jpy" }];
 const categories = [{ id: "cat-1", name: "Food", type: "expense" }];
 const transaction = {
-  transactionId: "txn-1", type: "expense", accountId: "acct-1", categoryId: "cat-1",
-  amount: 1200, currency: "JPY", txnDate: "2026-07-12", note: "Lunch",
+  transactionId: "txn-1",
+  type: "expense",
+  accountId: "acct-1",
+  categoryId: "cat-1",
+  amount: 1200,
+  currency: "JPY",
+  txnDate: "2026-07-12",
+  note: "Lunch",
 };
 
 function json(value: unknown, status = 200) {
@@ -74,7 +80,8 @@ describe("transaction BFF request contracts", () => {
       const url = String(input);
       if (url === "/api/bff/accounts") return json(accounts);
       if (url === "/api/bff/categories") return json(categories);
-      if (url === "/api/bff/transactions?page=0&size=10") return json({ items: [transaction], page: 0, size: 10, total: 1 });
+      if (url === "/api/bff/transactions?page=0&size=10")
+        return json({ items: [transaction], page: 0, size: 10, total: 1 });
       return json({}, 404);
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -85,15 +92,25 @@ describe("transaction BFF request contracts", () => {
     expect(screen.getByTestId("app-shell-top-header")).toBeInTheDocument();
     expect(container.querySelector('[data-ui="transaction-row"]')).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
-      "/api/bff/accounts", "/api/bff/categories", "/api/bff/transactions?page=0&size=10",
+      "/api/bff/accounts",
+      "/api/bff/categories",
+      "/api/bff/transactions?page=0&size=10",
     ]);
     for (const call of fetchMock.mock.calls) expect(requestHeaders(call).has("Authorization")).toBe(false);
   });
 
   it("preserves non-default filter and pagination query contracts", async () => {
-    localStorage.setItem("nav:filters:/transactions", JSON.stringify({
-      activeFilterChoice: "custom", activeFrom: "2026-06-01", activeTo: "2026-06-30", activeType: "income", page: 2, pageSize: 25,
-    }));
+    localStorage.setItem(
+      "nav:filters:/transactions",
+      JSON.stringify({
+        activeFilterChoice: "custom",
+        activeFrom: "2026-06-01",
+        activeTo: "2026-06-30",
+        activeType: "income",
+        page: 2,
+        pageSize: 25,
+      }),
+    );
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/bff/accounts") return json(accounts);
@@ -104,10 +121,12 @@ describe("transaction BFF request contracts", () => {
 
     renderWithProviders(<TransactionsPage />);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-      "/api/bff/transactions?page=2&size=25&from=2026-06-01&to=2026-06-30&type=income",
-      expect.anything(),
-    ));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/bff/transactions?page=2&size=25&from=2026-06-01&to=2026-06-30&type=income",
+        expect.anything(),
+      ),
+    );
     expect(await screen.findByText("Lunch")).toBeInTheDocument();
   });
 
@@ -117,21 +136,38 @@ describe("transaction BFF request contracts", () => {
       const url = String(input);
       if (url === "/api/bff/accounts") return json(accounts);
       if (url === "/api/bff/categories") return json(categories);
-      if (url.startsWith("/api/bff/transactions?")) return json({ items: [transaction], page: 0, size: 10, total: 1 });
+      if (url.startsWith("/api/bff/transactions?"))
+        return json({ items: [transaction], page: 0, size: 10, total: 1 });
       return json({});
     });
     vi.stubGlobal("fetch", fetchMock);
     renderWithProviders(<TransactionsPage />);
     await user.click(await screen.findByRole("button", { name: "Mở giao dịch Lunch" }));
     await user.click(screen.getByRole("button", { name: "transactions.buttons.save" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/bff/transactions/txn-1", expect.objectContaining({ method: "PATCH" })));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/bff/transactions/txn-1",
+        expect.objectContaining({ method: "PATCH" }),
+      ),
+    );
     const patchCall = fetchMock.mock.calls.find(([url]) => String(url) === "/api/bff/transactions/txn-1")!;
-    expect(JSON.parse(String((patchCall[1] as RequestInit).body))).toMatchObject({ type: "expense", accountId: "acct-1", categoryId: "cat-1", amount: 1200, currency: "JPY" });
+    expect(JSON.parse(String((patchCall[1] as RequestInit).body))).toMatchObject({
+      type: "expense",
+      accountId: "acct-1",
+      categoryId: "cat-1",
+      amount: 1200,
+      currency: "JPY",
+    });
     expect(requestHeaders(patchCall).has("Authorization")).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "transactions.buttons.delete" }));
     await user.click(screen.getByRole("button", { name: "transactions.confirm.deleteAction" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/bff/transactions/txn-1/delete", expect.objectContaining({ method: "POST" })));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/bff/transactions/txn-1/delete",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
     const deleteCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/delete"))!;
     expect(JSON.parse(String((deleteCall[1] as RequestInit).body))).toHaveProperty("commandKey");
     expect(requestHeaders(deleteCall).has("Authorization")).toBe(false);
@@ -150,9 +186,20 @@ describe("transaction BFF request contracts", () => {
     await screen.findByRole("option", { name: "Cash (JPY)" });
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "500" } });
     await user.click(screen.getByRole("button", { name: "transactions.rapid.saveNext" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/bff/transactions", expect.objectContaining({ method: "POST" })));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/bff/transactions",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
     const createCall = fetchMock.mock.calls.find(([url]) => String(url) === "/api/bff/transactions")!;
-    expect(JSON.parse(String((createCall[1] as RequestInit).body))).toMatchObject({ type: "expense", accountId: "acct-1", categoryId: "cat-1", amount: 500, currency: "JPY" });
+    expect(JSON.parse(String((createCall[1] as RequestInit).body))).toMatchObject({
+      type: "expense",
+      accountId: "acct-1",
+      categoryId: "cat-1",
+      amount: 500,
+      currency: "JPY",
+    });
     expect(requestHeaders(createCall).has("Authorization")).toBe(false);
   });
 
@@ -172,12 +219,22 @@ describe("transaction BFF request contracts", () => {
   });
 
   it("shares one login redirect across concurrent transaction 401s while 503 remains in-page", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(json({ error: { code: "SERVICE_UNAVAILABLE" } }, 401))));
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementation(() => Promise.resolve(json({ error: { code: "SERVICE_UNAVAILABLE" } }, 401))),
+    );
     const first = renderWithProviders(<TransactionsPage />);
     await waitFor(() => expect(navigateToSessionExpired).toHaveBeenCalledTimes(1));
     first.unmount();
 
-    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(json({ error: { code: "SERVICE_UNAVAILABLE" } }, 503))));
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementation(() => Promise.resolve(json({ error: { code: "SERVICE_UNAVAILABLE" } }, 503))),
+    );
     const { container } = renderWithProviders(<TransactionsPage />);
     await screen.findByText(/apiErrors\.fallback\.title/);
     expect(container.querySelector('[data-ui="error-state"]')).toBeInTheDocument();
@@ -186,25 +243,31 @@ describe("transaction BFF request contracts", () => {
 });
 
 describe("transaction source transport audit", () => {
-  it.each(["transactions/page.tsx", "transactions/new/page.tsx"])("keeps route page %s as a thin server wrapper", (relative) => {
-    const source = readFileSync(resolve(process.cwd(), `src/app/(protected)/${relative}`), "utf8");
-    expect(source).not.toContain('"use client"');
-    expect(source).not.toContain("'use client'");
-    expect(source).not.toContain("localizedBffFetch");
-    expect(source).not.toContain("/api/bff");
-    expect(source).not.toMatch(/getAccessToken|Authorization|API_BASE_URL|NEXT_PUBLIC_API_BASE_URL/);
-    expect(source).not.toMatch(/\bfetch\s*\(|\bbffFetch\s*\(|\blocalizedFetch\s*\(|\bauthFetch\s*\(/);
-    expect(source).not.toMatch(/https?:\/\/|localhost:\d+|127\.0\.0\.1/);
-  });
+  it.each(["transactions/page.tsx", "transactions/new/page.tsx"])(
+    "keeps route page %s as a thin server wrapper",
+    (relative) => {
+      const source = readFileSync(resolve(process.cwd(), `src/app/(protected)/${relative}`), "utf8");
+      expect(source).not.toContain('"use client"');
+      expect(source).not.toContain("'use client'");
+      expect(source).not.toContain("localizedBffFetch");
+      expect(source).not.toContain("/api/bff");
+      expect(source).not.toMatch(/getAccessToken|Authorization|API_BASE_URL|NEXT_PUBLIC_API_BASE_URL/);
+      expect(source).not.toMatch(/\bfetch\s*\(|\bbffFetch\s*\(|\blocalizedFetch\s*\(|\bauthFetch\s*\(/);
+      expect(source).not.toMatch(/https?:\/\/|localhost:\d+|127\.0\.0\.1/);
+    },
+  );
 
-  it.each(["TransactionsScreen.tsx", "NewTransactionScreen.tsx"])("ensures feature screen %s owns no direct transport", (filename) => {
-    const source = readFileSync(resolve(process.cwd(), `src/features/transactions/${filename}`), "utf8");
-    expect(source).toMatch(/^["']use client["']/);
-    expect(source).not.toContain("bff-request");
-    expect(source).not.toContain("bff-fetch");
-    expect(source).not.toContain("localizedBffFetch");
-    expect(source).not.toMatch(/request\s*</);
-  });
+  it.each(["TransactionsScreen.tsx", "NewTransactionScreen.tsx"])(
+    "ensures feature screen %s owns no direct transport",
+    (filename) => {
+      const source = readFileSync(resolve(process.cwd(), `src/features/transactions/${filename}`), "utf8");
+      expect(source).toMatch(/^["']use client["']/);
+      expect(source).not.toContain("bff-request");
+      expect(source).not.toContain("bff-fetch");
+      expect(source).not.toContain("localizedBffFetch");
+      expect(source).not.toMatch(/request\s*</);
+    },
+  );
 
   it("ensures features/transactions/api.ts is the only file importing bff-request", () => {
     const apiSource = readFileSync(resolve(process.cwd(), "src/features/transactions/api.ts"), "utf8");

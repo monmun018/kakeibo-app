@@ -12,9 +12,11 @@ type SurfaceProps<T extends ElementType> = {
 } & Omit<ComponentPropsWithoutRef<T>, "as" | "children">;
 
 const variantClasses: Record<SurfaceVariant, string> = {
-  default: "border-[var(--color-border-default)] bg-[var(--color-surface-default)] shadow-[var(--shadow-card)]",
+  default:
+    "border-[var(--color-border-default)] bg-[var(--color-surface-default)] shadow-[var(--shadow-card)]",
   muted: "border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] shadow-none",
-  raised: "border-[var(--color-border-default)] bg-[var(--color-surface-raised)] shadow-[var(--shadow-raised)]",
+  raised:
+    "border-[var(--color-border-default)] bg-[var(--color-surface-raised)] shadow-[var(--shadow-raised)]",
   interactive:
     "border-[var(--color-border-default)] bg-[var(--color-surface-default)] shadow-[var(--shadow-card)] transition-[border-color,background-color,box-shadow] duration-150 hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-raised)]",
 };
@@ -39,7 +41,12 @@ export function Surface<T extends ElementType = "div">({
   return (
     <Component
       {...props}
-      className={cn("rounded-[var(--radius-xl)] border", variantClasses[variant], paddingClasses[padding], className)}
+      className={cn(
+        "rounded-[var(--radius-xl)] border",
+        variantClasses[variant],
+        paddingClasses[padding],
+        className,
+      )}
     >
       {children}
     </Component>

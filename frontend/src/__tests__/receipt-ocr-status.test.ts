@@ -4,10 +4,10 @@ import { canRetryReceipt, formatProcessingStage, formatReceiptStatus } from "../
 
 const t = (key: string) =>
   (
-    {
+    ({
       "receiptOcr.status.processingStage.AI_PARSING": "Parsing receipt",
       "receiptOcr.status.receiptStatus.READY_FOR_REVIEW": "Ready for review",
-    } as Record<string, string>
+    }) as Record<string, string>
   )[key] ?? key;
 
 describe("receipt OCR status helpers", () => {

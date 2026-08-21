@@ -17,7 +17,10 @@ export function EmptyState({ icon, title, description, action, variant = "card",
     <div
       data-ui="empty-state"
       data-variant={variant}
-      className={cn(variant === "card" ? "app-empty-card px-5 py-6 text-center" : "px-4 py-8 text-center", className)}
+      className={cn(
+        variant === "card" ? "app-empty-card px-5 py-6 text-center" : "px-4 py-8 text-center",
+        className,
+      )}
     >
       {icon ? (
         <div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-primary-700)] shadow-[var(--shadow-soft)]">
@@ -25,13 +28,23 @@ export function EmptyState({ icon, title, description, action, variant = "card",
         </div>
       ) : null}
       <p className="title-md text-[var(--color-text-strong)]">{title}</p>
-      {description ? <p className="body-md mx-auto mt-2 max-w-md text-[var(--color-text-muted)]">{description}</p> : null}
+      {description ? (
+        <p className="body-md mx-auto mt-2 max-w-md text-[var(--color-text-muted)]">{description}</p>
+      ) : null}
       {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
     </div>
   );
 }
 
-export function LoadingState({ label, variant = "card", className }: { label?: ReactNode; variant?: "card" | "compact"; className?: string }) {
+export function LoadingState({
+  label,
+  variant = "card",
+  className,
+}: {
+  label?: ReactNode;
+  variant?: "card" | "compact";
+  className?: string;
+}) {
   return (
     <div
       data-ui="loading-state"
@@ -69,7 +82,10 @@ export function ErrorState({
     <div
       data-ui="error-state"
       data-variant={variant}
-      className={cn(variant === "card" ? "app-empty-card px-5 py-6 text-center" : "px-4 py-8 text-center", className)}
+      className={cn(
+        variant === "card" ? "app-empty-card px-5 py-6 text-center" : "px-4 py-8 text-center",
+        className,
+      )}
     >
       <div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-[14px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] text-[var(--color-error-800)] shadow-[var(--shadow-soft)]">
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
@@ -83,7 +99,9 @@ export function ErrorState({
         </svg>
       </div>
       <p className="title-md text-[var(--color-text-strong)]">{title ?? "Something went wrong"}</p>
-      {description ? <p className="body-md mx-auto mt-2 max-w-md text-[var(--color-text-muted)]">{description}</p> : null}
+      {description ? (
+        <p className="body-md mx-auto mt-2 max-w-md text-[var(--color-text-muted)]">{description}</p>
+      ) : null}
       {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
     </div>
   );

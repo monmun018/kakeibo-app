@@ -27,13 +27,7 @@ function setCookie(name: string, value: string, days = 365) {
   document.cookie = `${name}=${encodeURIComponent(value)};expires=${date.toUTCString()};path=/;SameSite=Lax`;
 }
 
-export function ViewModeProvider({
-  initialMode,
-  children,
-}: {
-  initialMode?: ViewMode;
-  children: ReactNode;
-}) {
+export function ViewModeProvider({ initialMode, children }: { initialMode?: ViewMode; children: ReactNode }) {
   const [mode, setModeState] = useState<ViewMode>(initialMode ?? "desktop");
 
   useEffect(() => {
@@ -58,9 +52,7 @@ export function ViewModeProvider({
   };
 
   return (
-    <ViewModeContext.Provider value={{ mode, setMode, toggleMode }}>
-      {children}
-    </ViewModeContext.Provider>
+    <ViewModeContext.Provider value={{ mode, setMode, toggleMode }}>{children}</ViewModeContext.Provider>
   );
 }
 

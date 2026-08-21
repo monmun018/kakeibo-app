@@ -6,9 +6,13 @@ import type { SessionStore } from "./session-store";
 import { getSessionStore } from "./redis-session-store";
 
 export class SessionService {
-  constructor(private readonly store: SessionStore, private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly store: SessionStore,
+    private readonly now: () => number = Date.now,
+  ) {}
   async create(userId: string, tokens: TokenSet): Promise<{ sessionId: string; session: WebSession }> {
-    const sessionId = createSessionId(); const timestamp = this.now();
+    const sessionId = createSessionId();
+    const timestamp = this.now();
     const session: WebSession = {
       userId,
       ...tokens,
@@ -17,15 +21,22 @@ export class SessionService {
       createdAt: timestamp,
       lastSeenAt: timestamp,
     };
-    await this.store.create(sessionId, session); return { sessionId, session };
+    await this.store.create(sessionId, session);
+    return { sessionId, session };
   }
-  read(sessionId: string) { return this.store.get(sessionId); }
-  touch(sessionId: string) { return this.store.touch(sessionId); }
-  delete(sessionId: string) { return this.store.delete(sessionId); }
+  read(sessionId: string) {
+    return this.store.get(sessionId);
+  }
+  touch(sessionId: string) {
+    return this.store.touch(sessionId);
+  }
+  delete(sessionId: string) {
+    return this.store.delete(sessionId);
+  }
 }
 
 let defaultService: Promise<SessionService> | undefined;
-const getDefault = () => defaultService ??= getSessionStore().then((store) => new SessionService(store));
+const getDefault = () => (defaultService ??= getSessionStore().then((store) => new SessionService(store)));
 export const sessionService = {
   create: async (userId: string, tokens: TokenSet) => (await getDefault()).create(userId, tokens),
   read: async (sessionId: string) => (await getDefault()).read(sessionId),

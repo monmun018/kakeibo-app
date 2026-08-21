@@ -8,13 +8,18 @@ const composePath = path.join(repositoryRoot, "docker-compose.prod.yml");
 const developmentComposePath = path.join(repositoryRoot, "docker-compose.yml");
 const envExamplePath = path.join(repositoryRoot, ".env.example");
 const nginxPath = path.join(repositoryRoot, "deploy/nginx/default.conf.template");
-const operationsPath = path.join(repositoryRoot, "docs/30_operations/deployment-observability-and-security.md");
+const operationsPath = path.join(
+  repositoryRoot,
+  "docs/30_operations/deployment-observability-and-security.md",
+);
 const dockerBuildWorkflowPath = path.join(repositoryRoot, ".github/workflows/docker-build-check.yml");
 const observabilityComposePath = path.join(repositoryRoot, "deploy/observability/docker-compose.yml");
 const observabilityEnvExamplePath = path.join(repositoryRoot, "deploy/observability/.env.example");
 
 function serviceBlock(compose: string, service: string): string {
-  const match = compose.match(new RegExp(`^  ${service}:\\n[\\s\\S]*?(?=^  [a-zA-Z0-9_-]+:\\n|^volumes:\\n|\\Z)`, "m"));
+  const match = compose.match(
+    new RegExp(`^  ${service}:\\n[\\s\\S]*?(?=^  [a-zA-Z0-9_-]+:\\n|^volumes:\\n|\\Z)`, "m"),
+  );
   return match?.[0] ?? "";
 }
 
@@ -31,8 +36,12 @@ describe("production HTTPS deployment", () => {
     const frontendService = serviceBlock(compose, "frontend");
     const developmentBackend = serviceBlock(developmentCompose, "backend");
 
-    expect(backendService).toContain("AUTH_TOKEN_ENCRYPTION_KEY: ${AUTH_TOKEN_ENCRYPTION_KEY:?Set AUTH_TOKEN_ENCRYPTION_KEY}");
-    expect(backendService).toContain("AUTH_TOKEN_ENCRYPTION_KEY_VERSION: ${AUTH_TOKEN_ENCRYPTION_KEY_VERSION:-v1}");
+    expect(backendService).toContain(
+      "AUTH_TOKEN_ENCRYPTION_KEY: ${AUTH_TOKEN_ENCRYPTION_KEY:?Set AUTH_TOKEN_ENCRYPTION_KEY}",
+    );
+    expect(backendService).toContain(
+      "AUTH_TOKEN_ENCRYPTION_KEY_VERSION: ${AUTH_TOKEN_ENCRYPTION_KEY_VERSION:-v1}",
+    );
     expect(frontendService).not.toContain("AUTH_TOKEN_ENCRYPTION_KEY");
     expect(developmentBackend).toContain("AUTH_TOKEN_ENCRYPTION_KEY:");
     expect(dockerBuildWorkflow).toMatch(/AUTH_TOKEN_ENCRYPTION_KEY: [A-Za-z0-9+/]{43}=/);
@@ -80,19 +89,23 @@ describe("production HTTPS deployment", () => {
   it("defaults backend CORS to the exact public HTTPS origin", () => {
     const backendService = serviceBlock(compose, "backend");
 
-    expect(backendService).toContain("CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS to the exact public frontend origin}");
+    expect(backendService).toContain(
+      "CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS to the exact public frontend origin}",
+    );
   });
 
   it("preserves loopback-only PostgreSQL access for SSH tunnels", () => {
     const databaseService = serviceBlock(compose, "db");
 
-    expect(databaseService).toContain('127.0.0.1:${POSTGRES_PORT:-5432}:5432');
+    expect(databaseService).toContain("127.0.0.1:${POSTGRES_PORT:-5432}:5432");
   });
 
   it("redirects HTTP and forwards the original HTTPS scheme", () => {
     const nginxService = serviceBlock(compose, "nginx");
 
-    expect(nginxService).toContain("PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST to the public IP or hostname}");
+    expect(nginxService).toContain(
+      "PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST to the public IP or hostname}",
+    );
     expect(nginxService).toContain("NGINX_ENVSUBST_FILTER: ^PUBLIC_HOST$");
     expect(nginx).toContain("server_name ${PUBLIC_HOST};");
     expect(nginx).toContain("return 308 https://${PUBLIC_HOST}$request_uri;");
@@ -114,15 +127,19 @@ describe("production HTTPS deployment", () => {
     expect(nginxService).not.toContain("observability_proxy");
     expect(compose).not.toContain("kakeibo-observability-proxy");
     expect(grafanaService).toContain("GF_SECURITY_ADMIN_USER: mao.daoquy");
-    expect(grafanaService).toContain("GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}");
+    expect(grafanaService).toContain(
+      "GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}",
+    );
     expect(grafanaService).toContain("grafana/grafana:13.1.0");
-    expect(grafanaService).toContain('GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:?Set GRAFANA_ROOT_URL to the tunnel origin}');
+    expect(grafanaService).toContain(
+      "GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:?Set GRAFANA_ROOT_URL to the tunnel origin}",
+    );
     expect(grafanaService).toContain('GF_SERVER_SERVE_FROM_SUB_PATH: "false"');
     expect(grafanaService).toContain('GF_SECURITY_COOKIE_SECURE: "false"');
     expect(observabilityCompose).not.toContain("kakeibo-observability-proxy");
     expect(observabilityEnvExample).toContain("GRAFANA_ADMIN_PASSWORD=set-a-strong-password");
     expect(observabilityEnvExample).toContain("GRAFANA_ROOT_URL=http://your-tunnel-host:3001/");
     expect(observabilityEnvExample).toContain("GRAFANA_IMAGE=grafana/grafana:13.1.0");
-    expect(grafanaService).toContain('127.0.0.1}:${GRAFANA_PORT:-3001}:3000');
+    expect(grafanaService).toContain("127.0.0.1}:${GRAFANA_PORT:-3001}:3000");
   });
 });

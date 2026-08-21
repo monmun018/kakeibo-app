@@ -24,8 +24,16 @@ import {
 const CURRENCY_OPTIONS = ["VND", "JPY", "USD"] as const;
 
 const ACCOUNT_COLORS = [
-  "#ef4444", "#f97316", "#f59e0b", "#10b981", "#06b6d4",
-  "#3b82f6", "#6366f1", "#8b5cf6", "#ec4899", "#64748b",
+  "#ef4444",
+  "#f97316",
+  "#f59e0b",
+  "#10b981",
+  "#06b6d4",
+  "#3b82f6",
+  "#6366f1",
+  "#8b5cf6",
+  "#ec4899",
+  "#64748b",
 ];
 
 export function AccountsScreen() {
@@ -166,7 +174,8 @@ export function AccountsScreen() {
     [t],
   );
 
-  const displayError = error || (queryError ? (extractErrorMessage(queryError, t) || t("accountsPage.errors.load")) : null);
+  const displayError =
+    error || (queryError ? extractErrorMessage(queryError, t) || t("accountsPage.errors.load") : null);
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">
@@ -223,12 +232,7 @@ export function AccountsScreen() {
       {filteredAccounts.length > 0 ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filteredAccounts.map((account) => (
-            <AccountCard
-              key={account.id}
-              account={account}
-              onEdit={openEdit}
-              onDelete={handleDelete}
-            />
+            <AccountCard key={account.id} account={account} onEdit={openEdit} onDelete={handleDelete} />
           ))}
           <AddAccountCard onClick={openCreate} />
         </div>
@@ -267,7 +271,9 @@ export function AccountsScreen() {
                     {editing ? t("accountsPage.modal.editTitle") : t("accountsPage.modal.newTitle")}
                   </Dialog.Title>
                   <Dialog.Description className="mt-1 text-[13px] text-[var(--color-text-muted)]">
-                    {editing ? t("accountsPage.modal.editDescription") : t("accountsPage.modal.newDescription")}
+                    {editing
+                      ? t("accountsPage.modal.editDescription")
+                      : t("accountsPage.modal.newDescription")}
                   </Dialog.Description>
 
                   <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
@@ -406,9 +412,13 @@ export function AccountsScreen() {
                         type="submit"
                         variant="primary"
                         loading={submitting}
-                        loadingLabel={editing ? t("accountsPage.modal.saving") : t("accountsPage.modal.creating")}
+                        loadingLabel={
+                          editing ? t("accountsPage.modal.saving") : t("accountsPage.modal.creating")
+                        }
                       >
-                        {editing ? t("accountsPage.modal.saveChanges") : t("accountsPage.modal.createAccount")}
+                        {editing
+                          ? t("accountsPage.modal.saveChanges")
+                          : t("accountsPage.modal.createAccount")}
                       </Button>
                     </div>
                   </form>
@@ -421,4 +431,3 @@ export function AccountsScreen() {
     </div>
   );
 }
-

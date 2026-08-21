@@ -29,14 +29,11 @@ export function ReceiptInboxScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
 
-  const loadReceipts = useCallback(
-    async (cursor?: string, append = false) => {
-      const response = await listReceipts({ limit: 20, cursor });
-      setItems((current) => (append ? [...current, ...response.items] : response.items));
-      setNextCursor(response.nextCursor || null);
-    },
-    [],
-  );
+  const loadReceipts = useCallback(async (cursor?: string, append = false) => {
+    const response = await listReceipts({ limit: 20, cursor });
+    setItems((current) => (append ? [...current, ...response.items] : response.items));
+    setNextCursor(response.nextCursor || null);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -134,8 +131,12 @@ export function ReceiptInboxScreen() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="eyebrow-label text-[var(--color-text-muted)]">{t("receiptOcr.title")}</p>
-              <h1 className="headline-md mt-2 text-[var(--color-text-strong)]">{t("receiptOcr.upload.title")}</h1>
-              <p className="body-md mt-2 text-[var(--color-text-muted)]">{t("receiptOcr.upload.description")}</p>
+              <h1 className="headline-md mt-2 text-[var(--color-text-strong)]">
+                {t("receiptOcr.upload.title")}
+              </h1>
+              <p className="body-md mt-2 text-[var(--color-text-muted)]">
+                {t("receiptOcr.upload.description")}
+              </p>
             </div>
             <div className="body-sm rounded-[14px] bg-[var(--color-surface-muted)] px-4 py-3 text-right text-[var(--color-text-muted)]">
               {t("receiptOcr.upload.supportedTypes")}
@@ -152,7 +153,11 @@ export function ReceiptInboxScreen() {
             />
             {fileSummary && <p className="body-sm text-[var(--color-text-muted)]">{fileSummary}</p>}
             <div>
-              <Button onClick={() => void handleUpload()} disabled={uploading || !selectedFile} loading={uploading}>
+              <Button
+                onClick={() => void handleUpload()}
+                disabled={uploading || !selectedFile}
+                loading={uploading}
+              >
                 {uploading ? t("receiptOcr.upload.uploading") : t("receiptOcr.upload.submit")}
               </Button>
             </div>
@@ -163,14 +168,18 @@ export function ReceiptInboxScreen() {
           <div className="flex items-center justify-between gap-4">
             <div>
               <h2 className="headline-sm text-[var(--color-text-strong)]">{t("receiptOcr.inbox.title")}</h2>
-              <p className="body-sm mt-1 text-[var(--color-text-muted)]">{t("receiptOcr.inbox.description")}</p>
+              <p className="body-sm mt-1 text-[var(--color-text-muted)]">
+                {t("receiptOcr.inbox.description")}
+              </p>
             </div>
             <div className="eyebrow-label text-[var(--color-text-muted)]">
               {items.length} {t("receiptOcr.inbox.sessionCountSuffix")}
             </div>
           </div>
 
-          {loading ? <LoadingState variant="compact" className="mt-6" label={t("receiptOcr.inbox.loading")} /> : null}
+          {loading ? (
+            <LoadingState variant="compact" className="mt-6" label={t("receiptOcr.inbox.loading")} />
+          ) : null}
 
           {!loading && items.length === 0 && (
             <EmptyState variant="compact" className="mt-6" title={t("receiptOcr.inbox.empty")} />
@@ -179,26 +188,47 @@ export function ReceiptInboxScreen() {
           {items.length > 0 && (
             <div className="mt-6 grid gap-4">
               {items.map((item) => (
-                <article key={item.receiptId} className="rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-5">
+                <article
+                  key={item.receiptId}
+                  className="rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-5"
+                >
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={`rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(item.receiptStatus, item.retryable)}`}>
+                        <span
+                          className={`rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(item.receiptStatus, item.retryable)}`}
+                        >
                           {formatReceiptStatus(item.receiptStatus, t)}
                         </span>
-                        {item.retryable && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">{t("receiptOcr.inbox.retryAvailable")}</span>}
+                        {item.retryable && (
+                          <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+                            {t("receiptOcr.inbox.retryAvailable")}
+                          </span>
+                        )}
                       </div>
                       <p className="font-mono text-xs text-[var(--color-text-muted)]">{item.receiptId}</p>
                       <div className="body-sm text-[var(--color-text-base)]">
-                        <div className="font-semibold">{item.merchantPreview || t("receiptOcr.inbox.merchantPending")}</div>
-                        <div>{item.totalPreview != null ? `${item.totalPreview} ${item.currencyPreview || ""}`.trim() : t("receiptOcr.inbox.totalPending")}</div>
-                        <div className="text-xs text-[var(--color-text-muted)]">{item.uploadedAt ? new Date(item.uploadedAt).toLocaleString(lang) : t("receiptOcr.inbox.waitingForUpload")}</div>
+                        <div className="font-semibold">
+                          {item.merchantPreview || t("receiptOcr.inbox.merchantPending")}
+                        </div>
+                        <div>
+                          {item.totalPreview != null
+                            ? `${item.totalPreview} ${item.currencyPreview || ""}`.trim()
+                            : t("receiptOcr.inbox.totalPending")}
+                        </div>
+                        <div className="text-xs text-[var(--color-text-muted)]">
+                          {item.uploadedAt
+                            ? new Date(item.uploadedAt).toLocaleString(lang)
+                            : t("receiptOcr.inbox.waitingForUpload")}
+                        </div>
                       </div>
                     </div>
 
                     <div className="flex flex-col items-end gap-3">
                       <div className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
-                        {item.previewUrl ? t("receiptOcr.inbox.previewReady") : t("receiptOcr.inbox.previewPending")}
+                        {item.previewUrl
+                          ? t("receiptOcr.inbox.previewReady")
+                          : t("receiptOcr.inbox.previewPending")}
                       </div>
                       <Link
                         href={`/tools/receipt-ocr/${item.receiptId}`}
@@ -225,7 +255,12 @@ export function ReceiptInboxScreen() {
 
           {nextCursor && (
             <div className="mt-6">
-              <Button variant="secondary" onClick={() => void handleLoadMore()} disabled={loadingMore} loading={loadingMore}>
+              <Button
+                variant="secondary"
+                onClick={() => void handleLoadMore()}
+                disabled={loadingMore}
+                loading={loadingMore}
+              >
                 {loadingMore ? t("common.loading") : t("receiptOcr.inbox.loadMore")}
               </Button>
             </div>

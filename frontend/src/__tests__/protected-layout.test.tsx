@@ -19,11 +19,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => {
-      const value = name === "__Host-kakeibo_session"
-        ? mocks.cookieValue
-        : name === "sidebar-collapsed"
-          ? mocks.sidebarValue
-          : undefined;
+      const value =
+        name === "__Host-kakeibo_session"
+          ? mocks.cookieValue
+          : name === "sidebar-collapsed"
+            ? mocks.sidebarValue
+            : undefined;
       return value ? { value } : undefined;
     },
   }),
@@ -36,8 +37,15 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("../auth/session-service", () => ({ sessionService: { read: mocks.read } }));
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
-    <a href={href} {...props}>{children}</a>,
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
 }));
 
 describe("protected server layout", () => {
@@ -58,18 +66,24 @@ describe("protected server layout", () => {
   it("redirects malformed and stale cookies through the trusted expiry endpoint", async () => {
     const { default: ProtectedLayout } = await import("../app/(protected)/layout");
     mocks.cookieValue = "short";
-    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow("REDIRECT:/api/auth/session-expired");
+    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow(
+      "REDIRECT:/api/auth/session-expired",
+    );
 
     mocks.cookieValue = "A".repeat(43);
     mocks.read.mockResolvedValueOnce(null);
-    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow("REDIRECT:/api/auth/session-expired");
+    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow(
+      "REDIRECT:/api/auth/session-expired",
+    );
   });
 
   it("redirects Redis failure to the trusted 503 handler before rendering AppShell", async () => {
     const { default: ProtectedLayout } = await import("../app/(protected)/layout");
     mocks.cookieValue = "A".repeat(43);
     mocks.read.mockRejectedValueOnce(new Error("redis unavailable"));
-    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow("REDIRECT:/api/auth/session-unavailable");
+    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow(
+      "REDIRECT:/api/auth/session-unavailable",
+    );
     expect(mocks.redirect).toHaveBeenCalledOnce();
   });
 
@@ -157,7 +171,18 @@ describe("protected server layout", () => {
   });
 
   it("keeps all protected product routes in the route group", () => {
-    for (const route of ["dashboard", "transactions", "accounts", "categories", "budgets", "calendar", "profile", "settings", "tools", "import"]) {
+    for (const route of [
+      "dashboard",
+      "transactions",
+      "accounts",
+      "categories",
+      "budgets",
+      "calendar",
+      "profile",
+      "settings",
+      "tools",
+      "import",
+    ]) {
       expect(() => readFileSync(join(process.cwd(), "src/app/(protected)", route, "page.tsx"))).not.toThrow();
     }
   });

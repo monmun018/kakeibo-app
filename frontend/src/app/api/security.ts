@@ -7,10 +7,13 @@ const MULTIPART_CONTENT_TYPE = /^multipart\/form-data;\s*boundary=[^;\s]+$/i;
 const PRIVATE_NO_STORE = "private, no-store";
 
 const securityError = (error: string, status: number) =>
-  NextResponse.json({ error }, {
-    status,
-    headers: { "Cache-Control": PRIVATE_NO_STORE },
-  });
+  NextResponse.json(
+    { error },
+    {
+      status,
+      headers: { "Cache-Control": PRIVATE_NO_STORE },
+    },
+  );
 
 export function assertSameOriginMutation(
   request: Request,
@@ -30,7 +33,8 @@ export function assertSameOriginMutation(
     return securityError("forbidden", 403);
   }
   const contentType = request.headers.get("content-type") ?? "";
-  const accepted = (acceptedContentTypes.includes("json") && JSON_CONTENT_TYPE.test(contentType)) ||
+  const accepted =
+    (acceptedContentTypes.includes("json") && JSON_CONTENT_TYPE.test(contentType)) ||
     (acceptedContentTypes.includes("multipart") && MULTIPART_CONTENT_TYPE.test(contentType));
   if (!accepted) {
     return securityError("unsupported_media_type", 415);

@@ -225,7 +225,9 @@ describe("Mail import onboarding and runs", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "mailImport.onboarding.settings" }));
 
-    expect((await screen.findAllByText("mailImport.onboarding.setupReadyDescription")).length).toBeGreaterThan(0);
+    expect(
+      (await screen.findAllByText("mailImport.onboarding.setupReadyDescription")).length,
+    ).toBeGreaterThan(0);
 
     unmount();
 

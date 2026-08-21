@@ -25,18 +25,21 @@ const t = (key: string) => messages[key] ?? key;
 
 describe("API error presentation", () => {
   it("points users to invalid fields instead of exposing a technical code", () => {
-    const result = presentApiError({
-      error: {
-        code: "VALIDATION_ERROR",
-        message: "Validation failed",
-        details: {
-          fields: {
-            amount: { messageKey: "apiErrors.validation.positive" },
-            accountId: { messageKey: "apiErrors.validation.required" },
+    const result = presentApiError(
+      {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Validation failed",
+          details: {
+            fields: {
+              amount: { messageKey: "apiErrors.validation.positive" },
+              accountId: { messageKey: "apiErrors.validation.required" },
+            },
           },
         },
       },
-    }, t);
+      t,
+    );
 
     expect(result.title).toBe("Some information needs attention");
     expect(result.description).toContain("Amount: Must be greater than zero.");
@@ -61,12 +64,15 @@ describe("API error presentation", () => {
     } as const;
 
     for (const locale of ["en", "ja", "vi"] as const) {
-      const result = presentApiError({
-        error: {
-          code: "ACCOUNT_HAS_TRANSACTIONS",
-          message: "server wording is not a presentation contract",
+      const result = presentApiError(
+        {
+          error: {
+            code: "ACCOUNT_HAS_TRANSACTIONS",
+            message: "server wording is not a presentation contract",
+          },
         },
-      }, (key, params) => translate(locale, key, params));
+        (key, params) => translate(locale, key, params),
+      );
 
       expect(result.title).toBe(expected[locale].title);
       expect(result.description).toBe(expected[locale].description);
@@ -75,12 +81,15 @@ describe("API error presentation", () => {
   });
 
   it("does not expose arbitrary BAD_REQUEST server messages", () => {
-    const result = presentApiError({
-      error: {
-        code: "BAD_REQUEST",
-        message: "internal parser detail",
+    const result = presentApiError(
+      {
+        error: {
+          code: "BAD_REQUEST",
+          message: "internal parser detail",
+        },
       },
-    }, t);
+      t,
+    );
 
     expect(result.description).toBe("Review your input and try again.");
     expect(result.description).not.toContain("internal parser detail");
@@ -96,13 +105,16 @@ describe("API error presentation", () => {
   });
 
   it("preserves safe details without presenting the raw server message", () => {
-    const error = apiRequestError({
-      error: {
-        code: "AUTH_RATE_LIMITED",
-        message: "provider detail that must stay hidden",
-        details: { retryAfterSeconds: 317 },
+    const error = apiRequestError(
+      {
+        error: {
+          code: "AUTH_RATE_LIMITED",
+          message: "provider detail that must stay hidden",
+          details: { retryAfterSeconds: 317 },
+        },
       },
-    }, t);
+      t,
+    );
 
     expect(error.details).toEqual({ retryAfterSeconds: 317 });
     expect(error.message).not.toContain("provider detail");
@@ -127,11 +139,13 @@ describe("API error presentation", () => {
       en: {
         "auth.passwordHint": "Minimum 6 characters.",
         "auth.feedback.emailAlreadyRegistered.title": "This email is already in use",
-        "auth.feedback.emailAlreadyRegistered.description": "This email is linked to an account. You can log in or use a different email.",
+        "auth.feedback.emailAlreadyRegistered.description":
+          "This email is linked to an account. You can log in or use a different email.",
         "auth.feedback.emailAlreadyRegistered.logIn": "Log in",
         "auth.feedback.emailAlreadyRegistered.useAnotherEmail": "Use another email",
         "auth.feedback.invalidCredentials.title": "Unable to log in",
-        "auth.feedback.invalidCredentials.description": "The email or password is incorrect. Check your details and try again.",
+        "auth.feedback.invalidCredentials.description":
+          "The email or password is incorrect. Check your details and try again.",
         "auth.feedback.rateLimited.title": "Too many attempts",
         "auth.feedback.rateLimited.description": "Wait 6 minutes before trying again.",
         "auth.feedback.googleFailed.title": "Unable to log in with Google",
@@ -141,29 +155,35 @@ describe("API error presentation", () => {
       ja: {
         "auth.passwordHint": "6文字以上で入力してください。",
         "auth.feedback.emailAlreadyRegistered.title": "このメールアドレスは使用されています",
-        "auth.feedback.emailAlreadyRegistered.description": "このメールアドレスはアカウントに登録されています。ログインするか、別のメールアドレスを使用してください。",
+        "auth.feedback.emailAlreadyRegistered.description":
+          "このメールアドレスはアカウントに登録されています。ログインするか、別のメールアドレスを使用してください。",
         "auth.feedback.emailAlreadyRegistered.logIn": "ログイン",
         "auth.feedback.emailAlreadyRegistered.useAnotherEmail": "別のメールアドレスを使う",
         "auth.feedback.invalidCredentials.title": "ログインできません",
-        "auth.feedback.invalidCredentials.description": "メールアドレスまたはパスワードが正しくありません。入力内容を確認して、もう一度お試しください。",
+        "auth.feedback.invalidCredentials.description":
+          "メールアドレスまたはパスワードが正しくありません。入力内容を確認して、もう一度お試しください。",
         "auth.feedback.rateLimited.title": "試行回数が多すぎます",
         "auth.feedback.rateLimited.description": "6分待ってから、もう一度お試しください。",
         "auth.feedback.googleFailed.title": "Googleでログインできません",
-        "auth.feedback.googleFailed.description": "Googleでのログインを完了できませんでした。もう一度お試しください。",
+        "auth.feedback.googleFailed.description":
+          "Googleでのログインを完了できませんでした。もう一度お試しください。",
         "auth.feedback.retry": "再試行",
       },
       vi: {
         "auth.passwordHint": "Tối thiểu 6 ký tự.",
         "auth.feedback.emailAlreadyRegistered.title": "Email này đã được sử dụng",
-        "auth.feedback.emailAlreadyRegistered.description": "Địa chỉ email này đã gắn với một tài khoản. Bạn có thể đăng nhập hoặc dùng một email khác.",
+        "auth.feedback.emailAlreadyRegistered.description":
+          "Địa chỉ email này đã gắn với một tài khoản. Bạn có thể đăng nhập hoặc dùng một email khác.",
         "auth.feedback.emailAlreadyRegistered.logIn": "Đăng nhập",
         "auth.feedback.emailAlreadyRegistered.useAnotherEmail": "Dùng email khác",
         "auth.feedback.invalidCredentials.title": "Không thể đăng nhập",
-        "auth.feedback.invalidCredentials.description": "Email hoặc mật khẩu chưa đúng. Hãy kiểm tra lại thông tin rồi thử lại.",
+        "auth.feedback.invalidCredentials.description":
+          "Email hoặc mật khẩu chưa đúng. Hãy kiểm tra lại thông tin rồi thử lại.",
         "auth.feedback.rateLimited.title": "Bạn đã thử quá nhiều lần",
         "auth.feedback.rateLimited.description": "Vui lòng chờ 6 phút trước khi thử lại.",
         "auth.feedback.googleFailed.title": "Không thể đăng nhập bằng Google",
-        "auth.feedback.googleFailed.description": "Không thể hoàn tất đăng nhập bằng Google. Vui lòng thử lại.",
+        "auth.feedback.googleFailed.description":
+          "Không thể hoàn tất đăng nhập bằng Google. Vui lòng thử lại.",
         "auth.feedback.retry": "Thử lại",
       },
     } as const;
@@ -177,10 +197,35 @@ describe("API error presentation", () => {
 
   it("has localized labels for every validated API field", () => {
     const fields = [
-      "accountId", "amount", "baseCurrency", "categoryId", "color", "commandKey", "contentType",
-      "currency", "email", "expectedDraftVersion", "expectedVersion", "fileName", "icon", "idToken",
-      "locale", "merchantName", "month", "name", "newPassword", "note", "noteTemplate", "password",
-      "previewId", "refreshToken", "sizeBytes", "targetBalance", "token", "txnDate", "type",
+      "accountId",
+      "amount",
+      "baseCurrency",
+      "categoryId",
+      "color",
+      "commandKey",
+      "contentType",
+      "currency",
+      "email",
+      "expectedDraftVersion",
+      "expectedVersion",
+      "fileName",
+      "icon",
+      "idToken",
+      "locale",
+      "merchantName",
+      "month",
+      "name",
+      "newPassword",
+      "note",
+      "noteTemplate",
+      "password",
+      "previewId",
+      "refreshToken",
+      "sizeBytes",
+      "targetBalance",
+      "token",
+      "txnDate",
+      "type",
     ];
 
     for (const locale of ["en", "ja", "vi"] as const) {

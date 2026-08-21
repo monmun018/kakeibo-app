@@ -48,9 +48,7 @@ function MonthYearPickerPanel({
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
-        <p className="text-[14px] font-bold text-[var(--color-text-strong)]">
-          {yearLabel}
-        </p>
+        <p className="text-[14px] font-bold text-[var(--color-text-strong)]">{yearLabel}</p>
         <button
           type="button"
           aria-label={String(viewYear + 1)}
@@ -93,13 +91,7 @@ function MonthYearPickerPanel({
   );
 }
 
-export function MonthNavigator({
-  value,
-  onChange,
-  className,
-  ariaLabel = "Dashboard month",
-  max,
-}: Props) {
+export function MonthNavigator({ value, onChange, className, ariaLabel = "Dashboard month", max }: Props) {
   const { lang } = useI18n();
   const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
 
@@ -137,9 +129,7 @@ export function MonthNavigator({
             className="sr-only"
             tabIndex={-1}
           />
-          <Popover.Button
-            className="inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2.5 sm:px-3 text-xs sm:text-sm font-semibold capitalize text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)] focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
-          >
+          <Popover.Button className="inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2.5 sm:px-3 text-xs sm:text-sm font-semibold capitalize text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)] focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]">
             <Calendar className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-muted)] sm:h-4 sm:w-4" />
             <span className="whitespace-nowrap">{formattedMonth}</span>
             <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-muted)]" />

@@ -19,7 +19,7 @@ export async function uploadCsvFile(file: File): Promise<CsvUploadResponse> {
 
 export async function updateMapping(
   sessionId: string,
-  request: UpdateMappingRequest
+  request: UpdateMappingRequest,
 ): Promise<CsvImportSession> {
   return bffRequest<CsvImportSession>(`/import/csv/sessions/${encodeURIComponent(sessionId)}`, {
     method: "PATCH",

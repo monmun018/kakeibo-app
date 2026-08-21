@@ -114,12 +114,27 @@ export function NewTransactionScreen() {
   const { t, lang } = useI18n();
   const notification = useNotification();
 
-  const { data: rawAccounts = EMPTY_ACCOUNTS, isLoading: loadingAccounts, error: accountsError } = useAccounts();
-  const { data: rawCategories = EMPTY_CATEGORIES, isLoading: loadingCategories, error: categoriesError } = useCategories();
+  const {
+    data: rawAccounts = EMPTY_ACCOUNTS,
+    isLoading: loadingAccounts,
+    error: accountsError,
+  } = useAccounts();
+  const {
+    data: rawCategories = EMPTY_CATEGORIES,
+    isLoading: loadingCategories,
+    error: categoriesError,
+  } = useCategories();
   const createMutation = useCreateTransactionMutation();
 
   const accounts: AccountOption[] = useMemo(
-    () => rawAccounts.map((a) => ({ id: a.id, name: a.name, currency: a.currency, icon: a.icon, color: a.color })),
+    () =>
+      rawAccounts.map((a) => ({
+        id: a.id,
+        name: a.name,
+        currency: a.currency,
+        icon: a.icon,
+        color: a.color,
+      })),
     [rawAccounts],
   );
   const categories: CategoryOption[] = useMemo(
@@ -247,7 +262,9 @@ export function NewTransactionScreen() {
       note: item.note,
     });
     if (typeof window !== "undefined") {
-      window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[type="number"]')?.focus());
+      window.requestAnimationFrame(() =>
+        document.querySelector<HTMLInputElement>('input[type="number"]')?.focus(),
+      );
     }
   };
 
@@ -325,8 +342,12 @@ export function NewTransactionScreen() {
       description: t("transactions.rapid.habit3"),
     },
   ];
-  const summaryIncome = recentCaptures.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
-  const summaryExpense = recentCaptures.filter((item) => item.type === "expense").reduce((sum, item) => sum + item.amount, 0);
+  const summaryIncome = recentCaptures
+    .filter((item) => item.type === "income")
+    .reduce((sum, item) => sum + item.amount, 0);
+  const summaryExpense = recentCaptures
+    .filter((item) => item.type === "expense")
+    .reduce((sum, item) => sum + item.amount, 0);
   const summaryTransferCount = recentCaptures.filter((item) => item.type === "transfer").length;
   const summaryNet = summaryIncome - summaryExpense;
   const savedCount = recentCaptures.filter((item) => item.saveState === "saved").length;
@@ -366,7 +387,9 @@ export function NewTransactionScreen() {
         <div className="min-w-0 space-y-4">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h1 className="text-lg font-extrabold text-[var(--color-text-strong)]">{t("transactions.new")}</h1>
+              <h1 className="text-lg font-extrabold text-[var(--color-text-strong)]">
+                {t("transactions.new")}
+              </h1>
               <p className="mt-1 text-sm text-[var(--color-text-muted)]">{displayDate}</p>
             </div>
             <button
@@ -402,9 +425,21 @@ export function NewTransactionScreen() {
             </div>
           ) : null}
 
-          {loadingRefs ? <div className="rounded-xl border border-[var(--color-border-default)] bg-white px-4 py-3 text-sm text-slate-500">{t("common.loading")}</div> : null}
-          {referenceErrorMessage ? <div className="rounded-xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-700)]">{referenceErrorMessage}</div> : null}
-          {rapidError ? <div className="rounded-xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-700)]">{rapidError}</div> : null}
+          {loadingRefs ? (
+            <div className="rounded-xl border border-[var(--color-border-default)] bg-white px-4 py-3 text-sm text-slate-500">
+              {t("common.loading")}
+            </div>
+          ) : null}
+          {referenceErrorMessage ? (
+            <div className="rounded-xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-700)]">
+              {referenceErrorMessage}
+            </div>
+          ) : null}
+          {rapidError ? (
+            <div className="rounded-xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-700)]">
+              {rapidError}
+            </div>
+          ) : null}
 
           <form onSubmit={handleRapidSubmit}>
             <section className="overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] shadow-[0_8px_24px_rgba(17,19,18,0.05)]">
@@ -448,13 +483,17 @@ export function NewTransactionScreen() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-3.5 w-3.5 text-[var(--color-primary-600)]" />
-                <span className="text-xs font-bold text-[var(--color-text-base)]">{t("transactions.rapid.recentTitle")}</span>
+                <span className="text-xs font-bold text-[var(--color-text-base)]">
+                  {t("transactions.rapid.recentTitle")}
+                </span>
               </div>
               <span className="rounded-full border border-[var(--color-primary-100)] bg-[var(--color-primary-50)] px-2 py-0.5 text-[11px] font-bold text-[var(--color-primary-900)]">
                 {recentCaptures.length}
               </span>
             </div>
-            <p className="mt-2 text-xs leading-5 text-[var(--color-text-muted)]">{t("transactions.rapid.reviewHint")}</p>
+            <p className="mt-2 text-xs leading-5 text-[var(--color-text-muted)]">
+              {t("transactions.rapid.reviewHint")}
+            </p>
           </div>
 
           <div className="flex flex-1 flex-col gap-2 overflow-y-auto px-3 py-3">
@@ -511,7 +550,9 @@ export function NewTransactionScreen() {
                             {item.note || typeLabel(item.type)}
                           </p>
                           <p className="truncate text-xs text-[var(--color-text-muted)]">{subtitle}</p>
-                          <p className="mt-1 text-[11px] text-[var(--color-text-muted)]">{formatCompactDate(item.txnDate, locale)}</p>
+                          <p className="mt-1 text-[11px] text-[var(--color-text-muted)]">
+                            {formatCompactDate(item.txnDate, locale)}
+                          </p>
                         </div>
                         <div className="shrink-0 text-right">
                           <p className={`text-sm font-semibold ${amountClass}`}>
@@ -546,8 +587,12 @@ export function NewTransactionScreen() {
             <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold text-[var(--color-text-base)]">{t("transactions.rapid.sessionTitle")}</p>
-                  <p className="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">{t("transactions.rapid.sessionDescription")}</p>
+                  <p className="text-xs font-semibold text-[var(--color-text-base)]">
+                    {t("transactions.rapid.sessionTitle")}
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
+                    {t("transactions.rapid.sessionDescription")}
+                  </p>
                 </div>
                 <span className="rounded-full bg-[var(--color-bg-subtle)] px-2 py-1 text-[11px] font-bold text-[var(--color-text-muted)]">
                   {savedCount}/{recentCaptures.length}
@@ -556,22 +601,33 @@ export function NewTransactionScreen() {
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <div>
                   <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.expense")}</p>
-                  <p className="mt-1 text-[15px] font-bold text-[var(--color-error-700)]">-{formatAmount(summaryExpense)}</p>
+                  <p className="mt-1 text-[15px] font-bold text-[var(--color-error-700)]">
+                    -{formatAmount(summaryExpense)}
+                  </p>
                 </div>
                 <div>
                   <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.income")}</p>
-                  <p className="mt-1 text-[15px] font-bold text-[var(--color-success-700)]">+{formatAmount(summaryIncome)}</p>
+                  <p className="mt-1 text-[15px] font-bold text-[var(--color-success-700)]">
+                    +{formatAmount(summaryIncome)}
+                  </p>
                 </div>
               </div>
               <div className="mt-4 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3 text-xs">
                 <span className="text-[var(--color-text-muted)]">{t("transactions.rapid.sessionNet")}</span>
-                <span className={`font-bold ${summaryNet >= 0 ? "text-[var(--color-success-700)]" : "text-[var(--color-error-700)]"}`}>
-                  {summaryNet >= 0 ? "+" : "-"}{formatAmount(Math.abs(summaryNet))}
+                <span
+                  className={`font-bold ${summaryNet >= 0 ? "text-[var(--color-success-700)]" : "text-[var(--color-error-700)]"}`}
+                >
+                  {summaryNet >= 0 ? "+" : "-"}
+                  {formatAmount(Math.abs(summaryNet))}
                 </span>
               </div>
               <div className="mt-2 flex items-center justify-between text-xs text-[var(--color-text-muted)]">
-                <span>{t("calendar.type.transfer")}: {summaryTransferCount}</span>
-                <span>{t("transactions.rapid.state.error")}: {errorCount}</span>
+                <span>
+                  {t("calendar.type.transfer")}: {summaryTransferCount}
+                </span>
+                <span>
+                  {t("transactions.rapid.state.error")}: {errorCount}
+                </span>
               </div>
             </div>
           </div>

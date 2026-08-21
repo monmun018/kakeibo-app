@@ -56,10 +56,7 @@ export async function createAccount(input: AccountUpsertInput): Promise<Account>
   return mapAccountDto(dto);
 }
 
-export async function updateAccount(
-  id: string,
-  input: AccountUpsertInput,
-): Promise<Account> {
+export async function updateAccount(id: string, input: AccountUpsertInput): Promise<Account> {
   const dto = await bffRequest<AccountDto>(`/accounts/${encodeURIComponent(id)}`, {
     method: "PATCH",
     json: input,

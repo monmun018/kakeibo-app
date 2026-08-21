@@ -8,7 +8,11 @@ import { AppShell } from "../components/app-shell";
 import { getQueryClient } from "../lib/query-client";
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
     <a href={href} {...props}>
       {children}
     </a>
@@ -27,39 +31,38 @@ vi.mock("../components/protected-shell", () => ({
   ProtectedShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
-
 vi.mock("../components/i18n-provider", () => ({
   useI18n: (() => {
     const translations: Record<string, string> = {
-        "calendar.title": "Calendar",
-        "calendar.actions.prev": "Previous month",
-        "calendar.actions.next": "Next month",
-        "calendar.actions.today": "Today",
-        "calendar.actions.add": "Add transaction",
-        "calendar.actions.edit": "Edit",
-        "calendar.actions.delete": "Delete",
-        "calendar.actions.dismiss": "Dismiss",
-        "calendar.actions.dragToAnotherDay": "Drag to another day",
-        "calendar.filters.allTypes": "All types",
-        "calendar.filters.allAccounts": "All accounts",
-        "calendar.filters.allCategories": "All categories",
-        "calendar.filters.clear": "Clear",
-        "calendar.type.expense": "Expense",
-        "calendar.type.income": "Income",
-        "calendar.type.transfer": "Transfer",
-        "calendar.labels.txns": "transactions",
-        "calendar.labels.income": "Income",
-        "calendar.labels.expense": "Expense",
-        "calendar.labels.transfer": "Transfer",
-        "calendar.labels.net": "Net",
-        "calendar.labels.uncategorized": "Uncategorized",
-        "calendar.labels.noTransactions": "No transactions",
-        "calendar.loading.day": "Loading day",
-        "calendar.loading.month": "Loading calendar",
-        "calendar.hint.doubleClick": "Double click a day",
-        "calendar.view.month": "Month",
-        "calendar.view.week": "Week",
-        "calendar.view.day": "Day",
+      "calendar.title": "Calendar",
+      "calendar.actions.prev": "Previous month",
+      "calendar.actions.next": "Next month",
+      "calendar.actions.today": "Today",
+      "calendar.actions.add": "Add transaction",
+      "calendar.actions.edit": "Edit",
+      "calendar.actions.delete": "Delete",
+      "calendar.actions.dismiss": "Dismiss",
+      "calendar.actions.dragToAnotherDay": "Drag to another day",
+      "calendar.filters.allTypes": "All types",
+      "calendar.filters.allAccounts": "All accounts",
+      "calendar.filters.allCategories": "All categories",
+      "calendar.filters.clear": "Clear",
+      "calendar.type.expense": "Expense",
+      "calendar.type.income": "Income",
+      "calendar.type.transfer": "Transfer",
+      "calendar.labels.txns": "transactions",
+      "calendar.labels.income": "Income",
+      "calendar.labels.expense": "Expense",
+      "calendar.labels.transfer": "Transfer",
+      "calendar.labels.net": "Net",
+      "calendar.labels.uncategorized": "Uncategorized",
+      "calendar.labels.noTransactions": "No transactions",
+      "calendar.loading.day": "Loading day",
+      "calendar.loading.month": "Loading calendar",
+      "calendar.hint.doubleClick": "Double click a day",
+      "calendar.view.month": "Month",
+      "calendar.view.week": "Week",
+      "calendar.view.day": "Day",
     };
     const t = (key: string) => translations[key] || key;
     return () => ({ lang: "en", t });
@@ -113,17 +116,19 @@ describe("Calendar mobile month flow", () => {
         } else if (url.includes("/api/bff/reports/calendar-month")) {
           payload = {
             month: targetKey.slice(0, 7),
-            days: [{
-              date: targetKey,
-              incomeTotal: 1_500,
-              expenseTotal: 4_800,
-              net: -3_300,
-              incomeCount: 2,
-              expenseCount: 3,
-              transferCount: 0,
-              transactionCount: 5,
-              topCategories: [],
-            }],
+            days: [
+              {
+                date: targetKey,
+                incomeTotal: 1_500,
+                expenseTotal: 4_800,
+                net: -3_300,
+                incomeCount: 2,
+                expenseCount: 3,
+                transferCount: 0,
+                transactionCount: 5,
+                topCategories: [],
+              },
+            ],
           };
         } else if (url.includes("/api/bff/reports/calendar-day")) {
           payload = {
@@ -186,4 +191,3 @@ describe("Calendar mobile month flow", () => {
     expect(grid).not.toHaveClass("overflow-x-auto");
   });
 });
-

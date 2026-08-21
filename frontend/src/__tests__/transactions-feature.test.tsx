@@ -12,7 +12,11 @@ import { NewTransactionScreen } from "../features/transactions/NewTransactionScr
 import { transactionsKeys } from "../features/transactions/queries";
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
     <a href={href} {...props}>
       {children}
     </a>
@@ -144,10 +148,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     // Top header populated via usePageHeader
     expect(screen.getByTestId("app-shell-top-header")).toBeInTheDocument();
     expect(within(screen.getByTestId("app-shell-top-header")).getByText(/transactions/i)).toBeInTheDocument();
-    expect(within(screen.getByTestId("app-shell-top-header")).getByRole("link", { name: /add/i })).toHaveAttribute(
-      "href",
-      "/transactions/new",
-    );
+    expect(
+      within(screen.getByTestId("app-shell-top-header")).getByRole("link", { name: /add/i }),
+    ).toHaveAttribute("href", "/transactions/new");
 
     // Items rendered
     await screen.findByText("Cà phê sáng");
@@ -200,10 +203,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     fireEvent.click(expenseBtn);
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("type=expense"),
-        expect.anything(),
-      );
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("type=expense"), expect.anything());
     });
   });
 
@@ -212,8 +212,10 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       "fetch",
       vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
-        if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/accounts"))
+          return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
         if (url.includes("/api/bff/transactions")) {
           return new Response(
             JSON.stringify({
@@ -250,23 +252,28 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       const url = String(input);
       const method = init?.method || "GET";
 
-      if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
-      if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
 
       if (url.includes("/api/bff/transactions/txn-1") && method === "PATCH") {
         const parsed = JSON.parse(String(init?.body || "{}"));
         txns = txns.map((t) => (t.transactionId === "txn-1" ? { ...t, ...parsed } : t));
         return new Response(
-          JSON.stringify({ transactionId: "txn-1", commandKey: "cmd-1", acceptedAt: new Date().toISOString() }),
+          JSON.stringify({
+            transactionId: "txn-1",
+            commandKey: "cmd-1",
+            acceptedAt: new Date().toISOString(),
+          }),
           { status: 200 },
         );
       }
 
       if (url.includes("/api/bff/transactions") && method === "GET") {
-        return new Response(
-          JSON.stringify({ items: txns, page: 0, size: 10, total: txns.length }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ items: txns, page: 0, size: 10, total: txns.length }), {
+          status: 200,
+        });
       }
 
       return new Response(JSON.stringify({}), { status: 200 });
@@ -304,8 +311,10 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       const url = String(input);
       const method = init?.method || "GET";
 
-      if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
-      if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
 
       if (url.includes("/api/bff/transactions/txn-3/delete") && method === "POST") {
         txns = txns.filter((t) => t.transactionId !== "txn-3");
@@ -313,10 +322,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       }
 
       if (url.includes("/api/bff/transactions") && method === "GET") {
-        return new Response(
-          JSON.stringify({ items: txns, page: 0, size: 10, total: txns.length }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ items: txns, page: 0, size: 10, total: txns.length }), {
+          status: 200,
+        });
       }
 
       return new Response(JSON.stringify({}), { status: 200 });
@@ -348,8 +356,10 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
   it("navigates pagination when clicking next and prev buttons", async () => {
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
-      if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
       if (url.includes("/api/bff/transactions")) {
         if (url.includes("page=1")) {
           return new Response(
@@ -397,10 +407,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     fireEvent.click(nextBtn);
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("page=1"),
-        expect.anything(),
-      );
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("page=1"), expect.anything());
       expect(screen.getByText("Giao dịch trang 2")).toBeInTheDocument();
       expect(screen.getByText("2 / 2")).toBeInTheDocument();
     });
@@ -411,13 +418,12 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       "fetch",
       vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
-        if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/accounts"))
+          return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
         if (url.includes("/api/bff/transactions")) {
-          return new Response(
-            JSON.stringify({ items: [], page: 0, size: 10, total: 0 }),
-            { status: 200 },
-          );
+          return new Response(JSON.stringify({ items: [], page: 0, size: 10, total: 0 }), { status: 200 });
         }
         return new Response(JSON.stringify({}), { status: 200 });
       }),
@@ -433,13 +439,12 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       "fetch",
       vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
-        if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/accounts"))
+          return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
         if (url.includes("/api/bff/transactions")) {
-          return new Response(
-            JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }),
-            { status: 503 },
-          );
+          return new Response(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }), { status: 503 });
         }
         return new Response(JSON.stringify({}), { status: 200 });
       }),
@@ -448,7 +453,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     renderTransactionsScreen();
 
     await waitFor(() => {
-      expect(screen.getByText(/Unable to complete the request|Failed to load transactions/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Unable to complete the request|Failed to load transactions/i),
+      ).toBeInTheDocument();
     });
   });
 
@@ -460,7 +467,8 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
         if (url.includes("/api/bff/accounts")) {
           return new Response(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }), { status: 503 });
         }
-        if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
         if (url.includes("/api/bff/transactions")) {
           return new Response(
             JSON.stringify({ items: mockTransactions, page: 0, size: 10, total: mockTransactions.length }),
@@ -474,7 +482,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     renderTransactionsScreen();
 
     await waitFor(() => {
-      expect(screen.getByText(/Unable to complete the request|Failed to load reference data/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Unable to complete the request|Failed to load reference data/i),
+      ).toBeInTheDocument();
     });
   });
 
@@ -490,8 +500,10 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
 
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(mockAccounts), { status: 200 });
-      if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
       if (url.includes("/api/bff/transactions") && init?.method === "POST") {
         return new Response(
           JSON.stringify({
@@ -530,7 +542,8 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
         if (url.includes("/api/bff/accounts")) {
           return new Response(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }), { status: 503 });
         }
-        if (url.includes("/api/bff/categories")) return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
         return new Response(JSON.stringify({}), { status: 200 });
       }),
     );
@@ -538,7 +551,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     renderNewTransactionScreen();
 
     await waitFor(() => {
-      expect(screen.getByText(/Unable to complete the request|Failed to load reference data/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Unable to complete the request|Failed to load reference data/i),
+      ).toBeInTheDocument();
     });
   });
 });

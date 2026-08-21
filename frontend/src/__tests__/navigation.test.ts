@@ -22,21 +22,12 @@ describe("navigation information architecture", () => {
   });
 
   it("exposes the mobile tabs, add actions, and more destinations", () => {
-    expect(primaryMobileNavItems.map(({ id }) => id)).toEqual([
-      "dashboard",
-      "transactions",
-      "calendar",
-    ]);
+    expect(primaryMobileNavItems.map(({ id }) => id)).toEqual(["dashboard", "transactions", "calendar"]);
     expect(mobileAddItems.map(({ href }) => href)).toEqual([
       "/transactions/new",
       "/tools/receipt-ocr",
       "/transactions?import=1",
     ]);
-    expect(moreMobileNavItems.map(({ id }) => id)).toEqual([
-      "accounts",
-      "budgets",
-      "tools",
-      "settings",
-    ]);
+    expect(moreMobileNavItems.map(({ id }) => id)).toEqual(["accounts", "budgets", "tools", "settings"]);
   });
 });

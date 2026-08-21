@@ -117,7 +117,9 @@ export function ImportHistoryScreen() {
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="title-sm text-[var(--color-text-strong)]">{item.title || "Untitled import"}</p>
+                    <p className="title-sm text-[var(--color-text-strong)]">
+                      {item.title || "Untitled import"}
+                    </p>
                     <Badge tone="neutral" className="normal-case">
                       v{item.parserVersion}
                     </Badge>
@@ -136,7 +138,8 @@ export function ImportHistoryScreen() {
                     </Badge>
                   </div>
                   <p className="body-sm mt-1 text-[var(--color-text-muted)]">
-                    Session <span className="font-mono">{shortId(item.id)}</span> · {formatDateTime(item.createdAt)}
+                    Session <span className="font-mono">{shortId(item.id)}</span> ·{" "}
+                    {formatDateTime(item.createdAt)}
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span className="app-soft-chip">

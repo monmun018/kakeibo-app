@@ -101,11 +101,7 @@ export function generateIdempotencyKey(): string {
   return `${Date.now()}-${Math.random()}`;
 }
 
-export async function requestJson<T>(
-  path: string,
-  _t?: unknown,
-  options?: RequestInit,
-): Promise<T> {
+export async function requestJson<T>(path: string, _t?: unknown, options?: RequestInit): Promise<T> {
   const { body, headers, method } = options ?? {};
   const headerObj: Record<string, string> = {};
   if (headers) {

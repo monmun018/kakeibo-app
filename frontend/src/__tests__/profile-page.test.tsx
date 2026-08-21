@@ -146,11 +146,14 @@ describe("ProfilePage", () => {
   });
 
   it("keeps a 503 profile read as recoverable page content", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
-      ok: false,
-      status: 503,
-      text: async () => JSON.stringify({ error: { code: "FEATURE_TEMP_DISABLED" } }),
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+        text: async () => JSON.stringify({ error: { code: "FEATURE_TEMP_DISABLED" } }),
+      }),
+    );
 
     const view = renderProfilePage();
 
@@ -161,13 +164,19 @@ describe("ProfilePage", () => {
 
   it("uses the shared redirect for a 401 profile mutation without clearing browser auth state", async () => {
     const user = userEvent.setup();
-    const fetchMock = vi.fn()
+    const fetchMock = vi
+      .fn()
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        text: async () => JSON.stringify({
-          id: "user-id", email: "user@example.com", name: "Before", googleLinked: false, hasPassword: true,
-        }),
+        text: async () =>
+          JSON.stringify({
+            id: "user-id",
+            email: "user@example.com",
+            name: "Before",
+            googleLinked: false,
+            hasPassword: true,
+          }),
       })
       .mockResolvedValueOnce({
         ok: false,
@@ -199,15 +208,24 @@ describe("ProfilePage", () => {
 
   it("localizes a rejected profile mutation without exposing the raw transport error", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", vi.fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        text: async () => JSON.stringify({
-          id: "user-id", email: "user@example.com", name: "Before", googleLinked: false, hasPassword: true,
-        }),
-      })
-      .mockRejectedValueOnce(new TypeError("raw patch exploded")));
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              id: "user-id",
+              email: "user@example.com",
+              name: "Before",
+              googleLinked: false,
+              hasPassword: true,
+            }),
+        })
+        .mockRejectedValueOnce(new TypeError("raw patch exploded")),
+    );
 
     const view = renderProfilePage();
     const name = await view.findByLabelText(/display name/i);

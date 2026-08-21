@@ -60,9 +60,7 @@ function mapTransactionPageDto(dto: TransactionPageDto): TransactionPage {
   };
 }
 
-function mapTransactionMutationDto(
-  dto: TransactionMutationDto,
-): TransactionMutationResult {
+function mapTransactionMutationDto(dto: TransactionMutationDto): TransactionMutationResult {
   return {
     transactionId: dto.transactionId,
     commandKey: dto.commandKey,
@@ -70,9 +68,7 @@ function mapTransactionMutationDto(
   };
 }
 
-export async function listTransactions(
-  query: TransactionListQuery,
-): Promise<TransactionPage> {
+export async function listTransactions(query: TransactionListQuery): Promise<TransactionPage> {
   const params = new URLSearchParams();
   params.set("page", String(query.page));
   params.set("size", String(query.size));
@@ -86,9 +82,7 @@ export async function listTransactions(
   return mapTransactionPageDto(dto);
 }
 
-export async function createTransaction(
-  input: TransactionMutationInput,
-): Promise<TransactionMutationResult> {
+export async function createTransaction(input: TransactionMutationInput): Promise<TransactionMutationResult> {
   const dto = await bffRequest<TransactionMutationDto>("/transactions", {
     method: "POST",
     json: input,
@@ -100,20 +94,14 @@ export async function updateTransaction(
   transactionId: string,
   input: TransactionMutationInput,
 ): Promise<TransactionMutationResult> {
-  const dto = await bffRequest<TransactionMutationDto>(
-    `/transactions/${encodeURIComponent(transactionId)}`,
-    {
-      method: "PATCH",
-      json: input,
-    },
-  );
+  const dto = await bffRequest<TransactionMutationDto>(`/transactions/${encodeURIComponent(transactionId)}`, {
+    method: "PATCH",
+    json: input,
+  });
   return mapTransactionMutationDto(dto);
 }
 
-export async function deleteTransaction(
-  transactionId: string,
-  commandKey: string,
-): Promise<void> {
+export async function deleteTransaction(transactionId: string, commandKey: string): Promise<void> {
   await bffRequest<void>(`/transactions/${encodeURIComponent(transactionId)}/delete`, {
     method: "POST",
     json: { commandKey },

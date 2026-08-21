@@ -5,13 +5,7 @@ import Link from "next/link";
 import { useNotification } from "../../components/notification-provider";
 import { listAccounts, type Account } from "../accounts";
 import { listCategories, type Category } from "../categories";
-import {
-  uploadCsvFile,
-  updateMapping,
-  commitImport,
-  listImportHistory,
-  downloadErrorReport,
-} from "./api";
+import { uploadCsvFile, updateMapping, commitImport, listImportHistory, downloadErrorReport } from "./api";
 import type {
   CsvUploadResponse,
   CsvColumnMapping,
@@ -51,11 +45,7 @@ export function CsvImportFlow() {
 
   const loadDependencies = useCallback(async () => {
     try {
-      const [accs, cats, hist] = await Promise.all([
-        listAccounts(),
-        listCategories(),
-        listImportHistory(10),
-      ]);
+      const [accs, cats, hist] = await Promise.all([listAccounts(), listCategories(), listImportHistory(10)]);
       setAccounts(accs);
       setCategories(cats);
       setHistory(hist.items || []);
@@ -80,7 +70,9 @@ export function CsvImportFlow() {
         setUploadResult(res);
         setMapping(res.suggestedMapping || {});
         setStep("mapping");
-        notification.success(`Đã đọc file thành công (${res.detectedEncoding}, ${res.estimatedTotalRows} dòng)`);
+        notification.success(
+          `Đã đọc file thành công (${res.detectedEncoding}, ${res.estimatedTotalRows} dòng)`,
+        );
       } catch (err: unknown) {
         notification.error(err instanceof Error ? err.message : "Tải file thất bại");
       }
@@ -148,7 +140,8 @@ export function CsvImportFlow() {
           Import dữ liệu từ file CSV
         </h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          Tải lên bảng sao kê ngân hàng, thẻ tín dụng hoặc ứng dụng sổ thu chi để chuyển đổi thành giao dịch Kakeibo.
+          Tải lên bảng sao kê ngân hàng, thẻ tín dụng hoặc ứng dụng sổ thu chi để chuyển đổi thành giao dịch
+          Kakeibo.
         </p>
       </div>
 
@@ -163,7 +156,9 @@ export function CsvImportFlow() {
         >
           1
         </span>
-        <span className={step === "upload" ? "text-[var(--color-text-base)]" : "text-[var(--color-text-muted)]"}>
+        <span
+          className={step === "upload" ? "text-[var(--color-text-base)]" : "text-[var(--color-text-muted)]"}
+        >
           Chọn file
         </span>
         <span className="text-[var(--color-border-strong)]">──</span>
@@ -176,7 +171,9 @@ export function CsvImportFlow() {
         >
           2
         </span>
-        <span className={step === "mapping" ? "text-[var(--color-text-base)]" : "text-[var(--color-text-muted)]"}>
+        <span
+          className={step === "mapping" ? "text-[var(--color-text-base)]" : "text-[var(--color-text-muted)]"}
+        >
           Ghép cột & Cấu hình
         </span>
         <span className="text-[var(--color-border-strong)]">──</span>
@@ -189,7 +186,11 @@ export function CsvImportFlow() {
         >
           3
         </span>
-        <span className={step === "completed" ? "text-[var(--color-text-base)]" : "text-[var(--color-text-muted)]"}>
+        <span
+          className={
+            step === "completed" ? "text-[var(--color-text-base)]" : "text-[var(--color-text-muted)]"
+          }
+        >
           Kết quả
         </span>
       </div>
@@ -444,16 +445,16 @@ export function CsvImportFlow() {
                   onChange={(e) => setUnmatchedStrategy(e.target.value as UnmatchedFieldStrategy)}
                   className="input-field w-full text-sm font-medium"
                 >
-                  <option value="STRICT">
-                    Lọc dòng lỗi thành Report CSV riêng (Khuyên dùng)
-                  </option>
+                  <option value="STRICT">Lọc dòng lỗi thành Report CSV riêng (Khuyên dùng)</option>
                   <option value="AUTO_CREATE">Tự động tạo mới tài khoản/danh mục</option>
                 </select>
               </div>
 
               {/* Fallback account */}
               <div>
-                <label className="label-sm mb-1 block">Tài khoản mặc định (Nếu file không có cột tài khoản)</label>
+                <label className="label-sm mb-1 block">
+                  Tài khoản mặc định (Nếu file không có cột tài khoản)
+                </label>
                 <select
                   value={targetAccountId}
                   onChange={(e) => setTargetAccountId(e.target.value)}
@@ -470,7 +471,9 @@ export function CsvImportFlow() {
 
               {/* Fallback category */}
               <div>
-                <label className="label-sm mb-1 block">Danh mục mặc định (Nếu file không có cột danh mục)</label>
+                <label className="label-sm mb-1 block">
+                  Danh mục mặc định (Nếu file không có cột danh mục)
+                </label>
                 <select
                   value={targetCategoryId}
                   onChange={(e) => setTargetCategoryId(e.target.value)}
@@ -607,9 +610,7 @@ export function CsvImportFlow() {
       {/* History table */}
       {history.length > 0 && (
         <div className="card space-y-4 p-6">
-          <h2 className="text-base font-semibold text-[var(--color-text-base)]">
-            Lịch sử Import gần đây
-          </h2>
+          <h2 className="text-base font-semibold text-[var(--color-text-base)]">Lịch sử Import gần đây</h2>
           <div className="overflow-x-auto rounded border border-[var(--color-border-subtle)]">
             <table className="w-full text-left text-xs">
               <thead className="bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
@@ -625,9 +626,7 @@ export function CsvImportFlow() {
               <tbody className="divide-y divide-[var(--color-border-subtle)]">
                 {history.map((item) => (
                   <tr key={item.sessionId} className="hover:bg-[var(--color-surface-muted)]/50">
-                    <td className="p-3 font-medium text-[var(--color-text-base)]">
-                      {item.originalFilename}
-                    </td>
+                    <td className="p-3 font-medium text-[var(--color-text-base)]">{item.originalFilename}</td>
                     <td className="p-3 text-[var(--color-text-muted)]">
                       {new Date(item.createdAt).toLocaleString("vi-VN")}
                     </td>

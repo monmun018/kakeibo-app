@@ -36,14 +36,10 @@ export async function listImportHistory(
   page: number = 0,
   size: number = 20,
 ): Promise<ImportHistoryPageResponse> {
-  return bffRequest<ImportHistoryPageResponse>(
-    `/transactions/import/pdf/history?page=${page}&size=${size}`,
-  );
+  return bffRequest<ImportHistoryPageResponse>(`/transactions/import/pdf/history?page=${page}&size=${size}`);
 }
 
-export async function getImportHistoryDetail(
-  fileId: string,
-): Promise<ImportHistoryDetailResponse> {
+export async function getImportHistoryDetail(fileId: string): Promise<ImportHistoryDetailResponse> {
   return bffRequest<ImportHistoryDetailResponse>(
     `/transactions/import/pdf/history/${encodeURIComponent(fileId)}`,
   );

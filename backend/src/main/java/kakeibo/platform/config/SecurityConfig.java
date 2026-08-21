@@ -43,6 +43,7 @@ public class SecurityConfig {
                 auth.requestMatchers(
                         "/auth/**",
                         "/internal/bff/auth/**",
+                        "/v3/api-docs/**",
                         "/health/**",
                         "/actuator/health/**",
                         "/actuator/prometheus",

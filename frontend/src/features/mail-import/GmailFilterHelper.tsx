@@ -7,7 +7,8 @@ import { useNotification } from "../../components/notification-provider";
 
 const FILTER_FROM = "no-reply@mercari.jp";
 const FILTER_SUBJECT = '"でお支払いがありました" OR "メルカードのご利用がありました"';
-const FILTER_QUERY = 'from:(no-reply@mercari.jp) subject:("でお支払いがありました" OR "メルカードのご利用がありました")';
+const FILTER_QUERY =
+  'from:(no-reply@mercari.jp) subject:("でお支払いがありました" OR "メルカードのご利用がありました")';
 
 export function GmailFilterHelper({ defaultExpanded = false }: { defaultExpanded?: boolean }) {
   const { t } = useI18n();

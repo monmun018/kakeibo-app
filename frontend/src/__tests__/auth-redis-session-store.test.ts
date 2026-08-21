@@ -151,9 +151,7 @@ describeRedis("RedisSessionStore", () => {
       tokenVersion: 4,
     });
     expect(await store.replaceTokens(id("missing"), 0, nextTokens)).toBe("missing");
-    expect(await expirationTime(sessionKey(sessionId))).toBeLessThanOrEqual(
-      nextTokens.refreshTokenExpiresAt,
-    );
+    expect(await expirationTime(sessionKey(sessionId))).toBeLessThanOrEqual(nextTokens.refreshTokenExpiresAt);
   });
 
   it("atomically prepares and completes rotation with family version and pending CAS", async () => {
@@ -173,16 +171,28 @@ describeRedis("RedisSessionStore", () => {
     expect(await store.prepareRotation(sessionId, 4, "rotation-c")).toEqual({ status: "version-conflict" });
 
     const next = tokens(Date.now() + 20_000);
-    expect(await store.completeRotation(sessionId, {
-      expectedFamilyId: "family-1",
-      expectedVersion: 3,
-      pendingRotationId: "stale-id",
-    }, next)).toBe("pending-conflict");
-    expect(await store.completeRotation(sessionId, {
-      expectedFamilyId: "family-1",
-      expectedVersion: 3,
-      pendingRotationId: "rotation-a",
-    }, next)).toBe("updated");
+    expect(
+      await store.completeRotation(
+        sessionId,
+        {
+          expectedFamilyId: "family-1",
+          expectedVersion: 3,
+          pendingRotationId: "stale-id",
+        },
+        next,
+      ),
+    ).toBe("pending-conflict");
+    expect(
+      await store.completeRotation(
+        sessionId,
+        {
+          expectedFamilyId: "family-1",
+          expectedVersion: 3,
+          pendingRotationId: "rotation-a",
+        },
+        next,
+      ),
+    ).toBe("updated");
     expect(await store.get(sessionId)).toEqual({
       ...original,
       ...next,

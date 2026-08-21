@@ -28,19 +28,31 @@ export async function readBoundedBody(request: Request, limit: number): Promise<
       if (done) break;
       total += value.byteLength;
       if (total > limit) {
-        try { await reader.cancel(); } catch { /* size rejection still wins */ }
+        try {
+          await reader.cancel();
+        } catch {
+          /* size rejection still wins */
+        }
         return { ok: false, reason: "too_large" };
       }
       chunks.push(value);
     }
   } catch {
-    try { await reader.cancel(); } catch { /* already errored */ }
+    try {
+      await reader.cancel();
+    } catch {
+      /* already errored */
+    }
     return { ok: false, reason: "read_error" };
   }
 
   if (chunks.length === 1) {
     const only = chunks[0];
-    if (only.buffer instanceof ArrayBuffer && only.byteOffset === 0 && only.byteLength === only.buffer.byteLength) {
+    if (
+      only.buffer instanceof ArrayBuffer &&
+      only.byteOffset === 0 &&
+      only.byteLength === only.buffer.byteLength
+    ) {
       return { ok: true, body: only.buffer };
     }
   }

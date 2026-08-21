@@ -10,7 +10,11 @@ import { getQueryClient } from "../lib/query-client";
 import { CalendarScreen } from "../features/calendar/CalendarScreen";
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
     <a href={href} {...props}>
       {children}
     </a>
@@ -320,10 +324,7 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
           return new Response(JSON.stringify(mockCategories), { status: 200 });
         }
         if (url.includes("/api/bff/reports/calendar-month")) {
-          return new Response(
-            JSON.stringify({ month: monthStr, days: [] }),
-            { status: 200 },
-          );
+          return new Response(JSON.stringify({ month: monthStr, days: [] }), { status: 200 });
         }
         return new Response(JSON.stringify({}), { status: 200 });
       }),
@@ -332,7 +333,9 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     renderCalendarScreen();
 
     await waitFor(() => {
-      expect(screen.getByText(/Unable to complete the request|Failed to load reference data/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Unable to complete the request|Failed to load reference data/i),
+      ).toBeInTheDocument();
     });
   });
 
@@ -350,5 +353,4 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     expect(screen.getByText(/Cà phê/)).toBeInTheDocument();
     expect(screen.getByText(/Thưởng dự án/)).toBeInTheDocument();
   });
-
 });

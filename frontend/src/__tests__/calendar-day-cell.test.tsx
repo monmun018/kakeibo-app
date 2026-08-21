@@ -108,7 +108,10 @@ describe("CalendarDayCell shared presentation", () => {
     expect(content).not.toHaveTextContent("-3,300");
     expect(content).not.toHaveTextContent("5 transactions");
     expect(within(content).queryByLabelText("Food")).not.toBeInTheDocument();
-    expect(within(content).getByRole("button", { name: "Add transaction" })).toHaveClass("hidden", "md:inline-flex");
+    expect(within(content).getByRole("button", { name: "Add transaction" })).toHaveClass(
+      "hidden",
+      "md:inline-flex",
+    );
     expect(container.querySelector('[data-ui="calendar-day-mobile"]')).not.toBeInTheDocument();
     expect(container.querySelector('[data-ui="calendar-day-desktop"]')).not.toBeInTheDocument();
   });

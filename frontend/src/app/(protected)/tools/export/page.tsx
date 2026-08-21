@@ -11,12 +11,7 @@ export default function ExportPage() {
 
   return (
     <div className="space-y-4">
-      <Breadcrumb
-        items={[
-          { label: "Công cụ", href: "/tools" },
-          { label: "Export dữ liệu" },
-        ]}
-      />
+      <Breadcrumb items={[{ label: "Công cụ", href: "/tools" }, { label: "Export dữ liệu" }]} />
       <div className="mt-4">
         <ExportScreen />
       </div>

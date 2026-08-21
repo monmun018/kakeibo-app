@@ -38,8 +38,22 @@ describe("PdfImportFlow", () => {
           previewId: "preview-1",
           parserVersion: "1",
           items: [
-            { id: "row-0", txnDate: "2026-07-01", description: "Train", amountSigned: -180, currency: "JPY", type: "EXPENSE" },
-            { id: "row-1", txnDate: "2026-07-02", description: "Duplicate", amountSigned: -200, currency: "JPY", type: "EXPENSE" },
+            {
+              id: "row-0",
+              txnDate: "2026-07-01",
+              description: "Train",
+              amountSigned: -180,
+              currency: "JPY",
+              type: "EXPENSE",
+            },
+            {
+              id: "row-1",
+              txnDate: "2026-07-02",
+              description: "Duplicate",
+              amountSigned: -200,
+              currency: "JPY",
+              type: "EXPENSE",
+            },
           ],
           warnings: [{ code: "DUPLICATE", message: "Possible duplicate", rowIndex: 1 }],
         });
@@ -57,10 +71,12 @@ describe("PdfImportFlow", () => {
     await user.upload(screen.getByLabelText("Choose PDF statement"), file);
     await user.click(screen.getByRole("button", { name: "Create preview" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-      "/api/bff/transactions/import/pdf/preview",
-      expect.objectContaining({ method: "POST" }),
-    ));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/bff/transactions/import/pdf/preview",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
     const previewCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/preview"))!;
     const previewBody = (previewCall[1] as RequestInit).body as FormData;
     expect(previewBody.get("file")).toBe(file);
@@ -73,19 +89,25 @@ describe("PdfImportFlow", () => {
     expect(container.querySelector('[data-layout="import-desktop-table"]')).toHaveClass("hidden", "md:block");
     await user.click(screen.getByRole("button", { name: "Continue to issues" }));
 
-    expect(within(screen.getByRole("list", { name: "Import progress" })).getByText("Resolve issues")).toHaveAttribute("aria-current", "step");
+    expect(
+      within(screen.getByRole("list", { name: "Import progress" })).getByText("Resolve issues"),
+    ).toHaveAttribute("aria-current", "step");
     const warning = screen.getByText("Possible duplicate").closest("article")!;
     await user.click(within(warning).getByRole("button", { name: "Exclude Duplicate" }));
     await user.click(screen.getByRole("button", { name: "Continue to confirm" }));
 
-    expect(within(screen.getByRole("list", { name: "Import progress" })).getByText("Confirm")).toHaveAttribute("aria-current", "step");
+    expect(
+      within(screen.getByRole("list", { name: "Import progress" })).getByText("Confirm"),
+    ).toHaveAttribute("aria-current", "step");
     expect(screen.getByText("1 transaction selected")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Import 1 transaction" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-      "/api/bff/transactions/import/pdf/commit",
-      expect.objectContaining({ method: "POST" }),
-    ));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/bff/transactions/import/pdf/commit",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
     const commitCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/commit"))!;
     expect(JSON.parse(String((commitCall[1] as RequestInit).body))).toEqual({
       previewId: "preview-1",

@@ -9,7 +9,11 @@ import { getQueryClient } from "../lib/query-client";
 import { AccountsScreen } from "../features/accounts/AccountsScreen";
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
     <a href={href} {...props}>
       {children}
     </a>
@@ -101,7 +105,9 @@ describe("AccountsScreen with React Query & Top Header Slot", () => {
     // Top Header slot populated via usePageHeader in AppShell
     expect(screen.getByTestId("app-shell-top-header")).toBeInTheDocument();
     expect(within(screen.getByTestId("app-shell-top-header")).getByText(/accounts/i)).toBeInTheDocument();
-    expect(within(screen.getByTestId("app-shell-top-header")).getByRole("button", { name: /new account/i })).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("app-shell-top-header")).getByRole("button", { name: /new account/i }),
+    ).toBeInTheDocument();
 
     // Account cards rendered
     await screen.findByText("Ví tiền mặt");
@@ -179,7 +185,9 @@ describe("AccountsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Ví tiền mặt");
 
     // Click "New account" in header
-    const addBtn = within(screen.getByTestId("app-shell-top-header")).getByRole("button", { name: /new account/i });
+    const addBtn = within(screen.getByTestId("app-shell-top-header")).getByRole("button", {
+      name: /new account/i,
+    });
     fireEvent.click(addBtn);
 
     // Modal opens
@@ -206,9 +214,7 @@ describe("AccountsScreen with React Query & Top Header Slot", () => {
 
       if (url.includes("/api/bff/accounts/acc-1") && method === "PATCH") {
         const parsed = JSON.parse(String(init?.body || "{}"));
-        accountsState = accountsState.map((a) =>
-          a.id === "acc-1" ? { ...a, ...parsed } : a,
-        );
+        accountsState = accountsState.map((a) => (a.id === "acc-1" ? { ...a, ...parsed } : a));
         return new Response(JSON.stringify(accountsState[0]), { status: 200 });
       }
 

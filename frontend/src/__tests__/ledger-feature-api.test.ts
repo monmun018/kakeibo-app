@@ -453,7 +453,6 @@ describe("ledger feature API boundaries & mapping", () => {
     });
   });
 
-
   describe("source code boundary & contract rules", () => {
     const featuresDir = path.resolve(__dirname, "../features");
 

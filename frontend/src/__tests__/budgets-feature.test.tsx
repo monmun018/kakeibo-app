@@ -10,7 +10,11 @@ import { BudgetsScreen } from "../features/budgets/BudgetsScreen";
 import { CategoriesScreen } from "../features/categories/CategoriesScreen";
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
     <a href={href} {...props}>
       {children}
     </a>
@@ -66,9 +70,7 @@ function renderBudgetsScreen(ui = <BudgetsScreen />) {
     <QueryProvider>
       <I18nProvider>
         <NotificationProvider>
-          <AppShell>
-            {ui}
-          </AppShell>
+          <AppShell>{ui}</AppShell>
         </NotificationProvider>
       </I18nProvider>
     </QueryProvider>,
@@ -107,8 +109,12 @@ describe("BudgetsScreen & CategoriesScreen with React Query & Top Header Slot", 
 
     // Top Header slot populated via usePageHeader in AppShell
     expect(screen.getByTestId("app-shell-top-header")).toBeInTheDocument();
-    expect(within(screen.getByTestId("app-shell-top-header")).getByText(/budgets|ngân sách/i)).toBeInTheDocument();
-    expect(within(screen.getByTestId("app-shell-top-header")).getByRole("button", { name: /category|danh mục/i })).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("app-shell-top-header")).getByText(/budgets|ngân sách/i),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("app-shell-top-header")).getByRole("button", { name: /category|danh mục/i }),
+    ).toBeInTheDocument();
 
     // Month navigator in header controls
     const header = screen.getByTestId("app-shell-top-header");
@@ -232,7 +238,9 @@ describe("BudgetsScreen & CategoriesScreen with React Query & Top Header Slot", 
     const actionBtn = within(actionContainer).getByRole("button", { name: "Actions" });
     fireEvent.click(actionBtn);
 
-    const removeBtn = await screen.findByRole("menuitem", { name: /remove budget|bỏ ngân sách|xóa ngân sách/i });
+    const removeBtn = await screen.findByRole("menuitem", {
+      name: /remove budget|bỏ ngân sách|xóa ngân sách/i,
+    });
     fireEvent.click(removeBtn);
 
     await waitFor(() => {
@@ -282,7 +290,9 @@ describe("BudgetsScreen & CategoriesScreen with React Query & Top Header Slot", 
     await screen.findByText("Ăn uống");
 
     // Click category add button in the top header
-    const addBtn = within(screen.getByTestId("app-shell-top-header")).getByRole("button", { name: /category|danh mục/i });
+    const addBtn = within(screen.getByTestId("app-shell-top-header")).getByRole("button", {
+      name: /category|danh mục/i,
+    });
     fireEvent.click(addBtn);
 
     // Fill form by querying testid in portal
@@ -305,9 +315,7 @@ describe("BudgetsScreen & CategoriesScreen with React Query & Top Header Slot", 
 
       if (url.includes("/api/bff/categories/cat-1") && method === "PATCH") {
         const parsed = JSON.parse(String(init?.body || "{}"));
-        categoriesState = categoriesState.map((c) =>
-          c.id === "cat-1" ? { ...c, ...parsed } : c,
-        );
+        categoriesState = categoriesState.map((c) => (c.id === "cat-1" ? { ...c, ...parsed } : c));
         return new Response(JSON.stringify(categoriesState[0]), { status: 200 });
       }
 

@@ -11,11 +11,11 @@ describe("Phase 3 shared UI adoption", () => {
     const dashboard = source("src/features/analytics/components/DashboardClient.tsx");
     const budgets = source("src/features/budgets/BudgetsScreen.tsx");
 
-    expect(dashboard).toContain('hooks/use-page-header');
-    expect(dashboard).toContain('components/ui/transaction-row');
-    expect(dashboard).toContain('components/ui/budget-progress');
-    expect(dashboard).toContain('components/ui/empty-state');
-    expect(budgets).toContain('components/ui/budget-progress');
+    expect(dashboard).toContain("hooks/use-page-header");
+    expect(dashboard).toContain("components/ui/transaction-row");
+    expect(dashboard).toContain("components/ui/budget-progress");
+    expect(dashboard).toContain("components/ui/empty-state");
+    expect(budgets).toContain("components/ui/budget-progress");
   });
 
   it("uses canonical primitives in Transactions and Calendar", () => {
@@ -23,13 +23,12 @@ describe("Phase 3 shared UI adoption", () => {
     const calendar = source("src/features/calendar/CalendarScreen.tsx");
     const dayDetail = source("src/features/calendar/components/DayDetailPanel.tsx");
 
-    expect(transactions).toContain('hooks/use-page-header');
-    expect(transactions).toContain('components/ui/transaction-row');
-    expect(transactions).toContain('components/ui/empty-state');
-    expect(calendar).toContain('hooks/use-page-header');
-    expect(dayDetail).toContain('ui/transaction-row');
-    expect(dayDetail).toContain('ui/empty-state');
-
+    expect(transactions).toContain("hooks/use-page-header");
+    expect(transactions).toContain("components/ui/transaction-row");
+    expect(transactions).toContain("components/ui/empty-state");
+    expect(calendar).toContain("hooks/use-page-header");
+    expect(dayDetail).toContain("ui/transaction-row");
+    expect(dayDetail).toContain("ui/empty-state");
   });
 
   it("does not keep the legacy analytics implementation", () => {

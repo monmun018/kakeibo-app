@@ -57,11 +57,7 @@ function moduleSpecifiersFromSource(parsed: ts.SourceFile): string[] {
     ) {
       found.push(node.moduleSpecifier.text);
     }
-    if (
-      ts.isCallExpression(node) &&
-      node.arguments.length === 1 &&
-      ts.isStringLiteral(node.arguments[0])
-    ) {
+    if (ts.isCallExpression(node) && node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0])) {
       if (
         node.expression.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isIdentifier(node.expression) && node.expression.text === "require")
@@ -103,7 +99,9 @@ function isAccountsDeepImport(importingFileRel: string, specifier: string): bool
 describe("ledger feature boundaries - accounts", () => {
   it("correctly resolves relative module specifiers and detects accounts deep imports", () => {
     expect(isAccountsDeepImport("features/transactions/example.ts", "../accounts/api")).toBe(true);
-    expect(isAccountsDeepImport("app/(protected)/accounts/page.tsx", "../../../features/accounts")).toBe(false);
+    expect(isAccountsDeepImport("app/(protected)/accounts/page.tsx", "../../../features/accounts")).toBe(
+      false,
+    );
     expect(isAccountsDeepImport("features/transactions/example.ts", "../accounts/model")).toBe(true);
   });
 
@@ -131,8 +129,12 @@ describe("ledger feature boundaries - accounts", () => {
     expect(content).not.toMatch(/type\s+Account\b/);
 
     // Page imports AccountsScreen from public features/accounts folder entrypoint and only renders it
-    expect(content).toMatch(/import\s+\{\s*AccountsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/accounts["']/);
-    expect(content).toMatch(/export\s+default\s+function\s+AccountsPage\(\)\s*\{\s*return\s*<AccountsScreen\s*\/>;?\s*\}/);
+    expect(content).toMatch(
+      /import\s+\{\s*AccountsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/accounts["']/,
+    );
+    expect(content).toMatch(
+      /export\s+default\s+function\s+AccountsPage\(\)\s*\{\s*return\s*<AccountsScreen\s*\/>;?\s*\}/,
+    );
   });
 
   it("enforces AccountsScreen boundary contracts", () => {
@@ -200,9 +202,23 @@ describe("ledger feature boundaries - accounts", () => {
 
 describe("ledger feature boundaries - categories", () => {
   it("correctly resolves relative module specifiers and detects categories deep imports", () => {
-    expect(isFeatureDeepImport("categories", "features/transactions/example.ts", "../categories/api")).toBe(true);
-    expect(isFeatureDeepImport("categories", "app/(protected)/categories/page.tsx", "../../../features/categories/model")).toBe(true);
-    expect(isFeatureDeepImport("categories", "app/(protected)/categories/page.tsx", "../../../features/categories")).toBe(false);
+    expect(isFeatureDeepImport("categories", "features/transactions/example.ts", "../categories/api")).toBe(
+      true,
+    );
+    expect(
+      isFeatureDeepImport(
+        "categories",
+        "app/(protected)/categories/page.tsx",
+        "../../../features/categories/model",
+      ),
+    ).toBe(true);
+    expect(
+      isFeatureDeepImport(
+        "categories",
+        "app/(protected)/categories/page.tsx",
+        "../../../features/categories",
+      ),
+    ).toBe(false);
   });
 
   it("enforces thin categories page route assertions", () => {
@@ -229,8 +245,12 @@ describe("ledger feature boundaries - categories", () => {
     expect(content).not.toMatch(/type\s+Category\b/);
 
     // Page imports CategoriesScreen from public features/categories folder entrypoint and only renders it
-    expect(content).toMatch(/import\s+\{\s*CategoriesScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/categories["']/);
-    expect(content).toMatch(/export\s+default\s+function\s+CategoriesPage\(\)\s*\{\s*return\s*<CategoriesScreen\s*\/>;?\s*\}/);
+    expect(content).toMatch(
+      /import\s+\{\s*CategoriesScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/categories["']/,
+    );
+    expect(content).toMatch(
+      /export\s+default\s+function\s+CategoriesPage\(\)\s*\{\s*return\s*<CategoriesScreen\s*\/>;?\s*\}/,
+    );
   });
 
   it("enforces CategoriesScreen boundary contracts", () => {
@@ -298,11 +318,41 @@ describe("ledger feature boundaries - categories", () => {
 
 describe("ledger feature boundaries - transaction form", () => {
   it("correctly resolves relative module specifiers and detects transactions deep imports", () => {
-    expect(isFeatureDeepImport("transactions", "app/(protected)/calendar/page.tsx", "../../../features/transactions/components/TransactionFormFields")).toBe(true);
-    expect(isFeatureDeepImport("transactions", "app/(protected)/calendar/page.tsx", "../../../features/transactions/model")).toBe(true);
-    expect(isFeatureDeepImport("transactions", "app/(protected)/calendar/page.tsx", "../../../features/transactions")).toBe(false);
-    expect(isFeatureDeepImport("transactions", "app/(protected)/transactions/new/page.tsx", "../../../../features/transactions/api")).toBe(true);
-    expect(isFeatureDeepImport("transactions", "app/(protected)/transactions/new/page.tsx", "../../../../features/transactions")).toBe(false);
+    expect(
+      isFeatureDeepImport(
+        "transactions",
+        "app/(protected)/calendar/page.tsx",
+        "../../../features/transactions/components/TransactionFormFields",
+      ),
+    ).toBe(true);
+    expect(
+      isFeatureDeepImport(
+        "transactions",
+        "app/(protected)/calendar/page.tsx",
+        "../../../features/transactions/model",
+      ),
+    ).toBe(true);
+    expect(
+      isFeatureDeepImport(
+        "transactions",
+        "app/(protected)/calendar/page.tsx",
+        "../../../features/transactions",
+      ),
+    ).toBe(false);
+    expect(
+      isFeatureDeepImport(
+        "transactions",
+        "app/(protected)/transactions/new/page.tsx",
+        "../../../../features/transactions/api",
+      ),
+    ).toBe(true);
+    expect(
+      isFeatureDeepImport(
+        "transactions",
+        "app/(protected)/transactions/new/page.tsx",
+        "../../../../features/transactions",
+      ),
+    ).toBe(false);
   });
 
   it("requires root transaction-form-fields.tsx to be absent and feature-owned replacement to exist", () => {
@@ -316,14 +366,18 @@ describe("ledger feature boundaries - transaction form", () => {
     const calendarPath = path.join(SRC, "features/calendar/CalendarScreen.tsx");
     const content = fs.readFileSync(calendarPath, "utf8");
     expect(content).not.toMatch(/from\s+["'].*components\/transaction-form-fields["']/);
-    expect(content).toMatch(/import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\.\/transactions["']/);
+    expect(content).toMatch(
+      /import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\.\/transactions["']/,
+    );
   });
 
   it("requires rapid-capture transaction screen to import form component/contracts from internal TransactionFormFields module", () => {
     const rapidPath = path.join(SRC, "features/transactions/NewTransactionScreen.tsx");
     const content = fs.readFileSync(rapidPath, "utf8");
     expect(content).not.toMatch(/from\s+["']\.\/index["']/);
-    expect(content).toMatch(/import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\/components\/TransactionFormFields["']/);
+    expect(content).toMatch(
+      /import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\/components\/TransactionFormFields["']/,
+    );
   });
 
   it("prevents outside files from deep-importing features/transactions submodules", () => {
@@ -364,8 +418,12 @@ describe("ledger feature boundaries - transactions screens", () => {
     expect(content).not.toMatch(/\blocalizedBffFetch\b/);
     expect(content).not.toMatch(/async\s+function\s+request/);
 
-    expect(content).toMatch(/import\s+\{\s*TransactionsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/);
-    expect(content).toMatch(/export\s+default\s+function\s+TransactionsPage\(\)\s*\{\s*return\s*<TransactionsScreen\s*\/>;?\s*\}/);
+    expect(content).toMatch(
+      /import\s+\{\s*TransactionsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/,
+    );
+    expect(content).toMatch(
+      /export\s+default\s+function\s+TransactionsPage\(\)\s*\{\s*return\s*<TransactionsScreen\s*\/>;?\s*\}/,
+    );
   });
 
   it("enforces thin rapid-capture new transaction page route assertions", () => {
@@ -381,8 +439,12 @@ describe("ledger feature boundaries - transactions screens", () => {
     expect(content).not.toMatch(/\blocalizedBffFetch\b/);
     expect(content).not.toMatch(/async\s+function\s+request/);
 
-    expect(content).toMatch(/import\s+\{\s*NewTransactionScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/\.\.\/features\/transactions["']/);
-    expect(content).toMatch(/export\s+default\s+function\s+NewTransactionPage\(\)\s*\{\s*return\s*<NewTransactionScreen\s*\/>;?\s*\}/);
+    expect(content).toMatch(
+      /import\s+\{\s*NewTransactionScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/\.\.\/features\/transactions["']/,
+    );
+    expect(content).toMatch(
+      /export\s+default\s+function\s+NewTransactionPage\(\)\s*\{\s*return\s*<NewTransactionScreen\s*\/>;?\s*\}/,
+    );
   });
 
   it("enforces TransactionsScreen boundary contracts", () => {

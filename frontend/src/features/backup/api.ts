@@ -1,16 +1,16 @@
-import { bffRequest } from '../../lib/bff-request';
+import { bffRequest } from "../../lib/bff-request";
 import type {
   BackupJobDto,
   RestoreCommitResponse,
   RestorePreviewResponse,
   RestoreSessionDto,
   RestoreStrategy,
-} from './model';
+} from "./model";
 
 /** Initiates a full backup async export job. */
 export async function createBackupJob(): Promise<BackupJobDto> {
-  return bffRequest<BackupJobDto>('/export/backup', {
-    method: 'POST',
+  return bffRequest<BackupJobDto>("/export/backup", {
+    method: "POST",
   });
 }
 
@@ -22,17 +22,17 @@ export async function getBackupJob(jobId: string): Promise<BackupJobDto> {
 /** Downloads the generated backup ZIP file. */
 export async function downloadBackupZip(jobId: string): Promise<Blob> {
   return bffRequest<Blob>(`/export/jobs/${encodeURIComponent(jobId)}/download`, {
-    responseType: 'blob',
+    responseType: "blob",
   });
 }
 
 /** Uploads a full backup ZIP archive to validate and inspect its manifest. */
 export async function uploadRestoreArchive(file: File): Promise<RestorePreviewResponse> {
   const formData = new FormData();
-  formData.append('file', file);
+  formData.append("file", file);
 
-  return bffRequest<RestorePreviewResponse>('/restore/upload', {
-    method: 'POST',
+  return bffRequest<RestorePreviewResponse>("/restore/upload", {
+    method: "POST",
     body: formData,
   });
 }
@@ -42,13 +42,10 @@ export async function commitRestore(
   sessionId: string,
   strategy: RestoreStrategy,
 ): Promise<RestoreCommitResponse> {
-  return bffRequest<RestoreCommitResponse>(
-    `/restore/sessions/${encodeURIComponent(sessionId)}/commit`,
-    {
-      method: 'POST',
-      json: { strategy },
-    },
-  );
+  return bffRequest<RestoreCommitResponse>(`/restore/sessions/${encodeURIComponent(sessionId)}/commit`, {
+    method: "POST",
+    json: { strategy },
+  });
 }
 
 /** Retrieves status of a restore session. */

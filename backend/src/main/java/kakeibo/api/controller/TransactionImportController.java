@@ -34,6 +34,7 @@ import kakeibo.contexts.imports.statement.application.StatementImportQueryServic
 import kakeibo.contexts.imports.statement.application.StatementImportQueryService.ImportHistoryResult;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -62,7 +63,7 @@ public class TransactionImportController {
   }
 
   /** Parses an uploaded statement into a retained, reviewable preview owned by the caller. */
-  @PostMapping("/preview")
+  @PostMapping(value = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @MutationAction("import.preview")
   public ResponseEntity<ImportPreviewResponse> preview(
       @AuthenticationPrincipal UserPrincipal principal,

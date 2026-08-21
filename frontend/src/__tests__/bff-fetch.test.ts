@@ -23,18 +23,23 @@ describe("bffFetch", () => {
     const body = JSON.stringify({ value: 1 });
     const bffFetch = await loadBffFetch();
 
-    await expect(bffFetch("/api/bff/items", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Correlation-Id": "corr-1" },
-      body,
-    })).resolves.toBe(response);
+    await expect(
+      bffFetch("/api/bff/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Correlation-Id": "corr-1" },
+        body,
+      }),
+    ).resolves.toBe(response);
 
-    expect(fetchMock).toHaveBeenCalledWith("/api/bff/items", expect.objectContaining({
-      method: "POST",
-      credentials: "same-origin",
-      body,
-      headers: expect.any(Headers),
-    }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/bff/items",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "same-origin",
+        body,
+        headers: expect.any(Headers),
+      }),
+    );
     const headers = fetchMock.mock.calls[0][1].headers as Headers;
     expect(headers.get("Content-Type")).toBe("application/json");
     expect(headers.get("X-Correlation-Id")).toBe("corr-1");
@@ -86,7 +91,9 @@ describe("bffFetch", () => {
   });
 
   it("releases the guard immediately when navigation throws", async () => {
-    navigateToSessionExpired.mockImplementationOnce(() => { throw new Error("navigation blocked"); });
+    navigateToSessionExpired.mockImplementationOnce(() => {
+      throw new Error("navigation blocked");
+    });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
     const bffFetch = await loadBffFetch();
 

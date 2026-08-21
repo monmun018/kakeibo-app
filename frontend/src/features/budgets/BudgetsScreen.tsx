@@ -49,8 +49,16 @@ function fmt(value: number) {
 }
 
 const CATEGORY_COLORS = [
-  "#ef4444", "#f97316", "#f59e0b", "#10b981", "#06b6d4",
-  "#3b82f6", "#6366f1", "#8b5cf6", "#ec4899", "#64748b",
+  "#ef4444",
+  "#f97316",
+  "#f59e0b",
+  "#10b981",
+  "#06b6d4",
+  "#3b82f6",
+  "#6366f1",
+  "#8b5cf6",
+  "#ec4899",
+  "#64748b",
 ];
 
 const EMPTY_CATEGORIES: Category[] = [];
@@ -283,7 +291,8 @@ export function BudgetsScreen() {
         amount: numericAmount,
       });
       const elapsed = performance.now() - requestStartedAt;
-      const processingDelay = elapsed < FAST_SAVE_THRESHOLD_MS ? Math.max(0, MIN_PROCESSING_VISIBLE_MS - elapsed) : 0;
+      const processingDelay =
+        elapsed < FAST_SAVE_THRESHOLD_MS ? Math.max(0, MIN_PROCESSING_VISIBLE_MS - elapsed) : 0;
       const processingTimer = window.setTimeout(() => {
         setRowActionState((prev) => ({ ...prev, [categoryId]: "success" }));
         setRowSuccessHighlight((prev) => ({ ...prev, [categoryId]: true }));
@@ -403,12 +412,16 @@ export function BudgetsScreen() {
     [month, t],
   );
 
-  const displayError = error || (queryError ? (extractErrorMessage(queryError, t) || t("budgetsPage.errors.load")) : null);
+  const displayError =
+    error || (queryError ? extractErrorMessage(queryError, t) || t("budgetsPage.errors.load") : null);
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">
       {displayError ? (
-        <div data-testid="budgets-error-alert" className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]">
+        <div
+          data-testid="budgets-error-alert"
+          className="rounded-[16px] border border-[var(--color-error-200)] bg-[var(--color-error-50)] px-4 py-3 text-sm text-[var(--color-error-800)]"
+        >
           {displayError}
         </div>
       ) : null}
@@ -438,7 +451,9 @@ export function BudgetsScreen() {
             </span>
             <p
               className={`mt-1 text-lg font-bold sm:text-2xl ${
-                monthSummary.totalRemaining < 0 ? "text-[var(--color-error-700)]" : "text-[var(--color-success-700)]"
+                monthSummary.totalRemaining < 0
+                  ? "text-[var(--color-error-700)]"
+                  : "text-[var(--color-success-700)]"
               }`}
             >
               {fmt(monthSummary.totalRemaining)}
@@ -482,8 +497,8 @@ export function BudgetsScreen() {
             row.percentage > 100
               ? t("budgetsPage.status.overBudget")
               : row.percentage > 70
-              ? t("budgetsPage.status.warningZone")
-              : t("budgetsPage.status.healthy");
+                ? t("budgetsPage.status.warningZone")
+                : t("budgetsPage.status.healthy");
 
           return (
             <form
@@ -505,12 +520,19 @@ export function BudgetsScreen() {
                       <span
                         className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
                         style={{
-                          backgroundColor: row.categoryColor ? `${row.categoryColor}18` : "var(--color-surface-muted)",
+                          backgroundColor: row.categoryColor
+                            ? `${row.categoryColor}18`
+                            : "var(--color-surface-muted)",
                         }}
                       >
-                        <CategoryIcon className="h-4.5 w-4.5" style={{ color: row.categoryColor || "var(--color-primary-600)" }} />
+                        <CategoryIcon
+                          className="h-4.5 w-4.5"
+                          style={{ color: row.categoryColor || "var(--color-primary-600)" }}
+                        />
                       </span>
-                      <span className="text-base font-bold text-[var(--color-text-strong)]">{row.categoryName}</span>
+                      <span className="text-base font-bold text-[var(--color-text-strong)]">
+                        {row.categoryName}
+                      </span>
                     </div>
 
                     <div className="lg:hidden">
@@ -541,13 +563,17 @@ export function BudgetsScreen() {
                       <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
                         {t("budgetsPage.budgetLabel")}
                       </p>
-                      <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">{fmt(row.amount)}</p>
+                      <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">
+                        {fmt(row.amount)}
+                      </p>
                     </div>
                     <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
                         {t("budgetsPage.spent")}
                       </p>
-                      <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">{fmt(row.spent)}</p>
+                      <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">
+                        {fmt(row.spent)}
+                      </p>
                     </div>
                     <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
@@ -555,7 +581,9 @@ export function BudgetsScreen() {
                       </p>
                       <p
                         className={`mt-0.5 text-sm font-bold ${
-                          row.remaining < 0 ? "text-[var(--color-error-700)]" : "text-[var(--color-text-strong)]"
+                          row.remaining < 0
+                            ? "text-[var(--color-error-700)]"
+                            : "text-[var(--color-text-strong)]"
                         }`}
                       >
                         {fmt(row.remaining)}
@@ -670,13 +698,20 @@ export function BudgetsScreen() {
                     <span
                       className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-[var(--color-border-subtle)]"
                       style={{
-                        backgroundColor: row.categoryColor ? `${row.categoryColor}18` : "var(--color-surface-muted)",
+                        backgroundColor: row.categoryColor
+                          ? `${row.categoryColor}18`
+                          : "var(--color-surface-muted)",
                       }}
                     >
-                      <CategoryIcon className="h-4 w-4" style={{ color: row.categoryColor || "var(--color-text-muted)" }} />
+                      <CategoryIcon
+                        className="h-4 w-4"
+                        style={{ color: row.categoryColor || "var(--color-text-muted)" }}
+                      />
                     </span>
                     <div>
-                      <p className="text-sm font-semibold text-[var(--color-text-strong)]">{row.categoryName}</p>
+                      <p className="text-sm font-semibold text-[var(--color-text-strong)]">
+                        {row.categoryName}
+                      </p>
                       {row.spent > 0 ? (
                         <p className="text-xs text-[var(--color-error-700)] font-medium">
                           {t("budgetsPage.spent")}: {fmt(row.spent)}
@@ -764,7 +799,9 @@ export function BudgetsScreen() {
               >
                 <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-6 shadow-xl">
                   <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
-                    {editingCategory ? t("categoriesPage.modal.editTitle") : t("categoriesPage.modal.newTitle")}
+                    {editingCategory
+                      ? t("categoriesPage.modal.editTitle")
+                      : t("categoriesPage.modal.newTitle")}
                   </Dialog.Title>
 
                   <form onSubmit={handleCategorySubmit} className="mt-4 space-y-4">
@@ -858,7 +895,6 @@ export function BudgetsScreen() {
           </div>
         </Dialog>
       </Transition>
-
     </div>
   );
 }

@@ -27,4 +27,3 @@ export async function listCalendarDay(params: CalendarDayQuery): Promise<Calenda
 export async function getCalendarSummary(month: string): Promise<CalendarMonthResponse> {
   return listCalendarMonth({ month });
 }
-

@@ -140,10 +140,12 @@ describe("LoginPage", () => {
       void callback?.({ credential: "google-id-token" });
     });
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-      "/api/auth/google",
-      expect.objectContaining({ credentials: "include" }),
-    ));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/auth/google",
+        expect.objectContaining({ credentials: "include" }),
+      ),
+    );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem("accessToken")).toBeNull();
     expect(localStorage.getItem("refreshToken")).toBeNull();
@@ -154,15 +156,28 @@ describe("LoginPage", () => {
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "google-client-id";
     let callback: ((response: { credential?: string }) => Promise<void> | void) | undefined;
     let resolveFetch!: (value: { ok: boolean; text: () => Promise<string> }) => void;
-    const fetchMock = vi.fn(() => new Promise<{ ok: boolean; text: () => Promise<string> }>((resolve) => {
-      resolveFetch = resolve;
-    }));
-    window.google = { accounts: { id: {
-      initialize: vi.fn((options) => { callback = options.callback; }),
-      renderButton: vi.fn(),
-    } } };
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<{ ok: boolean; text: () => Promise<string> }>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    window.google = {
+      accounts: {
+        id: {
+          initialize: vi.fn((options) => {
+            callback = options.callback;
+          }),
+          renderButton: vi.fn(),
+        },
+      },
+    };
     vi.stubGlobal("fetch", fetchMock);
-    render(<I18nProvider><LoginPage /></I18nProvider>);
+    render(
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>,
+    );
     await waitFor(() => expect(callback).toBeTypeOf("function"));
 
     act(() => {
@@ -172,26 +187,43 @@ describe("LoginPage", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     resolveFetch({ ok: true, text: async () => JSON.stringify({ authenticated: true }) });
     await waitFor(() => expect(replaceMock).toHaveBeenCalledTimes(1));
-    act(() => { void callback?.({ credential: "after-success" }); });
+    act(() => {
+      void callback?.({ credential: "after-success" });
+    });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("unlocks Google auth after failure so the user can retry", async () => {
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "google-client-id";
     let callback: ((response: { credential?: string }) => Promise<void> | void) | undefined;
-    const fetchMock = vi.fn()
+    const fetchMock = vi
+      .fn()
       .mockResolvedValueOnce({ ok: false, text: async () => JSON.stringify({ error: { code: "UNKNOWN" } }) })
       .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ authenticated: true }) });
-    window.google = { accounts: { id: {
-      initialize: vi.fn((options) => { callback = options.callback; }),
-      renderButton: vi.fn(),
-    } } };
+    window.google = {
+      accounts: {
+        id: {
+          initialize: vi.fn((options) => {
+            callback = options.callback;
+          }),
+          renderButton: vi.fn(),
+        },
+      },
+    };
     vi.stubGlobal("fetch", fetchMock);
-    render(<I18nProvider><LoginPage /></I18nProvider>);
+    render(
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>,
+    );
     await waitFor(() => expect(callback).toBeTypeOf("function"));
 
-    await act(async () => { await callback?.({ credential: "first" }); });
-    await act(async () => { await callback?.({ credential: "retry" }); });
+    await act(async () => {
+      await callback?.({ credential: "first" });
+    });
+    await act(async () => {
+      await callback?.({ credential: "retry" });
+    });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(replaceMock).toHaveBeenCalledTimes(1);
@@ -206,7 +238,11 @@ describe("LoginPage", () => {
       text: async () => JSON.stringify({ authenticated: true }),
     });
     vi.stubGlobal("fetch", fetchMock);
-    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+    const view = render(
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>,
+    );
 
     if (mode === "register") {
       fireEvent.click(view.getByRole("button", { name: /create account/i }));
@@ -219,10 +255,12 @@ describe("LoginPage", () => {
     fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "secret123" } });
     fireEvent.submit(view.getByPlaceholderText("••••••••").closest("form")!);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-      endpoint,
-      expect.objectContaining({ method: "POST", credentials: "include" }),
-    ));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        endpoint,
+        expect.objectContaining({ method: "POST", credentials: "include" }),
+      ),
+    );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     if (mode === "register") {
       expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
@@ -237,7 +275,11 @@ describe("LoginPage", () => {
 
   it("offers both duplicate-email recovery actions and preserves the email for login", async () => {
     vi.stubGlobal("fetch", authFetch(409, { error: { code: "AUTH_EMAIL_ALREADY_REGISTERED" } }));
-    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+    const view = render(
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>,
+    );
     fireEvent.click(view.getByRole("button", { name: /create account/i }));
     const registrationEmail = view.getByLabelText(/^email$/i) as HTMLInputElement;
     fireEvent.change(registrationEmail, { target: { value: "user@example.com" } });
@@ -262,18 +304,25 @@ describe("LoginPage", () => {
   });
 
   it("shows localized registration validation details without exposing backend metadata", async () => {
-    vi.stubGlobal("fetch", authFetch(400, {
-      error: {
-        code: "VALIDATION_ERROR",
-        message: "Validation failed",
-        details: {
-          fields: {
-            password: { messageKey: "apiErrors.validation.size", constraint: "Size" },
+    vi.stubGlobal(
+      "fetch",
+      authFetch(400, {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Validation failed",
+          details: {
+            fields: {
+              password: { messageKey: "apiErrors.validation.size", constraint: "Size" },
+            },
           },
         },
-      },
-    }));
-    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+      }),
+    );
+    const view = render(
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>,
+    );
     fireEvent.click(view.getByRole("button", { name: /create account/i }));
     fireEvent.change(view.getByLabelText(/^last name$/i), { target: { value: "Doe" } });
     fireEvent.change(view.getByLabelText(/^first name$/i), { target: { value: "Jane" } });
@@ -289,18 +338,25 @@ describe("LoginPage", () => {
   });
 
   it("maps validation feedback generically instead of special-casing passwords", async () => {
-    vi.stubGlobal("fetch", authFetch(400, {
-      error: {
-        code: "VALIDATION_ERROR",
-        message: "Validation failed",
-        details: {
-          fields: {
-            email: { messageKey: "apiErrors.validation.email", constraint: "Email" },
+    vi.stubGlobal(
+      "fetch",
+      authFetch(400, {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Validation failed",
+          details: {
+            fields: {
+              email: { messageKey: "apiErrors.validation.email", constraint: "Email" },
+            },
           },
         },
-      },
-    }));
-    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+      }),
+    );
+    const view = render(
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>,
+    );
     fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "invalid" } });
     fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "secret" } });
     fireEvent.submit(view.container.querySelector("form")!);
@@ -311,17 +367,24 @@ describe("LoginPage", () => {
   });
 
   it("clears registration name validation when the user edits the name", async () => {
-    vi.stubGlobal("fetch", authFetch(400, {
-      error: {
-        code: "VALIDATION_ERROR",
-        details: {
-          fields: {
-            name: { messageKey: "apiErrors.validation.size", constraint: "Size" },
+    vi.stubGlobal(
+      "fetch",
+      authFetch(400, {
+        error: {
+          code: "VALIDATION_ERROR",
+          details: {
+            fields: {
+              name: { messageKey: "apiErrors.validation.size", constraint: "Size" },
+            },
           },
         },
-      },
-    }));
-    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+      }),
+    );
+    const view = render(
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>,
+    );
     fireEvent.click(view.getByRole("button", { name: /create account/i }));
     fireEvent.submit(view.container.querySelector("form")!);
     expect(await view.findByRole("alert")).toHaveTextContent("Name: The length is invalid.");
@@ -332,7 +395,11 @@ describe("LoginPage", () => {
 
   it("uses privacy-preserving credential copy and focuses the accessible alert", async () => {
     vi.stubGlobal("fetch", authFetch(401, { error: { code: "AUTH_INVALID_CREDENTIALS" } }));
-    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+    const view = render(
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>,
+    );
     const email = view.getByLabelText(/^email$/i);
     fireEvent.change(email, { target: { value: "unknown@example.com" } });
     fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "wrong" } });
@@ -349,22 +416,33 @@ describe("LoginPage", () => {
     expect(view.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it.each([[317, "Wait 6 minutes"], ["invalid", "Wait 10 minutes"]])(
-    "formats retry duration %s with fallback",
-    async (retryAfterSeconds, expected) => {
-      vi.stubGlobal("fetch", authFetch(429, { error: { code: "AUTH_RATE_LIMITED", details: { retryAfterSeconds } } }));
-      const view = render(<I18nProvider><LoginPage /></I18nProvider>);
-      fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "user@example.com" } });
-      fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "wrong" } });
-      fireEvent.submit(view.container.querySelector("form")!);
-      expect(await view.findByRole("alert")).toHaveTextContent(expected);
-    },
-  );
+  it.each([
+    [317, "Wait 6 minutes"],
+    ["invalid", "Wait 10 minutes"],
+  ])("formats retry duration %s with fallback", async (retryAfterSeconds, expected) => {
+    vi.stubGlobal(
+      "fetch",
+      authFetch(429, { error: { code: "AUTH_RATE_LIMITED", details: { retryAfterSeconds } } }),
+    );
+    const view = render(
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>,
+    );
+    fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "user@example.com" } });
+    fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "wrong" } });
+    fireEvent.submit(view.container.querySelector("form")!);
+    expect(await view.findByRole("alert")).toHaveTextContent(expected);
+  });
 
   it("retries a network failure only when Retry is clicked", async () => {
     const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
     vi.stubGlobal("fetch", fetchMock);
-    const view = render(<I18nProvider><LoginPage /></I18nProvider>);
+    const view = render(
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>,
+    );
     fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "user@example.com" } });
     fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "password" } });
     fireEvent.submit(view.container.querySelector("form")!);

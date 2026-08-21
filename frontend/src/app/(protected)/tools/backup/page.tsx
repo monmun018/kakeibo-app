@@ -11,12 +11,7 @@ export default function BackupPage() {
 
   return (
     <div className="space-y-4">
-      <Breadcrumb
-        items={[
-          { label: "Công cụ", href: "/tools" },
-          { label: "Sao lưu & Phục hồi" },
-        ]}
-      />
+      <Breadcrumb items={[{ label: "Công cụ", href: "/tools" }, { label: "Sao lưu & Phục hồi" }]} />
       <BackupScreen />
     </div>
   );

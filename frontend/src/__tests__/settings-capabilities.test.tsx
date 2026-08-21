@@ -21,7 +21,10 @@ describe("Settings capability states", () => {
     qc.clear();
     qc.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } });
     localStorage.clear();
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ baseCurrency: "VND" }), { status: 200 })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ baseCurrency: "VND" }), { status: 200 })),
+    );
   });
 
   it("keeps supported preferences active and unsupported capabilities inert", async () => {
@@ -38,8 +41,14 @@ describe("Settings capability states", () => {
     expect(screen.getByRole("button", { name: /base currency|tiền tệ cơ sở/i })).toBeEnabled();
     expect(screen.getByRole("button", { name: /^language|ngôn ngữ/i })).toBeEnabled();
     expect(screen.getByRole("switch", { name: /dark theme|giao diện tối/i })).toBeEnabled();
-    expect(screen.getByRole("link", { name: /manage profile|quản lý hồ sơ/i })).toHaveAttribute("href", "/profile");
-    expect(screen.getByRole("link", { name: /change password|đổi mật khẩu/i })).toHaveAttribute("href", "/profile");
+    expect(screen.getByRole("link", { name: /manage profile|quản lý hồ sơ/i })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
+    expect(screen.getByRole("link", { name: /change password|đổi mật khẩu/i })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
 
     const unfinished = [
       /Budget limit alerts|Cảnh báo vượt ngân sách/i,

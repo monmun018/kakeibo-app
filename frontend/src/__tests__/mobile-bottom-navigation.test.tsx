@@ -32,10 +32,7 @@ describe("MobileBottomNavigation", () => {
     );
 
     expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /^transactions$/i })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    expect(screen.getByRole("link", { name: /^transactions$/i })).toHaveAttribute("aria-current", "page");
 
     await user.click(screen.getByRole("button", { name: /^add$/i }));
 
@@ -44,10 +41,7 @@ describe("MobileBottomNavigation", () => {
       "href",
       "/transactions/new",
     );
-    expect(screen.getByRole("link", { name: /scan receipt/i })).toHaveAttribute(
-      "href",
-      "/tools/receipt-ocr",
-    );
+    expect(screen.getByRole("link", { name: /scan receipt/i })).toHaveAttribute("href", "/tools/receipt-ocr");
     expect(screen.getByRole("link", { name: /import statement/i })).toHaveAttribute(
       "href",
       "/transactions?import=1",
@@ -65,19 +59,12 @@ describe("MobileBottomNavigation", () => {
     await user.click(screen.getByRole("button", { name: /^more$/i }));
 
     const dialog = screen.getByRole("dialog", { name: /^more$/i });
-    for (const label of [
-      "Accounts",
-      "Budgets",
-      "Import & OCR",
-      "Settings",
-    ]) {
+    for (const label of ["Accounts", "Budgets", "Import & OCR", "Settings"]) {
       expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
     }
     expect(dialog).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: /^more$/i })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /^more$/i })).not.toBeInTheDocument());
   });
 });

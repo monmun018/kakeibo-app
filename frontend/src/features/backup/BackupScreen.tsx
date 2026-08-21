@@ -44,7 +44,11 @@ export function BackupScreen() {
 
   // Polling for backup job progress
   useEffect(() => {
-    if (!currentBackupJob || currentBackupJob.status === "COMPLETED" || currentBackupJob.status === "FAILED") {
+    if (
+      !currentBackupJob ||
+      currentBackupJob.status === "COMPLETED" ||
+      currentBackupJob.status === "FAILED"
+    ) {
       if (pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = null;
@@ -144,7 +148,7 @@ export function BackupScreen() {
       const preview = await uploadRestoreArchive(file);
       setRestorePreview(preview);
       notification.success(
-        `Bản sao lưu chứa ${preview.accountCount} tài khoản, ${preview.categoryCount} danh mục, ${preview.transactionCount} giao dịch.`
+        `Bản sao lưu chứa ${preview.accountCount} tài khoản, ${preview.categoryCount} danh mục, ${preview.transactionCount} giao dịch.`,
       );
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Không thể đọc file ZIP sao lưu";
@@ -170,7 +174,7 @@ export function BackupScreen() {
       const result = await commitRestore(restorePreview.sessionId, selectedStrategy);
       setCommitResult(result);
       notification.success(
-        `Đã phục hồi ${result.transactionsRestored} giao dịch, ${result.accountsRestored} tài khoản.`
+        `Đã phục hồi ${result.transactionsRestored} giao dịch, ${result.accountsRestored} tài khoản.`,
       );
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Lỗi khi phục hồi dữ liệu";
@@ -189,7 +193,8 @@ export function BackupScreen() {
           Sao lưu & Phục hồi dữ liệu (Full Backup / Restore)
         </h1>
         <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-          Đóng gói toàn bộ tài khoản, danh mục, giao dịch và ngân sách thành file JSON ZIP chuẩn, hoặc khôi phục dữ liệu từ bản sao lưu trước đó.
+          Đóng gói toàn bộ tài khoản, danh mục, giao dịch và ngân sách thành file JSON ZIP chuẩn, hoặc khôi
+          phục dữ liệu từ bản sao lưu trước đó.
         </p>
       </div>
 
@@ -245,7 +250,11 @@ export function BackupScreen() {
             <button
               type="button"
               onClick={handleStartBackup}
-              disabled={isStartingBackup || currentBackupJob?.status === "PROCESSING" || currentBackupJob?.status === "QUEUED"}
+              disabled={
+                isStartingBackup ||
+                currentBackupJob?.status === "PROCESSING" ||
+                currentBackupJob?.status === "QUEUED"
+              }
               className="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm disabled:opacity-50 transition-colors"
             >
               {isStartingBackup ? "Đang khởi tạo..." : "Tạo bản sao lưu mới"}
@@ -297,8 +306,8 @@ export function BackupScreen() {
                       currentBackupJob.status === "COMPLETED"
                         ? "bg-emerald-500"
                         : currentBackupJob.status === "FAILED"
-                        ? "bg-red-500"
-                        : "bg-amber-500 animate-ping"
+                          ? "bg-red-500"
+                          : "bg-amber-500 animate-ping"
                     }`}
                   />
                   <div>
@@ -378,7 +387,9 @@ export function BackupScreen() {
               <div className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
                 {isUploading ? "Đang kiểm tra file..." : "Nhấp để chọn file .ZIP sao lưu"}
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">Chỉ chấp nhận định dạng file ZIP hợp lệ</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Chỉ chấp nhận định dạng file ZIP hợp lệ
+              </p>
             </label>
           </div>
 
@@ -456,7 +467,8 @@ export function BackupScreen() {
                           Hợp nhất dữ liệu (Merge)
                         </div>
                         <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                          Giữ lại dữ liệu hiện có, gộp tài khoản/danh mục theo tên và bổ sung các giao dịch mới.
+                          Giữ lại dữ liệu hiện có, gộp tài khoản/danh mục theo tên và bổ sung các giao dịch
+                          mới.
                         </div>
                       </div>
                     </div>
@@ -496,7 +508,8 @@ export function BackupScreen() {
                       ⚠️ Cảnh báo: Hành động này không thể hoàn tác!
                     </div>
                     <p className="text-xs text-red-700 dark:text-red-300">
-                      Toàn bộ tài khoản, giao dịch và danh mục hiện tại của bạn sẽ bị xóa sạch hoàn toàn trước khi nạp dữ liệu từ bản sao lưu.
+                      Toàn bộ tài khoản, giao dịch và danh mục hiện tại của bạn sẽ bị xóa sạch hoàn toàn trước
+                      khi nạp dữ liệu từ bản sao lưu.
                     </p>
                     <div>
                       <label className="block text-xs font-medium text-red-800 dark:text-red-200 mb-1">
@@ -527,7 +540,11 @@ export function BackupScreen() {
                 <button
                   type="button"
                   onClick={handleCommitRestore}
-                  disabled={isCommitting || (selectedStrategy === "CLEAN_RESTORE" && cleanConfirmText.trim().toUpperCase() !== "XAC NHAN")}
+                  disabled={
+                    isCommitting ||
+                    (selectedStrategy === "CLEAN_RESTORE" &&
+                      cleanConfirmText.trim().toUpperCase() !== "XAC NHAN")
+                  }
                   className={`px-5 py-2 rounded-lg text-sm font-semibold text-white shadow-sm transition-colors ${
                     selectedStrategy === "CLEAN_RESTORE"
                       ? "bg-red-600 hover:bg-red-700 disabled:opacity-50"
@@ -658,8 +675,8 @@ export function BackupScreen() {
                             item.status === "COMMITTED"
                               ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
                               : item.status === "FAILED"
-                              ? "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
-                              : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+                                ? "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
+                                : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
                           }`}
                         >
                           {item.status}

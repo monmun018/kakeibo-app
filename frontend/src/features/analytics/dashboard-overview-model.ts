@@ -79,7 +79,9 @@ export function buildCategoryRanking(summaries: CategorySummaryInput[]) {
       amount: (current?.amount ?? 0) + amount,
     });
   }
-  const all = Array.from(aggregate.values()).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
+  const all = Array.from(aggregate.values()).sort(
+    (a, b) => b.amount - a.amount || a.name.localeCompare(b.name),
+  );
   const total = all.reduce((sum, item) => sum + item.amount, 0);
   return all.slice(0, 5).map((item) => ({ ...item, share: total > 0 ? item.amount / total : 0 }));
 }
@@ -104,7 +106,9 @@ export function buildAttentionItems(
   transactions: RecentTransactionInput[],
 ): AttentionItem[] {
   const items: AttentionItem[] = buildBudgetRisks(budgets)
-    .filter((budget): budget is DashboardBudgetRisk & { status: "over" | "warning" } => budget.status !== "healthy")
+    .filter(
+      (budget): budget is DashboardBudgetRisk & { status: "over" | "warning" } => budget.status !== "healthy",
+    )
     .map((budget) => ({
       kind: "budget",
       status: budget.status,

@@ -67,5 +67,3 @@ describe("AppShell Persistent Top Header", () => {
     expect(container).toBeInTheDocument();
   });
 });
-
-

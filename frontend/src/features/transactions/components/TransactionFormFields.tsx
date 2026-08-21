@@ -65,9 +65,14 @@ export function TransactionFormFields({
   const compactChoices = variant === "entry";
   const availableCategories = useMemo(() => {
     if (form.type === "transfer") return [];
-    return categories.filter((category) => (form.type === "income" ? category.type === "income" : category.type === "expense"));
+    return categories.filter((category) =>
+      form.type === "income" ? category.type === "income" : category.type === "expense",
+    );
   }, [categories, form.type]);
-  const transferAccounts = useMemo(() => accounts.filter((account) => account.id !== form.accountId), [accounts, form.accountId]);
+  const transferAccounts = useMemo(
+    () => accounts.filter((account) => account.id !== form.accountId),
+    [accounts, form.accountId],
+  );
   const accountCurrency = (id?: string) => accounts.find((account) => account.id === id)?.currency || "";
   const amountColor =
     form.type === "expense"
@@ -135,7 +140,10 @@ export function TransactionFormFields({
     if (compactChoices) {
       return (
         <div className="grid gap-2 px-5 py-4 md:grid-cols-[112px_minmax(0,1fr)] md:items-start">
-          <label className="pt-2 text-xs font-semibold text-[var(--color-text-muted)]" htmlFor="transaction-account">
+          <label
+            className="pt-2 text-xs font-semibold text-[var(--color-text-muted)]"
+            htmlFor="transaction-account"
+          >
             {t("transactions.modal.account")}
           </label>
           <div>
@@ -203,7 +211,10 @@ export function TransactionFormFields({
     if (compactChoices) {
       return (
         <div className="grid gap-2 px-5 py-4 md:grid-cols-[112px_minmax(0,1fr)] md:items-start">
-          <label className="pt-2 text-xs font-semibold text-[var(--color-text-muted)]" htmlFor="transaction-to-account">
+          <label
+            className="pt-2 text-xs font-semibold text-[var(--color-text-muted)]"
+            htmlFor="transaction-to-account"
+          >
             {t("transactions.modal.toAccount")}
           </label>
           <div>
@@ -259,7 +270,10 @@ export function TransactionFormFields({
     if (compactChoices) {
       return (
         <div className="grid gap-2 px-5 py-4 md:grid-cols-[112px_minmax(0,1fr)] md:items-start">
-          <label className="pt-2 text-xs font-semibold text-[var(--color-text-muted)]" htmlFor="transaction-category">
+          <label
+            className="pt-2 text-xs font-semibold text-[var(--color-text-muted)]"
+            htmlFor="transaction-category"
+          >
             {t("transactions.modal.category")}
           </label>
           <div>
@@ -415,7 +429,9 @@ export function TransactionFormFields({
             style={{ color: form.amount ? amountColor : "var(--color-border-default)" }}
           />
         </div>
-        {amountDisplay ? <div className="mt-1.5 text-[13px] font-medium text-[var(--color-text-muted)]">{amountDisplay}</div> : null}
+        {amountDisplay ? (
+          <div className="mt-1.5 text-[13px] font-medium text-[var(--color-text-muted)]">{amountDisplay}</div>
+        ) : null}
         {renderError("amount")}
       </div>
 
