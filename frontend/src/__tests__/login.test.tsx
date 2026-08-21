@@ -2,7 +2,7 @@ import React from "react";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
-import LoginPage from "../app/(public)/page";
+import LoginPage from "../app/(public)/login-page";
 
 const replaceMock = vi.fn();
 
