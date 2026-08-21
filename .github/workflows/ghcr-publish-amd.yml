@@ -114,6 +114,7 @@ jobs:
             echo "tag=$tag-${{ matrix.variant }}"
             echo "sha_tag=sha-${GITHUB_SHA}-${{ matrix.variant }}"
             echo "latest_tag=latest-${{ matrix.variant }}"
+            echo "cache_tag=buildcache-${{ matrix.variant }}"
             echo "created=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           } >> "$GITHUB_OUTPUT"
 
@@ -143,7 +144,9 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.title=kakeibo-${{ matrix.service }}
-          cache-from: type=gha,scope=${{ matrix.service }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          cache-from: |
+            type=registry,ref=${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.cache_tag }}
+            type=gha,scope=${{ matrix.service }}
+          cache-to: type=registry,ref=${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.cache_tag }},mode=max
           provenance: false
           sbom: false
