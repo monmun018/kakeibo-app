@@ -15,11 +15,7 @@ import {
 import Link from "next/link";
 import React, { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../i18n-provider";
-import {
-  AppNotification,
-  NotificationCategory,
-  useNotificationCenter,
-} from "./notification-center-provider";
+import { AppNotification, NotificationCategory, useNotificationCenter } from "./notification-center-provider";
 
 function formatRelativeTime(
   timestamp: string,
@@ -174,9 +170,7 @@ export function NotificationCenter() {
                 className="inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-[var(--color-primary-600)] transition hover:bg-[var(--color-primary-50)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
                 <CheckCheck className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">
-                  {t("notifications.markAllRead") || "Đã đọc"}
-                </span>
+                <span className="hidden sm:inline">{t("notifications.markAllRead") || "Đã đọc"}</span>
               </button>
             ) : null}
 
@@ -270,9 +264,7 @@ export function NotificationCenter() {
                   <div className="flex items-center justify-between gap-2">
                     <h4
                       className={`text-xs font-bold leading-tight ${
-                        !item.read
-                          ? "text-[var(--color-text-strong)]"
-                          : "text-[var(--color-text-muted)]"
+                        !item.read ? "text-[var(--color-text-strong)]" : "text-[var(--color-text-muted)]"
                       }`}
                     >
                       {item.title}

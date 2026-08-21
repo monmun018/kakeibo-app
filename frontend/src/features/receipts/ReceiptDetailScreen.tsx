@@ -132,14 +132,23 @@ export function ReceiptDetailScreen() {
 
   useEffect(() => {
     setConfirmIdempotencyKey("");
-  }, [draft?.draftId, draft?.version, confirmAccountId, confirmCategoryId, confirmNoteTemplate, confirmTxnDateOverride]);
+  }, [
+    draft?.draftId,
+    draft?.version,
+    confirmAccountId,
+    confirmCategoryId,
+    confirmNoteTemplate,
+    confirmTxnDateOverride,
+  ]);
 
   useEffect(() => {
     if (!receiptId) return;
     const isPolling = receipt?.receiptStatus === "PROCESSING";
     if (!isPolling) return;
     const timer = window.setInterval(() => {
-      void loadReceipt().catch((err) => setError(extractErrorMessage(err, t) || t("receiptOcr.detail.errors.refreshReceipt")));
+      void loadReceipt().catch((err) =>
+        setError(extractErrorMessage(err, t) || t("receiptOcr.detail.errors.refreshReceipt")),
+      );
     }, 2500);
     return () => window.clearInterval(timer);
   }, [loadReceipt, receipt?.receiptStatus, receiptId, t]);
@@ -286,20 +295,32 @@ export function ReceiptDetailScreen() {
         )}
       />
 
-      {error && <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+      {error && (
+        <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {error}
+        </div>
+      )}
 
-      {loading && <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 shadow-sm">{t("receiptOcr.detail.loading")}</div>}
+      {loading && (
+        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 shadow-sm">
+          {t("receiptOcr.detail.loading")}
+        </div>
+      )}
 
       {!loading && receipt && (
         <div className="space-y-4">
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-xs uppercase tracking-[0.28em] text-slate-400">{t("receiptOcr.detail.session.eyebrow")}</p>
+                <p className="text-xs uppercase tracking-[0.28em] text-slate-400">
+                  {t("receiptOcr.detail.session.eyebrow")}
+                </p>
                 <h1 className="mt-2 text-2xl font-semibold text-slate-900">{receipt.file.fileName}</h1>
                 <p className="mt-2 font-mono text-xs text-slate-500">{receipt.receiptId}</p>
               </div>
-              <div className={`rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(receipt.receiptStatus, receipt.retryable)}`}>
+              <div
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(receipt.receiptStatus, receipt.retryable)}`}
+              >
                 {formatReceiptStatus(receipt.receiptStatus, t)}
               </div>
             </div>
@@ -311,11 +332,17 @@ export function ReceiptDetailScreen() {
               </div>
               <div>
                 <dt className="text-slate-500">{t("receiptOcr.detail.meta.uploadedAt")}</dt>
-                <dd className="font-semibold">{receipt.uploadedAt ? new Date(receipt.uploadedAt).toLocaleString(lang) : "—"}</dd>
+                <dd className="font-semibold">
+                  {receipt.uploadedAt ? new Date(receipt.uploadedAt).toLocaleString(lang) : "—"}
+                </dd>
               </div>
               <div>
                 <dt className="text-slate-500">{t("receiptOcr.detail.meta.latestJob")}</dt>
-                <dd className="font-semibold">{receipt.latestJob ? `${receipt.latestJob.jobStatus} / #${receipt.latestJob.attemptNo}` : "—"}</dd>
+                <dd className="font-semibold">
+                  {receipt.latestJob
+                    ? `${receipt.latestJob.jobStatus} / #${receipt.latestJob.attemptNo}`
+                    : "—"}
+                </dd>
               </div>
               <div>
                 <dt className="text-slate-500">{t("receiptOcr.detail.meta.transaction")}</dt>
@@ -347,13 +374,30 @@ export function ReceiptDetailScreen() {
             <h2 className="text-lg font-semibold text-slate-900">{t("receiptOcr.detail.preview.title")}</h2>
             <p className="mt-1 text-sm text-slate-500">{t("receiptOcr.detail.preview.description")}</p>
             <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4">
-              {!previewUrl && <div className="text-sm text-slate-500">{t("receiptOcr.detail.preview.unavailable")}</div>}
-              {previewUrl && isImagePreview && (
-                <img src={previewUrl} alt={receipt.file.fileName} className="max-h-[32rem] w-full rounded-xl border border-slate-200 bg-white object-contain" />
+              {!previewUrl && (
+                <div className="text-sm text-slate-500">{t("receiptOcr.detail.preview.unavailable")}</div>
               )}
-              {previewUrl && isPdfPreview && <iframe src={previewUrl} title={receipt.file.fileName} className="h-[42rem] w-full rounded-xl border border-slate-200 bg-white" />}
+              {previewUrl && isImagePreview && (
+                <img
+                  src={previewUrl}
+                  alt={receipt.file.fileName}
+                  className="max-h-[32rem] w-full rounded-xl border border-slate-200 bg-white object-contain"
+                />
+              )}
+              {previewUrl && isPdfPreview && (
+                <iframe
+                  src={previewUrl}
+                  title={receipt.file.fileName}
+                  className="h-[42rem] w-full rounded-xl border border-slate-200 bg-white"
+                />
+              )}
               {previewUrl && !isImagePreview && !isPdfPreview && (
-                <a href={previewUrl} target="_blank" rel="noreferrer" className="inline-flex rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                >
                   {t("receiptOcr.detail.preview.open")}
                 </a>
               )}
@@ -384,19 +428,36 @@ export function ReceiptDetailScreen() {
                 <div className="grid gap-3 md:grid-cols-2">
                   <label className="space-y-1 text-sm text-slate-700">
                     <span className="font-semibold">{t("receiptOcr.detail.fields.merchant")}</span>
-                    <input value={merchantName} onChange={(event) => setMerchantName(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
+                    <input
+                      value={merchantName}
+                      onChange={(event) => setMerchantName(event.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                    />
                   </label>
                   <label className="space-y-1 text-sm text-slate-700">
                     <span className="font-semibold">{t("receiptOcr.detail.fields.date")}</span>
-                    <input type="date" value={purchasedAt} onChange={(event) => setPurchasedAt(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
+                    <input
+                      type="date"
+                      value={purchasedAt}
+                      onChange={(event) => setPurchasedAt(event.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                    />
                   </label>
                   <label className="space-y-1 text-sm text-slate-700">
                     <span className="font-semibold">{t("receiptOcr.detail.fields.currency")}</span>
-                    <input value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
+                    <input
+                      value={currency}
+                      onChange={(event) => setCurrency(event.target.value.toUpperCase())}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                    />
                   </label>
                   <label className="space-y-1 text-sm text-slate-700">
                     <span className="font-semibold">{t("receiptOcr.detail.fields.category")}</span>
-                    <select value={draftCategoryId} onChange={(event) => setDraftCategoryId(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2">
+                    <select
+                      value={draftCategoryId}
+                      onChange={(event) => setDraftCategoryId(event.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                    >
                       <option value="">{t("receiptOcr.detail.fields.unassigned")}</option>
                       {categories.map((category) => (
                         <option key={category.id} value={category.id}>
@@ -407,24 +468,40 @@ export function ReceiptDetailScreen() {
                   </label>
                   <label className="space-y-1 text-sm text-slate-700">
                     <span className="font-semibold">{t("receiptOcr.detail.fields.subtotal")}</span>
-                    <input value={subtotal} onChange={(event) => setSubtotal(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
+                    <input
+                      value={subtotal}
+                      onChange={(event) => setSubtotal(event.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                    />
                   </label>
                   <label className="space-y-1 text-sm text-slate-700">
                     <span className="font-semibold">{t("receiptOcr.detail.fields.tax")}</span>
-                    <input value={tax} onChange={(event) => setTax(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
+                    <input
+                      value={tax}
+                      onChange={(event) => setTax(event.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                    />
                   </label>
                   <label className="space-y-1 text-sm text-slate-700 md:col-span-2">
                     <span className="font-semibold">{t("receiptOcr.detail.fields.total")}</span>
-                    <input value={total} onChange={(event) => setTotal(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
+                    <input
+                      value={total}
+                      onChange={(event) => setTotal(event.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                    />
                   </label>
                 </div>
 
                 {draft.warnings.length > 0 && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                    <p className="text-sm font-semibold text-amber-800">{t("receiptOcr.detail.draft.warnings")}</p>
+                    <p className="text-sm font-semibold text-amber-800">
+                      {t("receiptOcr.detail.draft.warnings")}
+                    </p>
                     <ul className="mt-2 space-y-1 text-sm text-amber-700">
                       {draft.warnings.map((warning) => (
-                        <li key={`${warning.code}-${warning.message}`}>{warning.code}: {warning.message}</li>
+                        <li key={`${warning.code}-${warning.message}`}>
+                          {warning.code}: {warning.message}
+                        </li>
                       ))}
                     </ul>
                   </div>
@@ -439,7 +516,9 @@ export function ReceiptDetailScreen() {
                   >
                     {saving ? t("receiptOcr.detail.draft.saving") : t("receiptOcr.detail.draft.save")}
                   </button>
-                  <span className="text-xs text-slate-500">{t("receiptOcr.detail.draft.version")} {draft.version}</span>
+                  <span className="text-xs text-slate-500">
+                    {t("receiptOcr.detail.draft.version")} {draft.version}
+                  </span>
                 </div>
               </div>
             )}
@@ -452,7 +531,11 @@ export function ReceiptDetailScreen() {
               <div className="mt-4 grid gap-3 md:grid-cols-2">
                 <label className="space-y-1 text-sm text-slate-700">
                   <span className="font-semibold">{t("receiptOcr.detail.confirm.account")}</span>
-                  <select value={confirmAccountId} onChange={(event) => setConfirmAccountId(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2">
+                  <select
+                    value={confirmAccountId}
+                    onChange={(event) => setConfirmAccountId(event.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                  >
                     <option value="">{t("receiptOcr.detail.confirm.selectAccount")}</option>
                     {accounts.map((account) => (
                       <option key={account.id} value={account.id}>
@@ -463,7 +546,11 @@ export function ReceiptDetailScreen() {
                 </label>
                 <label className="space-y-1 text-sm text-slate-700">
                   <span className="font-semibold">{t("receiptOcr.detail.confirm.categoryOverride")}</span>
-                  <select value={confirmCategoryId} onChange={(event) => setConfirmCategoryId(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2">
+                  <select
+                    value={confirmCategoryId}
+                    onChange={(event) => setConfirmCategoryId(event.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                  >
                     <option value="">{t("receiptOcr.detail.confirm.useDraftCategory")}</option>
                     {categories.map((category) => (
                       <option key={category.id} value={category.id}>
@@ -474,11 +561,22 @@ export function ReceiptDetailScreen() {
                 </label>
                 <label className="space-y-1 text-sm text-slate-700 md:col-span-2">
                   <span className="font-semibold">{t("receiptOcr.detail.confirm.noteTemplate")}</span>
-                  <input value={confirmNoteTemplate} onChange={(event) => setConfirmNoteTemplate(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
+                  <input
+                    value={confirmNoteTemplate}
+                    onChange={(event) => setConfirmNoteTemplate(event.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                  />
                 </label>
                 <label className="space-y-1 text-sm text-slate-700 md:col-span-2">
-                  <span className="font-semibold">{t("receiptOcr.detail.confirm.transactionDateOverride")}</span>
-                  <input type="date" value={confirmTxnDateOverride} onChange={(event) => setConfirmTxnDateOverride(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
+                  <span className="font-semibold">
+                    {t("receiptOcr.detail.confirm.transactionDateOverride")}
+                  </span>
+                  <input
+                    type="date"
+                    value={confirmTxnDateOverride}
+                    onChange={(event) => setConfirmTxnDateOverride(event.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                  />
                 </label>
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -488,19 +586,32 @@ export function ReceiptDetailScreen() {
                   disabled={confirming || !confirmAccountId}
                   className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {confirming ? t("receiptOcr.detail.confirm.confirming") : t("receiptOcr.detail.confirm.submit")}
+                  {confirming
+                    ? t("receiptOcr.detail.confirm.confirming")
+                    : t("receiptOcr.detail.confirm.submit")}
                 </button>
-                {confirmResult && <span className="text-sm text-emerald-700">{t("receiptOcr.detail.confirm.confirmedTransaction")} {confirmResult.transactionId}</span>}
+                {confirmResult && (
+                  <span className="text-sm text-emerald-700">
+                    {t("receiptOcr.detail.confirm.confirmedTransaction")} {confirmResult.transactionId}
+                  </span>
+                )}
               </div>
             </section>
           )}
 
           {receipt.confirmedTransactionId && (
             <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 shadow-sm">
-              <p className="text-sm font-semibold text-emerald-800">{t("receiptOcr.detail.confirm.receiptConfirmed")}</p>
-              <p className="mt-2 text-sm text-emerald-700">{t("receiptOcr.detail.confirm.transactionId")} {receipt.confirmedTransactionId}</p>
+              <p className="text-sm font-semibold text-emerald-800">
+                {t("receiptOcr.detail.confirm.receiptConfirmed")}
+              </p>
+              <p className="mt-2 text-sm text-emerald-700">
+                {t("receiptOcr.detail.confirm.transactionId")} {receipt.confirmedTransactionId}
+              </p>
               <div className="mt-4">
-                <Link href="/transactions" className="inline-flex rounded-xl bg-white px-4 py-2 text-sm font-semibold text-emerald-700 shadow-sm hover:bg-emerald-100">
+                <Link
+                  href="/transactions"
+                  className="inline-flex rounded-xl bg-white px-4 py-2 text-sm font-semibold text-emerald-700 shadow-sm hover:bg-emerald-100"
+                >
                   {t("receiptOcr.detail.confirm.openTransactions")}
                 </Link>
               </div>

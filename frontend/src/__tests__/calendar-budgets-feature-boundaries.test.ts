@@ -18,10 +18,18 @@ describe("calendar and budgets feature boundaries", () => {
   });
 
   it("houses calendar business components under features/calendar/components", () => {
-    expect(existsSync(resolve(process.cwd(), "src/features/calendar/components/CalendarDayCell.tsx"))).toBe(true);
-    expect(existsSync(resolve(process.cwd(), "src/features/calendar/components/CalendarWeekRow.tsx"))).toBe(true);
-    expect(existsSync(resolve(process.cwd(), "src/features/calendar/components/DayDetailPanel.tsx"))).toBe(true);
-    expect(existsSync(resolve(process.cwd(), "src/features/calendar/components/CalendarCellActivitySummary.tsx"))).toBe(true);
+    expect(existsSync(resolve(process.cwd(), "src/features/calendar/components/CalendarDayCell.tsx"))).toBe(
+      true,
+    );
+    expect(existsSync(resolve(process.cwd(), "src/features/calendar/components/CalendarWeekRow.tsx"))).toBe(
+      true,
+    );
+    expect(existsSync(resolve(process.cwd(), "src/features/calendar/components/DayDetailPanel.tsx"))).toBe(
+      true,
+    );
+    expect(
+      existsSync(resolve(process.cwd(), "src/features/calendar/components/CalendarCellActivitySummary.tsx")),
+    ).toBe(true);
   });
 
   it("uses bffRequest in features/calendar/api.ts and features/budgets/api.ts", () => {

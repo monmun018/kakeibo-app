@@ -1,10 +1,6 @@
 vi.mock("server-only", () => ({}));
 
-import {
-  createSessionId,
-  isValidSessionId,
-  sessionCookieOptions,
-} from "../auth/cookie";
+import { createSessionId, isValidSessionId, sessionCookieOptions } from "../auth/cookie";
 import { refreshLockLeaseMs, readAuthConfig } from "../auth/config";
 
 describe("session cookie", () => {
@@ -57,27 +53,23 @@ describe("auth configuration", () => {
   });
 
   it("rejects invalid configuration values", () => {
-    expect(() => readAuthConfig({ SESSION_STORE_DRIVER: "disk" })).toThrow(
-      "SESSION_STORE_DRIVER",
-    );
-    expect(() =>
-      readAuthConfig({ BACKEND_REQUEST_TIMEOUT_MS: "0" }),
-    ).toThrow("BACKEND_REQUEST_TIMEOUT_MS");
+    expect(() => readAuthConfig({ SESSION_STORE_DRIVER: "disk" })).toThrow("SESSION_STORE_DRIVER");
+    expect(() => readAuthConfig({ BACKEND_REQUEST_TIMEOUT_MS: "0" })).toThrow("BACKEND_REQUEST_TIMEOUT_MS");
   });
 
-  it.each([
-    { NODE_ENV: "production" },
-    { NODE_ENV: "production", SESSION_STORE_DRIVER: "memory" },
-  ])("rejects memory sessions in production", (environment) => {
-    expect(() => readAuthConfig(environment)).toThrow("production");
-  });
+  it.each([{ NODE_ENV: "production" }, { NODE_ENV: "production", SESSION_STORE_DRIVER: "memory" }])(
+    "rejects memory sessions in production",
+    (environment) => {
+      expect(() => readAuthConfig(environment)).toThrow("production");
+    },
+  );
 
   it.each([undefined, "", "   ", "not-a-url", "https://redis.example.com"])(
     "rejects invalid Redis URL %s",
     (redisUrl) => {
-      expect(() =>
-        readAuthConfig({ SESSION_STORE_DRIVER: "redis", REDIS_URL: redisUrl }),
-      ).toThrow("REDIS_URL");
+      expect(() => readAuthConfig({ SESSION_STORE_DRIVER: "redis", REDIS_URL: redisUrl })).toThrow(
+        "REDIS_URL",
+      );
     },
   );
 

@@ -4,10 +4,7 @@ import { bffFetch } from "./bff-fetch";
 export type BffResponseType = "json" | "text" | "blob";
 
 export type BffRequestOptions = Omit<RequestInit, "body"> &
-  (
-    | { json?: unknown; body?: never }
-    | { body: BodyInit; json?: never }
-  ) & {
+  ({ json?: unknown; body?: never } | { body: BodyInit; json?: never }) & {
     responseType?: BffResponseType;
   };
 
@@ -76,10 +73,7 @@ function responseError(response: Response, payload: unknown) {
   });
 }
 
-export async function bffRequest<T>(
-  path: string,
-  options?: BffRequestOptions,
-): Promise<T> {
+export async function bffRequest<T>(path: string, options?: BffRequestOptions): Promise<T> {
   const fullPath = featurePath(path);
 
   const { json, body, responseType = "json", headers: initHeaders, ...restOptions } = options ?? {};

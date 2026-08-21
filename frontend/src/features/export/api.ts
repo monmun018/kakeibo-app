@@ -1,14 +1,8 @@
 import { bffRequest } from "../../lib/bff-request";
-import type {
-  CreateTransactionExportInput,
-  ExportJob,
-  ExportJobListResponse,
-} from "./model";
+import type { CreateTransactionExportInput, ExportJob, ExportJobListResponse } from "./model";
 
 /** Triggers an asynchronous transaction export job. */
-export async function createTransactionExport(
-  input: CreateTransactionExportInput,
-): Promise<ExportJob> {
+export async function createTransactionExport(input: CreateTransactionExportInput): Promise<ExportJob> {
   return bffRequest<ExportJob>("/export/transactions", {
     method: "POST",
     json: input,

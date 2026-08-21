@@ -7,11 +7,7 @@ import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { Badge } from "../../components/ui/badge";
-import {
-  checkVerification,
-  mailImportErrorMessage,
-  rotateConnection,
-} from "./api";
+import { checkVerification, mailImportErrorMessage, rotateConnection } from "./api";
 import { GmailFilterHelper } from "./GmailFilterHelper";
 import type { MailImportConnection } from "./mail-import-types";
 
@@ -262,9 +258,7 @@ export function MailImportSettingsDialog({
                         >
                           {t("mailImport.onboarding.step3")}
                         </li>
-                        <li>
-                          {t("mailImport.onboarding.step4")}
-                        </li>
+                        <li>{t("mailImport.onboarding.step4")}</li>
                       </ul>
                     </div>
 
@@ -399,12 +393,7 @@ export function MailImportSettingsDialog({
                     >
                       {t("common.cancel")}
                     </Button>
-                    <Button
-                      type="button"
-                      variant="danger"
-                      loading={busy}
-                      onClick={() => void handleRotate()}
-                    >
+                    <Button type="button" variant="danger" loading={busy} onClick={() => void handleRotate()}>
                       {t("mailImport.onboarding.rotateConfirmAction")}
                     </Button>
                   </div>

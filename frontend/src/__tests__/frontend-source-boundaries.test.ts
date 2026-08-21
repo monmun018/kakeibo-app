@@ -90,11 +90,7 @@ function moduleSpecifiersFromSource(parsed: ts.SourceFile): string[] {
     ) {
       found.push(node.moduleSpecifier.text);
     }
-    if (
-      ts.isCallExpression(node) &&
-      node.arguments.length === 1 &&
-      ts.isStringLiteral(node.arguments[0])
-    ) {
+    if (ts.isCallExpression(node) && node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0])) {
       if (
         node.expression.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isIdentifier(node.expression) && node.expression.text === "require")
@@ -193,9 +189,7 @@ describe("frontend source boundaries", () => {
   });
 
   it("prevents components/ui from importing features", () => {
-    const uiFiles = allProductionSourceFiles.filter((file) =>
-      relative(file).startsWith("components/ui/"),
-    );
+    const uiFiles = allProductionSourceFiles.filter((file) => relative(file).startsWith("components/ui/"));
     const violations: string[] = [];
 
     for (const absolutePath of uiFiles) {
@@ -214,9 +208,7 @@ describe("frontend source boundaries", () => {
   });
 
   it("prevents lib from importing features", () => {
-    const libFiles = allProductionSourceFiles.filter((file) =>
-      relative(file).startsWith("lib/"),
-    );
+    const libFiles = allProductionSourceFiles.filter((file) => relative(file).startsWith("lib/"));
     const violations: string[] = [];
 
     for (const absolutePath of libFiles) {

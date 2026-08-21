@@ -9,13 +9,7 @@ import { useNotification } from "../../components/notification-provider";
 import { Badge } from "../../components/ui/badge";
 import { ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
-import {
-  checkVerification,
-  createRun,
-  getConnection,
-  mailImportErrorMessage,
-  rotateConnection,
-} from "./api";
+import { checkVerification, createRun, getConnection, mailImportErrorMessage, rotateConnection } from "./api";
 import { GmailFilterHelper } from "./GmailFilterHelper";
 import type { MailImportConnection, MailImportRange } from "./mail-import-types";
 import { MailImportRunPanel } from "./MailImportRunPanel";
@@ -259,9 +253,7 @@ export function MailImportOnboarding() {
               >
                 {t("mailImport.onboarding.step3")}
               </li>
-              <li>
-                {t("mailImport.onboarding.step4")}
-              </li>
+              <li>{t("mailImport.onboarding.step4")}</li>
             </ul>
           </div>
 

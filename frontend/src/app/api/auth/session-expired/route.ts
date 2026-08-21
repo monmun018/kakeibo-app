@@ -19,9 +19,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     }
   }
   const origin = configuredAppOrigin();
-  const response = origin
-    ? NextResponse.redirect(`${origin}/`)
-    : privateJson({ authenticated: false }, 503);
+  const response = origin ? NextResponse.redirect(`${origin}/`) : privateJson({ authenticated: false }, 503);
   expireSessionCookie(response);
   return withPrivateNoStore(response);
 }

@@ -1,10 +1,5 @@
 import { bffRequest } from "../../lib/bff-request";
-import type {
-  Category,
-  CategoryCreateInput,
-  CategoryOption,
-  CategoryUpdateInput,
-} from "./model";
+import type { Category, CategoryCreateInput, CategoryOption, CategoryUpdateInput } from "./model";
 
 type CategoryDto = {
   id: string;
@@ -53,10 +48,7 @@ export async function createCategory(input: CategoryCreateInput): Promise<Catego
   return mapCategoryDto(dto);
 }
 
-export async function updateCategory(
-  id: string,
-  input: CategoryUpdateInput,
-): Promise<Category> {
+export async function updateCategory(id: string, input: CategoryUpdateInput): Promise<Category> {
   const dto = await bffRequest<CategoryDto>(`/categories/${encodeURIComponent(id)}`, {
     method: "PATCH",
     json: input,

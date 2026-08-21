@@ -4,4 +4,3 @@ export * from "./queries";
 export * from "./components/TransactionFormFields";
 export * from "./TransactionsScreen";
 export * from "./NewTransactionScreen";
-

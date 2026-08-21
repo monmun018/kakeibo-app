@@ -15,7 +15,9 @@ const STORAGE_KEY = "lang";
 
 function resolveKey(lang: Locale, key: string): string | undefined {
   const dict = translations[lang];
-  return key.split(".").reduce<any>((acc, part) => (acc && acc[part] !== undefined ? acc[part] : undefined), dict);
+  return key
+    .split(".")
+    .reduce<any>((acc, part) => (acc && acc[part] !== undefined ? acc[part] : undefined), dict);
 }
 
 export function translate(lang: Locale, key: string, params?: Record<string, string | number>) {

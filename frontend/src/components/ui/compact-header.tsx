@@ -12,12 +12,6 @@ type Props = {
 
 export function CompactHeader({ title, controls, actions, className }: Props) {
   return (
-    <PageHeader
-      variant="compact"
-      title={title}
-      controls={controls}
-      actions={actions}
-      className={className}
-    />
+    <PageHeader variant="compact" title={title} controls={controls} actions={actions} className={className} />
   );
 }

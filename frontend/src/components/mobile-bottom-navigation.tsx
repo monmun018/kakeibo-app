@@ -110,7 +110,10 @@ function BottomSheet({
             leaveTo="translate-y-full"
           >
             <Dialog.Panel className="w-full rounded-t-[22px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-raised)]">
-              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--color-border-strong)]" aria-hidden="true" />
+              <div
+                className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--color-border-strong)]"
+                aria-hidden="true"
+              />
               <div className="flex items-center justify-between gap-3">
                 <Dialog.Title className="title-lg text-[var(--color-text-strong)]">{title}</Dialog.Title>
                 <button
@@ -217,11 +220,7 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
         ))}
       </BottomSheet>
 
-      <BottomSheet
-        open={openSheet === "more"}
-        title={t("shell.more")}
-        onClose={() => setOpenSheet(null)}
-      >
+      <BottomSheet open={openSheet === "more"} title={t("shell.more")} onClose={() => setOpenSheet(null)}>
         <button
           type="button"
           onClick={() => {

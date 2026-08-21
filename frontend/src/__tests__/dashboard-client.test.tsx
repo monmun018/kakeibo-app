@@ -8,8 +8,14 @@ import { getQueryClient } from "../lib/query-client";
 import { DashboardClient } from "../features/analytics/components/DashboardClient";
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
-    <a href={href} {...props}>{children}</a>
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
   ),
 }));
 
@@ -26,7 +32,12 @@ vi.mock("recharts", () => ({
   AreaChart: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
   CartesianGrid: () => null,
   ResponsiveContainer: ({ children, width, height, minWidth }: any) => (
-    <div data-testid="responsive-chart" data-chart-width={width} data-chart-height={height} data-chart-min-width={minWidth}>
+    <div
+      data-testid="responsive-chart"
+      data-chart-width={width}
+      data-chart-height={height}
+      data-chart-min-width={minWidth}
+    >
       {children}
     </div>
   ),
@@ -63,14 +74,54 @@ const responses: Record<string, unknown> = {
     ],
   },
   "/api/bff/budgets": [
-    { id: "rent", categoryId: "rent", categoryName: "Rent", amount: 100, spent: 130, remaining: -30, percentage: 130 },
-    { id: "food", categoryId: "food", categoryName: "Food", amount: 100, spent: 110, remaining: -10, percentage: 110 },
-    { id: "travel", categoryId: "travel", categoryName: "Travel", amount: 100, spent: 90, remaining: 10, percentage: 90 },
-    { id: "fun", categoryId: "fun", categoryName: "Fun", amount: 100, spent: 85, remaining: 15, percentage: 85 },
+    {
+      id: "rent",
+      categoryId: "rent",
+      categoryName: "Rent",
+      amount: 100,
+      spent: 130,
+      remaining: -30,
+      percentage: 130,
+    },
+    {
+      id: "food",
+      categoryId: "food",
+      categoryName: "Food",
+      amount: 100,
+      spent: 110,
+      remaining: -10,
+      percentage: 110,
+    },
+    {
+      id: "travel",
+      categoryId: "travel",
+      categoryName: "Travel",
+      amount: 100,
+      spent: 90,
+      remaining: 10,
+      percentage: 90,
+    },
+    {
+      id: "fun",
+      categoryId: "fun",
+      categoryName: "Fun",
+      amount: 100,
+      spent: 85,
+      remaining: 15,
+      percentage: 85,
+    },
   ],
   "/api/bff/transactions": {
     items: [
-      { transactionId: "tx1", type: "expense", amount: 100, currency: "VND", txnDate: "2026-07-02", accountId: "a", categoryId: null },
+      {
+        transactionId: "tx1",
+        type: "expense",
+        amount: 100,
+        currency: "VND",
+        txnDate: "2026-07-02",
+        accountId: "a",
+        categoryId: null,
+      },
     ],
     page: 0,
     size: 6,
@@ -123,8 +174,9 @@ describe("DashboardClient with React Query & Top Header Slot", () => {
     expect(screen.getByLabelText("Dashboard month")).toBeInTheDocument();
 
     // Cards hierarchy below header
-    const sectionNames = Array.from(container.querySelectorAll("[data-dashboard-section]"))
-      .map((element) => element.getAttribute("data-dashboard-section"));
+    const sectionNames = Array.from(container.querySelectorAll("[data-dashboard-section]")).map((element) =>
+      element.getAttribute("data-dashboard-section"),
+    );
     expect(sectionNames).toEqual([
       "financial-status",
       "attention",
@@ -175,18 +227,19 @@ describe("DashboardClient with React Query & Top Header Slot", () => {
     const secondLoad = fetchMock.mock.calls.slice(7).map(([url]) => String(url));
     expect(secondLoad).toContain(`/api/bff/reports/monthly-summary?month=${selectedMonth}`);
     expect(secondLoad).toContain(`/api/bff/budgets?month=${selectedMonth}-01`);
-    expect(secondLoad).toContain(`/api/bff/reports/cashflow-range?from=${selectedMonth}-01&to=${selectedMonth}-${lastDay}`);
+    expect(secondLoad).toContain(
+      `/api/bff/reports/cashflow-range?from=${selectedMonth}-01&to=${selectedMonth}-${lastDay}`,
+    );
   });
 
   it("renders error state when BFF request fails", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }),
-          { status: 503 },
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }), { status: 503 }),
         ),
-      ),
     );
 
     renderDashboard();

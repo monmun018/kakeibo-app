@@ -57,7 +57,12 @@ describe("ui foundation primitives", () => {
   it("renders field primitives with helper and error semantics", () => {
     render(
       <div>
-        <TextField label="Amount" helperText="Use the account currency" error="Amount is required" defaultValue="" />
+        <TextField
+          label="Amount"
+          helperText="Use the account currency"
+          error="Amount is required"
+          defaultValue=""
+        />
         <SelectField label="Currency" defaultValue="JPY">
           <option value="JPY">JPY</option>
         </SelectField>
@@ -109,7 +114,11 @@ describe("ui foundation primitives", () => {
         title="Transactions"
         description="Review recent activity"
         actions={<button type="button">Add</button>}
-        controls={<label>Search <input /></label>}
+        controls={
+          <label>
+            Search <input />
+          </label>
+        }
       />,
     );
 
@@ -133,7 +142,11 @@ describe("ui foundation primitives", () => {
         amount="-1,200"
         amountMeta="JPY"
         onActivate={onActivate}
-        actions={<button type="button" onClick={onDelete}>Delete</button>}
+        actions={
+          <button type="button" onClick={onDelete}>
+            Delete
+          </button>
+        }
       />,
     );
 
@@ -148,7 +161,9 @@ describe("ui foundation primitives", () => {
 
   it("forwards draggable transaction row events", () => {
     const onDragStart = vi.fn();
-    render(<TransactionRow tone="transfer" title="Transfer" amount="500" draggable onDragStart={onDragStart} />);
+    render(
+      <TransactionRow tone="transfer" title="Transfer" amount="500" draggable onDragStart={onDragStart} />,
+    );
     const row = screen.getByText("Transfer").closest("article");
     expect(row).toHaveAttribute("draggable", "true");
     row?.dispatchEvent(new Event("dragstart", { bubbles: true }));

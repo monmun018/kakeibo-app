@@ -16,7 +16,11 @@ import ImportCsvPage from "../app/(protected)/tools/import-csv/page";
 import ImportPdfPage from "../app/(protected)/tools/import-pdf/page";
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
     <a href={href} {...props}>
       {children}
     </a>

@@ -51,13 +51,8 @@ export function useUpdateTransactionMutation() {
     Error,
     { transactionId: string; data: TransactionMutationInput }
   >({
-    mutationFn: ({
-      transactionId,
-      data,
-    }: {
-      transactionId: string;
-      data: TransactionMutationInput;
-    }) => updateTransaction(transactionId, data),
+    mutationFn: ({ transactionId, data }: { transactionId: string; data: TransactionMutationInput }) =>
+      updateTransaction(transactionId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: transactionsKeys.all });
       queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
@@ -71,13 +66,8 @@ export function useUpdateTransactionMutation() {
 export function useDeleteTransactionMutation() {
   const queryClient = useQueryClient();
   return useMutation<void, Error, { transactionId: string; commandKey: string }>({
-    mutationFn: ({
-      transactionId,
-      commandKey,
-    }: {
-      transactionId: string;
-      commandKey: string;
-    }) => deleteTransaction(transactionId, commandKey),
+    mutationFn: ({ transactionId, commandKey }: { transactionId: string; commandKey: string }) =>
+      deleteTransaction(transactionId, commandKey),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: transactionsKeys.all });
       queryClient.invalidateQueries({ queryKey: analyticsKeys.all });

@@ -5,12 +5,7 @@ import { Download, FileSpreadsheet, FileText, History, Loader2, RefreshCw } from
 import { useNotification } from "../../components/notification-provider";
 import { listAccounts, type Account } from "../accounts";
 import { listCategories, type Category } from "../categories";
-import {
-  createTransactionExport,
-  downloadExportArtifact,
-  getExportJob,
-  listExportJobs,
-} from "./api";
+import { createTransactionExport, downloadExportArtifact, getExportJob, listExportJobs } from "./api";
 import type { ExportFormat, ExportJob, ExportScope } from "./model";
 
 export function ExportScreen() {
@@ -22,7 +17,9 @@ export function ExportScreen() {
   const [loadingRefs, setLoadingRefs] = useState(true);
 
   // Filter form state
-  const [datePreset, setDatePreset] = useState<"this-month" | "last-month" | "last-3-months" | "all" | "custom">("this-month");
+  const [datePreset, setDatePreset] = useState<
+    "this-month" | "last-month" | "last-3-months" | "all" | "custom"
+  >("this-month");
   const [from, setFrom] = useState<string>("");
   const [to, setTo] = useState<string>("");
   const [accountId, setAccountId] = useState<string>("");
@@ -41,35 +38,38 @@ export function ExportScreen() {
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   // Initialize date range based on preset
-  const applyPreset = useCallback((preset: "this-month" | "last-month" | "last-3-months" | "all" | "custom") => {
-    setDatePreset(preset);
-    const now = new Date();
+  const applyPreset = useCallback(
+    (preset: "this-month" | "last-month" | "last-3-months" | "all" | "custom") => {
+      setDatePreset(preset);
+      const now = new Date();
 
-    if (preset === "this-month") {
-      const year = now.getFullYear();
-      const month = String(now.getMonth() + 1).padStart(2, "0");
-      const lastDay = new Date(year, now.getMonth() + 1, 0).getDate();
-      setFrom(`${year}-${month}-01`);
-      setTo(`${year}-${month}-${String(lastDay).padStart(2, "0")}`);
-    } else if (preset === "last-month") {
-      const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const year = prevDate.getFullYear();
-      const month = String(prevDate.getMonth() + 1).padStart(2, "0");
-      const lastDay = new Date(year, prevDate.getMonth() + 1, 0).getDate();
-      setFrom(`${year}-${month}-01`);
-      setTo(`${year}-${month}-${String(lastDay).padStart(2, "0")}`);
-    } else if (preset === "last-3-months") {
-      const threeMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 2, 1);
-      const fromMonth = String(threeMonthsAgo.getMonth() + 1).padStart(2, "0");
-      const currentMonth = String(now.getMonth() + 1).padStart(2, "0");
-      const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      setFrom(`${threeMonthsAgo.getFullYear()}-${fromMonth}-01`);
-      setTo(`${now.getFullYear()}-${currentMonth}-${String(lastDay).padStart(2, "0")}`);
-    } else if (preset === "all") {
-      setFrom("");
-      setTo("");
-    }
-  }, []);
+      if (preset === "this-month") {
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, "0");
+        const lastDay = new Date(year, now.getMonth() + 1, 0).getDate();
+        setFrom(`${year}-${month}-01`);
+        setTo(`${year}-${month}-${String(lastDay).padStart(2, "0")}`);
+      } else if (preset === "last-month") {
+        const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const year = prevDate.getFullYear();
+        const month = String(prevDate.getMonth() + 1).padStart(2, "0");
+        const lastDay = new Date(year, prevDate.getMonth() + 1, 0).getDate();
+        setFrom(`${year}-${month}-01`);
+        setTo(`${year}-${month}-${String(lastDay).padStart(2, "0")}`);
+      } else if (preset === "last-3-months") {
+        const threeMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+        const fromMonth = String(threeMonthsAgo.getMonth() + 1).padStart(2, "0");
+        const currentMonth = String(now.getMonth() + 1).padStart(2, "0");
+        const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        setFrom(`${threeMonthsAgo.getFullYear()}-${fromMonth}-01`);
+        setTo(`${now.getFullYear()}-${currentMonth}-${String(lastDay).padStart(2, "0")}`);
+      } else if (preset === "all") {
+        setFrom("");
+        setTo("");
+      }
+    },
+    [],
+  );
 
   // Fetch initial accounts, categories, and history
   const loadHistory = useCallback(async () => {
@@ -102,7 +102,12 @@ export function ExportScreen() {
 
   // Poller for active job
   useEffect(() => {
-    if (!activeJob || activeJob.status === "COMPLETED" || activeJob.status === "FAILED" || activeJob.status === "EXPIRED") {
+    if (
+      !activeJob ||
+      activeJob.status === "COMPLETED" ||
+      activeJob.status === "FAILED" ||
+      activeJob.status === "EXPIRED"
+    ) {
       return;
     }
 
@@ -185,9 +190,7 @@ export function ExportScreen() {
     <div className="mx-auto max-w-5xl space-y-6 pb-12">
       {/* Page Header */}
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-          Export dữ liệu
-        </h1>
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Export dữ liệu</h1>
         <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
           Xuất dữ liệu giao dịch của bạn dưới dạng CSV hoặc Excel (XLSX) theo bộ lọc tùy chọn.
         </p>
@@ -224,7 +227,7 @@ export function ExportScreen() {
                   {activeJob.status === "COMPLETED"
                     ? `Đã tạo file ${activeJob.format} với ${activeJob.rowCount ?? 0} giao dịch (${formatFileSize(activeJob.fileSizeBytes)})`
                     : activeJob.status === "FAILED"
-                      ? activeJob.errorMessage ?? "Lỗi xử lý file"
+                      ? (activeJob.errorMessage ?? "Lỗi xử lý file")
                       : "File đang được tạo ngầm trong hệ thống, bạn có thể tải xuống ngay khi hoàn thành."}
                 </p>
               </div>
@@ -351,9 +354,7 @@ export function ExportScreen() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {/* Account filter */}
             <div>
-              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                Tài khoản
-              </label>
+              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Tài khoản</label>
               <select
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
@@ -371,9 +372,7 @@ export function ExportScreen() {
 
             {/* Category filter */}
             <div>
-              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                Danh mục
-              </label>
+              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Danh mục</label>
               <select
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
@@ -409,9 +408,7 @@ export function ExportScreen() {
 
           {/* Scope Selector */}
           <div>
-            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              Phạm vi xuất
-            </label>
+            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Phạm vi xuất</label>
             <div className="mt-2 flex gap-4">
               <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
                 <input
@@ -443,14 +440,13 @@ export function ExportScreen() {
           <div className="pt-2">
             <button
               type="submit"
-              disabled={submitting || (activeJob !== null && (activeJob.status === "QUEUED" || activeJob.status === "PROCESSING"))}
+              disabled={
+                submitting ||
+                (activeJob !== null && (activeJob.status === "QUEUED" || activeJob.status === "PROCESSING"))
+              }
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
-              {submitting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Download className="h-4 w-4" />
-              )}
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
               Bắt đầu xuất dữ liệu
             </button>
           </div>

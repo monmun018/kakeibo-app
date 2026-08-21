@@ -11,12 +11,7 @@ export default function ImportCsvPage() {
 
   return (
     <div className="space-y-6">
-      <Breadcrumb
-        items={[
-          { label: "Công cụ", href: "/tools" },
-          { label: "Import CSV" },
-        ]}
-      />
+      <Breadcrumb items={[{ label: "Công cụ", href: "/tools" }, { label: "Import CSV" }]} />
       <CsvImportFlow />
     </div>
   );

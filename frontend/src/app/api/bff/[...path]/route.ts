@@ -1,7 +1,12 @@
 import { backendFetch } from "../../../../backend/api-client";
 import { assertSameOriginMutation } from "../../security";
 import { configuredAppOrigin, privateJson, sessionIdFrom } from "../../auth/shared";
-import { JSON_BODY_LIMIT, MULTIPART_BODY_LIMIT, readBoundedBody, validDeclaredBodyLength } from "../body-limits";
+import {
+  JSON_BODY_LIMIT,
+  MULTIPART_BODY_LIMIT,
+  readBoundedBody,
+  validDeclaredBodyLength,
+} from "../body-limits";
 import { isAllowed, mutationContentType } from "../proxy-policy";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
@@ -13,7 +18,13 @@ const RESPONSE_HEADERS = ["content-type", "content-disposition", "content-langua
 function rawPathIsSafe(request: Request, path: readonly string[]): boolean {
   const pathname = new URL(request.url).pathname;
   const prefix = "/api/bff/";
-  if (!pathname.startsWith(prefix) || pathname.includes("%") || pathname.includes("\\") || pathname.includes("//")) return false;
+  if (
+    !pathname.startsWith(prefix) ||
+    pathname.includes("%") ||
+    pathname.includes("\\") ||
+    pathname.includes("//")
+  )
+    return false;
   return pathname.slice(prefix.length) === path.join("/");
 }
 
@@ -32,7 +43,8 @@ function safeRequestHeaders(request: Request, path: readonly string[]): Headers 
 
 function privateResponse(upstream: Response): Response {
   if (upstream.status === 401) return privateJson({ error: "unauthorized" }, 401);
-  if (upstream.status === 502 || upstream.status === 503 || upstream.status === 504) return privateJson({ error: "service_unavailable" }, 503);
+  if (upstream.status === 502 || upstream.status === 503 || upstream.status === 504)
+    return privateJson({ error: "service_unavailable" }, 503);
   const headers = new Headers({ "Cache-Control": "private, no-store" });
   for (const name of RESPONSE_HEADERS) {
     const value = upstream.headers.get(name);
@@ -43,7 +55,8 @@ function privateResponse(upstream: Response): Response {
 
 const handle: Handler = async (request, context) => {
   const { path } = await context.params;
-  if (!Array.isArray(path) || !isAllowed(request.method, path) || !rawPathIsSafe(request, path)) return privateJson({ error: "not_found" }, 404);
+  if (!Array.isArray(path) || !isAllowed(request.method, path) || !rawPathIsSafe(request, path))
+    return privateJson({ error: "not_found" }, 404);
 
   if (request.method !== "GET") {
     const appOrigin = configuredAppOrigin();
@@ -64,7 +77,11 @@ const handle: Handler = async (request, context) => {
   if (request.method !== "GET") {
     const limit = mutationContentType(path) === "multipart" ? MULTIPART_BODY_LIMIT : JSON_BODY_LIMIT;
     const result = await readBoundedBody(request, limit);
-    if (!result.ok) return privateJson({ error: result.reason === "too_large" ? "payload_too_large" : "bad_request" }, result.reason === "too_large" ? 413 : 400);
+    if (!result.ok)
+      return privateJson(
+        { error: result.reason === "too_large" ? "payload_too_large" : "bad_request" },
+        result.reason === "too_large" ? 413 : 400,
+      );
     body = result.body;
   }
 

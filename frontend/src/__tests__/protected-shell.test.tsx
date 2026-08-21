@@ -267,7 +267,12 @@ describe("ProtectedShell", () => {
 
     const collapseButton = await screen.findByRole("button", { name: /collapse sidebar/i });
     const collapseTooltip = screen.getByRole("tooltip", { name: /collapse sidebar/i });
-    expect(collapseTooltip).toHaveClass("invisible", "opacity-0", "group-hover:visible", "group-focus-visible:visible");
+    expect(collapseTooltip).toHaveClass(
+      "invisible",
+      "opacity-0",
+      "group-hover:visible",
+      "group-focus-visible:visible",
+    );
     await user.click(collapseButton);
 
     expect(localStorage.getItem("sidebar-collapsed")).toBe("1");
@@ -277,7 +282,12 @@ describe("ProtectedShell", () => {
     expect(within(expandButton).getByTestId("sidebar-expand-icon")).toBeInTheDocument();
     expect(expandButton.className).not.toContain("-right-");
     const expandTooltip = screen.getByRole("tooltip", { name: /expand sidebar/i });
-    expect(expandTooltip).toHaveClass("invisible", "opacity-0", "group-hover:visible", "group-focus-visible:visible");
+    expect(expandTooltip).toHaveClass(
+      "invisible",
+      "opacity-0",
+      "group-hover:visible",
+      "group-focus-visible:visible",
+    );
     expect(within(expandButton).getByTestId("sidebar-expand-icon")).toHaveClass(
       "opacity-0",
       "group-hover:opacity-100",

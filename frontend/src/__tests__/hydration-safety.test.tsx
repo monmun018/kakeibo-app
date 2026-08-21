@@ -10,7 +10,11 @@ import { useViewMode, ViewModeProvider } from "../hooks/use-view-mode";
 
 function ViewModeProbe() {
   const { mode } = useViewMode();
-  return <div data-testid="view-mode-probe" data-mode={mode}><ViewModeToggle /></div>;
+  return (
+    <div data-testid="view-mode-probe" data-mode={mode}>
+      <ViewModeToggle />
+    </div>
+  );
 }
 
 describe("hydration-safe browser preferences", () => {

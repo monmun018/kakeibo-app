@@ -40,11 +40,7 @@ export function parseApiError(payload: unknown): ParsedApiError {
         ? body.message.trim()
         : "";
   const details = isRecord(body?.details) ? body.details : {};
-  const rawFields = isRecord(details.fields)
-    ? details.fields
-    : isRecord(body?.fields)
-      ? body.fields
-      : {};
+  const rawFields = isRecord(details.fields) ? details.fields : isRecord(body?.fields) ? body.fields : {};
   const fields = Object.fromEntries(
     Object.entries(rawFields).map(([field, violation]) => {
       if (!isRecord(violation) || typeof violation.messageKey !== "string") {
@@ -80,7 +76,12 @@ export function presentApiError(payload: unknown, t: Translate) {
   const fieldSummary = Object.entries(parsed.fields)
     .map(([field, violation]) => {
       const label = translatedOrFallback(t, `apiErrors.fields.${field}`, "apiErrors.fields.unknown");
-      const message = translatedOrFallback(t, violation.messageKey, "apiErrors.validation.invalid", violation.params);
+      const message = translatedOrFallback(
+        t,
+        violation.messageKey,
+        "apiErrors.validation.invalid",
+        violation.params,
+      );
       return `${label}: ${message}`;
     })
     .join("; ");

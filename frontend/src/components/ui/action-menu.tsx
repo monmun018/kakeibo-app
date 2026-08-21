@@ -64,8 +64,8 @@ export function ActionMenu({ items, align = "right", className }: Props) {
                           ? "bg-[var(--color-error-50)] text-[var(--color-error-700)] font-medium"
                           : "bg-[var(--color-surface-muted)] text-[var(--color-text-strong)] font-medium"
                         : isDanger
-                        ? "text-[var(--color-error-700)]"
-                        : "text-[var(--color-text-base)]",
+                          ? "text-[var(--color-error-700)]"
+                          : "text-[var(--color-text-base)]",
                     )}
                   >
                     {Icon ? (

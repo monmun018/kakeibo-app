@@ -373,7 +373,7 @@ export function AppShellContent({
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">
-      {((showContentHeader && description) || actions) ? (
+      {(showContentHeader && description) || actions ? (
         <section className="app-card px-5 py-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
@@ -444,9 +444,7 @@ function ShellFrame({
       <div
         className={`flex h-screen flex-1 flex-col min-w-0 overflow-hidden lg:ml-[var(--sidebar-width)] ${
           sidebarReady ? "" : "lg:invisible"
-        } ${
-          sidebarTransitionsEnabled ? "transition-[margin] duration-300 ease-out" : "transition-none"
-        }`}
+        } ${sidebarTransitionsEnabled ? "transition-[margin] duration-300 ease-out" : "transition-none"}`}
       >
         {!headerHidden && hasHeaderContent ? (
           <header

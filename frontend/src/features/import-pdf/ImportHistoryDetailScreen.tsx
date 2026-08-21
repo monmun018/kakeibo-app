@@ -87,7 +87,8 @@ export function ImportHistoryDetailScreen() {
                 <p className="eyebrow-label">Import session</p>
                 <h2 className="headline-md mt-2 text-[var(--color-text-strong)]">Session metadata</h2>
                 <p className="body-md mt-2 text-[var(--color-text-muted)]">
-                  Session IDs and account IDs are shown as-is so you can reconcile with server logs when needed.
+                  Session IDs and account IDs are shown as-is so you can reconcile with server logs when
+                  needed.
                 </p>
               </div>
               <div className="inline-flex h-12 w-12 items-center justify-center rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[var(--color-primary-800)]">
@@ -110,7 +111,9 @@ export function ImportHistoryDetailScreen() {
               </div>
               <div>
                 <dt className="eyebrow-label">Account ID</dt>
-                <dd className="mt-1 font-mono text-xs text-[var(--color-text-strong)]">{detail.accountId || "—"}</dd>
+                <dd className="mt-1 font-mono text-xs text-[var(--color-text-strong)]">
+                  {detail.accountId || "—"}
+                </dd>
               </div>
               <div>
                 <dt className="eyebrow-label">Created At</dt>

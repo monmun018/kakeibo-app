@@ -14,10 +14,7 @@ export const calendarKeys = {
       : ([...calendarKeys.all, "day", date] as const),
 };
 
-export function useCalendarSummary(
-  month: string,
-  filters?: Omit<CalendarMonthQuery, "month">,
-) {
+export function useCalendarSummary(month: string, filters?: Omit<CalendarMonthQuery, "month">) {
   return useQuery({
     queryKey: calendarKeys.month(month, filters),
     queryFn: () =>
@@ -29,10 +26,7 @@ export function useCalendarSummary(
   });
 }
 
-export function useCalendarDay(
-  date: string,
-  filters?: Omit<CalendarDayQuery, "date">,
-) {
+export function useCalendarDay(date: string, filters?: Omit<CalendarDayQuery, "date">) {
   return useQuery({
     queryKey: calendarKeys.day(date, filters),
     queryFn: () => listCalendarDay({ date, ...filters }),

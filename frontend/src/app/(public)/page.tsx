@@ -81,7 +81,8 @@ function toAuthFeedback(error: unknown, retry: "password" | "google"): AuthFeedb
       const value = error.details.retryAfterSeconds;
       return {
         kind: "rate-limited",
-        retryAfterSeconds: typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.ceil(value) : 600,
+        retryAfterSeconds:
+          typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.ceil(value) : 600,
       };
     }
     case "AUTH_GOOGLE_FAILED":
@@ -104,7 +105,9 @@ function loadGoogleScript(): Promise<void> {
     const existing = document.getElementById(GOOGLE_SCRIPT_ID) as HTMLScriptElement | null;
     if (existing) {
       existing.addEventListener("load", () => resolve(), { once: true });
-      existing.addEventListener("error", () => reject(new Error("Failed to load Google Identity Services")), { once: true });
+      existing.addEventListener("error", () => reject(new Error("Failed to load Google Identity Services")), {
+        once: true,
+      });
       return;
     }
 
@@ -220,7 +223,10 @@ export default function LoginPage() {
         });
         requestAnimationFrame(() => {
           if (cancelled || !googleButtonRef.current || !window.google?.accounts?.id) return;
-          const googleButtonWidth = Math.max(214, Math.round(googleButtonRef.current.getBoundingClientRect().width));
+          const googleButtonWidth = Math.max(
+            214,
+            Math.round(googleButtonRef.current.getBoundingClientRect().width),
+          );
           googleButtonRef.current.innerHTML = "";
           window.google.accounts.id.renderButton(googleButtonRef.current, {
             type: "standard",
@@ -260,7 +266,10 @@ export default function LoginPage() {
         mode === "register"
           ? {
               email: registerEmail,
-              name: [firstName, lastName].map((part) => part.trim()).filter(Boolean).join(" "),
+              name: [firstName, lastName]
+                .map((part) => part.trim())
+                .filter(Boolean)
+                .join(" "),
               password,
               locale: lang,
             }
@@ -319,10 +328,11 @@ export default function LoginPage() {
     setGoogleRetryVersion((version) => version + 1);
   };
 
-  const clearRelatedFeedback = () => setFeedback((current) => {
-    if (!current || current.kind === "google-failed") return current;
-    return null;
-  });
+  const clearRelatedFeedback = () =>
+    setFeedback((current) => {
+      if (!current || current.kind === "google-failed") return current;
+      return null;
+    });
 
   const languageLabels = {
     en: "English",
@@ -335,18 +345,32 @@ export default function LoginPage() {
     if (!feedback) return null;
     switch (feedback.kind) {
       case "email-already-registered":
-        return { title: t("auth.feedback.emailAlreadyRegistered.title"), description: t("auth.feedback.emailAlreadyRegistered.description") };
+        return {
+          title: t("auth.feedback.emailAlreadyRegistered.title"),
+          description: t("auth.feedback.emailAlreadyRegistered.description"),
+        };
       case "invalid-credentials":
-        return { title: t("auth.feedback.invalidCredentials.title"), description: t("auth.feedback.invalidCredentials.description") };
+        return {
+          title: t("auth.feedback.invalidCredentials.title"),
+          description: t("auth.feedback.invalidCredentials.description"),
+        };
       case "rate-limited":
         return {
           title: t("auth.feedback.rateLimited.title"),
-          description: t("auth.feedback.rateLimited.description", { minutes: Math.max(1, Math.ceil(feedback.retryAfterSeconds / 60)) }),
+          description: t("auth.feedback.rateLimited.description", {
+            minutes: Math.max(1, Math.ceil(feedback.retryAfterSeconds / 60)),
+          }),
         };
       case "google-failed":
-        return { title: t("auth.feedback.googleFailed.title"), description: t("auth.feedback.googleFailed.description") };
+        return {
+          title: t("auth.feedback.googleFailed.title"),
+          description: t("auth.feedback.googleFailed.description"),
+        };
       case "network":
-        return { title: t("apiErrors.codes.NETWORK_ERROR.title"), description: t("apiErrors.codes.NETWORK_ERROR.description") };
+        return {
+          title: t("apiErrors.codes.NETWORK_ERROR.title"),
+          description: t("apiErrors.codes.NETWORK_ERROR.description"),
+        };
       case "validation":
         return { title: feedback.title, description: feedback.description };
       case "generic":
@@ -366,7 +390,9 @@ export default function LoginPage() {
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#fbfcfe_0%,#f5f7fb_100%)] text-slate-900">
       <div className="mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center px-4 py-12 sm:px-6">
-        <section className={`w-full max-w-[520px] ${lang === "ja" ? notoSansJp.className : plusJakartaSans.className}`}>
+        <section
+          className={`w-full max-w-[520px] ${lang === "ja" ? notoSansJp.className : plusJakartaSans.className}`}
+        >
           <div className="overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-[0_18px_42px_rgba(15,23,42,0.08)]">
             <div className="space-y-6 px-10 pb-8 pt-7">
               <div className="inline-flex items-center gap-3">
@@ -382,193 +408,211 @@ export default function LoginPage() {
               </header>
 
               <form ref={formRef} onSubmit={handleAuth} onKeyDown={handleFormKeyDown} className="space-y-4">
-            {mode === "register" && (
-              <div className="grid gap-[18px] sm:grid-cols-2">
-                <label className="block space-y-2">
-                  <span className="text-sm font-semibold text-slate-800">{t("auth.lastName")}</span>
-                  <input
-                    type="text"
-                    value={lastName}
-                    onChange={(e) => {
-                      setLastName(e.target.value);
-                      clearRelatedFeedback();
-                    }}
-                    placeholder={t("auth.lastNamePlaceholder")}
-                    autoComplete="family-name"
-                    required
-                    className="w-full rounded-2xl border border-slate-300/70 bg-white px-[18px] py-4 text-slate-900 shadow-sm outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"
-                  />
-                </label>
+                {mode === "register" && (
+                  <div className="grid gap-[18px] sm:grid-cols-2">
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-800">{t("auth.lastName")}</span>
+                      <input
+                        type="text"
+                        value={lastName}
+                        onChange={(e) => {
+                          setLastName(e.target.value);
+                          clearRelatedFeedback();
+                        }}
+                        placeholder={t("auth.lastNamePlaceholder")}
+                        autoComplete="family-name"
+                        required
+                        className="w-full rounded-2xl border border-slate-300/70 bg-white px-[18px] py-4 text-slate-900 shadow-sm outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"
+                      />
+                    </label>
 
-                <label className="block space-y-2">
-                  <span className="text-sm font-semibold text-slate-800">{t("auth.firstName")}</span>
-                  <input
-                    type="text"
-                    value={firstName}
-                    onChange={(e) => {
-                      setFirstName(e.target.value);
-                      clearRelatedFeedback();
-                    }}
-                    placeholder={t("auth.firstNamePlaceholder")}
-                    autoComplete="given-name"
-                    required
-                    className="w-full rounded-2xl border border-slate-300/70 bg-white px-[18px] py-4 text-slate-900 shadow-sm outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"
-                  />
-                </label>
-              </div>
-            )}
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-800">{t("auth.firstName")}</span>
+                      <input
+                        type="text"
+                        value={firstName}
+                        onChange={(e) => {
+                          setFirstName(e.target.value);
+                          clearRelatedFeedback();
+                        }}
+                        placeholder={t("auth.firstNamePlaceholder")}
+                        autoComplete="given-name"
+                        required
+                        className="w-full rounded-2xl border border-slate-300/70 bg-white px-[18px] py-4 text-slate-900 shadow-sm outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"
+                      />
+                    </label>
+                  </div>
+                )}
 
-            {mode === "register" && (
-              <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">{t("auth.email")}</span>
-                <input
-                  ref={registrationEmailRef}
-                  type="email"
-                  value={registerEmail}
-                  onChange={(e) => {
-                    setRegisterEmail(e.target.value);
-                    clearRelatedFeedback();
-                  }}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  required
-                  className="w-full rounded-2xl border border-slate-300/70 bg-white px-[18px] py-4 text-slate-900 shadow-sm outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"
-                />
-              </label>
-            )}
-
-            {mode === "login" && (
-              <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">{t("auth.email")}</span>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    clearRelatedFeedback();
-                  }}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  required
-                  className="w-full rounded-2xl border border-slate-300/70 bg-white px-[18px] py-4 text-slate-900 shadow-sm outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"
-                />
-              </label>
-            )}
-
-            <label className="block space-y-2">
-              <span className="flex items-center gap-3">
-                <span className="text-sm font-semibold text-slate-800">{t("auth.password")}</span>
-              </span>
-              <span className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-2xl border border-slate-300/70 bg-white pr-3 shadow-sm transition focus-within:border-[rgba(40,84,232,0.48)] focus-within:ring-4 focus-within:ring-[rgba(40,84,232,0.12)]">
-                <input
-                  ref={passwordRef}
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    clearRelatedFeedback();
-                  }}
-                  placeholder="••••••••"
-                  autoComplete={mode === "login" ? "current-password" : "new-password"}
-                  required
-                  minLength={mode === "register" ? 6 : undefined}
-                  className="min-h-[54px] rounded-2xl border-0 bg-transparent px-[18px] py-4 text-slate-900 outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((value) => !value)}
-                  aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
-                  className="inline-grid h-8 w-8 place-items-center rounded-full border border-slate-300/70 bg-slate-50 text-slate-600 transition hover:bg-slate-100"
-                >
-                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
-                    <path
-                      d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinejoin="round"
+                {mode === "register" && (
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-800">{t("auth.email")}</span>
+                    <input
+                      ref={registrationEmailRef}
+                      type="email"
+                      value={registerEmail}
+                      onChange={(e) => {
+                        setRegisterEmail(e.target.value);
+                        clearRelatedFeedback();
+                      }}
+                      placeholder="you@example.com"
+                      autoComplete="email"
+                      required
+                      className="w-full rounded-2xl border border-slate-300/70 bg-white px-[18px] py-4 text-slate-900 shadow-sm outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"
                     />
-                    <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
-                  </svg>
-                </button>
-              </span>
-              {mode === "register" && (
-                <span className="block text-sm leading-6 text-slate-500">{t("auth.passwordHint")}</span>
-              )}
-            </label>
+                  </label>
+                )}
 
-            {feedback && feedbackCopy && (
-              <div
-                ref={alertRef}
-                role="alert"
-                aria-live="assertive"
-                aria-atomic="true"
-                tabIndex={-1}
-                className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-rose-950 outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
-              >
-                <p className="text-sm font-bold">{feedbackCopy.title}</p>
-                <p className="mt-1 text-sm leading-6 text-rose-800">{feedbackCopy.description}</p>
-                {feedback.kind === "email-already-registered" && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" onClick={logInFromDuplicate} className="rounded-full bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800">
-                      {t("auth.feedback.emailAlreadyRegistered.logIn")}
+                {mode === "login" && (
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-800">{t("auth.email")}</span>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        clearRelatedFeedback();
+                      }}
+                      placeholder="you@example.com"
+                      autoComplete="email"
+                      required
+                      className="w-full rounded-2xl border border-slate-300/70 bg-white px-[18px] py-4 text-slate-900 shadow-sm outline-none transition focus:border-[rgba(40,84,232,0.48)] focus:ring-4 focus:ring-[rgba(40,84,232,0.12)]"
+                    />
+                  </label>
+                )}
+
+                <label className="block space-y-2">
+                  <span className="flex items-center gap-3">
+                    <span className="text-sm font-semibold text-slate-800">{t("auth.password")}</span>
+                  </span>
+                  <span className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-2xl border border-slate-300/70 bg-white pr-3 shadow-sm transition focus-within:border-[rgba(40,84,232,0.48)] focus-within:ring-4 focus-within:ring-[rgba(40,84,232,0.12)]">
+                    <input
+                      ref={passwordRef}
+                      type={showPassword ? "text" : "password"}
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        clearRelatedFeedback();
+                      }}
+                      placeholder="••••••••"
+                      autoComplete={mode === "login" ? "current-password" : "new-password"}
+                      required
+                      minLength={mode === "register" ? 6 : undefined}
+                      className="min-h-[54px] rounded-2xl border-0 bg-transparent px-[18px] py-4 text-slate-900 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((value) => !value)}
+                      aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
+                      className="inline-grid h-8 w-8 place-items-center rounded-full border border-slate-300/70 bg-slate-50 text-slate-600 transition hover:bg-slate-100"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
+                        <path
+                          d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinejoin="round"
+                        />
+                        <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
+                      </svg>
                     </button>
-                    <button type="button" onClick={useAnotherEmail} className="rounded-full border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-800 hover:bg-rose-100">
-                      {t("auth.feedback.emailAlreadyRegistered.useAnotherEmail")}
+                  </span>
+                  {mode === "register" && (
+                    <span className="block text-sm leading-6 text-slate-500">{t("auth.passwordHint")}</span>
+                  )}
+                </label>
+
+                {feedback && feedbackCopy && (
+                  <div
+                    ref={alertRef}
+                    role="alert"
+                    aria-live="assertive"
+                    aria-atomic="true"
+                    tabIndex={-1}
+                    className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-rose-950 outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                  >
+                    <p className="text-sm font-bold">{feedbackCopy.title}</p>
+                    <p className="mt-1 text-sm leading-6 text-rose-800">{feedbackCopy.description}</p>
+                    {feedback.kind === "email-already-registered" && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={logInFromDuplicate}
+                          className="rounded-full bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800"
+                        >
+                          {t("auth.feedback.emailAlreadyRegistered.logIn")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={useAnotherEmail}
+                          className="rounded-full border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-800 hover:bg-rose-100"
+                        >
+                          {t("auth.feedback.emailAlreadyRegistered.useAnotherEmail")}
+                        </button>
+                      </div>
+                    )}
+                    {feedback.kind === "network" && (
+                      <button
+                        type="button"
+                        onClick={retryNetwork}
+                        className="mt-3 rounded-full bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800"
+                      >
+                        {t("auth.feedback.retry")}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="w-full rounded-[18px] bg-[linear-gradient(180deg,#3466f6_0%,#2854e8_100%)] px-4 py-4 text-center text-white shadow-[0_12px_24px_rgba(40,84,232,0.18)] transition hover:brightness-[1.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] disabled:cursor-not-allowed disabled:opacity-70"
+                  disabled={isSubmitting || isGoogleSubmitting}
+                >
+                  {isSubmitting
+                    ? mode === "login"
+                      ? t("auth.signingIn")
+                      : t("auth.creatingAccount")
+                    : mode === "login"
+                      ? t("auth.logIn")
+                      : t("auth.register")}
+                </button>
+
+                {mode === "login" && (
+                  <>
+                    <div className="space-y-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode("register");
+                          resetRegisterUi();
+                        }}
+                        className="flex min-h-[44px] w-full items-center justify-center rounded-full border border-[rgba(40,84,232,0.42)] bg-white px-4 py-2.5 text-center text-[15px] font-semibold text-[var(--brand)] transition hover:border-[rgba(23,55,184,0.46)] hover:text-[var(--brand-strong)]"
+                      >
+                        {t("auth.createAccountAction")}
+                      </button>
+
+                      {googleClientId ? (
+                        <div
+                          ref={googleButtonRef}
+                          className={`flex min-h-[44px] w-full items-center justify-center overflow-hidden ${googleReady ? "" : "rounded-full border border-slate-200 bg-slate-50"}`}
+                        />
+                      ) : null}
+                    </div>
+                  </>
+                )}
+
+                {mode === "register" && (
+                  <div className="flex items-center justify-center gap-2 text-center text-[13px]">
+                    <span className="text-slate-500">{t("auth.haveAccount")}</span>
+                    <button
+                      type="button"
+                      onClick={switchToLogin}
+                      className="font-bold text-[var(--brand)] transition hover:text-[var(--brand-strong)]"
+                    >
+                      {t("auth.backToLoginAction")}
                     </button>
                   </div>
                 )}
-                {feedback.kind === "network" && (
-                  <button type="button" onClick={retryNetwork} className="mt-3 rounded-full bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800">
-                    {t("auth.feedback.retry")}
-                  </button>
-                )}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              className="w-full rounded-[18px] bg-[linear-gradient(180deg,#3466f6_0%,#2854e8_100%)] px-4 py-4 text-center text-white shadow-[0_12px_24px_rgba(40,84,232,0.18)] transition hover:brightness-[1.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] disabled:cursor-not-allowed disabled:opacity-70"
-              disabled={isSubmitting || isGoogleSubmitting}
-            >
-              {isSubmitting ? (mode === "login" ? t("auth.signingIn") : t("auth.creatingAccount")) : mode === "login" ? t("auth.logIn") : t("auth.register")}
-            </button>
-
-            {mode === "login" && (
-              <>
-                <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode("register");
-                      resetRegisterUi();
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-center rounded-full border border-[rgba(40,84,232,0.42)] bg-white px-4 py-2.5 text-center text-[15px] font-semibold text-[var(--brand)] transition hover:border-[rgba(23,55,184,0.46)] hover:text-[var(--brand-strong)]"
-                  >
-                    {t("auth.createAccountAction")}
-                  </button>
-
-                  {googleClientId ? (
-                    <div
-                      ref={googleButtonRef}
-                      className={`flex min-h-[44px] w-full items-center justify-center overflow-hidden ${googleReady ? "" : "rounded-full border border-slate-200 bg-slate-50"}`}
-                    />
-                  ) : null}
-                </div>
-              </>
-            )}
-
-            {mode === "register" && (
-              <div className="flex items-center justify-center gap-2 text-center text-[13px]">
-                <span className="text-slate-500">{t("auth.haveAccount")}</span>
-                <button
-                  type="button"
-                  onClick={switchToLogin}
-                  className="font-bold text-[var(--brand)] transition hover:text-[var(--brand-strong)]"
-                >
-                  {t("auth.backToLoginAction")}
-                </button>
-              </div>
-            )}
               </form>
             </div>
 

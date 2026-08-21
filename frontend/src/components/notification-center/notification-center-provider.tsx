@@ -78,9 +78,7 @@ const DEFAULT_NOTIFICATIONS: AppNotification[] = [
   },
 ];
 
-const NotificationCenterContext = createContext<NotificationCenterContextValue | undefined>(
-  undefined,
-);
+const NotificationCenterContext = createContext<NotificationCenterContextValue | undefined>(undefined);
 
 function loadStoredNotifications(): AppNotification[] {
   if (typeof window === "undefined") return DEFAULT_NOTIFICATIONS;
@@ -122,19 +120,14 @@ export function NotificationCenterProvider({ children }: { children: React.React
     }
   }, [notifications, mounted]);
 
-  const unreadCount = useMemo(
-    () => notifications.filter((item) => !item.read).length,
-    [notifications],
-  );
+  const unreadCount = useMemo(() => notifications.filter((item) => !item.read).length, [notifications]);
 
   const toggleOpen = useCallback(() => {
     setIsOpen((prev) => !prev);
   }, []);
 
   const markAsRead = useCallback((id: string) => {
-    setNotifications((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, read: true } : item)),
-    );
+    setNotifications((prev) => prev.map((item) => (item.id === id ? { ...item, read: true } : item)));
   }, []);
 
   const markAllAsRead = useCallback(() => {
@@ -199,11 +192,7 @@ export function NotificationCenterProvider({ children }: { children: React.React
     ],
   );
 
-  return (
-    <NotificationCenterContext.Provider value={value}>
-      {children}
-    </NotificationCenterContext.Provider>
-  );
+  return <NotificationCenterContext.Provider value={value}>{children}</NotificationCenterContext.Provider>;
 }
 
 const DEFAULT_CONTEXT_VALUE: NotificationCenterContextValue = {

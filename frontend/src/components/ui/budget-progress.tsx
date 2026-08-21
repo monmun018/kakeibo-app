@@ -13,9 +13,18 @@ type Props = {
 };
 
 const statusClasses: Record<BudgetProgressStatus, { fill: string; badge: string }> = {
-  over: { fill: "bg-[var(--color-error-600)]", badge: "bg-[var(--color-error-50)] text-[var(--color-error-700)]" },
-  warning: { fill: "bg-[var(--color-accent-600)]", badge: "bg-[var(--color-accent-50)] text-[var(--color-accent-900)]" },
-  healthy: { fill: "bg-[var(--color-success-600)]", badge: "bg-[var(--color-success-50)] text-[var(--color-success-700)]" },
+  over: {
+    fill: "bg-[var(--color-error-600)]",
+    badge: "bg-[var(--color-error-50)] text-[var(--color-error-700)]",
+  },
+  warning: {
+    fill: "bg-[var(--color-accent-600)]",
+    badge: "bg-[var(--color-accent-50)] text-[var(--color-accent-900)]",
+  },
+  healthy: {
+    fill: "bg-[var(--color-success-600)]",
+    badge: "bg-[var(--color-success-50)] text-[var(--color-success-700)]",
+  },
 };
 
 export function BudgetProgress({ percentage, status, label, statusLabel, meta, className }: Props) {
@@ -26,8 +35,19 @@ export function BudgetProgress({ percentage, status, label, statusLabel, meta, c
     <div data-ui="budget-progress" className={className}>
       {label || statusLabel ? (
         <div className="flex items-center justify-between gap-3">
-          {label ? <div className="title-sm min-w-0 truncate text-[var(--color-text-strong)]">{label}</div> : <span />}
-          {statusLabel ? <span data-status={status} className={cn("supporting-text rounded-full px-2 py-1 font-bold", statusClasses[status].badge)}>{statusLabel}</span> : null}
+          {label ? (
+            <div className="title-sm min-w-0 truncate text-[var(--color-text-strong)]">{label}</div>
+          ) : (
+            <span />
+          )}
+          {statusLabel ? (
+            <span
+              data-status={status}
+              className={cn("supporting-text rounded-full px-2 py-1 font-bold", statusClasses[status].badge)}
+            >
+              {statusLabel}
+            </span>
+          ) : null}
         </div>
       ) : null}
       <div
@@ -38,7 +58,11 @@ export function BudgetProgress({ percentage, status, label, statusLabel, meta, c
         aria-valuenow={safePercentage}
         className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--color-surface-muted)]"
       >
-        <div data-testid="budget-progress-fill" className={cn("h-full rounded-full", statusClasses[status].fill)} style={{ width: `${width}%` }} />
+        <div
+          data-testid="budget-progress-fill"
+          className={cn("h-full rounded-full", statusClasses[status].fill)}
+          style={{ width: `${width}%` }}
+        />
       </div>
       {meta ? <div className="supporting-text mt-1 text-[var(--color-text-muted)]">{meta}</div> : null}
     </div>
