@@ -300,13 +300,15 @@ select {
   font: inherit;
 }
 
-a {
-  @apply font-semibold;
-  color: var(--color-primary-800);
-}
+@layer base {
+  a {
+    @apply font-semibold;
+    color: var(--color-primary-800);
+  }
 
-a:hover {
-  color: var(--color-primary-900);
+  a:hover {
+    color: var(--color-primary-900);
+  }
 }
 
 code {

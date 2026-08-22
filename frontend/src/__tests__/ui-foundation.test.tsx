@@ -234,11 +234,31 @@ describe("ui foundation primitives", () => {
       const lines = source.split("\n");
       lines.forEach((line, index) => {
         if (line.includes("linear-gradient")) {
-          throw new Error(
-            `Found unexpected linear-gradient in ${relPath}:${index + 1}: ${line.trim()}`,
-          );
+          throw new Error(`Found unexpected linear-gradient in ${relPath}:${index + 1}: ${line.trim()}`);
         }
       });
     }
+  });
+
+  it("layers global anchor typography and color rules in Tailwind base layer so utility classes take precedence", () => {
+    const globalsCss = readFileSync(resolve(process.cwd(), "src/app/globals.css"), "utf8");
+    const toolsPage = readFileSync(resolve(process.cwd(), "src/app/(protected)/tools/page.tsx"), "utf8");
+
+    // Global anchor typography and color rules must be inside @layer base
+    expect(globalsCss).toMatch(
+      /@layer\s+base\s*\{[\s\S]*?\ba\s*\{[\s\S]*?color:\s*var\(--color-primary-800\)/,
+    );
+    expect(globalsCss).toMatch(
+      /@layer\s+base\s*\{[\s\S]*?\ba:hover\s*\{[\s\S]*?color:\s*var\(--color-primary-900\)/,
+    );
+
+    // No unlayered top-level anchor rules outside @layer
+    const strippedLayerBase = globalsCss.replace(/@layer\s+base\s*\{[\s\S]*?\n\}/g, "");
+    expect(strippedLayerBase).not.toMatch(/(?:^|\n)\s*a\s*\{/);
+    expect(strippedLayerBase).not.toMatch(/(?:^|\n)\s*a:hover\s*\{/);
+
+    // Tools CTA buttons must not use !important hacks
+    expect(toolsPage).not.toMatch(/!\s*important/i);
+    expect(toolsPage).not.toMatch(/!\b(?:text|bg|border)-/);
   });
 });
