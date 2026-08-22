@@ -525,6 +525,20 @@ describe("opaque-session auth Route Handlers", () => {
     expectNoStore(response);
   });
 
+  it("clears every supported session-cookie alias so expiry cannot loop back to login", async () => {
+    const response = await sessionExpired(
+      new Request("https://app.example/api/auth/session-expired", {
+        headers: {
+          Cookie: `__Host-kakeibo_session=short; kakeibo_session=short`,
+        },
+      }),
+    );
+
+    const setCookie = response.headers.get("set-cookie");
+    expect(setCookie).toMatch(/kakeibo_session=;/);
+    expect(setCookie).toMatch(/__Host-kakeibo_session=;/);
+  });
+
   it("redirects session-expired to configured origin despite hostile request URL", async () => {
     const response = await sessionExpired(
       new Request("https://evil.example/api/auth/session-expired?next=https://evil.example"),
