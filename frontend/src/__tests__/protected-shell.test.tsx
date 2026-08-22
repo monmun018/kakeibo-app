@@ -13,6 +13,7 @@ import { DashboardClient } from "../features/analytics/components/DashboardClien
 
 let mockPathname = "/dashboard";
 const replaceMock = vi.fn();
+const { navigateToLoginMock } = vi.hoisted(() => ({ navigateToLoginMock: vi.fn() }));
 
 vi.mock("next/link", () => ({
   default: ({
@@ -33,6 +34,8 @@ vi.mock("next/navigation", () => ({
     refresh: vi.fn(),
   }),
 }));
+
+vi.mock("../lib/bff-navigation", () => ({ navigateToLogin: navigateToLoginMock }));
 
 vi.mock("recharts", () => ({
   Area: () => null,
@@ -73,6 +76,7 @@ describe("ProtectedShell", () => {
     qc.setDefaultOptions({ queries: { retry: false } });
     mockPathname = "/dashboard";
     replaceMock.mockReset();
+    navigateToLoginMock.mockReset();
     localStorage.clear();
     document.cookie = "sidebar-collapsed=; Path=/; Max-Age=0";
     vi.stubGlobal(
@@ -160,7 +164,7 @@ describe("ProtectedShell", () => {
       headers: { "Content-Type": "application/json" },
       body: "{}",
     });
-    expect(replaceMock).toHaveBeenCalledWith("/");
+    expect(navigateToLoginMock).toHaveBeenCalledTimes(1);
   });
 
   it.each([

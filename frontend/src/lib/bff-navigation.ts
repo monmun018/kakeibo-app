@@ -1,5 +1,5 @@
 export function navigateToLogin() {
-  window.location.assign("/");
+  window.location.replace("/");
 }
 
 export function navigateToAuthenticatedApp() {

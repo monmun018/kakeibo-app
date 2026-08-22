@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CalendarDays,
@@ -34,6 +34,7 @@ import { NotificationBell } from "./notification-center/NotificationBell";
 import { ViewModeToggle } from "./view-mode-toggle";
 import { useHeaderStore } from "../stores/header-store";
 import { clearQueryCache } from "../lib/query-client";
+import { navigateToLogin } from "../lib/bff-navigation";
 
 export type AppShellPageMetadata = {
   title: string;
@@ -489,7 +490,6 @@ export function AppShell({
   initialSidebarCollapsed?: boolean;
   initialSidebarPreferenceKnown?: boolean;
 }) {
-  const router = useRouter();
   const pathname = usePathname();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
   const [sidebarReady, setSidebarReady] = useState(initialSidebarPreferenceKnown);
@@ -534,8 +534,7 @@ export function AppShell({
       });
       if (!response.ok) return;
       clearQueryCache();
-      router.replace("/");
-      router.refresh();
+      navigateToLogin();
     } catch {
       // Keep the current shell usable when logout could not be confirmed.
     } finally {
