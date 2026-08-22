@@ -153,7 +153,7 @@ export const translations: Record<Locale, Record<string, any>> = {
     navGroups: {
       overview: "Overview",
       ledger: "Ledger",
-      tools: "Import & OCR",
+      tools: "Tools",
       system: "System",
     },
     dashboardOverview: {
@@ -219,7 +219,7 @@ export const translations: Record<Locale, Record<string, any>> = {
       transactions: "Transactions",
       importPdf: "Import PDF",
       receiptOcr: "Receipt OCR",
-      importAndOcr: "Import & OCR",
+      importAndOcr: "Tools",
       importStatement: "Import statement",
       scanReceipt: "Scan receipt",
       settings: "Settings",
@@ -1394,7 +1394,7 @@ export const translations: Record<Locale, Record<string, any>> = {
     navGroups: {
       overview: "概要",
       ledger: "台帳",
-      tools: "インポート & OCR",
+      tools: "ツール",
       system: "システム",
     },
     dashboardOverview: {
@@ -1460,7 +1460,7 @@ export const translations: Record<Locale, Record<string, any>> = {
       transactions: "取引",
       importPdf: "PDFインポート",
       receiptOcr: "レシートOCR",
-      importAndOcr: "インポート & OCR",
+      importAndOcr: "ツール",
       importStatement: "明細をインポート",
       scanReceipt: "レシートをスキャン",
       settings: "設定",
@@ -2624,7 +2624,7 @@ export const translations: Record<Locale, Record<string, any>> = {
     navGroups: {
       overview: "Tổng quan",
       ledger: "Sổ cái",
-      tools: "Nhập liệu & OCR",
+      tools: "Công cụ",
       system: "Hệ thống",
     },
     dashboardOverview: {
@@ -2690,7 +2690,7 @@ export const translations: Record<Locale, Record<string, any>> = {
       transactions: "Giao dịch",
       importPdf: "Nhập PDF",
       receiptOcr: "OCR hóa đơn",
-      importAndOcr: "Nhập liệu & OCR",
+      importAndOcr: "Công cụ",
       importStatement: "Nhập sao kê",
       scanReceipt: "Quét hóa đơn",
       settings: "Cài đặt",

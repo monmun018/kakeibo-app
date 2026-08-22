@@ -352,7 +352,7 @@ describe("Profile & Settings Feature Integration", () => {
 
       await waitFor(() => {
         const topHeader = screen.getByTestId("app-shell-top-header");
-        expect(within(topHeader).getByRole("heading", { name: /import & ocr|công cụ/i })).toBeInTheDocument();
+        expect(within(topHeader).getByRole("heading", { name: /tools|công cụ/i })).toBeInTheDocument();
       });
       expect(screen.getByText("Import statement")).toBeInTheDocument();
       expect(screen.getByText("Scan receipt")).toBeInTheDocument();

@@ -19,8 +19,8 @@ vi.mock("../components/i18n-provider", () => ({
     t: (key: string) =>
       (
         ({
-          "navGroups.tools": "Import & OCR",
-          "nav.importAndOcr": "Import & OCR",
+          "navGroups.tools": "Công cụ",
+          "nav.importAndOcr": "Công cụ",
           "nav.tools": "Tools",
           "nav.importStatement": "Import statement",
           "nav.scanReceipt": "Scan receipt",
@@ -47,7 +47,7 @@ describe("Import and OCR presentation", () => {
         <ToolsLandingPage />
       </AppShell>,
     );
-    expect(screen.getByRole("heading", { name: "Import & OCR" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Công cụ" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Import statement" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Scan receipt" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Start import" })).toHaveAttribute(
@@ -66,6 +66,11 @@ describe("Import and OCR presentation", () => {
     expect(screen.getByRole("link", { name: "Import history" })).toHaveAttribute(
       "href",
       "/tools/import-pdf/history",
+    );
+    expect(screen.getByRole("link", { name: /Công cụ/ })).toHaveAttribute("href", "/tools");
+    expect(screen.getByRole("link", { name: /Nhập sao kê/ })).toHaveAttribute(
+      "href",
+      "/tools/import-pdf",
     );
   });
 
