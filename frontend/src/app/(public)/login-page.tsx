@@ -2,7 +2,7 @@
 
 import React, { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Noto_Sans_JP, Plus_Jakarta_Sans } from "next/font/google";
-import { useRouter } from "next/navigation";
+import { navigateToAuthenticatedApp } from "../../lib/bff-navigation";
 import { useI18n } from "../../components/i18n-provider";
 import { ApiRequestError, apiRequestError, localizedFetch } from "../../lib/api-error";
 import { clearQueryCache } from "../../lib/query-client";
@@ -136,7 +136,6 @@ function BrandMark() {
 
 export default function LoginPage() {
   const { lang, setLang, t } = useI18n();
-  const router = useRouter();
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
   const googleAuthLockedRef = useRef(false);
   const alertRef = useRef<HTMLDivElement | null>(null);
@@ -211,7 +210,7 @@ export default function LoginPage() {
               const auth = payload as Partial<AuthResponse>;
               if (auth.authenticated !== true) throw new Error(t("auth.requestFailed"));
               clearQueryCache();
-              router.replace("/transactions/new");
+              navigateToAuthenticatedApp();
             } catch (error: unknown) {
               googleAuthLockedRef.current = false;
               setFeedback(toAuthFeedback(error, "google"));
@@ -253,7 +252,7 @@ export default function LoginPage() {
     return () => {
       cancelled = true;
     };
-  }, [googleClientId, googleRetryVersion, lang, mode, router, t]);
+  }, [googleClientId, googleRetryVersion, lang, mode, t]);
 
   const handleAuth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -291,7 +290,7 @@ export default function LoginPage() {
       if (auth.authenticated !== true) throw new Error(t("auth.requestFailed"));
       clearQueryCache();
       setPassword("");
-      router.replace("/transactions/new");
+      navigateToAuthenticatedApp();
     } catch (error: unknown) {
       setFeedback(toAuthFeedback(error, "password"));
     } finally {

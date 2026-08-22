@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import LoginPage from "../app/(public)/login-page";
 
-const replaceMock = vi.fn();
+const { navigateToAuthenticatedAppMock } = vi.hoisted(() => ({
+  navigateToAuthenticatedAppMock: vi.fn(),
+}));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: replaceMock }),
+vi.mock("../lib/bff-navigation", () => ({
+  navigateToAuthenticatedApp: navigateToAuthenticatedAppMock,
 }));
 
 vi.mock("next/font/google", () => ({
@@ -18,7 +20,7 @@ vi.mock("next/font/google", () => ({
 describe("LoginPage", () => {
   beforeEach(() => {
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "";
-    replaceMock.mockReset();
+    navigateToAuthenticatedAppMock.mockReset();
     localStorage.clear();
     delete window.google;
     vi.restoreAllMocks();
@@ -149,7 +151,7 @@ describe("LoginPage", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem("accessToken")).toBeNull();
     expect(localStorage.getItem("refreshToken")).toBeNull();
-    expect(replaceMock).toHaveBeenCalledWith("/transactions/new");
+    expect(navigateToAuthenticatedAppMock).toHaveBeenCalledTimes(1);
   });
 
   it("deduplicates an in-flight Google callback and keeps success locked", async () => {
@@ -186,7 +188,7 @@ describe("LoginPage", () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     resolveFetch({ ok: true, text: async () => JSON.stringify({ authenticated: true }) });
-    await waitFor(() => expect(replaceMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(navigateToAuthenticatedAppMock).toHaveBeenCalledTimes(1));
     act(() => {
       void callback?.({ credential: "after-success" });
     });
@@ -226,7 +228,7 @@ describe("LoginPage", () => {
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(replaceMock).toHaveBeenCalledTimes(1);
+    expect(navigateToAuthenticatedAppMock).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -270,7 +272,7 @@ describe("LoginPage", () => {
         locale: "en",
       });
     }
-    expect(replaceMock).toHaveBeenCalledWith("/transactions/new");
+    expect(navigateToAuthenticatedAppMock).toHaveBeenCalledTimes(1);
   });
 
   it("offers both duplicate-email recovery actions and preserves the email for login", async () => {
