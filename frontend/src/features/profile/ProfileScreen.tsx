@@ -124,7 +124,7 @@ export function ProfileScreen() {
         </div>
       )}
 
-      <section className="rounded-[16px] bg-[linear-gradient(135deg,var(--color-primary-900)_0%,var(--color-primary-600)_100%)] px-5 py-5 text-white shadow-[0_10px_28px_rgba(18,97,79,0.2)]">
+      <section className="rounded-[16px] bg-[var(--color-primary-900)] px-5 py-5 text-white shadow-[0_10px_28px_rgba(18,97,79,0.2)]">
         <div className="flex items-center gap-4">
           <div className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-white/30 bg-white/15 text-lg font-extrabold">
             {heroName.slice(0, 1).toUpperCase()}
@@ -222,7 +222,7 @@ export function ProfileScreen() {
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="label-lg rounded-[10px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 py-2.5 text-white shadow-[var(--shadow-button-primary)] transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-70"
+                className="label-lg rounded-[10px] bg-[var(--color-primary-800)] px-4 py-2.5 text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {savingProfile ? t("common.loading") : t("profile.saveProfile")}
               </button>

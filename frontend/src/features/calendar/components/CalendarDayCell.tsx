@@ -78,7 +78,7 @@ export function CalendarDayCell({
 
   const dayNumberClass = `inline-flex items-center justify-center rounded-full font-bold tracking-[var(--tracking-medium)] ${
     isToday
-      ? "bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[var(--shadow-button-primary)]"
+      ? "bg-[var(--color-primary-800)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)]"
       : "text-[var(--color-text-strong)]"
   }`;
 

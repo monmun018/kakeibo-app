@@ -180,7 +180,7 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
             className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-[12px] px-1 py-1 text-[11px] font-bold text-[var(--brand-strong)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
             aria-expanded={openSheet === "add"}
           >
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[var(--shadow-button-primary)]">
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-primary-800)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)]">
               <Plus className="h-5 w-5" aria-hidden="true" />
             </span>
             <span>{t("shell.add")}</span>

@@ -23,20 +23,20 @@ function EntryCard({
 }) {
   return (
     <Surface variant="interactive" padding="lg" className="flex flex-col justify-between gap-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-bold text-[var(--color-text-strong)]">{title}</h2>
-          <p className="mt-1.5 text-sm text-[var(--color-text-muted)]">{description}</p>
-        </div>
+      <div className="flex items-start gap-4">
         <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[var(--color-primary-800)]">
           {icon}
         </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-bold text-[var(--color-text-strong)]">{title}</h2>
+          <p className="mt-1.5 text-sm text-[var(--color-text-muted)]">{description}</p>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href={href}
-          className="inline-flex h-9 items-center rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-3.5 text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-95"
+          className="inline-flex h-9 items-center rounded-[12px] bg-[var(--color-primary-800)] px-3.5 text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)]"
         >
           {label}
         </Link>

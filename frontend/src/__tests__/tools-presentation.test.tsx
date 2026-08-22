@@ -89,4 +89,24 @@ describe("Import and OCR presentation", () => {
     expect(source).toMatch(/EmptyState/);
     expect(source).not.toMatch(/border-(slate|rose)-|bg-(slate|blue|rose)-|text-(slate|sky|rose)-/);
   });
+
+  it("renders EntryCard icon before the title and description with solid CTA styling and 6 tools", () => {
+    render(<ToolsLandingPage />);
+    const headings = screen.getAllByRole("heading", { level: 2 });
+    expect(headings.length).toBe(6);
+
+    headings.forEach((heading) => {
+      const topSection = heading.parentElement?.parentElement;
+      expect(topSection).not.toBeNull();
+      const iconSpan = topSection?.querySelector("span > svg")?.parentElement;
+      expect(iconSpan).not.toBeNull();
+      // Icon must precede heading in DOM tree
+      const position = iconSpan!.compareDocumentPosition(heading);
+      expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/tools/page.tsx"), "utf8");
+    expect(source).not.toContain("linear-gradient");
+    expect(source).toContain("bg-[var(--color-primary-800)]");
+  });
 });
