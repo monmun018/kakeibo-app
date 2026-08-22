@@ -68,7 +68,7 @@ describe("Import and OCR presentation", () => {
       "/tools/import-pdf/history",
     );
     expect(screen.getByRole("link", { name: /Công cụ/ })).toHaveAttribute("href", "/tools");
-    expect(screen.getByRole("link", { name: /Nhập sao kê/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Import statement/ })).toHaveAttribute(
       "href",
       "/tools/import-pdf",
     );

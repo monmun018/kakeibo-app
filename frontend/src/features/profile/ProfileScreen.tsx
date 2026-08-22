@@ -124,15 +124,15 @@ export function ProfileScreen() {
         </div>
       )}
 
-      <section className="rounded-[16px] bg-[var(--color-primary-900)] px-5 py-5 text-white shadow-[0_10px_28px_rgba(18,97,79,0.2)]">
+      <section className="rounded-[16px] bg-[var(--color-primary-900)] px-5 py-5 text-[var(--color-text-inverse)] shadow-[0_10px_28px_rgba(18,97,79,0.2)]">
         <div className="flex items-center gap-4">
           <div className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-white/30 bg-white/15 text-lg font-extrabold">
             {heroName.slice(0, 1).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="headline-sm truncate text-white">{heroName}</p>
-            <p className="body-sm mt-1 truncate text-white/76">{heroEmail}</p>
-            <span className="label-md mt-2 inline-flex rounded-full bg-white/14 px-3 py-1 text-white/88">
+            <p className="headline-sm truncate text-[var(--color-text-inverse)]">{heroName}</p>
+            <p className="body-sm mt-1 truncate text-[var(--color-text-inverse)]/76">{heroEmail}</p>
+            <span className="label-md mt-2 inline-flex rounded-full bg-white/14 px-3 py-1 text-[var(--color-text-inverse)]/88">
               {profileBadge}
             </span>
           </div>
@@ -143,7 +143,7 @@ export function ProfileScreen() {
                 .getElementById("profile-display-name")
                 ?.scrollIntoView({ behavior: "smooth", block: "center" })
             }
-            className="label-lg inline-flex rounded-[10px] border border-white/30 px-3 py-2 text-white transition hover:bg-white/10"
+            className="label-lg inline-flex rounded-[10px] border border-white/30 px-3 py-2 text-[var(--color-text-inverse)] transition hover:bg-white/10"
           >
             {t("profile.saveProfile")}
           </button>

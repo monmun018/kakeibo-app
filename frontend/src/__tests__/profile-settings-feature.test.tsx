@@ -125,6 +125,32 @@ describe("Profile & Settings Feature Integration", () => {
       expect(screen.getAllByText("user@example.com")[0]).toBeInTheDocument();
     });
 
+    it("uses the inverse text token throughout the profile hero", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(JSON.stringify(mockProfile), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
+      );
+
+      renderWithShell(<ProfileScreen />);
+
+      const heroName = await screen.findByText("Nguyễn Văn A");
+      const hero = heroName.closest("section");
+      expect(hero).not.toBeNull();
+      expect(hero).toHaveClass("text-[var(--color-text-inverse)]");
+      expect(heroName).toHaveClass("text-[var(--color-text-inverse)]");
+      expect(within(hero!).getByText("user@example.com")).toHaveClass(
+        "text-[var(--color-text-inverse)]/76",
+      );
+      expect(within(hero!).getByRole("button", { name: /save profile/i })).toHaveClass(
+        "text-[var(--color-text-inverse)]",
+      );
+    });
+
     it("updates display name through useUpdateProfileMutation", async () => {
       const user = userEvent.setup();
       const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {

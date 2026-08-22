@@ -9,24 +9,36 @@ type ReceiptOcrBreadcrumbLabels = {
   receiptPrefix: string;
 };
 
+export type ImportPdfBreadcrumbLabels = {
+  tools: string;
+  tool: string;
+  overview: string;
+  start: string;
+  history: string;
+  detail: string;
+};
+
 export function transactionsBreadcrumb(level: "list"): Crumb[] {
   const base: Crumb[] = [{ label: "Transactions", href: "/transactions" }];
   if (level === "list") return [...base, { label: "List" }];
   return base;
 }
 
-export function importPdfBreadcrumb(level: "overview" | "start" | "history" | "detail"): Crumb[] {
+export function importPdfBreadcrumb(
+  level: "overview" | "start" | "history" | "detail",
+  labels: ImportPdfBreadcrumbLabels,
+): Crumb[] {
   const base: Crumb[] = [
-    { label: "Công cụ", href: "/tools", icon: Wrench },
-    { label: "Nhập sao kê", href: "/tools/import-pdf", icon: FileStack },
+    { label: labels.tools, href: "/tools", icon: Wrench },
+    { label: labels.tool, href: "/tools/import-pdf", icon: FileStack },
   ];
-  if (level === "overview") return [...base, { label: "Tổng quan" }];
-  if (level === "start") return [...base, { label: "Bắt đầu nhập" }];
-  if (level === "history") return [...base, { label: "Lịch sử nhập" }];
+  if (level === "overview") return [...base, { label: labels.overview }];
+  if (level === "start") return [...base, { label: labels.start }];
+  if (level === "history") return [...base, { label: labels.history }];
   return [
     ...base,
-    { label: "Lịch sử nhập", href: "/tools/import-pdf/history" },
-    { label: "Chi tiết tệp" },
+    { label: labels.history, href: "/tools/import-pdf/history" },
+    { label: labels.detail },
   ];
 }
 

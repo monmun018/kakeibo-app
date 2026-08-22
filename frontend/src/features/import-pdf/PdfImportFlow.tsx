@@ -148,7 +148,16 @@ export function PdfImportFlow() {
       description="Upload, review, resolve issues, and confirm before adding transactions."
       showRouteBreadcrumb={false}
     >
-      <Breadcrumb items={importPdfBreadcrumb("start")} />
+      <Breadcrumb
+        items={importPdfBreadcrumb("start", {
+          tools: t("navGroups.tools"),
+          tool: t("nav.importStatement"),
+          overview: t("navGroups.overview"),
+          start: t("toolsPage.startImport"),
+          history: t("toolsPage.importHistory"),
+          detail: t("shell.detail"),
+        })}
+      />
       <TransactionsSecondaryNav />
 
       {result ? (

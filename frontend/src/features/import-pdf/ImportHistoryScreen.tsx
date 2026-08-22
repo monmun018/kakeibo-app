@@ -74,7 +74,16 @@ export function ImportHistoryScreen() {
           </>
         }
       />
-      <Breadcrumb items={importPdfBreadcrumb("history")} />
+      <Breadcrumb
+        items={importPdfBreadcrumb("history", {
+          tools: t("navGroups.tools"),
+          tool: t("nav.importStatement"),
+          overview: t("navGroups.overview"),
+          start: t("toolsPage.startImport"),
+          history: t("toolsPage.importHistory"),
+          detail: t("shell.detail"),
+        })}
+      />
       <TransactionsSecondaryNav />
 
       {error ? (
