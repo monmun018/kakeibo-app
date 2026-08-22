@@ -20,7 +20,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => {
       const value =
-        name === "__Host-kakeibo_session"
+        name === "kakeibo_session"
           ? mocks.cookieValue
           : name === "sidebar-collapsed"
             ? mocks.sidebarValue

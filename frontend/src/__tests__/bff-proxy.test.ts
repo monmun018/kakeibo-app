@@ -13,7 +13,7 @@ const context = (path: string[]) => ({ params: Promise.resolve({ path }) });
 const request = (path: string, init: RequestInit = {}) =>
   new Request(`https://app.example/api/bff/${path}`, {
     ...init,
-    headers: { Cookie: `__Host-kakeibo_session=${sessionId}`, ...init.headers },
+    headers: { Cookie: `kakeibo_session=${sessionId}`, ...init.headers },
   });
 
 describe("business BFF allowlist", () => {
@@ -359,7 +359,7 @@ describe("business BFF route", () => {
   it("rejects a malformed session cookie", async () => {
     const response = await GET(
       new Request("https://app.example/api/bff/accounts", {
-        headers: { Cookie: "__Host-kakeibo_session=short" },
+    headers: { Cookie: "kakeibo_session=short" },
       }),
       context(["accounts"]),
     );

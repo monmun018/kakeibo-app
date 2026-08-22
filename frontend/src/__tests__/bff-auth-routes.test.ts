@@ -17,6 +17,7 @@ import { POST as logout } from "../app/api/auth/logout/route";
 import { GET as session } from "../app/api/auth/session/route";
 import { GET as sessionExpired } from "../app/api/auth/session-expired/route";
 import { GET as sessionUnavailable } from "../app/api/auth/session-unavailable/route";
+import { sessionIdFrom } from "../app/api/auth/shared";
 
 const tokenResponse = {
   userId: "6e7ba9b4-90f0-41cd-9c60-85d870640ede",
@@ -124,7 +125,7 @@ describe("opaque-session auth Route Handlers", () => {
         }),
     );
     const response = await logout(
-      mutation("/api/auth/logout", {}, { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` }),
+      mutation("/api/auth/logout", {}, { Cookie: `kakeibo_session=${"A".repeat(43)}` }),
     );
     expect(response.status).toBe(204);
     expect(sessionMocks.delete).toHaveBeenCalledWith("A".repeat(43));
@@ -448,7 +449,7 @@ describe("opaque-session auth Route Handlers", () => {
   it("revokes the stored refresh token and always removes the local session and cookie", async () => {
     sessionMocks.read.mockResolvedValue({ ...tokenResponse, tokenVersion: 0, createdAt: 1, lastSeenAt: 1 });
     const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
-    const request = mutation("/api/auth/logout", {}, { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` });
+    const request = mutation("/api/auth/logout", {}, { Cookie: `kakeibo_session=${"A".repeat(43)}` });
 
     const response = await logout(request);
 
@@ -465,7 +466,7 @@ describe("opaque-session auth Route Handlers", () => {
 
   it("expires the cookie even when the local session store read fails", async () => {
     sessionMocks.read.mockRejectedValue(new Error("redis unavailable"));
-    const request = mutation("/api/auth/logout", {}, { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` });
+    const request = mutation("/api/auth/logout", {}, { Cookie: `kakeibo_session=${"A".repeat(43)}` });
 
     const response = await logout(request);
 
@@ -480,10 +481,10 @@ describe("opaque-session auth Route Handlers", () => {
       .mockResolvedValueOnce({ userId: "u", refreshToken: "private" })
       .mockResolvedValueOnce(null);
     const valid = new Request("https://app.example/api/auth/session", {
-      headers: { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` },
+      headers: { Cookie: `kakeibo_session=${"A".repeat(43)}` },
     });
     const stale = new Request("https://app.example/api/auth/session", {
-      headers: { Cookie: `__Host-kakeibo_session=${"B".repeat(43)}` },
+      headers: { Cookie: `kakeibo_session=${"B".repeat(43)}` },
     });
 
     const authenticated = await session(valid);
@@ -498,7 +499,7 @@ describe("opaque-session auth Route Handlers", () => {
   it("returns a sanitized recoverable session status on store failure", async () => {
     sessionMocks.read.mockRejectedValue(new Error("redis details"));
     const request = new Request("https://app.example/api/auth/session", {
-      headers: { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` },
+      headers: { Cookie: `kakeibo_session=${"A".repeat(43)}` },
     });
 
     const response = await session(request);
@@ -513,7 +514,7 @@ describe("opaque-session auth Route Handlers", () => {
     const fetcher = vi.spyOn(globalThis, "fetch");
     const response = await sessionExpired(
       new Request("https://app.example/api/auth/session-expired?next=https://evil.example", {
-        headers: { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` },
+        headers: { Cookie: `kakeibo_session=${"A".repeat(43)}` },
       }),
     );
 
@@ -525,18 +526,12 @@ describe("opaque-session auth Route Handlers", () => {
     expectNoStore(response);
   });
 
-  it("clears every supported session-cookie alias so expiry cannot loop back to login", async () => {
-    const response = await sessionExpired(
-      new Request("https://app.example/api/auth/session-expired", {
-        headers: {
-          Cookie: `__Host-kakeibo_session=short; kakeibo_session=short`,
-        },
-      }),
-    );
+  it("ignores the legacy host-prefixed cookie when reading the canonical session", () => {
+    const request = new Request("https://app.example/api/auth/session", {
+      headers: { Cookie: `__Host-kakeibo_session=${"A".repeat(43)}` },
+    });
 
-    const setCookie = response.headers.get("set-cookie");
-    expect(setCookie).toMatch(/kakeibo_session=;/);
-    expect(setCookie).toMatch(/__Host-kakeibo_session=;/);
+    expect(sessionIdFrom(request)).toBeNull();
   });
 
   it("redirects session-expired to configured origin despite hostile request URL", async () => {

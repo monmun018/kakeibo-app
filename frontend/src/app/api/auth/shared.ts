@@ -3,12 +3,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 
 import type { TokenSet } from "../../../auth/auth-types";
-import {
-  SESSION_COOKIE_NAMES,
-  SESSION_COOKIE_NAME,
-  isValidSessionId,
-  sessionCookieOptions,
-} from "../../../auth/cookie";
+import { SESSION_COOKIE_NAME, isValidSessionId, sessionCookieOptions } from "../../../auth/cookie";
 import { sessionService } from "../../../auth/session-service";
 import { assertSameOriginMutation } from "../security";
 import { JSON_BODY_LIMIT, readBoundedBody } from "../bff/body-limits";
@@ -63,21 +58,17 @@ export function sessionIdFrom(request: Request): string | null {
       .get("cookie")
       ?.split(";")
       .map((part) => part.trim()) || [];
-  const found = parts.find((part) =>
-    SESSION_COOKIE_NAMES.some((cookieName) => part.startsWith(`${cookieName}=`)),
-  );
+  const found = parts.find((part) => part.startsWith(`${SESSION_COOKIE_NAME}=`));
   if (!found) return null;
   const raw = found.split("=").slice(1).join("=");
   return isValidSessionId(raw) ? raw : null;
 }
 
 export function expireSessionCookie(response: NextResponse): void {
-  for (const cookieName of SESSION_COOKIE_NAMES) {
-    response.cookies.set(cookieName, "", {
-      ...cookieOptions(),
-      maxAge: 0,
-    });
-  }
+  response.cookies.set(SESSION_COOKIE_NAME, "", {
+    ...cookieOptions(),
+    maxAge: 0,
+  });
 }
 
 function privateAuthResponse(value: unknown): value is PrivateAuthResponse {

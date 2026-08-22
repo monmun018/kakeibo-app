@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => {
-      if (name === "__Host-kakeibo_session" || name === "kakeibo_session") {
+      if (name === "kakeibo_session") {
         return mocks.cookieValue ? { value: mocks.cookieValue } : undefined;
       }
       return undefined;
