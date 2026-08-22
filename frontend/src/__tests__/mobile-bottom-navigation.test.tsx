@@ -59,7 +59,7 @@ describe("MobileBottomNavigation", () => {
     await user.click(screen.getByRole("button", { name: /^more$/i }));
 
     const dialog = screen.getByRole("dialog", { name: /^more$/i });
-    for (const label of ["Accounts", "Budgets", "Import & OCR", "Settings"]) {
+    for (const label of ["Accounts", "Budgets", "Tools", "Settings"]) {
       expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
     }
     expect(dialog).toBeInTheDocument();

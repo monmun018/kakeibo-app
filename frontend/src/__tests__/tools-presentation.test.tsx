@@ -19,8 +19,8 @@ vi.mock("../components/i18n-provider", () => ({
     t: (key: string) =>
       (
         ({
-          "navGroups.tools": "Import & OCR",
-          "nav.importAndOcr": "Import & OCR",
+          "navGroups.tools": "Công cụ",
+          "nav.importAndOcr": "Công cụ",
           "nav.tools": "Tools",
           "nav.importStatement": "Import statement",
           "nav.scanReceipt": "Scan receipt",
@@ -47,7 +47,7 @@ describe("Import and OCR presentation", () => {
         <ToolsLandingPage />
       </AppShell>,
     );
-    expect(screen.getByRole("heading", { name: "Import & OCR" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Công cụ" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Import statement" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Scan receipt" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Start import" })).toHaveAttribute(
@@ -66,6 +66,11 @@ describe("Import and OCR presentation", () => {
     expect(screen.getByRole("link", { name: "Import history" })).toHaveAttribute(
       "href",
       "/tools/import-pdf/history",
+    );
+    expect(screen.getByRole("link", { name: /Công cụ/ })).toHaveAttribute("href", "/tools");
+    expect(screen.getByRole("link", { name: /Import statement/ })).toHaveAttribute(
+      "href",
+      "/tools/import-pdf",
     );
   });
 
@@ -88,5 +93,25 @@ describe("Import and OCR presentation", () => {
     expect(source).toMatch(/LoadingState/);
     expect(source).toMatch(/EmptyState/);
     expect(source).not.toMatch(/border-(slate|rose)-|bg-(slate|blue|rose)-|text-(slate|sky|rose)-/);
+  });
+
+  it("renders EntryCard icon before the title and description with solid CTA styling and 6 tools", () => {
+    render(<ToolsLandingPage />);
+    const headings = screen.getAllByRole("heading", { level: 2 });
+    expect(headings.length).toBe(6);
+
+    headings.forEach((heading) => {
+      const topSection = heading.parentElement?.parentElement;
+      expect(topSection).not.toBeNull();
+      const iconSpan = topSection?.querySelector("span > svg")?.parentElement;
+      expect(iconSpan).not.toBeNull();
+      // Icon must precede heading in DOM tree
+      const position = iconSpan!.compareDocumentPosition(heading);
+      expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/tools/page.tsx"), "utf8");
+    expect(source).not.toContain("linear-gradient");
+    expect(source).toContain("bg-[var(--color-primary-800)]");
   });
 });

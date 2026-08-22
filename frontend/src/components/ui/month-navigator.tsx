@@ -75,7 +75,7 @@ function MonthYearPickerPanel({
               className={cn(
                 "inline-flex h-10 items-center justify-center rounded-[10px] text-[13px] font-semibold transition",
                 isSelected
-                  ? "bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[var(--shadow-button-primary)]"
+                  ? "bg-[var(--color-primary-800)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)]"
                   : isThisMonth
                     ? "border border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)] dark:border-[var(--color-primary-700)] dark:bg-[var(--color-primary-950)] dark:text-[var(--color-primary-200)]"
                     : "text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]",

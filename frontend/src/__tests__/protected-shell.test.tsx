@@ -142,7 +142,7 @@ describe("ProtectedShell", () => {
     );
 
     await waitFor(() => expect(screen.getByText("Body")).toBeInTheDocument());
-    expect(screen.getByRole("link", { name: /import & ocr/i })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /tools|công cụ/i })).toHaveAttribute("aria-current", "page");
   });
 
   it("logs out through the BFF without reading browser tokens", async () => {

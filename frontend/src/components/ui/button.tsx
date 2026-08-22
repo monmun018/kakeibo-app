@@ -19,7 +19,7 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "border-transparent bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] hover:brightness-[0.98]",
+    "border-transparent bg-[var(--color-primary-800)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] hover:bg-[var(--color-primary-900)]",
   secondary:
     "border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-[var(--shadow-button-secondary)] hover:bg-[var(--color-surface-raised)] hover:border-[var(--color-border-strong)]",
   danger:

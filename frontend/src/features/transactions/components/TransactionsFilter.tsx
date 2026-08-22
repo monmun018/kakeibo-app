@@ -117,7 +117,7 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
         </button>
         <button
           type="button"
-          className="rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 py-2 text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary-500)]"
+          className="rounded-[12px] bg-[var(--color-primary-800)] px-4 py-2 text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary-500)]"
           onClick={() => onApply({ choice, from, to, type })}
         >
           {t("filters.apply")}

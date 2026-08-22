@@ -63,7 +63,16 @@ export function ImportHistoryDetailScreen() {
           </Link>
         }
       />
-      <Breadcrumb items={importPdfBreadcrumb("detail")} />
+      <Breadcrumb
+        items={importPdfBreadcrumb("detail", {
+          tools: t("navGroups.tools"),
+          tool: t("nav.importStatement"),
+          overview: t("navGroups.overview"),
+          start: t("toolsPage.startImport"),
+          history: t("toolsPage.importHistory"),
+          detail: t("shell.detail"),
+        })}
+      />
       <TransactionsSecondaryNav />
 
       {loading ? <LoadingState label="Loading import detail…" /> : null}

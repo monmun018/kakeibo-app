@@ -462,7 +462,7 @@ export function TransactionsScreen() {
       actions: (
         <Link
           href="/transactions/new"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[var(--color-primary-800)] text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] sm:w-auto sm:px-4"
         >
           <Plus className="h-4 w-4 shrink-0" />
           <span className="hidden sm:inline">{t("transactions.buttons.add")}</span>
@@ -987,7 +987,7 @@ export function TransactionsScreen() {
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="rounded-lg bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:brightness-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
+                        className="rounded-lg bg-[var(--color-primary-800)] px-4 py-2 text-sm font-semibold text-[var(--color-text-inverse)] shadow-sm transition hover:bg-[var(--color-primary-900)] disabled:cursor-not-allowed disabled:opacity-70"
                       >
                         {submitting
                           ? editing

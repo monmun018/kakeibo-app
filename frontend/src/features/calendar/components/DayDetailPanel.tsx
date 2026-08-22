@@ -162,7 +162,7 @@ export function DayDetailPanel({
             <button
               type="button"
               onClick={onAdd}
-              className="label-lg inline-flex h-10 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98]"
+              className="label-lg inline-flex h-10 items-center gap-2 rounded-[12px] bg-[var(--color-primary-800)] px-4 text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)]"
             >
               <Plus className="h-4 w-4" />
               {labels.addLabel}
