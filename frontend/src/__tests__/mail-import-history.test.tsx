@@ -281,4 +281,37 @@ describe("Mail import history screen", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     expect(screen.getAllByText("run-1").length).toBeGreaterThan(0);
   });
+
+  it("omits standalone page header, shell wrapper, and back link when embedded=true", async () => {
+    api.listRuns.mockResolvedValue({
+      items: [
+        {
+          id: "run-embedded-1",
+          range: "2w",
+          status: "SUCCEEDED",
+          attemptCount: 1,
+          createdAt: "2026-08-20T10:00:00.000Z",
+          updatedAt: "2026-08-20T10:05:00.000Z",
+        },
+      ],
+      page: 0,
+      size: 20,
+    });
+
+    render(<MailImportHistoryScreen embedded />);
+
+    const items = await screen.findAllByText("run-embedded-1");
+    expect(items.length).toBeGreaterThan(0);
+    expect(screen.queryByText("Review past email imports and their status.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Back to review queue" })).not.toBeInTheDocument();
+  });
+
+  it("omits back link in empty state when embedded=true", async () => {
+    api.listRuns.mockResolvedValue({ items: [], page: 0, size: 20 });
+
+    render(<MailImportHistoryScreen embedded />);
+
+    expect(await screen.findByText("No import runs yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Back to review queue" })).not.toBeInTheDocument();
+  });
 });

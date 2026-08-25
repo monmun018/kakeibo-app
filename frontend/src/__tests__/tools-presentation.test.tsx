@@ -84,6 +84,21 @@ describe("Import and OCR presentation", () => {
     expect(navigationSource).not.toContain('href: "/tools/mail-import"');
   });
 
+  it("removes secondary history action from Mail Import card only while keeping other tool history actions", () => {
+    render(<ToolsLandingPage />);
+    const mailImportStartLink = screen.getByRole("link", { name: "mailImport.onboarding.startRun" });
+    expect(mailImportStartLink).toHaveAttribute("href", "/tools/mail-import");
+
+    const allLinks = screen.getAllByRole("link");
+    const mailHistoryLinks = allLinks.filter(
+      (link) => link.getAttribute("href") === "/tools/mail-import/history",
+    );
+    expect(mailHistoryLinks).toHaveLength(0);
+
+    const pdfHistoryLink = screen.getByRole("link", { name: "Import history" });
+    expect(pdfHistoryLink).toHaveAttribute("href", "/tools/import-pdf/history");
+  });
+
   it("uses shared async states and semantic tokens in the OCR inbox", () => {
     const source = readFileSync(
       resolve(process.cwd(), "src/features/receipts/ReceiptInboxScreen.tsx"),

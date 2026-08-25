@@ -32,7 +32,11 @@ function formatDateTime(value: string, locale: string): string {
   return date.toLocaleString(locale);
 }
 
-export function MailImportHistoryScreen() {
+export type MailImportHistoryScreenProps = {
+  embedded?: boolean;
+};
+
+export function MailImportHistoryScreen({ embedded = false }: MailImportHistoryScreenProps = {}) {
   const { lang, t } = useI18n();
   const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
   const [items, setItems] = useState<MailImportRun[]>([]);
@@ -70,19 +74,8 @@ export function MailImportHistoryScreen() {
     void loadHistory(0);
   }, [loadHistory]);
 
-  return (
-    <ProtectedShell title={t("mailImport.history.title")} hideContentHeader>
-      <PageHeader
-        eyebrow={t("mailImport.title")}
-        title={t("mailImport.history.title")}
-        description={t("mailImport.history.description")}
-        actions={
-          <Link href="/tools/mail-import" className="inline-flex">
-            <Button variant="secondary">{t("mailImport.history.backToQueue")}</Button>
-          </Link>
-        }
-      />
-
+  const content = (
+    <>
       <div className="space-y-4">
         {error && items.length > 0 ? (
           <ErrorState
@@ -112,9 +105,11 @@ export function MailImportHistoryScreen() {
             title={t("mailImport.history.empty")}
             description={t("mailImport.history.emptyDescription")}
             action={
-              <Link href="/tools/mail-import" className="inline-flex">
-                <Button variant="primary">{t("mailImport.history.backToQueue")}</Button>
-              </Link>
+              embedded ? undefined : (
+                <Link href="/tools/mail-import" className="inline-flex">
+                  <Button variant="primary">{t("mailImport.history.backToQueue")}</Button>
+                </Link>
+              )
             }
           />
         ) : (
@@ -142,17 +137,13 @@ export function MailImportHistoryScreen() {
                       <td className="py-3 font-mono text-[13px] text-[var(--color-text-strong)]">
                         {item.id}
                       </td>
-                      <td className="py-3 text-[13px]">
-                        {t(`mailImport.ranges.${item.range}`)}
-                      </td>
+                      <td className="py-3 text-[13px]">{t(`mailImport.ranges.${item.range}`)}</td>
                       <td className="py-3">
                         <Badge tone={getRunStatusTone(item.status)}>
                           {t(`mailImport.run.status.${item.status}`)}
                         </Badge>
                       </td>
-                      <td className="py-3 text-[13px] tabular-nums font-mono">
-                        {item.attemptCount}
-                      </td>
+                      <td className="py-3 text-[13px] tabular-nums font-mono">{item.attemptCount}</td>
                       <td className="py-3 text-[var(--color-text-muted)] text-[13px]">
                         {formatDateTime(item.createdAt, locale)}
                       </td>
@@ -210,9 +201,7 @@ export function MailImportHistoryScreen() {
                       <span className="text-[var(--color-text-muted)] block">
                         {t("mailImport.history.attempts")}
                       </span>
-                      <span className="text-[var(--color-text-strong)] font-mono">
-                        {item.attemptCount}
-                      </span>
+                      <span className="text-[var(--color-text-strong)] font-mono">{item.attemptCount}</span>
                     </div>
                   </div>
 
@@ -384,6 +373,26 @@ export function MailImportHistoryScreen() {
           </div>
         </Dialog>
       </Transition>
+    </>
+  );
+
+  if (embedded) {
+    return content;
+  }
+
+  return (
+    <ProtectedShell title={t("mailImport.history.title")} hideContentHeader>
+      <PageHeader
+        eyebrow={t("mailImport.title")}
+        title={t("mailImport.history.title")}
+        description={t("mailImport.history.description")}
+        actions={
+          <Link href="/tools/mail-import" className="inline-flex">
+            <Button variant="secondary">{t("mailImport.history.backToQueue")}</Button>
+          </Link>
+        }
+      />
+      {content}
     </ProtectedShell>
   );
 }

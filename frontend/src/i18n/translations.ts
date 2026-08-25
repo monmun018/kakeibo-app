@@ -1106,6 +1106,7 @@ export const translations: Record<Locale, Record<string, any>> = {
     mailImport: {
       title: "Import from email",
       description: "Forward transaction email, then review every candidate before it reaches your ledger.",
+      review: "Review transactions",
       ranges: { "2w": "Last 2 weeks", "1m": "Last month", "3m": "Last 3 months" },
       errors: {
         connection: "Could not load the email connection.",
@@ -2375,6 +2376,7 @@ export const translations: Record<Locale, Record<string, any>> = {
     mailImport: {
       title: "メールからインポート",
       description: "取引メールを転送し、台帳へ反映する前に候補を確認します。",
+      review: "取引を確認",
       ranges: { "2w": "過去 2 週間", "1m": "過去 1 か月", "3m": "過去 3 か月" },
       errors: {
         connection: "メール接続を読み込めませんでした。",
@@ -3641,6 +3643,7 @@ export const translations: Record<Locale, Record<string, any>> = {
     mailImport: {
       title: "Nhập từ email",
       description: "Chuyển tiếp email giao dịch và duyệt từng gợi ý trước khi ghi vào sổ cái.",
+      review: "Duyệt giao dịch",
       ranges: { "2w": "2 tuần gần đây", "1m": "1 tháng gần đây", "3m": "3 tháng gần đây" },
       errors: {
         connection: "Không tải được kết nối email.",
