@@ -4,6 +4,7 @@ import { Check, ChevronDown, ChevronUp, Copy, Filter } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
+import { copyTextToClipboard } from "../../lib/clipboard";
 
 const FILTER_FROM = "no-reply@mercari.jp";
 const FILTER_SUBJECT = '"でお支払いがありました" OR "メルカードのご利用がありました"';
@@ -18,14 +19,10 @@ export function GmailFilterHelper({ defaultExpanded = false }: { defaultExpanded
 
   const copyText = async (text: string, key: string) => {
     try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        setCopiedKey(key);
-        notification.success(t("mailImport.onboarding.filterCopied"));
-        setTimeout(() => setCopiedKey(null), 2000);
-        return;
-      }
-      throw new Error("Clipboard unavailable");
+      await copyTextToClipboard(text);
+      setCopiedKey(key);
+      notification.success(t("mailImport.onboarding.filterCopied"));
+      setTimeout(() => setCopiedKey(null), 2000);
     } catch {
       setCopiedKey(null);
       notification.error(t("mailImport.onboarding.copyFailed"));

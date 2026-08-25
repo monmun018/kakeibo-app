@@ -2,20 +2,29 @@
 
 import { Mail, Wrench } from "lucide-react";
 import { Breadcrumb } from "../../../../components/breadcrumb";
-import { ProtectedShell } from "../../../../components/protected-shell";
-import { PageHeader } from "../../../../components/ui/page-header";
+import { useCallback, useState } from "react";
 import { useI18n } from "../../../../components/i18n-provider";
-import { MailImportOnboarding } from "../../../../features/mail-import/MailImportOnboarding";
+import { usePageHeader } from "../../../../hooks/use-page-header";
 import { MailCandidateQueue } from "../../../../features/mail-import/MailCandidateQueue";
+import { MailImportOnboarding } from "../../../../features/mail-import/MailImportOnboarding";
+
 export default function MailImportPage() {
   const { t } = useI18n();
+  const [queueReloadVersion, setQueueReloadVersion] = useState(0);
+
+  usePageHeader(
+    {
+      title: t("mailImport.title"),
+    },
+    [t],
+  );
+
+  const handleRunComplete = useCallback(() => {
+    setQueueReloadVersion((current) => current + 1);
+  }, []);
+
   return (
-    <ProtectedShell title={t("mailImport.title")} hideContentHeader>
-      <PageHeader
-        eyebrow={t("navGroups.tools")}
-        title={t("mailImport.title")}
-        description={t("mailImport.description")}
-      />
+    <div className="space-y-4">
       <Breadcrumb
         items={[
           { label: t("navGroups.tools"), href: "/tools", icon: Wrench },
@@ -23,9 +32,9 @@ export default function MailImportPage() {
         ]}
       />
       <div className="space-y-6">
-        <MailImportOnboarding />
-        <MailCandidateQueue />
+        <MailImportOnboarding onRunComplete={handleRunComplete} />
+        <MailCandidateQueue queueReloadVersion={queueReloadVersion} />
       </div>
-    </ProtectedShell>
+    </div>
   );
 }

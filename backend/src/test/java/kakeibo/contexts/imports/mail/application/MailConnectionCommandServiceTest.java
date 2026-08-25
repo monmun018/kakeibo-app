@@ -1,6 +1,7 @@
 package kakeibo.contexts.imports.mail.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -19,7 +20,11 @@ import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.GoogleVerificationClient;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
+import kakeibo.contexts.ledger.account.domain.AccountRepository;
+import kakeibo.contexts.ledger.account.domain.AccountType;
+import kakeibo.contexts.ledger.account.domain.WalletAccount;
 import kakeibo.platform.config.MailImportProperties;
+import kakeibo.sharedkernel.domain.Currency;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
@@ -33,6 +38,7 @@ class MailConnectionCommandServiceTest {
   private final EmailInboxPort inbox = mock(EmailInboxPort.class);
   private final GoogleVerificationClient googleVerificationClient =
       mock(GoogleVerificationClient.class);
+  private final AccountRepository accounts = mock(AccountRepository.class);
   private MailConnectionCommandService service;
 
   @BeforeEach
@@ -219,6 +225,50 @@ class MailConnectionCommandServiceTest {
         .create(ArgumentMatchers.eq(USER_ID), ArgumentMatchers.anyString(), ArgumentMatchers.any());
   }
 
+  @Test
+  void updateDefaultAccountPersistsOwnedJpyAccount() {
+    UUID accountId = UUID.fromString("70000000-0000-0000-0000-000000000007");
+    var connection = pendingConnection();
+    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+    when(accounts.requireOwned(USER_ID, accountId)).thenReturn(account(accountId, Currency.JPY));
+
+    var result = serviceWithAccounts().updateDefaultAccount(USER_ID, accountId);
+
+    assertThat(result.defaultAccountId()).isEqualTo(accountId);
+    verify(connections)
+        .update(ArgumentMatchers.argThat(updated -> accountId.equals(updated.defaultAccountId())));
+  }
+
+  @Test
+  void updateDefaultAccountRejectsNonJpyAccount() {
+    UUID accountId = UUID.fromString("70000000-0000-0000-0000-000000000007");
+    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(pendingConnection()));
+    when(accounts.requireOwned(USER_ID, accountId)).thenReturn(account(accountId, Currency.VND));
+
+    assertThatThrownBy(() -> serviceWithAccounts().updateDefaultAccount(USER_ID, accountId))
+        .isInstanceOf(MailImportAccountCurrencyMismatchException.class);
+  }
+
+  @Test
+  void updateDefaultAccountCanClearExistingPreference() {
+    var connection =
+        new MailConnectionRepository.Connection(
+            UUID.randomUUID(),
+            USER_ID,
+            "ABCDEFGHJKMNPQRSTVWZ",
+            ConnectionStatus.ACTIVE,
+            OffsetDateTime.parse("2026-08-08T22:00:00Z"),
+            null,
+            UUID.fromString("70000000-0000-0000-0000-000000000007"));
+    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+
+    var result = serviceWithAccounts().updateDefaultAccount(USER_ID, null);
+
+    assertThat(result.defaultAccountId()).isNull();
+    verify(connections)
+        .update(ArgumentMatchers.argThat(updated -> updated.defaultAccountId() == null));
+  }
+
   private MailConnectionRepository.Connection pendingConnection() {
     return new MailConnectionRepository.Connection(
         UUID.randomUUID(),
@@ -227,6 +277,34 @@ class MailConnectionCommandServiceTest {
         ConnectionStatus.ADDRESS_ISSUED,
         OffsetDateTime.parse("2026-08-08T22:00:00Z"),
         null);
+  }
+
+  private MailConnectionCommandService serviceWithAccounts() {
+    MailImportProperties properties = enabledProperties();
+    return new MailConnectionCommandService(
+        connections,
+        verifications,
+        inbox,
+        googleVerificationClient,
+        properties,
+        Clock.fixed(Instant.parse("2026-08-09T00:00:00Z"), ZoneOffset.UTC),
+        accounts);
+  }
+
+  private WalletAccount account(UUID id, Currency currency) {
+    return new WalletAccount(
+        id,
+        USER_ID,
+        "Account",
+        AccountType.BANK,
+        currency,
+        null,
+        null,
+        java.math.BigDecimal.ZERO,
+        java.time.LocalDate.parse("2026-01-01"),
+        java.math.BigDecimal.ZERO,
+        OffsetDateTime.parse("2026-01-01T00:00:00Z"),
+        OffsetDateTime.parse("2026-01-01T00:00:00Z"));
   }
 
   private ExternalEmail email(String recipient, OffsetDateTime internalDate, boolean trusted) {

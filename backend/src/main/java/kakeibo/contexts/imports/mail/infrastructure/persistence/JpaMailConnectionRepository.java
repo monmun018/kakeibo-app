@@ -73,6 +73,7 @@ public class JpaMailConnectionRepository implements MailConnectionRepository {
           MailImportConnectionEntity e = connections.findLockedById(c.id()).orElseThrow();
           e.setStatus(c.status().name());
           e.setRotatedAt(c.rotatedAt());
+          e.setDefaultAccountId(c.defaultAccountId());
           connections.saveAndFlush(e);
         });
   }
@@ -85,6 +86,7 @@ public class JpaMailConnectionRepository implements MailConnectionRepository {
         e.getImportId(),
         ConnectionStatus.valueOf(e.getStatus()),
         e.getCreatedAt(),
-        e.getRotatedAt());
+        e.getRotatedAt(),
+        e.getDefaultAccountId());
   }
 }

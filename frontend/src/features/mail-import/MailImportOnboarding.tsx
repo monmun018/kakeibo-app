@@ -6,12 +6,13 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
+import { copyTextToClipboard } from "../../lib/clipboard";
 import { Badge } from "../../components/ui/badge";
 import { ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
 import { checkVerification, createRun, getConnection, mailImportErrorMessage, rotateConnection } from "./api";
 import { GmailFilterHelper } from "./GmailFilterHelper";
-import type { MailImportConnection, MailImportRange } from "./mail-import-types";
+import type { MailImportConnection, MailImportRange, MailImportRun } from "./mail-import-types";
 import { MailImportRunPanel } from "./MailImportRunPanel";
 import { MailImportSettingsDialog } from "./MailImportSettingsDialog";
 
@@ -22,12 +23,17 @@ function getStatusTone(status: string): "success" | "warning" | "info" | "neutra
   return "neutral";
 }
 
-export function MailImportOnboarding() {
+export function MailImportOnboarding({
+  onRunComplete,
+}: {
+  onRunComplete?: (run?: MailImportRun) => void;
+} = {}) {
   const { t } = useI18n();
   const notification = useNotification();
   const [connection, setConnection] = useState<MailImportConnection | null>(null);
   const [range, setRange] = useState<MailImportRange>("2w");
   const [runId, setRunId] = useState<string | null>(null);
+  const [runActive, setRunActive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -56,14 +62,10 @@ export function MailImportOnboarding() {
   const handleCopy = async () => {
     if (!connection) return;
     try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(connection.forwardingAddress);
-        setCopied(true);
-        notification.success(t("mailImport.onboarding.copied"));
-        setTimeout(() => setCopied(false), 2000);
-        return;
-      }
-      throw new Error("Clipboard unavailable");
+      await copyTextToClipboard(connection.forwardingAddress);
+      setCopied(true);
+      notification.success(t("mailImport.onboarding.copied"));
+      setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
       notification.error(t("mailImport.onboarding.copyFailed"));
@@ -118,12 +120,20 @@ export function MailImportOnboarding() {
     try {
       const result = await createRun(range);
       setRunId(result.runId);
-      notification.success(t("mailImport.onboarding.runStarted"));
+      setRunActive(true);
+      notification.success(
+        t(result.reused ? "mailImport.onboarding.runReused" : "mailImport.onboarding.runStarted"),
+      );
     } catch (reason) {
       setError(mailImportErrorMessage(reason, t, "mailImport.errors.connection"));
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleRunTerminal = (run: MailImportRun) => {
+    setRunActive(false);
+    onRunComplete?.(run);
   };
 
   if (loading) return <LoadingState label={t("mailImport.onboarding.loading")} />;
@@ -143,17 +153,12 @@ export function MailImportOnboarding() {
   if (!isReady) {
     return (
       <div className="space-y-4">
-        <Surface padding="lg" className="border border-[var(--color-border-subtle)] space-y-5">
+        <Surface padding="md" className="border border-[var(--color-border-subtle)] space-y-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="eyebrow-label text-[var(--color-text-muted)]">
-                {t("mailImport.onboarding.eyebrow")}
-              </p>
-              <h2 className="headline-md mt-1 text-[var(--color-text-strong)] flex items-center gap-2">
-                <Mail className="h-5 w-5 text-[var(--color-primary-600)]" aria-hidden="true" />
-                {t("mailImport.onboarding.title")}
-              </h2>
-            </div>
+            <h2 className="headline-md text-[var(--color-text-strong)] flex items-center gap-2">
+              <Mail className="h-5 w-5 text-[var(--color-primary-600)]" aria-hidden="true" />
+              {t("mailImport.onboarding.title")}
+            </h2>
             <Badge tone={statusTone} className="self-start sm:self-auto">
               {t(`mailImport.connectionStatus.${connection.status}`)}
             </Badge>
@@ -196,13 +201,13 @@ export function MailImportOnboarding() {
                 readOnly
                 aria-label={t("mailImport.onboarding.addressLabel")}
                 value={connection.forwardingAddress}
-                className="h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 font-mono text-[14px] text-[var(--color-text-strong)] select-all focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
+                className="h-10 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 font-mono text-[14px] text-[var(--color-text-strong)] select-all focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
               />
               <Button
                 type="button"
                 variant="secondary"
                 onClick={() => void handleCopy()}
-                className="shrink-0 h-11 px-4 flex items-center gap-2 min-w-[44px]"
+                className="shrink-0 h-10 px-4 flex items-center gap-2 min-w-[44px]"
                 aria-label={t("mailImport.onboarding.copy")}
               >
                 {copied ? (
@@ -221,11 +226,11 @@ export function MailImportOnboarding() {
           </div>
 
           {/* Stepper instructions */}
-          <div className="rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-4 space-y-2.5">
-            <p className="text-[13px] font-bold text-[var(--color-text-strong)]">
+          <details className="rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-4">
+            <summary className="cursor-pointer text-[13px] font-bold text-[var(--color-text-strong)]">
               {t("mailImport.onboarding.stepsTitle")}
-            </p>
-            <ul className="space-y-2 text-[13px] text-[var(--color-text-muted)] leading-relaxed">
+            </summary>
+            <ol className="mt-2 space-y-2 text-[13px] text-[var(--color-text-muted)] leading-relaxed">
               <li
                 className={
                   connection.status === "ADDRESS_ISSUED"
@@ -254,15 +259,15 @@ export function MailImportOnboarding() {
                 {t("mailImport.onboarding.step3")}
               </li>
               <li>{t("mailImport.onboarding.step4")}</li>
-            </ul>
-          </div>
+            </ol>
+          </details>
 
           {/* Gmail Filter Criteria Helper */}
           <GmailFilterHelper defaultExpanded={false} />
 
           {/* State-dependent CTA Actions */}
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Button type="button" loading={busy} onClick={() => void handleCheck()} className="h-11 px-5">
+            <Button type="button" loading={busy} onClick={() => void handleCheck()} className="h-10 px-5">
               {t("mailImport.onboarding.checkVerification")}
             </Button>
 
@@ -364,25 +369,25 @@ export function MailImportOnboarding() {
     );
   }
 
-  // 2. Compact Status Bar (when setup is ready or active)
+  // 2. Compact Status and Command Strip (when setup is ready or active)
   return (
     <div className="space-y-4">
       <Surface padding="md" className="border border-[var(--color-border-subtle)]">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-success-50)] text-[var(--color-success-700)]">
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-[14px] font-semibold text-[var(--color-text-strong)]">
                   {t("mailImport.onboarding.title")}
                 </span>
-                <Badge tone="success" className="text-[11px] py-0.5 px-2">
+                <Badge tone="success" className="text-[11px] py-0.5 px-2 shrink-0">
                   {t(`mailImport.connectionStatus.${connection.status}`)}
                 </Badge>
               </div>
-              <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">
+              <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5 truncate">
                 {connection.status === "ACTIVE"
                   ? t("mailImport.onboarding.activeDescription")
                   : t("mailImport.onboarding.setupReadyDescription")}
@@ -390,25 +395,26 @@ export function MailImportOnboarding() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 md:shrink-0">
+            <select
+              value={range}
+              onChange={(e) => setRange(e.target.value as MailImportRange)}
+              aria-label={t("mailImport.onboarding.range")}
+              disabled={busy || runActive}
+              className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[13px] text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
+            >
+              <option value="2w">{t("mailImport.ranges.2w")}</option>
+              <option value="1m">{t("mailImport.ranges.1m")}</option>
+              <option value="3m">{t("mailImport.ranges.3m")}</option>
+            </select>
             <Button
               type="button"
-              variant="secondary"
-              onClick={() => void handleCopy()}
-              className="h-9 px-3 text-[13px] flex items-center gap-1.5"
-              aria-label={t("mailImport.onboarding.copy")}
+              loading={busy}
+              disabled={busy || runActive}
+              onClick={() => void handleStartRun()}
+              className="h-9 px-4 text-[13px]"
             >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-[var(--color-success-600)]" aria-hidden="true" />
-                  <span>{t("mailImport.onboarding.copied")}</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t("mailImport.onboarding.copy")}</span>
-                </>
-              )}
+              {t("mailImport.onboarding.startRun")}
             </Button>
             <Button
               type="button"
@@ -423,42 +429,8 @@ export function MailImportOnboarding() {
         </div>
       </Surface>
 
-      {/* Run Trigger Form */}
-      <Surface padding="md" className="border border-[var(--color-border-subtle)] space-y-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h3 className="text-[14px] font-semibold text-[var(--color-text-strong)]">
-              {t("mailImport.onboarding.runTitle")}
-            </h3>
-            <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">
-              {t("mailImport.onboarding.setupReadyDescription")}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={range}
-              onChange={(e) => setRange(e.target.value as MailImportRange)}
-              aria-label={t("mailImport.onboarding.range")}
-              className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[13px] text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
-            >
-              <option value="2w">{t("mailImport.ranges.2w")}</option>
-              <option value="1m">{t("mailImport.ranges.1m")}</option>
-              <option value="3m">{t("mailImport.ranges.3m")}</option>
-            </select>
-            <Button
-              type="button"
-              loading={busy}
-              onClick={() => void handleStartRun()}
-              className="h-9 px-4 text-[13px]"
-            >
-              {t("mailImport.onboarding.startRun")}
-            </Button>
-          </div>
-        </div>
-      </Surface>
-
       {/* Import Run Status Panel */}
-      {runId ? <MailImportRunPanel runId={runId} /> : null}
+      {runId ? <MailImportRunPanel runId={runId} onTerminal={handleRunTerminal} /> : null}
 
       {/* Settings Dialog */}
       <MailImportSettingsDialog
