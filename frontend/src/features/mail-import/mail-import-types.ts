@@ -19,6 +19,7 @@ export interface MailImportConnection {
   connectionId: string;
   forwardingAddress: string;
   status: string;
+  defaultAccountId?: string | null;
 }
 export interface VerificationCheck {
   sessionId: string | null;

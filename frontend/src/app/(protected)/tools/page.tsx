@@ -86,7 +86,6 @@ export default function ToolsLandingPage() {
           description={t("mailImport.description")}
           href="/tools/mail-import"
           label={t("mailImport.onboarding.startRun")}
-          secondary={{ href: "/tools/mail-import/history", label: t("shell.history") }}
           icon={<Mail className="h-5 w-5" aria-hidden="true" />}
         />
         <EntryCard

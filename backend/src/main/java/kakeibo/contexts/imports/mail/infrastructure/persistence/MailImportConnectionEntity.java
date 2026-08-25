@@ -36,4 +36,7 @@ public class MailImportConnectionEntity {
 
   @Column(name = "disabled_at")
   private OffsetDateTime disabledAt;
+
+  @Column(name = "default_account_id")
+  private UUID defaultAccountId;
 }

@@ -35,7 +35,17 @@ public final class MailImportDtos {
   public record RunHistoryResponse(List<RunResponse> items, int page, int size) {}
 
   /** Describes a user's import connection without exposing provider credentials. */
-  public record ConnectionResponse(UUID connectionId, String forwardingAddress, String status) {}
+  public record ConnectionResponse(
+      UUID connectionId, String forwardingAddress, String status, UUID defaultAccountId) {
+
+    /** Preserves convenience creation when default account is absent. */
+    public ConnectionResponse(UUID connectionId, String forwardingAddress, String status) {
+      this(connectionId, forwardingAddress, status, null);
+    }
+  }
+
+  /** Sets or clears a user's default ledger account for Mail Import candidate review. */
+  public record UpdateDefaultAccountRequest(UUID accountId) {}
 
   /** Reports the state of a provider verification check. */
   public record VerificationCheckResponse(UUID sessionId, String status, boolean ready) {}
@@ -46,7 +56,7 @@ public final class MailImportDtos {
   /** Fences a single candidate lifecycle action with its expected version. */
   public record CandidateActionRequest(@NotNull @PositiveOrZero Long expectedVersion) {}
 
-  /** Carries editable review fields before a candidate can be confirmed. */
+  /** Carries editable review fields when updating or confirming an import candidate. */
   public record CandidateReviewRequest(
       @NotNull @PositiveOrZero Long expectedVersion,
       @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal amount,

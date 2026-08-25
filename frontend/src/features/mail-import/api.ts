@@ -24,6 +24,11 @@ export const setupComplete = () =>
   bffRequest<void>("/mail-import/connection/setup-complete", { method: "POST" });
 export const rotateConnection = () =>
   bffRequest<MailImportConnection>("/mail-import/connection/rotate", { method: "POST" });
+export const setDefaultAccount = (accountId: string | null) =>
+  bffRequest<MailImportConnection>("/mail-import/connection/default-account", {
+    method: "PATCH",
+    json: { accountId },
+  });
 export const createRun = (range: MailImportRange) =>
   bffRequest<CreateRunResponse>("/mail-import/runs", { method: "POST", json: { range } });
 export const getRun = (runId: string) =>
@@ -54,15 +59,27 @@ export const patchCandidate = (candidateId: string, review: CandidateReview) =>
     method: "PATCH",
     json: review,
   });
-export const candidateAction = (
+export function candidateAction(
+  candidateId: string,
+  action: "confirm",
+  payload: CandidateReview | number,
+): Promise<CandidateActionResponse>;
+export function candidateAction(
+  candidateId: string,
+  action: "defer" | "discard" | "reopen",
+  expectedVersion: number,
+): Promise<CandidateActionResponse>;
+export function candidateAction(
   candidateId: string,
   action: "confirm" | "defer" | "discard" | "reopen",
-  expectedVersion: number,
-) =>
-  bffRequest<CandidateActionResponse>(
+  payload: CandidateReview | number,
+): Promise<CandidateActionResponse> {
+  const json = typeof payload === "number" ? { expectedVersion: payload } : payload;
+  return bffRequest<CandidateActionResponse>(
     `/mail-import/candidates/${encodeURIComponent(candidateId)}/${action}`,
-    { method: "POST", json: { expectedVersion } },
+    { method: "POST", json },
   );
+}
 export const bulkAction = (action: "confirm" | "defer" | "discard", actions: BulkCandidateAction[]) =>
   bffRequest<BulkCandidateResponse>(`/mail-import/candidates/bulk-${action}`, {
     method: "POST",

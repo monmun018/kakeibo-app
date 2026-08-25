@@ -1,15 +1,22 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import { Check, Copy, Mail, RotateCw, ShieldCheck, X } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Check, Copy, Mail, RotateCw, X } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
+import { copyTextToClipboard } from "../../lib/clipboard";
 import { Badge } from "../../components/ui/badge";
-import { checkVerification, mailImportErrorMessage, rotateConnection } from "./api";
+import {
+  checkVerification,
+  listAccounts,
+  mailImportErrorMessage,
+  rotateConnection,
+  setDefaultAccount,
+} from "./api";
 import { GmailFilterHelper } from "./GmailFilterHelper";
-import type { MailImportConnection } from "./mail-import-types";
+import type { MailImportAccount, MailImportConnection } from "./mail-import-types";
 
 function getStatusTone(status: string): "success" | "warning" | "info" | "neutral" {
   if (status === "ACTIVE" || status === "SETUP_READY") return "success";
@@ -31,6 +38,7 @@ export function MailImportSettingsDialog({
 }) {
   const { t } = useI18n();
   const notification = useNotification();
+  const [accounts, setAccounts] = useState<MailImportAccount[]>([]);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -41,16 +49,51 @@ export function MailImportSettingsDialog({
   const isReady = connection.status === "SETUP_READY" || connection.status === "ACTIVE";
   const statusTone = getStatusTone(connection.status);
 
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void listAccounts()
+      .then((data) => {
+        if (active) setAccounts(data);
+      })
+      .catch(() => {
+        if (active) setAccounts([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  const jpyAccounts = accounts.filter((account) => account.currency === "JPY");
+  const selectedAccountId = jpyAccounts.some((a) => a.id === connection.defaultAccountId)
+    ? (connection.defaultAccountId ?? "")
+    : "";
+
+  const handleDefaultAccountChange = async (accountId: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      const nextAccountId = accountId === "" ? null : accountId;
+      const updated = await setDefaultAccount(nextAccountId);
+      onConnectionChange(updated);
+      notification.success(
+        nextAccountId
+          ? t("mailImport.settings.defaultAccountUpdated")
+          : t("mailImport.settings.defaultAccountCleared"),
+      );
+    } catch (reason) {
+      setError(mailImportErrorMessage(reason, t, "mailImport.errors.defaultAccount"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleCopy = async () => {
     try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(connection.forwardingAddress);
-        setCopied(true);
-        notification.success(t("mailImport.onboarding.copied"));
-        setTimeout(() => setCopied(false), 2000);
-        return;
-      }
-      throw new Error("Clipboard unavailable");
+      await copyTextToClipboard(connection.forwardingAddress);
+      setCopied(true);
+      notification.success(t("mailImport.onboarding.copied"));
+      setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
       notification.error(t("mailImport.onboarding.copyFailed"));
@@ -129,21 +172,29 @@ export function MailImportSettingsDialog({
                 leaveFrom="opacity-100 scale-100"
                 leaveTo="opacity-0 scale-95"
               >
-                <Dialog.Panel className="w-full max-w-lg max-h-[min(90dvh,640px)] flex flex-col rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-xl overflow-hidden">
+                <Dialog.Panel className="w-full max-w-2xl max-h-[min(90dvh,720px)] flex flex-col rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-xl overflow-hidden">
                   {/* Header */}
-                  <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-6 py-4 shrink-0">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--color-primary-50)] text-[var(--color-primary-600)]">
+                  <div
+                    data-ui="mail-import-settings-header"
+                    className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-6 py-4 shrink-0"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-primary-50)] text-[var(--color-primary-600)]">
                         <Mail className="h-4 w-4" aria-hidden="true" />
                       </div>
-                      <Dialog.Title className="headline-sm text-[var(--color-text-strong)] text-[16px]">
-                        {t("mailImport.onboarding.settingsTitle")}
-                      </Dialog.Title>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Dialog.Title className="headline-sm text-[var(--color-text-strong)] text-[16px]">
+                          {t("mailImport.onboarding.settingsTitle")}
+                        </Dialog.Title>
+                        <Badge tone={statusTone} className="shrink-0">
+                          {t(`mailImport.connectionStatus.${connection.status}`)}
+                        </Badge>
+                      </div>
                     </div>
                     <button
                       type="button"
                       onClick={onClose}
-                      className="rounded-[8px] p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition-colors"
+                      className="rounded-[8px] p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition-colors shrink-0"
                       aria-label={t("mailImport.onboarding.close")}
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
@@ -152,21 +203,6 @@ export function MailImportSettingsDialog({
 
                   {/* Body Content - Scrollable */}
                   <div className="flex-1 overflow-y-auto p-6 space-y-5">
-                    {/* Status & Intro */}
-                    <div className="flex items-center justify-between">
-                      <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
-                        {t("mailImport.onboarding.statusLabel")}
-                      </span>
-                      <Badge tone={statusTone}>{t(`mailImport.connectionStatus.${connection.status}`)}</Badge>
-                    </div>
-
-                    <p className="text-[13px] text-[var(--color-text-muted)] leading-relaxed">
-                      {isReady
-                        ? connection.status === "ACTIVE"
-                          ? t("mailImport.onboarding.activeDescription")
-                          : t("mailImport.onboarding.setupReadyDescription")
-                        : t("mailImport.onboarding.settingsDescription")}
-                    </p>
 
                     {error ? (
                       <p
@@ -189,6 +225,46 @@ export function MailImportSettingsDialog({
                         {checkFeedback}
                       </p>
                     ) : null}
+
+                    {/* Default JPY Account Box */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label
+                          htmlFor="mail-import-default-account-select"
+                          className="text-[13px] font-medium text-[var(--color-text-muted)] block"
+                        >
+                          {t("mailImport.settings.defaultAccountLabel")}
+                        </label>
+                        {selectedAccountId ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleDefaultAccountChange("")}
+                            className="text-[12px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-error-700)] transition-colors disabled:opacity-50"
+                          >
+                            {t("mailImport.settings.clearDefaultAccount")}
+                          </button>
+                        ) : null}
+                      </div>
+                      <select
+                        id="mail-import-default-account-select"
+                        aria-label={t("mailImport.settings.defaultAccountLabel")}
+                        value={selectedAccountId}
+                        disabled={busy}
+                        onChange={(e) => void handleDefaultAccountChange(e.target.value)}
+                        className="h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[14px] text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
+                      >
+                        <option value="">{t("mailImport.settings.noDefaultAccount")}</option>
+                        {jpyAccounts.map((account) => (
+                          <option key={account.id} value={account.id}>
+                            {account.name}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-[12px] text-[var(--color-text-muted)] leading-relaxed">
+                        {t("mailImport.settings.defaultAccountDescription")}
+                      </p>
+                    </div>
 
                     {/* Forwarding Address Box */}
                     <div className="space-y-2">

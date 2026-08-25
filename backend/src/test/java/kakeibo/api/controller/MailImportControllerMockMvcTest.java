@@ -129,6 +129,105 @@ class MailImportControllerMockMvcTest {
   }
 
   @Test
+  void confirmUsesAuthenticatedOwnerExpectedVersionAndReviewSnapshot() throws Exception {
+    authenticate(USER_ID);
+    when(candidates.confirm(eq(USER_ID), eq(CANDIDATE_ID), eq(2L), any()))
+        .thenReturn(
+            new MailCandidateCommandService.CandidateActionResult(CANDIDATE_ID, "CONFIRMED", 3));
+
+    mockMvc
+        .perform(
+            post("/mail-import/candidates/{candidateId}/confirm", CANDIDATE_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"expectedVersion":2,"amount":1800,"transactionDate":"2026-08-09","merchant":"Mercari","accountId":"%s"}
+                    """
+                        .formatted(UUID.randomUUID())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.candidateId").value(CANDIDATE_ID.toString()))
+        .andExpect(jsonPath("$.status").value("CONFIRMED"))
+        .andExpect(jsonPath("$.version").value(3));
+
+    verify(candidates).confirm(eq(USER_ID), eq(CANDIDATE_ID), eq(2L), any());
+  }
+
+  @Test
+  void rejectsNonPositiveConfirmAmountBeforeCandidateReviewService() throws Exception {
+    authenticate(USER_ID);
+
+    mockMvc
+        .perform(
+            post("/mail-import/candidates/{candidateId}/confirm", CANDIDATE_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"expectedVersion":2,"amount":0,"transactionDate":"2026-08-09","merchant":"Mercari","accountId":"%s"}
+                    """
+                        .formatted(UUID.randomUUID())))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+    verifyNoInteractions(candidates);
+  }
+
+  @Test
+  void rejectsConfirmWithBlankMerchantBeforeCandidateReviewService() throws Exception {
+    authenticate(USER_ID);
+
+    mockMvc
+        .perform(
+            post("/mail-import/candidates/{candidateId}/confirm", CANDIDATE_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"expectedVersion":2,"amount":1800,"transactionDate":"2026-08-09","merchant":"","accountId":"%s"}
+                    """
+                        .formatted(UUID.randomUUID())))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+    verifyNoInteractions(candidates);
+  }
+
+  @Test
+  void rejectsConfirmWithMissingAccountIdBeforeCandidateReviewService() throws Exception {
+    authenticate(USER_ID);
+
+    mockMvc
+        .perform(
+            post("/mail-import/candidates/{candidateId}/confirm", CANDIDATE_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"expectedVersion":2,"amount":1800,"transactionDate":"2026-08-09","merchant":"Mercari"}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+    verifyNoInteractions(candidates);
+  }
+
+  @Test
+  void rejectsConfirmWithMissingExpectedVersionBeforeCandidateReviewService() throws Exception {
+    authenticate(USER_ID);
+
+    mockMvc
+        .perform(
+            post("/mail-import/candidates/{candidateId}/confirm", CANDIDATE_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"amount":1800,"transactionDate":"2026-08-09","merchant":"Mercari","accountId":"%s"}
+                    """
+                        .formatted(UUID.randomUUID())))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+    verifyNoInteractions(candidates);
+  }
+
+  @Test
   void mutationUsesAuthenticatedOwnerInsteadOfAnotherUsersId() throws Exception {
     authenticate(OTHER_USER_ID);
     when(candidates.defer(eq(OTHER_USER_ID), eq(CANDIDATE_ID), eq(4L)))
