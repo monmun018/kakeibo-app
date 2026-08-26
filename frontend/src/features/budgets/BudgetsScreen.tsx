@@ -21,6 +21,7 @@ import { extractErrorMessage } from "../../lib/api-error";
 import { monthKey } from "../../lib/date-utils";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { useBudgets, useSaveBudgetMutation } from "./queries";
+import { useUserSettings } from "../settings/queries";
 import {
   useCategories,
   useCreateCategoryMutation,
@@ -67,6 +68,8 @@ export function BudgetsScreen() {
 
   const categoriesQuery = useCategories();
   const budgetsQuery = useBudgets(month);
+  const userSettingsQuery = useUserSettings();
+  const baseCurrency = userSettingsQuery.data?.baseCurrency || "VND";
 
   const rawCategories = categoriesQuery.data ?? EMPTY_CATEGORIES;
   const rawBudgets = budgetsQuery.data ?? EMPTY_BUDGETS;
@@ -108,7 +111,10 @@ export function BudgetsScreen() {
     color: "#64748b",
   });
 
-  const fractionDigits = useMemo(() => getMoneyFractionDigits(moneyFractionMode), [moneyFractionMode]);
+  const fractionDigits = useMemo(
+    () => getMoneyFractionDigits(moneyFractionMode, baseCurrency),
+    [moneyFractionMode, baseCurrency],
+  );
   const inputPlaceholder = fractionDigits === 0 ? "0" : "0.00";
   const quickAdjustValues = useMemo(
     () => (fractionDigits === 0 ? [1000, 5000, 10000, 50000] : [10, 50, 100, 500]),

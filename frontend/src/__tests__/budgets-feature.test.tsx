@@ -474,4 +474,43 @@ describe("BudgetsScreen & CategoriesScreen with React Query & Top Header Slot", 
       );
     });
   });
+
+  it("derives fraction digits from user base currency for USD/EUR budgets", async () => {
+    const usdBudgets = [
+      {
+        id: "b-usd-1",
+        categoryId: "cat-1",
+        categoryName: "Ăn uống",
+        amount: 50.5,
+        spent: 20.25,
+        remaining: 30.25,
+        percentage: 40.1,
+      },
+    ];
+
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/users/me")) {
+        return new Response(JSON.stringify({ id: "u-1", email: "test@example.com", baseCurrency: "USD" }), {
+          status: 200,
+        });
+      }
+      if (url.includes("/api/bff/categories")) {
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      }
+      if (url.includes("/api/bff/budgets")) {
+        return new Response(JSON.stringify(usdBudgets), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderBudgetsScreen();
+
+    await screen.findByText("Ăn uống");
+
+    // Unbudgeted cat-2 input should have 0.00 placeholder for USD base currency
+    const cat2Input = (await screen.findByTestId("budget-input-cat-2")) as HTMLInputElement;
+    expect(cat2Input.placeholder).toBe("0.00");
+  });
 });

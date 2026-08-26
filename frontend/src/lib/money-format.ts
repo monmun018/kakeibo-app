@@ -105,12 +105,17 @@ export function formatCompactMoney(
       notation: "compact",
     };
 
-    if (options?.precision === "integer") {
+    const precision = options?.precision ?? "currency-default";
+    if (precision === "integer") {
       intlOptions.minimumFractionDigits = 0;
       intlOptions.maximumFractionDigits = 0;
-    } else if (options?.precision === "two-decimals") {
+    } else if (precision === "two-decimals") {
       intlOptions.minimumFractionDigits = 2;
       intlOptions.maximumFractionDigits = 2;
+    } else if (Math.abs(safeValue) < 1000) {
+      const defaultDecimals = getMoneyFractionDigits("currency-default", safeCurrency);
+      intlOptions.minimumFractionDigits = defaultDecimals;
+      intlOptions.maximumFractionDigits = defaultDecimals;
     }
 
     return new Intl.NumberFormat(options?.locale, intlOptions).format(safeValue);

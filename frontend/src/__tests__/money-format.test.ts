@@ -124,6 +124,18 @@ describe("money-format", () => {
       expect(compactUsd).toBeTruthy();
       expect(compactUsd).toMatch(/1\.5M|\$1\.5M/);
     });
+
+    it("preserves currency-default precision for sub-thousand amounts", () => {
+      const usdFractional = formatCompactMoney(12.5, "USD", { locale: "en-US" });
+      expect(usdFractional).toContain("12.50");
+
+      const eurFractional = formatCompactMoney(12.5, "EUR", { locale: "de-DE" });
+      expect(eurFractional).toContain("12,50");
+
+      const jpyInteger = formatCompactMoney(980, "JPY", { locale: "ja-JP" });
+      expect(jpyInteger).not.toContain(".00");
+      expect(jpyInteger).toMatch(/980/);
+    });
   });
 
   describe("formatNumberAmount", () => {
