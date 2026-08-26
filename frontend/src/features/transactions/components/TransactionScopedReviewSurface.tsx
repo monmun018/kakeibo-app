@@ -1,0 +1,296 @@
+"use client";
+
+import React, { Fragment, useEffect, useMemo, useState } from "react";
+import { Dialog, Transition } from "@headlessui/react";
+import { ArrowLeftRight, X } from "lucide-react";
+import { useI18n } from "../../../components/i18n-provider";
+import { formatMoney } from "../../../lib/money-format";
+import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
+import { TransactionRow } from "../../../components/ui/transaction-row";
+import { EmptyState } from "../../../components/ui/empty-state";
+import { TransactionDetailView } from "./TransactionDetailView";
+import type { Transaction } from "../model";
+
+/**
+ * Props for {@link TransactionScopedReviewSurface}.
+ */
+export type TransactionScopedReviewSurfaceProps = {
+  /** Whether the review surface dialog is visible. */
+  isOpen: boolean;
+  /** Callback to close the review surface dialog. */
+  onClose: () => void;
+  /** Optional title for the collection scope (e.g. date label, category name). */
+  title?: React.ReactNode;
+  /** Optional subtitle or scope description (e.g. transaction count, date range). */
+  description?: React.ReactNode;
+  /** List of transactions in the active review scope. */
+  transactions?: Transaction[];
+  /** Controlled selected transaction to display in detail view. */
+  selectedTransaction?: Transaction | null;
+  /** Controlled selected transaction ID to display in detail view. */
+  selectedTransactionId?: string | null;
+  /** Callback when a transaction is selected or deselected for detailed review. */
+  onSelectTransaction?: (transaction: Transaction | null) => void;
+  /** Callback triggered when the user explicitly requests editing a transaction. */
+  onEdit?: (transaction: Transaction) => void;
+  /** Callback triggered when the user explicitly requests deleting a transaction. */
+  onDelete?: (transaction: Transaction) => void;
+  /** Resolver function to map account ID to human-readable account name. */
+  accountName?: (id?: string) => string;
+  /** Resolver function to map category ID to human-readable category name. */
+  categoryName?: (id?: string) => string;
+  /** Resolver function to map account ID to account currency. */
+  accountCurrency?: (id?: string) => string;
+  /** Explicit fallback currency override. */
+  currency?: string;
+  /** Optional locale override. */
+  locale?: string;
+};
+
+/**
+ * Responsive drawer and fullscreen dialog surface for reviewing transactions.
+ * Presentation modes:
+ * - Desktop: right-side drawer panel with independent scrolling.
+ * - Mobile/Narrow: fullscreen dialog with sticky header and independent scrolling.
+ *
+ * Supports collection feed browsing and in-place navigation to read-only transaction details
+ * without opening nested dialogs.
+ */
+export function TransactionScopedReviewSurface({
+  isOpen,
+  onClose,
+  title,
+  description,
+  transactions = [],
+  selectedTransaction,
+  selectedTransactionId,
+  onSelectTransaction,
+  onEdit,
+  onDelete,
+  accountName,
+  categoryName,
+  accountCurrency,
+  currency,
+  locale = "vi-VN",
+}: TransactionScopedReviewSurfaceProps) {
+  const { t } = useI18n();
+
+  // Step 1: Manage local selection state for uncontrolled or mixed usage
+  const [internalSelectedTxn, setInternalSelectedTxn] = useState<Transaction | null>(null);
+
+  // Sync internal state when controlled prop changes
+  useEffect(() => {
+    if (selectedTransaction !== undefined) {
+      setInternalSelectedTxn(selectedTransaction);
+    } else if (selectedTransactionId) {
+      const match = transactions.find((txn) => txn.transactionId === selectedTransactionId) || null;
+      setInternalSelectedTxn(match);
+    }
+  }, [selectedTransaction, selectedTransactionId, transactions]);
+
+  // Reset internal selection when dialog is closed
+  useEffect(() => {
+    if (!isOpen) {
+      setInternalSelectedTxn(null);
+    }
+  }, [isOpen]);
+
+  const activeTransaction = useMemo(() => {
+    if (selectedTransaction !== undefined) {
+      return selectedTransaction;
+    }
+    if (selectedTransactionId) {
+      return transactions.find((txn) => txn.transactionId === selectedTransactionId) || null;
+    }
+    return internalSelectedTxn;
+  }, [selectedTransaction, selectedTransactionId, transactions, internalSelectedTxn]);
+
+  // Step 2: Handle transaction selection and back navigation
+  const handleSelect = (txn: Transaction) => {
+    if (onSelectTransaction) {
+      onSelectTransaction(txn);
+    }
+    setInternalSelectedTxn(txn);
+  };
+
+  const handleBackToCollection = () => {
+    if (onSelectTransaction) {
+      onSelectTransaction(null);
+    }
+    setInternalSelectedTxn(null);
+  };
+
+  // Step 3: Compute summary totals for collection view
+  const summaryIncome = useMemo(
+    () =>
+      transactions
+        .filter((txn) => txn.type === "income")
+        .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+    [transactions],
+  );
+
+  const summaryExpense = useMemo(
+    () =>
+      transactions
+        .filter((txn) => txn.type === "expense")
+        .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+    [transactions],
+  );
+
+  const defaultCurrency = transactions[0]?.currency || currency || "VND";
+
+  return (
+    <Transition show={isOpen} as={Fragment}>
+      <Dialog onClose={onClose} className="relative z-50">
+        {/* Backdrop Overlay */}
+        <Transition.Child
+          as={Fragment}
+          enter="transition-opacity ease-out duration-300"
+          enterFrom="opacity-0"
+          enterTo="opacity-100"
+          leave="transition-opacity ease-in duration-200"
+          leaveFrom="opacity-100"
+          leaveTo="opacity-0"
+        >
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-xs" aria-hidden="true" />
+        </Transition.Child>
+
+        <div className="fixed inset-0 overflow-hidden">
+          <div className="absolute inset-0 overflow-hidden">
+            <div className="pointer-events-none fixed inset-y-0 right-0 flex max-w-full pl-0 md:pl-10">
+              <Transition.Child
+                as={Fragment}
+                enter="transform transition ease-out duration-300"
+                enterFrom="translate-x-full"
+                enterTo="translate-x-0"
+                leave="transform transition ease-in duration-200"
+                leaveFrom="translate-x-0"
+                leaveTo="translate-x-full"
+              >
+                <Dialog.Panel className="pointer-events-auto flex h-full w-screen max-w-full md:max-w-md lg:max-w-lg flex-col bg-[var(--color-surface-default)] shadow-2xl border-l border-[var(--color-border-subtle)]">
+                  {/* Sticky Header with Close Button */}
+                  <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3.5 sm:px-6">
+                    <div className="min-w-0 flex-1">
+                      <Dialog.Title className="truncate text-base sm:text-lg font-bold text-[var(--color-text-strong)]">
+                        {activeTransaction ? t("transactions.review.title") || "Chi tiết giao dịch" : title || t("nav.transactions")}
+                      </Dialog.Title>
+                      {description && !activeTransaction ? (
+                        <p className="truncate text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">{description}</p>
+                      ) : null}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="ml-3 inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                      aria-label={t("common.close") || "Close"}
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+
+                  {/* Independently Scrollable Body Area */}
+                  <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+                    {activeTransaction ? (
+                      /* Detail View */
+                      <TransactionDetailView
+                        transaction={activeTransaction}
+                        accountName={accountName}
+                        categoryName={categoryName}
+                        accountCurrency={accountCurrency}
+                        currency={currency}
+                        locale={locale}
+                        onBack={transactions.length > 0 ? handleBackToCollection : undefined}
+                        onEdit={onEdit}
+                        onDelete={onDelete}
+                      />
+                    ) : transactions.length === 0 ? (
+                      /* Empty State */
+                      <div className="py-12">
+                        <EmptyState
+                          title={t("transactions.noData") || "Chưa có giao dịch"}
+                          description={t("transactions.description") || ""}
+                        />
+                      </div>
+                    ) : (
+                      /* Collection View */
+                      <div className="space-y-4">
+                        {/* Collection Summary Totals */}
+                        {(summaryIncome > 0 || summaryExpense > 0) && (
+                          <div className="flex items-center justify-between rounded-[14px] bg-[var(--color-surface-muted)]/50 p-3 text-xs sm:text-sm">
+                            <span className="font-semibold text-[var(--color-text-muted)]">
+                              {transactions.length} {t("transactions.list.countSuffix") || "giao dịch"}
+                            </span>
+                            <div className="flex items-center gap-3 font-bold">
+                              {summaryIncome > 0 && (
+                                <span className="text-[var(--color-success-600)]">
+                                  +{formatMoney(summaryIncome, defaultCurrency, { locale })}
+                                </span>
+                              )}
+                              {summaryExpense > 0 && (
+                                <span className="text-[var(--color-error-700)]">
+                                  -{formatMoney(summaryExpense, defaultCurrency, { locale })}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Transaction Feed */}
+                        <div className="overflow-hidden rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] divide-y divide-[var(--color-border-subtle)] shadow-xs">
+                          {transactions.map((txn) => {
+                            const itemTitle =
+                              txn.note?.trim() ||
+                              (txn.type === "transfer"
+                                ? `${accountName ? accountName(txn.accountId) : "—"} → ${
+                                    accountName ? accountName(txn.toAccountId) : "—"
+                                  }`
+                                : categoryName
+                                  ? categoryName(txn.categoryId)
+                                  : "—");
+                            const itemSubtitle =
+                              txn.type === "transfer"
+                                ? `${t("transactions.types.transfer")} · ${
+                                    accountName ? accountName(txn.accountId) : "—"
+                                  }`
+                                : `${categoryName ? categoryName(txn.categoryId) : "—"} · ${
+                                    accountName ? accountName(txn.accountId) : "—"
+                                  }`;
+                            const amountPrefix = txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
+                            const TypeIcon = getTransactionTypeIcon(txn.type);
+                            const itemCurrency =
+                              txn.currency ||
+                              (accountCurrency ? accountCurrency(txn.accountId) : undefined) ||
+                              currency ||
+                              "VND";
+
+                            return (
+                              <TransactionRow
+                                key={txn.transactionId}
+                                tone={txn.type}
+                                leading={<TypeIcon className="h-4 w-4" strokeWidth={2.25} />}
+                                title={itemTitle}
+                                subtitle={itemSubtitle}
+                                amount={`${amountPrefix}${formatMoney(Math.abs(txn.amount ?? 0), itemCurrency, {
+                                  locale,
+                                })}`}
+                                amountMeta={txn.txnDate || "—"}
+                                ariaLabel={`Mở giao dịch ${itemTitle}`}
+                                onActivate={() => handleSelect(txn)}
+                                density="compact"
+                              />
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </Dialog.Panel>
+              </Transition.Child>
+            </div>
+          </div>
+        </div>
+      </Dialog>
+    </Transition>
+  );
+}
