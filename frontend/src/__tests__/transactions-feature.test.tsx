@@ -1569,6 +1569,41 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     expect(screen.getByText(/try a different keyword|thử tìm bằng từ khóa khác/i)).toBeInTheDocument();
   });
 
+  it("clears a query-only filter from the result summary reset action", async () => {
+    window.history.replaceState({}, "", "/transactions?query=coffee");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) {
+          return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        }
+        if (url.includes("/api/bff/categories")) {
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        }
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(
+            JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+
+    const resultSummary = screen.getByTestId("transaction-result-summary");
+    await user.click(within(resultSummary).getByRole("button", { name: /clear filters|xóa bộ lọc/i }));
+
+    expect(mockRouterReplace).toHaveBeenLastCalledWith("/transactions", { scroll: false });
+    expect(screen.queryByTestId("active-filter-chips")).not.toBeInTheDocument();
+  });
+
   it("prioritizes URL search parameters over stale navigationState filters on initial mount", async () => {
     navigationState.setFilters("/transactions", {
       activeFilterChoice: "all",

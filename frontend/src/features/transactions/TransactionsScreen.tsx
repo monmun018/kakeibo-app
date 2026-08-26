@@ -374,6 +374,8 @@ export function TransactionsScreen() {
     router.replace("/tools/import-pdf/start");
   }, [router]);
 
+  const searchParamsString = searchParams ? searchParams.toString() : "";
+
   useEffect(() => {
     let parsed = null;
     if (searchParams) {
@@ -423,7 +425,7 @@ export function TransactionsScreen() {
         pageSize: parsed.size,
       });
     }
-  }, [searchParams, filterStatePath]);
+  }, [searchParamsString, filterStatePath]);
 
   useEffect(() => {
     const savedScroll = navigationState.getScroll(pathname);
@@ -648,11 +650,12 @@ export function TransactionsScreen() {
     setActiveType("");
     setActiveCategoryId("");
     setActiveAccountId("");
+    setHistoryQuery("");
+    setHistoryInput("");
     setPage(0);
     const nextUrl = buildTransactionsUrl({
       page: 0,
       size: pageSize,
-      query: historyQuery,
     });
     router.replace(nextUrl, { scroll: false });
     navigationState.setFilters(filterStatePath, {
@@ -662,7 +665,7 @@ export function TransactionsScreen() {
       activeType: "",
       activeAccountId: "",
       activeCategoryId: "",
-      historyQuery,
+      historyQuery: "",
       page: 0,
       pageSize,
     });
