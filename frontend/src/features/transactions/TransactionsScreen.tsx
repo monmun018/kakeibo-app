@@ -57,6 +57,24 @@ function generateCommandKey(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
 }
 
+const MAX_PAGE_SIZE = 100;
+const DEFAULT_PAGE_SIZE = 10;
+
+function getCompatibleCategoryId(
+  categories: CategoryOption[],
+  categoryId: string,
+  targetType: "" | TransactionType,
+): string {
+  if (!categoryId) return "";
+  if (targetType === "transfer") return "";
+  if (categories.length === 0) return categoryId;
+  const category = categories.find((c) => c.id === categoryId);
+  if (!category) return "";
+  if (targetType === "income" && category.type !== "income") return "";
+  if (targetType === "expense" && category.type !== "expense") return "";
+  return categoryId;
+}
+
 function parseUrlState(searchParams: { get(name: string): string | null; has(name: string): boolean }) {
   const recognizedKeys = ["from", "to", "accountId", "categoryId", "type", "query", "page", "size"];
   const hasRecognizedKey = recognizedKeys.some((key) => searchParams.has(key));
@@ -79,8 +97,11 @@ function parseUrlState(searchParams: { get(name: string): string | null; has(nam
   const page = Number.isInteger(parsedPage) && parsedPage >= 0 ? parsedPage : 0;
 
   const rawSize = searchParams.get("size");
-  const parsedSize = rawSize ? parseInt(rawSize, 10) : 10;
-  const size = Number.isInteger(parsedSize) && parsedSize > 0 ? parsedSize : 10;
+  const parsedSize = rawSize ? parseInt(rawSize, 10) : DEFAULT_PAGE_SIZE;
+  const size =
+    Number.isInteger(parsedSize) && parsedSize > 0
+      ? Math.min(parsedSize, MAX_PAGE_SIZE)
+      : DEFAULT_PAGE_SIZE;
 
   let choice: "all" | "1m" | "3m" | "custom" = "all";
   if (from || to) {
@@ -177,8 +198,11 @@ export function TransactionsScreen() {
       pageSize?: number;
     }>(filterStatePath);
     return {
-      page: typeof saved?.page === "number" ? saved.page : 0,
-      pageSize: typeof saved?.pageSize === "number" ? saved.pageSize : 10,
+      page: typeof saved?.page === "number" && saved.page >= 0 ? saved.page : 0,
+      pageSize:
+        typeof saved?.pageSize === "number" && saved.pageSize > 0
+          ? Math.min(saved.pageSize, MAX_PAGE_SIZE)
+          : DEFAULT_PAGE_SIZE,
       activeFilterChoice: saved?.activeFilterChoice || "all",
       activeFrom: saved?.activeFrom || "",
       activeTo: saved?.activeTo || "",
@@ -261,16 +285,71 @@ export function TransactionsScreen() {
       from: dateRange?.from || activeFrom || undefined,
       to: dateRange?.to || activeTo || undefined,
       accountId: activeAccountId || undefined,
-      categoryId: activeType === "transfer" ? undefined : activeCategoryId || undefined,
+      categoryId: getCompatibleCategoryId(categories, activeCategoryId, activeType) || undefined,
       type: activeType || undefined,
       query: historyQuery || undefined,
     }),
-    [page, pageSize, dateRange, activeFrom, activeTo, activeAccountId, activeCategoryId, activeType, historyQuery],
+    [
+      page,
+      pageSize,
+      dateRange,
+      activeFrom,
+      activeTo,
+      activeAccountId,
+      categories,
+      activeCategoryId,
+      activeType,
+      historyQuery,
+    ],
   );
 
   const { data: pageRes, isLoading: loading, error: transactionsError } = useTransactions(queryFilters);
   const transactions = pageRes?.items ?? EMPTY_TRANSACTIONS;
   const total = pageRes?.total ?? 0;
+
+  useEffect(() => {
+    if (categories.length > 0 && activeCategoryId) {
+      const compatibleId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
+      if (compatibleId !== activeCategoryId) {
+        setActiveCategoryId(compatibleId);
+        const nextUrl = buildTransactionsUrl({
+          page,
+          size: pageSize,
+          from: activeFrom,
+          to: activeTo,
+          accountId: activeAccountId,
+          categoryId: compatibleId,
+          type: activeType,
+          query: historyQuery,
+        });
+        router.replace(nextUrl, { scroll: false });
+        navigationState.setFilters(filterStatePath, {
+          activeFilterChoice,
+          activeFrom,
+          activeTo,
+          activeType,
+          activeAccountId,
+          activeCategoryId: compatibleId,
+          historyQuery,
+          page,
+          pageSize,
+        });
+      }
+    }
+  }, [
+    categories,
+    activeCategoryId,
+    activeType,
+    page,
+    pageSize,
+    activeFrom,
+    activeTo,
+    activeAccountId,
+    historyQuery,
+    router,
+    filterStatePath,
+    activeFilterChoice,
+  ]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -502,13 +581,14 @@ export function TransactionsScreen() {
     const nextQuery = historyInput.trim();
     setHistoryQuery(nextQuery);
     setPage(0);
+    const compatibleCategoryId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
     const nextUrl = buildTransactionsUrl({
       page: 0,
       size: pageSize,
       from: activeFrom,
       to: activeTo,
       accountId: activeAccountId,
-      categoryId: activeType === "transfer" ? "" : activeCategoryId,
+      categoryId: compatibleCategoryId,
       type: activeType,
       query: nextQuery,
     });
@@ -519,7 +599,7 @@ export function TransactionsScreen() {
       activeTo,
       activeType,
       activeAccountId,
-      activeCategoryId: activeType === "transfer" ? "" : activeCategoryId,
+      activeCategoryId: compatibleCategoryId,
       historyQuery: nextQuery,
       page: 0,
       pageSize,
@@ -554,11 +634,9 @@ export function TransactionsScreen() {
   };
 
   const updateTypeFilter = (nextType: "" | TransactionType) => {
-    const nextCategoryId = nextType === "transfer" ? "" : activeCategoryId;
+    const nextCategoryId = getCompatibleCategoryId(categories, activeCategoryId, nextType);
     setActiveType(nextType);
-    if (nextType === "transfer") {
-      setActiveCategoryId("");
-    }
+    setActiveCategoryId(nextCategoryId);
     setPage(0);
     const nextUrl = buildTransactionsUrl({
       page: 0,
@@ -682,13 +760,14 @@ export function TransactionsScreen() {
                   if (e.target.value === "") {
                     setHistoryQuery("");
                     setPage(0);
+                    const compatibleCategoryId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
                     const nextUrl = buildTransactionsUrl({
                       page: 0,
                       size: pageSize,
                       from: activeFrom,
                       to: activeTo,
                       accountId: activeAccountId,
-                      categoryId: activeType === "transfer" ? "" : activeCategoryId,
+                      categoryId: compatibleCategoryId,
                       type: activeType,
                       query: "",
                     });
@@ -699,7 +778,7 @@ export function TransactionsScreen() {
                       activeTo,
                       activeType,
                       activeAccountId,
-                      activeCategoryId: activeType === "transfer" ? "" : activeCategoryId,
+                      activeCategoryId: compatibleCategoryId,
                       historyQuery: "",
                       page: 0,
                       pageSize,
@@ -867,13 +946,14 @@ export function TransactionsScreen() {
               onClick={() => {
                 const nextPage = Math.max(0, page - 1);
                 setPage(nextPage);
+                const compatibleCategoryId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
                 const nextUrl = buildTransactionsUrl({
                   page: nextPage,
                   size: pageSize,
                   from: activeFrom,
                   to: activeTo,
                   accountId: activeAccountId,
-                  categoryId: activeType === "transfer" ? "" : activeCategoryId,
+                  categoryId: compatibleCategoryId,
                   type: activeType,
                   query: historyQuery,
                 });
@@ -884,7 +964,7 @@ export function TransactionsScreen() {
                   activeTo,
                   activeType,
                   activeAccountId,
-                  activeCategoryId: activeType === "transfer" ? "" : activeCategoryId,
+                  activeCategoryId: compatibleCategoryId,
                   historyQuery,
                   page: nextPage,
                   pageSize,
@@ -905,13 +985,14 @@ export function TransactionsScreen() {
                 const maxPage = Math.max(0, Math.ceil(total / pageSize) - 1);
                 const nextPage = Math.min(maxPage, page + 1);
                 setPage(nextPage);
+                const compatibleCategoryId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
                 const nextUrl = buildTransactionsUrl({
                   page: nextPage,
                   size: pageSize,
                   from: activeFrom,
                   to: activeTo,
                   accountId: activeAccountId,
-                  categoryId: activeType === "transfer" ? "" : activeCategoryId,
+                  categoryId: compatibleCategoryId,
                   type: activeType,
                   query: historyQuery,
                 });
@@ -922,7 +1003,7 @@ export function TransactionsScreen() {
                   activeTo,
                   activeType,
                   activeAccountId,
-                  activeCategoryId: activeType === "transfer" ? "" : activeCategoryId,
+                  activeCategoryId: compatibleCategoryId,
                   historyQuery,
                   page: nextPage,
                   pageSize,
@@ -1033,7 +1114,7 @@ export function TransactionsScreen() {
                       initialAccountId={activeAccountId}
                       onApply={({ choice, from, to, type, categoryId, accountId }) => {
                         const nextType = type;
-                        const nextCategoryId = type === "transfer" ? "" : categoryId;
+                        const nextCategoryId = getCompatibleCategoryId(categories, categoryId, nextType);
                         let nextFrom = from;
                         let nextTo = to;
                         if (choice === "1m") {

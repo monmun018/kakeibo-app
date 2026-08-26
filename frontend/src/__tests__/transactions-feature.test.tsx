@@ -212,6 +212,129 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     });
   });
 
+  it("clears an incompatible category when the quick type filter changes", async () => {
+    window.history.replaceState({}, "", "/transactions?categoryId=cat-1&type=expense");
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts")) {
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      }
+      if (url.includes("/api/bff/categories")) {
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      }
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({
+            items: mockTransactions,
+            page: 0,
+            size: 10,
+            total: mockTransactions.length,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+    await screen.findByText("Cà phê sáng");
+
+    const header = screen.getByTestId("app-shell-top-header");
+    fireEvent.click(within(header).getByRole("button", { name: /income/i }));
+
+    await waitFor(() => {
+      const incomeCalls = fetchMock.mock.calls
+        .map(([input]) => String(input))
+        .filter((url) => url.includes("type=income"));
+      expect(incomeCalls.length).toBeGreaterThan(0);
+      expect(incomeCalls.at(-1)).not.toContain("categoryId=cat-1");
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        expect.not.stringContaining("categoryId=cat-1"),
+        { scroll: false },
+      );
+    });
+  });
+
+  it("preserves a valid category when switching the quick type filter to all", async () => {
+    window.history.replaceState({}, "", "/transactions?categoryId=cat-1&type=expense");
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts")) {
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      }
+      if (url.includes("/api/bff/categories")) {
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      }
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({
+            items: mockTransactions,
+            page: 0,
+            size: 10,
+            total: mockTransactions.length,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+    await screen.findByText("Cà phê sáng");
+
+    const header = screen.getByTestId("app-shell-top-header");
+    fireEvent.click(within(header).getByRole("button", { name: /all|tất cả/i }));
+
+    await waitFor(() => {
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        expect.stringContaining("categoryId=cat-1"),
+        { scroll: false },
+      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        expect.not.stringContaining("type="),
+        { scroll: false },
+      );
+    });
+  });
+
+  it("clamps an oversized URL page size to the backend maximum", async () => {
+    window.history.replaceState({}, "", "/transactions?size=1000");
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts")) {
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      }
+      if (url.includes("/api/bff/categories")) {
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      }
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({
+            items: mockTransactions,
+            page: 0,
+            size: 100,
+            total: mockTransactions.length,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+    await screen.findByText("Cà phê sáng");
+
+    const transactionCalls = fetchMock.mock.calls
+      .map(([input]) => String(input))
+      .filter((url) => url.includes("/api/bff/transactions"));
+    expect(transactionCalls).toHaveLength(1);
+    expect(transactionCalls[0]).toContain("size=100");
+    expect(transactionCalls[0]).not.toContain("size=1000");
+  });
+
   it("filters transactions using server-backed search input, resets page, and updates URL", async () => {
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -394,6 +517,103 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       expect(transferCall).not.toContain("categoryId");
       expect(mockRouterReplace).toHaveBeenCalledWith(
         expect.not.stringContaining("categoryId"),
+        { scroll: false },
+      );
+    });
+  });
+
+  it("clears an incompatible category when the filter modal changes type", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts")) {
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      }
+      if (url.includes("/api/bff/categories")) {
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      }
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({
+            items: mockTransactions,
+            page: 0,
+            size: 10,
+            total: mockTransactions.length,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+    await screen.findByText("Cà phê sáng");
+
+    await user.click(screen.getByRole("button", { name: /filter/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /expense/i }));
+    const categorySelect = within(dialog).getAllByRole("combobox")[1];
+    fireEvent.change(categorySelect, { target: { value: "cat-1" } });
+    await user.click(within(dialog).getByRole("button", { name: /income/i }));
+    await user.click(within(dialog).getByRole("button", { name: /apply/i }));
+
+    await waitFor(() => {
+      const incomeCalls = fetchMock.mock.calls
+        .map(([input]) => String(input))
+        .filter((url) => url.includes("type=income"));
+      expect(incomeCalls.length).toBeGreaterThan(0);
+      expect(incomeCalls.at(-1)).not.toContain("categoryId=cat-1");
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        expect.not.stringContaining("categoryId=cat-1"),
+        { scroll: false },
+      );
+    });
+  });
+
+  it("preserves a valid category in filter modal when toggling type filter off to all", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts")) {
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      }
+      if (url.includes("/api/bff/categories")) {
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      }
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({
+            items: mockTransactions,
+            page: 0,
+            size: 10,
+            total: mockTransactions.length,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+    await screen.findByText("Cà phê sáng");
+
+    await user.click(screen.getByRole("button", { name: /filter/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /expense/i }));
+    const categorySelect = within(dialog).getAllByRole("combobox")[1];
+    fireEvent.change(categorySelect, { target: { value: "cat-1" } });
+    await user.click(within(dialog).getByRole("button", { name: /expense/i }));
+    await user.click(within(dialog).getByRole("button", { name: /apply/i }));
+
+    await waitFor(() => {
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        expect.stringContaining("categoryId=cat-1"),
+        { scroll: false },
+      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        expect.not.stringContaining("type="),
         { scroll: false },
       );
     });

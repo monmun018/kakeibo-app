@@ -28,6 +28,21 @@ type Props = {
 const EMPTY_ACCOUNTS: AccountOption[] = [];
 const EMPTY_CATEGORIES: CategoryOption[] = [];
 
+function getCompatibleCategoryId(
+  categories: CategoryOption[],
+  categoryId: string,
+  targetType: TypeChoice,
+): string {
+  if (!categoryId) return "";
+  if (targetType === "transfer") return "";
+  if (categories.length === 0) return categoryId;
+  const category = categories.find((c) => c.id === categoryId);
+  if (!category) return "";
+  if (targetType === "income" && category.type !== "income") return "";
+  if (targetType === "expense" && category.type !== "expense") return "";
+  return categoryId;
+}
+
 export function TransactionsFilter({
   initialChoice,
   initialFrom,
@@ -55,11 +70,11 @@ export function TransactionsFilter({
     setFrom(initialFrom);
     setTo(initialTo);
     setType(initialType);
-    setCategoryId(initialType === "transfer" ? "" : initialCategoryId);
+    setCategoryId(getCompatibleCategoryId(categories, initialCategoryId, initialType));
     setAccountId(initialAccountId);
     setAccountSearch("");
     setCategorySearch("");
-  }, [initialChoice, initialFrom, initialTo, initialType, initialCategoryId, initialAccountId]);
+  }, [initialChoice, initialFrom, initialTo, initialType, initialCategoryId, initialAccountId, categories]);
 
   const availableCategories = useMemo(() => {
     if (type === "transfer") return EMPTY_CATEGORIES;
@@ -94,8 +109,9 @@ export function TransactionsFilter({
   const handleTypeClick = (optValue: string) => {
     const nextType = (type === optValue ? "" : optValue) as TypeChoice;
     setType(nextType);
-    if (nextType === "transfer") {
-      setCategoryId("");
+    const nextCategoryId = getCompatibleCategoryId(categories, categoryId, nextType);
+    if (nextCategoryId !== categoryId) {
+      setCategoryId(nextCategoryId);
       setCategorySearch("");
     }
   };
@@ -262,7 +278,7 @@ export function TransactionsFilter({
               from,
               to,
               type,
-              categoryId: type === "transfer" ? "" : categoryId,
+              categoryId: getCompatibleCategoryId(categories, categoryId, type),
               accountId,
             })
           }
