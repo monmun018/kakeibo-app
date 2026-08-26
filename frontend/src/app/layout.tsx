@@ -1,4 +1,5 @@
 import "./globals.css";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { I18nProvider } from "../components/i18n-provider";
 import { NotificationCenter } from "../components/notification-center/NotificationCenter";
@@ -32,14 +33,33 @@ const inter = Inter({
   preload: false,
 });
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Kakeibo",
   description: "Kakeibo MVP",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "Kakeibo",
+    statusBarStyle: "default",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f6f2" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0f0d" },
+  ],
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`bg-[var(--color-bg-canvas)] ${plusJakartaSans.variable} ${notoSansJp.variable} ${inter.variable}`}>
+    <html
+      lang="en"
+      className={`bg-[var(--color-bg-canvas)] ${plusJakartaSans.variable} ${notoSansJp.variable} ${inter.variable}`}
+    >
       <body className="min-h-screen bg-[var(--color-bg-canvas)] text-[var(--color-text-strong)]">
         <ThemeProvider>
           <QueryProvider>

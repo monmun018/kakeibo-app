@@ -289,6 +289,12 @@ body {
   font-family: inherit;
 }
 
+@media (max-width: 1023px) {
+  .app-shell-bg {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
 html.dark body {
   background: var(--color-bg-canvas);
 }
