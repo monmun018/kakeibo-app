@@ -732,7 +732,7 @@ export function TransactionsScreen() {
           className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[var(--color-primary-800)] text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] sm:w-auto sm:px-4"
         >
           <Plus className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">{t("transactions.buttons.add")}</span>
+          <span className="hidden sm:inline">{t("nav.addTransaction")}</span>
         </Link>
       ),
     },

@@ -35,6 +35,7 @@ vi.mock("../components/i18n-provider", () => ({
   useI18n: (() => {
     const translations: Record<string, string> = {
       "calendar.title": "Calendar",
+      "nav.addTransaction": "Add transaction",
       "calendar.actions.prev": "Previous month",
       "calendar.actions.next": "Next month",
       "calendar.actions.today": "Today",
