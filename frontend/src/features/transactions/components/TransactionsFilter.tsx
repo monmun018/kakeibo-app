@@ -35,7 +35,9 @@ function getCompatibleCategoryId(
 ): string {
   if (!categoryId) return "";
   if (targetType === "transfer") return "";
-  if (categories.length === 0) return categoryId;
+  if (categories.length === 0) {
+    return targetType === "" ? categoryId : "";
+  }
   const category = categories.find((c) => c.id === categoryId);
   if (!category) return "";
   if (targetType === "income" && category.type !== "income") return "";
