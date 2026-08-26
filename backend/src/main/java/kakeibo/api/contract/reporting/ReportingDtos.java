@@ -14,7 +14,15 @@ public class ReportingDtos {
       List<CurrencySummary> summaries,
       String baseCurrency,
       BigDecimal totalIncomeInBase,
-      BigDecimal totalExpenseInBase) {}
+      BigDecimal totalExpenseInBase,
+      List<BaseCategorySummary> categoryRankingInBase) {}
+
+  public record BaseCategorySummary(
+      UUID categoryId,
+      String categoryName,
+      String color,
+      BigDecimal totalInBase,
+      BigDecimal share) {}
 
   public record CurrencySummary(
       CurrencyDto currency,
