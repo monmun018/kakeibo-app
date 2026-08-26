@@ -29,6 +29,7 @@ export type TransactionListQuery = {
   accountId?: string;
   categoryId?: string;
   type?: TransactionType;
+  query?: string;
 };
 
 export type TransactionMutationInput = {

@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../../../components/i18n-provider";
+import { useAccounts, type AccountOption } from "../../accounts";
+import { useCategories, type CategoryOption } from "../../categories";
 
 type FilterChoice = "all" | "1m" | "3m" | "custom";
 type TypeChoice = "" | "income" | "expense" | "transfer";
@@ -11,22 +13,64 @@ type Props = {
   initialFrom: string;
   initialTo: string;
   initialType: TypeChoice;
-  onApply: (params: { choice: FilterChoice; from: string; to: string; type: TypeChoice }) => void;
+  initialCategoryId?: string;
+  initialAccountId?: string;
+  onApply: (params: {
+    choice: FilterChoice;
+    from: string;
+    to: string;
+    type: TypeChoice;
+    categoryId: string;
+    accountId: string;
+  }) => void;
 };
 
-export function TransactionsFilter({ initialChoice, initialFrom, initialTo, initialType, onApply }: Props) {
+const EMPTY_ACCOUNTS: AccountOption[] = [];
+const EMPTY_CATEGORIES: CategoryOption[] = [];
+
+export function TransactionsFilter({
+  initialChoice,
+  initialFrom,
+  initialTo,
+  initialType,
+  initialCategoryId = "",
+  initialAccountId = "",
+  onApply,
+}: Props) {
   const { t } = useI18n();
   const [choice, setChoice] = useState<FilterChoice>(initialChoice);
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState(initialTo);
   const [type, setType] = useState<TypeChoice>(initialType);
+  const [categoryId, setCategoryId] = useState(initialCategoryId);
+  const [accountId, setAccountId] = useState(initialAccountId);
+
+  const { data: accounts = EMPTY_ACCOUNTS } = useAccounts();
+  const { data: categories = EMPTY_CATEGORIES } = useCategories();
 
   useEffect(() => {
     setChoice(initialChoice);
     setFrom(initialFrom);
     setTo(initialTo);
     setType(initialType);
-  }, [initialChoice, initialFrom, initialTo, initialType]);
+    setCategoryId(initialType === "transfer" ? "" : initialCategoryId);
+    setAccountId(initialAccountId);
+  }, [initialChoice, initialFrom, initialTo, initialType, initialCategoryId, initialAccountId]);
+
+  const availableCategories = useMemo(() => {
+    if (type === "transfer") return EMPTY_CATEGORIES;
+    if (type === "income") return categories.filter((c) => c.type === "income");
+    if (type === "expense") return categories.filter((c) => c.type === "expense");
+    return categories;
+  }, [categories, type]);
+
+  const handleTypeClick = (optValue: string) => {
+    const nextType = (type === optValue ? "" : optValue) as TypeChoice;
+    setType(nextType);
+    if (nextType === "transfer") {
+      setCategoryId("");
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -88,7 +132,7 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
             <button
               key={opt.value}
               type="button"
-              onClick={() => setType((prev) => (prev === opt.value ? "" : (opt.value as TypeChoice)))}
+              onClick={() => handleTypeClick(opt.value)}
               className={`rounded-[12px] border px-3 py-2 text-sm font-semibold transition ${
                 type === opt.value
                   ? "border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
@@ -102,6 +146,40 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
         <p className="mt-1 text-xs text-[var(--color-text-muted)]">{t("filters.singleTypeHint")}</p>
       </div>
 
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-sm text-[var(--color-text-base)]">
+          <span>{t("transactions.modal.account") || "Tài khoản"}</span>
+          <select
+            value={accountId}
+            onChange={(e) => setAccountId(e.target.value)}
+            className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)]"
+          >
+            <option value="">{t("filters.all")}</option>
+            {accounts.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-[var(--color-text-base)]">
+          <span>{t("transactions.modal.category") || "Danh mục"}</span>
+          <select
+            value={type === "transfer" ? "" : categoryId}
+            disabled={type === "transfer"}
+            onChange={(e) => setCategoryId(e.target.value)}
+            className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]"
+          >
+            <option value="">{t("filters.all")}</option>
+            {availableCategories.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
       <div className="flex justify-end gap-3">
         <button
           type="button"
@@ -111,6 +189,8 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
             setFrom("");
             setTo("");
             setType("");
+            setCategoryId("");
+            setAccountId("");
           }}
         >
           {t("filters.clear")}
@@ -118,7 +198,16 @@ export function TransactionsFilter({ initialChoice, initialFrom, initialTo, init
         <button
           type="button"
           className="rounded-[12px] bg-[var(--color-primary-800)] px-4 py-2 text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary-500)]"
-          onClick={() => onApply({ choice, from, to, type })}
+          onClick={() =>
+            onApply({
+              choice,
+              from,
+              to,
+              type,
+              categoryId: type === "transfer" ? "" : categoryId,
+              accountId,
+            })
+          }
         >
           {t("filters.apply")}
         </button>

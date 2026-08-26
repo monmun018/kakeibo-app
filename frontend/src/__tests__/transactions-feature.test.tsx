@@ -23,13 +23,18 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+const { mockRouterReplace } = vi.hoisted(() => ({
+  mockRouterReplace: vi.fn(),
+}));
+
 vi.mock("next/navigation", () => ({
   usePathname: () => "/transactions",
   useRouter: () => ({
-    replace: vi.fn(),
+    replace: mockRouterReplace,
     push: vi.fn(),
     refresh: vi.fn(),
   }),
+  useSearchParams: () => new URLSearchParams(typeof window !== "undefined" ? window.location.search : ""),
 }));
 
 const mockAccounts = [
@@ -207,29 +212,38 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     });
   });
 
-  it("filters transactions using local search input", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.includes("/api/bff/accounts"))
-          return new Response(JSON.stringify(mockAccounts), { status: 200 });
-        if (url.includes("/api/bff/categories"))
-          return new Response(JSON.stringify(mockCategories), { status: 200 });
-        if (url.includes("/api/bff/transactions")) {
+  it("filters transactions using server-backed search input, resets page, and updates URL", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions")) {
+        if (url.includes("query=l%C6%B0%C6%A1ng") || url.includes("query=lương")) {
           return new Response(
             JSON.stringify({
-              items: mockTransactions,
+              items: [mockTransactions[1]],
               page: 0,
               size: 10,
-              total: mockTransactions.length,
+              total: 1,
             }),
             { status: 200 },
           );
         }
-        return new Response(JSON.stringify({}), { status: 200 });
-      }),
-    );
+        return new Response(
+          JSON.stringify({
+            items: mockTransactions,
+            page: 0,
+            size: 10,
+            total: mockTransactions.length,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
 
     renderTransactionsScreen();
 
@@ -241,9 +255,178 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     fireEvent.keyDown(searchInput, { key: "Enter" });
 
     await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringMatching(/query=(l%C6%B0%C6%A1ng|lương)/),
+        expect.anything(),
+      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        expect.stringMatching(/query=(l%C6%B0%C6%A1ng|lương)/),
+        { scroll: false },
+      );
       expect(screen.getByText("Tiền lương tháng 8")).toBeInTheDocument();
       expect(screen.queryByText("Cà phê sáng")).not.toBeInTheDocument();
     });
+  });
+
+  it("applies category and account filters from filter modal, resets page, and updates URL", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions")) {
+        if (url.includes("accountId=acc-2") && url.includes("categoryId=cat-1")) {
+          return new Response(
+            JSON.stringify({
+              items: [mockTransactions[0]],
+              page: 0,
+              size: 10,
+              total: 1,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            items: mockTransactions,
+            page: 0,
+            size: 10,
+            total: mockTransactions.length,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+    await screen.findByText("Cà phê sáng");
+
+    // Open filter modal
+    const filterBtn = screen.getByRole("button", { name: /filter/i });
+    await user.click(filterBtn);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+
+    // Select account and category
+    const selects = within(dialog).getAllByRole("combobox");
+    // Account select
+    fireEvent.change(selects[0], { target: { value: "acc-2" } });
+    // Category select
+    fireEvent.change(selects[1], { target: { value: "cat-1" } });
+
+    // Apply
+    const applyBtn = within(dialog).getByRole("button", { name: /apply/i });
+    await user.click(applyBtn);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringMatching(/accountId=acc-2.*categoryId=cat-1|categoryId=cat-1.*accountId=acc-2/),
+        expect.anything(),
+      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        expect.stringMatching(/accountId=acc-2.*categoryId=cat-1|categoryId=cat-1.*accountId=acc-2/),
+        { scroll: false },
+      );
+    });
+  });
+
+  it("clears and disables category when transfer type is selected in filter modal", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({
+            items: mockTransactions,
+            page: 0,
+            size: 10,
+            total: mockTransactions.length,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+    await screen.findByText("Cà phê sáng");
+
+    // Open filter modal
+    const filterBtn = screen.getByRole("button", { name: /filter/i });
+    await user.click(filterBtn);
+
+    const dialog = await screen.findByRole("dialog");
+
+    // Select category first
+    const categorySelect = within(dialog).getAllByRole("combobox")[1];
+    fireEvent.change(categorySelect, { target: { value: "cat-1" } });
+    expect(categorySelect).toHaveValue("cat-1");
+
+    // Select transfer type
+    const transferTypeBtn = within(dialog).getByRole("button", { name: /chuyển khoản/i });
+    await user.click(transferTypeBtn);
+
+    // Category should be disabled and cleared
+    expect(categorySelect).toBeDisabled();
+    expect(categorySelect).toHaveValue("");
+
+    // Apply
+    const applyBtn = within(dialog).getByRole("button", { name: /apply/i });
+    await user.click(applyBtn);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("type=transfer"),
+        expect.anything(),
+      );
+      const calls = fetchMock.mock.calls.map(([callUrl]) => String(callUrl));
+      const transferCall = calls.find((c) => c.includes("type=transfer"));
+      expect(transferCall).not.toContain("categoryId");
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        expect.not.stringContaining("categoryId"),
+        { scroll: false },
+      );
+    });
+  });
+
+  it("renders server total count for result count", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts"))
+          return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(
+            JSON.stringify({
+              items: [mockTransactions[0]],
+              page: 0,
+              size: 10,
+              total: 42,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+    expect(screen.getByText(/42\s*transactions/i)).toBeInTheDocument();
   });
 
   it("opens edit modal and updates a transaction via updateMutation", async () => {
