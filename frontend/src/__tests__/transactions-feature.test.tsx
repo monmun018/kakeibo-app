@@ -7,6 +7,7 @@ import { NotificationProvider } from "../components/notification-provider";
 import { AppShell } from "../components/app-shell";
 import { QueryProvider } from "../components/query-provider";
 import { getQueryClient } from "../lib/query-client";
+import { navigationState } from "../lib/navigation-state";
 import { TransactionsScreen } from "../features/transactions/TransactionsScreen";
 import { NewTransactionScreen } from "../features/transactions/NewTransactionScreen";
 import { transactionsKeys } from "../features/transactions/queries";
@@ -119,6 +120,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     qc.clear();
     qc.setDefaultOptions({ queries: { retry: false } });
     localStorage.clear();
+    mockRouterReplace.mockClear();
     window.history.replaceState({}, "", "/transactions");
   });
 
@@ -635,7 +637,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     expect(categorySelect).toHaveValue("cat-1");
 
     // Select transfer type
-    const transferTypeBtn = within(dialog).getByRole("button", { name: /chuyển khoản/i });
+    const transferTypeBtn = within(dialog).getByRole("button", { name: /transfer|chuyển khoản/i });
     await user.click(transferTypeBtn);
 
     // Category should be disabled and cleared
@@ -909,7 +911,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Cà phê sáng");
 
     // Click row to open review surface
-    const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
+    const rowBtn = screen.getByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i });
     await user.click(rowBtn);
 
     // Review surface title / header
@@ -963,7 +965,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Cà phê sáng");
 
     // Click row to open review surface
-    const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
+    const rowBtn = screen.getByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i });
     await user.click(rowBtn);
 
     // In review surface, click Edit button
@@ -1019,7 +1021,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Cà phê sáng");
 
     // Click row to open review surface
-    const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
+    const rowBtn = screen.getByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i });
     await user.click(rowBtn);
 
     // In review surface, click Delete action button
@@ -1063,7 +1065,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Cà phê sáng");
 
     // Keyboard activation on transaction row
-    const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
+    const rowBtn = screen.getByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i });
     rowBtn.focus();
     await user.keyboard("{Enter}");
 
@@ -1330,5 +1332,349 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
         screen.getByText(/Unable to complete the request|Failed to load reference data/i),
       ).toBeInTheDocument();
     });
+  });
+
+  it("renders transaction row with category, account, posting status, currency formatting and accessible label", async () => {
+    const customAccounts = [
+      { id: "acc-jpy", name: "SMBC Account", type: "bank", currency: "JPY" },
+    ];
+    const customCategories = [
+      { id: "cat-dining", name: "Dining Out", type: "expense" },
+    ];
+    const customTransactions = [
+      {
+        transactionId: "txn-pending-jpy",
+        type: "expense" as const,
+        amount: 2400,
+        currency: "JPY",
+        txnDate: "2026-08-25",
+        accountId: "acc-jpy",
+        categoryId: "cat-dining",
+        note: "Sushi Bar",
+        postingStatus: "PENDING",
+      },
+    ];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) {
+          return new Response(JSON.stringify(customAccounts), { status: 200 });
+        }
+        if (url.includes("/api/bff/categories")) {
+          return new Response(JSON.stringify(customCategories), { status: 200 });
+        }
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(
+            JSON.stringify({
+              items: customTransactions,
+              page: 0,
+              size: 10,
+              total: 1,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderTransactionsScreen();
+
+    await screen.findByText("Sushi Bar");
+
+    // Subtitle contains category, account, and pending status
+    expect(screen.getByText(/Dining Out · SMBC Account · Pending/i)).toBeInTheDocument();
+
+    // Row accessible name uses translation
+    const rowButton = screen.getByRole("button", { name: /open transaction.*sushi bar/i });
+    expect(rowButton).toBeInTheDocument();
+
+    // JPY amount has -¥2,400 or -¥ 2,400 and NO .00
+    expect(within(rowButton).getByText(/-¥\s*2,400$/)).toBeInTheDocument();
+    expect(within(rowButton).queryByText(/\.00/)).not.toBeInTheDocument();
+  });
+
+  it("renders applied filter chips with query included in active count, supports single-chip removal and clear all", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/transactions?query=coffee&type=expense&accountId=acc-1&categoryId=cat-1",
+    );
+
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts")) {
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      }
+      if (url.includes("/api/bff/categories")) {
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      }
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({
+            items: [mockTransactions[0]],
+            page: 0,
+            size: 10,
+            total: 1,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+
+    // Active filter badge count is 4 (query, type, account, category)
+    const filterBtn = screen.getByRole("button", { name: /^filter\b|bộ lọc/i });
+    expect(within(filterBtn).getByText("4")).toBeInTheDocument();
+
+    // Applied filter chips are visible
+    expect(screen.getByTestId("active-filter-chips")).toBeInTheDocument();
+    const chipsContainer = screen.getByTestId("active-filter-chips");
+    expect(within(chipsContainer).getByText(/coffee/i)).toBeInTheDocument();
+    expect(within(chipsContainer).getByText(/expense/i)).toBeInTheDocument();
+    expect(within(chipsContainer).getByText("Ví tiền mặt")).toBeInTheDocument();
+    expect(within(chipsContainer).getByText("Ăn uống")).toBeInTheDocument();
+
+    // Remove category chip
+    const removeCategoryBtn = within(chipsContainer).getByRole("button", {
+      name: /remove.*ăn uống|xóa.*ăn uống/i,
+    });
+    await user.click(removeCategoryBtn);
+
+    // Verify latest router.replace removed categoryId while preserving query, type, accountId
+    const afterCategoryCall = mockRouterReplace.mock.calls.at(-1);
+    expect(afterCategoryCall?.[0]).toContain("query=coffee");
+    expect(afterCategoryCall?.[0]).toContain("type=expense");
+    expect(afterCategoryCall?.[0]).toContain("accountId=acc-1");
+    expect(afterCategoryCall?.[0]).not.toContain("categoryId=");
+    expect(afterCategoryCall?.[1]).toEqual(expect.objectContaining({ scroll: false }));
+
+    // Remove query chip
+    const removeQueryBtn = within(chipsContainer).getByRole("button", {
+      name: /remove.*coffee|xóa.*coffee/i,
+    });
+    await user.click(removeQueryBtn);
+
+    const afterQueryCall = mockRouterReplace.mock.calls.at(-1);
+    expect(afterQueryCall?.[0]).not.toContain("query=");
+    expect(afterQueryCall?.[1]).toEqual(expect.objectContaining({ scroll: false }));
+
+    // Clear all filters resets all parameters
+    const clearAllBtn = within(chipsContainer).getByRole("button", { name: /clear all|xóa tất cả/i });
+    await user.click(clearAllBtn);
+
+    expect(mockRouterReplace).toHaveBeenLastCalledWith("/transactions", { scroll: false });
+  });
+
+  it("renders multi-currency visible summary with transparent scope notice and does not mix currencies", async () => {
+    const multiCurrencyTxns = [
+      {
+        transactionId: "txn-vnd",
+        type: "expense" as const,
+        accountId: "acc-1",
+        categoryId: "cat-1",
+        amount: 50000,
+        currency: "VND",
+        txnDate: "2026-08-25",
+        note: "Coffee VND",
+      },
+      {
+        transactionId: "txn-jpy-inc",
+        type: "income" as const,
+        accountId: "acc-2",
+        categoryId: "cat-2",
+        amount: 200000,
+        currency: "JPY",
+        txnDate: "2026-08-25",
+        note: "Salary JPY",
+      },
+      {
+        transactionId: "txn-jpy-exp",
+        type: "expense" as const,
+        accountId: "acc-2",
+        categoryId: "cat-1",
+        amount: 1500,
+        currency: "JPY",
+        txnDate: "2026-08-25",
+        note: "Lunch JPY",
+      },
+    ];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts"))
+          return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(
+            JSON.stringify({
+              items: multiCurrencyTxns,
+              page: 0,
+              size: 10,
+              total: 3,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderTransactionsScreen();
+
+    await screen.findByText("Coffee VND");
+
+    const resultSummary = screen.getByTestId("transaction-result-summary");
+    expect(resultSummary.textContent).toContain("₫50,000");
+    expect(resultSummary.textContent).toContain("¥200,000");
+    expect(resultSummary.textContent).toContain("¥1,500");
+    expect(resultSummary.textContent).toMatch(/totals on this page|tổng trên trang này/i);
+  });
+
+  it("renders no-match empty state when search or filters return empty results", async () => {
+    window.history.replaceState({}, "", "/transactions?query=nonexistent");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts"))
+          return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(
+            JSON.stringify({ items: [], page: 0, size: 10, total: 0 }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderTransactionsScreen();
+
+    await screen.findByText(/no matching transactions|không có giao dịch phù hợp/i);
+    expect(screen.getByText(/try a different keyword|thử tìm bằng từ khóa khác/i)).toBeInTheDocument();
+  });
+
+  it("clears a query-only filter from the result summary reset action", async () => {
+    window.history.replaceState({}, "", "/transactions?query=coffee");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) {
+          return new Response(JSON.stringify(mockAccounts), { status: 200 });
+        }
+        if (url.includes("/api/bff/categories")) {
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        }
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(
+            JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+
+    const resultSummary = screen.getByTestId("transaction-result-summary");
+    await user.click(within(resultSummary).getByRole("button", { name: /clear filters|xóa bộ lọc/i }));
+
+    expect(mockRouterReplace).toHaveBeenLastCalledWith("/transactions", { scroll: false });
+    expect(screen.queryByTestId("active-filter-chips")).not.toBeInTheDocument();
+  });
+
+  it("prioritizes URL search parameters over stale navigationState filters on initial mount", async () => {
+    navigationState.setFilters("/transactions", {
+      activeFilterChoice: "all",
+      historyQuery: "stale-saved-query",
+      activeType: "income",
+      page: 2,
+      pageSize: 10,
+    });
+
+    window.history.replaceState({}, "", "/transactions?query=fresh-query&type=expense");
+
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({ items: [], page: 0, size: 10, total: 0 }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+
+    await screen.findByText(/no matching transactions|không có giao dịch phù hợp/i);
+
+    const transactionCall = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes("/api/bff/transactions"),
+    );
+    expect(transactionCall?.[0]).toContain("query=fresh-query");
+    expect(transactionCall?.[0]).toContain("type=expense");
+    expect(transactionCall?.[0]).not.toContain("query=stale-saved-query");
+  });
+
+  it("canonicalizes transfer URL by stripping categoryId from initial request and chips", async () => {
+    window.history.replaceState({}, "", "/transactions?type=transfer&categoryId=cat-1");
+
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({ items: [], page: 0, size: 10, total: 0 }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+
+    await screen.findByText(/no matching transactions|không có giao dịch phù hợp/i);
+
+    const transactionCall = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes("/api/bff/transactions"),
+    );
+    expect(transactionCall?.[0]).toContain("type=transfer");
+    expect(transactionCall?.[0]).not.toContain("categoryId=");
+
+    expect(mockRouterReplace).toHaveBeenCalledWith("/transactions?type=transfer", { scroll: false });
+
+    // Category chip should not be rendered for transfer
+    expect(screen.queryByText("Ăn uống")).not.toBeInTheDocument();
   });
 });
