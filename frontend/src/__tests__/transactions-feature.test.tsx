@@ -399,6 +399,55 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     });
   });
 
+  it("filters account and category choices with local search inputs in filter modal", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({
+            items: mockTransactions,
+            page: 0,
+            size: 10,
+            total: mockTransactions.length,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+    await screen.findByText("Cà phê sáng");
+
+    // Open filter modal
+    const filterBtn = screen.getByRole("button", { name: /filter/i });
+    await user.click(filterBtn);
+
+    const dialog = await screen.findByRole("dialog");
+
+    // Account search filtering
+    const accountSearchInput = within(dialog).getByRole("textbox", { name: /account|tài khoản/i });
+    fireEvent.change(accountSearchInput, { target: { value: "VCB" } });
+
+    const accountSelect = within(dialog).getAllByRole("combobox")[0];
+    expect(within(accountSelect).queryByRole("option", { name: "Ví tiền mặt" })).not.toBeInTheDocument();
+    expect(within(accountSelect).getByRole("option", { name: "Tài khoản VCB" })).toBeInTheDocument();
+
+    // Category search filtering
+    const categorySearchInput = within(dialog).getByRole("textbox", { name: /category|danh mục/i });
+    fireEvent.change(categorySearchInput, { target: { value: "Ăn" } });
+
+    const categorySelect = within(dialog).getAllByRole("combobox")[1];
+    expect(within(categorySelect).queryByRole("option", { name: "Lương" })).not.toBeInTheDocument();
+    expect(within(categorySelect).getByRole("option", { name: "Ăn uống" })).toBeInTheDocument();
+  });
+
   it("renders server total count for result count", async () => {
     vi.stubGlobal(
       "fetch",

@@ -162,6 +162,24 @@ describe("transaction BFF request contracts", () => {
     );
   });
 
+  it("defensively omits categoryId in listTransactions mapper when type is transfer", async () => {
+    const fetchMock = vi.fn(async () => json({ items: [], page: 0, size: 10, total: 0 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listTransactions({
+      page: 0,
+      size: 10,
+      accountId: "acct-1",
+      categoryId: "cat-1",
+      type: "transfer",
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/bff/transactions?page=0&size=10&accountId=acct-1&type=transfer",
+      expect.anything(),
+    );
+  });
+
   it("omits categoryId from transaction query when type is transfer", async () => {
     window.history.replaceState({}, "", "/transactions?type=transfer&categoryId=cat-1");
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {

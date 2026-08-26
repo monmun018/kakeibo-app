@@ -44,6 +44,8 @@ export function TransactionsFilter({
   const [type, setType] = useState<TypeChoice>(initialType);
   const [categoryId, setCategoryId] = useState(initialCategoryId);
   const [accountId, setAccountId] = useState(initialAccountId);
+  const [accountSearch, setAccountSearch] = useState("");
+  const [categorySearch, setCategorySearch] = useState("");
 
   const { data: accounts = EMPTY_ACCOUNTS } = useAccounts();
   const { data: categories = EMPTY_CATEGORIES } = useCategories();
@@ -55,6 +57,8 @@ export function TransactionsFilter({
     setType(initialType);
     setCategoryId(initialType === "transfer" ? "" : initialCategoryId);
     setAccountId(initialAccountId);
+    setAccountSearch("");
+    setCategorySearch("");
   }, [initialChoice, initialFrom, initialTo, initialType, initialCategoryId, initialAccountId]);
 
   const availableCategories = useMemo(() => {
@@ -64,13 +68,40 @@ export function TransactionsFilter({
     return categories;
   }, [categories, type]);
 
+  const displayAccounts = useMemo(() => {
+    const q = accountSearch.trim().toLowerCase();
+    if (!q) return accounts;
+    const filtered = accounts.filter((a) => a.name.toLowerCase().includes(q));
+    if (accountId && !filtered.some((a) => a.id === accountId)) {
+      const selected = accounts.find((a) => a.id === accountId);
+      if (selected) return [selected, ...filtered];
+    }
+    return filtered;
+  }, [accounts, accountSearch, accountId]);
+
+  const displayCategories = useMemo(() => {
+    if (type === "transfer") return EMPTY_CATEGORIES;
+    const q = categorySearch.trim().toLowerCase();
+    if (!q) return availableCategories;
+    const filtered = availableCategories.filter((c) => c.name.toLowerCase().includes(q));
+    if (categoryId && !filtered.some((c) => c.id === categoryId)) {
+      const selected = availableCategories.find((c) => c.id === categoryId);
+      if (selected) return [selected, ...filtered];
+    }
+    return filtered;
+  }, [availableCategories, categorySearch, categoryId, type]);
+
   const handleTypeClick = (optValue: string) => {
     const nextType = (type === optValue ? "" : optValue) as TypeChoice;
     setType(nextType);
     if (nextType === "transfer") {
       setCategoryId("");
+      setCategorySearch("");
     }
   };
+
+  const accountLabel = t("transactions.modal.account") || "Tài khoản";
+  const categoryLabel = t("transactions.modal.category") || "Danh mục";
 
   return (
     <div className="space-y-4">
@@ -147,37 +178,62 @@ export function TransactionsFilter({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm text-[var(--color-text-base)]">
-          <span>{t("transactions.modal.account") || "Tài khoản"}</span>
+        <div className="flex flex-col gap-1.5 text-sm text-[var(--color-text-base)]">
+          <label htmlFor="filter-account-select" className="font-semibold text-[var(--color-text-strong)]">
+            {accountLabel}
+          </label>
+          <input
+            type="text"
+            placeholder={`${accountLabel}...`}
+            value={accountSearch}
+            onChange={(e) => setAccountSearch(e.target.value)}
+            aria-label={accountLabel}
+            className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1.5 text-xs text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)] placeholder:text-[var(--color-text-muted)]"
+          />
           <select
+            id="filter-account-select"
+            aria-label={accountLabel}
             value={accountId}
             onChange={(e) => setAccountId(e.target.value)}
             className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)]"
           >
             <option value="">{t("filters.all")}</option>
-            {accounts.map((opt) => (
+            {displayAccounts.map((opt) => (
               <option key={opt.id} value={opt.id}>
                 {opt.name}
               </option>
             ))}
           </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm text-[var(--color-text-base)]">
-          <span>{t("transactions.modal.category") || "Danh mục"}</span>
+        </div>
+        <div className="flex flex-col gap-1.5 text-sm text-[var(--color-text-base)]">
+          <label htmlFor="filter-category-select" className="font-semibold text-[var(--color-text-strong)]">
+            {categoryLabel}
+          </label>
+          <input
+            type="text"
+            placeholder={`${categoryLabel}...`}
+            value={type === "transfer" ? "" : categorySearch}
+            disabled={type === "transfer"}
+            onChange={(e) => setCategorySearch(e.target.value)}
+            aria-label={categoryLabel}
+            className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1.5 text-xs text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)] placeholder:text-[var(--color-text-muted)] disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]"
+          />
           <select
+            id="filter-category-select"
+            aria-label={categoryLabel}
             value={type === "transfer" ? "" : categoryId}
             disabled={type === "transfer"}
             onChange={(e) => setCategoryId(e.target.value)}
             className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]"
           >
             <option value="">{t("filters.all")}</option>
-            {availableCategories.map((opt) => (
+            {displayCategories.map((opt) => (
               <option key={opt.id} value={opt.id}>
                 {opt.name}
               </option>
             ))}
           </select>
-        </label>
+        </div>
       </div>
 
       <div className="flex justify-end gap-3">
@@ -191,6 +247,8 @@ export function TransactionsFilter({
             setType("");
             setCategoryId("");
             setAccountId("");
+            setAccountSearch("");
+            setCategorySearch("");
           }}
         >
           {t("filters.clear")}
