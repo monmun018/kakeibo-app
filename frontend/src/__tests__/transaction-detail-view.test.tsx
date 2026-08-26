@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
+import * as dateUtils from "../lib/date-utils";
 import { TransactionDetailView } from "../features/transactions/components/TransactionDetailView";
 import type { Transaction } from "../features/transactions/model";
 
@@ -77,7 +78,7 @@ describe("TransactionDetailView", () => {
     expect(screen.getAllByText("Cà phê Highland").length).toBeGreaterThan(0);
 
     // Formatted signed amount
-    expect(screen.getByText(/-45\.000\s*₫|-45,000\s*₫|-45\.000\s*VND/i)).toBeInTheDocument();
+    expect(screen.getByText(/-[₫]?45[,.]000(\s*₫)?|-45\.000\s*VND/i)).toBeInTheDocument();
 
     // Account & Category
     expect(screen.getByText("Ví tiền mặt")).toBeInTheDocument();
@@ -179,5 +180,41 @@ describe("TransactionDetailView", () => {
     expect(backBtn).toBeInTheDocument();
     await user.click(backBtn);
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("parses date-only YYYY-MM-DD using parseDateKey to prevent day shifting in west-of-UTC timezones", () => {
+    const parseDateKeySpy = vi.spyOn(dateUtils, "parseDateKey");
+
+    renderWithI18n(
+      <TransactionDetailView
+        transaction={{
+          ...expenseTxn,
+          txnDate: "2026-08-15",
+        }}
+        accountName={getAccountName}
+        categoryName={getCategoryName}
+        locale="en-US"
+      />,
+    );
+
+    expect(parseDateKeySpy).toHaveBeenCalledWith("2026-08-15");
+    expect(screen.getByText(/August 15, 2026/i)).toBeInTheDocument();
+
+    parseDateKeySpy.mockRestore();
+  });
+
+  it("falls back gracefully when txnDate is not a standard date key", () => {
+    renderWithI18n(
+      <TransactionDetailView
+        transaction={{
+          ...expenseTxn,
+          txnDate: "not-a-date",
+        }}
+        accountName={getAccountName}
+        categoryName={getCategoryName}
+      />,
+    );
+
+    expect(screen.getByText("not-a-date")).toBeInTheDocument();
   });
 });

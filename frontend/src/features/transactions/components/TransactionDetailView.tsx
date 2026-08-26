@@ -4,6 +4,7 @@ import React from "react";
 import { ArrowLeft, Edit3, Trash2 } from "lucide-react";
 import { useI18n } from "../../../components/i18n-provider";
 import { formatMoney } from "../../../lib/money-format";
+import { parseDateKey } from "../../../lib/date-utils";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { cn } from "../../../lib/cn";
 import type { Transaction, TransactionType } from "../model";
@@ -71,14 +72,16 @@ export function TransactionDetailView({
   categoryName,
   accountCurrency,
   currency,
-  locale = "vi-VN",
+  locale: explicitLocale,
   onBack,
   backLabel,
   onEdit,
   onDelete,
   className,
 }: TransactionDetailViewProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const defaultLocale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
+  const locale = explicitLocale ?? defaultLocale;
 
   // Step 1: Resolve back label, currency and formatting metadata
   const resolvedBackLabel =
@@ -113,17 +116,27 @@ export function TransactionDetailView({
     locale,
   })}`;
 
-  // Step 3: Format transaction date
+  // Step 3: Format transaction date using local calendar date semantics
   const formattedDate = transaction.txnDate
     ? (() => {
-        const d = new Date(transaction.txnDate);
-        if (Number.isNaN(d.getTime())) return transaction.txnDate;
-        return d.toLocaleDateString(locale, {
-          weekday: "long",
-          year: "numeric",
-          month: "long",
-          day: "numeric",
-        });
+        try {
+          const d = parseDateKey(transaction.txnDate);
+          return d.toLocaleDateString(locale, {
+            weekday: "long",
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+          });
+        } catch {
+          const d = new Date(transaction.txnDate);
+          if (Number.isNaN(d.getTime())) return transaction.txnDate;
+          return d.toLocaleDateString(locale, {
+            weekday: "long",
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+          });
+        }
       })()
     : "—";
 

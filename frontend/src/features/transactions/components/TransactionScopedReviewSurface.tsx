@@ -74,9 +74,11 @@ export function TransactionScopedReviewSurface({
   categoryName,
   accountCurrency,
   currency,
-  locale = "vi-VN",
+  locale: explicitLocale,
 }: TransactionScopedReviewSurfaceProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const defaultLocale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
+  const locale = explicitLocale ?? defaultLocale;
 
   // Step 1: Manage local selection state for uncontrolled or mixed usage
   const [internalSelectedTxn, setInternalSelectedTxn] = useState<Transaction | null>(() => {
@@ -96,8 +98,10 @@ export function TransactionScopedReviewSurface({
   useEffect(() => {
     if (selectedTransaction !== undefined) {
       setInternalSelectedTxn(selectedTransaction);
-    } else if (selectedTransactionId) {
-      const match = transactions.find((txn) => txn.transactionId === selectedTransactionId) || null;
+    } else if (selectedTransactionId !== undefined) {
+      const match = selectedTransactionId
+        ? transactions.find((txn) => txn.transactionId === selectedTransactionId) || null
+        : null;
       setInternalSelectedTxn(match);
     }
   }, [selectedTransaction, selectedTransactionId, transactions]);
@@ -105,9 +109,18 @@ export function TransactionScopedReviewSurface({
   // Reset internal selection when dialog is closed
   useEffect(() => {
     if (!isOpen) {
-      setInternalSelectedTxn(selectedTransaction ?? null);
+      if (selectedTransaction !== undefined) {
+        setInternalSelectedTxn(selectedTransaction);
+      } else if (selectedTransactionId !== undefined) {
+        const match = selectedTransactionId
+          ? transactions.find((txn) => txn.transactionId === selectedTransactionId) || null
+          : null;
+        setInternalSelectedTxn(match);
+      } else {
+        setInternalSelectedTxn(null);
+      }
     }
-  }, [isOpen, selectedTransaction]);
+  }, [isOpen, selectedTransaction, selectedTransactionId, transactions]);
 
   const activeTransaction = isControlled ? selectedTransaction : internalSelectedTxn;
 
@@ -284,6 +297,11 @@ export function TransactionScopedReviewSurface({
                               (accountCurrency ? accountCurrency(txn.accountId) : undefined) ||
                               currency ||
                               "VND";
+                            const formattedSignedAmount = `${amountPrefix}${formatMoney(
+                              Math.abs(txn.amount ?? 0),
+                              itemCurrency,
+                              { locale },
+                            )}`;
 
                             return (
                               <TransactionRow
@@ -292,11 +310,12 @@ export function TransactionScopedReviewSurface({
                                 leading={<TypeIcon className="h-4 w-4" strokeWidth={2.25} />}
                                 title={itemTitle}
                                 subtitle={itemSubtitle}
-                                amount={`${amountPrefix}${formatMoney(Math.abs(txn.amount ?? 0), itemCurrency, {
-                                  locale,
-                                })}`}
+                                amount={formattedSignedAmount}
                                 amountMeta={txn.txnDate || "—"}
-                                ariaLabel={`Mở giao dịch ${itemTitle}`}
+                                ariaLabel={t("transactions.review.openItem", {
+                                  title: itemTitle,
+                                  amount: formattedSignedAmount,
+                                })}
                                 onActivate={() => handleSelect(txn)}
                                 density="compact"
                               />

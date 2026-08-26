@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { I18nProvider } from "../components/i18n-provider";
+import { I18nProvider, useI18n } from "../components/i18n-provider";
 import { TransactionScopedReviewSurface } from "../features/transactions/components/TransactionScopedReviewSurface";
 import type { Transaction } from "../features/transactions/model";
 
@@ -205,11 +205,11 @@ describe("TransactionScopedReviewSurface", () => {
     expect(screen.getByText("3 giao dịch")).toBeInTheDocument();
 
     // VND expense is formatted with VND (present in summary and transaction row)
-    expect(screen.getAllByText(/-50\.000\s*₫|-50,000\s*₫|-50\.000\s*VND/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/-[₫]?50[,.]000(\s*₫)?|-50\.000\s*VND/i).length).toBeGreaterThanOrEqual(2);
 
     // USD income and expense are formatted with USD (present in summary and transaction row)
-    expect(screen.getAllByText(/\+500(,00|\.00)?\s*(US\$|\$|USD)/i).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText(/-20(,00|\.00)?\s*(US\$|\$|USD)/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/\+\s*(\$|US\$|USD)?\s*500(,00|\.00)?\s*(US\$|\$|USD)?/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/-\s*(\$|US\$|USD)?\s*20(,00|\.00)?\s*(US\$|\$|USD)?/i).length).toBeGreaterThanOrEqual(2);
 
     // Mathematical safety: raw mixed addition (50000 + 20 = 50020 or 50000 - 500 = 49500) must NEVER occur
     expect(screen.queryByText(/50\.020|50,020|49\.500|49,500/)).not.toBeInTheDocument();
@@ -296,5 +296,137 @@ describe("TransactionScopedReviewSurface", () => {
 
     // Item 3 falls back to categoryName
     expect(screen.getByText("Ăn uống")).toBeInTheDocument();
+  });
+
+  it("derives the default locale from useI18n().lang and allows explicit locale override", () => {
+    function SurfaceWithLang({
+      lang,
+      locale,
+    }: {
+      lang: "ja" | "en" | "vi";
+      locale?: string;
+    }) {
+      const { setLang } = useI18n();
+      React.useEffect(() => {
+        setLang(lang);
+      }, [lang, setLang]);
+
+      return (
+        <TransactionScopedReviewSurface
+          isOpen={true}
+          onClose={vi.fn()}
+          locale={locale}
+          transactions={[
+            {
+              transactionId: "txn-curr-1",
+              type: "expense",
+              amount: 1234567,
+              currency: "USD",
+              txnDate: "2026-08-15",
+              accountId: "acc-bank",
+              note: "Expense Test",
+            },
+          ]}
+        />
+      );
+    }
+
+    const { rerender } = render(
+      <I18nProvider>
+        <SurfaceWithLang lang="en" />
+      </I18nProvider>,
+    );
+
+    // English (en -> en-US): should format USD with commas and decimals "-$1,234,567.00" or "-$1,234,567"
+    expect(screen.getAllByText(/-\$1,234,567(\.00)?/i).length).toBeGreaterThan(0);
+
+    // Override with explicit locale="vi-VN"
+    rerender(
+      <I18nProvider>
+        <SurfaceWithLang lang="en" locale="vi-VN" />
+      </I18nProvider>,
+    );
+
+    // vi-VN format uses dots: "-1.234.567,00 US$" or "-1.234.567 US$" or "-1.234.567\s*\$"
+    expect(screen.getAllByText(/-1\.234\.567/i).length).toBeGreaterThan(0);
+  });
+
+  it("clears internal selection and returns to collection when controlled selectedTransactionId changes from an ID to null", () => {
+    const onEdit = vi.fn();
+    const { rerender } = render(
+      <I18nProvider>
+        <TransactionScopedReviewSurface
+          isOpen={true}
+          onClose={vi.fn()}
+          onEdit={onEdit}
+          transactions={mockTransactions}
+          selectedTransactionId="txn-1"
+        />
+      </I18nProvider>,
+    );
+
+    // Initially in detail view for txn-1
+    expect(screen.getByRole("button", { name: /sửa|edit/i })).toBeInTheDocument();
+    expect(screen.queryByText("Tiền lương tháng 8")).not.toBeInTheDocument();
+
+    // Rerender with selectedTransactionId={null}
+    rerender(
+      <I18nProvider>
+        <TransactionScopedReviewSurface
+          isOpen={true}
+          onClose={vi.fn()}
+          onEdit={onEdit}
+          transactions={mockTransactions}
+          selectedTransactionId={null}
+        />
+      </I18nProvider>,
+    );
+
+    // Should clear selection and return to collection
+    expect(screen.getByText("Tiền lương tháng 8")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /sửa|edit/i })).not.toBeInTheDocument();
+  });
+
+  it("localizes collection row aria-label with title and signed formatted amount", () => {
+    function SurfaceWithLang({ lang }: { lang: "en" | "vi" | "ja" }) {
+      const { setLang } = useI18n();
+      React.useEffect(() => {
+        setLang(lang);
+      }, [lang, setLang]);
+
+      return (
+        <TransactionScopedReviewSurface
+          isOpen={true}
+          onClose={vi.fn()}
+          transactions={[mockTransactions[0]]} // Cà phê sáng, 50000 VND expense
+        />
+      );
+    }
+
+    const { rerender } = render(
+      <I18nProvider>
+        <SurfaceWithLang lang="en" />
+      </I18nProvider>,
+    );
+
+    // English: ariaLabel should use localized template including title and formatted signed amount
+    expect(
+      screen.getByRole("button", {
+        name: /Open transaction Cà phê sáng, -[₫]?50[,.]000(\s*₫)?/i,
+      }),
+    ).toBeInTheDocument();
+
+    // Vietnamese: ariaLabel should use localized template including title and formatted signed amount
+    rerender(
+      <I18nProvider>
+        <SurfaceWithLang lang="vi" />
+      </I18nProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: /Mở giao dịch Cà phê sáng, -50\.000\s*₫/i,
+      }),
+    ).toBeInTheDocument();
   });
 });
