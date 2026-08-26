@@ -16,6 +16,8 @@ import {
   deleteTransaction,
   updateTransaction,
   TransactionFormFields,
+  TransactionScopedReviewSurface,
+  type Transaction,
   type TransactionFormModel,
 } from "../transactions";
 import { calendarKeys, useCalendarDay, useCalendarSummary } from "./queries";
@@ -97,6 +99,21 @@ function weekDays(selectedKey: string) {
   });
 }
 
+function mapCalendarDayItemToTransaction(item: CalendarDayItem | DayDetailItem): Transaction {
+  return {
+    transactionId: item.id,
+    type: item.type,
+    amount: Math.abs(item.amount),
+    currency: item.currency,
+    txnDate: item.txnDate,
+    accountId: item.accountId,
+    toAccountId: item.toAccountId,
+    categoryId: item.categoryId,
+    note: item.note,
+    postingStatus: "postingStatus" in item ? item.postingStatus : undefined,
+  };
+}
+
 export function CalendarScreen() {
   const { t, lang } = useI18n();
   const notification = useNotification();
@@ -118,6 +135,8 @@ export function CalendarScreen() {
   const [pendingDeleteTxn, setPendingDeleteTxn] = useState<CalendarDayItem | null>(null);
   const [editing, setEditing] = useState<CalendarDayItem | null>(null);
   const [dayPanelOpen, setDayPanelOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [selectedReviewTxn, setSelectedReviewTxn] = useState<Transaction | null>(null);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createForm, setCreateForm] = useState<TransactionFormModel>({
@@ -544,6 +563,7 @@ export function CalendarScreen() {
         currency: item.currency,
         txnDate: item.txnDate,
         note: item.note,
+        postingStatus: item.postingStatus,
       })),
     [dayItems],
   );
@@ -551,6 +571,64 @@ export function CalendarScreen() {
   const dayDetailExpense = dayResponse?.expenseTotal ?? selectedDayAggregate?.expenseTotal ?? 0;
   const dayDetailTransferCount = dayResponse?.transferCount ?? selectedDayAggregate?.transferCount ?? 0;
   const dayDetailNet = dayResponse?.net ?? selectedDayAggregate?.net ?? 0;
+
+  const dayTransactions: Transaction[] = useMemo(
+    () => dayItems.map(mapCalendarDayItemToTransaction),
+    [dayItems],
+  );
+
+  const openReview = useCallback(
+    (item: DayDetailItem | CalendarDayItem) => {
+      setDayPanelOpen(false);
+      const dayItem = dayItems.find((i) => i.id === item.id) || item;
+      setSelectedReviewTxn(mapCalendarDayItemToTransaction(dayItem));
+      setReviewOpen(true);
+    },
+    [dayItems],
+  );
+
+  const calendarViewAllHref = useMemo(() => {
+    const params = new URLSearchParams();
+    params.set("from", selectedDate);
+    params.set("to", selectedDate);
+    if (accountId) params.set("accountId", accountId);
+    if (type) params.set("type", type);
+    if (categoryId && type !== "transfer") params.set("categoryId", categoryId);
+    return `/transactions?${params.toString()}`;
+  }, [selectedDate, accountId, type, categoryId]);
+
+  const resolveAccountName = useCallback(
+    (id?: string) => {
+      if (!id) return "—";
+      return (
+        accounts.find((a) => a.id === id)?.name ||
+        dayItems.find((i) => i.accountId === id)?.accountName ||
+        dayItems.find((i) => i.toAccountId === id)?.toAccountName ||
+        id
+      );
+    },
+    [accounts, dayItems],
+  );
+
+  const resolveCategoryName = useCallback(
+    (id?: string) => {
+      if (!id) return "—";
+      return (
+        categories.find((c) => c.id === id)?.name ||
+        dayItems.find((i) => i.categoryId === id)?.categoryName ||
+        id
+      );
+    },
+    [categories, dayItems],
+  );
+
+  const resolveAccountCurrency = useCallback(
+    (id?: string) => {
+      if (!id) return "";
+      return accounts.find((a) => a.id === id)?.currency || dayItems.find((i) => i.accountId === id)?.currency || "";
+    },
+    [accounts, dayItems],
+  );
 
   const dayDetailLabels = {
     income: t("calendar.labels.income"),
@@ -632,7 +710,8 @@ export function CalendarScreen() {
       currency={calendarCurrency}
       labels={dayDetailLabels}
       onAdd={() => addWithDate(selectedDate)}
-      onEdit={openEdit}
+      onSelect={openReview}
+      onEdit={openReview}
       onDeleteRequest={(item) => setPendingDeleteTxn(item)}
       onDragStart={(event, item) => {
         event.dataTransfer.setData(
@@ -1172,6 +1251,49 @@ export function CalendarScreen() {
           </div>
         </Dialog>
       </Transition>
+
+      <TransactionScopedReviewSurface
+        isOpen={reviewOpen}
+        onClose={() => {
+          setReviewOpen(false);
+          setSelectedReviewTxn(null);
+        }}
+        title={selectedDateObj.toLocaleDateString(locale, {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        })}
+        transactions={dayTransactions}
+        selectedTransaction={selectedReviewTxn}
+        onSelectTransaction={(txn) => setSelectedReviewTxn(txn)}
+        accountName={resolveAccountName}
+        categoryName={resolveCategoryName}
+        accountCurrency={resolveAccountCurrency}
+        currency={calendarCurrency}
+        locale={locale}
+        isLoading={dayLoading}
+        isError={Boolean(dayQueryError)}
+        errorMessage={dayQueryError ? extractErrorMessage(dayQueryError, t) : null}
+        onRetry={() => {
+          queryClient.invalidateQueries({ queryKey: calendarKeys.day(selectedDate, monthFilters) });
+        }}
+        viewAllHref={calendarViewAllHref}
+        onEdit={(txn) => {
+          setReviewOpen(false);
+          const item = dayItems.find((i) => i.id === txn.transactionId);
+          if (item) {
+            openEdit(item);
+          }
+        }}
+        onDelete={(txn) => {
+          setReviewOpen(false);
+          const item = dayItems.find((i) => i.id === txn.transactionId);
+          if (item) {
+            setPendingDeleteTxn(item);
+          }
+        }}
+      />
     </div>
   );
 }

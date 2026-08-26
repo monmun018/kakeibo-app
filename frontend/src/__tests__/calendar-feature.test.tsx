@@ -353,4 +353,62 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     expect(screen.getByText(/Cà phê/)).toBeInTheDocument();
     expect(screen.getByText(/Thưởng dự án/)).toBeInTheDocument();
   });
+
+  it("opens read-only transaction review surface when a transaction row is clicked in DayDetailPanel", async () => {
+    const user = userEvent.setup();
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    await user.click(cell);
+
+    const lunchRow = await screen.findByRole("button", { name: /Ăn trưa/i });
+    await user.click(lunchRow);
+
+    // Review surface dialog opens
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: /Chi tiết giao dịch|Transaction details/i })).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/Ăn trưa/).length).toBeGreaterThan(0);
+    expect(within(dialog).getByRole("button", { name: /sửa|edit/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: /xóa|delete/i })).toBeInTheDocument();
+
+    // Clicking Edit opens the edit dialog
+    const editBtn = within(dialog).getByRole("button", { name: /sửa|edit/i });
+    await user.click(editBtn);
+
+    // Edit form appears
+    expect(await screen.findByRole("heading", { name: /sửa|edit/i })).toBeInTheDocument();
+  });
+
+  it("provides view all transactions link with exact date filter and preserves compatible filters", async () => {
+    const user = userEvent.setup();
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    await user.click(cell);
+
+    // Filter by type expense
+    const typeSelect = screen.getByDisplayValue(/all types/i);
+    fireEvent.change(typeSelect, { target: { value: "expense" } });
+
+    // Open review surface by clicking a transaction
+    const lunchRow = await screen.findByRole("button", { name: /Ăn trưa/i });
+    await user.click(lunchRow);
+
+    // Back to collection in review surface
+    const backBtn = screen.getByRole("button", { name: /quay lại|back/i });
+    await user.click(backBtn);
+
+    // View all transactions link
+    const viewAllLink = screen.getByRole("link", { name: /xem tất cả|view all/i });
+    expect(viewAllLink).toBeInTheDocument();
+    expect(viewAllLink.getAttribute("href")).toContain(`from=${targetDateKey}`);
+    expect(viewAllLink.getAttribute("href")).toContain(`to=${targetDateKey}`);
+    expect(viewAllLink.getAttribute("href")).toContain("type=expense");
+  });
 });

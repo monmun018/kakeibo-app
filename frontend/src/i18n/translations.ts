@@ -617,6 +617,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         statusPending: "Pending",
         emptySelection: "No transaction selected",
         close: "Close review",
+        viewAll: "View all transactions",
+        partialCount: "Showing {count} of {total} transactions",
       },
       filters: {
         title: "Advanced filters",
@@ -1914,6 +1916,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         statusPending: "保留中",
         emptySelection: "取引が選択されていません",
         close: "詳細を閉じる",
+        viewAll: "すべての取引を表示",
+        partialCount: "{total} 件中 {count} 件を表示",
       },
       filters: {
         title: "高度なフィルター",
@@ -3197,6 +3201,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         statusPending: "Chờ xử lý",
         emptySelection: "Chưa chọn giao dịch",
         close: "Đóng chi tiết",
+        viewAll: "Xem tất cả giao dịch",
+        partialCount: "Hiển thị {count} / {total} giao dịch",
       },
       filters: {
         title: "Bộ lọc nâng cao",

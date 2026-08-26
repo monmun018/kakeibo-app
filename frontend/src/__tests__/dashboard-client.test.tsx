@@ -1,5 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import { AppShell } from "../components/app-shell";
@@ -319,5 +320,42 @@ describe("DashboardClient with React Query & Top Header Slot", () => {
 
     // Verify transaction row retains its source currency amount
     expect(screen.getByText(`-${formatMoney(100, "VND")}`)).toBeInTheDocument();
+  });
+
+  it("opens category transaction review with the visible month, category, and expense scope", async () => {
+    const user = userEvent.setup();
+    const fetchMock = installFetch();
+    renderDashboard();
+
+    const today = new Date();
+    const monthStart = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-01`;
+    const monthEnd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(
+      today.getDate(),
+    ).padStart(2, "0")}`;
+
+    const foodCategory = await screen.findByRole("button", { name: /1\. Food/i });
+    await user.click(foodCategory);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Food" })).toBeInTheDocument();
+    expect(within(dialog).getByText(/1 transaction|giao dịch/i)).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([url]) => {
+        const value = String(url);
+        return (
+          value.includes("/api/bff/transactions?page=0&size=100") &&
+          value.includes(`from=${monthStart}`) &&
+          value.includes(`to=${monthEnd}`) &&
+          value.includes("categoryId=food") &&
+          value.includes("type=expense")
+        );
+      }),
+    ).toBe(true);
+
+    const viewAll = within(dialog).getByRole("link", { name: /view all transactions|xem tất cả giao dịch/i });
+    expect(viewAll).toHaveAttribute(
+      "href",
+      `/transactions?from=${monthStart}&to=${monthEnd}&categoryId=food&type=expense`,
+    );
   });
 });

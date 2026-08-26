@@ -2,12 +2,13 @@
 
 import React, { Fragment, useEffect, useMemo, useState } from "react";
 import { Dialog, Transition } from "@headlessui/react";
-import { ArrowLeftRight, X } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, X } from "lucide-react";
+import Link from "next/link";
 import { useI18n } from "../../../components/i18n-provider";
 import { formatMoney } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { TransactionRow } from "../../../components/ui/transaction-row";
-import { EmptyState } from "../../../components/ui/empty-state";
+import { EmptyState, ErrorState, LoadingState } from "../../../components/ui/empty-state";
 import { TransactionDetailView } from "./TransactionDetailView";
 import type { Transaction } from "../model";
 
@@ -47,6 +48,24 @@ export type TransactionScopedReviewSurfaceProps = {
   currency?: string;
   /** Optional locale override. */
   locale?: string;
+  /** Whether the collection data is currently loading. */
+  isLoading?: boolean;
+  /** Whether the collection query encountered an error. */
+  isError?: boolean;
+  /** Optional custom error message to display in error state. */
+  errorMessage?: string | null;
+  /** Callback to retry loading when in error state. */
+  onRetry?: () => void;
+  /** Total server-side transaction count for partial result comparison. */
+  totalCount?: number;
+  /** Explicit flag indicating whether the current result is partial. */
+  isPartialResult?: boolean;
+  /** Optional URL destination to view all matching transactions. */
+  viewAllHref?: string;
+  /** Optional custom label for the view-all action. */
+  viewAllLabel?: string;
+  /** Optional callback for the view-all action. */
+  onViewAll?: () => void;
 };
 
 /**
@@ -75,6 +94,15 @@ export function TransactionScopedReviewSurface({
   accountCurrency,
   currency,
   locale: explicitLocale,
+  isLoading = false,
+  isError = false,
+  errorMessage,
+  onRetry,
+  totalCount,
+  isPartialResult = false,
+  viewAllHref,
+  viewAllLabel,
+  onViewAll,
 }: TransactionScopedReviewSurfaceProps) {
   const { t, lang } = useI18n();
   const defaultLocale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
@@ -167,6 +195,12 @@ export function TransactionScopedReviewSurface({
       .filter((entry) => entry.income > 0 || entry.expense > 0);
   }, [transactions, accountCurrency, currency]);
 
+  const isPartial = isPartialResult || (totalCount !== undefined && totalCount > transactions.length);
+  const reportedTotal = totalCount ?? transactions.length;
+  const countText = isPartial
+    ? t("transactions.review.partialCount", { count: transactions.length, total: reportedTotal })
+    : `${transactions.length} ${t("transactions.list.countSuffix") || "giao dịch"}`;
+
   return (
     <Transition show={isOpen} as={Fragment}>
       <Dialog onClose={onClose} className="relative z-50">
@@ -233,6 +267,33 @@ export function TransactionScopedReviewSurface({
                         onEdit={onEdit}
                         onDelete={onDelete}
                       />
+                    ) : isLoading ? (
+                      /* Loading State */
+                      <div className="py-12">
+                        <LoadingState label={t("common.loading") || "Đang tải…"} />
+                      </div>
+                    ) : isError || Boolean(errorMessage) ? (
+                      /* Recoverable Error State */
+                      <div className="py-12">
+                        <ErrorState
+                          title={
+                            errorMessage ||
+                            t("transactions.errors.loadTransactions") ||
+                            "Không thể tải danh sách giao dịch"
+                          }
+                          action={
+                            onRetry ? (
+                              <button
+                                type="button"
+                                onClick={onRetry}
+                                className="label-md inline-flex items-center gap-1.5 rounded-[10px] bg-[var(--color-primary-800)] px-4 py-2 text-[var(--color-text-inverse)] hover:bg-[var(--color-primary-900)] transition shadow-[var(--shadow-button-primary)] cursor-pointer"
+                              >
+                                {t("common.retry") || "Thử lại"}
+                              </button>
+                            ) : null
+                          }
+                        />
+                      </div>
                     ) : transactions.length === 0 ? (
                       /* Empty State */
                       <div className="py-12">
@@ -245,11 +306,11 @@ export function TransactionScopedReviewSurface({
                       /* Collection View */
                       <div className="space-y-4">
                         {/* Collection Summary Totals */}
-                        {summaryByCurrency.length > 0 && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-[var(--color-surface-muted)]/50 p-3 text-xs sm:text-sm">
-                            <span className="font-semibold text-[var(--color-text-muted)]">
-                              {transactions.length} {t("transactions.list.countSuffix") || "giao dịch"}
-                            </span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-[var(--color-surface-muted)]/50 p-3 text-xs sm:text-sm">
+                          <span className="font-semibold text-[var(--color-text-muted)]">
+                            {countText}
+                          </span>
+                          {summaryByCurrency.length > 0 && (
                             <div className="flex flex-wrap items-center gap-3 font-bold">
                               {summaryByCurrency.map((entry) => (
                                 <div key={entry.currency} className="flex items-center gap-2">
@@ -266,8 +327,8 @@ export function TransactionScopedReviewSurface({
                                 </div>
                               ))}
                             </div>
-                          </div>
-                        )}
+                          )}
+                        </div>
 
                         {/* Transaction Feed */}
                         <div className="overflow-hidden rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] divide-y divide-[var(--color-border-subtle)] shadow-xs">
@@ -322,6 +383,40 @@ export function TransactionScopedReviewSurface({
                             );
                           })}
                         </div>
+
+                        {/* View All Action */}
+                        {(viewAllHref || onViewAll) && (
+                          <div className="pt-1">
+                            {viewAllHref ? (
+                              <Link
+                                href={viewAllHref}
+                                className="flex items-center justify-center gap-2 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 py-2.5 text-sm font-semibold text-[var(--color-primary-800)] hover:bg-[var(--color-surface-muted)] transition shadow-xs"
+                              >
+                                <span>
+                                  {viewAllLabel ||
+                                    t("transactions.review.viewAll") ||
+                                    t("common.viewAll") ||
+                                    "Xem tất cả"}
+                                </span>
+                                <ArrowRight className="h-4 w-4" />
+                              </Link>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={onViewAll}
+                                className="flex items-center justify-center gap-2 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 py-2.5 text-sm font-semibold text-[var(--color-primary-800)] hover:bg-[var(--color-surface-muted)] transition shadow-xs cursor-pointer"
+                              >
+                                <span>
+                                  {viewAllLabel ||
+                                    t("transactions.review.viewAll") ||
+                                    t("common.viewAll") ||
+                                    "Xem tất cả"}
+                                </span>
+                                <ArrowRight className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

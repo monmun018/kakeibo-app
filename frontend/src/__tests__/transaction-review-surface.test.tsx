@@ -429,4 +429,72 @@ describe("TransactionScopedReviewSurface", () => {
       }),
     ).toBeInTheDocument();
   });
+
+  it("renders loading state when isLoading is true without showing stale transactions", () => {
+    renderSurface({
+      isLoading: true,
+      transactions: mockTransactions,
+    });
+
+    // Loading indicator is present
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    // Stale transactions should not be rendered in the body while loading
+    expect(screen.queryByText("Cà phê sáng")).not.toBeInTheDocument();
+  });
+
+  it("renders recoverable error state with retry button when isError is true and triggers onRetry", async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+
+    renderSurface({
+      isError: true,
+      errorMessage: "Lỗi kết nối mạng",
+      onRetry,
+      transactions: [],
+    });
+
+    expect(screen.getByText("Lỗi kết nối mạng")).toBeInTheDocument();
+    const retryBtn = screen.getByRole("button", { name: /thử lại|retry/i });
+    expect(retryBtn).toBeInTheDocument();
+
+    await user.click(retryBtn);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("displays partial result indication when totalCount exceeds transactions length", () => {
+    renderSurface({
+      transactions: mockTransactions, // 3 transactions
+      totalCount: 15,
+      isPartialResult: true,
+    });
+
+    // Should indicate partial count, e.g. "Hiển thị 3 / 15 giao dịch" or 3 of 15
+    expect(screen.getByText(/3\s*\/\s*15|3\s*trong\s*số\s*15|3 of 15/i)).toBeInTheDocument();
+  });
+
+  it("renders view all link when viewAllHref is provided in collection view", () => {
+    renderSurface({
+      transactions: mockTransactions,
+      viewAllHref: "/transactions?from=2026-08-15&to=2026-08-15",
+    });
+
+    const viewAllLink = screen.getByRole("link", { name: /xem tất cả|view all|mở toàn bộ/i });
+    expect(viewAllLink).toBeInTheDocument();
+    expect(viewAllLink).toHaveAttribute("href", "/transactions?from=2026-08-15&to=2026-08-15");
+  });
+
+  it("renders view all button when onViewAll callback is provided and invokes it on click", async () => {
+    const user = userEvent.setup();
+    const onViewAll = vi.fn();
+    renderSurface({
+      transactions: mockTransactions,
+      onViewAll,
+    });
+
+    const viewAllBtn = screen.getByRole("button", { name: /xem tất cả|view all|mở toàn bộ/i });
+    expect(viewAllBtn).toBeInTheDocument();
+
+    await user.click(viewAllBtn);
+    expect(onViewAll).toHaveBeenCalledTimes(1);
+  });
 });
