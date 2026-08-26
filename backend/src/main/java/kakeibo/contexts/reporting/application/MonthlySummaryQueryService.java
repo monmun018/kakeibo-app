@@ -1,8 +1,11 @@
 package kakeibo.contexts.reporting.application;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +25,10 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class MonthlySummaryQueryService {
+
+  private static final int TOP_CATEGORY_RANKING_LIMIT = 5;
+  private static final String DEFAULT_CATEGORY_COLOR = "#94a3b8";
+  private static final int SHARE_SCALE = 4;
 
   private final MonthlySnapshotCommandService monthlySnapshotCommandService;
   private final ReportingQueryRepository reportingQueryRepository;
@@ -71,8 +78,19 @@ public class MonthlySummaryQueryService {
         .orElseGet(fxConversionService::baseCurrency);
   }
 
+  /**
+   * Enriches per-currency summaries with base-currency grand totals and top expense category
+   * ranking.
+   *
+   * @param userId user identifier
+   * @param summaries per-currency transaction and category totals
+   * @return complete monthly summary with converted base totals and base category ranking
+   */
   private MonthlySummaryResult withBaseTotals(UUID userId, List<CurrencySummaryResult> summaries) {
+    // Step 1: Resolve user's configured base currency
     String baseCurrency = resolveBaseCurrency(userId);
+
+    // Step 2: Convert and accumulate grand total income and expense in base currency
     BigDecimal totalIncome = BigDecimal.ZERO;
     BigDecimal totalExpense = BigDecimal.ZERO;
     for (CurrencySummaryResult summary : summaries) {
@@ -85,7 +103,79 @@ public class MonthlySummaryQueryService {
               fxConversionService.convert(
                   safe(summary.expenseTotal()), currencyCode, baseCurrency));
     }
-    return new MonthlySummaryResult(summaries, baseCurrency, totalIncome, totalExpense);
+
+    // Step 3: Convert and aggregate expense category amounts in base currency
+    Map<UUID, BigDecimal> categoryExpenseTotalsInBase = new LinkedHashMap<>();
+    Map<UUID, String> fallbackCategoryNames = new LinkedHashMap<>();
+    for (CurrencySummaryResult summary : summaries) {
+      String sourceCurrency = summary.currency().code();
+      for (CategorySummaryResult category : summary.byCategory()) {
+        if (category.type() != CategoryType.EXPENSE
+            || category.categoryId() == null
+            || category.categoryId().isBlank()) {
+          continue;
+        }
+        UUID categoryId;
+        try {
+          categoryId = UUID.fromString(category.categoryId());
+        } catch (IllegalArgumentException e) {
+          continue;
+        }
+        BigDecimal expenseAmount = safe(category.total()).abs();
+        BigDecimal convertedAmount =
+            fxConversionService.convert(expenseAmount, sourceCurrency, baseCurrency);
+        categoryExpenseTotalsInBase.merge(categoryId, convertedAmount, BigDecimal::add);
+        if (category.name() != null && !category.name().isBlank()) {
+          fallbackCategoryNames.putIfAbsent(categoryId, category.name());
+        }
+      }
+    }
+
+    // Step 4: Resolve category metadata (name and color) from user-owned category catalog
+    Map<UUID, ReportingCategoryQuery.CategoryView> categoriesById =
+        reportingCategoryQuery.listByUser(userId).stream()
+            .collect(
+                Collectors.toMap(
+                    ReportingCategoryQuery.CategoryView::id, cat -> cat, (first, second) -> first));
+
+    // Step 5: Build base-currency category summaries with zero-safe share computation
+    List<BaseCategorySummaryResult> categorySummaries = new ArrayList<>();
+    for (Map.Entry<UUID, BigDecimal> entry : categoryExpenseTotalsInBase.entrySet()) {
+      UUID categoryId = entry.getKey();
+      BigDecimal totalInBase = entry.getValue();
+      ReportingCategoryQuery.CategoryView view = categoriesById.get(categoryId);
+      String name =
+          (view != null && view.name() != null && !view.name().isBlank())
+              ? view.name()
+              : fallbackCategoryNames.getOrDefault(categoryId, "Unknown");
+      String color =
+          (view != null && view.color() != null && !view.color().isBlank())
+              ? view.color()
+              : DEFAULT_CATEGORY_COLOR;
+      BigDecimal share =
+          (totalExpense.signum() == 0 || totalExpense.compareTo(BigDecimal.ZERO) == 0)
+              ? BigDecimal.ZERO
+              : totalInBase.divide(totalExpense, SHARE_SCALE, RoundingMode.HALF_UP);
+      categorySummaries.add(
+          new BaseCategorySummaryResult(categoryId, name, color, totalInBase, share));
+    }
+
+    // Step 6: Rank descending by totalInBase, tie-break by name deterministically, and cap at top 5
+    List<BaseCategorySummaryResult> categoryRankingInBase =
+        categorySummaries.stream()
+            .sorted(
+                Comparator.comparing(
+                        BaseCategorySummaryResult::totalInBase, Comparator.reverseOrder())
+                    .thenComparing(
+                        BaseCategorySummaryResult::categoryName,
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(BaseCategorySummaryResult::categoryId))
+            .limit(TOP_CATEGORY_RANKING_LIMIT)
+            .toList();
+
+    // Step 7: Return final combined monthly summary result
+    return new MonthlySummaryResult(
+        summaries, baseCurrency, totalIncome, totalExpense, categoryRankingInBase);
   }
 
   private List<CurrencySummaryResult> monthlySummaryFromSnapshots(

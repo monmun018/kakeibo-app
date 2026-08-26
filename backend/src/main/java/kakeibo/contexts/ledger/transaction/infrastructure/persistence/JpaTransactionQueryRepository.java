@@ -38,6 +38,7 @@ public final class JpaTransactionQueryRepository implements TransactionQueryRepo
       UUID accountId,
       UUID categoryId,
       TransactionType type,
+      String query,
       int page,
       int size) {
     var resultPage =
@@ -48,6 +49,7 @@ public final class JpaTransactionQueryRepository implements TransactionQueryRepo
             accountId,
             categoryId,
             type == null ? null : TransactionTypeMapper.toStorage(type),
+            query,
             PageRequest.of(
                 Math.max(page, 0),
                 Math.max(size, 1),

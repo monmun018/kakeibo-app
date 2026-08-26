@@ -12,10 +12,11 @@ import {
   Wallet,
   ShieldAlert,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
-import { formatCompactAmount, formatCurrencyAmount, formatNumberAmount } from "../../../lib/money-format";
+import { formatCompactMoney, formatMoney } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { extractErrorMessage, type Translate } from "../../../lib/api-error";
 import { MonthNavigator } from "../../../components/ui/month-navigator";
@@ -26,11 +27,13 @@ import { usePageHeader } from "../../../hooks/use-page-header";
 import {
   buildAttentionItems,
   buildBudgetRisks,
-  buildCategoryRanking,
   buildCumulativeExpense,
   getMonthRange,
+  type CategoryRankingItem,
 } from "../dashboard-overview-model";
 import { useDashboardData } from "../queries";
+import { CategoryRanking } from "./CategoryRanking";
+import { listTransactions, TransactionScopedReviewSurface } from "../../transactions";
 import type { BudgetResponse, DashboardData } from "../model";
 
 function toMonthKey(date: Date) {
@@ -50,11 +53,7 @@ function friendlyDate(raw: string, locale: string) {
 }
 
 function amount(value: number, currency: string) {
-  try {
-    return formatCurrencyAmount(value, currency);
-  } catch {
-    return `${formatNumberAmount(value)} ${currency}`;
-  }
+  return formatMoney(value, currency);
 }
 
 function Card({ children, className = "", ...props }: React.HTMLAttributes<HTMLElement>) {
@@ -297,7 +296,7 @@ function SpendingPace({
                 tickLine={false}
                 axisLine={false}
                 tick={{ fill: "var(--color-text-muted)", fontSize: 12 }}
-                tickFormatter={(value) => formatCompactAmount(Number(value || 0))}
+                tickFormatter={(value) => formatCompactMoney(Number(value || 0), currency, { locale })}
               />
               <Tooltip
                 formatter={(value: number | string | undefined) => [
@@ -317,52 +316,6 @@ function SpendingPace({
             </AreaChart>
           </ResponsiveContainer>
         </div>
-      )}
-    </Card>
-  );
-}
-
-function CategoryRanking({ data, currency, t }: { data: DashboardData; currency: string; t: Translate }) {
-  const items = buildCategoryRanking(data.monthly.summaries ?? []);
-  return (
-    <Card data-dashboard-section="category-ranking" className="px-4 py-4 sm:px-5">
-      <SectionHeader
-        title={t("dashboardOverview.categoryRanking")}
-        description={t("dashboardOverview.categoryRankingDescription")}
-        action={
-          <Link href="/budgets" className="label-md shrink-0 text-[var(--color-primary-800)] hover:underline">
-            {t("dashboardOverview.manage")}
-          </Link>
-        }
-      />
-      {items.length === 0 ? (
-        <Empty label={t("dashboardOverview.noCategoryData")} />
-      ) : (
-        <ol className="mt-4 space-y-3.5">
-          {items.map((item, index) => (
-            <li key={item.id}>
-              <div className="flex items-center justify-between gap-3">
-                <span className="title-sm min-w-0 truncate text-[var(--color-text-strong)]">
-                  {index + 1}. {item.name}
-                </span>
-                <span className="label-md shrink-0 font-semibold text-[var(--color-text-strong)]">
-                  {amount(item.amount, currency)}
-                </span>
-              </div>
-              <div className="mt-1.5 flex items-center gap-3">
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--color-surface-muted)]">
-                  <div
-                    className="h-full rounded-full bg-[var(--color-primary-600)]"
-                    style={{ width: `${Math.max(2, item.share * 100)}%` }}
-                  />
-                </div>
-                <span className="supporting-text w-10 text-right text-[var(--color-text-muted)]">
-                  {Math.round(item.share * 100)}%
-                </span>
-              </div>
-            </li>
-          ))}
-        </ol>
       )}
     </Card>
   );
@@ -508,6 +461,43 @@ export function DashboardClient() {
 
   const { data, isLoading, isError, error } = useDashboardData(month, range);
 
+  const [selectedCategory, setSelectedCategory] = useState<CategoryRankingItem | null>(null);
+
+  const categoryTxnsQuery = useQuery({
+    queryKey: [
+      "transactions",
+      "list",
+      {
+        from: range.from,
+        to: range.to,
+        categoryId: selectedCategory?.id,
+        type: "expense",
+        page: 0,
+        size: 100,
+      },
+    ],
+    queryFn: () =>
+      listTransactions({
+        from: range.from,
+        to: range.to,
+        categoryId: selectedCategory!.id,
+        type: "expense",
+        page: 0,
+        size: 100,
+      }),
+    enabled: Boolean(selectedCategory?.id),
+  });
+
+  const categoryViewAllHref = useMemo(() => {
+    if (!selectedCategory) return "/transactions";
+    const params = new URLSearchParams();
+    params.set("from", range.from);
+    params.set("to", range.to);
+    params.set("categoryId", selectedCategory.id);
+    params.set("type", "expense");
+    return `/transactions?${params.toString()}`;
+  }, [selectedCategory, range.from, range.to]);
+
   usePageHeader(
     {
       title: (
@@ -523,7 +513,7 @@ export function DashboardClient() {
           className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[var(--color-primary-800)] text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] sm:w-auto sm:px-4"
         >
           <Plus className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">{t("dashboardOverview.addTransaction")}</span>
+          <span className="hidden sm:inline">{t("nav.addTransaction")}</span>
         </Link>
       ),
     },
@@ -558,13 +548,55 @@ export function DashboardClient() {
 
       <div className="grid gap-4 xl:grid-cols-[1.3fr_1fr]">
         <SpendingPace data={data} month={month} currency={currency} locale={locale} now={now} t={t} />
-        <CategoryRanking data={data} currency={currency} t={t} />
+        <CategoryRanking
+          data={data}
+          currency={currency}
+          t={t}
+          onSelectCategory={setSelectedCategory}
+          selectedCategoryId={selectedCategory?.id}
+        />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_1.3fr]">
         <BudgetOverview budgets={data.budgets} currency={currency} t={t} />
         <RecentTransactions data={data} locale={locale} t={t} />
       </div>
+
+      <TransactionScopedReviewSurface
+        isOpen={Boolean(selectedCategory)}
+        onClose={() => setSelectedCategory(null)}
+        title={selectedCategory ? selectedCategory.name : ""}
+        description={
+          selectedCategory
+            ? `${month} · ${amount(selectedCategory.amount, currency)} (${Math.round(selectedCategory.share * 100)}%)`
+            : undefined
+        }
+        transactions={categoryTxnsQuery.data?.items ?? []}
+        isLoading={categoryTxnsQuery.isLoading}
+        isError={categoryTxnsQuery.isError}
+        errorMessage={categoryTxnsQuery.error ? extractErrorMessage(categoryTxnsQuery.error, t) : null}
+        onRetry={() => categoryTxnsQuery.refetch()}
+        totalCount={categoryTxnsQuery.data?.total}
+        isPartialResult={Boolean(
+          categoryTxnsQuery.data &&
+            categoryTxnsQuery.data.total > (categoryTxnsQuery.data.items?.length ?? 0),
+        )}
+        currency={currency}
+        locale={locale}
+        categoryName={(id) =>
+          selectedCategory && id === selectedCategory.id
+            ? selectedCategory.name
+            : data.categories.find((c) => c.id === id)?.name || "—"
+        }
+        accountName={(id) => {
+          if (!id) return "—";
+          const match = data.netWorth?.accounts?.find(
+            (acc) => acc.accountId === id || acc.id === id,
+          );
+          return match?.name || id;
+        }}
+        viewAllHref={categoryViewAllHref}
+      />
     </div>
   );
 }

@@ -101,6 +101,7 @@ public class XlsxTransactionWriter {
                 query.accountId(),
                 query.categoryId(),
                 query.type(),
+                query.query(),
                 currentPage,
                 BATCH_SIZE);
 

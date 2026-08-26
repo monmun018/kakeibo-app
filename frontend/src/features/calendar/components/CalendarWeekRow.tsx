@@ -1,7 +1,7 @@
 "use client";
 
 import { TriangleAlert } from "lucide-react";
-import { formatNumberAmount } from "../../../lib/money-format";
+import { formatMoney, formatNumberAmount } from "../../../lib/money-format";
 
 type CalendarWeekRowProps = {
   date: Date;
@@ -19,11 +19,12 @@ type CalendarWeekRowProps = {
   isLast: boolean;
   hasDivider: boolean;
   txnsLabel: string;
+  currency?: string;
   onSelect: () => void;
 };
 
-function formatAmount(value: number) {
-  return formatNumberAmount(Number(value || 0));
+function formatAmount(value: number, currency?: string) {
+  return currency ? formatMoney(Number(value || 0), currency) : formatNumberAmount(Number(value || 0));
 }
 
 export function CalendarWeekRow({
@@ -41,6 +42,7 @@ export function CalendarWeekRow({
   isLast,
   hasDivider,
   txnsLabel,
+  currency,
   onSelect,
 }: CalendarWeekRowProps) {
   return (
@@ -86,8 +88,8 @@ export function CalendarWeekRow({
         {isTopExpense ? (
           <TriangleAlert className="h-3.5 w-3.5 text-[var(--color-error-700)]" aria-hidden />
         ) : null}
-        {expense > 0 ? <span className="text-[var(--color-error-700)]">-{formatAmount(expense)}</span> : null}
-        {income > 0 ? <span className="text-[var(--color-success-600)]">+{formatAmount(income)}</span> : null}
+        {expense > 0 ? <span className="text-[var(--color-error-700)]">-{formatAmount(expense, currency)}</span> : null}
+        {income > 0 ? <span className="text-[var(--color-success-600)]">+{formatAmount(income, currency)}</span> : null}
         <span className="font-medium text-[var(--color-text-muted)]">
           {count} {txnsLabel}
         </span>

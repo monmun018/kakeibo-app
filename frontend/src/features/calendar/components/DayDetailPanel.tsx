@@ -3,7 +3,7 @@
 import { ArrowLeftRight, Plus, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 import { Button } from "../../../components/button";
-import { formatNumberAmount } from "../../../lib/money-format";
+import { formatMoney, formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { EmptyState, LoadingState } from "../../../components/ui/empty-state";
 import { TransactionRow } from "../../../components/ui/transaction-row";
@@ -21,6 +21,7 @@ export type DayDetailItem = {
   currency: string;
   txnDate: string;
   note?: string;
+  postingStatus?: string;
 };
 
 type DayDetailPanelProps = {
@@ -32,6 +33,7 @@ type DayDetailPanelProps = {
   transferCount: number;
   net: number;
   loading: boolean;
+  currency?: string;
   labels: {
     income: string;
     expense: string;
@@ -49,13 +51,14 @@ type DayDetailPanelProps = {
     dragToAnother: string;
   };
   onAdd: () => void;
-  onEdit: (item: DayDetailItem) => void;
+  onSelect?: (item: DayDetailItem) => void;
+  onEdit?: (item: DayDetailItem) => void;
   onDeleteRequest: (item: DayDetailItem) => void;
   onDragStart: (event: React.DragEvent<HTMLDivElement>, item: DayDetailItem) => void;
 };
 
-function formatAmount(value: number) {
-  return formatNumberAmount(Number(value || 0));
+function formatAmount(value: number, currency?: string) {
+  return currency ? formatMoney(Number(value || 0), currency) : formatNumberAmount(Number(value || 0));
 }
 
 type Group = {
@@ -99,8 +102,10 @@ export function DayDetailPanel({
   transferCount,
   net,
   loading,
+  currency,
   labels,
   onAdd,
+  onSelect,
   onEdit,
   onDeleteRequest,
   onDragStart,
@@ -125,10 +130,10 @@ export function DayDetailPanel({
         {hasSummary ? (
           <div className="label-md flex flex-wrap items-center gap-3">
             {income > 0 ? (
-              <span className="text-[var(--color-success-600)]">+{formatAmount(income)}</span>
+              <span className="text-[var(--color-success-600)]">+{formatAmount(income, currency)}</span>
             ) : null}
             {expense > 0 ? (
-              <span className="text-[var(--color-error-700)]">-{formatAmount(expense)}</span>
+              <span className="text-[var(--color-error-700)]">-{formatAmount(expense, currency)}</span>
             ) : null}
             {transferCount > 0 ? (
               <span className="inline-flex items-center gap-1 text-[var(--color-info-700)]">
@@ -143,7 +148,7 @@ export function DayDetailPanel({
                   className={net >= 0 ? "text-[var(--color-success-600)]" : "text-[var(--color-error-700)]"}
                 >
                   {net >= 0 ? "+" : "-"}
-                  {formatAmount(Math.abs(net))}
+                  {formatAmount(Math.abs(net), currency)}
                 </span>
               </span>
             ) : null}
@@ -190,7 +195,7 @@ export function DayDetailPanel({
                   }`}
                 >
                   {group.total > 0 ? "+" : group.total < 0 ? "-" : ""}
-                  {formatAmount(Math.abs(group.total))}
+                  {formatAmount(Math.abs(group.total), currency)}
                 </p>
               </header>
               <div>
@@ -198,34 +203,39 @@ export function DayDetailPanel({
                   const amountPrefix = item.type === "income" ? "+" : item.type === "transfer" ? "" : "-";
                   const TypeIcon = getTransactionTypeIcon(item.type);
                   const title =
-                    item.type === "transfer"
+                    item.note?.trim() ||
+                    (item.type === "transfer"
                       ? item.toAccountName
                         ? `${item.accountName} → ${item.toAccountName}`
                         : labels.transferLabel
-                      : item.categoryName || labels.uncategorized;
+                      : item.categoryName || labels.uncategorized);
                   const subtitle =
                     item.type === "transfer"
-                      ? item.note?.trim() || labels.transferLabel
-                      : `${item.accountName}${item.note && item.note.trim() ? ` · ${item.note}` : ""}`;
+                      ? item.note?.trim()
+                        ? `${labels.transferLabel} · ${item.accountName}`
+                        : `${labels.transferLabel} · ${item.accountName}`
+                      : `${item.categoryName || labels.uncategorized} · ${item.accountName}`;
+                  const itemCurrency = item.currency || currency;
+                  const formattedAmount = `${amountPrefix}${formatAmount(Math.abs(item.amount), itemCurrency)}`;
                   return (
                     <TransactionRow
                       key={item.id}
                       tone={item.type}
                       draggable
                       onDragStart={(event) => onDragStart(event as React.DragEvent<HTMLDivElement>, item)}
-                      ariaLabel={`${labels.editLabel}: ${title}`}
-                      onActivate={() => onEdit(item)}
+                      ariaLabel={`${title}, ${formattedAmount}`}
+                      onActivate={() => (onSelect ?? onEdit)?.(item)}
                       leading={<TypeIcon className="h-4 w-4" strokeWidth={2.25} />}
                       title={title}
                       subtitle={subtitle}
-                      amount={`${amountPrefix}${formatAmount(Math.abs(item.amount))}`}
+                      amount={formattedAmount}
                       amountMeta={item.currency}
                       className={`px-4 md:px-6 ${itemIdx > 0 ? "border-t border-[var(--color-border-subtle)]" : ""}`}
                       actions={
                         <button
                           type="button"
                           onClick={() => onDeleteRequest(item)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] opacity-100 transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-error-700)] md:opacity-0 md:group-hover:opacity-100"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] opacity-100 transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-error-700)] md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
                           aria-label={labels.deleteLabel}
                         >
                           <Trash2 className="h-3.5 w-3.5" />

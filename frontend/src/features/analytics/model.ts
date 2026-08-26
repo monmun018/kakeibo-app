@@ -5,16 +5,37 @@ export type UserProfile = {
   baseCurrency?: string | null;
 };
 
+export type NetWorthAccountSummary = {
+  accountId?: string;
+  id?: string;
+  name?: string;
+  type?: string;
+  currency?: string;
+  icon?: string | null;
+  color?: string | null;
+  balance?: number;
+  balanceInBase?: number;
+};
+
 export type NetWorthResponse = {
   baseCurrency: string;
   total: number;
-  accounts: unknown[];
+  accounts: NetWorthAccountSummary[];
+};
+
+export type BaseCategorySummary = {
+  categoryId: string;
+  categoryName: string;
+  color?: string | null;
+  totalInBase: number;
+  share: number;
 };
 
 export type MonthlySummaryResponse = {
   baseCurrency: string;
   totalIncomeInBase: number;
   totalExpenseInBase: number;
+  categoryRankingInBase?: BaseCategorySummary[];
   summaries: Array<{
     currency: string;
     incomeTotal: number;

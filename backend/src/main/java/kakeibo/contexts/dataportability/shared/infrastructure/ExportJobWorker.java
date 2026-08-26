@@ -147,6 +147,7 @@ public class ExportJobWorker {
             filter.accountId(),
             filter.categoryId(),
             txType,
+            null,
             0,
             500);
 

@@ -29,6 +29,7 @@ public class TransactionQueryService {
             query.accountId(),
             query.categoryId(),
             query.type(),
+            query.query(),
             query.page(),
             query.size());
 

@@ -75,8 +75,9 @@ export async function listTransactions(query: TransactionListQuery): Promise<Tra
   if (query.from) params.set("from", query.from);
   if (query.to) params.set("to", query.to);
   if (query.accountId) params.set("accountId", query.accountId);
-  if (query.categoryId) params.set("categoryId", query.categoryId);
+  if (query.categoryId && query.type !== "transfer") params.set("categoryId", query.categoryId);
   if (query.type) params.set("type", query.type);
+  if (query.query) params.set("query", query.query);
 
   const dto = await bffRequest<TransactionPageDto>(`/transactions?${params.toString()}`);
   return mapTransactionPageDto(dto);

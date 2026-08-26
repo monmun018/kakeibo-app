@@ -34,6 +34,7 @@ public class JpaCategoryUsage implements CategoryUsage {
             null,
             categoryId,
             null,
+            null,
             PageRequest.of(0, 1))
         .hasContent();
   }

@@ -3,6 +3,7 @@ package kakeibo.api.controller;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
+import kakeibo.api.contract.reporting.ReportingDtos.BaseCategorySummary;
 import kakeibo.api.contract.reporting.ReportingDtos.CalendarDayResponse;
 import kakeibo.api.contract.reporting.ReportingDtos.CalendarDayTransaction;
 import kakeibo.api.contract.reporting.ReportingDtos.CalendarMonthResponse;
@@ -19,6 +20,7 @@ import kakeibo.api.mapper.CategoryTypeMapper;
 import kakeibo.api.mapper.CurrencyMapper;
 import kakeibo.api.mapper.TransactionTypeMapper;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
+import kakeibo.contexts.reporting.application.BaseCategorySummaryResult;
 import kakeibo.contexts.reporting.application.CalendarDayResult;
 import kakeibo.contexts.reporting.application.CalendarDayTransactionResult;
 import kakeibo.contexts.reporting.application.CalendarMonthResult;
@@ -121,7 +123,17 @@ public class ReportingController {
         result.summaries().stream().map(this::toResponse).toList(),
         result.baseCurrency(),
         result.totalIncomeInBase(),
-        result.totalExpenseInBase());
+        result.totalExpenseInBase(),
+        result.categoryRankingInBase().stream().map(this::toResponse).toList());
+  }
+
+  private BaseCategorySummary toResponse(BaseCategorySummaryResult result) {
+    return new BaseCategorySummary(
+        result.categoryId(),
+        result.categoryName(),
+        result.color(),
+        result.totalInBase(),
+        result.share());
   }
 
   private CurrencySummary toResponse(CurrencySummaryResult result) {

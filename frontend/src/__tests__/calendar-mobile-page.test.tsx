@@ -35,6 +35,7 @@ vi.mock("../components/i18n-provider", () => ({
   useI18n: (() => {
     const translations: Record<string, string> = {
       "calendar.title": "Calendar",
+      "nav.addTransaction": "Add transaction",
       "calendar.actions.prev": "Previous month",
       "calendar.actions.next": "Next month",
       "calendar.actions.today": "Today",
@@ -170,8 +171,8 @@ describe("Calendar mobile month flow", () => {
     const day = await screen.findByRole("button", {
       name: new RegExp(`${monthName} 12.*3 Expense.*2 Income`),
     });
-    expect(day).toHaveTextContent("↓3 ¥4.8k");
-    expect(day).toHaveTextContent("↑2 ¥1.5k");
+    expect(day).toHaveTextContent(/↓3 ¥4\.8[Kk]/);
+    expect(day).toHaveTextContent(/↑2 ¥1\.5[Kk]/);
 
     await user.click(day);
 
