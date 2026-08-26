@@ -14,7 +14,24 @@ public class ReportingDtos {
       List<CurrencySummary> summaries,
       String baseCurrency,
       BigDecimal totalIncomeInBase,
-      BigDecimal totalExpenseInBase) {}
+      BigDecimal totalExpenseInBase,
+      List<BaseCategorySummary> categoryRankingInBase) {}
+
+  /**
+   * Aggregated expense category summary in the user's base currency.
+   *
+   * @param categoryId unique identifier of the category
+   * @param categoryName display name of the category
+   * @param color visual hex color representation of the category
+   * @param totalInBase aggregated expense amount converted to user's base currency
+   * @param share fraction of total base-currency expenses attributed to this category
+   */
+  public record BaseCategorySummary(
+      UUID categoryId,
+      String categoryName,
+      String color,
+      BigDecimal totalInBase,
+      BigDecimal share) {}
 
   public record CurrencySummary(
       CurrencyDto currency,

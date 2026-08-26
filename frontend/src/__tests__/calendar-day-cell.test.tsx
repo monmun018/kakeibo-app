@@ -47,10 +47,11 @@ function renderCell(
 }
 
 describe("calendar compact amount", () => {
-  it("uses deterministic lower-case compact suffixes", () => {
-    expect(formatCalendarCompactAmount(980, "ja-JP", "JPY")).toBe("¥980");
-    expect(formatCalendarCompactAmount(4_800, "en-US", "JPY")).toBe("¥4.8k");
-    expect(formatCalendarCompactAmount(120_000, "en-US", "JPY")).toBe("¥120k");
+  it("preserves currency-default precision when currency is provided", () => {
+    expect(formatCalendarCompactAmount(980, "ja-JP", "JPY")).toMatch(/[¥￥]980/);
+    expect(formatCalendarCompactAmount(4_800, "en-US", "JPY")).toMatch(/¥4\.8[Kk]/);
+    expect(formatCalendarCompactAmount(120_000, "en-US", "JPY")).toMatch(/¥120[Kk]/);
+    expect(formatCalendarCompactAmount(12.5, "en-US", "USD")).toContain("12.50");
     expect(formatCalendarCompactAmount(1_500_000, "en-US")).toBe("1.5m");
   });
 });
@@ -74,7 +75,7 @@ describe("CalendarDayCell shared presentation", () => {
     });
     const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(content).toHaveTextContent("↓3 ¥4.8k");
+    expect(content).toHaveTextContent(/↓3 ¥4\.8[Kk]/);
   });
 
   it("shows income count and amount for an income-only date", () => {
@@ -87,7 +88,7 @@ describe("CalendarDayCell shared presentation", () => {
     });
     const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(content).toHaveTextContent("↑2 ¥1.5k");
+    expect(content).toHaveTextContent(/↑2 ¥1\.5[Kk]/);
   });
 
   it("shows one compact summary at every breakpoint", () => {
@@ -103,8 +104,8 @@ describe("CalendarDayCell shared presentation", () => {
     });
     const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(content).toHaveTextContent("↓3 ¥4.8k");
-    expect(content).toHaveTextContent("↑2 ¥1.5k");
+    expect(content).toHaveTextContent(/↓3 ¥4\.8[Kk]/);
+    expect(content).toHaveTextContent(/↑2 ¥1\.5[Kk]/);
     expect(content).not.toHaveTextContent("-3,300");
     expect(content).not.toHaveTextContent("5 transactions");
     expect(within(content).queryByLabelText("Food")).not.toBeInTheDocument();

@@ -5,7 +5,7 @@ import { Dispatch, KeyboardEvent, SetStateAction, useEffect, useMemo } from "rea
 import { ArrowLeftRight } from "lucide-react";
 import { useI18n } from "../../../components/i18n-provider";
 import { cn } from "../../../lib/cn";
-import { formatNumberAmount } from "../../../lib/money-format";
+import { formatMoney, formatNumberAmount, getMoneyFractionDigits } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import type { AccountOption } from "../../accounts";
 import type { CategoryOption } from "../../categories";
@@ -75,6 +75,10 @@ export function TransactionFormFields({
     [accounts, form.accountId],
   );
   const accountCurrency = (id?: string) => accounts.find((account) => account.id === id)?.currency || "";
+  const selectedCurrency = accountCurrency(form.accountId);
+  const isZeroDecimal = selectedCurrency
+    ? getMoneyFractionDigits("currency-default", selectedCurrency) === 0
+    : false;
   const amountColor =
     form.type === "expense"
       ? "var(--color-error-700)"
@@ -82,7 +86,11 @@ export function TransactionFormFields({
         ? "var(--color-success-600)"
         : "var(--color-info-700)";
   const amountSign = form.type === "expense" ? "−" : form.type === "income" ? "+" : null;
-  const amountDisplay = form.amount ? formatNumberAmount(Number(form.amount || 0)) : "";
+  const amountDisplay = form.amount
+    ? selectedCurrency
+      ? formatMoney(Number(form.amount || 0), selectedCurrency)
+      : formatNumberAmount(Number(form.amount || 0))
+    : "";
 
   useEffect(() => {
     if (accounts.length === 0) return;
@@ -420,9 +428,9 @@ export function TransactionFormFields({
           )}
           <input
             type="number"
-            step="any"
+            step={isZeroDecimal ? "1" : "0.01"}
             min="0"
-            inputMode="decimal"
+            inputMode={isZeroDecimal ? "numeric" : "decimal"}
             value={form.amount}
             onChange={(event) => setForm((prev) => ({ ...prev, amount: event.target.value }))}
             onKeyDown={handleAmountKeyDown}

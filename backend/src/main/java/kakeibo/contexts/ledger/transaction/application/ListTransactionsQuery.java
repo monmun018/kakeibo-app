@@ -12,5 +12,6 @@ public record ListTransactionsQuery(
     UUID accountId,
     UUID categoryId,
     TransactionType type,
+    String query,
     int page,
     int size) {}

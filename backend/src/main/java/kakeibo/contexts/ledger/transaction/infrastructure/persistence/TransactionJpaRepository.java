@@ -67,6 +67,12 @@ public interface TransactionJpaRepository extends JpaRepository<TransactionEntit
                           and (:accountId is null or t.account.id = :accountId or t.toAccount.id = :accountId)
                           and (:categoryId is null or t.category.id = :categoryId)
                           and (:type is null or lower(t.type) = :type)
+                          and (
+                            :query is null
+                            or :query = ''
+                            or lower(coalesce(t.note, '')) like lower(concat('%', :query, '%'))
+                            or lower(coalesce(t.counterpartyName, '')) like lower(concat('%', :query, '%'))
+                          )
                         """)
   Page<TransactionEntity> searchByUserWithFilters(
       @Param("userId") UUID userId,
@@ -75,6 +81,7 @@ public interface TransactionJpaRepository extends JpaRepository<TransactionEntit
       @Param("accountId") UUID accountId,
       @Param("categoryId") UUID categoryId,
       @Param("type") String type,
+      @Param("query") String query,
       Pageable pageable);
 
   @Query(

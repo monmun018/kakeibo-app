@@ -11,10 +11,19 @@ export type NetWorthResponse = {
   accounts: unknown[];
 };
 
+export type BaseCategorySummary = {
+  categoryId: string;
+  categoryName: string;
+  color?: string | null;
+  totalInBase: number;
+  share: number;
+};
+
 export type MonthlySummaryResponse = {
   baseCurrency: string;
   totalIncomeInBase: number;
   totalExpenseInBase: number;
+  categoryRankingInBase?: BaseCategorySummary[];
   summaries: Array<{
     currency: string;
     incomeTotal: number;

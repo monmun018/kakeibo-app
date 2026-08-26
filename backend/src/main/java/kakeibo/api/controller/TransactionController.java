@@ -119,6 +119,7 @@ public class TransactionController {
       @RequestParam(name = "accountId", required = false) UUID accountId,
       @RequestParam(name = "categoryId", required = false) UUID categoryId,
       @RequestParam(name = "type", required = false) String type,
+      @RequestParam(name = "query", required = false) String query,
       @RequestParam(name = "page", defaultValue = "0") int page,
       @RequestParam(name = "size", defaultValue = "20") int size) {
     int pageSize = Math.min(size, 100);
@@ -131,6 +132,7 @@ public class TransactionController {
                 accountId,
                 categoryId,
                 normalizeType(type),
+                normalizeQuery(query),
                 page,
                 pageSize));
     return ResponseEntity.ok(
@@ -178,5 +180,13 @@ public class TransactionController {
       return null;
     }
     return kakeibo.api.mapper.TransactionTypeMapper.toDomain(TransactionTypeDto.of(raw));
+  }
+
+  /** Trims non-blank query strings and collapses empty or whitespace-only inputs to null. */
+  private String normalizeQuery(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    return raw.trim();
   }
 }

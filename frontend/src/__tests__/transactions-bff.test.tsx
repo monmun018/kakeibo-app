@@ -24,11 +24,13 @@ vi.mock("../components/notification-provider", () => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: routerReplace, push: vi.fn() }),
   usePathname: () => "/transactions",
+  useSearchParams: () => new URLSearchParams(typeof window !== "undefined" ? window.location.search : ""),
 }));
 
 import { AppShell } from "../components/app-shell";
 import { QueryProvider } from "../components/query-provider";
 import { getQueryClient } from "../lib/query-client";
+import { listTransactions } from "../features/transactions/api";
 import TransactionsPage from "../app/(protected)/transactions/page";
 import NewTransactionPage from "../app/(protected)/transactions/new/page";
 
@@ -97,6 +99,107 @@ describe("transaction BFF request contracts", () => {
       "/api/bff/transactions?page=0&size=10",
     ]);
     for (const call of fetchMock.mock.calls) expect(requestHeaders(call).has("Authorization")).toBe(false);
+  });
+
+  it("makes recognized URL search and filter parameters authoritative over stale saved navigation state", async () => {
+    localStorage.setItem(
+      "nav:filters:/transactions",
+      JSON.stringify({
+        activeFilterChoice: "custom",
+        activeFrom: "2026-01-01",
+        activeTo: "2026-01-31",
+        activeType: "income",
+        page: 5,
+        pageSize: 50,
+      }),
+    );
+    window.history.replaceState(
+      {},
+      "",
+      "/transactions?from=2026-08-01&to=2026-08-31&categoryId=cat-1&type=expense&query=coffee",
+    );
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/bff/accounts") return json(accounts);
+      if (url === "/api/bff/categories") return json(categories);
+      if (
+        url ===
+        "/api/bff/transactions?page=0&size=10&from=2026-08-01&to=2026-08-31&categoryId=cat-1&type=expense&query=coffee"
+      )
+        return json({ items: [transaction], page: 0, size: 10, total: 1 });
+      return json({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithProviders(<TransactionsPage />);
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/bff/transactions?page=0&size=10&from=2026-08-01&to=2026-08-31&categoryId=cat-1&type=expense&query=coffee",
+        expect.anything(),
+      ),
+    );
+  });
+
+  it("sends query parameter through listTransactions API mapper", async () => {
+    const fetchMock = vi.fn(async () => json({ items: [], page: 0, size: 10, total: 0 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listTransactions({
+      page: 0,
+      size: 10,
+      query: "coffee",
+      from: "2026-08-01",
+      to: "2026-08-31",
+      accountId: "acct-1",
+      categoryId: "cat-1",
+      type: "expense",
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/bff/transactions?page=0&size=10&from=2026-08-01&to=2026-08-31&accountId=acct-1&categoryId=cat-1&type=expense&query=coffee",
+      expect.anything(),
+    );
+  });
+
+  it("defensively omits categoryId in listTransactions mapper when type is transfer", async () => {
+    const fetchMock = vi.fn(async () => json({ items: [], page: 0, size: 10, total: 0 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listTransactions({
+      page: 0,
+      size: 10,
+      accountId: "acct-1",
+      categoryId: "cat-1",
+      type: "transfer",
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/bff/transactions?page=0&size=10&accountId=acct-1&type=transfer",
+      expect.anything(),
+    );
+  });
+
+  it("omits categoryId from transaction query when type is transfer", async () => {
+    window.history.replaceState({}, "", "/transactions?type=transfer&categoryId=cat-1");
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/bff/accounts") return json(accounts);
+      if (url === "/api/bff/categories") return json(categories);
+      if (url === "/api/bff/transactions?page=0&size=10&type=transfer")
+        return json({ items: [], page: 0, size: 10, total: 0 });
+      return json({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithProviders(<TransactionsPage />);
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/bff/transactions?page=0&size=10&type=transfer",
+        expect.anything(),
+      ),
+    );
   });
 
   it("preserves non-default filter and pagination query contracts", async () => {

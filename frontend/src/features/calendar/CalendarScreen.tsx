@@ -24,7 +24,7 @@ import { CalendarDayCell } from "./components/CalendarDayCell";
 import { CalendarWeekRow } from "./components/CalendarWeekRow";
 import { DayDetailPanel, type DayDetailItem } from "./components/DayDetailPanel";
 import { extractErrorMessage } from "../../lib/api-error";
-import { formatNumberAmount } from "../../lib/money-format";
+import { formatMoney, formatNumberAmount } from "../../lib/money-format";
 import { navigationState } from "../../lib/navigation-state";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -51,8 +51,8 @@ function shiftDate(key: string, delta: number) {
   return shiftDateKey(key, delta);
 }
 
-function formatAmount(value: number) {
-  return formatNumberAmount(Number(value || 0));
+function formatAmount(value: number, currency?: string) {
+  return currency ? formatMoney(Number(value || 0), currency) : formatNumberAmount(Number(value || 0));
 }
 
 function generateCommandKey(prefix: string) {
@@ -629,6 +629,7 @@ export function CalendarScreen() {
       transferCount={dayDetailTransferCount}
       net={dayDetailNet}
       loading={dayLoading}
+      currency={calendarCurrency}
       labels={dayDetailLabels}
       onAdd={() => addWithDate(selectedDate)}
       onEdit={openEdit}
@@ -729,10 +730,10 @@ export function CalendarScreen() {
 
         <div className="ml-auto flex items-center gap-4 text-[13px] font-bold">
           {monthTotals.income > 0 ? (
-            <span className="text-[var(--color-success-600)]">+{formatAmount(monthTotals.income)}</span>
+            <span className="text-[var(--color-success-600)]">+{formatAmount(monthTotals.income, calendarCurrency)}</span>
           ) : null}
           {monthTotals.expense > 0 ? (
-            <span className="text-[var(--color-error-700)]">-{formatAmount(monthTotals.expense)}</span>
+            <span className="text-[var(--color-error-700)]">-{formatAmount(monthTotals.expense, calendarCurrency)}</span>
           ) : null}
           <span className="text-[12px] font-medium text-[var(--color-text-muted)]">
             {monthTotals.count} {t("calendar.labels.txns")}
@@ -858,19 +859,19 @@ export function CalendarScreen() {
                     }
                   >
                     {weekNet >= 0 ? "+" : "-"}
-                    {formatAmount(Math.abs(weekNet))}
+                    {formatAmount(Math.abs(weekNet), calendarCurrency)}
                   </span>
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-4 text-[12px] font-bold">
                 {weekTotals.income > 0 ? (
-                  <span className="text-[var(--color-success-600)]">+{formatAmount(weekTotals.income)}</span>
+                  <span className="text-[var(--color-success-600)]">+{formatAmount(weekTotals.income, calendarCurrency)}</span>
                 ) : null}
                 {weekTotals.expense > 0 ? (
-                  <span className="text-[var(--color-error-700)]">-{formatAmount(weekTotals.expense)}</span>
+                  <span className="text-[var(--color-error-700)]">-{formatAmount(weekTotals.expense, calendarCurrency)}</span>
                 ) : null}
                 <span className="font-normal text-[var(--color-text-muted)]">
-                  Avg/day: -{formatAmount(weekAvgExpense)}
+                  Avg/day: -{formatAmount(weekAvgExpense, calendarCurrency)}
                 </span>
               </div>
             </header>
@@ -902,6 +903,7 @@ export function CalendarScreen() {
                     isLast={idx === weekAggregates.length - 1}
                     hasDivider={idx > 0}
                     txnsLabel={t("calendar.labels.txns")}
+                    currency={calendarCurrency}
                     onSelect={() => selectDay(day.key)}
                   />
                 );
