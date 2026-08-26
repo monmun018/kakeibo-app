@@ -31,6 +31,8 @@ export type TransactionScopedReviewSurfaceProps = {
   selectedTransactionId?: string | null;
   /** Callback when a transaction is selected or deselected for detailed review. */
   onSelectTransaction?: (transaction: Transaction | null) => void;
+  /** Optional custom accessible label or text for the detail back action button. */
+  backLabel?: string;
   /** Callback triggered when the user explicitly requests editing a transaction. */
   onEdit?: (transaction: Transaction) => void;
   /** Callback triggered when the user explicitly requests deleting a transaction. */
@@ -65,6 +67,7 @@ export function TransactionScopedReviewSurface({
   selectedTransaction,
   selectedTransactionId,
   onSelectTransaction,
+  backLabel,
   onEdit,
   onDelete,
   accountName,
@@ -76,9 +79,20 @@ export function TransactionScopedReviewSurface({
   const { t } = useI18n();
 
   // Step 1: Manage local selection state for uncontrolled or mixed usage
-  const [internalSelectedTxn, setInternalSelectedTxn] = useState<Transaction | null>(null);
+  const [internalSelectedTxn, setInternalSelectedTxn] = useState<Transaction | null>(() => {
+    if (selectedTransaction !== undefined) {
+      return selectedTransaction;
+    }
+    if (selectedTransactionId) {
+      return transactions.find((txn) => txn.transactionId === selectedTransactionId) || null;
+    }
+    return null;
+  });
 
-  // Sync internal state when controlled prop changes
+  // Track if selection is strictly controlled by parent callback
+  const isControlled = selectedTransaction !== undefined && onSelectTransaction !== undefined;
+
+  // Sync internal state when controlled or initial selection prop changes
   useEffect(() => {
     if (selectedTransaction !== undefined) {
       setInternalSelectedTxn(selectedTransaction);
@@ -91,19 +105,11 @@ export function TransactionScopedReviewSurface({
   // Reset internal selection when dialog is closed
   useEffect(() => {
     if (!isOpen) {
-      setInternalSelectedTxn(null);
+      setInternalSelectedTxn(selectedTransaction ?? null);
     }
-  }, [isOpen]);
+  }, [isOpen, selectedTransaction]);
 
-  const activeTransaction = useMemo(() => {
-    if (selectedTransaction !== undefined) {
-      return selectedTransaction;
-    }
-    if (selectedTransactionId) {
-      return transactions.find((txn) => txn.transactionId === selectedTransactionId) || null;
-    }
-    return internalSelectedTxn;
-  }, [selectedTransaction, selectedTransactionId, transactions, internalSelectedTxn]);
+  const activeTransaction = isControlled ? selectedTransaction : internalSelectedTxn;
 
   // Step 2: Handle transaction selection and back navigation
   const handleSelect = (txn: Transaction) => {
@@ -120,24 +126,33 @@ export function TransactionScopedReviewSurface({
     setInternalSelectedTxn(null);
   };
 
-  // Step 3: Compute summary totals for collection view
-  const summaryIncome = useMemo(
-    () =>
-      transactions
-        .filter((txn) => txn.type === "income")
-        .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
-    [transactions],
-  );
-
-  const summaryExpense = useMemo(
-    () =>
-      transactions
-        .filter((txn) => txn.type === "expense")
-        .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
-    [transactions],
-  );
-
-  const defaultCurrency = transactions[0]?.currency || currency || "VND";
+  // Step 3: Compute summary totals grouped by currency for collection view
+  const summaryByCurrency = useMemo(() => {
+    const map = new Map<string, { income: number; expense: number }>();
+    for (const txn of transactions) {
+      const itemCurrency =
+        txn.currency ||
+        (accountCurrency ? accountCurrency(txn.accountId) : undefined) ||
+        currency ||
+        "VND";
+      let entry = map.get(itemCurrency);
+      if (!entry) {
+        entry = { income: 0, expense: 0 };
+        map.set(itemCurrency, entry);
+      }
+      if (txn.type === "income") {
+        entry.income += txn.amount ?? 0;
+      } else if (txn.type === "expense") {
+        entry.expense += txn.amount ?? 0;
+      }
+    }
+    return Array.from(map.entries())
+      .map(([curr, totals]) => ({
+        currency: curr,
+        ...totals,
+      }))
+      .filter((entry) => entry.income > 0 || entry.expense > 0);
+  }, [transactions, accountCurrency, currency]);
 
   return (
     <Transition show={isOpen} as={Fragment}>
@@ -200,6 +215,7 @@ export function TransactionScopedReviewSurface({
                         accountCurrency={accountCurrency}
                         currency={currency}
                         locale={locale}
+                        backLabel={backLabel}
                         onBack={transactions.length > 0 ? handleBackToCollection : undefined}
                         onEdit={onEdit}
                         onDelete={onDelete}
@@ -216,22 +232,26 @@ export function TransactionScopedReviewSurface({
                       /* Collection View */
                       <div className="space-y-4">
                         {/* Collection Summary Totals */}
-                        {(summaryIncome > 0 || summaryExpense > 0) && (
-                          <div className="flex items-center justify-between rounded-[14px] bg-[var(--color-surface-muted)]/50 p-3 text-xs sm:text-sm">
+                        {summaryByCurrency.length > 0 && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-[var(--color-surface-muted)]/50 p-3 text-xs sm:text-sm">
                             <span className="font-semibold text-[var(--color-text-muted)]">
                               {transactions.length} {t("transactions.list.countSuffix") || "giao dịch"}
                             </span>
-                            <div className="flex items-center gap-3 font-bold">
-                              {summaryIncome > 0 && (
-                                <span className="text-[var(--color-success-600)]">
-                                  +{formatMoney(summaryIncome, defaultCurrency, { locale })}
-                                </span>
-                              )}
-                              {summaryExpense > 0 && (
-                                <span className="text-[var(--color-error-700)]">
-                                  -{formatMoney(summaryExpense, defaultCurrency, { locale })}
-                                </span>
-                              )}
+                            <div className="flex flex-wrap items-center gap-3 font-bold">
+                              {summaryByCurrency.map((entry) => (
+                                <div key={entry.currency} className="flex items-center gap-2">
+                                  {entry.income > 0 && (
+                                    <span className="text-[var(--color-success-600)]">
+                                      +{formatMoney(entry.income, entry.currency, { locale })}
+                                    </span>
+                                  )}
+                                  {entry.expense > 0 && (
+                                    <span className="text-[var(--color-error-700)]">
+                                      -{formatMoney(entry.expense, entry.currency, { locale })}
+                                    </span>
+                                  )}
+                                </div>
+                              ))}
                             </div>
                           </div>
                         )}
@@ -241,6 +261,7 @@ export function TransactionScopedReviewSurface({
                           {transactions.map((txn) => {
                             const itemTitle =
                               txn.note?.trim() ||
+                              txn.counterpartyName?.trim() ||
                               (txn.type === "transfer"
                                 ? `${accountName ? accountName(txn.accountId) : "—"} → ${
                                     accountName ? accountName(txn.toAccountId) : "—"

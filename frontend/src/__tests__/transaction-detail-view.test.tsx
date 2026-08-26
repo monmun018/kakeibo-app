@@ -153,7 +153,29 @@ describe("TransactionDetailView", () => {
       />,
     );
 
-    const backBtn = screen.getByRole("button", { name: /quay lại|back/i });
+    const backBtn = screen.getByRole("button", { name: /quay lại danh sách|back to transactions/i });
+    expect(backBtn).toBeInTheDocument();
+    await user.click(backBtn);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("supports custom backLabel override", async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+
+    renderWithI18n(
+      <TransactionDetailView
+        transaction={expenseTxn}
+        accountName={getAccountName}
+        categoryName={getCategoryName}
+        onBack={onBack}
+        backLabel="Quay lại ngày 15/08"
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    const backBtn = screen.getByRole("button", { name: "Quay lại ngày 15/08" });
     expect(backBtn).toBeInTheDocument();
     await user.click(backBtn);
     expect(onBack).toHaveBeenCalledTimes(1);

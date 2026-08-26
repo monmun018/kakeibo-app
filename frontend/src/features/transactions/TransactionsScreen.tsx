@@ -17,6 +17,7 @@ import {
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { TransactionsFilter } from "./components/TransactionsFilter";
+import { TransactionScopedReviewSurface } from "./components/TransactionScopedReviewSurface";
 import { navigationState } from "../../lib/navigation-state";
 import { formatMoney, getMoneyFractionDigits } from "../../lib/money-format";
 import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
@@ -229,6 +230,7 @@ export function TransactionsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Transaction | null>(null);
+  const [reviewTxn, setReviewTxn] = useState<Transaction | null>(null);
   const [historyQuery, setHistoryQuery] = useState(initialValues.historyQuery);
   const [historyInput, setHistoryInput] = useState(initialValues.historyQuery);
   const [pendingDeleteTxn, setPendingDeleteTxn] = useState<Transaction | null>(null);
@@ -920,7 +922,7 @@ export function TransactionsScreen() {
                         amount={`${amountPrefix}${formatMoney(Math.abs(txn.amount ?? 0), itemCurrency)}`}
                         amountMeta={txn.txnDate ? new Date(txn.txnDate).toLocaleDateString("vi-VN") : "—"}
                         ariaLabel={`Mở giao dịch ${title}`}
-                        onActivate={() => openEdit(txn)}
+                        onActivate={() => setReviewTxn(txn)}
                         className="border-b border-[var(--color-border-subtle)] px-4 last:border-b-0 md:px-6"
                         actions={
                           <button
@@ -1396,6 +1398,29 @@ export function TransactionsScreen() {
           </div>
         </Dialog>
       </Transition>
+
+      <TransactionScopedReviewSurface
+        isOpen={Boolean(reviewTxn)}
+        onClose={() => setReviewTxn(null)}
+        selectedTransaction={reviewTxn}
+        transactions={transactions}
+        onSelectTransaction={(txn) => setReviewTxn(txn)}
+        onEdit={(txn) => {
+          // Step 1: Close review surface before opening mutation dialog
+          setReviewTxn(null);
+          // Step 2: Open edit form modal
+          openEdit(txn);
+        }}
+        onDelete={(txn) => {
+          // Step 1: Close review surface before opening mutation dialog
+          setReviewTxn(null);
+          // Step 2: Open delete confirmation modal
+          setPendingDeleteTxn(txn);
+        }}
+        accountName={accountName}
+        categoryName={categoryName}
+        accountCurrency={accountCurrency}
+      />
     </>
   );
 }

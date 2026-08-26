@@ -164,4 +164,137 @@ describe("TransactionScopedReviewSurface", () => {
 
     expect(screen.getByText(/chưa có giao dịch|no transactions/i)).toBeInTheDocument();
   });
+
+  it("handles mixed currencies safely by grouping totals per currency without adding raw amounts across currencies", () => {
+    const mixedTransactions: Transaction[] = [
+      {
+        transactionId: "txn-vnd-expense",
+        type: "expense",
+        amount: 50000,
+        currency: "VND",
+        txnDate: "2026-08-15",
+        accountId: "acc-cash",
+        categoryId: "cat-coffee",
+        note: "VND Expense",
+      },
+      {
+        transactionId: "txn-usd-expense",
+        type: "expense",
+        amount: 20,
+        currency: "USD",
+        txnDate: "2026-08-15",
+        accountId: "acc-bank",
+        categoryId: "cat-coffee",
+        note: "USD Expense",
+      },
+      {
+        transactionId: "txn-usd-income",
+        type: "income",
+        amount: 500,
+        currency: "USD",
+        txnDate: "2026-08-14",
+        accountId: "acc-bank",
+        categoryId: "cat-salary",
+        note: "USD Income",
+      },
+    ];
+
+    renderSurface({ transactions: mixedTransactions });
+
+    // Count is displayed
+    expect(screen.getByText("3 giao dịch")).toBeInTheDocument();
+
+    // VND expense is formatted with VND (present in summary and transaction row)
+    expect(screen.getAllByText(/-50\.000\s*₫|-50,000\s*₫|-50\.000\s*VND/i).length).toBeGreaterThanOrEqual(2);
+
+    // USD income and expense are formatted with USD (present in summary and transaction row)
+    expect(screen.getAllByText(/\+500(,00|\.00)?\s*(US\$|\$|USD)/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/-20(,00|\.00)?\s*(US\$|\$|USD)/i).length).toBeGreaterThanOrEqual(2);
+
+    // Mathematical safety: raw mixed addition (50000 + 20 = 50020 or 50000 - 500 = 49500) must NEVER occur
+    expect(screen.queryByText(/50\.020|50,020|49\.500|49,500/)).not.toBeInTheDocument();
+  });
+
+  it("reliably navigates back from detail to collection when selectedTransaction is supplied in uncontrolled mode without parent callback", async () => {
+    const user = userEvent.setup();
+
+    // Render with initial selectedTransaction but NO onSelectTransaction callback
+    renderSurface({
+      selectedTransaction: mockTransactions[0],
+      onSelectTransaction: undefined,
+    });
+
+    // Detail view is initially rendered for txn-1
+    expect(screen.getByRole("button", { name: /sửa|edit/i })).toBeInTheDocument();
+    expect(screen.queryByText("Tiền lương tháng 8")).not.toBeInTheDocument();
+
+    // Click back button (localized as "Quay lại danh sách" / "Back to transactions")
+    const backBtn = screen.getByRole("button", { name: /quay lại|back/i });
+    await user.click(backBtn);
+
+    // Should successfully return to collection feed showing other transactions
+    expect(screen.getByText("Tiền lương tháng 8")).toBeInTheDocument();
+    expect(screen.getByText("Rút tiền ATM")).toBeInTheDocument();
+
+    // Clicking another transaction in the collection view navigates to its detail view
+    const secondRow = screen.getByRole("button", { name: /Mở giao dịch Tiền lương tháng 8|Tiền lương tháng 8/i });
+    await user.click(secondRow);
+
+    expect(screen.getByRole("button", { name: /sửa|edit/i })).toBeInTheDocument();
+    expect(screen.queryByText("Rút tiền ATM")).not.toBeInTheDocument();
+
+    // Clicking back returns to collection again
+    const secondBackBtn = screen.getByRole("button", { name: /quay lại|back/i });
+    await user.click(secondBackBtn);
+    expect(screen.getByText("Rút tiền ATM")).toBeInTheDocument();
+  });
+
+  it("uses counterpartyName before category in collection item title fallback when note is absent", () => {
+    const fallbackTransactions: Transaction[] = [
+      {
+        transactionId: "txn-with-note",
+        type: "expense",
+        amount: 30000,
+        currency: "VND",
+        txnDate: "2026-08-15",
+        accountId: "acc-cash",
+        categoryId: "cat-coffee",
+        note: "Note overrides counterparty",
+        counterpartyName: "Highland Coffee",
+      },
+      {
+        transactionId: "txn-with-counterparty-only",
+        type: "expense",
+        amount: 45000,
+        currency: "VND",
+        txnDate: "2026-08-15",
+        accountId: "acc-cash",
+        categoryId: "cat-coffee",
+        note: "",
+        counterpartyName: "Starbucks Reserve",
+      },
+      {
+        transactionId: "txn-category-fallback",
+        type: "expense",
+        amount: 60000,
+        currency: "VND",
+        txnDate: "2026-08-15",
+        accountId: "acc-cash",
+        categoryId: "cat-coffee",
+        note: "",
+        counterpartyName: "",
+      },
+    ];
+
+    renderSurface({ transactions: fallbackTransactions });
+
+    // Item 1 uses note
+    expect(screen.getByText("Note overrides counterparty")).toBeInTheDocument();
+
+    // Item 2 uses counterpartyName (before category)
+    expect(screen.getByText("Starbucks Reserve")).toBeInTheDocument();
+
+    // Item 3 falls back to categoryName
+    expect(screen.getByText("Ăn uống")).toBeInTheDocument();
+  });
 });

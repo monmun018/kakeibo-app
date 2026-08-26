@@ -886,7 +886,44 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     expect(screen.getByText(/42\s*transactions/i)).toBeInTheDocument();
   });
 
-  it("opens edit modal and updates a transaction via updateMutation", async () => {
+  it("opens read-only review surface on row click without immediately exposing edit form", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({ items: mockTransactions, page: 0, size: 10, total: mockTransactions.length }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+
+    // Click row to open review surface
+    const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
+    await user.click(rowBtn);
+
+    // Review surface title / header
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: /transaction details|chi tiết giao dịch/i })).toBeInTheDocument();
+
+    // Read-only details shown, edit form inputs are NOT rendered
+    expect(within(dialog).getAllByText("Cà phê sáng").length).toBeGreaterThan(0);
+    expect(within(dialog).getByRole("button", { name: /edit|sửa/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: /delete|xóa/i })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("textbox", { name: /^note$/i })).not.toBeInTheDocument();
+  });
+
+  it("opens edit modal from review surface and updates a transaction via updateMutation", async () => {
     let txns = [...mockTransactions];
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -925,11 +962,16 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
 
     await screen.findByText("Cà phê sáng");
 
-    // Click row to open edit modal
+    // Click row to open review surface
     const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
     await user.click(rowBtn);
 
-    // Edit modal heading
+    // In review surface, click Edit button
+    const reviewDialog = await screen.findByRole("dialog");
+    const editActionBtn = within(reviewDialog).getByRole("button", { name: /edit|sửa/i });
+    await user.click(editActionBtn);
+
+    // Edit modal heading (after review surface closes, no nested dialogs)
     await screen.findByRole("heading", { name: /edit transaction/i });
 
     // Change note
@@ -945,7 +987,100 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     });
   });
 
-  it("opens delete modal and deletes a transaction via deleteMutation", async () => {
+  it("opens delete confirmation modal from review surface and deletes a transaction", async () => {
+    let txns = [...mockTransactions];
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+
+      if (url.includes("/api/bff/transactions/txn-1/delete") && method === "POST") {
+        txns = txns.filter((t) => t.transactionId !== "txn-1");
+        return new Response(null, { status: 204 });
+      }
+
+      if (url.includes("/api/bff/transactions") && method === "GET") {
+        return new Response(JSON.stringify({ items: txns, page: 0, size: 10, total: txns.length }), {
+          status: 200,
+        });
+      }
+
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+
+    // Click row to open review surface
+    const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
+    await user.click(rowBtn);
+
+    // In review surface, click Delete action button
+    const reviewDialog = await screen.findByRole("dialog");
+    const deleteActionBtn = within(reviewDialog).getByRole("button", { name: /delete|xóa/i });
+    await user.click(deleteActionBtn);
+
+    // Confirm dialog appears
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("heading", { name: /delete transaction/i });
+
+    // Click delete confirmation action
+    const confirmDeleteBtn = within(dialog).getByRole("button", { name: /delete/i });
+    await user.click(confirmDeleteBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByText("Cà phê sáng")).not.toBeInTheDocument();
+    });
+  });
+
+  it("activates row review via keyboard Enter and closes review with close button", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({ items: mockTransactions, page: 0, size: 10, total: mockTransactions.length }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+
+    // Keyboard activation on transaction row
+    const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
+    rowBtn.focus();
+    await user.keyboard("{Enter}");
+
+    // Review surface opens
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: /transaction details|chi tiết giao dịch/i })).toBeInTheDocument();
+
+    // Close review surface
+    const closeBtn = within(dialog).getByRole("button", { name: /close|đóng/i });
+    await user.click(closeBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("opens delete modal directly and deletes a transaction via row delete action button", async () => {
     let txns = [...mockTransactions];
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);

@@ -26,6 +26,8 @@ export type TransactionDetailViewProps = {
   locale?: string;
   /** Callback triggered when the user requests navigation back to the collection view. */
   onBack?: () => void;
+  /** Optional custom accessible label or text for the back navigation button. Defaults to `transactions.review.backToCollection`. */
+  backLabel?: string;
   /** Callback triggered when the user explicitly requests editing this transaction. */
   onEdit?: (transaction: Transaction) => void;
   /** Callback triggered when the user explicitly requests deleting this transaction. */
@@ -71,13 +73,20 @@ export function TransactionDetailView({
   currency,
   locale = "vi-VN",
   onBack,
+  backLabel,
   onEdit,
   onDelete,
   className,
 }: TransactionDetailViewProps) {
   const { t } = useI18n();
 
-  // Step 1: Resolve currency and formatting metadata
+  // Step 1: Resolve back label, currency and formatting metadata
+  const resolvedBackLabel =
+    backLabel ||
+    t("transactions.review.backToCollection") ||
+    t("transactions.review.back") ||
+    "Quay lại danh sách";
+
   const resolvedCurrency =
     transaction.currency ||
     (accountCurrency ? accountCurrency(transaction.accountId) : undefined) ||
@@ -137,10 +146,10 @@ export function TransactionDetailView({
               type="button"
               onClick={onBack}
               className="inline-flex items-center gap-1.5 rounded-[10px] p-2 text-sm font-semibold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-              aria-label={t("transactions.review.back") || "Quay lại"}
+              aria-label={resolvedBackLabel}
             >
               <ArrowLeft className="h-4 w-4" />
-              <span className="text-xs sm:text-sm">{t("transactions.review.back") || "Quay lại"}</span>
+              <span className="text-xs sm:text-sm">{resolvedBackLabel}</span>
             </button>
           ) : (
             <h3 className="text-base font-bold text-[var(--color-text-strong)]">
