@@ -1,7 +1,8 @@
 # Transaction Review and Money Display Design
 
 **Date:** 2026-08-26
-**Status:** Design approved for specification review
+**Status:** Approved for implementation planning
+**Review:** AGY final advisory review completed; 0 blockers and 0 high-severity findings remain
 **Scope:** Calendar, Transactions, Dashboard category drill-down, transaction presentation, money formatting, and the backend query/reporting contracts required by those flows
 
 ## Context
