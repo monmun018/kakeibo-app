@@ -3,7 +3,7 @@
 import { ArrowLeftRight, Plus, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 import { Button } from "../../../components/button";
-import { formatNumberAmount } from "../../../lib/money-format";
+import { formatMoney, formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { EmptyState, LoadingState } from "../../../components/ui/empty-state";
 import { TransactionRow } from "../../../components/ui/transaction-row";
@@ -32,6 +32,7 @@ type DayDetailPanelProps = {
   transferCount: number;
   net: number;
   loading: boolean;
+  currency?: string;
   labels: {
     income: string;
     expense: string;
@@ -54,8 +55,8 @@ type DayDetailPanelProps = {
   onDragStart: (event: React.DragEvent<HTMLDivElement>, item: DayDetailItem) => void;
 };
 
-function formatAmount(value: number) {
-  return formatNumberAmount(Number(value || 0));
+function formatAmount(value: number, currency?: string) {
+  return currency ? formatMoney(Number(value || 0), currency) : formatNumberAmount(Number(value || 0));
 }
 
 type Group = {
@@ -99,6 +100,7 @@ export function DayDetailPanel({
   transferCount,
   net,
   loading,
+  currency,
   labels,
   onAdd,
   onEdit,
@@ -125,10 +127,10 @@ export function DayDetailPanel({
         {hasSummary ? (
           <div className="label-md flex flex-wrap items-center gap-3">
             {income > 0 ? (
-              <span className="text-[var(--color-success-600)]">+{formatAmount(income)}</span>
+              <span className="text-[var(--color-success-600)]">+{formatAmount(income, currency)}</span>
             ) : null}
             {expense > 0 ? (
-              <span className="text-[var(--color-error-700)]">-{formatAmount(expense)}</span>
+              <span className="text-[var(--color-error-700)]">-{formatAmount(expense, currency)}</span>
             ) : null}
             {transferCount > 0 ? (
               <span className="inline-flex items-center gap-1 text-[var(--color-info-700)]">
@@ -143,7 +145,7 @@ export function DayDetailPanel({
                   className={net >= 0 ? "text-[var(--color-success-600)]" : "text-[var(--color-error-700)]"}
                 >
                   {net >= 0 ? "+" : "-"}
-                  {formatAmount(Math.abs(net))}
+                  {formatAmount(Math.abs(net), currency)}
                 </span>
               </span>
             ) : null}
@@ -190,7 +192,7 @@ export function DayDetailPanel({
                   }`}
                 >
                   {group.total > 0 ? "+" : group.total < 0 ? "-" : ""}
-                  {formatAmount(Math.abs(group.total))}
+                  {formatAmount(Math.abs(group.total), currency)}
                 </p>
               </header>
               <div>
@@ -207,6 +209,7 @@ export function DayDetailPanel({
                     item.type === "transfer"
                       ? item.note?.trim() || labels.transferLabel
                       : `${item.accountName}${item.note && item.note.trim() ? ` · ${item.note}` : ""}`;
+                  const itemCurrency = item.currency || currency;
                   return (
                     <TransactionRow
                       key={item.id}
@@ -218,7 +221,7 @@ export function DayDetailPanel({
                       leading={<TypeIcon className="h-4 w-4" strokeWidth={2.25} />}
                       title={title}
                       subtitle={subtitle}
-                      amount={`${amountPrefix}${formatAmount(Math.abs(item.amount))}`}
+                      amount={`${amountPrefix}${formatAmount(Math.abs(item.amount), itemCurrency)}`}
                       amountMeta={item.currency}
                       className={`px-4 md:px-6 ${itemIdx > 0 ? "border-t border-[var(--color-border-subtle)]" : ""}`}
                       actions={

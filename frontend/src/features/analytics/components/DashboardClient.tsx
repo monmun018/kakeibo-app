@@ -15,7 +15,7 @@ import {
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
-import { formatCompactAmount, formatCurrencyAmount, formatNumberAmount } from "../../../lib/money-format";
+import { formatCompactAmount, formatMoney } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { extractErrorMessage, type Translate } from "../../../lib/api-error";
 import { MonthNavigator } from "../../../components/ui/month-navigator";
@@ -50,11 +50,7 @@ function friendlyDate(raw: string, locale: string) {
 }
 
 function amount(value: number, currency: string) {
-  try {
-    return formatCurrencyAmount(value, currency);
-  } catch {
-    return `${formatNumberAmount(value)} ${currency}`;
-  }
+  return formatMoney(value, currency);
 }
 
 function Card({ children, className = "", ...props }: React.HTMLAttributes<HTMLElement>) {

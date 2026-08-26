@@ -86,7 +86,7 @@ export function BudgetsScreen() {
   const queryError = categoriesError || budgetsError;
 
   const [draftAmounts, setDraftAmounts] = useState<Record<string, string>>({});
-  const [moneyFractionMode, setMoneyFractionMode] = useState<MoneyFractionMode>("two_decimals");
+  const [moneyFractionMode, setMoneyFractionMode] = useState<MoneyFractionMode>("currency_default");
   const [rowActionState, setRowActionState] = useState<Record<string, "idle" | "saving" | "success">>({});
   const [rowSuccessHighlight, setRowSuccessHighlight] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);

@@ -2,15 +2,10 @@
 
 import { Pencil, Trash2 } from "lucide-react";
 import { getCategoryIcon } from "../../../lib/category-icons";
-import { formatNumberAmount } from "../../../lib/money-format";
+import { MoneyText } from "../../../components/ui/money-text";
 import { ActionMenu } from "../../../components/ui/action-menu";
 import { useI18n } from "../../../components/i18n-provider";
 import type { Account } from "../model";
-
-function formatAmount(value?: number) {
-  if (value === undefined || value === null || Number.isNaN(value)) return formatNumberAmount(0);
-  return formatNumberAmount(value);
-}
 
 type Props = {
   account: Account;
@@ -72,7 +67,7 @@ export function AccountCard({ account, onEdit, onDelete }: Props) {
         </span>
         <div className="mt-1 flex items-baseline justify-between">
           <span className="text-2xl font-bold tracking-tight text-[var(--color-text-strong)] tabular-nums">
-            {formatAmount(balance)} {account.currency}
+            <MoneyText value={balance} currency={account.currency} />
           </span>
         </div>
       </div>

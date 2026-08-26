@@ -18,7 +18,7 @@ import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { TransactionsFilter } from "./components/TransactionsFilter";
 import { navigationState } from "../../lib/navigation-state";
-import { formatNumberAmount } from "../../lib/money-format";
+import { formatMoney, getMoneyFractionDigits } from "../../lib/money-format";
 import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { TransactionRow } from "../../components/ui/transaction-row";
@@ -38,13 +38,6 @@ import type { Transaction, TransactionListQuery, TransactionType } from "./model
 const EMPTY_ACCOUNTS: AccountOption[] = [];
 const EMPTY_CATEGORIES: CategoryOption[] = [];
 const EMPTY_TRANSACTIONS: Transaction[] = [];
-
-function formatAmount(value?: number | string) {
-  if (value === undefined || value === null) return formatNumberAmount(0);
-  const num = typeof value === "string" ? Number(value) : value;
-  if (Number.isNaN(num)) return String(value);
-  return formatNumberAmount(num);
-}
 
 function currentDateInput() {
   return toDateInputValue();
@@ -239,6 +232,11 @@ export function TransactionsScreen() {
         return;
       }
       if (amount <= 0) {
+        setError(t("transactions.errors.amountInvalid"));
+        return;
+      }
+      const isZeroDecimal = getMoneyFractionDigits("currency-default", derivedCurrency) === 0;
+      if (isZeroDecimal && !Number.isInteger(amount)) {
         setError(t("transactions.errors.amountInvalid"));
         return;
       }
@@ -546,12 +544,12 @@ export function TransactionsScreen() {
             </span>
             {summaryIncome > 0 && (
               <span className="font-bold text-[var(--color-success-600)]">
-                +{formatAmount(summaryIncome)}đ
+                +{formatMoney(summaryIncome, filteredTransactions[0]?.currency || accounts[0]?.currency || "VND")}
               </span>
             )}
             {summaryExpense > 0 && (
               <span className="font-bold text-[var(--color-error-700)]">
-                -{formatAmount(summaryExpense)}đ
+                -{formatMoney(summaryExpense, filteredTransactions[0]?.currency || accounts[0]?.currency || "VND")}
               </span>
             )}
             {(activeFilterChoice !== "all" || activeFrom || activeTo || activeType) && (
@@ -586,20 +584,22 @@ export function TransactionsScreen() {
                     {items.some((txn) => txn.type === "income") ? (
                       <span className="text-[var(--color-success-600)]">
                         +
-                        {formatAmount(
+                        {formatMoney(
                           items
                             .filter((txn) => txn.type === "income")
                             .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+                          items.find((txn) => txn.type === "income")?.currency || items[0]?.currency || "VND",
                         )}
                       </span>
                     ) : null}
                     {items.some((txn) => txn.type === "expense") ? (
                       <span className="text-[var(--color-error-700)]">
                         -
-                        {formatAmount(
+                        {formatMoney(
                           items
                             .filter((txn) => txn.type === "expense")
                             .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
+                          items.find((txn) => txn.type === "expense")?.currency || items[0]?.currency || "VND",
                         )}
                       </span>
                     ) : null}
@@ -619,6 +619,7 @@ export function TransactionsScreen() {
                         : `${categoryName(txn.categoryId)} · ${accountName(txn.accountId)}`;
                     const amountPrefix = txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
                     const TypeIcon = getTransactionTypeIcon(txn.type);
+                    const itemCurrency = txn.currency || accountCurrency(txn.accountId) || "VND";
                     return (
                       <TransactionRow
                         key={txn.transactionId}
@@ -626,7 +627,7 @@ export function TransactionsScreen() {
                         leading={<TypeIcon className="h-5 w-5" strokeWidth={2.25} />}
                         title={title}
                         subtitle={subtitle}
-                        amount={`${amountPrefix}${formatAmount(txn.amount)}đ`}
+                        amount={`${amountPrefix}${formatMoney(Math.abs(txn.amount ?? 0), itemCurrency)}`}
                         amountMeta={txn.txnDate ? new Date(txn.txnDate).toLocaleDateString("vi-VN") : "—"}
                         ariaLabel={`Mở giao dịch ${title}`}
                         onActivate={() => openEdit(txn)}
@@ -928,7 +929,16 @@ export function TransactionsScreen() {
                       </span>
                       <input
                         type="number"
-                        step="0.01"
+                        step={
+                          getMoneyFractionDigits("currency-default", accountCurrency(form.accountId)) === 0
+                            ? "1"
+                            : "0.01"
+                        }
+                        inputMode={
+                          getMoneyFractionDigits("currency-default", accountCurrency(form.accountId)) === 0
+                            ? "numeric"
+                            : "decimal"
+                        }
                         value={form.amount}
                         onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
                         required
