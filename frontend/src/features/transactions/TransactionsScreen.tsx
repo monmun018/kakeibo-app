@@ -1046,32 +1046,27 @@ export function TransactionsScreen() {
                 <div
                   className={`flex items-center justify-between px-4 pb-2 pt-4 md:px-6 ${groupIndex > 0 ? "border-t border-[var(--color-border-subtle)]" : ""}`}
                 >
-                  <p className="label-lg text-[var(--color-text-muted)]">{dateGroupLabel(dateKey)}</p>
-                  <div className="flex items-center gap-3 text-[13px] font-bold">
-                    {items.some((txn) => txn.type === "income") ? (
-                      <span className="text-[var(--color-success-600)]">
-                        +
-                        {formatMoney(
-                          items
-                            .filter((txn) => txn.type === "income")
-                            .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
-                          items.find((txn) => txn.type === "income")?.currency || items[0]?.currency || "VND",
-                          { locale: defaultLocale },
-                        )}
+                  <div>
+                    <p className="label-lg text-[var(--color-text-muted)]">{dateGroupLabel(dateKey)}</p>
+                    <p className="supporting-text mt-0.5 text-[var(--color-text-muted)]">
+                      {t("transactions.list.countLabel", { count: items.length })}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-[13px] font-bold">
+                    {summarizeVisibleTransactions(items).map((summary) => (
+                      <span key={summary.currency} className="inline-flex items-center gap-2 tabular-nums">
+                        {summary.income > 0 ? (
+                          <span className="text-[var(--color-success-600)]">
+                            +{formatMoney(summary.income, summary.currency, { locale: defaultLocale })}
+                          </span>
+                        ) : null}
+                        {summary.expense > 0 ? (
+                          <span className="text-[var(--color-error-700)]">
+                            -{formatMoney(summary.expense, summary.currency, { locale: defaultLocale })}
+                          </span>
+                        ) : null}
                       </span>
-                    ) : null}
-                    {items.some((txn) => txn.type === "expense") ? (
-                      <span className="text-[var(--color-error-700)]">
-                        -
-                        {formatMoney(
-                          items
-                            .filter((txn) => txn.type === "expense")
-                            .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
-                          items.find((txn) => txn.type === "expense")?.currency || items[0]?.currency || "VND",
-                          { locale: defaultLocale },
-                        )}
-                      </span>
-                    ) : null}
+                    ))}
                   </div>
                 </div>
 

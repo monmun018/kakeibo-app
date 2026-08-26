@@ -244,4 +244,3 @@
 - [ ] **Step 5: Bàn giao cho Codex review và tạo PR**
 
   Ghi lại focused/full verification, review findings, và limitation của summary aggregate trong PR description; push branch `feat/frontend-transaction-review-phase4` và mở PR vào `feat/frontend-transaction-review-redesign` sau khi Codex chấp nhận diff.
-
