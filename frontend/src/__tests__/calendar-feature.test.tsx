@@ -411,4 +411,71 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     expect(viewAllLink.getAttribute("href")).toContain(`to=${targetDateKey}`);
     expect(viewAllLink.getAttribute("href")).toContain("type=expense");
   });
+
+  it("disables keyboard navigation shortcuts while transaction review surface is open", async () => {
+    const user = userEvent.setup();
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    await user.click(cell);
+
+    const lunchRow = await screen.findByRole("button", { name: /Ăn trưa/i });
+    await user.click(lunchRow);
+
+    // Review surface dialog is now open
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("heading", { name: /Chi tiết giao dịch|Transaction details/i }),
+    ).toBeInTheDocument();
+
+    // Trigger keyboard event 'n' for new transaction
+    fireEvent.keyDown(window, { key: "n" });
+
+    // Create dialog should NOT have opened while review surface is open
+    expect(
+      screen.queryByRole("heading", { name: /add transaction|thêm giao dịch/i }),
+    ).not.toBeInTheDocument();
+
+    // Close review surface
+    const closeBtn = within(dialog).getByRole("button", { name: /đóng|close/i });
+    await user.click(closeBtn);
+
+    // After closing review surface, keyboard shortcut 'n' works again
+    fireEvent.keyDown(window, { key: "n" });
+    expect(
+      await screen.findByRole("heading", { name: /add transaction|thêm giao dịch/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens delete confirmation with canonical delete confirmation translations when delete is clicked", async () => {
+    const user = userEvent.setup();
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    await user.click(cell);
+
+    const lunchRow = await screen.findByRole("button", { name: /Ăn trưa/i });
+    await user.click(lunchRow);
+
+    const dialog = await screen.findByRole("dialog");
+    const deleteBtn = within(dialog).getByRole("button", { name: /xóa|delete/i });
+    await user.click(deleteBtn);
+
+    // Delete confirmation dialog should use canonical confirmation texts
+    const deleteConfirmDialog = await screen.findByRole("dialog");
+    expect(
+      within(deleteConfirmDialog).getByText(/Delete transaction|Xóa giao dịch|取引を削除/i),
+    ).toBeInTheDocument();
+    expect(
+      within(deleteConfirmDialog).getByText(
+        /This action cannot be undone|Thao tác này không thể hoàn tác|この操作は元に戻せません/i,
+      ),
+    ).toBeInTheDocument();
+  });
 });

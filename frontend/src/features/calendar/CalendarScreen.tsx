@@ -261,7 +261,7 @@ export function CalendarScreen() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (showCreateDialog || Boolean(editing) || Boolean(pendingDeleteTxn)) return;
+      if (showCreateDialog || Boolean(editing) || Boolean(pendingDeleteTxn) || reviewOpen) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -290,7 +290,7 @@ export function CalendarScreen() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editing, pendingDeleteTxn, selectedDate, showCreateDialog]);
+  }, [editing, pendingDeleteTxn, reviewOpen, selectedDate, showCreateDialog]);
 
   const selectedDateObj = useMemo(() => parseDateKey(selectedDate), [selectedDate]);
   const gridDates = useMemo(() => monthGrid(currentMonth), [currentMonth]);
@@ -640,7 +640,7 @@ export function CalendarScreen() {
     noTransactions: t("calendar.labels.noTransactions"),
     loading: t("calendar.loading.day"),
     hint: t("calendar.hint.doubleClick"),
-    addLabel: t("calendar.actions.add"),
+    addLabel: t("nav.addTransaction"),
     editLabel: t("calendar.actions.edit"),
     deleteLabel: t("calendar.actions.delete"),
     transferLabel: t("calendar.type.transfer"),
@@ -884,7 +884,7 @@ export function CalendarScreen() {
                       locale={locale}
                       currency={calendarCurrency}
                       ariaLabel={`${date.toLocaleDateString(locale, { month: "long", day: "numeric" })}, ${agg?.expenseCount ?? 0} ${t("calendar.type.expense")}, ${agg?.incomeCount ?? 0} ${t("calendar.type.income")}`}
-                      addLabel={t("calendar.actions.add")}
+                      addLabel={t("nav.addTransaction")}
                       onSelect={() => selectDay(dateKey)}
                       onAdd={() => addWithDate(dateKey)}
                       onDragOver={(e) => {
@@ -1074,7 +1074,7 @@ export function CalendarScreen() {
                 <Dialog.Panel className="w-full max-w-lg overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
                   <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] pb-4">
                     <Dialog.Title className="text-[17px] font-bold text-[var(--color-text-strong)]">
-                      {t("calendar.actions.add")} ({createForm.txnDate})
+                      {t("nav.addTransaction")} ({createForm.txnDate})
                     </Dialog.Title>
                     <button
                       type="button"
@@ -1232,17 +1232,17 @@ export function CalendarScreen() {
               >
                 <Dialog.Panel className="w-full max-w-sm overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
                   <Dialog.Title className="text-[17px] font-bold text-[var(--color-text-strong)]">
-                    {t("calendar.actions.delete")}
+                    {t("transactions.confirm.deleteTitle")}
                   </Dialog.Title>
                   <p className="mt-2 text-[14px] text-[var(--color-text-muted)]">
-                    {t("transactions.deleteConfirm")}
+                    {t("transactions.confirm.deleteDescription")}
                   </p>
                   <div className="mt-6 flex items-center justify-end gap-2">
                     <Button type="button" variant="secondary" onClick={() => setPendingDeleteTxn(null)}>
                       {t("common.cancel")}
                     </Button>
                     <Button type="button" variant="danger" onClick={confirmDeleteTxn}>
-                      {t("calendar.actions.delete")}
+                      {t("transactions.confirm.deleteAction")}
                     </Button>
                   </div>
                 </Dialog.Panel>

@@ -358,4 +358,82 @@ describe("DashboardClient with React Query & Top Header Slot", () => {
       `/transactions?from=${monthStart}&to=${monthEnd}&categoryId=food&type=expense`,
     );
   });
+
+  it("resolves drill-down transaction account names from netWorth.accounts or falls back to accountId", async () => {
+    const user = userEvent.setup();
+    const customResponses: Record<string, unknown> = {
+      ...responses,
+      "/api/bff/reports/net-worth": {
+        baseCurrency: "VND",
+        total: 9000,
+        accounts: [
+          { accountId: "acc-known", name: "Main Bank Account" },
+        ],
+      },
+      "/api/bff/transactions": {
+        items: [
+          {
+            transactionId: "tx1",
+            type: "expense",
+            amount: 50,
+            currency: "VND",
+            txnDate: "2026-07-02",
+            accountId: "acc-known",
+            categoryId: "food",
+            note: "Known account transaction",
+          },
+          {
+            transactionId: "tx2",
+            type: "expense",
+            amount: 75,
+            currency: "VND",
+            txnDate: "2026-07-02",
+            accountId: "acc-unknown",
+            categoryId: "food",
+            note: "Unknown account transaction",
+          },
+        ],
+        page: 0,
+        size: 100,
+        total: 2,
+      },
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const key = Object.keys(customResponses).find((candidate) => url.startsWith(candidate));
+        return new Response(JSON.stringify(key ? customResponses[key] : {}), { status: key ? 200 : 404 });
+      }),
+    );
+
+    renderDashboard();
+
+    const foodCategory = await screen.findByRole("button", { name: /1\. Food/i });
+    await user.click(foodCategory);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Food" })).toBeInTheDocument();
+
+    // Known account uses human-readable name from netWorth.accounts in collection item row
+    expect(within(dialog).getByText(/Main Bank Account/)).toBeInTheDocument();
+
+    // Unknown account falls back to account ID in collection item row
+    expect(within(dialog).getByText(/acc-unknown/)).toBeInTheDocument();
+
+    // Click into detail view of known account transaction
+    const knownTxnRow = within(dialog).getByRole("button", { name: /\bKnown account transaction/i });
+    await user.click(knownTxnRow);
+    expect(within(dialog).getByText("Main Bank Account")).toBeInTheDocument();
+
+    // Go back to collection
+    const backBtn = within(dialog).getByRole("button", { name: /back|quay lại/i });
+    await user.click(backBtn);
+
+    // Click into detail view of unknown account transaction
+    const unknownTxnRow = within(dialog).getByRole("button", { name: /\bUnknown account transaction/i });
+    await user.click(unknownTxnRow);
+    expect(within(dialog).getByText("acc-unknown")).toBeInTheDocument();
+  });
 });
