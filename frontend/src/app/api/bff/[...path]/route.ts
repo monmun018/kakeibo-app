@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { backendFetch } from "../../../../backend/api-client";
 import { assertSameOriginMutation } from "../../security";
 import { configuredAppOrigin, privateJson, sessionIdFrom } from "../../auth/shared";
@@ -91,7 +92,12 @@ const handle: Handler = async (request, context) => {
       headers: safeRequestHeaders(request, path),
       body,
     });
-    return privateResponse(upstream);
+    const response = privateResponse(upstream);
+    // Defer non-critical BFF proxy logging after the response is sent to the client
+    after(() => {
+      console.info(`[bff] ${request.method} /${path.join("/")} → ${upstream.status}`);
+    });
+    return response;
   } catch {
     return privateJson({ error: "service_unavailable" }, 503);
   }
