@@ -10,7 +10,7 @@ import { ThemeProvider } from "../components/theme-provider";
 import { Plus_Jakarta_Sans, Noto_Sans_JP, Inter } from "next/font/google";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
+  subsets: ["latin", "vietnamese"],
   weight: ["400", "500", "600", "700", "800"],
   variable: "--font-plus-jakarta-sans",
   display: "swap",
@@ -21,6 +21,7 @@ const notoSansJp = Noto_Sans_JP({
   weight: ["400", "500", "700"],
   variable: "--font-noto-sans-jp",
   display: "swap",
+  preload: false,
 });
 
 const inter = Inter({
@@ -28,6 +29,7 @@ const inter = Inter({
   weight: ["400", "500", "600", "700"],
   variable: "--font-inter",
   display: "swap",
+  preload: false,
 });
 
 export const metadata = {

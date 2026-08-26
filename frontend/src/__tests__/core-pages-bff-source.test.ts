@@ -97,9 +97,8 @@ describe("protected core page BFF source contracts", () => {
     expect(source).not.toContain("localizedBffFetch");
     expect(source).not.toContain("/api/bff");
     expect(source).toMatch(
-      /export\s+default\s+function\s+TransactionsPage\(\)\s*\{/,
+      /export\s+default\s+function\s+TransactionsPage\(\)\s*\{[\s\S]*?<TransactionsScreen\s*\/>[\s\S]*?\}/,
     );
-    expect(source).toMatch(/\bTransactionsScreen\b/);
   });
 
   it("routes rapid-capture new transaction through a thin server route wrapper rendering NewTransactionScreen", () => {

@@ -422,9 +422,8 @@ describe("ledger feature boundaries - transactions screens", () => {
       /import\s+\{[^}]*TransactionsScreen[^}]*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/,
     );
     expect(content).toMatch(
-      /export\s+default\s+function\s+TransactionsPage\(\)\s*\{/,
+      /export\s+default\s+function\s+TransactionsPage\(\)\s*\{[\s\S]*?<TransactionsScreen\s*\/>[\s\S]*?\}/,
     );
-    expect(content).toMatch(/\bTransactionsScreen\b/);
   });
 
   it("enforces thin rapid-capture new transaction page route assertions", () => {
