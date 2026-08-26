@@ -245,7 +245,7 @@ describe("transaction BFF request contracts", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     renderWithProviders(<TransactionsPage />);
-    await user.click(await screen.findByRole("button", { name: "Mở giao dịch Lunch" }));
+    await user.click(await screen.findByRole("button", { name: /transactions\.review\.openItem|Lunch/i }));
     await user.click(screen.getByRole("button", { name: "transactions.buttons.edit" }));
     await user.click(screen.getByRole("button", { name: "transactions.buttons.save" }));
     await waitFor(() =>

@@ -174,9 +174,9 @@ export function TransactionsFilter({
         <p className="text-sm font-semibold text-[var(--color-text-strong)]">{t("filters.type")}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {[
-            { value: "income", label: t("calendar.type.income") },
-            { value: "expense", label: t("calendar.type.expense") },
-            { value: "transfer", label: "Chuyển khoản" },
+            { value: "income", label: t("transactions.types.income") },
+            { value: "expense", label: t("transactions.types.expense") },
+            { value: "transfer", label: t("transactions.types.transfer") },
           ].map((opt) => (
             <button
               key={opt.value}

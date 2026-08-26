@@ -18,7 +18,11 @@ import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { TransactionsFilter } from "./components/TransactionsFilter";
 import { TransactionScopedReviewSurface } from "./components/TransactionScopedReviewSurface";
-import { getPostingStatusLabel } from "./transaction-list-presentation";
+import {
+  getPostingStatusLabel,
+  hasActiveTransactionFilters,
+  summarizeVisibleTransactions,
+} from "./transaction-list-presentation";
 import { navigationState } from "../../lib/navigation-state";
 import { formatMoney, getMoneyFractionDigits } from "../../lib/money-format";
 import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
@@ -309,7 +313,12 @@ export function TransactionsScreen() {
     ],
   );
 
-  const { data: pageRes, isLoading: loading, error: transactionsError } = useTransactions(queryFilters);
+  const {
+    data: pageRes,
+    isLoading: loading,
+    isFetching,
+    error: transactionsError,
+  } = useTransactions(queryFilters);
   const transactions = pageRes?.items ?? EMPTY_TRANSACTIONS;
   const total = pageRes?.total ?? 0;
 
@@ -565,21 +574,22 @@ export function TransactionsScreen() {
     });
   };
 
-  const summaryIncome = useMemo(
-    () =>
-      transactions
-        .filter((txn) => txn.type === "income")
-        .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
-    [transactions],
+  const visibleSummaries = useMemo(() => summarizeVisibleTransactions(transactions), [transactions]);
+
+  const filterState = useMemo(
+    () => ({
+      choice: activeFilterChoice,
+      from: activeFrom,
+      to: activeTo,
+      type: activeType,
+      accountId: activeAccountId,
+      categoryId: activeCategoryId,
+      query: historyQuery,
+    }),
+    [activeFilterChoice, activeFrom, activeTo, activeType, activeAccountId, activeCategoryId, historyQuery],
   );
 
-  const summaryExpense = useMemo(
-    () =>
-      transactions
-        .filter((txn) => txn.type === "expense")
-        .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
-    [transactions],
-  );
+  const hasActiveFilters = hasActiveTransactionFilters(filterState);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -668,11 +678,79 @@ export function TransactionsScreen() {
     });
   };
 
+  const removeFilter = (filter: "date" | "query" | "type" | "account" | "category") => {
+    const nextChoice = filter === "date" ? "all" : activeFilterChoice;
+    const nextFrom = filter === "date" ? "" : activeFrom;
+    const nextTo = filter === "date" ? "" : activeTo;
+    const nextType = filter === "type" ? "" : activeType;
+    const nextAccountId = filter === "account" ? "" : activeAccountId;
+    const nextCategoryId = filter === "category" ? "" : getCompatibleCategoryId(categories, activeCategoryId, nextType);
+    const nextQuery = filter === "query" ? "" : historyQuery;
+
+    setActiveFilterChoice(nextChoice);
+    setActiveFrom(nextFrom);
+    setActiveTo(nextTo);
+    setActiveType(nextType);
+    setActiveAccountId(nextAccountId);
+    setActiveCategoryId(nextCategoryId);
+    setHistoryQuery(nextQuery);
+    setHistoryInput(nextQuery);
+    setPage(0);
+
+    const nextUrl = buildTransactionsUrl({
+      page: 0,
+      size: pageSize,
+      from: nextFrom,
+      to: nextTo,
+      accountId: nextAccountId,
+      categoryId: nextCategoryId,
+      type: nextType,
+      query: nextQuery,
+    });
+    router.replace(nextUrl, { scroll: false });
+    navigationState.setFilters(filterStatePath, {
+      activeFilterChoice: nextChoice,
+      activeFrom: nextFrom,
+      activeTo: nextTo,
+      activeType: nextType,
+      activeAccountId: nextAccountId,
+      activeCategoryId: nextCategoryId,
+      historyQuery: nextQuery,
+      page: 0,
+      pageSize,
+    });
+  };
+
+  const clearAllFilters = () => {
+    setActiveFilterChoice("all");
+    setActiveFrom("");
+    setActiveTo("");
+    setActiveType("");
+    setActiveAccountId("");
+    setActiveCategoryId("");
+    setHistoryQuery("");
+    setHistoryInput("");
+    setPage(0);
+    router.replace(buildTransactionsUrl({ page: 0, size: pageSize }), { scroll: false });
+    navigationState.setFilters(filterStatePath, {
+      activeFilterChoice: "all",
+      activeFrom: "",
+      activeTo: "",
+      activeType: "",
+      activeAccountId: "",
+      activeCategoryId: "",
+      historyQuery: "",
+      page: 0,
+      pageSize,
+    });
+  };
+
   const activeFilterCount = [
     activeFilterChoice !== "all" || Boolean(activeFrom) || Boolean(activeTo),
     Boolean(activeType),
     Boolean(activeAccountId),
     Boolean(activeCategoryId && activeType !== "transfer"),
+    Boolean(historyQuery.trim()),
   ].filter(Boolean).length;
 
   usePageHeader(
@@ -832,21 +910,33 @@ export function TransactionsScreen() {
             </Link>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+          <div
+            data-testid="transaction-result-summary"
+            className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm"
+          >
             <span className="font-medium text-[var(--color-text-muted)]">
               {total} {t("transactions.list.countSuffix")}
             </span>
-            {summaryIncome > 0 && (
-              <span className="font-bold text-[var(--color-success-600)]">
-                +{formatMoney(summaryIncome, transactions[0]?.currency || accounts[0]?.currency || "VND")}
+            {visibleSummaries.map((summary) => (
+              <span key={summary.currency} className="inline-flex items-center gap-2 font-bold tabular-nums">
+                {summary.income > 0 ? (
+                  <span className="text-[var(--color-success-600)]">
+                    +{formatMoney(summary.income, summary.currency, { locale: defaultLocale })}
+                  </span>
+                ) : null}
+                {summary.expense > 0 ? (
+                  <span className="text-[var(--color-error-700)]">
+                    -{formatMoney(summary.expense, summary.currency, { locale: defaultLocale })}
+                  </span>
+                ) : null}
               </span>
-            )}
-            {summaryExpense > 0 && (
-              <span className="font-bold text-[var(--color-error-700)]">
-                -{formatMoney(summaryExpense, transactions[0]?.currency || accounts[0]?.currency || "VND")}
+            ))}
+            {visibleSummaries.length > 0 ? (
+              <span className="text-xs font-medium text-[var(--color-text-muted)]">
+                {t("transactions.filters.scopeNotice")}
               </span>
-            )}
-            {(activeFilterChoice !== "all" || activeFrom || activeTo || activeType || activeAccountId || activeCategoryId) && (
+            ) : null}
+            {hasActiveFilters ? (
               <button
                 type="button"
                 onClick={resetAdvancedFilters}
@@ -854,16 +944,99 @@ export function TransactionsScreen() {
               >
                 {t("transactions.filters.reset")}
               </button>
-            )}
+            ) : null}
           </div>
         </div>
+
+        {hasActiveFilters ? (
+          <div
+            data-testid="active-filter-chips"
+            className="flex flex-wrap items-center gap-2"
+            aria-label={t("transactions.filters.activeCount", { count: activeFilterCount })}
+          >
+            <span className="sr-only">{t("transactions.filters.activeCount", { count: activeFilterCount })}</span>
+            {activeFilterChoice !== "all" || activeFrom || activeTo ? (
+              <button
+                type="button"
+                onClick={() => removeFilter("date")}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
+                aria-label={t("transactions.filters.removeFilter", { name: t(`filters.${activeFilterChoice === "1m" ? "last1Month" : activeFilterChoice === "3m" ? "last3Months" : "customRange"}`) })}
+              >
+                {activeFilterChoice === "1m"
+                  ? t("filters.last1Month")
+                  : activeFilterChoice === "3m"
+                    ? t("filters.last3Months")
+                    : `${activeFrom || "…"} – ${activeTo || "…"}`}
+                <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
+            {historyQuery.trim() ? (
+              <button
+                type="button"
+                onClick={() => removeFilter("query")}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
+                aria-label={t("transactions.filters.removeFilter", { name: historyQuery.trim() })}
+              >
+                {t("transactions.filters.searchQuery", { query: historyQuery.trim() })}
+                <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
+            {activeType ? (
+              <button
+                type="button"
+                onClick={() => removeFilter("type")}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
+                aria-label={t("transactions.filters.removeFilter", { name: t(`transactions.types.${activeType}`) })}
+              >
+                {t(`transactions.types.${activeType}`)} <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
+            {activeAccountId ? (
+              <button
+                type="button"
+                onClick={() => removeFilter("account")}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
+                aria-label={t("transactions.filters.removeFilter", { name: accountName(activeAccountId) })}
+              >
+                {accountName(activeAccountId)} <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
+            {activeCategoryId && activeType !== "transfer" ? (
+              <button
+                type="button"
+                onClick={() => removeFilter("category")}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
+                aria-label={t("transactions.filters.removeFilter", { name: categoryName(activeCategoryId) })}
+              >
+                {categoryName(activeCategoryId)} <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="inline-flex items-center rounded-full px-2 py-1 text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)] hover:underline"
+            >
+              {t("transactions.filters.clearAll")}
+            </button>
+          </div>
+        ) : null}
 
         {displayError ? <ErrorState title={displayError} /> : null}
 
         {loading && transactions.length === 0 ? <LoadingState label={t("common.loading")} /> : null}
 
+        {isFetching && transactions.length > 0 ? (
+          <div className="flex items-center justify-end gap-2 text-xs text-[var(--color-text-muted)]" role="status">
+            <span className="h-3 w-3 animate-spin rounded-full border border-[var(--color-border-strong)]/40 border-t-[var(--color-primary-700)]" aria-hidden="true" />
+            {t("common.loading")}
+          </div>
+        ) : null}
+
         {!loading && transactions.length === 0 && !displayError ? (
-          <EmptyState title={t("transactions.noData")} description={t("transactions.description")} />
+          <EmptyState
+            title={hasActiveFilters ? t("transactions.empty.noMatches") : t("transactions.noData")}
+            description={hasActiveFilters ? t("transactions.empty.noMatchesDesc") : t("transactions.description")}
+          />
         ) : null}
 
         {transactions.length > 0 ? (

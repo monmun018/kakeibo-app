@@ -43,6 +43,7 @@ describe("transaction list presentation helpers", () => {
         {
           transactionId: "t1",
           type: "income",
+          accountId: "account",
           amount: 5000000,
           currency: "VND",
           txnDate: "2026-08-01",
@@ -50,6 +51,7 @@ describe("transaction list presentation helpers", () => {
         {
           transactionId: "t2",
           type: "expense",
+          accountId: "account",
           amount: 150000,
           currency: "VND",
           txnDate: "2026-08-02",
@@ -57,6 +59,7 @@ describe("transaction list presentation helpers", () => {
         {
           transactionId: "t3",
           type: "expense",
+          accountId: "account",
           amount: 50000,
           currency: "VND",
           txnDate: "2026-08-03",
@@ -64,6 +67,7 @@ describe("transaction list presentation helpers", () => {
         {
           transactionId: "t4",
           type: "transfer",
+          accountId: "account",
           amount: 1000000,
           currency: "VND",
           txnDate: "2026-08-04",
@@ -85,6 +89,7 @@ describe("transaction list presentation helpers", () => {
         {
           transactionId: "t1",
           type: "expense",
+          accountId: "account",
           amount: 2400,
           currency: "JPY",
           txnDate: "2026-08-01",
@@ -92,6 +97,7 @@ describe("transaction list presentation helpers", () => {
         {
           transactionId: "t2",
           type: "income",
+          accountId: "account",
           amount: 1000000,
           currency: "VND",
           txnDate: "2026-08-02",
@@ -99,6 +105,7 @@ describe("transaction list presentation helpers", () => {
         {
           transactionId: "t3",
           type: "expense",
+          accountId: "account",
           amount: 300000,
           currency: "VND",
           txnDate: "2026-08-03",
@@ -106,6 +113,7 @@ describe("transaction list presentation helpers", () => {
         {
           transactionId: "t4",
           type: "income",
+          accountId: "account",
           amount: 50000,
           currency: "JPY",
           txnDate: "2026-08-04",
@@ -132,6 +140,7 @@ describe("transaction list presentation helpers", () => {
         {
           transactionId: "t1",
           type: "expense",
+          accountId: "account",
           amount: 75000,
           txnDate: "2026-08-01",
         },
