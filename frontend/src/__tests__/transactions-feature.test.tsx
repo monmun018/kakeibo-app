@@ -120,6 +120,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     qc.clear();
     qc.setDefaultOptions({ queries: { retry: false } });
     localStorage.clear();
+    mockRouterReplace.mockClear();
     window.history.replaceState({}, "", "/transactions");
   });
 
@@ -1635,6 +1636,8 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     );
     expect(transactionCall?.[0]).toContain("type=transfer");
     expect(transactionCall?.[0]).not.toContain("categoryId=");
+
+    expect(mockRouterReplace).toHaveBeenCalledWith("/transactions?type=transfer", { scroll: false });
 
     // Category chip should not be rendered for transfer
     expect(screen.queryByText("Ăn uống")).not.toBeInTheDocument();

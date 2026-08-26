@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -240,6 +240,7 @@ export function TransactionsScreen() {
   const [historyQuery, setHistoryQuery] = useState(initialValues.historyQuery);
   const [historyInput, setHistoryInput] = useState(initialValues.historyQuery);
   const [pendingDeleteTxn, setPendingDeleteTxn] = useState<Transaction | null>(null);
+  const canonicalizedTransferUrlRef = useRef<string | null>(null);
   const [form, setForm] = useState<{
     type: TransactionType;
     accountId: string;
@@ -382,6 +383,24 @@ export function TransactionsScreen() {
       parsed = parseUrlState(new URLSearchParams(window.location.search));
     }
     if (parsed) {
+      if (parsed.type === "transfer" && parsed.categoryId === "" && typeof window !== "undefined") {
+        const currentUrl = `${window.location.pathname}${window.location.search}`;
+        const canonicalUrl = buildTransactionsUrl({
+          page: parsed.page,
+          size: parsed.size,
+          from: parsed.from,
+          to: parsed.to,
+          accountId: parsed.accountId,
+          categoryId: "",
+          type: parsed.type,
+          query: parsed.query,
+        });
+        const hasCategoryInUrl = new URLSearchParams(window.location.search).has("categoryId");
+        if (hasCategoryInUrl && canonicalizedTransferUrlRef.current !== currentUrl) {
+          canonicalizedTransferUrlRef.current = currentUrl;
+          router.replace(canonicalUrl, { scroll: false });
+        }
+      }
       setPage(parsed.page);
       setPageSize(parsed.size);
       setActiveFilterChoice(parsed.choice);
