@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { backendFetch } = vi.hoisted(() => ({ backendFetch: vi.fn() }));
 vi.mock("server-only", () => ({}));
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return { ...actual, after: vi.fn((fn: () => void) => fn()) };
+});
 vi.mock("../backend/api-client", () => ({ backendFetch }));
 
 import { JSON_BODY_LIMIT, MULTIPART_BODY_LIMIT } from "../app/api/bff/body-limits";

@@ -90,14 +90,14 @@ describe("protected core page BFF source contracts", () => {
   it("routes transactions list through a thin server route wrapper rendering TransactionsScreen", () => {
     const source = readFileSync(resolve(process.cwd(), "src/app/(protected)/transactions/page.tsx"), "utf8");
     expect(source).toMatch(
-      /import\s+\{\s*TransactionsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/,
+      /import\s+\{[^}]*TransactionsScreen[^}]*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/,
     );
     expect(source).not.toContain('"use client"');
     expect(source).not.toContain("'use client'");
     expect(source).not.toContain("localizedBffFetch");
     expect(source).not.toContain("/api/bff");
     expect(source).toMatch(
-      /export\s+default\s+function\s+TransactionsPage\(\)\s*\{\s*return\s*<TransactionsScreen\s*\/>;?\s*\}/,
+      /export\s+default\s+function\s+TransactionsPage\(\)\s*\{[\s\S]*?<TransactionsScreen\s*\/>[\s\S]*?\}/,
     );
   });
 

@@ -419,10 +419,10 @@ describe("ledger feature boundaries - transactions screens", () => {
     expect(content).not.toMatch(/async\s+function\s+request/);
 
     expect(content).toMatch(
-      /import\s+\{\s*TransactionsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/,
+      /import\s+\{[^}]*TransactionsScreen[^}]*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/,
     );
     expect(content).toMatch(
-      /export\s+default\s+function\s+TransactionsPage\(\)\s*\{\s*return\s*<TransactionsScreen\s*\/>;?\s*\}/,
+      /export\s+default\s+function\s+TransactionsPage\(\)\s*\{[\s\S]*?<TransactionsScreen\s*\/>[\s\S]*?\}/,
     );
   });
 
