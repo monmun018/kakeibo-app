@@ -5,6 +5,7 @@ import { I18nProvider } from "../components/i18n-provider";
 import { AppShell } from "../components/app-shell";
 import { QueryProvider } from "../components/query-provider";
 import { getQueryClient } from "../lib/query-client";
+import { formatCompactMoney } from "../lib/money-format";
 import { DashboardClient } from "../features/analytics/components/DashboardClient";
 
 vi.mock("next/link", () => ({
@@ -43,7 +44,9 @@ vi.mock("recharts", () => ({
   ),
   Tooltip: () => null,
   XAxis: () => null,
-  YAxis: () => null,
+  YAxis: ({ tickFormatter }: { tickFormatter?: (value: any) => any }) => (
+    <div data-testid="dashboard-chart-yaxis" data-formatted-sample={tickFormatter ? tickFormatter(5000000) : undefined} />
+  ),
 }));
 
 const responses: Record<string, unknown> = {
@@ -192,6 +195,10 @@ describe("DashboardClient with React Query & Top Header Slot", () => {
     expect(screen.queryByText(/account balances|upcoming|scan receipt/i)).not.toBeInTheDocument();
     expect(screen.getAllByTestId("responsive-chart")).toHaveLength(1);
     expect(screen.getByTestId("responsive-chart")).toHaveAttribute("data-chart-height", "300");
+    expect(screen.getByTestId("dashboard-chart-yaxis")).toHaveAttribute(
+      "data-formatted-sample",
+      formatCompactMoney(5000000, "VND", { locale: "en-US" }),
+    );
     expect(container.querySelector('[data-ui="transaction-row"]')).toBeInTheDocument();
     expect(container.querySelectorAll('[data-ui="budget-progress"]')).toHaveLength(4);
   });

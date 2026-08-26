@@ -15,7 +15,7 @@ import {
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
-import { formatCompactAmount, formatMoney } from "../../../lib/money-format";
+import { formatCompactMoney, formatMoney } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { extractErrorMessage, type Translate } from "../../../lib/api-error";
 import { MonthNavigator } from "../../../components/ui/month-navigator";
@@ -293,7 +293,7 @@ function SpendingPace({
                 tickLine={false}
                 axisLine={false}
                 tick={{ fill: "var(--color-text-muted)", fontSize: 12 }}
-                tickFormatter={(value) => formatCompactAmount(Number(value || 0))}
+                tickFormatter={(value) => formatCompactMoney(Number(value || 0), currency, { locale })}
               />
               <Tooltip
                 formatter={(value: number | string | undefined) => [
