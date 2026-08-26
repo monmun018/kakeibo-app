@@ -11,13 +11,20 @@ export type DashboardBudgetStatus = "over" | "warning" | "healthy";
 
 export type DashboardBudgetRisk = DashboardBudgetInput & { status: DashboardBudgetStatus };
 
-type CategorySummaryInput = {
-  byCategory?: Array<{
-    categoryId: string;
-    name: string;
-    type: "income" | "expense";
-    total: number;
-  }>;
+export type CategoryRankingInput = {
+  categoryId?: string | null;
+  categoryName?: string | null;
+  color?: string | null;
+  totalInBase?: number | string | null;
+  share?: number | string | null;
+};
+
+export type CategoryRankingItem = {
+  id: string;
+  name: string;
+  color?: string | null;
+  amount: number;
+  share: number;
 };
 
 type CashflowDayInput = { date: string; expense?: number | string | null };
@@ -67,23 +74,19 @@ export function buildCumulativeExpense(days: CashflowDayInput[]) {
   });
 }
 
-export function buildCategoryRanking(summaries: CategorySummaryInput[]) {
-  const aggregate = new Map<string, { id: string; name: string; amount: number }>();
-  for (const category of summaries.flatMap((summary) => summary.byCategory ?? [])) {
-    if (category.type !== "expense") continue;
-    const current = aggregate.get(category.categoryId);
-    const amount = Math.abs(finite(category.total));
-    aggregate.set(category.categoryId, {
-      id: category.categoryId,
-      name: category.name,
-      amount: (current?.amount ?? 0) + amount,
-    });
+export function buildCategoryRanking(
+  ranking?: CategoryRankingInput[] | null,
+): CategoryRankingItem[] {
+  if (!ranking || !Array.isArray(ranking)) {
+    return [];
   }
-  const all = Array.from(aggregate.values()).sort(
-    (a, b) => b.amount - a.amount || a.name.localeCompare(b.name),
-  );
-  const total = all.reduce((sum, item) => sum + item.amount, 0);
-  return all.slice(0, 5).map((item) => ({ ...item, share: total > 0 ? item.amount / total : 0 }));
+  return ranking.slice(0, 5).map((item) => ({
+    id: String(item.categoryId ?? ""),
+    name: String(item.categoryName ?? ""),
+    color: item.color ?? undefined,
+    amount: Math.abs(finite(item.totalInBase)),
+    share: finite(item.share),
+  }));
 }
 
 function budgetStatus(budget: DashboardBudgetInput): DashboardBudgetStatus {

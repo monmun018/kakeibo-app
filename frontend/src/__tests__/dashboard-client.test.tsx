@@ -5,7 +5,7 @@ import { I18nProvider } from "../components/i18n-provider";
 import { AppShell } from "../components/app-shell";
 import { QueryProvider } from "../components/query-provider";
 import { getQueryClient } from "../lib/query-client";
-import { formatCompactMoney } from "../lib/money-format";
+import { formatCompactMoney, formatMoney } from "../lib/money-format";
 import { DashboardClient } from "../features/analytics/components/DashboardClient";
 
 vi.mock("next/link", () => ({
@@ -56,6 +56,22 @@ const responses: Record<string, unknown> = {
     baseCurrency: "VND",
     totalIncomeInBase: 10000,
     totalExpenseInBase: 3000,
+    categoryRankingInBase: [
+      {
+        categoryId: "food",
+        categoryName: "Food",
+        color: "#10b981",
+        totalInBase: 2000,
+        share: 0.6667,
+      },
+      {
+        categoryId: "travel",
+        categoryName: "Travel",
+        color: "#3b82f6",
+        totalInBase: 1000,
+        share: 0.3333,
+      },
+    ],
     summaries: [
       {
         currency: "VND",
@@ -263,6 +279,7 @@ describe("DashboardClient with React Query & Top Header Slot", () => {
         baseCurrency: "VND",
         totalIncomeInBase: 0,
         totalExpenseInBase: 0,
+        categoryRankingInBase: [],
         summaries: [],
       },
       "/api/bff/reports/cashflow-range": { baseCurrency: "VND", days: [] },
@@ -288,5 +305,19 @@ describe("DashboardClient with React Query & Top Header Slot", () => {
     expect(screen.getByText("No categorized expenses for this month.")).toBeInTheDocument();
     expect(screen.getByText("No budgets set for this month.")).toBeInTheDocument();
     expect(screen.getByText("No recent transactions.")).toBeInTheDocument();
+  });
+
+  it("renders category ranking items in base currency and maintains source currency for transaction rows", async () => {
+    installFetch();
+    renderDashboard();
+
+    await screen.findByRole("heading", { name: "Top spending categories" });
+    expect(screen.getByText("1. Food")).toBeInTheDocument();
+    expect(screen.getByText("2. Travel")).toBeInTheDocument();
+    expect(screen.getByText(formatMoney(2000, "VND"))).toBeInTheDocument();
+    expect(screen.getByText(formatMoney(1000, "VND"))).toBeInTheDocument();
+
+    // Verify transaction row retains its source currency amount
+    expect(screen.getByText(`-${formatMoney(100, "VND")}`)).toBeInTheDocument();
   });
 });

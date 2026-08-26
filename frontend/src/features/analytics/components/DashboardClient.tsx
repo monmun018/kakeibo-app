@@ -319,7 +319,8 @@ function SpendingPace({
 }
 
 function CategoryRanking({ data, currency, t }: { data: DashboardData; currency: string; t: Translate }) {
-  const items = buildCategoryRanking(data.monthly.summaries ?? []);
+  const rankingCurrency = data.monthly.baseCurrency || currency;
+  const items = buildCategoryRanking(data.monthly.categoryRankingInBase);
   return (
     <Card data-dashboard-section="category-ranking" className="px-4 py-4 sm:px-5">
       <SectionHeader
@@ -342,14 +343,17 @@ function CategoryRanking({ data, currency, t }: { data: DashboardData; currency:
                   {index + 1}. {item.name}
                 </span>
                 <span className="label-md shrink-0 font-semibold text-[var(--color-text-strong)]">
-                  {amount(item.amount, currency)}
+                  {amount(item.amount, rankingCurrency)}
                 </span>
               </div>
               <div className="mt-1.5 flex items-center gap-3">
                 <div className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--color-surface-muted)]">
                   <div
                     className="h-full rounded-full bg-[var(--color-primary-600)]"
-                    style={{ width: `${Math.max(2, item.share * 100)}%` }}
+                    style={{
+                      width: `${Math.max(2, item.share * 100)}%`,
+                      backgroundColor: item.color || undefined,
+                    }}
                   />
                 </div>
                 <span className="supporting-text w-10 text-right text-[var(--color-text-muted)]">
