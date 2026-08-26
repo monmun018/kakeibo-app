@@ -909,7 +909,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Cà phê sáng");
 
     // Click row to open review surface
-    const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
+    const rowBtn = screen.getByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i });
     await user.click(rowBtn);
 
     // Review surface title / header
@@ -963,7 +963,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Cà phê sáng");
 
     // Click row to open review surface
-    const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
+    const rowBtn = screen.getByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i });
     await user.click(rowBtn);
 
     // In review surface, click Edit button
@@ -1019,7 +1019,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Cà phê sáng");
 
     // Click row to open review surface
-    const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
+    const rowBtn = screen.getByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i });
     await user.click(rowBtn);
 
     // In review surface, click Delete action button
@@ -1063,7 +1063,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Cà phê sáng");
 
     // Keyboard activation on transaction row
-    const rowBtn = screen.getByRole("button", { name: /Mở giao dịch Cà phê sáng/i });
+    const rowBtn = screen.getByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i });
     rowBtn.focus();
     await user.keyboard("{Enter}");
 
@@ -1330,5 +1330,67 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
         screen.getByText(/Unable to complete the request|Failed to load reference data/i),
       ).toBeInTheDocument();
     });
+  });
+
+  it("renders transaction row with category, account, posting status, currency formatting and accessible label", async () => {
+    const customAccounts = [
+      { id: "acc-jpy", name: "SMBC Account", type: "bank", currency: "JPY" },
+    ];
+    const customCategories = [
+      { id: "cat-dining", name: "Dining Out", type: "expense" },
+    ];
+    const customTransactions = [
+      {
+        transactionId: "txn-pending-jpy",
+        type: "expense" as const,
+        amount: 2400,
+        currency: "JPY",
+        txnDate: "2026-08-25",
+        accountId: "acc-jpy",
+        categoryId: "cat-dining",
+        note: "Sushi Bar",
+        postingStatus: "PENDING",
+      },
+    ];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) {
+          return new Response(JSON.stringify(customAccounts), { status: 200 });
+        }
+        if (url.includes("/api/bff/categories")) {
+          return new Response(JSON.stringify(customCategories), { status: 200 });
+        }
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(
+            JSON.stringify({
+              items: customTransactions,
+              page: 0,
+              size: 10,
+              total: 1,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderTransactionsScreen();
+
+    await screen.findByText("Sushi Bar");
+
+    // Subtitle contains category, account, and pending status
+    expect(screen.getByText(/Dining Out · SMBC Account · Pending/i)).toBeInTheDocument();
+
+    // Row accessible name uses translation
+    const rowButton = screen.getByRole("button", { name: /open transaction.*sushi bar/i });
+    expect(rowButton).toBeInTheDocument();
+
+    // JPY amount has -¥2,400 or -¥ 2,400 and NO .00
+    expect(within(rowButton).getByText(/-¥\s*2,400$/)).toBeInTheDocument();
+    expect(within(rowButton).queryByText(/\.00/)).not.toBeInTheDocument();
   });
 });

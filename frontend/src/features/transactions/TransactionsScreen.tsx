@@ -18,6 +18,7 @@ import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { TransactionsFilter } from "./components/TransactionsFilter";
 import { TransactionScopedReviewSurface } from "./components/TransactionScopedReviewSurface";
+import { getPostingStatusLabel } from "./transaction-list-presentation";
 import { navigationState } from "../../lib/navigation-state";
 import { formatMoney, getMoneyFractionDigits } from "../../lib/money-format";
 import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
@@ -165,7 +166,8 @@ export function TransactionsScreen() {
   const searchParams = useSearchParams();
   const filterStatePath = "/transactions";
 
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const defaultLocale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
   const notification = useNotification();
 
   const initialValues = useMemo(() => {
@@ -555,7 +557,7 @@ export function TransactionsScreen() {
     const yesterdayKey = shiftDateKey(todayKey, -1);
     if (dateValue === todayKey) return t("transactions.list.today");
     if (dateValue === yesterdayKey) return t("transactions.list.yesterday");
-    return parseDateKey(dateValue).toLocaleDateString("vi-VN", {
+    return parseDateKey(dateValue).toLocaleDateString(defaultLocale, {
       weekday: "long",
       day: "2-digit",
       month: "2-digit",
@@ -881,6 +883,7 @@ export function TransactionsScreen() {
                             .filter((txn) => txn.type === "income")
                             .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
                           items.find((txn) => txn.type === "income")?.currency || items[0]?.currency || "VND",
+                          { locale: defaultLocale },
                         )}
                       </span>
                     ) : null}
@@ -892,6 +895,7 @@ export function TransactionsScreen() {
                             .filter((txn) => txn.type === "expense")
                             .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
                           items.find((txn) => txn.type === "expense")?.currency || items[0]?.currency || "VND",
+                          { locale: defaultLocale },
                         )}
                       </span>
                     ) : null}
@@ -900,18 +904,42 @@ export function TransactionsScreen() {
 
                 <div>
                   {items.map((txn) => {
+                    const fromAcc = accountName(txn.accountId);
+                    const toAcc = accountName(txn.toAccountId);
+                    const transferDirection = `${fromAcc} → ${toAcc}`;
                     const title =
                       txn.note?.trim() ||
+                      txn.counterpartyName?.trim() ||
                       (txn.type === "transfer"
-                        ? `${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}`
+                        ? transferDirection
                         : categoryName(txn.categoryId));
+
+                    const postingStatusLabel = getPostingStatusLabel(txn.postingStatus, {
+                      posted: t("transactions.review.statusPosted") || "Posted",
+                      pending: t("transactions.review.statusPending") || "Pending",
+                    });
+
                     const subtitle =
                       txn.type === "transfer"
-                        ? `${t("transactions.types.transfer")} · ${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}`
-                        : `${categoryName(txn.categoryId)} · ${accountName(txn.accountId)}`;
+                        ? (title === transferDirection
+                            ? [t("transactions.types.transfer"), postingStatusLabel]
+                            : [t("transactions.types.transfer"), transferDirection, postingStatusLabel]
+                          )
+                            .filter(Boolean)
+                            .join(" · ")
+                        : [categoryName(txn.categoryId), accountName(txn.accountId), postingStatusLabel]
+                            .filter(Boolean)
+                            .join(" · ");
+
                     const amountPrefix = txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
                     const TypeIcon = getTransactionTypeIcon(txn.type);
                     const itemCurrency = txn.currency || accountCurrency(txn.accountId) || "VND";
+                    const formattedSignedAmount = `${amountPrefix}${formatMoney(
+                      Math.abs(txn.amount ?? 0),
+                      itemCurrency,
+                      { locale: defaultLocale },
+                    )}`;
+
                     return (
                       <TransactionRow
                         key={txn.transactionId}
@@ -919,9 +947,12 @@ export function TransactionsScreen() {
                         leading={<TypeIcon className="h-5 w-5" strokeWidth={2.25} />}
                         title={title}
                         subtitle={subtitle}
-                        amount={`${amountPrefix}${formatMoney(Math.abs(txn.amount ?? 0), itemCurrency)}`}
-                        amountMeta={txn.txnDate ? new Date(txn.txnDate).toLocaleDateString("vi-VN") : "—"}
-                        ariaLabel={`Mở giao dịch ${title}`}
+                        amount={formattedSignedAmount}
+                        amountMeta={txn.txnDate ? parseDateKey(txn.txnDate).toLocaleDateString(defaultLocale) : "—"}
+                        ariaLabel={t("transactions.review.openItem", {
+                          title,
+                          amount: formattedSignedAmount,
+                        })}
                         onActivate={() => setReviewTxn(txn)}
                         className="border-b border-[var(--color-border-subtle)] px-4 last:border-b-0 md:px-6"
                         actions={
