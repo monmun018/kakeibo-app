@@ -103,4 +103,3 @@
 - [ ] Re-run the relevant frontend tests and full lint/test/build from the Phase 2 branch.
 - [ ] Push `feat/frontend-transaction-review-phase2` and create one PR targeting `feat/frontend-transaction-review-redesign`.
 - [ ] Include Phase 1 parent context, Phase 2 scope, test commands/results, and the explicit note that Phase 2 is not being merged into `master` in this step.
-
