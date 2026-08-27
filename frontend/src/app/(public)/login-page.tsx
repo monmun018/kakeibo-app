@@ -377,7 +377,7 @@ export default function LoginPage() {
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#fbfcfe_0%,#f5f7fb_100%)] text-slate-900">
-      <div className="mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center px-4 py-12 sm:px-6">
+      <div className="public-page-shell mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center">
         <section className="w-full max-w-[520px] font-sans">
           <div className="overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-[0_18px_42px_rgba(15,23,42,0.08)]">
             <div className="space-y-6 px-10 pb-8 pt-7">
