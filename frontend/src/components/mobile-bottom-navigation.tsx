@@ -109,7 +109,7 @@ function BottomSheet({
             leaveFrom="translate-y-0"
             leaveTo="translate-y-full"
           >
-            <Dialog.Panel className="w-full rounded-t-[22px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-raised)]">
+            <Dialog.Panel className="app-shell-bottom-sheet-panel w-full rounded-t-[22px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-raised)]">
               <div
                 className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--color-border-strong)]"
                 aria-hidden="true"
@@ -169,7 +169,7 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
     <>
       <nav
         aria-label={t("shell.mobileNavigation")}
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(20,33,29,0.06)] lg:hidden"
+        className="app-shell-mobile-navigation fixed inset-x-0 bottom-0 z-40 border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(20,33,29,0.06)] lg:hidden"
       >
         <div className="mx-auto grid h-[72px] max-w-lg grid-cols-5 gap-1">
           {renderRouteItem(homeItem, t("nav.home"))}

@@ -289,9 +289,52 @@ body {
   font-family: inherit;
 }
 
-@media (max-width: 1023px) {
-  .app-shell-bg {
-    padding-top: env(safe-area-inset-top, 0px);
+.app-shell-frame,
+.app-shell-sidebar {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.app-shell-header,
+.app-shell-main {
+  padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+}
+
+.app-shell-mobile-navigation {
+  padding-left: calc(0.5rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(0.5rem + env(safe-area-inset-right, 0px));
+}
+
+.app-shell-bottom-sheet-panel {
+  padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+}
+
+.public-page-shell {
+  padding-top: max(3rem, env(safe-area-inset-top, 0px));
+  padding-right: max(1rem, calc(1rem + env(safe-area-inset-right, 0px)));
+  padding-bottom: max(3rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(1rem, calc(1rem + env(safe-area-inset-left, 0px)));
+}
+
+@media (min-width: 640px) {
+  .app-shell-header,
+  .app-shell-main {
+    padding-left: calc(1.5rem + env(safe-area-inset-left, 0px));
+    padding-right: calc(1.5rem + env(safe-area-inset-right, 0px));
+  }
+
+  .public-page-shell {
+    padding-right: max(1.5rem, calc(1.5rem + env(safe-area-inset-right, 0px)));
+    padding-left: max(1.5rem, calc(1.5rem + env(safe-area-inset-left, 0px)));
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-shell-header,
+  .app-shell-main {
+    padding-left: calc(2rem + env(safe-area-inset-left, 0px));
+    padding-right: calc(2rem + env(safe-area-inset-right, 0px));
   }
 }
 

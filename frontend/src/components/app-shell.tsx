@@ -280,7 +280,7 @@ function Sidebar({
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-30 hidden h-full flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] lg:flex ${
+      className={`app-shell-sidebar fixed inset-y-0 left-0 z-30 hidden h-full flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] lg:flex ${
         collapsed ? "w-[76px]" : "w-[260px]"
       } ${ready ? "" : "lg:invisible"} ${
         transitionsEnabled ? "transition-[width] duration-300 ease-out" : "transition-none"
@@ -443,14 +443,14 @@ function ShellFrame({
       />
 
       <div
-        className={`flex h-screen flex-1 flex-col min-w-0 overflow-hidden lg:ml-[var(--sidebar-width)] ${
+        className={`app-shell-frame flex h-screen flex-1 flex-col min-w-0 overflow-hidden lg:ml-[var(--sidebar-width)] ${
           sidebarReady ? "" : "lg:invisible"
         } ${sidebarTransitionsEnabled ? "transition-[margin] duration-300 ease-out" : "transition-none"}`}
       >
         {!headerHidden && hasHeaderContent ? (
           <header
             data-testid="app-shell-top-header"
-            className="sticky top-0 z-20 flex h-[72px] shrink-0 items-center border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/85 px-4 backdrop-blur-md transition-colors sm:px-6 lg:px-8"
+            className="app-shell-header sticky top-0 z-20 flex h-[72px] shrink-0 items-center border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/85 backdrop-blur-md transition-colors"
           >
             <div className="mx-auto flex w-full max-w-7xl items-center justify-between">
               <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
@@ -470,7 +470,7 @@ function ShellFrame({
 
         <main
           data-testid="app-shell"
-          className="flex-1 min-w-0 overflow-y-auto px-4 pb-24 pt-4 md:px-6 md:pb-12 lg:px-8 lg:pb-12"
+          className="app-shell-main flex-1 min-w-0 overflow-y-auto pb-24 pt-4 md:pb-12 lg:pb-12"
         >
           <div className="mx-auto max-w-[1680px]">{children}</div>
         </main>
