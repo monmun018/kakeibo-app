@@ -66,4 +66,26 @@ describe("AppShell Persistent Top Header", () => {
     const container = header.querySelector(".max-w-7xl");
     expect(container).toBeInTheDocument();
   });
+
+  it("keeps the desktop sidebar and content column in one shared flex row", () => {
+    render(
+      <QueryProvider>
+        <I18nProvider>
+          <AppShell>
+            <TestChildWithHeader />
+          </AppShell>
+        </I18nProvider>
+      </QueryProvider>,
+    );
+
+    const shell = screen.getByTestId("app-shell-root");
+    const sidebar = screen.getByTestId("app-shell-sidebar");
+    const contentColumn = screen.getByTestId("app-shell-content-column");
+
+    expect(shell).toHaveClass("flex");
+    expect(sidebar.parentElement).toBe(shell);
+    expect(sidebar).toHaveClass("shrink-0");
+    expect(contentColumn).toHaveClass("h-full");
+    expect(contentColumn).not.toHaveClass("lg:ml-[var(--sidebar-width)]");
+  });
 });

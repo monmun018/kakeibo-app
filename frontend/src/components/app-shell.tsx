@@ -280,7 +280,8 @@ function Sidebar({
 
   return (
     <aside
-      className={`app-shell-sidebar fixed inset-y-0 left-0 z-30 hidden h-full flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] lg:flex ${
+      data-testid="app-shell-sidebar"
+      className={`app-shell-sidebar z-30 hidden h-full shrink-0 flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] lg:flex ${
         collapsed ? "w-[76px]" : "w-[260px]"
       } ${ready ? "" : "lg:invisible"} ${
         transitionsEnabled ? "transition-[width] duration-300 ease-out" : "transition-none"
@@ -420,7 +421,8 @@ function ShellFrame({
 
   return (
     <div
-      className="app-shell-bg h-screen overflow-hidden"
+      data-testid="app-shell-root"
+      className="app-shell-bg flex h-screen overflow-hidden"
       data-sidebar-ready={sidebarReady}
       style={
         {
@@ -443,9 +445,10 @@ function ShellFrame({
       />
 
       <div
-        className={`app-shell-frame flex h-screen flex-1 flex-col min-w-0 overflow-hidden lg:ml-[var(--sidebar-width)] ${
+        data-testid="app-shell-content-column"
+        className={`app-shell-frame flex h-full min-w-0 flex-1 flex-col overflow-hidden ${
           sidebarReady ? "" : "lg:invisible"
-        } ${sidebarTransitionsEnabled ? "transition-[margin] duration-300 ease-out" : "transition-none"}`}
+        }`}
       >
         {!headerHidden && hasHeaderContent ? (
           <header
