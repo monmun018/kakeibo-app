@@ -208,11 +208,23 @@ describe("TransactionScopedReviewSurface", () => {
     expect(screen.getAllByText(/-[₫]?50[,.]000(\s*₫)?|-50\.000\s*VND/i).length).toBeGreaterThanOrEqual(2);
 
     // USD income and expense are formatted with USD (present in summary and transaction row)
-    expect(screen.getAllByText(/\+\s*(\$|US\$|USD)?\s*500(,00|\.00)?\s*(US\$|\$|USD)?/i).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText(/-\s*(\$|US\$|USD)?\s*20(,00|\.00)?\s*(US\$|\$|USD)?/i).length).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getAllByText(/\+\s*(\$|US\$|USD)?\s*500(,00|\.00)?\s*(US\$|\$|USD)?/i).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getAllByText(/-\s*(\$|US\$|USD)?\s*20(,00|\.00)?\s*(US\$|\$|USD)?/i).length,
+    ).toBeGreaterThanOrEqual(2);
 
     // Mathematical safety: raw mixed addition (50000 + 20 = 50020 or 50000 - 500 = 49500) must NEVER occur
     expect(screen.queryByText(/50\.020|50,020|49\.500|49,500/)).not.toBeInTheDocument();
+  });
+
+  it("shows net only when the collection uses one currency", () => {
+    renderSurface({
+      transactions: [mockTransactions[0], mockTransactions[1]],
+    });
+
+    expect(screen.getByText(/Net/i)).toBeInTheDocument();
   });
 
   it("reliably navigates back from detail to collection when selectedTransaction is supplied in uncontrolled mode without parent callback", async () => {
@@ -237,7 +249,9 @@ describe("TransactionScopedReviewSurface", () => {
     expect(screen.getByText("Rút tiền ATM")).toBeInTheDocument();
 
     // Clicking another transaction in the collection view navigates to its detail view
-    const secondRow = screen.getByRole("button", { name: /Mở giao dịch Tiền lương tháng 8|Tiền lương tháng 8/i });
+    const secondRow = screen.getByRole("button", {
+      name: /Mở giao dịch Tiền lương tháng 8|Tiền lương tháng 8/i,
+    });
     await user.click(secondRow);
 
     expect(screen.getByRole("button", { name: /sửa|edit/i })).toBeInTheDocument();
@@ -299,13 +313,7 @@ describe("TransactionScopedReviewSurface", () => {
   });
 
   it("derives the default locale from useI18n().lang and allows explicit locale override", () => {
-    function SurfaceWithLang({
-      lang,
-      locale,
-    }: {
-      lang: "ja" | "en" | "vi";
-      locale?: string;
-    }) {
+    function SurfaceWithLang({ lang, locale }: { lang: "ja" | "en" | "vi"; locale?: string }) {
       const { setLang } = useI18n();
       React.useEffect(() => {
         setLang(lang);

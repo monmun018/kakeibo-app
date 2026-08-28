@@ -16,6 +16,7 @@ import {
   deleteTransaction,
   updateTransaction,
   TransactionFormFields,
+  TransactionDetailView,
   TransactionScopedReviewSurface,
   type Transaction,
   type TransactionFormModel,
@@ -226,7 +227,10 @@ export function CalendarScreen() {
     if (typeof window === "undefined") return;
     const mql = window.matchMedia("(min-width: 1280px)");
     const onChange = (event: MediaQueryListEvent) => {
-      if (event.matches) setDayPanelOpen(false);
+      if (event.matches) {
+        setDayPanelOpen(false);
+        setSelectedReviewTxn(null);
+      }
     };
     if (mql.matches) setDayPanelOpen(false);
     mql.addEventListener("change", onChange);
@@ -249,6 +253,7 @@ export function CalendarScreen() {
 
   const selectDay = (dateKey: string) => {
     setSelectedDate(dateKey);
+    setSelectedReviewTxn(null);
     if (typeof window !== "undefined" && !window.matchMedia("(min-width: 1280px)").matches) {
       setDayPanelOpen(true);
     }
@@ -261,7 +266,8 @@ export function CalendarScreen() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (showCreateDialog || Boolean(editing) || Boolean(pendingDeleteTxn) || reviewOpen) return;
+      if (showCreateDialog || Boolean(editing) || Boolean(pendingDeleteTxn) || reviewOpen || dayPanelOpen)
+        return;
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -290,7 +296,7 @@ export function CalendarScreen() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editing, pendingDeleteTxn, reviewOpen, selectedDate, showCreateDialog]);
+  }, [dayPanelOpen, editing, pendingDeleteTxn, reviewOpen, selectedDate, showCreateDialog]);
 
   const selectedDateObj = useMemo(() => parseDateKey(selectedDate), [selectedDate]);
   const gridDates = useMemo(() => monthGrid(currentMonth), [currentMonth]);
@@ -579,10 +585,15 @@ export function CalendarScreen() {
 
   const openReview = useCallback(
     (item: DayDetailItem | CalendarDayItem) => {
-      setDayPanelOpen(false);
       const dayItem = dayItems.find((i) => i.id === item.id) || item;
       setSelectedReviewTxn(mapCalendarDayItemToTransaction(dayItem));
-      setReviewOpen(true);
+      if (typeof window !== "undefined" && !window.matchMedia("(min-width: 1280px)").matches) {
+        setDayPanelOpen(true);
+        setReviewOpen(false);
+      } else {
+        setDayPanelOpen(false);
+        setReviewOpen(true);
+      }
     },
     [dayItems],
   );
@@ -625,7 +636,11 @@ export function CalendarScreen() {
   const resolveAccountCurrency = useCallback(
     (id?: string) => {
       if (!id) return "";
-      return accounts.find((a) => a.id === id)?.currency || dayItems.find((i) => i.accountId === id)?.currency || "";
+      return (
+        accounts.find((a) => a.id === id)?.currency ||
+        dayItems.find((i) => i.accountId === id)?.currency ||
+        ""
+      );
     },
     [accounts, dayItems],
   );
@@ -679,7 +694,7 @@ export function CalendarScreen() {
       actions: (
         <Link
           href="/transactions/new"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[var(--color-primary-800)] text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] sm:w-auto sm:px-4"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border border-[var(--color-primary-200)] bg-[var(--color-surface-default)] text-sm font-semibold text-[var(--color-primary-800)] shadow-xs transition hover:bg-[var(--color-primary-50)] sm:w-auto sm:px-4"
         >
           <Plus className="h-4 w-4 shrink-0" />
           <span className="hidden sm:inline">{t("nav.addTransaction")}</span>
@@ -697,7 +712,7 @@ export function CalendarScreen() {
     (monthQueryError ? extractErrorMessage(monthQueryError, t) || t("calendar.errors.loadMonth") : null) ||
     (dayQueryError ? extractErrorMessage(dayQueryError, t) || t("calendar.errors.loadDay") : null);
 
-  const renderDayDetail = () => (
+  const renderDayDetail = (className?: string) => (
     <DayDetailPanel
       selectedDate={selectedDateObj}
       locale={locale}
@@ -713,6 +728,7 @@ export function CalendarScreen() {
       onSelect={openReview}
       onEdit={openReview}
       onDeleteRequest={(item) => setPendingDeleteTxn(item)}
+      className={className}
       onDragStart={(event, item) => {
         event.dataTransfer.setData(
           "application/kakeibo-txn",
@@ -809,10 +825,14 @@ export function CalendarScreen() {
 
         <div className="ml-auto flex items-center gap-4 text-[13px] font-bold">
           {monthTotals.income > 0 ? (
-            <span className="text-[var(--color-success-600)]">+{formatAmount(monthTotals.income, calendarCurrency)}</span>
+            <span className="text-[var(--color-success-600)]">
+              +{formatAmount(monthTotals.income, calendarCurrency)}
+            </span>
           ) : null}
           {monthTotals.expense > 0 ? (
-            <span className="text-[var(--color-error-700)]">-{formatAmount(monthTotals.expense, calendarCurrency)}</span>
+            <span className="text-[var(--color-error-700)]">
+              -{formatAmount(monthTotals.expense, calendarCurrency)}
+            </span>
           ) : null}
           <span className="text-[12px] font-medium text-[var(--color-text-muted)]">
             {monthTotals.count} {t("calendar.labels.txns")}
@@ -841,7 +861,7 @@ export function CalendarScreen() {
       ) : null}
 
       {viewMode === "month" ? (
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr,360px]">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr,420px]">
           <section className="min-w-0 overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
             <div className="grid min-w-0 grid-cols-7 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 text-center">
               {weekdayLabels.map((name) => (
@@ -922,7 +942,7 @@ export function CalendarScreen() {
           <div className="hidden xl:block">{renderDayDetail()}</div>
         </div>
       ) : viewMode === "week" ? (
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr,360px]">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr,420px]">
           <section className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
             <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 px-4 py-3 md:px-6">
               <div>
@@ -944,10 +964,14 @@ export function CalendarScreen() {
               </div>
               <div className="flex flex-wrap items-center gap-4 text-[12px] font-bold">
                 {weekTotals.income > 0 ? (
-                  <span className="text-[var(--color-success-600)]">+{formatAmount(weekTotals.income, calendarCurrency)}</span>
+                  <span className="text-[var(--color-success-600)]">
+                    +{formatAmount(weekTotals.income, calendarCurrency)}
+                  </span>
                 ) : null}
                 {weekTotals.expense > 0 ? (
-                  <span className="text-[var(--color-error-700)]">-{formatAmount(weekTotals.expense, calendarCurrency)}</span>
+                  <span className="text-[var(--color-error-700)]">
+                    -{formatAmount(weekTotals.expense, calendarCurrency)}
+                  </span>
                 ) : null}
                 <span className="font-normal text-[var(--color-text-muted)]">
                   Avg/day: -{formatAmount(weekAvgExpense, calendarCurrency)}
@@ -997,7 +1021,14 @@ export function CalendarScreen() {
       )}
 
       <Transition show={dayPanelOpen} as={Fragment}>
-        <Dialog as="div" className="relative z-50 xl:hidden" onClose={() => setDayPanelOpen(false)}>
+        <Dialog
+          as="div"
+          className="relative z-50 xl:hidden"
+          onClose={() => {
+            setDayPanelOpen(false);
+            setSelectedReviewTxn(null);
+          }}
+        >
           <Transition.Child
             as={Fragment}
             enter="ease-out duration-200"
@@ -1010,8 +1041,8 @@ export function CalendarScreen() {
             <div className="fixed inset-0 bg-black/40 backdrop-blur-xs" />
           </Transition.Child>
 
-          <div className="fixed inset-0 overflow-y-auto p-4">
-            <div className="flex min-h-full items-end justify-center sm:items-center">
+          <div className="fixed inset-0 overflow-hidden">
+            <div className="flex min-h-full items-stretch justify-center">
               <Transition.Child
                 as={Fragment}
                 enter="ease-out duration-200"
@@ -1021,24 +1052,59 @@ export function CalendarScreen() {
                 leaveFrom="opacity-100 translate-y-0 sm:scale-100"
                 leaveTo="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
               >
-                <Dialog.Panel className="w-full max-w-lg overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] shadow-xl">
+                <Dialog.Panel
+                  data-ui="calendar-mobile-review-surface"
+                  className="flex min-h-dvh w-full max-w-full flex-col overflow-hidden bg-[var(--color-surface-default)] shadow-xl"
+                >
                   <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-4 py-3">
                     <Dialog.Title className="text-[15px] font-bold text-[var(--color-text-strong)]">
-                      {selectedDateObj.toLocaleDateString(locale, {
-                        weekday: "short",
-                        month: "short",
-                        day: "numeric",
-                      })}
+                      {selectedReviewTxn
+                        ? t("transactions.review.title") || "Transaction details"
+                        : selectedDateObj.toLocaleDateString(locale, {
+                            weekday: "short",
+                            month: "short",
+                            day: "numeric",
+                          })}
                     </Dialog.Title>
                     <button
                       type="button"
-                      onClick={() => setDayPanelOpen(false)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)]"
+                      onClick={() => {
+                        setDayPanelOpen(false);
+                        setSelectedReviewTxn(null);
+                      }}
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                      aria-label={t("common.close") || "Close"}
                     >
                       <X className="h-4 w-4" />
                     </button>
                   </div>
-                  <div className="p-4">{renderDayDetail()}</div>
+                  <div className="min-h-0 flex-1 overflow-hidden p-4 sm:p-6">
+                    {selectedReviewTxn ? (
+                      <TransactionDetailView
+                        transaction={selectedReviewTxn}
+                        accountName={resolveAccountName}
+                        categoryName={resolveCategoryName}
+                        accountCurrency={resolveAccountCurrency}
+                        currency={calendarCurrency}
+                        locale={locale}
+                        onBack={() => setSelectedReviewTxn(null)}
+                        onEdit={(txn) => {
+                          setDayPanelOpen(false);
+                          setSelectedReviewTxn(null);
+                          const item = dayItems.find((i) => i.id === txn.transactionId);
+                          if (item) openEdit(item);
+                        }}
+                        onDelete={(txn) => {
+                          setDayPanelOpen(false);
+                          setSelectedReviewTxn(null);
+                          const item = dayItems.find((i) => i.id === txn.transactionId);
+                          if (item) setPendingDeleteTxn(item);
+                        }}
+                      />
+                    ) : (
+                      renderDayDetail("h-full max-h-none rounded-none border-0 shadow-none")
+                    )}
+                  </div>
                 </Dialog.Panel>
               </Transition.Child>
             </div>

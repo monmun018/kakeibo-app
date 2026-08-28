@@ -369,7 +369,9 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
 
     // Review surface dialog opens
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: /Chi tiết giao dịch|Transaction details/i })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("heading", { name: /Chi tiết giao dịch|Transaction details/i }),
+    ).toBeInTheDocument();
     expect(within(dialog).getAllByText(/Ăn trưa/).length).toBeGreaterThan(0);
     expect(within(dialog).getByRole("button", { name: /sửa|edit/i })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: /xóa|delete/i })).toBeInTheDocument();
@@ -380,6 +382,44 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
 
     // Edit form appears
     expect(await screen.findByRole("heading", { name: /sửa|edit/i })).toBeInTheDocument();
+  });
+
+  it("keeps mobile transaction review in one fullscreen surface with in-place back navigation", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: !query.includes("min-width: 1280px"),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    await user.click(cell);
+
+    const collectionDialog = await screen.findByRole("dialog");
+    const mobileSurface = collectionDialog.querySelector('[data-ui="calendar-mobile-review-surface"]');
+    expect(mobileSurface).toBeInTheDocument();
+    expect(mobileSurface).toHaveClass("min-h-dvh");
+
+    await user.click(within(collectionDialog).getByRole("button", { name: /Ăn trưa/i }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /quay lại|back/i })).toBeInTheDocument();
+    expect(screen.getByText(/Chi tiết giao dịch|Transaction details/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /quay lại|back/i }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(within(screen.getByRole("dialog")).getByText("Cà phê")).toBeInTheDocument();
   });
 
   it("provides view all transactions link with exact date filter and preserves compatible filters", async () => {
