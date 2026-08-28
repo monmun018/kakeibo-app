@@ -88,4 +88,18 @@ describe("AppShell Persistent Top Header", () => {
     expect(contentColumn).toHaveClass("h-full");
     expect(contentColumn).not.toHaveClass("lg:ml-[var(--sidebar-width)]");
   });
+
+  it("keeps the full-height content frame borderless at the header seam", () => {
+    render(
+      <QueryProvider>
+        <I18nProvider>
+          <AppShell>
+            <TestChildWithHeader />
+          </AppShell>
+        </I18nProvider>
+      </QueryProvider>,
+    );
+
+    expect(screen.getByTestId("app-shell-content-column")).toHaveClass("border-0");
+  });
 });

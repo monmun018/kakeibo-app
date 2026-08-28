@@ -446,7 +446,7 @@ function ShellFrame({
 
       <div
         data-testid="app-shell-content-column"
-        className={`app-shell-frame flex h-full min-w-0 flex-1 flex-col overflow-hidden ${
+        className={`app-shell-frame flex h-full min-w-0 flex-1 flex-col overflow-hidden border-0 ${
           sidebarReady ? "" : "lg:invisible"
         }`}
       >
