@@ -38,6 +38,7 @@ type TypeFilter = "" | "income" | "expense" | "transfer";
 
 const STATE_PATH = "/calendar";
 const HINT_KEY = "calendar:hint:dblclick";
+const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)";
 
 const EMPTY_ACCOUNTS: Account[] = [];
 const EMPTY_CATEGORIES: Category[] = [];
@@ -225,7 +226,7 @@ export function CalendarScreen() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const mql = window.matchMedia("(min-width: 1280px)");
+    const mql = window.matchMedia(DESKTOP_MEDIA_QUERY);
     const onChange = (event: MediaQueryListEvent) => {
       if (event.matches) {
         setDayPanelOpen(false);
@@ -254,7 +255,7 @@ export function CalendarScreen() {
   const selectDay = (dateKey: string) => {
     setSelectedDate(dateKey);
     setSelectedReviewTxn(null);
-    if (typeof window !== "undefined" && !window.matchMedia("(min-width: 1280px)").matches) {
+    if (typeof window !== "undefined" && !window.matchMedia(DESKTOP_MEDIA_QUERY).matches) {
       setDayPanelOpen(true);
     }
   };
@@ -587,7 +588,7 @@ export function CalendarScreen() {
     (item: DayDetailItem | CalendarDayItem) => {
       const dayItem = dayItems.find((i) => i.id === item.id) || item;
       setSelectedReviewTxn(mapCalendarDayItemToTransaction(dayItem));
-      if (typeof window !== "undefined" && !window.matchMedia("(min-width: 1280px)").matches) {
+      if (typeof window !== "undefined" && !window.matchMedia(DESKTOP_MEDIA_QUERY).matches) {
         setDayPanelOpen(true);
         setReviewOpen(false);
       } else {
@@ -861,7 +862,10 @@ export function CalendarScreen() {
       ) : null}
 
       {viewMode === "month" ? (
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr,420px]">
+        <div
+          data-ui="calendar-desktop-layout"
+          className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr),minmax(320px,420px)]"
+        >
           <section className="min-w-0 overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
             <div className="grid min-w-0 grid-cols-7 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 text-center">
               {weekdayLabels.map((name) => (
@@ -939,10 +943,15 @@ export function CalendarScreen() {
             )}
           </section>
 
-          <div className="hidden xl:block">{renderDayDetail()}</div>
+          <div data-ui="calendar-desktop-selected-day" className="hidden lg:block">
+            {renderDayDetail()}
+          </div>
         </div>
       ) : viewMode === "week" ? (
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr,420px]">
+        <div
+          data-ui="calendar-desktop-layout"
+          className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr),minmax(320px,420px)]"
+        >
           <section className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
             <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 px-4 py-3 md:px-6">
               <div>
@@ -1014,7 +1023,9 @@ export function CalendarScreen() {
             </div>
           </section>
 
-          <div className="hidden xl:block">{renderDayDetail()}</div>
+          <div data-ui="calendar-desktop-selected-day" className="hidden lg:block">
+            {renderDayDetail()}
+          </div>
         </div>
       ) : (
         <div className="mx-auto w-full max-w-2xl">{renderDayDetail()}</div>
@@ -1023,7 +1034,7 @@ export function CalendarScreen() {
       <Transition show={dayPanelOpen} as={Fragment}>
         <Dialog
           as="div"
-          className="relative z-50 xl:hidden"
+          className="relative z-50 lg:hidden"
           onClose={() => {
             setDayPanelOpen(false);
             setSelectedReviewTxn(null);

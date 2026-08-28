@@ -238,6 +238,21 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     expect(cell).toBeInTheDocument();
   });
 
+  it("keeps the selected-day panel beside the calendar at the desktop navigation breakpoint", async () => {
+    renderCalendarScreen();
+
+    const monthGrid = await waitFor(() => {
+      const element = document.querySelector('[data-ui="calendar-month-grid"]');
+      expect(element).toBeInTheDocument();
+      return element as HTMLElement;
+    });
+    const calendarLayout = monthGrid.closest('[data-ui="calendar-desktop-layout"]');
+    const selectedDayPanel = document.querySelector('[data-ui="calendar-desktop-selected-day"]');
+
+    expect(calendarLayout).toHaveClass("lg:grid-cols-[minmax(0,1fr),minmax(320px,420px)]");
+    expect(selectedDayPanel).toHaveClass("hidden", "lg:block");
+  });
+
   it("allows switching between month, week, and day view modes", async () => {
     renderCalendarScreen();
 
@@ -389,7 +404,7 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       value: vi.fn().mockImplementation((query: string) => ({
-        matches: !query.includes("min-width: 1280px"),
+        matches: !query.includes("min-width: 1024px"),
         media: query,
         onchange: null,
         addEventListener: vi.fn(),
@@ -426,7 +441,7 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       value: vi.fn().mockImplementation((query: string) => ({
-        matches: !query.includes("min-width: 1280px"),
+        matches: !query.includes("min-width: 1024px"),
         media: query,
         onchange: null,
         addEventListener: vi.fn(),
