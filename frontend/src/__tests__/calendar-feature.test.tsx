@@ -422,6 +422,41 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     expect(within(screen.getByRole("dialog")).getByText("Cà phê")).toBeInTheDocument();
   });
 
+  it("protects fullscreen mobile review content from iOS safe areas", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: !query.includes("min-width: 1280px"),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    await userEvent.setup().click(
+      await screen.findByRole("button", {
+        name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+      }),
+    );
+
+    const surface = (await screen.findByRole("dialog")).querySelector(
+      '[data-ui="calendar-mobile-review-surface"]',
+    );
+    expect(surface).toBeInTheDocument();
+    expect(surface?.querySelector('[data-ui="calendar-mobile-review-header"]')).toHaveClass(
+      "calendar-mobile-review-header",
+    );
+    expect(surface?.querySelector('[data-ui="calendar-mobile-review-content"]')).toHaveClass(
+      "calendar-mobile-review-content",
+    );
+  });
+
   it("provides view all transactions link with exact date filter and preserves compatible filters", async () => {
     const user = userEvent.setup();
     renderCalendarScreen();

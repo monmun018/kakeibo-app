@@ -310,6 +310,20 @@ body {
   padding-right: calc(1rem + env(safe-area-inset-right, 0px));
 }
 
+.calendar-mobile-review-header {
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+  padding-right: max(1rem, calc(1rem + env(safe-area-inset-right, 0px)));
+  padding-bottom: 0.75rem;
+  padding-left: max(1rem, calc(1rem + env(safe-area-inset-left, 0px)));
+}
+
+.calendar-mobile-review-content {
+  padding-top: 1rem;
+  padding-right: max(1rem, calc(1rem + env(safe-area-inset-right, 0px)));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(1rem, calc(1rem + env(safe-area-inset-left, 0px)));
+}
+
 .public-page-shell {
   padding-top: max(3rem, env(safe-area-inset-top, 0px));
   padding-right: max(1rem, calc(1rem + env(safe-area-inset-right, 0px)));
@@ -325,6 +339,12 @@ body {
   }
 
   .public-page-shell {
+    padding-right: max(1.5rem, calc(1.5rem + env(safe-area-inset-right, 0px)));
+    padding-left: max(1.5rem, calc(1.5rem + env(safe-area-inset-left, 0px)));
+  }
+
+  .calendar-mobile-review-content {
+    padding-top: 1.5rem;
     padding-right: max(1.5rem, calc(1.5rem + env(safe-area-inset-right, 0px)));
     padding-left: max(1.5rem, calc(1.5rem + env(safe-area-inset-left, 0px)));
   }

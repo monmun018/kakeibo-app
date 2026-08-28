@@ -1056,7 +1056,10 @@ export function CalendarScreen() {
                   data-ui="calendar-mobile-review-surface"
                   className="flex min-h-dvh w-full max-w-full flex-col overflow-hidden bg-[var(--color-surface-default)] shadow-xl"
                 >
-                  <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-4 py-3">
+                  <div
+                    data-ui="calendar-mobile-review-header"
+                    className="calendar-mobile-review-header flex items-center justify-between border-b border-[var(--color-border-subtle)]"
+                  >
                     <Dialog.Title className="text-[15px] font-bold text-[var(--color-text-strong)]">
                       {selectedReviewTxn
                         ? t("transactions.review.title") || "Transaction details"
@@ -1078,7 +1081,10 @@ export function CalendarScreen() {
                       <X className="h-4 w-4" />
                     </button>
                   </div>
-                  <div className="min-h-0 flex-1 overflow-hidden p-4 sm:p-6">
+                  <div
+                    data-ui="calendar-mobile-review-content"
+                    className="calendar-mobile-review-content min-h-0 flex-1 overflow-hidden"
+                  >
                     {selectedReviewTxn ? (
                       <TransactionDetailView
                         transaction={selectedReviewTxn}
