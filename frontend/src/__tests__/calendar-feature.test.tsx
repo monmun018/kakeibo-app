@@ -249,7 +249,7 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     const calendarLayout = monthGrid.closest('[data-ui="calendar-desktop-layout"]');
     const selectedDayPanel = document.querySelector('[data-ui="calendar-desktop-selected-day"]');
 
-    expect(calendarLayout).toHaveClass("lg:grid-cols-[minmax(0,1fr),minmax(320px,420px)]");
+    expect(calendarLayout).toHaveClass("lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]");
     expect(selectedDayPanel).toHaveClass("hidden", "lg:block");
   });
 

@@ -864,7 +864,7 @@ export function CalendarScreen() {
       {viewMode === "month" ? (
         <div
           data-ui="calendar-desktop-layout"
-          className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr),minmax(320px,420px)]"
+          className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]"
         >
           <section className="min-w-0 overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
             <div className="grid min-w-0 grid-cols-7 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 text-center">
@@ -950,7 +950,7 @@ export function CalendarScreen() {
       ) : viewMode === "week" ? (
         <div
           data-ui="calendar-desktop-layout"
-          className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr),minmax(320px,420px)]"
+          className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]"
         >
           <section className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
             <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 px-4 py-3 md:px-6">
