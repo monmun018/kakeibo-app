@@ -51,6 +51,16 @@ const mockAccounts = [
     icon: "landmark",
     color: "#3b82f6",
   },
+  {
+    id: "acc-3",
+    name: "Ví JPY",
+    type: "cash",
+    currency: "JPY",
+    startingBalance: 100000,
+    currentBalance: 100000,
+    icon: "wallet",
+    color: "#8b5cf6",
+  },
 ];
 
 const mockCategories = [
@@ -423,6 +433,87 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("transaction-editor-form")).not.toBeInTheDocument();
       expect(screen.getAllByText("Ăn trưa").length).toBeGreaterThan(0);
+    });
+  });
+
+  it("clears mobile edit state when crossing to the desktop layout", async () => {
+    const user = userEvent.setup();
+    let isDesktop = false;
+    let desktopChangeListener: ((event: MediaQueryListEvent) => void) | undefined;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("min-width: 1024px") ? isDesktop : true,
+        media: query,
+        onchange: null,
+        addEventListener: (_event: string, listener: (event: MediaQueryListEvent) => void) => {
+          if (query.includes("min-width: 1024px")) desktopChangeListener = listener;
+        },
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    await user.click(
+      await screen.findByRole("button", {
+        name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+      }),
+    );
+    const mobileDialog = await screen.findByRole("dialog");
+    await user.click(within(mobileDialog).getByRole("button", { name: /Ăn trưa/i }));
+    await user.click(within(mobileDialog).getByRole("button", { name: /sửa|edit/i }));
+    expect(screen.getByTestId("transaction-editor-form")).toBeInTheDocument();
+
+    isDesktop = true;
+    desktopChangeListener?.({ matches: true } as MediaQueryListEvent);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("transaction-editor-form")).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    await user.click(await screen.findByRole("button", { name: /Ăn trưa/i }));
+    expect(screen.getByRole("heading", { name: /chi tiết giao dịch|transaction details/i })).toBeInTheDocument();
+    expect(screen.queryByTestId("transaction-editor-form")).not.toBeInTheDocument();
+  });
+
+  it("sends the selected account currency when editing a transfer", async () => {
+    const user = userEvent.setup();
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    await user.click(
+      await screen.findByRole("button", {
+        name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: /Ăn trưa/i }));
+    await user.click(screen.getByRole("button", { name: /sửa|edit/i }));
+
+    const editor = await screen.findByTestId("transaction-editor-form");
+    await user.click(within(editor).getByRole("button", { name: /transfer/i }));
+    await user.selectOptions(within(editor).getByLabelText(/^account$/i), "acc-3");
+    await user.selectOptions(within(editor).getByLabelText(/^to account$/i), "acc-1");
+    await user.click(within(editor).getByRole("button", { name: /lưu|save/i }));
+
+    await waitFor(() => {
+      const patchCall = vi
+        .mocked(fetch)
+        .mock.calls.find(
+          ([input, init]) =>
+            String(input).includes("/api/bff/transactions/txn-1") && init?.method === "PATCH",
+        );
+      expect(patchCall).toBeDefined();
+      expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({
+        type: "transfer",
+        accountId: "acc-3",
+        toAccountId: "acc-1",
+        currency: "JPY",
+      });
     });
   });
 

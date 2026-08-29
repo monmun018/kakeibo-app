@@ -240,6 +240,7 @@ export function CalendarScreen() {
     const mql = window.matchMedia(DESKTOP_MEDIA_QUERY);
     const onChange = (event: MediaQueryListEvent) => {
       if (event.matches) {
+        closeEdit();
         setDayPanelOpen(false);
         setSelectedReviewTxn(null);
       }
@@ -537,7 +538,7 @@ export function CalendarScreen() {
         accountId: editForm.accountId,
         toAccountId: editForm.type === "transfer" ? editForm.toAccountId : null,
         categoryId: editForm.type === "transfer" ? null : editForm.categoryId || null,
-        currency: editForm.type === "transfer" ? null : account.currency,
+        currency: account.currency,
         amount,
         txnDate: editForm.txnDate,
         note: editForm.note || null,
