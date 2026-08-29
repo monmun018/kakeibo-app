@@ -93,8 +93,8 @@ export function Button({
         className,
       )}
     >
-      {icon}
-      <span>{content}</span>
+      {icon ? <span className="inline-flex shrink-0 items-center justify-center">{icon}</span> : null}
+      <span className="inline-flex items-center gap-1.5">{content}</span>
     </button>
   );
 }

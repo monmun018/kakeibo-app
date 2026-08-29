@@ -158,16 +158,6 @@ export function DayDetailPanel({
           variant="compact"
           title={labels.noTransactions}
           description={labels.hint}
-          action={
-            <button
-              type="button"
-              onClick={onAdd}
-              className="label-lg inline-flex h-10 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98]"
-            >
-              <Plus className="h-4 w-4" />
-              {labels.addLabel}
-            </button>
-          }
         />
       ) : (
         <div>
@@ -241,8 +231,14 @@ export function DayDetailPanel({
       )}
 
       <div className="border-t border-[var(--color-border-subtle)] px-4 py-3 md:px-6">
-        <Button type="button" variant="secondary" size="sm" fullWidth onClick={onAdd}>
-          <Plus className="mr-1 h-4 w-4" />
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          fullWidth
+          onClick={onAdd}
+          leftIcon={<Plus className="h-4 w-4" />}
+        >
           {labels.addLabel}
         </Button>
       </div>
