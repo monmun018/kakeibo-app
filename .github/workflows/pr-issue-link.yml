@@ -1,0 +1,22 @@
+name: Validate pull request issue link
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-issue-link:
+    name: Require Closes issue reference
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the trusted base revision
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          ref: ${{ github.event.pull_request.base.sha }}
+
+      - name: Validate pull request body
+        run: python3 tools/check_pr_issue_link.py --event "$GITHUB_EVENT_PATH"

@@ -65,4 +65,5 @@ Use `AGENT-RULES.md` for Codex ↔ optional worker orchestration behavior. Direc
 Codex implementation and native skills are valid alternatives to the optional
 `tools/agy-worker` path. Before requesting review or merge, check the PR links
 the Issue, includes the required closing syntax, states verification results,
-and calls out migrations, configuration changes, and remaining risks.
+and calls out migrations, configuration changes, and remaining risks. The
+`Require Closes issue reference` workflow check must pass before merge.

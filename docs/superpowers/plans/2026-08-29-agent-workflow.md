@@ -73,7 +73,7 @@
 
 **Interfaces:**
 - `tools/agy-worker run --input REQUEST.json --worker-command PROVIDER --logs-dir DIR`
-- Request JSON requires `operation` and an absolute existing `workspace`; optional `acceptanceCriteria`, positive `timeoutMs`, and object `metadata` are preserved for the provider.
+- Request JSON requires `operation`, a non-empty string `task`, and an absolute existing `workspace`; optional `acceptanceCriteria`, positive `timeoutMs`, and object `metadata` are preserved for the provider. When present, `timeoutMs` bounds provider execution and returns exit code `124` after process-group cleanup.
 - Provider receives the absolute request path as its first positional argument, `AGY_WORKER_INPUT`, and mandatory `AGY_WORKER_LOGS_DIR` in its environment.
 
 - [ ] **Step 1: Write failing contract tests**
@@ -90,7 +90,7 @@
 
 - [ ] **Step 3: Implement the dependency-free wrapper**
 
-  Use strict Bash options, resolve repository-relative paths, validate JSON through Python 3 standard library code, reject implicit provider lookup, pass through the explicit provider exit status, and write redacted diagnostic logs to the required `--logs-dir`.
+  Use strict Bash options, resolve repository-relative paths, validate JSON through Python 3 standard library code, reject implicit provider lookup, enforce non-empty `task`, honor positive `timeoutMs` with process-group cleanup and exit code `124`, pass through the explicit provider exit status, and write redacted diagnostic logs to the required `--logs-dir`.
 
 - [ ] **Step 4: Run the focused tests to verify the contract**
 
@@ -120,10 +120,12 @@
 - Create: `tools/check_pr_issue_link.py`
 - Create: `tools/tests/test_check_pr_issue_link.py`
 - Create: `.github/pull_request_template.md`
+- Create: `.github/workflows/pr-issue-link.yml`
 
 **Interfaces:**
 - `python3 tools/check_pr_issue_link.py --body TEXT` validates at least one exact `Closes #<positive-number>` reference.
 - `python3 tools/check_pr_issue_link.py --event EVENT.json` reads `pull_request.body` from a GitHub event payload.
+- `.github/workflows/pr-issue-link.yml` runs the validator from the pull request's trusted base revision and is intended to be required by branch protection.
 
 - [ ] **Step 1: Write failing tests**
 
@@ -145,7 +147,11 @@
 
   Include an explicit `Closes #<issue-number>` placeholder, Issue/Project status checklist, verification log, and scope/configuration impact fields.
 
-- [ ] **Step 5: Run tests and manual checks**
+- [ ] **Step 5: Add the PR workflow gate**
+
+  Run `python3 tools/check_pr_issue_link.py --event "$GITHUB_EVENT_PATH"` from the base SHA on `opened`, `synchronize`, `reopened`, and `ready_for_review` events with read-only contents permission. Require the resulting `Require Closes issue reference` check in repository branch protection.
+
+- [ ] **Step 6: Run tests and manual checks**
 
   ```bash
   python3 -m unittest tools.tests.test_check_pr_issue_link -v
@@ -153,7 +159,7 @@
   ! python3 tools/check_pr_issue_link.py --body "Refs #106"
   ```
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
   ```bash
   git add tools/check_pr_issue_link.py tools/tests/test_check_pr_issue_link.py .github/pull_request_template.md

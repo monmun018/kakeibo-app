@@ -4,6 +4,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -37,6 +38,16 @@ class AgyWorkerContractTests(unittest.TestCase):
             "'logs': os.environ.get('AGY_WORKER_LOGS_DIR')}))\n"
             + output_line
             + f"sys.exit({exit_code})\n"
+        )
+        provider.chmod(provider.stat().st_mode | stat.S_IXUSR)
+        return str(provider)
+
+    def write_hanging_provider(self, directory):
+        provider = Path(directory) / "hanging_provider.py"
+        provider.write_text(
+            "#!" + sys.executable + "\n"
+            "import time\n"
+            "time.sleep(10)\n"
         )
         provider.chmod(provider.stat().st_mode | stat.S_IXUSR)
         return str(provider)
@@ -98,6 +109,26 @@ class AgyWorkerContractTests(unittest.TestCase):
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("operation", result.stderr)
+
+    def test_rejects_missing_or_empty_task(self):
+        for task in (None, ""):
+            with self.subTest(task=task), tempfile.TemporaryDirectory() as temporary_directory:
+                provider = self.write_provider(temporary_directory)
+                request = self.write_request(temporary_directory, task=task)
+                logs_directory = Path(temporary_directory) / "logs"
+
+                result = self.run_wrapper(
+                    "run",
+                    "--input",
+                    str(request),
+                    "--worker-command",
+                    provider,
+                    "--logs-dir",
+                    str(logs_directory),
+                )
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("task", result.stderr)
 
     def test_rejects_relative_or_nonexistent_workspace(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -203,6 +234,28 @@ class AgyWorkerContractTests(unittest.TestCase):
             )
 
             self.assertEqual(result.returncode, 17)
+
+    def test_terminates_hanging_provider_when_timeout_is_reached(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            provider = self.write_hanging_provider(temporary_directory)
+            request = self.write_request(temporary_directory, timeoutMs=100)
+            logs_directory = Path(temporary_directory) / "logs"
+            started_at = time.monotonic()
+
+            result = self.run_wrapper(
+                "run",
+                "--input",
+                str(request),
+                "--worker-command",
+                provider,
+                "--logs-dir",
+                str(logs_directory),
+            )
+
+            elapsed_seconds = time.monotonic() - started_at
+            self.assertEqual(result.returncode, 124, result.stderr)
+            self.assertIn("timed out", result.stderr)
+            self.assertLess(elapsed_seconds, 3)
 
     def test_creates_required_log_directory_and_passes_it_to_provider(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
