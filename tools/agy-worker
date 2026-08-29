@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage:
+  tools/agy-worker run --input REQUEST.json --worker-command PROVIDER [--logs-dir DIR]
+EOF
+}
+
+fail() {
+    echo "agy-worker: $*" >&2
+    exit 2
+}
+
+if [[ "$#" -eq 0 || "$1" == "--help" || "$1" == "-h" ]]; then
+    usage
+    exit 0
+fi
+
+[[ "$1" == "run" ]] || fail "only the 'run' operation is supported"
+shift
+
+input_path=""
+worker_command=""
+logs_dir=""
+while [[ "$#" -gt 0 ]]; do
+    case "$1" in
+        --input)
+            [[ "$#" -ge 2 ]] || fail "--input requires a value"
+            input_path="$2"
+            shift 2
+            ;;
+        --worker-command)
+            [[ "$#" -ge 2 ]] || fail "--worker-command requires a value"
+            worker_command="$2"
+            shift 2
+            ;;
+        --logs-dir)
+            [[ "$#" -ge 2 ]] || fail "--logs-dir requires a value"
+            logs_dir="$2"
+            shift 2
+            ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        *)
+            fail "unknown argument: $1"
+            ;;
+    esac
+done
+
+[[ -n "$input_path" ]] || fail "--input is required"
+[[ -n "$worker_command" ]] || fail "--worker-command is required; provider lookup is disabled"
+
+input_path="$(python3 - "$input_path" <<'PY'
+import os
+import sys
+
+candidate = os.path.abspath(sys.argv[1])
+if not os.path.isfile(candidate):
+    raise SystemExit("agy-worker: input file does not exist: " + candidate)
+print(candidate)
+PY
+)" || exit 2
+
+python3 - "$input_path" <<'PY'
+import json
+import os
+import sys
+
+request_path = sys.argv[1]
+try:
+    with open(request_path, encoding="utf-8") as request_file:
+        request = json.load(request_file)
+except (OSError, json.JSONDecodeError) as error:
+    raise SystemExit(f"agy-worker: invalid request JSON: {error}")
+
+if not isinstance(request, dict):
+    raise SystemExit("agy-worker: request must be a JSON object")
+
+operation = request.get("operation")
+if not isinstance(operation, str) or not operation:
+    raise SystemExit("agy-worker: request requires operation")
+if operation not in {"implement", "fix", "review"}:
+    raise SystemExit(f"agy-worker: unsupported operation: {operation}")
+
+workspace = request.get("workspace")
+if not isinstance(workspace, str) or not workspace:
+    raise SystemExit("agy-worker: request requires workspace")
+if not os.path.isabs(workspace) or not os.path.isdir(workspace):
+    raise SystemExit("agy-worker: workspace must be an absolute existing directory")
+
+if "acceptanceCriteria" in request and not isinstance(request["acceptanceCriteria"], list):
+    raise SystemExit("agy-worker: acceptanceCriteria must be an array")
+if "timeoutMs" in request and (
+    not isinstance(request["timeoutMs"], (int, float))
+    or isinstance(request["timeoutMs"], bool)
+    or request["timeoutMs"] <= 0
+):
+    raise SystemExit("agy-worker: timeoutMs must be positive")
+if "metadata" in request and not isinstance(request["metadata"], dict):
+    raise SystemExit("agy-worker: metadata must be an object")
+PY
+
+if [[ -n "$logs_dir" ]]; then
+    logs_dir="$(python3 - "$logs_dir" <<'PY'
+import os
+import sys
+
+path = os.path.abspath(sys.argv[1])
+os.makedirs(path, exist_ok=True)
+if not os.path.isdir(path):
+    raise SystemExit("agy-worker: logs directory is not a directory: " + path)
+print(path)
+PY
+)" || exit 2
+    export AGY_WORKER_LOGS_DIR="$logs_dir"
+else
+    unset AGY_WORKER_LOGS_DIR || true
+fi
+export AGY_WORKER_INPUT="$input_path"
+
+exec python3 - "$worker_command" "$input_path" "${logs_dir:-}" <<'PY'
+import os
+import subprocess
+import sys
+
+provider = sys.argv[1]
+request_path = sys.argv[2]
+logs_dir = sys.argv[3]
+environment = os.environ.copy()
+result = subprocess.run([provider, request_path], capture_output=True, env=environment)
+
+if logs_dir:
+    with open(os.path.join(logs_dir, "provider.stdout.log"), "wb") as stdout_log:
+        stdout_log.write(result.stdout)
+    with open(os.path.join(logs_dir, "provider.stderr.log"), "wb") as stderr_log:
+        stderr_log.write(result.stderr)
+
+sys.stdout.buffer.write(result.stdout)
+sys.stderr.buffer.write(result.stderr)
+sys.exit(result.returncode)
+PY
