@@ -80,10 +80,18 @@ export function candidateAction(
     { method: "POST", json },
   );
 }
-export const bulkAction = (action: "confirm" | "defer" | "discard", actions: BulkCandidateAction[]) =>
+export const bulkAction = (
+  action: "confirm" | "defer" | "discard",
+  actions: BulkCandidateAction[],
+  options?: { accountId?: string; categoryId?: string | null },
+) =>
   bffRequest<BulkCandidateResponse>(`/mail-import/candidates/bulk-${action}`, {
     method: "POST",
-    json: { actions: actions.slice(0, 50) },
+    json: {
+      actions: actions.slice(0, 50),
+      ...(action === "confirm" && options?.accountId ? { accountId: options.accountId } : {}),
+      ...(action === "confirm" && options?.categoryId ? { categoryId: options.categoryId } : {}),
+    },
   });
 
 export const listAccounts = async (): Promise<AccountOption[]> => {

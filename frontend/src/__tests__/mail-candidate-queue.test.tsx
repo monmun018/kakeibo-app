@@ -13,7 +13,11 @@ const api = vi.hoisted(() => ({
   getConnection: vi.fn(),
   mailImportErrorMessage: vi.fn((reason: { code?: string }) => `apiErrors.codes.${reason?.code || "UNKNOWN"}.title`),
 }));
-const notificationSuccess = vi.fn();
+const notifications = vi.hoisted(() => ({
+  success: vi.fn(),
+  warning: vi.fn(),
+  error: vi.fn(),
+}));
 const t = (key: string, params?: Record<string, number | string>) => {
   const dictionary: Record<string, string> = {
     "mailImport.queue.selectPage": `Chọn tất cả ${params?.count} mục trên trang này`,
@@ -47,7 +51,15 @@ const t = (key: string, params?: Record<string, number | string>) => {
     "mailImportDiscard.detailDescription": `Discard ${params?.merchant} permanently? This cannot be undone.`,
     "mailImportDiscard.queueTitle": "Discard candidates?",
     "mailImportDiscard.queueDescription": `Discard ${params?.count} candidates permanently`,
+    "mailImportConfirm.confirmAction": "Confirm transactions",
+    "mailImportConfirm.title": `Confirm ${params?.count} transaction(s)`,
+    "mailImportConfirm.accountLabel": "Destination account",
+    "mailImportConfirm.categoryLabel": "Destination category",
     "mailImport.queue.bulkPartial": "Partial results",
+    "mailImport.queue.bulkSuccess": `Bulk success ${params?.count}`,
+    "mailImport.queue.bulkPartialSuccess": `Bulk partial ${params?.succeeded} ${params?.failed}`,
+    "mailImport.queue.bulkFailed": `Bulk failed ${params?.count}`,
+    "mailImport.queue.unassignedAccount": "No account",
     "mailImport.queue.detail": "Details",
     "common.edit": "Edit",
     "common.saveChanges": "Save changes",
@@ -60,7 +72,7 @@ const t = (key: string, params?: Record<string, number | string>) => {
 
 vi.mock("../features/mail-import/api", () => api);
 vi.mock("../components/i18n-provider", () => ({ useI18n: () => ({ t }) }));
-vi.mock("../components/notification-provider", () => ({ useNotification: () => ({ success: notificationSuccess }) }));
+vi.mock("../components/notification-provider", () => ({ useNotification: () => notifications }));
 
 import { MailCandidateQueue } from "../features/mail-import/MailCandidateQueue";
 
@@ -119,22 +131,33 @@ describe("Mail candidate queue", () => {
     expect(screen.getByRole("button", { name: "Confirm 2" })).toBeEnabled();
   });
 
-  it("shows ordered partial outcomes and resets to the first cursor after bulk action", async () => {
+  it("opens confirm dialog on bulk confirm and passes selected account and category options to bulkAction", async () => {
+    const user = userEvent.setup();
     render(<MailCandidateQueue />);
-    await userEvent.click(await screen.findByRole("checkbox", { name: "Chọn" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirm 2" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Chọn" }));
+    await user.click(screen.getByRole("button", { name: "Confirm 2" }));
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Confirm 2 transaction(s)");
+    await user.selectOptions(within(dialog).getByLabelText("Destination account"), "account-1");
+    await user.click(within(dialog).getByRole("button", { name: "Confirm transactions" }));
+
     await waitFor(() =>
-      expect(api.bulkAction).toHaveBeenCalledWith("confirm", [
-        { candidateId: "one", expectedVersion: 1 },
-        { candidateId: "two", expectedVersion: 2 },
-      ]),
+      expect(api.bulkAction).toHaveBeenCalledWith(
+        "confirm",
+        [
+          { candidateId: "one", expectedVersion: 1, accountId: "account-1", categoryId: undefined },
+          { candidateId: "two", expectedVersion: 2, accountId: "account-1", categoryId: undefined },
+        ],
+        expect.objectContaining({ accountId: "account-1" }),
+      ),
     );
     await waitFor(() =>
       expect(api.listCandidates).toHaveBeenLastCalledWith(
         expect.objectContaining({ cursor: undefined, sort: "transactionDate,desc" }),
       ),
     );
-    expect(api.bulkAction.mock.results[0]?.value).toBeDefined();
+    expect(notifications.warning).toHaveBeenCalled();
   });
 
   it("requires confirmation before permanently discarding all selected candidates", async () => {
@@ -153,10 +176,14 @@ describe("Mail candidate queue", () => {
     const confirmDialog = screen.getByRole("dialog");
     await user.click(within(confirmDialog).getByRole("button", { name: "Discard permanently" }));
     await waitFor(() =>
-      expect(api.bulkAction).toHaveBeenCalledWith("discard", [
-        { candidateId: "one", expectedVersion: 1 },
-        { candidateId: "two", expectedVersion: 2 },
-      ]),
+      expect(api.bulkAction).toHaveBeenCalledWith(
+        "discard",
+        [
+          { candidateId: "one", expectedVersion: 1, accountId: "account-1", categoryId: undefined },
+          { candidateId: "two", expectedVersion: 2, accountId: "account-1", categoryId: undefined },
+        ],
+        undefined,
+      ),
     );
   });
 
@@ -178,7 +205,7 @@ describe("Mail candidate queue", () => {
         note: null,
       }),
     );
-    expect(notificationSuccess).toHaveBeenCalled();
+    expect(notifications.success).toHaveBeenCalled();
   });
 
   it("allows deferring a pending candidate directly from quick actions", async () => {
@@ -196,7 +223,7 @@ describe("Mail candidate queue", () => {
     await waitFor(() =>
       expect(api.candidateAction).toHaveBeenCalledWith("one", "defer", 1),
     );
-    expect(notificationSuccess).toHaveBeenCalled();
+    expect(notifications.success).toHaveBeenCalled();
   });
 
   it("requires confirmation dialog when discarding an individual candidate from quick actions", async () => {
@@ -218,7 +245,7 @@ describe("Mail candidate queue", () => {
     await waitFor(() =>
       expect(api.candidateAction).toHaveBeenCalledWith("one", "discard", 1),
     );
-    expect(notificationSuccess).toHaveBeenCalled();
+    expect(notifications.success).toHaveBeenCalled();
   });
 
   it("identifies candidate merchant in checkbox labels for accessibility", async () => {
@@ -279,7 +306,7 @@ describe("Mail candidate queue", () => {
         note: null,
       }),
     );
-    expect(notificationSuccess).toHaveBeenCalledWith("Candidate saved.");
+    expect(notifications.success).toHaveBeenCalledWith("Candidate saved.");
   });
 
   it("allows confirming inside review dialog with exact snapshot and refreshes queue", async () => {
@@ -303,7 +330,7 @@ describe("Mail candidate queue", () => {
         note: null,
       }),
     );
-    expect(notificationSuccess).toHaveBeenCalledWith("Candidate status updated.");
+    expect(notifications.success).toHaveBeenCalledWith("Candidate status updated.");
   });
 
   it("allows changing account and category directly on desktop row and confirms with updated snapshot", async () => {

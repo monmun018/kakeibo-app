@@ -201,6 +201,155 @@ class MailCandidateCommandServiceTest {
     verify(candidates, never()).updateReview(any(), any(), any());
   }
 
+  @Test
+  void confirmWithDefaultsAppliesFallbackAccountAndCategoryWhenCandidateHasNone() {
+    UUID userId = UUID.randomUUID();
+    UUID candidateId = UUID.randomUUID();
+    UUID fallbackAccountId = UUID.randomUUID();
+    UUID fallbackCategoryId = UUID.randomUUID();
+    UUID transactionId = UUID.randomUUID();
+    MailCandidateRepository candidates = mock(MailCandidateRepository.class);
+    TransactionCommands transactions = mock(TransactionCommands.class);
+    ImportedTransactionValidator validator = mock(ImportedTransactionValidator.class);
+    LockedCandidate candidateWithoutAccount =
+        new LockedCandidate(
+            candidateId,
+            0,
+            "PENDING_REVIEW",
+            1,
+            new BigDecimal("1500"),
+            LocalDate.of(2026, 8, 10),
+            "Mercari Store",
+            null,
+            null,
+            "parsed note",
+            "pending",
+            "provider-transaction-2",
+            "fingerprint-2");
+    when(candidates.findLockedByUserId(userId, candidateId))
+        .thenReturn(Optional.of(candidateWithoutAccount));
+    when(transactions.recordImportedTransaction(any())).thenReturn(transactionId);
+    MailCandidateCommandService service =
+        new MailCandidateCommandService(candidates, transactions, validator);
+
+    MailCandidateCommandService.CandidateActionResult result =
+        service.confirmWithDefaults(userId, candidateId, 0, fallbackAccountId, fallbackCategoryId);
+
+    assertThat(result.status()).isEqualTo("CONFIRMED");
+    ArgumentCaptor<CandidateReviewUpdate> updateCaptor =
+        ArgumentCaptor.forClass(CandidateReviewUpdate.class);
+    verify(candidates)
+        .confirm(eq(candidateId), updateCaptor.capture(), eq(transactionId), eq(1L), any());
+    CandidateReviewUpdate capturedUpdate = updateCaptor.getValue();
+    assertThat(capturedUpdate.amount()).isEqualByComparingTo("1500");
+    assertThat(capturedUpdate.transactionDate()).isEqualTo(LocalDate.of(2026, 8, 10));
+    assertThat(capturedUpdate.merchant()).isEqualTo("Mercari Store");
+    assertThat(capturedUpdate.accountId()).isEqualTo(fallbackAccountId);
+    assertThat(capturedUpdate.categoryId()).isEqualTo(fallbackCategoryId);
+    assertThat(capturedUpdate.note()).isEqualTo("parsed note");
+  }
+
+  @Test
+  void confirmWithDefaultsPreservesCandidateExistingAccountAndCategory() {
+    UUID userId = UUID.randomUUID();
+    UUID candidateId = UUID.randomUUID();
+    UUID existingAccountId = UUID.randomUUID();
+    UUID existingCategoryId = UUID.randomUUID();
+    UUID fallbackAccountId = UUID.randomUUID();
+    UUID fallbackCategoryId = UUID.randomUUID();
+    UUID transactionId = UUID.randomUUID();
+    MailCandidateRepository candidates = mock(MailCandidateRepository.class);
+    TransactionCommands transactions = mock(TransactionCommands.class);
+    ImportedTransactionValidator validator = mock(ImportedTransactionValidator.class);
+    LockedCandidate candidateWithAccount =
+        new LockedCandidate(
+            candidateId,
+            0,
+            "PENDING_REVIEW",
+            1,
+            new BigDecimal("2000"),
+            LocalDate.of(2026, 8, 11),
+            "Mercari Item",
+            existingAccountId,
+            existingCategoryId,
+            "my note",
+            "posted",
+            "provider-transaction-3",
+            "fingerprint-3");
+    when(candidates.findLockedByUserId(userId, candidateId))
+        .thenReturn(Optional.of(candidateWithAccount));
+    when(transactions.recordImportedTransaction(any())).thenReturn(transactionId);
+    MailCandidateCommandService service =
+        new MailCandidateCommandService(candidates, transactions, validator);
+
+    MailCandidateCommandService.CandidateActionResult result =
+        service.confirmWithDefaults(userId, candidateId, 0, fallbackAccountId, fallbackCategoryId);
+
+    assertThat(result.status()).isEqualTo("CONFIRMED");
+    ArgumentCaptor<CandidateReviewUpdate> updateCaptor =
+        ArgumentCaptor.forClass(CandidateReviewUpdate.class);
+    verify(candidates)
+        .confirm(eq(candidateId), updateCaptor.capture(), eq(transactionId), eq(1L), any());
+    CandidateReviewUpdate capturedUpdate = updateCaptor.getValue();
+    assertThat(capturedUpdate.accountId()).isEqualTo(existingAccountId);
+    assertThat(capturedUpdate.categoryId()).isEqualTo(existingCategoryId);
+  }
+
+  @Test
+  void confirmWithDefaultsPrioritizesActionLevelOverridesOverExistingCandidateValues() {
+    UUID userId = UUID.randomUUID();
+    UUID candidateId = UUID.randomUUID();
+    UUID existingAccountId = UUID.randomUUID();
+    UUID existingCategoryId = UUID.randomUUID();
+    UUID overrideAccountId = UUID.randomUUID();
+    UUID overrideCategoryId = UUID.randomUUID();
+    UUID fallbackAccountId = UUID.randomUUID();
+    UUID fallbackCategoryId = UUID.randomUUID();
+    UUID transactionId = UUID.randomUUID();
+    MailCandidateRepository candidates = mock(MailCandidateRepository.class);
+    TransactionCommands transactions = mock(TransactionCommands.class);
+    ImportedTransactionValidator validator = mock(ImportedTransactionValidator.class);
+    LockedCandidate candidateWithAccount =
+        new LockedCandidate(
+            candidateId,
+            0,
+            "PENDING_REVIEW",
+            1,
+            new BigDecimal("2000"),
+            LocalDate.of(2026, 8, 11),
+            "Mercari Item",
+            existingAccountId,
+            existingCategoryId,
+            "my note",
+            "posted",
+            "provider-transaction-3",
+            "fingerprint-3");
+    when(candidates.findLockedByUserId(userId, candidateId))
+        .thenReturn(Optional.of(candidateWithAccount));
+    when(transactions.recordImportedTransaction(any())).thenReturn(transactionId);
+    MailCandidateCommandService service =
+        new MailCandidateCommandService(candidates, transactions, validator);
+
+    MailCandidateCommandService.CandidateActionResult result =
+        service.confirmWithDefaults(
+            userId,
+            candidateId,
+            0,
+            overrideAccountId,
+            overrideCategoryId,
+            fallbackAccountId,
+            fallbackCategoryId);
+
+    assertThat(result.status()).isEqualTo("CONFIRMED");
+    ArgumentCaptor<CandidateReviewUpdate> updateCaptor =
+        ArgumentCaptor.forClass(CandidateReviewUpdate.class);
+    verify(candidates)
+        .confirm(eq(candidateId), updateCaptor.capture(), eq(transactionId), eq(1L), any());
+    CandidateReviewUpdate capturedUpdate = updateCaptor.getValue();
+    assertThat(capturedUpdate.accountId()).isEqualTo(overrideAccountId);
+    assertThat(capturedUpdate.categoryId()).isEqualTo(overrideCategoryId);
+  }
+
   private static CandidateReviewUpdate update(UUID accountId) {
     return new CandidateReviewUpdate(
         new BigDecimal("1200"), LocalDate.of(2026, 8, 9), "Mercari", accountId, null, "reviewed");

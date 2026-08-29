@@ -6,7 +6,7 @@ vi.mock("../lib/bff-request", () => ({
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { translations } from "../i18n/translations";
-import { candidateAction, mailImportErrorMessage, setDefaultAccount } from "../features/mail-import/api";
+import { bulkAction, candidateAction, mailImportErrorMessage, setDefaultAccount } from "../features/mail-import/api";
 
 describe("Mail import API endpoints and error presentation", () => {
   beforeEach(() => {
@@ -89,6 +89,25 @@ describe("Mail import API endpoints and error presentation", () => {
       expect(mockBffRequest).toHaveBeenCalledWith("/mail-import/candidates/cand-1/defer", {
         method: "POST",
         json: { expectedVersion: 3 },
+      });
+    });
+  });
+
+  describe("bulkAction", () => {
+    it("passes optional accountId and categoryId in bulk confirm request body", async () => {
+      mockBffRequest.mockResolvedValueOnce({ outcomes: [] });
+      await bulkAction(
+        "confirm",
+        [{ candidateId: "c1", expectedVersion: 1 }],
+        { accountId: "acc-1", categoryId: "cat-1" },
+      );
+      expect(mockBffRequest).toHaveBeenCalledWith("/mail-import/candidates/bulk-confirm", {
+        method: "POST",
+        json: {
+          actions: [{ candidateId: "c1", expectedVersion: 1 }],
+          accountId: "acc-1",
+          categoryId: "cat-1",
+        },
       });
     });
   });

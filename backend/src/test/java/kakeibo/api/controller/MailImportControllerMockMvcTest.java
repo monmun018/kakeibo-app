@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.MailCandidateCommandService;
 import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
@@ -84,6 +85,39 @@ class MailImportControllerMockMvcTest {
         .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
 
     verifyNoInteractions(candidates);
+  }
+
+  @Test
+  void bulkConfirmAcceptsOptionalAccountIdAndCategoryId() throws Exception {
+    authenticate(USER_ID);
+    UUID accountId = UUID.randomUUID();
+    UUID categoryId = UUID.randomUUID();
+    when(candidates.bulkConfirm(eq(USER_ID), any(), eq(accountId), eq(categoryId)))
+        .thenReturn(
+            new MailCandidateCommandService.BulkCandidateActionResult(
+                List.of(
+                    new MailCandidateCommandService.BulkCandidateOutcome(
+                        CANDIDATE_ID, "SUCCEEDED", 2L))));
+
+    mockMvc
+        .perform(
+            post("/mail-import/candidates/bulk-confirm")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "actions": [{"candidateId": "%s", "expectedVersion": 1}],
+                      "accountId": "%s",
+                      "categoryId": "%s"
+                    }
+                    """
+                        .formatted(CANDIDATE_ID, accountId, categoryId)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcomes[0].candidateId").value(CANDIDATE_ID.toString()))
+        .andExpect(jsonPath("$.outcomes[0].status").value("SUCCEEDED"))
+        .andExpect(jsonPath("$.outcomes[0].version").value(2));
+
+    verify(candidates).bulkConfirm(eq(USER_ID), any(), eq(accountId), eq(categoryId));
   }
 
   @Test

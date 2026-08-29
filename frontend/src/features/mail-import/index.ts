@@ -2,6 +2,7 @@ export * from "./mail-import-types";
 export * from "./api";
 export * from "./MailCandidateDiscardDialog";
 export * from "./MailCandidateReviewDialog";
+export * from "./MailCandidateConfirmDialog";
 export * from "./MailCandidateQueue";
 export * from "./MailImportOnboarding";
 export * from "./MailImportSettingsDialog";
