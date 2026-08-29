@@ -386,7 +386,7 @@ class AgyWorkerContractTests(unittest.TestCase):
             provider, _child_script, child_pid_path, _provider_pid_path, _signal_path = self.write_stubborn_provider(
                 temporary_directory, close_child_output=True
             )
-            request = self.write_request(temporary_directory, timeoutMs=100)
+            request = self.write_request(temporary_directory, timeoutMs=2000)
             logs_directory = Path(temporary_directory) / "logs"
             command = [
                 str(WRAPPER),
@@ -406,17 +406,20 @@ class AgyWorkerContractTests(unittest.TestCase):
                 text=True,
                 start_new_session=True,
             )
-            child_pid = self.read_pid(child_pid_path)
-
+            child_pid = None
             try:
-                _stdout, stderr = process.communicate(timeout=4)
+                child_pid = self.read_pid(child_pid_path, timeout=3)
+                _stdout, stderr = process.communicate(timeout=5)
                 self.assertEqual(process.returncode, 124, stderr)
                 self.wait_for_process_termination(child_pid)
             finally:
                 if process.poll() is None:
                     os.killpg(os.getpgid(process.pid), signal.SIGKILL)
                     process.wait()
-                self.kill_pid_group(child_pid)
+                if child_pid is None and child_pid_path.exists():
+                    child_pid = int(child_pid_path.read_text())
+                if child_pid is not None:
+                    self.kill_pid_group(child_pid)
 
     def test_forwards_cancellation_to_provider_group(self):
         for cancellation_signal in (signal.SIGTERM, signal.SIGINT):
