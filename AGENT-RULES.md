@@ -191,7 +191,7 @@ The wrapper MUST NOT decide retry, cost, model, or provider escalation. Those ar
 
 ## 16. Security and isolation
 
-The current wrapper is for controlled internal use, not an independently production-hardened sandbox. Use least privilege; do not put secrets in prompts, metadata, or raw logs unnecessarily; scope network and credentials deliberately; and handle destructive commands explicitly.
+The current wrapper is for controlled internal use, not an independently production-hardened sandbox. Use least privilege; never put secrets in prompts, metadata, provider output, or raw logs; scope network and credentials deliberately; and handle destructive commands explicitly.
 
 For untrusted tasks or strong filesystem/network boundaries, the orchestrator MUST provide OS-level isolation such as a container, cgroup/slice, VM, or equivalent. A worktree limits intended source changes but does not restrict host permissions. Process-group cleanup cannot constrain deliberately detached processes outside that group.
 
