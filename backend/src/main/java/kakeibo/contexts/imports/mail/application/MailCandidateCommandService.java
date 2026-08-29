@@ -109,6 +109,79 @@ public class MailCandidateCommandService {
     return new CandidateActionResult(candidate.id(), "DEFERRED", nextVersion);
   }
 
+  /**
+   * Confirms up to fifty explicitly selected candidates in isolated transactions, applying an
+   * optional fallback account and category when the candidate has none assigned.
+   *
+   * @param userId owner of the candidates
+   * @param actions candidate ids and expected versions
+   * @param defaultAccountId optional account id to apply to unassigned candidates
+   * @param defaultCategoryId optional category id to apply to unassigned candidates
+   * @return partial outcomes for every candidate
+   */
+  public BulkCandidateActionResult bulkConfirm(
+      UUID userId,
+      java.util.List<BulkCandidateAction> actions,
+      UUID defaultAccountId,
+      UUID defaultCategoryId) {
+    if (actions == null || actions.isEmpty() || actions.size() > 50) {
+      throw new IllegalArgumentException("MAIL_IMPORT_LIMIT_EXCEEDED");
+    }
+    if (requiresNewTransaction == null) {
+      throw new IllegalStateException("Bulk actions require an application transaction manager");
+    }
+    java.util.List<BulkCandidateOutcome> outcomes = new java.util.ArrayList<>();
+    for (BulkCandidateAction action : actions) {
+      try {
+        CandidateActionResult result =
+            requiresNewTransaction.execute(
+                ignored ->
+                    confirmWithDefaults(
+                        userId,
+                        action.candidateId(),
+                        action.expectedVersion(),
+                        action.accountId() != null ? action.accountId() : defaultAccountId,
+                        action.categoryId() != null ? action.categoryId() : defaultCategoryId));
+        outcomes.add(new BulkCandidateOutcome(action.candidateId(), "SUCCEEDED", result.version()));
+      } catch (MailImportCandidateVersionConflictException exception) {
+        outcomes.add(new BulkCandidateOutcome(action.candidateId(), "VERSION_CONFLICT", null));
+      } catch (RuntimeException exception) {
+        outcomes.add(new BulkCandidateOutcome(action.candidateId(), "FAILED", null));
+      }
+    }
+    return new BulkCandidateActionResult(outcomes);
+  }
+
+  /** Confirms a candidate applying fallback account and category when the candidate has none. */
+  @Transactional
+  public CandidateActionResult confirmWithDefaults(
+      UUID userId,
+      UUID candidateId,
+      long expectedVersion,
+      UUID defaultAccountId,
+      UUID defaultCategoryId) {
+    // Step 1: Lock and verify the candidate
+    LockedCandidate candidate = requireLockedOwned(userId, candidateId);
+    requireVersion(candidate, expectedVersion);
+
+    // Step 2: Determine effective review fields with candidate-specific values prioritized
+    UUID effectiveAccountId =
+        candidate.accountId() != null ? candidate.accountId() : defaultAccountId;
+    UUID effectiveCategoryId =
+        candidate.categoryId() != null ? candidate.categoryId() : defaultCategoryId;
+    CandidateReviewUpdate update =
+        new CandidateReviewUpdate(
+            candidate.amount(),
+            candidate.transactionDate(),
+            candidate.merchant(),
+            effectiveAccountId,
+            effectiveCategoryId,
+            candidate.note());
+
+    // Step 3: Perform normal review validation and ledger transaction creation
+    return confirm(userId, candidateId, expectedVersion, update);
+  }
+
   /** Confirms up to fifty explicitly selected candidates, isolating every item transaction. */
   public BulkCandidateActionResult bulkConfirm(
       UUID userId, java.util.List<BulkCandidateAction> actions, CandidateReviewUpdate update) {
@@ -137,7 +210,7 @@ public class MailCandidateCommandService {
   /** Confirms selected candidates using their persisted review values in isolated transactions. */
   public BulkCandidateActionResult bulkConfirm(
       UUID userId, java.util.List<BulkCandidateAction> actions) {
-    return bulk(userId, actions, (id, version) -> confirm(userId, id, version));
+    return bulkConfirm(userId, actions, null, null);
   }
 
   /**
@@ -338,7 +411,12 @@ public class MailCandidateCommandService {
   public record CandidateActionResult(UUID candidateId, String status, long version) {}
 
   /** Explicit candidate/version pair accepted by bulk review actions. */
-  public record BulkCandidateAction(UUID candidateId, long expectedVersion) {}
+  public record BulkCandidateAction(
+      UUID candidateId, long expectedVersion, UUID accountId, UUID categoryId) {
+    public BulkCandidateAction(UUID candidateId, long expectedVersion) {
+      this(candidateId, expectedVersion, null, null);
+    }
+  }
 
   /** Ordered partial outcome response for a bulk action. */
   public record BulkCandidateActionResult(java.util.List<BulkCandidateOutcome> outcomes) {}

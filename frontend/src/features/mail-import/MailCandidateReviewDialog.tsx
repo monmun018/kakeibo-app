@@ -79,7 +79,7 @@ export function MailCandidateReviewDialog({
         amount: formState.amount,
         transactionDate: formState.transactionDate,
         merchant: formState.merchant,
-        accountId: formState.accountId,
+        accountId: formState.accountId!,
         categoryId: formState.categoryId,
         note: formState.note,
       });
@@ -110,7 +110,7 @@ export function MailCandidateReviewDialog({
               amount: formState.amount,
               transactionDate: formState.transactionDate,
               merchant: formState.merchant,
-              accountId: formState.accountId,
+              accountId: formState.accountId!,
               categoryId: formState.categoryId,
               note: formState.note,
             })
@@ -224,7 +224,7 @@ export function MailCandidateReviewDialog({
                         {t("mailImport.detail.account")}
                         <select
                           aria-label={t("mailImport.detail.account")}
-                          value={formState.accountId}
+                          value={formState.accountId || ""}
                           onChange={(event) => update("accountId", event.target.value)}
                           className="mt-1.5 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
                         >

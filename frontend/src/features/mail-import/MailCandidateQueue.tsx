@@ -16,10 +16,12 @@ import {
   listExpenseCategories,
   mailImportErrorMessage,
 } from "./api";
+import { MailCandidateConfirmDialog } from "./MailCandidateConfirmDialog";
 import { MailCandidateDiscardDialog } from "./MailCandidateDiscardDialog";
 import { MailCandidateReviewDialog } from "./MailCandidateReviewDialog";
 import type {
   BulkCandidateOutcome,
+  BulkConfirmOptions,
   CandidateStatus,
   MailCandidate,
   MailCandidatePage,
@@ -48,6 +50,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [discardPending, setDiscardPending] = useState(false);
+  const [confirmPending, setConfirmPending] = useState(false);
   const [singleDiscardCandidate, setSingleDiscardCandidate] = useState<MailCandidate | null>(null);
   const [reviewCandidate, setReviewCandidate] = useState<MailCandidate | null>(null);
   const [accounts, setAccounts] = useState<MailImportAccount[]>([]);
@@ -154,6 +157,16 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
     [current, selected],
   );
 
+  const hasMissingAccount = useMemo(
+    () => selectedCandidates.some((item) => !item.accountId),
+    [selectedCandidates],
+  );
+
+  const totalSelectedAmount = useMemo(
+    () => selectedCandidates.reduce((sum, item) => sum + (Number.isFinite(item.amount) ? item.amount : 0), 0),
+    [selectedCandidates],
+  );
+
   const changeTab = (next: CandidateStatus) => {
     setStatus(next);
     setBack([]);
@@ -213,7 +226,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
           amount: candidate.amount,
           transactionDate: candidate.transactionDate,
           merchant: candidate.merchant,
-          accountId: candidate.accountId,
+          accountId: candidate.accountId!,
           categoryId: candidate.categoryId,
           note: candidate.note,
         });
@@ -229,7 +242,10 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
     }
   };
 
-  const runBulk = async (action: "confirm" | "defer" | "discard") => {
+  const runBulk = async (
+    action: "confirm" | "defer" | "discard",
+    options?: BulkConfirmOptions,
+  ) => {
     if (!selectedCandidates.length || selectedCandidates.length > 50) return;
     const labels = new Map(selectedCandidates.map((item) => [item.id, item.merchant]));
     setBusy(true);
@@ -237,9 +253,32 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
     try {
       const result = await bulkAction(
         action,
-        selectedCandidates.map((item) => ({ candidateId: item.id, expectedVersion: item.version })),
+        selectedCandidates.map((item) => ({
+          candidateId: item.id,
+          expectedVersion: item.version,
+          accountId: item.accountId || undefined,
+          categoryId: item.categoryId || undefined,
+        })),
+        options,
       );
-      notification.success(t("mailImport.queue.bulkComplete"));
+      const succeededCount = result.outcomes.filter((item) => item.status === "SUCCEEDED").length;
+      const failedCount = result.outcomes.filter(
+        (item) => item.status === "FAILED" || item.status === "VERSION_CONFLICT",
+      ).length;
+
+      if (succeededCount === result.outcomes.length) {
+        notification.success(t("mailImport.queue.bulkSuccess", { count: succeededCount }));
+      } else if (succeededCount > 0) {
+        notification.warning(
+          t("mailImport.queue.bulkPartialSuccess", {
+            succeeded: succeededCount,
+            failed: failedCount,
+          }),
+        );
+      } else {
+        notification.error(t("mailImport.queue.bulkFailed", { count: failedCount }));
+      }
+
       setBack([]);
       await load(status, undefined);
       setOutcomes(
@@ -318,7 +357,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
                 <Button
                   loading={busy}
                   disabled={!selectedCandidates.length}
-                  onClick={() => void runBulk("confirm")}
+                  onClick={() => setConfirmPending(true)}
                 >
                   {t("mailImport.queue.confirm", { count: selectedCandidates.length })}
                 </Button>
@@ -443,7 +482,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
                         </label>
                         <select
                           aria-label={`${t("mailImport.detail.account")} (${item.merchant})`}
-                          value={item.accountId}
+                          value={item.accountId || ""}
                           onChange={(e) => handleAccountChange(item.id, e.target.value)}
                           className="h-9 w-full rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 text-[13px] text-[var(--color-text-strong)]"
                         >
@@ -663,6 +702,23 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
         />
       ) : null}
 
+      {/* Bulk Confirm Dialog */}
+      {confirmPending ? (
+        <MailCandidateConfirmDialog
+          selectedCount={selectedCandidates.length}
+          totalAmount={totalSelectedAmount}
+          hasMissingAccount={hasMissingAccount}
+          accounts={accounts}
+          categories={categories}
+          busy={busy}
+          onCancel={() => setConfirmPending(false)}
+          onConfirm={(options) => {
+            setConfirmPending(false);
+            void runBulk("confirm", options);
+          }}
+        />
+      ) : null}
+
       {/* Bulk Discard Dialog */}
       {discardPending ? (
         <MailCandidateDiscardDialog
@@ -757,7 +813,7 @@ function CandidateRow({
         {isReviewable ? (
           <select
             aria-label={`${t("mailImport.detail.account")} (${item.merchant})`}
-            value={item.accountId}
+            value={item.accountId || ""}
             onChange={(e) => onAccountChange(e.target.value)}
             className="h-8 w-full rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 text-[12px] text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
           >

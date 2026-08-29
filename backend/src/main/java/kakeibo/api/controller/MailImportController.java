@@ -214,7 +214,9 @@ public class MailImportController {
       @AuthenticationPrincipal UserPrincipal principal,
       @Valid @RequestBody BulkCandidateRequest request) {
     requireBulkLimit(request);
-    return bulkResponse(candidates.bulkConfirm(principal.id(), actions(request)));
+    return bulkResponse(
+        candidates.bulkConfirm(
+            principal.id(), actions(request), request.accountId(), request.categoryId()));
   }
 
   @PostMapping("/candidates/bulk-defer")
@@ -248,7 +250,10 @@ public class MailImportController {
         .map(
             action ->
                 new MailCandidateCommandService.BulkCandidateAction(
-                    action.candidateId(), action.expectedVersion()))
+                    action.candidateId(),
+                    action.expectedVersion(),
+                    action.accountId(),
+                    action.categoryId()))
         .toList();
   }
 

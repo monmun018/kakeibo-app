@@ -87,11 +87,24 @@ public final class MailImportDtos {
 
   /** Identifies one bulk candidate action and its optimistic-lock version. */
   public record BulkCandidateAction(
-      @NotNull UUID candidateId, @NotNull @PositiveOrZero Long expectedVersion) {}
+      @NotNull UUID candidateId,
+      @NotNull @PositiveOrZero Long expectedVersion,
+      UUID accountId,
+      UUID categoryId) {
+    public BulkCandidateAction(UUID candidateId, Long expectedVersion) {
+      this(candidateId, expectedVersion, null, null);
+    }
+  }
 
   /** Bounds a bulk lifecycle request to explicit candidate/version pairs. */
   public record BulkCandidateRequest(
-      @NotNull @Size(min = 1, max = 50) List<@Valid BulkCandidateAction> actions) {}
+      @NotNull @Size(min = 1, max = 50) List<@Valid BulkCandidateAction> actions,
+      UUID accountId,
+      UUID categoryId) {
+    public BulkCandidateRequest(List<@Valid BulkCandidateAction> actions) {
+      this(actions, null, null);
+    }
+  }
 
   /** Returns ordered results for a partial-success bulk action. */
   public record BulkCandidateResponse(List<BulkCandidateOutcomeResponse> outcomes) {}
