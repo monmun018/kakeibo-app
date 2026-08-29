@@ -542,6 +542,60 @@ class AgyWorkerContractTests(unittest.TestCase):
                 self.assertEqual(int(signal_path.read_text()), cancellation_signal)
                 self.wait_for_process_termination(child_pid)
 
+    def test_ignores_repeated_cancellation_signals_during_cleanup(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            (
+                provider,
+                _child_script,
+                child_pid_path,
+                _provider_pid_path,
+                _signal_path,
+            ) = self.write_stubborn_provider(temporary_directory)
+            request = self.write_request(temporary_directory)
+            logs_directory = Path(temporary_directory) / "logs"
+            command = [
+                str(WRAPPER),
+                "run",
+                "--input",
+                str(request),
+                "--worker-command",
+                provider,
+                "--logs-dir",
+                str(logs_directory),
+            ]
+            process = subprocess.Popen(
+                command,
+                cwd=WORKTREE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                start_new_session=True,
+            )
+            child_pid = None
+
+            try:
+                time.sleep(0.2)
+                child_pid = self.read_pid(child_pid_path)
+                process.send_signal(signal.SIGTERM)
+                process.send_signal(signal.SIGINT)
+                _stdout, stderr = process.communicate(timeout=4)
+            finally:
+                if process.poll() is None:
+                    os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+                    process.communicate()
+                if child_pid is None and child_pid_path.exists():
+                    child_pid = int(child_pid_path.read_text())
+                if child_pid is not None:
+                    self.kill_pid_group(child_pid)
+
+            self.assertIn(
+                process.returncode,
+                {128 + signal.SIGTERM, 128 + signal.SIGINT},
+                stderr,
+            )
+            self.assertNotIn("Traceback", stderr)
+            self.wait_for_process_termination(child_pid)
+
     def test_creates_required_log_directory_and_passes_it_to_provider(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             provider = self.write_provider(temporary_directory)
