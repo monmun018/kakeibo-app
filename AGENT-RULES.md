@@ -16,7 +16,7 @@ Every non-trivial change follows this lifecycle, with the Issue and Kakeibo Proj
 2. Add the Issue to the Kakeibo Project and set the item to `In progress` before implementation begins.
 3. Implement in the approved isolated worktree, either directly in Codex, with native skills, or through the optional bounded worker path.
 4. Record meaningful progress on the Issue. At minimum, each progress comment includes `Status`, `Changes`, `Verification`, and `Risks/Blockers` (use `None` when there are none).
-5. Open a pull request that references the Issue with the exact closing syntax `Closes #<issue-number>`, then set the Project item to `In review`.
+5. Prepare and open a pull request that references the Issue with the exact closing syntax `Closes #<issue-number>`; when the PR is opened or review is requested, set the Project item to `In review`.
 6. After merge, confirm the Issue is closed by the pull request and set the Project item to `Done` (or the repository's equivalent completed status). If the Issue did not close automatically, close it after confirming the merged result.
 
 Every workflow milestone and every material change must be logged on the corresponding GitHub Issue, including status transitions, implementation progress, verification, review findings, fixes, blockers, and merge/closure confirmation. Issue #106 is the current record for this workflow. At minimum, each such Issue comment includes `Status`, `Changes`, `Verification`, and `Risks/Blockers` (use `None` when there are none). The Project status must not be used as a substitute for Issue detail, and chat or worker output must not become a competing source of truth. When implementation is blocked, document the blocker in the Issue and leave the Project item in the status that accurately reflects the work.
@@ -43,7 +43,7 @@ Codex MAY implement directly for any task whose ownership, risk, or size makes t
 
 ## 5. Task decomposition rules
 
-Codex MUST decompose a larger change into independently implementable, verifiable, reviewable, and retryable worker jobs. Each job SHOULD specify:
+When the optional worker path is selected, Codex MUST decompose a larger change into independently implementable, verifiable, reviewable, and retryable worker jobs. Each job SHOULD specify:
 
 - one objective;
 - its explicit worktree path;
@@ -101,7 +101,7 @@ The repository wrapper boundary is:
 tools/agy-worker run --input <request-file> --worker-command <provider-command> --logs-dir <logs-directory>
 ```
 
-Use this wrapper only when the optional worker path is selected. The request file, provider command, absolute workspace, and logs directory are explicit operational paths for every worker run; `--logs-dir` is required and must not be omitted. Resolve the wrapper in this order: the repository's `tools/agy-worker`; a project-configured path; `agy-worker` from `PATH`; or a known local development path explicitly configured for the environment. The local development executable `$HOME/dev/tools/antigravity-worker/bin/agy-worker.mjs` is an optional development fallback, never a portable hardcoded requirement. Resolve `agy` or its configured provider executable independently; never silently invent either path. If the wrapper or provider command is missing, report the environment limitation in the Issue and task report; do not treat it as an implementation failure and do not silently switch to an undocumented command.
+Use this Bash wrapper only when the optional worker path is selected; Bash and Python 3 are runtime prerequisites. The request file, provider command, absolute workspace, and logs directory are explicit operational paths for every worker run; `--logs-dir` is required and must not be omitted. Resolve the wrapper in this order: the repository's `tools/agy-worker`; a project-configured path; `agy-worker` from `PATH`; or a known local development path explicitly configured for the environment. The local development executable `$HOME/dev/tools/antigravity-worker/bin/agy-worker.mjs` is an optional development fallback, never a portable hardcoded requirement. Resolve `agy` or its configured provider executable independently; never silently invent either path. If the wrapper or provider command is missing, report the environment limitation in the Issue and task report; do not treat it as an implementation failure and do not silently switch to an undocumented command.
 
 Repository files, request metadata, provider command arguments, and logs must not contain secrets. Do not place tokens, passwords, private keys, credentials, or other secret material in any of those surfaces; use the configured environment or secret store instead.
 

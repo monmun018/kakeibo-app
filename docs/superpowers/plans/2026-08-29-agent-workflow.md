@@ -4,9 +4,9 @@
 
 **Goal:** Make GitHub Issue + Kakeibo Project the source of truth for development work, make AGY worker management optional, and provide a repository-owned AGY wrapper with enforceable PR linkage.
 
-**Architecture:** Keep orchestration policy in `AGENT-RULES.md`, with Issue/Project state and issue comments as the lifecycle record. Add a dependency-free POSIX launcher at `tools/agy-worker` that validates the documented JSON request before delegating to an explicitly supplied provider command; add small, locally testable helpers for PR linkage validation and a PR checklist template.
+**Architecture:** Keep orchestration policy in `AGENT-RULES.md`, with Issue/Project state and issue comments as the lifecycle record. Add a dependency-free Bash launcher at `tools/agy-worker` that validates the documented JSON request before delegating to an explicitly supplied provider command; add small, locally testable helpers for PR linkage validation and a PR checklist template.
 
-**Tech Stack:** POSIX shell, Python 3 standard library, Markdown, GitHub CLI for Project operations.
+**Tech Stack:** Bash, Python 3 standard library, Markdown, GitHub CLI for Project operations.
 
 **Spec:** GitHub Issue #106 and its acceptance criteria.
 
@@ -90,7 +90,7 @@
 
 - [ ] **Step 3: Implement the dependency-free wrapper**
 
-  Use strict shell options, resolve repository-relative paths, validate JSON through Python 3 standard library code, reject implicit provider lookup, pass through the explicit provider exit status, and write redacted diagnostic logs to the required `--logs-dir`.
+  Use strict Bash options, resolve repository-relative paths, validate JSON through Python 3 standard library code, reject implicit provider lookup, pass through the explicit provider exit status, and write redacted diagnostic logs to the required `--logs-dir`.
 
 - [ ] **Step 4: Run the focused tests to verify the contract**
 
@@ -185,7 +185,7 @@
 
 - [ ] **Step 4: Move the Project item to `In review`**
 
-  Set the Issue #106 Project item to the exact `In review` status before opening the PR.
+  Set the Issue #106 Project item to the exact `In review` status when the PR is opened or review is requested.
 
 - [ ] **Step 5: Open the PR**
 

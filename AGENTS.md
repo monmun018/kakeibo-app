@@ -56,7 +56,8 @@ conventions, testing, and repository-specific constraints.
 
 Use the GitHub Issue and Kakeibo Project item as the workflow source of truth:
 set the Project item to `In progress` before coding, record progress on the Issue,
-open a PR with `Closes #<issue-number>`, set the item to `In review`, and confirm
+open a PR with `Closes #<issue-number>`, set the item to `In review` when review
+is requested, and confirm
 the merged Issue/Project state is closed/`Done`. Log every milestone and material
 change on the corresponding Issue; Issue #106 is the current workflow record.
 
