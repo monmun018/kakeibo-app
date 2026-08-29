@@ -29,9 +29,7 @@ import {
 } from "../lib/navigation";
 import { MobileBottomNavigation } from "./mobile-bottom-navigation";
 import { sidebarPreferenceCookie, SIDEBAR_PREFERENCE_KEY } from "../lib/sidebar-preference";
-import { ViewModeProvider } from "../hooks/use-view-mode";
 import { NotificationBell } from "./notification-center/NotificationBell";
-import { ViewModeToggle } from "./view-mode-toggle";
 import { useHeaderStore } from "../stores/header-store";
 import { clearQueryCache } from "../lib/query-client";
 import { navigateToLogin } from "../lib/bff-navigation";
@@ -296,7 +294,6 @@ function Sidebar({
       <div className={`flex-1 overflow-y-auto ${collapsed ? "px-2 py-4" : "px-4 py-4"}`}>
         <div className={`mb-3 flex flex-col gap-2 ${collapsed ? "items-center" : ""}`}>
           <NotificationBell collapsed={collapsed} />
-          <ViewModeToggle collapsed={collapsed} />
         </div>
 
         <nav className="space-y-1.5" aria-label={t("shell.primaryNavigation")}>
@@ -543,18 +540,16 @@ export function AppShell({
   };
 
   return (
-    <ViewModeProvider>
-      <ShellFrame
-        pathname={pathname}
-        sidebarCollapsed={sidebarCollapsed}
-        sidebarReady={sidebarReady}
-        sidebarTransitionsEnabled={sidebarTransitionsEnabled}
-        onToggleCollapsed={toggleSidebar}
-        logout={logout}
-        logoutPending={logoutPending}
-      >
-        {children}
-      </ShellFrame>
-    </ViewModeProvider>
+    <ShellFrame
+      pathname={pathname}
+      sidebarCollapsed={sidebarCollapsed}
+      sidebarReady={sidebarReady}
+      sidebarTransitionsEnabled={sidebarTransitionsEnabled}
+      onToggleCollapsed={toggleSidebar}
+      logout={logout}
+      logoutPending={logoutPending}
+    >
+      {children}
+    </ShellFrame>
   );
 }
