@@ -19,7 +19,7 @@ Every non-trivial change follows this lifecycle, with the Issue and Kakeibo Proj
 5. Open a pull request that references the Issue with the exact closing syntax `Closes #<issue-number>`, then set the Project item to `In review`.
 6. After merge, confirm the Issue is closed by the pull request and set the Project item to `Done` (or the repository's equivalent completed status). If the Issue did not close automatically, close it after confirming the merged result.
 
-The Project status must not be used as a substitute for Issue detail, and chat or worker output must not become a competing source of truth. When implementation is blocked, document the blocker in the Issue and leave the Project item in the status that accurately reflects the work.
+Every workflow milestone and every material change must be logged on the corresponding GitHub Issue, including status transitions, implementation progress, verification, review findings, fixes, blockers, and merge/closure confirmation. Issue #106 is the current record for this workflow. At minimum, each such Issue comment includes `Status`, `Changes`, `Verification`, and `Risks/Blockers` (use `None` when there are none). The Project status must not be used as a substitute for Issue detail, and chat or worker output must not become a competing source of truth. When implementation is blocked, document the blocker in the Issue and leave the Project item in the status that accurately reflects the work.
 
 ## 3. Role ownership
 
@@ -98,14 +98,16 @@ Worker-reported `filesChanged` is advisory. Git is the source of truth for resul
 The repository wrapper boundary is:
 
 ```text
-tools/agy-worker run --input <file> --worker-command <path> [--logs-dir <path>]
+tools/agy-worker run --input <request-file> --worker-command <provider-command> --logs-dir <logs-directory>
 ```
 
-Use this wrapper only when the optional worker path is selected. Resolve it in this order: the repository's `tools/agy-worker`; a project-configured path; `agy-worker` from `PATH`; or a known local development path explicitly configured for the environment. The local development executable `$HOME/dev/tools/antigravity-worker/bin/agy-worker.mjs` is an optional development fallback, never a portable hardcoded requirement. Resolve `agy` or its configured provider executable independently; never silently invent either path. If the wrapper or provider command is missing, report the environment limitation in the Issue and task report; do not treat it as an implementation failure and do not silently switch to an undocumented command.
+Use this wrapper only when the optional worker path is selected. The request file, provider command, absolute workspace, and logs directory are explicit operational paths for every worker run; `--logs-dir` is required and must not be omitted. Resolve the wrapper in this order: the repository's `tools/agy-worker`; a project-configured path; `agy-worker` from `PATH`; or a known local development path explicitly configured for the environment. The local development executable `$HOME/dev/tools/antigravity-worker/bin/agy-worker.mjs` is an optional development fallback, never a portable hardcoded requirement. Resolve `agy` or its configured provider executable independently; never silently invent either path. If the wrapper or provider command is missing, report the environment limitation in the Issue and task report; do not treat it as an implementation failure and do not silently switch to an undocumented command.
 
-The wrapper accepts a JSON `WorkerRequest` through the input file and is the integration boundary for worker execution. Its stable request fields are `operation`, `task`, absolute `workspace`, optional `acceptanceCriteria`, optional positive `timeoutMs`, and optional non-secret `metadata`. The wrapper result status is handled as described in the worker-result section; raw provider output and logs are diagnostic only.
+Repository files, request metadata, provider command arguments, and logs must not contain secrets. Do not place tokens, passwords, private keys, credentials, or other secret material in any of those surfaces; use the configured environment or secret store instead.
 
-Construct a JSON `WorkerRequest` with `operation`, `task`, absolute `workspace`, optional `acceptanceCriteria`, optional positive `timeoutMs`, and optional non-secret `metadata`.
+The wrapper accepts a JSON `WorkerRequest` through the explicit request file and is the integration boundary for worker execution. Its stable request fields are `operation`, `task`, absolute `workspace`, optional `acceptanceCriteria`, optional positive `timeoutMs`, and optional non-secret `metadata`; metadata remains subject to the prohibition above. The wrapper result status is handled as described in the worker-result section; raw provider output and logs are diagnostic only.
+
+Construct a JSON `WorkerRequest` with `operation`, `task`, absolute `workspace`, optional `acceptanceCriteria`, optional positive `timeoutMs`, and optional non-secret `metadata`. Pass the provider executable as the explicit `--worker-command` value and a dedicated explicit logs directory as the required `--logs-dir` value.
 
 ```json
 {
