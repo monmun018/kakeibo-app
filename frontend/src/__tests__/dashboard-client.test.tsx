@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
+import { NotificationProvider } from "../components/notification-provider";
 import { AppShell } from "../components/app-shell";
 import { QueryProvider } from "../components/query-provider";
 import { getQueryClient } from "../lib/query-client";
@@ -164,9 +165,11 @@ function renderDashboard() {
   return render(
     <QueryProvider>
       <I18nProvider>
-        <AppShell>
-          <DashboardClient />
-        </AppShell>
+        <NotificationProvider>
+          <AppShell>
+            <DashboardClient />
+          </AppShell>
+        </NotificationProvider>
       </I18nProvider>
     </QueryProvider>,
   );
@@ -231,6 +234,70 @@ describe("DashboardClient with React Query & Top Header Slot", () => {
     expect(within(budgets).getAllByText("Over").length).toBeGreaterThan(0);
     expect(within(budgets).getAllByText("Warning").length).toBeGreaterThan(0);
     expect(screen.getByText("Uncategorized")).toBeInTheDocument();
+  });
+
+  it("opens and edits a recent transaction in the shared review surface", async () => {
+    let transaction = {
+      transactionId: "tx1",
+      type: "expense" as const,
+      amount: 100,
+      currency: "VND",
+      txnDate: "2026-07-02",
+      accountId: "a",
+      categoryId: "food",
+      note: "Lunch",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+      if (url.includes("/api/bff/transactions/tx1") && method === "PATCH") {
+        const parsed = JSON.parse(String(init?.body || "{}"));
+        transaction = { ...transaction, ...parsed };
+        return new Response(
+          JSON.stringify({ transactionId: "tx1", commandKey: "cmd-1", acceptedAt: "2026-07-02T00:00:00Z" }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(JSON.stringify({ items: [transaction], page: 0, size: 6, total: 1 }), { status: 200 });
+      }
+      if (url.includes("/api/bff/categories")) {
+        return new Response(JSON.stringify([{ id: "food", name: "Food", type: "expense" }]), { status: 200 });
+      }
+      if (url.includes("/api/bff/reports/net-worth")) {
+        return new Response(
+          JSON.stringify({
+            baseCurrency: "VND",
+            total: 1000,
+            accounts: [{ accountId: "a", name: "Cash", currency: "VND" }],
+          }),
+          { status: 200 },
+        );
+      }
+      const key = Object.keys(responses).find((candidate) => url.startsWith(candidate));
+      return new Response(JSON.stringify(key ? responses[key] : {}), { status: key ? 200 : 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderDashboard();
+
+    const recentRow = await screen.findByRole("button", { name: /open transaction.*food|mở giao dịch.*food/i });
+    await user.click(recentRow);
+
+    const reviewSurface = await screen.findByRole("dialog");
+    expect(within(reviewSurface).getByRole("heading", { name: /transaction details|chi tiết giao dịch/i })).toBeInTheDocument();
+    await user.click(within(reviewSurface).getByRole("button", { name: /edit|sửa/i }));
+
+    const editor = within(reviewSurface).getByTestId("transaction-editor-form");
+    fireEvent.change(within(editor).getByLabelText(/^note$/i), { target: { value: "Lunch updated" } });
+    await user.click(within(editor).getByRole("button", { name: /save changes|lưu/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("dialog")).toHaveLength(1);
+      expect(screen.queryByTestId("transaction-editor-form")).not.toBeInTheDocument();
+      expect(within(screen.getByRole("dialog")).getByText("Lunch updated")).toBeInTheDocument();
+    });
   });
 
   it("reloads data with exact selected-month bounds when switching month", async () => {

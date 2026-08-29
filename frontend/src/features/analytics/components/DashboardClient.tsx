@@ -16,9 +16,11 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { AddTransactionButton } from "../../../components/add-transaction-button";
 import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
+import { useNotification } from "../../../components/notification-provider";
 import { formatCompactMoney, formatMoney } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { extractErrorMessage, type Translate } from "../../../lib/api-error";
+import { createTransactionFormSchema } from "../../../lib/form-schemas";
 import { MonthNavigator } from "../../../components/ui/month-navigator";
 import { TransactionRow } from "../../../components/ui/transaction-row";
 import { BudgetProgress } from "../../../components/ui/budget-progress";
@@ -33,8 +35,17 @@ import {
 } from "../dashboard-overview-model";
 import { useDashboardData } from "../queries";
 import { CategoryRanking } from "./CategoryRanking";
-import { listTransactions, TransactionScopedReviewSurface } from "../../transactions";
-import type { BudgetResponse, DashboardData } from "../model";
+import {
+  listTransactions,
+  TransactionEditorForm,
+  TransactionScopedReviewSurface,
+  useUpdateTransactionMutation,
+} from "../../transactions";
+import type { TransactionFormErrors, TransactionFormModel } from "../../transactions";
+import type { BudgetResponse, DashboardData, TransactionResponse } from "../model";
+import type { Transaction } from "../../transactions";
+import type { AccountOption } from "../../accounts";
+import type { CategoryOption } from "../../categories";
 
 function toMonthKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
@@ -54,6 +65,39 @@ function friendlyDate(raw: string, locale: string) {
 
 function amount(value: number, currency: string) {
   return formatMoney(value, currency);
+}
+
+function mapDashboardTransaction(transaction: TransactionResponse): Transaction {
+  return {
+    transactionId: transaction.transactionId,
+    type: transaction.type,
+    amount: transaction.amount,
+    currency: transaction.currency,
+    txnDate: transaction.txnDate,
+    accountId: transaction.accountId,
+    toAccountId: transaction.toAccountId ?? undefined,
+    categoryId: transaction.categoryId ?? undefined,
+    note: transaction.note ?? undefined,
+  };
+}
+
+function toTransactionEditorForm(transaction: Transaction): TransactionFormModel {
+  return {
+    type: transaction.type,
+    accountId: transaction.accountId,
+    toAccountId: transaction.toAccountId ?? "",
+    categoryId: transaction.categoryId ?? "",
+    amount: String(Math.abs(transaction.amount)),
+    txnDate: transaction.txnDate,
+    note: transaction.note ?? "",
+  };
+}
+
+function generateCommandKey(prefix: string) {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
 }
 
 function Card({ children, className = "", ...props }: React.HTMLAttributes<HTMLElement>) {
@@ -367,7 +411,17 @@ function BudgetOverview({
   );
 }
 
-function RecentTransactions({ data, locale, t }: { data: DashboardData; locale: string; t: Translate }) {
+function RecentTransactions({
+  data,
+  locale,
+  t,
+  onSelectTransaction,
+}: {
+  data: DashboardData;
+  locale: string;
+  t: Translate;
+  onSelectTransaction: (transaction: Transaction) => void;
+}) {
   const categoryName = (id?: string | null) =>
     id
       ? (data.categories.find((category) => category.id === id)?.name ?? t("dashboardOverview.uncategorized"))
@@ -401,22 +455,27 @@ function RecentTransactions({ data, locale, t }: { data: DashboardData; locale: 
               transaction.type === "transfer"
                 ? t("dashboardOverview.transfer")
                 : categoryName(transaction.categoryId);
+            const signedAmount = `${transaction.type === "income" ? "+" : transaction.type === "expense" ? "-" : ""}${amount(Math.abs(finite(transaction.amount)), transaction.currency)}`;
             return (
-              <Link key={transaction.transactionId} href="/transactions" className="block">
-                <TransactionRow
-                  tone={transaction.type}
-                  density="compact"
-                  leading={<Icon className="h-4 w-4" />}
-                  title={label}
-                  subtitle={
-                    <>
-                      {friendlyDate(transaction.txnDate, locale)}
-                      {transaction.note ? ` · ${transaction.note}` : ""}
-                    </>
-                  }
-                  amount={`${transaction.type === "income" ? "+" : transaction.type === "expense" ? "-" : ""}${amount(Math.abs(finite(transaction.amount)), transaction.currency)}`}
-                />
-              </Link>
+              <TransactionRow
+                key={transaction.transactionId}
+                tone={transaction.type}
+                density="compact"
+                leading={<Icon className="h-4 w-4" />}
+                title={label}
+                subtitle={
+                  <>
+                    {friendlyDate(transaction.txnDate, locale)}
+                    {transaction.note ? ` · ${transaction.note}` : ""}
+                  </>
+                }
+                amount={signedAmount}
+                ariaLabel={t("transactions.review.openItem", {
+                  title: label,
+                  amount: signedAmount,
+                })}
+                onActivate={() => onSelectTransaction(mapDashboardTransaction(transaction))}
+              />
             );
           })}
         </div>
@@ -453,6 +512,7 @@ function DashboardCardsSkeleton() {
 
 export function DashboardClient() {
   const { lang, t } = useI18n();
+  const notification = useNotification();
   const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
   const now = useMemo(() => new Date(), []);
   const maxMonth = useMemo(() => toMonthKey(now), [now]);
@@ -462,6 +522,32 @@ export function DashboardClient() {
   const { data, isLoading, isError, error } = useDashboardData(month, range);
 
   const [selectedCategory, setSelectedCategory] = useState<CategoryRankingItem | null>(null);
+  const [recentReviewTxn, setRecentReviewTxn] = useState<Transaction | null>(null);
+  const [selectedReviewTxn, setSelectedReviewTxn] = useState<Transaction | null>(null);
+  const [editingTxn, setEditingTxn] = useState<Transaction | null>(null);
+  const [editForm, setEditForm] = useState<TransactionFormModel>({
+    type: "expense",
+    accountId: "",
+    toAccountId: "",
+    categoryId: "",
+    amount: "",
+    txnDate: "",
+    note: "",
+  });
+  const [editErrors, setEditErrors] = useState<TransactionFormErrors>({});
+  const [editError, setEditError] = useState<string | null>(null);
+  const updateMutation = useUpdateTransactionMutation();
+
+  const transactionFormSchema = useMemo(
+    () =>
+      createTransactionFormSchema({
+        accountRequired: t("transactions.errors.accountRequired"),
+        amountInvalid: t("transactions.errors.amountInvalid"),
+        categoryRequired: t("transactions.errors.categoryRequired"),
+        toAccountRequired: t("transactions.errors.toAccountRequired"),
+      }),
+    [t],
+  );
 
   const categoryTxnsQuery = useQuery({
     queryKey: [
@@ -497,6 +583,123 @@ export function DashboardClient() {
     params.set("type", "expense");
     return `/transactions?${params.toString()}`;
   }, [selectedCategory, range.from, range.to]);
+
+  const dashboardAccounts = useMemo<AccountOption[]>(
+    () =>
+      (data?.netWorth.accounts ?? [])
+        .map((account) => {
+          const id = account.accountId ?? account.id;
+          if (!id || !account.name) return null;
+          return { id, name: account.name, currency: account.currency ?? "" };
+        })
+        .filter((account): account is AccountOption => account !== null),
+    [data?.netWorth.accounts],
+  );
+
+  const dashboardCategories = useMemo<CategoryOption[]>(
+    () =>
+      (data?.categories ?? []).map((category) => ({
+        ...category,
+        color: category.color ?? undefined,
+      })),
+    [data?.categories],
+  );
+
+  const recentReviewCollection = useMemo(() => {
+    if (!recentReviewTxn || !data) return [];
+    const refreshed = data.transactions.find(
+      (transaction) => transaction.transactionId === recentReviewTxn.transactionId,
+    );
+    return [refreshed ? mapDashboardTransaction(refreshed) : recentReviewTxn];
+  }, [data, recentReviewTxn]);
+
+  const reviewTransactions = selectedCategory
+    ? categoryTxnsQuery.data?.items ?? []
+    : recentReviewCollection;
+
+  const clearEditState = () => {
+    setEditingTxn(null);
+    setEditErrors({});
+    setEditError(null);
+  };
+
+  const openCategoryReview = (category: CategoryRankingItem) => {
+    setRecentReviewTxn(null);
+    setSelectedReviewTxn(null);
+    setSelectedCategory(category);
+  };
+
+  const openRecentReview = (transaction: Transaction) => {
+    setSelectedCategory(null);
+    setRecentReviewTxn(transaction);
+    setSelectedReviewTxn(transaction);
+  };
+
+  const closeReview = () => {
+    clearEditState();
+    setSelectedCategory(null);
+    setRecentReviewTxn(null);
+    setSelectedReviewTxn(null);
+  };
+
+  const openTransactionEdit = (transaction: Transaction) => {
+    setEditingTxn(transaction);
+    setEditForm(toTransactionEditorForm(transaction));
+    setEditErrors({});
+    setEditError(null);
+  };
+
+  const saveTransactionEdit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingTxn || updateMutation.isPending) return;
+
+    // Step 1: Validate the shared editor model and keep field errors beside their inputs.
+    setEditErrors({});
+    setEditError(null);
+
+    const validation = transactionFormSchema.safeParse(editForm);
+    if (!validation.success) {
+      const nextErrors: TransactionFormErrors = {};
+      for (const issue of validation.error.issues) {
+        const field = issue.path[0];
+        if (field === "amount" || field === "accountId" || field === "toAccountId" || field === "categoryId") {
+          nextErrors[field] = issue.message;
+        }
+      }
+      setEditErrors(nextErrors);
+      setEditError(t("transactions.errors.saveFailed"));
+      return;
+    }
+
+    try {
+      // Step 2: Resolve the account currency from the same dashboard snapshot used by the review surface.
+      const account = dashboardAccounts.find((item) => item.id === editForm.accountId);
+      if (!account) throw new Error(t("transactions.errors.accountCurrencyMissing"));
+
+      // Step 3: Submit through the shared mutation so dashboard, list, calendar, and budget caches refresh.
+      await updateMutation.mutateAsync({
+        transactionId: editingTxn.transactionId,
+        data: {
+          commandKey: generateCommandKey("update"),
+          type: editForm.type,
+          accountId: editForm.accountId,
+          toAccountId: editForm.type === "transfer" ? editForm.toAccountId : null,
+          categoryId: editForm.type === "transfer" ? null : editForm.categoryId || null,
+          currency: account.currency.trim().toUpperCase(),
+          amount: Number(editForm.amount),
+          txnDate: editForm.txnDate,
+          note: editForm.note || null,
+        },
+      });
+
+      // Step 4: Keep the review scope open, but return from edit mode to its collection.
+      clearEditState();
+      setSelectedReviewTxn(null);
+      notification.success(t("transactions.updated"));
+    } catch (err: unknown) {
+      setEditError(extractErrorMessage(err, t) || t("transactions.errors.saveFailed"));
+    }
+  };
 
   usePageHeader(
     {
@@ -544,33 +747,61 @@ export function DashboardClient() {
           data={data}
           currency={currency}
           t={t}
-          onSelectCategory={setSelectedCategory}
+          onSelectCategory={openCategoryReview}
           selectedCategoryId={selectedCategory?.id}
         />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_1.3fr]">
         <BudgetOverview budgets={data.budgets} currency={currency} t={t} />
-        <RecentTransactions data={data} locale={locale} t={t} />
+        <RecentTransactions data={data} locale={locale} t={t} onSelectTransaction={openRecentReview} />
       </div>
 
       <TransactionScopedReviewSurface
-        isOpen={Boolean(selectedCategory)}
-        onClose={() => setSelectedCategory(null)}
-        title={selectedCategory ? selectedCategory.name : ""}
+        isOpen={Boolean(selectedCategory || recentReviewTxn)}
+        onClose={closeReview}
+        title={selectedCategory?.name ?? t("dashboardOverview.recentTransactions")}
         description={
           selectedCategory
             ? `${month} · ${amount(selectedCategory.amount, currency)} (${Math.round(selectedCategory.share * 100)}%)`
-            : undefined
+            : recentReviewTxn
+              ? t("transactions.review.title")
+              : undefined
         }
-        transactions={categoryTxnsQuery.data?.items ?? []}
-        isLoading={categoryTxnsQuery.isLoading}
-        isError={categoryTxnsQuery.isError}
-        errorMessage={categoryTxnsQuery.error ? extractErrorMessage(categoryTxnsQuery.error, t) : null}
+        transactions={reviewTransactions}
+        selectedTransaction={selectedReviewTxn}
+        onSelectTransaction={setSelectedReviewTxn}
+        editingTransaction={editingTxn}
+        editContent={
+          editingTxn ? (
+            <TransactionEditorForm
+              form={editForm}
+              setForm={setEditForm}
+              accounts={dashboardAccounts}
+              categories={dashboardCategories}
+              preserveCategoryId={editingTxn.categoryId}
+              errors={editErrors}
+              errorMessage={editError}
+              submitting={updateMutation.isPending}
+              onSubmit={saveTransactionEdit}
+              onCancel={clearEditState}
+              submitLabel={t("transactions.buttons.save")}
+              submittingLabel={t("common.saving")}
+            />
+          ) : null
+        }
+        isLoading={Boolean(selectedCategory) && categoryTxnsQuery.isLoading}
+        isError={Boolean(selectedCategory) && categoryTxnsQuery.isError}
+        errorMessage={
+          selectedCategory && categoryTxnsQuery.error
+            ? extractErrorMessage(categoryTxnsQuery.error, t)
+            : null
+        }
         onRetry={() => categoryTxnsQuery.refetch()}
-        totalCount={categoryTxnsQuery.data?.total}
+        totalCount={selectedCategory ? categoryTxnsQuery.data?.total : recentReviewCollection.length}
         isPartialResult={Boolean(
-          categoryTxnsQuery.data &&
+          selectedCategory &&
+            categoryTxnsQuery.data &&
             categoryTxnsQuery.data.total > (categoryTxnsQuery.data.items?.length ?? 0),
         )}
         currency={currency}
@@ -588,6 +819,7 @@ export function DashboardClient() {
           return match?.name || id;
         }}
         viewAllHref={categoryViewAllHref}
+        onEdit={openTransactionEdit}
       />
     </div>
   );

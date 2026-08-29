@@ -18,6 +18,8 @@ import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { TransactionsFilter } from "./components/TransactionsFilter";
 import { TransactionScopedReviewSurface } from "./components/TransactionScopedReviewSurface";
+import { TransactionEditorForm } from "./components/TransactionEditorForm";
+import type { TransactionFormErrors, TransactionFormModel } from "./components/TransactionFormFields";
 import {
   getPostingStatusLabel,
   hasActiveTransactionFilters,
@@ -31,6 +33,7 @@ import { TransactionRow } from "../../components/ui/transaction-row";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { extractErrorMessage } from "../../lib/api-error";
 import { parseDateKey, shiftDateKey, toDateInputValue } from "../../lib/date-utils";
+import { createTransactionFormSchema } from "../../lib/form-schemas";
 import { type AccountOption, useAccounts } from "../accounts";
 import { type CategoryOption, useCategories } from "../categories";
 import {
@@ -54,6 +57,18 @@ function toInputDate(value?: string) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "";
   return toDateInputValue(d);
+}
+
+function toEditorForm(transaction: Transaction): TransactionFormModel {
+  return {
+    type: transaction.type,
+    accountId: transaction.accountId || "",
+    toAccountId: transaction.toAccountId || "",
+    categoryId: transaction.categoryId || "",
+    amount: String(Math.abs(transaction.amount ?? 0)),
+    txnDate: toInputDate(transaction.txnDate),
+    note: transaction.note || "",
+  };
 }
 
 function generateCommandKey(prefix: string) {
@@ -236,7 +251,19 @@ export function TransactionsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Transaction | null>(null);
+  const [editForm, setEditForm] = useState<TransactionFormModel>({
+    type: "expense",
+    accountId: "",
+    toAccountId: "",
+    categoryId: "",
+    amount: "",
+    txnDate: currentDateInput(),
+    note: "",
+  });
+  const [editErrors, setEditErrors] = useState<TransactionFormErrors>({});
+  const [editError, setEditError] = useState<string | null>(null);
   const [reviewTxn, setReviewTxn] = useState<Transaction | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [historyQuery, setHistoryQuery] = useState(initialValues.historyQuery);
   const [historyInput, setHistoryInput] = useState(initialValues.historyQuery);
   const [pendingDeleteTxn, setPendingDeleteTxn] = useState<Transaction | null>(null);
@@ -267,6 +294,17 @@ export function TransactionsScreen() {
   const createMutation = useCreateTransactionMutation();
   const updateMutation = useUpdateTransactionMutation();
   const deleteMutation = useDeleteTransactionMutation();
+
+  const transactionFormSchema = useMemo(
+    () =>
+      createTransactionFormSchema({
+        accountRequired: t("transactions.errors.accountRequired"),
+        amountInvalid: t("transactions.errors.amountInvalid"),
+        categoryRequired: t("transactions.errors.categoryRequired"),
+        toAccountRequired: t("transactions.errors.toAccountRequired"),
+      }),
+    [t],
+  );
 
   const submitting = createMutation.isPending || updateMutation.isPending;
 
@@ -444,23 +482,72 @@ export function TransactionsScreen() {
 
   const openEdit = (txn: Transaction) => {
     setEditing(txn);
-    setForm({
-      type: txn.type,
-      accountId: txn.accountId || "",
-      toAccountId: txn.toAccountId || "",
-      categoryId: txn.categoryId || "",
-      amount: String(txn.amount ?? ""),
-      currency: accountCurrency(txn.accountId) || txn.currency || "",
-      occurredAt: toInputDate(txn.txnDate),
-      note: txn.note || "",
-    });
-    setError(null);
-    setShowModal(true);
+    setEditForm(toEditorForm(txn));
+    setEditErrors({});
+    setEditError(null);
+  };
+
+  const closeEdit = () => {
+    setEditing(null);
+    setEditErrors({});
+    setEditError(null);
+  };
+
+  const saveReviewEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editing || updateMutation.isPending) return;
+
+    // Step 1: Validate the shared editor model before sending a mutation.
+    setEditErrors({});
+    setEditError(null);
+
+    const validation = transactionFormSchema.safeParse(editForm);
+    if (!validation.success) {
+      const nextErrors: TransactionFormErrors = {};
+      for (const issue of validation.error.issues) {
+        const field = issue.path[0];
+        if (field === "amount" || field === "accountId" || field === "toAccountId" || field === "categoryId") {
+          nextErrors[field] = issue.message;
+        }
+      }
+      setEditErrors(nextErrors);
+      setEditError(t("transactions.errors.saveFailed"));
+      return;
+    }
+
+    try {
+      // Step 2: Resolve currency from the selected account to preserve the ledger contract.
+      const account = accounts.find((item) => item.id === editForm.accountId);
+      if (!account) throw new Error(t("transactions.errors.accountCurrencyMissing"));
+
+      // Step 3: Update through the shared mutation, which invalidates every transaction consumer.
+      await updateMutation.mutateAsync({
+        transactionId: editing.transactionId,
+        data: {
+          commandKey: generateCommandKey("update"),
+          type: editForm.type,
+          accountId: editForm.accountId,
+          toAccountId: editForm.type === "transfer" ? editForm.toAccountId : null,
+          categoryId: editForm.type === "transfer" ? null : editForm.categoryId || null,
+          currency: account.currency.trim().toUpperCase(),
+          amount: Number(editForm.amount),
+          txnDate: editForm.txnDate,
+          note: editForm.note || null,
+        },
+      });
+
+      // Step 4: Keep the panel open and return to the current filtered collection.
+      closeEdit();
+      setReviewTxn(null);
+      notification.success(t("transactions.updated"));
+    } catch (err: any) {
+      setEditError(extractErrorMessage(err, t) || t("transactions.errors.saveFailed"));
+    }
   };
 
   const closeModal = () => {
     setShowModal(false);
-    setEditing(null);
+    closeEdit();
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -1135,7 +1222,10 @@ export function TransactionsScreen() {
                           title,
                           amount: formattedSignedAmount,
                         })}
-                        onActivate={() => setReviewTxn(txn)}
+                        onActivate={() => {
+                          setReviewTxn(txn);
+                          setReviewOpen(true);
+                        }}
                         className="border-b border-[var(--color-border-subtle)] px-4 last:border-b-0 md:px-6"
                         actions={
                           <button
@@ -1613,21 +1703,39 @@ export function TransactionsScreen() {
       </Transition>
 
       <TransactionScopedReviewSurface
-        isOpen={Boolean(reviewTxn)}
-        onClose={() => setReviewTxn(null)}
+        isOpen={reviewOpen}
+        onClose={() => {
+          closeEdit();
+          setReviewOpen(false);
+          setReviewTxn(null);
+        }}
         selectedTransaction={reviewTxn}
         transactions={transactions}
         onSelectTransaction={(txn) => setReviewTxn(txn)}
-        onEdit={(txn) => {
-          // Step 1: Close review surface before opening mutation dialog
-          setReviewTxn(null);
-          // Step 2: Open edit form modal
-          openEdit(txn);
-        }}
+        editingTransaction={editing}
+        editContent={
+          editing ? (
+            <TransactionEditorForm
+              form={editForm}
+              setForm={setEditForm}
+              accounts={accounts}
+              categories={categories}
+              preserveCategoryId={editing.categoryId}
+              errors={editErrors}
+              errorMessage={editError}
+              submitting={updateMutation.isPending}
+              onSubmit={saveReviewEdit}
+              onCancel={closeEdit}
+              submitLabel={t("transactions.buttons.save")}
+              submittingLabel={t("common.saving")}
+            />
+          ) : null
+        }
+        onEdit={openEdit}
         onDelete={(txn) => {
-          // Step 1: Close review surface before opening mutation dialog
+          closeEdit();
+          setReviewOpen(false);
           setReviewTxn(null);
-          // Step 2: Open delete confirmation modal
           setPendingDeleteTxn(txn);
         }}
         accountName={accountName}

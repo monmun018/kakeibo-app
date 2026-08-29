@@ -1149,6 +1149,7 @@ export function CalendarScreen() {
                         setForm={setEditForm}
                         accounts={accounts}
                         categories={categories}
+                        preserveCategoryId={editing.categoryId}
                         errors={editErrors}
                         errorMessage={editError}
                         submitting={editingSaving}
@@ -1318,6 +1319,7 @@ export function CalendarScreen() {
               setForm={setEditForm}
               accounts={accounts}
               categories={categories}
+              preserveCategoryId={editing.categoryId}
               errors={editErrors}
               errorMessage={editError}
               submitting={editingSaving}

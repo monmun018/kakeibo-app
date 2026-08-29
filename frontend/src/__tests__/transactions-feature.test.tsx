@@ -925,7 +925,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     expect(within(dialog).queryByRole("textbox", { name: /^note$/i })).not.toBeInTheDocument();
   });
 
-  it("opens edit modal from review surface and updates a transaction via updateMutation", async () => {
+  it("edits a transaction in the same review surface and returns to its collection", async () => {
     let txns = [...mockTransactions];
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -973,19 +973,22 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     const editActionBtn = within(reviewDialog).getByRole("button", { name: /edit|sửa/i });
     await user.click(editActionBtn);
 
-    // Edit modal heading (after review surface closes, no nested dialogs)
-    await screen.findByRole("heading", { name: /edit transaction/i });
+    // Edit form replaces the detail view in the same review surface.
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    const editor = await screen.findByTestId("transaction-editor-form");
 
     // Change note
-    const noteInput = screen.getByLabelText(/^note$/i);
+    const noteInput = within(editor).getByLabelText(/^note$/i);
     fireEvent.change(noteInput, { target: { value: "Cà phê sáng Highland" } });
 
     // Submit edit
-    const saveBtn = screen.getByRole("button", { name: /save changes/i });
+    const saveBtn = within(editor).getByRole("button", { name: /save changes/i });
     await user.click(saveBtn);
 
     await waitFor(() => {
-      expect(screen.getByText("Cà phê sáng Highland")).toBeInTheDocument();
+      const reviewSurface = screen.getByRole("dialog");
+      expect(within(reviewSurface).queryByTestId("transaction-editor-form")).not.toBeInTheDocument();
+      expect(within(reviewSurface).getByText("Cà phê sáng Highland")).toBeInTheDocument();
     });
   });
 
@@ -1039,6 +1042,64 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
 
     await waitFor(() => {
       expect(screen.queryByText("Cà phê sáng")).not.toBeInTheDocument();
+    });
+  });
+
+  it("preserves a legacy category when opening the shared editor", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+
+      if (url.includes("/api/bff/accounts")) {
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      }
+      if (url.includes("/api/bff/categories")) {
+        return new Response(
+          JSON.stringify([
+            { id: "cat-1", name: "Ăn uống đã đổi loại", type: "income" },
+            { id: "cat-2", name: "Lương", type: "income" },
+          ]),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/bff/transactions/txn-1") && method === "PATCH") {
+        return new Response(
+          JSON.stringify({
+            transactionId: "txn-1",
+            commandKey: "cmd-legacy-category",
+            acceptedAt: new Date().toISOString(),
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/bff/transactions") && method === "GET") {
+        return new Response(JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await user.click(await screen.findByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i }));
+    const reviewDialog = await screen.findByRole("dialog");
+    await user.click(within(reviewDialog).getByRole("button", { name: /edit|sửa/i }));
+
+    const editor = within(reviewDialog).getByTestId("transaction-editor-form");
+    expect(within(editor).getByRole("option", { name: "Ăn uống đã đổi loại" })).toBeInTheDocument();
+    await user.click(within(editor).getByRole("button", { name: /save changes|lưu/i }));
+
+    await waitFor(() => {
+      const patchCall = fetchMock.mock.calls.find(([url, request]) => {
+        return String(url).includes("/api/bff/transactions/txn-1") && (request as RequestInit)?.method === "PATCH";
+      });
+      expect(patchCall).toBeDefined();
+      expect(JSON.parse(String((patchCall?.[1] as RequestInit).body))).toMatchObject({
+        categoryId: "cat-1",
+      });
     });
   });
 
