@@ -29,9 +29,7 @@ import {
 } from "../lib/navigation";
 import { MobileBottomNavigation } from "./mobile-bottom-navigation";
 import { sidebarPreferenceCookie, SIDEBAR_PREFERENCE_KEY } from "../lib/sidebar-preference";
-import { ViewModeProvider } from "../hooks/use-view-mode";
 import { NotificationBell } from "./notification-center/NotificationBell";
-import { ViewModeToggle } from "./view-mode-toggle";
 import { useHeaderStore } from "../stores/header-store";
 import { clearQueryCache } from "../lib/query-client";
 import { navigateToLogin } from "../lib/bff-navigation";
@@ -64,7 +62,7 @@ function persistSidebarPreference(collapsed: boolean) {
 function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-[14px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_8px_18px_rgba(29,140,112,0.22)] ${
+      className={`inline-flex items-center justify-center rounded-[14px] bg-[var(--color-primary-800)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] ${
         compact ? "h-9 w-9 text-[16px]" : "h-10 w-10 text-[18px]"
       }`}
     >
@@ -280,7 +278,8 @@ function Sidebar({
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-30 hidden h-full flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] lg:flex ${
+      data-testid="app-shell-sidebar"
+      className={`app-shell-sidebar z-30 hidden h-full shrink-0 flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] lg:flex ${
         collapsed ? "w-[76px]" : "w-[260px]"
       } ${ready ? "" : "lg:invisible"} ${
         transitionsEnabled ? "transition-[width] duration-300 ease-out" : "transition-none"
@@ -296,7 +295,6 @@ function Sidebar({
       <div className={`flex-1 overflow-y-auto ${collapsed ? "px-2 py-4" : "px-4 py-4"}`}>
         <div className={`mb-3 flex flex-col gap-2 ${collapsed ? "items-center" : ""}`}>
           <NotificationBell collapsed={collapsed} />
-          <ViewModeToggle collapsed={collapsed} />
         </div>
 
         <nav className="space-y-1.5" aria-label={t("shell.primaryNavigation")}>
@@ -420,7 +418,8 @@ function ShellFrame({
 
   return (
     <div
-      className="app-shell-bg h-screen overflow-hidden"
+      data-testid="app-shell-root"
+      className="app-shell-bg flex h-screen overflow-hidden"
       data-sidebar-ready={sidebarReady}
       style={
         {
@@ -443,14 +442,15 @@ function ShellFrame({
       />
 
       <div
-        className={`flex h-screen flex-1 flex-col min-w-0 overflow-hidden lg:ml-[var(--sidebar-width)] ${
+        data-testid="app-shell-content-column"
+        className={`app-shell-frame flex h-full min-w-0 flex-1 flex-col overflow-hidden border-0 ${
           sidebarReady ? "" : "lg:invisible"
-        } ${sidebarTransitionsEnabled ? "transition-[margin] duration-300 ease-out" : "transition-none"}`}
+        }`}
       >
         {!headerHidden && hasHeaderContent ? (
           <header
             data-testid="app-shell-top-header"
-            className="sticky top-0 z-20 flex h-[72px] shrink-0 items-center border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/85 px-4 backdrop-blur-md transition-colors sm:px-6 lg:px-8"
+            className="app-shell-header sticky top-0 z-20 flex h-[72px] shrink-0 items-center border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/85 backdrop-blur-md transition-colors"
           >
             <div className="mx-auto flex w-full max-w-7xl items-center justify-between">
               <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
@@ -470,7 +470,7 @@ function ShellFrame({
 
         <main
           data-testid="app-shell"
-          className="flex-1 min-w-0 overflow-y-auto px-4 pb-24 pt-4 md:px-6 md:pb-12 lg:px-8 lg:pb-12"
+          className="app-shell-main flex-1 min-w-0 overflow-y-auto pb-24 pt-4 md:pb-12 lg:pb-12"
         >
           <div className="mx-auto max-w-[1680px]">{children}</div>
         </main>
@@ -543,18 +543,16 @@ export function AppShell({
   };
 
   return (
-    <ViewModeProvider>
-      <ShellFrame
-        pathname={pathname}
-        sidebarCollapsed={sidebarCollapsed}
-        sidebarReady={sidebarReady}
-        sidebarTransitionsEnabled={sidebarTransitionsEnabled}
-        onToggleCollapsed={toggleSidebar}
-        logout={logout}
-        logoutPending={logoutPending}
-      >
-        {children}
-      </ShellFrame>
-    </ViewModeProvider>
+    <ShellFrame
+      pathname={pathname}
+      sidebarCollapsed={sidebarCollapsed}
+      sidebarReady={sidebarReady}
+      sidebarTransitionsEnabled={sidebarTransitionsEnabled}
+      onToggleCollapsed={toggleSidebar}
+      logout={logout}
+      logoutPending={logoutPending}
+    >
+      {children}
+    </ShellFrame>
   );
 }

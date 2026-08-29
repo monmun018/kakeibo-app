@@ -21,7 +21,16 @@ export default function ImportPdfPage() {
 
   return (
     <div className="space-y-4">
-      <Breadcrumb items={importPdfBreadcrumb("overview")} />
+      <Breadcrumb
+        items={importPdfBreadcrumb("overview", {
+          tools: t("navGroups.tools"),
+          tool: t("nav.importStatement"),
+          overview: t("navGroups.overview"),
+          start: t("toolsPage.startImport"),
+          history: t("toolsPage.importHistory"),
+          detail: t("shell.detail"),
+        })}
+      />
       <TransactionsSecondaryNav />
       <div className="grid gap-4 sm:grid-cols-2">
         <Surface padding="lg">

@@ -20,9 +20,12 @@ import kakeibo.contexts.imports.mail.application.port.GoogleVerificationClient;
 import kakeibo.contexts.imports.mail.application.port.VerificationCheckResult;
 import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
 import kakeibo.contexts.imports.mail.domain.run.ImportWindow;
+import kakeibo.contexts.ledger.account.domain.AccountRepository;
 import kakeibo.platform.config.MailImportProperties;
+import kakeibo.sharedkernel.domain.Currency;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,10 +43,30 @@ public class MailConnectionCommandService {
   private final GoogleVerificationClient googleVerificationClient;
   private final MailImportProperties properties;
   private final Clock clock;
+  private final AccountRepository accounts;
   private final SecureRandom random = new SecureRandom();
   private final EmailRoutingResolver routing = new EmailRoutingResolver();
 
   /** Creates the onboarding workflow over separate connection and verification persistence. */
+  @Autowired
+  public MailConnectionCommandService(
+      MailConnectionRepository connections,
+      MailVerificationRepository verifications,
+      EmailInboxPort inbox,
+      GoogleVerificationClient googleVerificationClient,
+      MailImportProperties properties,
+      Clock clock,
+      AccountRepository accounts) {
+    this.connections = connections;
+    this.verifications = verifications;
+    this.inbox = inbox;
+    this.googleVerificationClient = googleVerificationClient;
+    this.properties = properties;
+    this.clock = clock;
+    this.accounts = accounts;
+  }
+
+  /** Creates a test-compatible workflow without account preference validation collaborators. */
   public MailConnectionCommandService(
       MailConnectionRepository connections,
       MailVerificationRepository verifications,
@@ -51,12 +74,7 @@ public class MailConnectionCommandService {
       GoogleVerificationClient googleVerificationClient,
       MailImportProperties properties,
       Clock clock) {
-    this.connections = connections;
-    this.verifications = verifications;
-    this.inbox = inbox;
-    this.googleVerificationClient = googleVerificationClient;
-    this.properties = properties;
-    this.clock = clock;
+    this(connections, verifications, inbox, googleVerificationClient, properties, clock, null);
   }
 
   /**
@@ -138,7 +156,8 @@ public class MailConnectionCommandService {
             c.importId(),
             ConnectionStatus.SETUP_READY,
             c.createdAt(),
-            c.rotatedAt()));
+            c.rotatedAt(),
+            c.defaultAccountId()));
 
     return new VerificationCheckResult(null, ConnectionStatus.SETUP_READY, true);
   }
@@ -163,7 +182,8 @@ public class MailConnectionCommandService {
               c.importId(),
               ConnectionStatus.SETUP_READY,
               c.createdAt(),
-              c.rotatedAt()));
+              c.rotatedAt(),
+              c.defaultAccountId()));
       return;
     }
     throw new MailImportConnectionNotReadyException();
@@ -180,7 +200,49 @@ public class MailConnectionCommandService {
     connections.update(
         new MailConnectionRepository.Connection(
             c.id(), c.userId(), c.importId(), ConnectionStatus.ROTATED, c.createdAt(), now()));
-    return view(connections.create(userId, alias(), now()));
+    MailConnectionRepository.Connection next = connections.create(userId, alias(), now());
+    if (c.defaultAccountId() != null) {
+      next =
+          new MailConnectionRepository.Connection(
+              next.id(),
+              next.userId(),
+              next.importId(),
+              next.status(),
+              next.createdAt(),
+              next.rotatedAt(),
+              c.defaultAccountId());
+      connections.update(next);
+    }
+    return view(next);
+  }
+
+  /** Sets or clears the user's persisted default account for imported JPY expenses. */
+  @Transactional
+  public ConnectionView updateDefaultAccount(UUID userId, UUID accountId) {
+    enabled();
+    MailConnectionRepository.Connection current = current(userId);
+    if (accountId != null) {
+      if (accounts == null) {
+        throw new IllegalStateException(
+            "Account repository is required for default account updates");
+      }
+      try {
+        accounts.requireOwned(userId, accountId).assertSupports(Currency.JPY);
+      } catch (IllegalArgumentException exception) {
+        throw new MailImportAccountCurrencyMismatchException(exception);
+      }
+    }
+    MailConnectionRepository.Connection updated =
+        new MailConnectionRepository.Connection(
+            current.id(),
+            current.userId(),
+            current.importId(),
+            current.status(),
+            current.createdAt(),
+            current.rotatedAt(),
+            accountId);
+    connections.update(updated);
+    return view(updated);
   }
 
   private MailConnectionRepository.Connection current(UUID u) {
@@ -188,7 +250,7 @@ public class MailConnectionCommandService {
   }
 
   private ConnectionView view(MailConnectionRepository.Connection c) {
-    return new ConnectionView(c.id(), address(c.importId()), c.status());
+    return new ConnectionView(c.id(), address(c.importId()), c.status(), c.defaultAccountId());
   }
 
   private String alias() {

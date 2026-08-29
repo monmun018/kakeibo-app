@@ -1,3 +1,4 @@
+import { FileStack, ScanSearch, Wrench } from "lucide-react";
 import type { Crumb } from "../components/breadcrumb";
 
 type ReceiptOcrBreadcrumbLabels = {
@@ -8,21 +9,37 @@ type ReceiptOcrBreadcrumbLabels = {
   receiptPrefix: string;
 };
 
+export type ImportPdfBreadcrumbLabels = {
+  tools: string;
+  tool: string;
+  overview: string;
+  start: string;
+  history: string;
+  detail: string;
+};
+
 export function transactionsBreadcrumb(level: "list"): Crumb[] {
   const base: Crumb[] = [{ label: "Transactions", href: "/transactions" }];
   if (level === "list") return [...base, { label: "List" }];
   return base;
 }
 
-export function importPdfBreadcrumb(level: "overview" | "start" | "history" | "detail"): Crumb[] {
+export function importPdfBreadcrumb(
+  level: "overview" | "start" | "history" | "detail",
+  labels: ImportPdfBreadcrumbLabels,
+): Crumb[] {
   const base: Crumb[] = [
-    { label: "Tools", href: "/tools" },
-    { label: "Import PDF", href: "/tools/import-pdf" },
+    { label: labels.tools, href: "/tools", icon: Wrench },
+    { label: labels.tool, href: "/tools/import-pdf", icon: FileStack },
   ];
-  if (level === "overview") return [...base, { label: "Overview" }];
-  if (level === "start") return [...base, { label: "Start" }];
-  if (level === "history") return [...base, { label: "History" }];
-  return [...base, { label: "History", href: "/tools/import-pdf/history" }, { label: "File Detail" }];
+  if (level === "overview") return [...base, { label: labels.overview }];
+  if (level === "start") return [...base, { label: labels.start }];
+  if (level === "history") return [...base, { label: labels.history }];
+  return [
+    ...base,
+    { label: labels.history, href: "/tools/import-pdf/history" },
+    { label: labels.detail },
+  ];
 }
 
 export function receiptOcrBreadcrumb(
@@ -31,8 +48,8 @@ export function receiptOcrBreadcrumb(
   receiptId?: string,
 ): Crumb[] {
   const base: Crumb[] = [
-    { label: labels.tools, href: "/tools/receipt-ocr" },
-    { label: labels.receiptOcr, href: "/tools/receipt-ocr" },
+    { label: labels.tools, href: "/tools", icon: Wrench },
+    { label: labels.receiptOcr, href: "/tools/receipt-ocr", icon: ScanSearch },
   ];
   if (level === "list") return [...base, { label: labels.inbox }];
   return [

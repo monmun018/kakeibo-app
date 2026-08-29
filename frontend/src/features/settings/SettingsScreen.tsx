@@ -292,7 +292,7 @@ export function SettingsScreen() {
       <Surface padding="none" className="overflow-hidden">
         <div className="flex items-center justify-between p-5">
           <div className="flex items-center gap-3.5">
-            <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-lg font-bold text-white shadow-xs">
+            <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--color-primary-800)] text-lg font-bold text-[var(--color-text-inverse)] shadow-xs">
               <UserRound className="h-6 w-6" aria-hidden="true" />
             </span>
             <div>

@@ -28,28 +28,82 @@ describe("dashboard overview model", () => {
     ]);
   });
 
-  it("aggregates duplicate categories and ranks only the top five", () => {
-    const summaries = [
+  it("maps server base-currency ranking and preserves category color", () => {
+    const ranking = [
       {
-        byCategory: [
-          { categoryId: "food", name: "Food", type: "expense" as const, total: 40 },
-          { categoryId: "rent", name: "Rent", type: "expense" as const, total: 100 },
-          { categoryId: "food", name: "Food", type: "expense" as const, total: 20 },
-          { categoryId: "salary", name: "Salary", type: "income" as const, total: 500 },
-          { categoryId: "c", name: "C", type: "expense" as const, total: 50 },
-          { categoryId: "d", name: "D", type: "expense" as const, total: 30 },
-          { categoryId: "e", name: "E", type: "expense" as const, total: 20 },
-          { categoryId: "f", name: "F", type: "expense" as const, total: 10 },
-        ],
+        categoryId: "food",
+        categoryName: "Food",
+        color: "#10b981",
+        totalInBase: 5000,
+        share: 0.625,
       },
     ];
-    expect(buildCategoryRanking(summaries)).toEqual([
-      { id: "rent", name: "Rent", amount: 100, share: 100 / 270 },
-      { id: "food", name: "Food", amount: 60, share: 60 / 270 },
-      { id: "c", name: "C", amount: 50, share: 50 / 270 },
-      { id: "d", name: "D", amount: 30, share: 30 / 270 },
-      { id: "e", name: "E", amount: 20, share: 20 / 270 },
+
+    expect(buildCategoryRanking(ranking)).toEqual([
+      { id: "food", name: "Food", color: "#10b981", amount: 5000, share: 0.625 },
     ]);
+  });
+
+  it("preserves server ranking order and base totals without adding raw multi-currency summaries", () => {
+    const serverRanking = [
+      {
+        categoryId: "cat-1",
+        categoryName: "Dining",
+        color: "#10b981",
+        totalInBase: 15000,
+        share: 0.5,
+      },
+      {
+        categoryId: "cat-2",
+        categoryName: "Transit",
+        color: "#3b82f6",
+        totalInBase: 9000,
+        share: 0.3,
+      },
+      {
+        categoryId: "cat-3",
+        categoryName: "Shopping",
+        color: "#f59e0b",
+        totalInBase: 3000,
+        share: 0.1,
+      },
+      {
+        categoryId: "cat-4",
+        categoryName: "Bills",
+        color: "#8b5cf6",
+        totalInBase: 2000,
+        share: 0.067,
+      },
+      {
+        categoryId: "cat-5",
+        categoryName: "Medical",
+        color: "#ef4444",
+        totalInBase: 1000,
+        share: 0.033,
+      },
+      {
+        categoryId: "cat-6",
+        categoryName: "Extra",
+        color: "#64748b",
+        totalInBase: 500,
+        share: 0.017,
+      },
+    ];
+
+    const result = buildCategoryRanking(serverRanking);
+    expect(result).toEqual([
+      { id: "cat-1", name: "Dining", color: "#10b981", amount: 15000, share: 0.5 },
+      { id: "cat-2", name: "Transit", color: "#3b82f6", amount: 9000, share: 0.3 },
+      { id: "cat-3", name: "Shopping", color: "#f59e0b", amount: 3000, share: 0.1 },
+      { id: "cat-4", name: "Bills", color: "#8b5cf6", amount: 2000, share: 0.067 },
+      { id: "cat-5", name: "Medical", color: "#ef4444", amount: 1000, share: 0.033 },
+    ]);
+  });
+
+  it("handles null, undefined, or empty ranking input gracefully", () => {
+    expect(buildCategoryRanking(null)).toEqual([]);
+    expect(buildCategoryRanking(undefined)).toEqual([]);
+    expect(buildCategoryRanking([])).toEqual([]);
   });
 
   it("orders budgets by risk then usage and limits the overview to five", () => {

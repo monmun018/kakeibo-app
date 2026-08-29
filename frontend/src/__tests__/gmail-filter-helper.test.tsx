@@ -53,4 +53,16 @@ describe("GmailFilterHelper", () => {
     expect(writeText).toHaveBeenCalledWith("no-reply@mercari.jp");
     expect(notificationMock.success).toHaveBeenCalledWith("mailImport.onboarding.filterCopied");
   });
+
+  it("falls back to document copy when the Clipboard API is unavailable", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
+
+    render(<GmailFilterHelper defaultExpanded={true} />);
+    await userEvent.click(screen.getAllByRole("button", { name: "mailImport.onboarding.copy" })[0]);
+
+    expect(execCommand).toHaveBeenCalledWith("copy");
+    expect(notificationMock.success).toHaveBeenCalledWith("mailImport.onboarding.filterCopied");
+  });
 });

@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { backendFetch } = vi.hoisted(() => ({ backendFetch: vi.fn() }));
 vi.mock("server-only", () => ({}));
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return { ...actual, after: vi.fn((fn: () => void) => fn()) };
+});
 vi.mock("../backend/api-client", () => ({ backendFetch }));
 
 import { JSON_BODY_LIMIT, MULTIPART_BODY_LIMIT } from "../app/api/bff/body-limits";
@@ -56,6 +60,7 @@ describe("business BFF allowlist", () => {
     ["POST", ["drafts", "id", "confirm"]],
     ["GET", ["mail-import", "connection"]],
     ["POST", ["mail-import", "connection"]],
+    ["PATCH", ["mail-import", "connection", "default-account"]],
     ["POST", ["mail-import", "connection", "verification", "check"]],
     ["POST", ["mail-import", "connection", "setup-complete"]],
     ["POST", ["mail-import", "connection", "rotate"]],
@@ -103,6 +108,7 @@ describe("business BFF allowlist", () => {
     ["GET", ["transactions", "a/b"]],
     ["GET", ["transactions", "a\\b"]],
     ["PATCH", ["mail-import", "connection"]],
+    ["GET", ["mail-import", "connection", "default-account"]],
     ["GET", ["mail-import", "connection", "verification", "check"]],
     ["POST", ["mail-import", "connection", "verification", "check", "extra"]],
     ["GET", ["mail-import", "runs", "id", "extra"]],

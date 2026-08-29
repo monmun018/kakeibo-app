@@ -1,7 +1,6 @@
 "use client";
 
 import React, { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { Noto_Sans_JP, Plus_Jakarta_Sans } from "next/font/google";
 import { navigateToAuthenticatedApp } from "../../lib/bff-navigation";
 import { useI18n } from "../../components/i18n-provider";
 import { ApiRequestError, apiRequestError, localizedFetch } from "../../lib/api-error";
@@ -17,16 +16,6 @@ type AuthFeedback =
   | { kind: "network"; retry: "password" | "google" }
   | { kind: "validation"; title: string; description: string }
   | { kind: "generic" };
-
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const notoSansJp = Noto_Sans_JP({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-});
 
 const GOOGLE_SCRIPT_ID = "google-identity-services";
 
@@ -388,10 +377,8 @@ export default function LoginPage() {
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#fbfcfe_0%,#f5f7fb_100%)] text-slate-900">
-      <div className="mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center px-4 py-12 sm:px-6">
-        <section
-          className={`w-full max-w-[520px] ${lang === "ja" ? notoSansJp.className : plusJakartaSans.className}`}
-        >
+      <div className="public-page-shell mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center">
+        <section className="w-full max-w-[520px] font-sans">
           <div className="overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-[0_18px_42px_rgba(15,23,42,0.08)]">
             <div className="space-y-6 px-10 pb-8 pt-7">
               <div className="inline-flex items-center gap-3">

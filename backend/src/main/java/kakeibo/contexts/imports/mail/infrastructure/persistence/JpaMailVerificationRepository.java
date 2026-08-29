@@ -125,7 +125,8 @@ public class JpaMailVerificationRepository implements MailVerificationRepository
         entity.getImportId(),
         ConnectionStatus.valueOf(entity.getStatus()),
         entity.getCreatedAt(),
-        entity.getRotatedAt());
+        entity.getRotatedAt(),
+        entity.getDefaultAccountId());
   }
 
   /** Maps persisted verification evidence to the redacted application record. */

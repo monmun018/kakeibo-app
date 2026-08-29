@@ -5,7 +5,7 @@ import { Dispatch, KeyboardEvent, SetStateAction, useEffect, useMemo } from "rea
 import { ArrowLeftRight } from "lucide-react";
 import { useI18n } from "../../../components/i18n-provider";
 import { cn } from "../../../lib/cn";
-import { formatNumberAmount } from "../../../lib/money-format";
+import { formatMoney, formatNumberAmount, getMoneyFractionDigits } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import type { AccountOption } from "../../accounts";
 import type { CategoryOption } from "../../categories";
@@ -31,6 +31,7 @@ type Props = {
   className?: string;
   showManageCategories?: boolean;
   errors?: TransactionFormErrors;
+  preserveCategoryId?: string;
   variant?: "default" | "entry";
 };
 
@@ -59,6 +60,7 @@ export function TransactionFormFields({
   className,
   showManageCategories = true,
   errors = {},
+  preserveCategoryId,
   variant = "default",
 }: Props) {
   const { t } = useI18n();
@@ -66,15 +68,21 @@ export function TransactionFormFields({
   const compactChoices = variant === "entry";
   const availableCategories = useMemo(() => {
     if (form.type === "transfer") return [];
-    return categories.filter((category) =>
-      form.type === "income" ? category.type === "income" : category.type === "expense",
+    return categories.filter(
+      (category) =>
+        category.id === preserveCategoryId ||
+        (form.type === "income" ? category.type === "income" : category.type === "expense"),
     );
-  }, [categories, form.type]);
+  }, [categories, form.type, preserveCategoryId]);
   const transferAccounts = useMemo(
     () => accounts.filter((account) => account.id !== form.accountId),
     [accounts, form.accountId],
   );
   const accountCurrency = (id?: string) => accounts.find((account) => account.id === id)?.currency || "";
+  const selectedCurrency = accountCurrency(form.accountId);
+  const isZeroDecimal = selectedCurrency
+    ? getMoneyFractionDigits("currency-default", selectedCurrency) === 0
+    : false;
   const amountColor =
     form.type === "expense"
       ? "var(--color-error-700)"
@@ -82,7 +90,11 @@ export function TransactionFormFields({
         ? "var(--color-success-600)"
         : "var(--color-info-700)";
   const amountSign = form.type === "expense" ? "−" : form.type === "income" ? "+" : null;
-  const amountDisplay = form.amount ? formatNumberAmount(Number(form.amount || 0)) : "";
+  const amountDisplay = form.amount
+    ? selectedCurrency
+      ? formatMoney(Number(form.amount || 0), selectedCurrency)
+      : formatNumberAmount(Number(form.amount || 0))
+    : "";
 
   useEffect(() => {
     if (accounts.length === 0) return;
@@ -400,9 +412,9 @@ export function TransactionFormFields({
       </div>
 
       <div className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-5 py-7 text-center sm:px-6">
-        <div className="mb-3 text-xs font-semibold text-[var(--color-text-muted)]">
+        <label htmlFor="transaction-amount" className="mb-3 block text-xs font-semibold text-[var(--color-text-muted)]">
           {`${t("transactions.modal.amount")}${accountCurrency(form.accountId) ? ` (${accountCurrency(form.accountId).toUpperCase()})` : ""}`}
-        </div>
+        </label>
         <div className="flex items-center justify-center">
           {amountSign ? (
             <span
@@ -419,10 +431,11 @@ export function TransactionFormFields({
             />
           )}
           <input
+            id="transaction-amount"
             type="number"
-            step="any"
+            step={isZeroDecimal ? "1" : "0.01"}
             min="0"
-            inputMode="decimal"
+            inputMode={isZeroDecimal ? "numeric" : "decimal"}
             value={form.amount}
             onChange={(event) => setForm((prev) => ({ ...prev, amount: event.target.value }))}
             onKeyDown={handleAmountKeyDown}
@@ -441,10 +454,11 @@ export function TransactionFormFields({
 
       <div className="grid border-b border-[var(--color-border-subtle)] md:grid-cols-2">
         <div className="border-b border-[var(--color-border-subtle)] px-5 py-4 md:border-b-0 md:border-r">
-          <label className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]">
+          <label htmlFor="transaction-date" className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]">
             {t("transactions.modal.date")}
           </label>
           <input
+            id="transaction-date"
             type="date"
             value={form.txnDate}
             onChange={(event) => setForm((prev) => ({ ...prev, txnDate: event.target.value }))}
@@ -453,10 +467,11 @@ export function TransactionFormFields({
           />
         </div>
         <div className="px-5 py-4">
-          <label className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]">
+          <label htmlFor="transaction-note" className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]">
             {t("transactions.modal.note")}
           </label>
           <input
+            id="transaction-note"
             type="text"
             value={form.note}
             onChange={(event) => setForm((prev) => ({ ...prev, note: event.target.value }))}

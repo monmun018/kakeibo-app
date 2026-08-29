@@ -68,6 +68,15 @@ public class MailImportController {
     return ResponseEntity.ok(connectionResponse(connections.createOrGet(principal.id())));
   }
 
+  @PatchMapping("/connection/default-account")
+  @MutationAction("mail-import.connection.default-account.update")
+  public ResponseEntity<ConnectionResponse> updateDefaultAccount(
+      @AuthenticationPrincipal UserPrincipal principal,
+      @RequestBody UpdateDefaultAccountRequest request) {
+    return ResponseEntity.ok(
+        connectionResponse(connections.updateDefaultAccount(principal.id(), request.accountId())));
+  }
+
   @PostMapping("/connection/verification/check")
   @MutationAction("mail-import.connection.check")
   public ResponseEntity<VerificationCheckResponse> check(
@@ -164,9 +173,10 @@ public class MailImportController {
   public CandidateActionResponse confirm(
       @AuthenticationPrincipal UserPrincipal principal,
       @PathVariable UUID candidateId,
-      @Valid @RequestBody CandidateActionRequest request) {
+      @Valid @RequestBody CandidateReviewRequest request) {
     return actionResponse(
-        candidates.confirm(principal.id(), candidateId, request.expectedVersion()));
+        candidates.confirm(
+            principal.id(), candidateId, request.expectedVersion(), update(request)));
   }
 
   @PostMapping("/candidates/{candidateId}/defer")
@@ -204,7 +214,9 @@ public class MailImportController {
       @AuthenticationPrincipal UserPrincipal principal,
       @Valid @RequestBody BulkCandidateRequest request) {
     requireBulkLimit(request);
-    return bulkResponse(candidates.bulkConfirm(principal.id(), actions(request)));
+    return bulkResponse(
+        candidates.bulkConfirm(
+            principal.id(), actions(request), request.accountId(), request.categoryId()));
   }
 
   @PostMapping("/candidates/bulk-defer")
@@ -238,7 +250,10 @@ public class MailImportController {
         .map(
             action ->
                 new MailCandidateCommandService.BulkCandidateAction(
-                    action.candidateId(), action.expectedVersion()))
+                    action.candidateId(),
+                    action.expectedVersion(),
+                    action.accountId(),
+                    action.categoryId()))
         .toList();
   }
 
@@ -271,7 +286,10 @@ public class MailImportController {
   private ConnectionResponse connectionResponse(
       kakeibo.contexts.imports.mail.application.port.ConnectionView view) {
     return new ConnectionResponse(
-        view.connectionId(), view.forwardingAddress(), view.status().name());
+        view.connectionId(),
+        view.forwardingAddress(),
+        view.status().name(),
+        view.defaultAccountId());
   }
 
   private RunResponse runResponse(

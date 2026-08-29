@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../components/i18n-provider";
 import { Badge } from "../../components/ui/badge";
 import { ErrorState, LoadingState } from "../../components/ui/empty-state";
@@ -21,11 +21,21 @@ function getRunStatusTone(
   return "neutral";
 }
 
-export function MailImportRunPanel({ runId, history = false }: { runId?: string; history?: boolean }) {
+export function MailImportRunPanel({
+  runId,
+  onTerminal,
+  history = false,
+}: {
+  runId?: string;
+  onTerminal?: (run: MailImportRun) => void;
+  history?: boolean;
+}) {
   const { t } = useI18n();
   const [run, setRun] = useState<MailImportRun | null>(null);
   const [runs, setRuns] = useState<MailImportRun[]>([]);
   const [error, setError] = useState("");
+  const onTerminalRef = useRef(onTerminal);
+  onTerminalRef.current = onTerminal;
 
   useEffect(() => {
     let active = true;
@@ -38,7 +48,12 @@ export function MailImportRunPanel({ runId, history = false }: { runId?: string;
         if (history) setRuns(next as MailImportRun[]);
         else setRun(next as MailImportRun | null);
         const status = history ? undefined : (next as MailImportRun | null)?.status;
-        if (!status || terminal.has(status)) return;
+        if (!status || terminal.has(status)) {
+          if (status && terminal.has(status) && next) {
+            onTerminalRef.current?.(next as MailImportRun);
+          }
+          return;
+        }
         polls += 1;
         timer = window.setTimeout(() => void refresh(), polls === 1 ? 2_000 : 5_000);
       } catch (reason) {

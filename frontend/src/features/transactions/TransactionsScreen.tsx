@@ -1,30 +1,39 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronLeft,
   ChevronRight,
   Download,
-  Plus,
   Search,
   SlidersHorizontal,
   Trash2,
   Upload,
 } from "lucide-react";
+import { AddTransactionButton } from "../../components/add-transaction-button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { TransactionsFilter } from "./components/TransactionsFilter";
+import { TransactionScopedReviewSurface } from "./components/TransactionScopedReviewSurface";
+import { TransactionEditorForm } from "./components/TransactionEditorForm";
+import type { TransactionFormErrors, TransactionFormModel } from "./components/TransactionFormFields";
+import {
+  getPostingStatusLabel,
+  hasActiveTransactionFilters,
+  summarizeVisibleTransactions,
+} from "./transaction-list-presentation";
 import { navigationState } from "../../lib/navigation-state";
-import { formatNumberAmount } from "../../lib/money-format";
+import { formatMoney, getMoneyFractionDigits } from "../../lib/money-format";
 import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { TransactionRow } from "../../components/ui/transaction-row";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { extractErrorMessage } from "../../lib/api-error";
 import { parseDateKey, shiftDateKey, toDateInputValue } from "../../lib/date-utils";
+import { createTransactionFormSchema } from "../../lib/form-schemas";
 import { type AccountOption, useAccounts } from "../accounts";
 import { type CategoryOption, useCategories } from "../categories";
 import {
@@ -39,13 +48,6 @@ const EMPTY_ACCOUNTS: AccountOption[] = [];
 const EMPTY_CATEGORIES: CategoryOption[] = [];
 const EMPTY_TRANSACTIONS: Transaction[] = [];
 
-function formatAmount(value?: number | string) {
-  if (value === undefined || value === null) return formatNumberAmount(0);
-  const num = typeof value === "string" ? Number(value) : value;
-  if (Number.isNaN(num)) return String(value);
-  return formatNumberAmount(num);
-}
-
 function currentDateInput() {
   return toDateInputValue();
 }
@@ -57,6 +59,18 @@ function toInputDate(value?: string) {
   return toDateInputValue(d);
 }
 
+function toEditorForm(transaction: Transaction): TransactionFormModel {
+  return {
+    type: transaction.type,
+    accountId: transaction.accountId || "",
+    toAccountId: transaction.toAccountId || "",
+    categoryId: transaction.categoryId || "",
+    amount: String(Math.abs(transaction.amount ?? 0)),
+    txnDate: toInputDate(transaction.txnDate),
+    note: transaction.note || "",
+  };
+}
+
 function generateCommandKey(prefix: string) {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `${prefix}-${crypto.randomUUID()}`;
@@ -64,27 +78,196 @@ function generateCommandKey(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
 }
 
+const MAX_PAGE_SIZE = 100;
+const DEFAULT_PAGE_SIZE = 10;
+
+function getCompatibleCategoryId(
+  categories: CategoryOption[],
+  categoryId: string,
+  targetType: "" | TransactionType,
+): string {
+  if (!categoryId) return "";
+  if (targetType === "transfer") return "";
+  if (categories.length === 0) {
+    return targetType === "" ? categoryId : "";
+  }
+  const category = categories.find((c) => c.id === categoryId);
+  if (!category) return "";
+  if (targetType === "income" && category.type !== "income") return "";
+  if (targetType === "expense" && category.type !== "expense") return "";
+  return categoryId;
+}
+
+function parseUrlState(searchParams: { get(name: string): string | null; has(name: string): boolean }) {
+  const recognizedKeys = ["from", "to", "accountId", "categoryId", "type", "query", "page", "size"];
+  const hasRecognizedKey = recognizedKeys.some((key) => searchParams.has(key));
+  if (!hasRecognizedKey) {
+    return null;
+  }
+
+  const from = searchParams.get("from") || "";
+  const to = searchParams.get("to") || "";
+  const accountId = searchParams.get("accountId") || "";
+  const rawType = searchParams.get("type");
+  const type: "" | TransactionType =
+    rawType === "income" || rawType === "expense" || rawType === "transfer" ? rawType : "";
+  const rawCategoryId = searchParams.get("categoryId") || "";
+  const categoryId = type === "transfer" ? "" : rawCategoryId;
+  const query = searchParams.get("query") || "";
+
+  const rawPage = searchParams.get("page");
+  const parsedPage = rawPage ? parseInt(rawPage, 10) : 0;
+  const page = Number.isInteger(parsedPage) && parsedPage >= 0 ? parsedPage : 0;
+
+  const rawSize = searchParams.get("size");
+  const parsedSize = rawSize ? parseInt(rawSize, 10) : DEFAULT_PAGE_SIZE;
+  const size =
+    Number.isInteger(parsedSize) && parsedSize > 0
+      ? Math.min(parsedSize, MAX_PAGE_SIZE)
+      : DEFAULT_PAGE_SIZE;
+
+  let choice: "all" | "1m" | "3m" | "custom" = "all";
+  if (from || to) {
+    const today = currentDateInput();
+    if (from === shiftDateKey(today, -30) && to === today) {
+      choice = "1m";
+    } else if (from === shiftDateKey(today, -90) && to === today) {
+      choice = "3m";
+    } else {
+      choice = "custom";
+    }
+  }
+
+  return {
+    from,
+    to,
+    choice,
+    accountId,
+    categoryId,
+    type,
+    query,
+    page,
+    size,
+  };
+}
+
+function buildTransactionsUrl(params: {
+  page: number;
+  size: number;
+  from?: string;
+  to?: string;
+  accountId?: string;
+  categoryId?: string;
+  type?: "" | TransactionType;
+  query?: string;
+}) {
+  const sp = new URLSearchParams();
+  if (params.page > 0) sp.set("page", String(params.page));
+  if (params.size !== 10) sp.set("size", String(params.size));
+  if (params.from) sp.set("from", params.from);
+  if (params.to) sp.set("to", params.to);
+  if (params.accountId) sp.set("accountId", params.accountId);
+  if (params.type && params.type !== "transfer" && params.categoryId) {
+    sp.set("categoryId", params.categoryId);
+  } else if (!params.type && params.categoryId) {
+    sp.set("categoryId", params.categoryId);
+  }
+  if (params.type) sp.set("type", params.type);
+  if (params.query) sp.set("query", params.query);
+
+  const qs = sp.toString();
+  return qs ? `/transactions?${qs}` : "/transactions";
+}
+
 export function TransactionsScreen() {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const filterStatePath = "/transactions";
 
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const defaultLocale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
   const notification = useNotification();
 
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(10);
-  const [activeFilterChoice, setActiveFilterChoice] = useState<"all" | "1m" | "3m" | "custom">("all");
-  const [activeFrom, setActiveFrom] = useState("");
-  const [activeTo, setActiveTo] = useState("");
-  const [activeType, setActiveType] = useState<"" | TransactionType>("");
+  const initialValues = useMemo(() => {
+    let urlDerived = null;
+    if (searchParams) {
+      urlDerived = parseUrlState(searchParams);
+    }
+    if (!urlDerived && typeof window !== "undefined") {
+      urlDerived = parseUrlState(new URLSearchParams(window.location.search));
+    }
+    if (urlDerived) {
+      return {
+        page: urlDerived.page,
+        pageSize: urlDerived.size,
+        activeFilterChoice: urlDerived.choice,
+        activeFrom: urlDerived.from,
+        activeTo: urlDerived.to,
+        activeType: urlDerived.type,
+        activeAccountId: urlDerived.accountId,
+        activeCategoryId: urlDerived.categoryId,
+        historyQuery: urlDerived.query,
+      };
+    }
+    const saved = navigationState.getFilters<{
+      activeFilterChoice?: "all" | "1m" | "3m" | "custom";
+      activeFrom?: string;
+      activeTo?: string;
+      activeType?: "" | TransactionType;
+      activeAccountId?: string;
+      activeCategoryId?: string;
+      historyQuery?: string;
+      page?: number;
+      pageSize?: number;
+    }>(filterStatePath);
+    return {
+      page: typeof saved?.page === "number" && saved.page >= 0 ? saved.page : 0,
+      pageSize:
+        typeof saved?.pageSize === "number" && saved.pageSize > 0
+          ? Math.min(saved.pageSize, MAX_PAGE_SIZE)
+          : DEFAULT_PAGE_SIZE,
+      activeFilterChoice: saved?.activeFilterChoice || "all",
+      activeFrom: saved?.activeFrom || "",
+      activeTo: saved?.activeTo || "",
+      activeType: saved?.activeType ?? "",
+      activeAccountId: saved?.activeAccountId || "",
+      activeCategoryId: saved?.activeCategoryId || "",
+      historyQuery: saved?.historyQuery || "",
+    };
+  }, []);
+
+  const [page, setPage] = useState(initialValues.page);
+  const [pageSize, setPageSize] = useState(initialValues.pageSize);
+  const [activeFilterChoice, setActiveFilterChoice] = useState<"all" | "1m" | "3m" | "custom">(
+    initialValues.activeFilterChoice,
+  );
+  const [activeFrom, setActiveFrom] = useState(initialValues.activeFrom);
+  const [activeTo, setActiveTo] = useState(initialValues.activeTo);
+  const [activeType, setActiveType] = useState<"" | TransactionType>(initialValues.activeType);
+  const [activeAccountId, setActiveAccountId] = useState(initialValues.activeAccountId);
+  const [activeCategoryId, setActiveCategoryId] = useState(initialValues.activeCategoryId);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Transaction | null>(null);
-  const [historyQuery, setHistoryQuery] = useState("");
-  const [historyInput, setHistoryInput] = useState("");
+  const [editForm, setEditForm] = useState<TransactionFormModel>({
+    type: "expense",
+    accountId: "",
+    toAccountId: "",
+    categoryId: "",
+    amount: "",
+    txnDate: currentDateInput(),
+    note: "",
+  });
+  const [editErrors, setEditErrors] = useState<TransactionFormErrors>({});
+  const [editError, setEditError] = useState<string | null>(null);
+  const [reviewTxn, setReviewTxn] = useState<Transaction | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [historyQuery, setHistoryQuery] = useState(initialValues.historyQuery);
+  const [historyInput, setHistoryInput] = useState(initialValues.historyQuery);
   const [pendingDeleteTxn, setPendingDeleteTxn] = useState<Transaction | null>(null);
+  const canonicalizedTransferUrlRef = useRef<string | null>(null);
   const [form, setForm] = useState<{
     type: TransactionType;
     accountId: string;
@@ -112,6 +295,17 @@ export function TransactionsScreen() {
   const updateMutation = useUpdateTransactionMutation();
   const deleteMutation = useDeleteTransactionMutation();
 
+  const transactionFormSchema = useMemo(
+    () =>
+      createTransactionFormSchema({
+        accountRequired: t("transactions.errors.accountRequired"),
+        amountInvalid: t("transactions.errors.amountInvalid"),
+        categoryRequired: t("transactions.errors.categoryRequired"),
+        toAccountRequired: t("transactions.errors.toAccountRequired"),
+      }),
+    [t],
+  );
+
   const submitting = createMutation.isPending || updateMutation.isPending;
 
   const dateRange = useMemo(() => {
@@ -124,6 +318,12 @@ export function TransactionsScreen() {
     if (activeFilterChoice === "custom" && activeFrom && activeTo) {
       return { from: activeFrom, to: activeTo };
     }
+    if (activeFrom && activeTo) {
+      return { from: activeFrom, to: activeTo };
+    }
+    if (activeFrom || activeTo) {
+      return { from: activeFrom || undefined, to: activeTo || undefined };
+    }
     return null;
   }, [activeFilterChoice, activeFrom, activeTo]);
 
@@ -131,16 +331,79 @@ export function TransactionsScreen() {
     () => ({
       page,
       size: pageSize,
-      from: dateRange?.from,
-      to: dateRange?.to,
+      from: dateRange?.from || activeFrom || undefined,
+      to: dateRange?.to || activeTo || undefined,
+      accountId: activeAccountId || undefined,
+      categoryId: getCompatibleCategoryId(categories, activeCategoryId, activeType) || undefined,
       type: activeType || undefined,
+      query: historyQuery || undefined,
     }),
-    [page, pageSize, dateRange, activeType],
+    [
+      page,
+      pageSize,
+      dateRange,
+      activeFrom,
+      activeTo,
+      activeAccountId,
+      categories,
+      activeCategoryId,
+      activeType,
+      historyQuery,
+    ],
   );
 
-  const { data: pageRes, isLoading: loading, error: transactionsError } = useTransactions(queryFilters);
+  const {
+    data: pageRes,
+    isLoading: loading,
+    isFetching,
+    error: transactionsError,
+  } = useTransactions(queryFilters);
   const transactions = pageRes?.items ?? EMPTY_TRANSACTIONS;
   const total = pageRes?.total ?? 0;
+
+  useEffect(() => {
+    if (categories.length > 0 && activeCategoryId) {
+      const compatibleId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
+      if (compatibleId !== activeCategoryId) {
+        setActiveCategoryId(compatibleId);
+        const nextUrl = buildTransactionsUrl({
+          page,
+          size: pageSize,
+          from: activeFrom,
+          to: activeTo,
+          accountId: activeAccountId,
+          categoryId: compatibleId,
+          type: activeType,
+          query: historyQuery,
+        });
+        router.replace(nextUrl, { scroll: false });
+        navigationState.setFilters(filterStatePath, {
+          activeFilterChoice,
+          activeFrom,
+          activeTo,
+          activeType,
+          activeAccountId,
+          activeCategoryId: compatibleId,
+          historyQuery,
+          page,
+          pageSize,
+        });
+      }
+    }
+  }, [
+    categories,
+    activeCategoryId,
+    activeType,
+    page,
+    pageSize,
+    activeFrom,
+    activeTo,
+    activeAccountId,
+    historyQuery,
+    router,
+    filterStatePath,
+    activeFilterChoice,
+  ]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -149,34 +412,58 @@ export function TransactionsScreen() {
     router.replace("/tools/import-pdf/start");
   }, [router]);
 
-  useEffect(() => {
-    const saved = navigationState.getFilters<{
-      activeFilterChoice?: "all" | "1m" | "3m" | "custom";
-      activeFrom?: string;
-      activeTo?: string;
-      activeType?: "" | TransactionType;
-      page?: number;
-      pageSize?: number;
-    }>(filterStatePath);
-    if (!saved) return;
-    if (saved.activeFilterChoice) setActiveFilterChoice(saved.activeFilterChoice);
-    if (typeof saved.activeFrom === "string") setActiveFrom(saved.activeFrom);
-    if (typeof saved.activeTo === "string") setActiveTo(saved.activeTo);
-    if (saved.activeType !== undefined) setActiveType(saved.activeType);
-    if (typeof saved.page === "number") setPage(saved.page);
-    if (typeof saved.pageSize === "number") setPageSize(saved.pageSize);
-  }, [filterStatePath]);
+  const searchParamsString = searchParams ? searchParams.toString() : "";
 
   useEffect(() => {
-    navigationState.setFilters(filterStatePath, {
-      activeFilterChoice,
-      activeFrom,
-      activeTo,
-      activeType,
-      page,
-      pageSize,
-    });
-  }, [activeFilterChoice, activeFrom, activeTo, activeType, page, pageSize, filterStatePath]);
+    let parsed = null;
+    if (searchParams) {
+      parsed = parseUrlState(searchParams);
+    }
+    if (!parsed && typeof window !== "undefined") {
+      parsed = parseUrlState(new URLSearchParams(window.location.search));
+    }
+    if (parsed) {
+      if (parsed.type === "transfer" && parsed.categoryId === "" && typeof window !== "undefined") {
+        const currentUrl = `${window.location.pathname}${window.location.search}`;
+        const canonicalUrl = buildTransactionsUrl({
+          page: parsed.page,
+          size: parsed.size,
+          from: parsed.from,
+          to: parsed.to,
+          accountId: parsed.accountId,
+          categoryId: "",
+          type: parsed.type,
+          query: parsed.query,
+        });
+        const hasCategoryInUrl = new URLSearchParams(window.location.search).has("categoryId");
+        if (hasCategoryInUrl && canonicalizedTransferUrlRef.current !== currentUrl) {
+          canonicalizedTransferUrlRef.current = currentUrl;
+          router.replace(canonicalUrl, { scroll: false });
+        }
+      }
+      setPage(parsed.page);
+      setPageSize(parsed.size);
+      setActiveFilterChoice(parsed.choice);
+      setActiveFrom(parsed.from);
+      setActiveTo(parsed.to);
+      setActiveType(parsed.type);
+      setActiveAccountId(parsed.accountId);
+      setActiveCategoryId(parsed.categoryId);
+      setHistoryQuery(parsed.query);
+      setHistoryInput(parsed.query);
+      navigationState.setFilters(filterStatePath, {
+        activeFilterChoice: parsed.choice,
+        activeFrom: parsed.from,
+        activeTo: parsed.to,
+        activeType: parsed.type,
+        activeAccountId: parsed.accountId,
+        activeCategoryId: parsed.categoryId,
+        historyQuery: parsed.query,
+        page: parsed.page,
+        pageSize: parsed.size,
+      });
+    }
+  }, [searchParamsString, filterStatePath]);
 
   useEffect(() => {
     const savedScroll = navigationState.getScroll(pathname);
@@ -195,23 +482,72 @@ export function TransactionsScreen() {
 
   const openEdit = (txn: Transaction) => {
     setEditing(txn);
-    setForm({
-      type: txn.type,
-      accountId: txn.accountId || "",
-      toAccountId: txn.toAccountId || "",
-      categoryId: txn.categoryId || "",
-      amount: String(txn.amount ?? ""),
-      currency: accountCurrency(txn.accountId) || txn.currency || "",
-      occurredAt: toInputDate(txn.txnDate),
-      note: txn.note || "",
-    });
-    setError(null);
-    setShowModal(true);
+    setEditForm(toEditorForm(txn));
+    setEditErrors({});
+    setEditError(null);
+  };
+
+  const closeEdit = () => {
+    setEditing(null);
+    setEditErrors({});
+    setEditError(null);
+  };
+
+  const saveReviewEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editing || updateMutation.isPending) return;
+
+    // Step 1: Validate the shared editor model before sending a mutation.
+    setEditErrors({});
+    setEditError(null);
+
+    const validation = transactionFormSchema.safeParse(editForm);
+    if (!validation.success) {
+      const nextErrors: TransactionFormErrors = {};
+      for (const issue of validation.error.issues) {
+        const field = issue.path[0];
+        if (field === "amount" || field === "accountId" || field === "toAccountId" || field === "categoryId") {
+          nextErrors[field] = issue.message;
+        }
+      }
+      setEditErrors(nextErrors);
+      setEditError(t("transactions.errors.saveFailed"));
+      return;
+    }
+
+    try {
+      // Step 2: Resolve currency from the selected account to preserve the ledger contract.
+      const account = accounts.find((item) => item.id === editForm.accountId);
+      if (!account) throw new Error(t("transactions.errors.accountCurrencyMissing"));
+
+      // Step 3: Update through the shared mutation, which invalidates every transaction consumer.
+      await updateMutation.mutateAsync({
+        transactionId: editing.transactionId,
+        data: {
+          commandKey: generateCommandKey("update"),
+          type: editForm.type,
+          accountId: editForm.accountId,
+          toAccountId: editForm.type === "transfer" ? editForm.toAccountId : null,
+          categoryId: editForm.type === "transfer" ? null : editForm.categoryId || null,
+          currency: account.currency.trim().toUpperCase(),
+          amount: Number(editForm.amount),
+          txnDate: editForm.txnDate,
+          note: editForm.note || null,
+        },
+      });
+
+      // Step 4: Keep the panel open and return to the current filtered collection.
+      closeEdit();
+      setReviewTxn(null);
+      notification.success(t("transactions.updated"));
+    } catch (err: any) {
+      setEditError(extractErrorMessage(err, t) || t("transactions.errors.saveFailed"));
+    }
   };
 
   const closeModal = () => {
     setShowModal(false);
-    setEditing(null);
+    closeEdit();
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -239,6 +575,11 @@ export function TransactionsScreen() {
         return;
       }
       if (amount <= 0) {
+        setError(t("transactions.errors.amountInvalid"));
+        return;
+      }
+      const isZeroDecimal = getMoneyFractionDigits("currency-default", derivedCurrency) === 0;
+      if (isZeroDecimal && !Number.isInteger(amount)) {
         setError(t("transactions.errors.amountInvalid"));
         return;
       }
@@ -310,26 +651,9 @@ export function TransactionsScreen() {
   const categoryName = (id?: string) => categories.find((c) => c.id === id)?.name || id || "—";
 
   const typeOptions: TransactionType[] = ["expense", "income", "transfer"];
-  const filteredTransactions = useMemo(() => {
-    const q = historyQuery.trim().toLowerCase();
-    if (!q) return transactions;
-    return transactions.filter((txn) => {
-      const haystack = [
-        txn.note || "",
-        accountName(txn.accountId),
-        txn.type === "transfer" ? accountName(txn.toAccountId) : categoryName(txn.categoryId),
-        txn.currency || "",
-        String(txn.amount ?? ""),
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(q);
-    });
-  }, [transactions, historyQuery, accounts, categories]);
-
   const groupedTransactions = useMemo(() => {
     const grouped = new Map<string, Transaction[]>();
-    for (const txn of filteredTransactions) {
+    for (const txn of transactions) {
       const key = txn.txnDate || "unknown";
       if (!grouped.has(key)) grouped.set(key, []);
       grouped.get(key)!.push(txn);
@@ -339,7 +663,7 @@ export function TransactionsScreen() {
       if (b[0] === "unknown") return -1;
       return b[0].localeCompare(a[0]);
     });
-  }, [filteredTransactions]);
+  }, [transactions]);
 
   const dateGroupLabel = (dateValue: string) => {
     if (dateValue === "unknown") return t("transactions.list.noDate");
@@ -350,7 +674,7 @@ export function TransactionsScreen() {
     const yesterdayKey = shiftDateKey(todayKey, -1);
     if (dateValue === todayKey) return t("transactions.list.today");
     if (dateValue === yesterdayKey) return t("transactions.list.yesterday");
-    return parseDateKey(dateValue).toLocaleDateString("vi-VN", {
+    return parseDateKey(dateValue).toLocaleDateString(defaultLocale, {
       weekday: "long",
       day: "2-digit",
       month: "2-digit",
@@ -358,27 +682,52 @@ export function TransactionsScreen() {
     });
   };
 
-  const summaryIncome = useMemo(
-    () =>
-      filteredTransactions
-        .filter((txn) => txn.type === "income")
-        .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
-    [filteredTransactions],
+  const visibleSummaries = useMemo(() => summarizeVisibleTransactions(transactions), [transactions]);
+
+  const filterState = useMemo(
+    () => ({
+      choice: activeFilterChoice,
+      from: activeFrom,
+      to: activeTo,
+      type: activeType,
+      accountId: activeAccountId,
+      categoryId: activeCategoryId,
+      query: historyQuery,
+    }),
+    [activeFilterChoice, activeFrom, activeTo, activeType, activeAccountId, activeCategoryId, historyQuery],
   );
 
-  const summaryExpense = useMemo(
-    () =>
-      filteredTransactions
-        .filter((txn) => txn.type === "expense")
-        .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
-    [filteredTransactions],
-  );
+  const hasActiveFilters = hasActiveTransactionFilters(filterState);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   const handleSearchSubmit = () => {
-    setHistoryQuery(historyInput.trim());
+    const nextQuery = historyInput.trim();
+    setHistoryQuery(nextQuery);
     setPage(0);
+    const compatibleCategoryId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
+    const nextUrl = buildTransactionsUrl({
+      page: 0,
+      size: pageSize,
+      from: activeFrom,
+      to: activeTo,
+      accountId: activeAccountId,
+      categoryId: compatibleCategoryId,
+      type: activeType,
+      query: nextQuery,
+    });
+    router.replace(nextUrl, { scroll: false });
+    navigationState.setFilters(filterStatePath, {
+      activeFilterChoice,
+      activeFrom,
+      activeTo,
+      activeType,
+      activeAccountId,
+      activeCategoryId: compatibleCategoryId,
+      historyQuery: nextQuery,
+      page: 0,
+      pageSize,
+    });
   };
 
   const resetAdvancedFilters = () => {
@@ -386,12 +735,131 @@ export function TransactionsScreen() {
     setActiveFrom("");
     setActiveTo("");
     setActiveType("");
+    setActiveCategoryId("");
+    setActiveAccountId("");
+    setHistoryQuery("");
+    setHistoryInput("");
     setPage(0);
+    const nextUrl = buildTransactionsUrl({
+      page: 0,
+      size: pageSize,
+    });
+    router.replace(nextUrl, { scroll: false });
+    navigationState.setFilters(filterStatePath, {
+      activeFilterChoice: "all",
+      activeFrom: "",
+      activeTo: "",
+      activeType: "",
+      activeAccountId: "",
+      activeCategoryId: "",
+      historyQuery: "",
+      page: 0,
+      pageSize,
+    });
+  };
+
+  const updateTypeFilter = (nextType: "" | TransactionType) => {
+    const nextCategoryId = getCompatibleCategoryId(categories, activeCategoryId, nextType);
+    setActiveType(nextType);
+    setActiveCategoryId(nextCategoryId);
+    setPage(0);
+    const nextUrl = buildTransactionsUrl({
+      page: 0,
+      size: pageSize,
+      from: activeFrom,
+      to: activeTo,
+      accountId: activeAccountId,
+      categoryId: nextCategoryId,
+      type: nextType,
+      query: historyQuery,
+    });
+    router.replace(nextUrl, { scroll: false });
+    navigationState.setFilters(filterStatePath, {
+      activeFilterChoice,
+      activeFrom,
+      activeTo,
+      activeType: nextType,
+      activeAccountId,
+      activeCategoryId: nextCategoryId,
+      historyQuery,
+      page: 0,
+      pageSize,
+    });
+  };
+
+  const removeFilter = (filter: "date" | "query" | "type" | "account" | "category") => {
+    const nextChoice = filter === "date" ? "all" : activeFilterChoice;
+    const nextFrom = filter === "date" ? "" : activeFrom;
+    const nextTo = filter === "date" ? "" : activeTo;
+    const nextType = filter === "type" ? "" : activeType;
+    const nextAccountId = filter === "account" ? "" : activeAccountId;
+    const nextCategoryId = filter === "category" ? "" : getCompatibleCategoryId(categories, activeCategoryId, nextType);
+    const nextQuery = filter === "query" ? "" : historyQuery;
+
+    setActiveFilterChoice(nextChoice);
+    setActiveFrom(nextFrom);
+    setActiveTo(nextTo);
+    setActiveType(nextType);
+    setActiveAccountId(nextAccountId);
+    setActiveCategoryId(nextCategoryId);
+    setHistoryQuery(nextQuery);
+    setHistoryInput(nextQuery);
+    setPage(0);
+
+    const nextUrl = buildTransactionsUrl({
+      page: 0,
+      size: pageSize,
+      from: nextFrom,
+      to: nextTo,
+      accountId: nextAccountId,
+      categoryId: nextCategoryId,
+      type: nextType,
+      query: nextQuery,
+    });
+    router.replace(nextUrl, { scroll: false });
+    navigationState.setFilters(filterStatePath, {
+      activeFilterChoice: nextChoice,
+      activeFrom: nextFrom,
+      activeTo: nextTo,
+      activeType: nextType,
+      activeAccountId: nextAccountId,
+      activeCategoryId: nextCategoryId,
+      historyQuery: nextQuery,
+      page: 0,
+      pageSize,
+    });
+  };
+
+  const clearAllFilters = () => {
+    setActiveFilterChoice("all");
+    setActiveFrom("");
+    setActiveTo("");
+    setActiveType("");
+    setActiveAccountId("");
+    setActiveCategoryId("");
+    setHistoryQuery("");
+    setHistoryInput("");
+    setPage(0);
+    router.replace(buildTransactionsUrl({ page: 0, size: pageSize }), { scroll: false });
+    navigationState.setFilters(filterStatePath, {
+      activeFilterChoice: "all",
+      activeFrom: "",
+      activeTo: "",
+      activeType: "",
+      activeAccountId: "",
+      activeCategoryId: "",
+      historyQuery: "",
+      page: 0,
+      pageSize,
+    });
   };
 
   const activeFilterCount = [
     activeFilterChoice !== "all" || Boolean(activeFrom) || Boolean(activeTo),
     Boolean(activeType),
+    Boolean(activeAccountId),
+    Boolean(activeCategoryId && activeType !== "transfer"),
+    Boolean(historyQuery.trim()),
   ].filter(Boolean).length;
 
   usePageHeader(
@@ -402,10 +870,7 @@ export function TransactionsScreen() {
           <div className="inline-flex max-w-full overflow-x-auto no-scrollbar rounded-[12px] bg-[var(--color-bg-subtle)] p-0.5 sm:p-1">
             <button
               type="button"
-              onClick={() => {
-                setActiveType("");
-                setPage(0);
-              }}
+              onClick={() => updateTypeFilter("")}
               className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
                 activeType === ""
                   ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
@@ -416,10 +881,7 @@ export function TransactionsScreen() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setActiveType("expense");
-                setPage(0);
-              }}
+              onClick={() => updateTypeFilter("expense")}
               className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
                 activeType === "expense"
                   ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
@@ -430,10 +892,7 @@ export function TransactionsScreen() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setActiveType("income");
-                setPage(0);
-              }}
+              onClick={() => updateTypeFilter("income")}
               className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
                 activeType === "income"
                   ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
@@ -444,10 +903,7 @@ export function TransactionsScreen() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setActiveType("transfer");
-                setPage(0);
-              }}
+              onClick={() => updateTypeFilter("transfer")}
               className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
                 activeType === "transfer"
                   ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
@@ -459,17 +915,9 @@ export function TransactionsScreen() {
           </div>
         </div>
       ),
-      actions: (
-        <Link
-          href="/transactions/new"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:brightness-[0.98] sm:w-auto sm:px-4"
-        >
-          <Plus className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">{t("transactions.buttons.add")}</span>
-        </Link>
-      ),
+      actions: <AddTransactionButton />,
     },
-    [activeType, t],
+    [activeType, activeAccountId, activeCategoryId, activeFilterChoice, activeFrom, activeTo, historyQuery, pageSize, t],
   );
 
   const queryError = transactionsError || accountsError || categoriesError;
@@ -497,6 +945,29 @@ export function TransactionsScreen() {
                   if (e.target.value === "") {
                     setHistoryQuery("");
                     setPage(0);
+                    const compatibleCategoryId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
+                    const nextUrl = buildTransactionsUrl({
+                      page: 0,
+                      size: pageSize,
+                      from: activeFrom,
+                      to: activeTo,
+                      accountId: activeAccountId,
+                      categoryId: compatibleCategoryId,
+                      type: activeType,
+                      query: "",
+                    });
+                    router.replace(nextUrl, { scroll: false });
+                    navigationState.setFilters(filterStatePath, {
+                      activeFilterChoice,
+                      activeFrom,
+                      activeTo,
+                      activeType,
+                      activeAccountId,
+                      activeCategoryId: compatibleCategoryId,
+                      historyQuery: "",
+                      page: 0,
+                      pageSize,
+                    });
                   }
                 }}
                 onKeyDown={(e) => {
@@ -540,21 +1011,33 @@ export function TransactionsScreen() {
             </Link>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+          <div
+            data-testid="transaction-result-summary"
+            className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm"
+          >
             <span className="font-medium text-[var(--color-text-muted)]">
-              {filteredTransactions.length} {t("transactions.list.countSuffix")}
+              {total} {t("transactions.list.countSuffix")}
             </span>
-            {summaryIncome > 0 && (
-              <span className="font-bold text-[var(--color-success-600)]">
-                +{formatAmount(summaryIncome)}đ
+            {visibleSummaries.map((summary) => (
+              <span key={summary.currency} className="inline-flex items-center gap-2 font-bold tabular-nums">
+                {summary.income > 0 ? (
+                  <span className="text-[var(--color-success-600)]">
+                    +{formatMoney(summary.income, summary.currency, { locale: defaultLocale })}
+                  </span>
+                ) : null}
+                {summary.expense > 0 ? (
+                  <span className="text-[var(--color-error-700)]">
+                    -{formatMoney(summary.expense, summary.currency, { locale: defaultLocale })}
+                  </span>
+                ) : null}
               </span>
-            )}
-            {summaryExpense > 0 && (
-              <span className="font-bold text-[var(--color-error-700)]">
-                -{formatAmount(summaryExpense)}đ
+            ))}
+            {visibleSummaries.length > 0 ? (
+              <span className="text-xs font-medium text-[var(--color-text-muted)]">
+                {t("transactions.filters.scopeNotice")}
               </span>
-            )}
-            {(activeFilterChoice !== "all" || activeFrom || activeTo || activeType) && (
+            ) : null}
+            {hasActiveFilters ? (
               <button
                 type="button"
                 onClick={resetAdvancedFilters}
@@ -562,63 +1045,170 @@ export function TransactionsScreen() {
               >
                 {t("transactions.filters.reset")}
               </button>
-            )}
+            ) : null}
           </div>
         </div>
 
-        {displayError ? <ErrorState title={displayError} /> : null}
-
-        {loading && filteredTransactions.length === 0 ? <LoadingState label={t("common.loading")} /> : null}
-
-        {!loading && filteredTransactions.length === 0 && !displayError ? (
-          <EmptyState title={t("transactions.noData")} description={t("transactions.description")} />
+        {hasActiveFilters ? (
+          <div
+            data-testid="active-filter-chips"
+            className="flex flex-wrap items-center gap-2"
+            aria-label={t("transactions.filters.activeCount", { count: activeFilterCount })}
+          >
+            <span className="sr-only">{t("transactions.filters.activeCount", { count: activeFilterCount })}</span>
+            {activeFilterChoice !== "all" || activeFrom || activeTo ? (
+              <button
+                type="button"
+                onClick={() => removeFilter("date")}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
+                aria-label={t("transactions.filters.removeFilter", { name: t(`filters.${activeFilterChoice === "1m" ? "last1Month" : activeFilterChoice === "3m" ? "last3Months" : "customRange"}`) })}
+              >
+                {activeFilterChoice === "1m"
+                  ? t("filters.last1Month")
+                  : activeFilterChoice === "3m"
+                    ? t("filters.last3Months")
+                    : `${activeFrom || "…"} – ${activeTo || "…"}`}
+                <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
+            {historyQuery.trim() ? (
+              <button
+                type="button"
+                onClick={() => removeFilter("query")}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
+                aria-label={t("transactions.filters.removeFilter", { name: historyQuery.trim() })}
+              >
+                {t("transactions.filters.searchQuery", { query: historyQuery.trim() })}
+                <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
+            {activeType ? (
+              <button
+                type="button"
+                onClick={() => removeFilter("type")}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
+                aria-label={t("transactions.filters.removeFilter", { name: t(`transactions.types.${activeType}`) })}
+              >
+                {t(`transactions.types.${activeType}`)} <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
+            {activeAccountId ? (
+              <button
+                type="button"
+                onClick={() => removeFilter("account")}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
+                aria-label={t("transactions.filters.removeFilter", { name: accountName(activeAccountId) })}
+              >
+                {accountName(activeAccountId)} <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
+            {activeCategoryId && activeType !== "transfer" ? (
+              <button
+                type="button"
+                onClick={() => removeFilter("category")}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
+                aria-label={t("transactions.filters.removeFilter", { name: categoryName(activeCategoryId) })}
+              >
+                {categoryName(activeCategoryId)} <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="inline-flex items-center rounded-full px-2 py-1 text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)] hover:underline"
+            >
+              {t("transactions.filters.clearAll")}
+            </button>
+          </div>
         ) : null}
 
-        {filteredTransactions.length > 0 ? (
+        {displayError ? <ErrorState title={displayError} /> : null}
+
+        {loading && transactions.length === 0 ? <LoadingState label={t("common.loading")} /> : null}
+
+        {isFetching && transactions.length > 0 ? (
+          <div className="flex items-center justify-end gap-2 text-xs text-[var(--color-text-muted)]" role="status">
+            <span className="h-3 w-3 animate-spin rounded-full border border-[var(--color-border-strong)]/40 border-t-[var(--color-primary-700)]" aria-hidden="true" />
+            {t("common.loading")}
+          </div>
+        ) : null}
+
+        {!loading && transactions.length === 0 && !displayError ? (
+          <EmptyState
+            title={hasActiveFilters ? t("transactions.empty.noMatches") : t("transactions.noData")}
+            description={hasActiveFilters ? t("transactions.empty.noMatchesDesc") : t("transactions.description")}
+          />
+        ) : null}
+
+        {transactions.length > 0 ? (
           <div className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
             {groupedTransactions.map(([dateKey, items], groupIndex) => (
               <section key={dateKey}>
                 <div
                   className={`flex items-center justify-between px-4 pb-2 pt-4 md:px-6 ${groupIndex > 0 ? "border-t border-[var(--color-border-subtle)]" : ""}`}
                 >
-                  <p className="label-lg text-[var(--color-text-muted)]">{dateGroupLabel(dateKey)}</p>
-                  <div className="flex items-center gap-3 text-[13px] font-bold">
-                    {items.some((txn) => txn.type === "income") ? (
-                      <span className="text-[var(--color-success-600)]">
-                        +
-                        {formatAmount(
-                          items
-                            .filter((txn) => txn.type === "income")
-                            .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
-                        )}
+                  <div>
+                    <p className="label-lg text-[var(--color-text-muted)]">{dateGroupLabel(dateKey)}</p>
+                    <p className="supporting-text mt-0.5 text-[var(--color-text-muted)]">
+                      {t("transactions.list.countLabel", { count: items.length })}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-[13px] font-bold">
+                    {summarizeVisibleTransactions(items).map((summary) => (
+                      <span key={summary.currency} className="inline-flex items-center gap-2 tabular-nums">
+                        {summary.income > 0 ? (
+                          <span className="text-[var(--color-success-600)]">
+                            +{formatMoney(summary.income, summary.currency, { locale: defaultLocale })}
+                          </span>
+                        ) : null}
+                        {summary.expense > 0 ? (
+                          <span className="text-[var(--color-error-700)]">
+                            -{formatMoney(summary.expense, summary.currency, { locale: defaultLocale })}
+                          </span>
+                        ) : null}
                       </span>
-                    ) : null}
-                    {items.some((txn) => txn.type === "expense") ? (
-                      <span className="text-[var(--color-error-700)]">
-                        -
-                        {formatAmount(
-                          items
-                            .filter((txn) => txn.type === "expense")
-                            .reduce((sum, txn) => sum + (txn.amount ?? 0), 0),
-                        )}
-                      </span>
-                    ) : null}
+                    ))}
                   </div>
                 </div>
 
                 <div>
                   {items.map((txn) => {
+                    const fromAcc = accountName(txn.accountId);
+                    const toAcc = accountName(txn.toAccountId);
+                    const transferDirection = `${fromAcc} → ${toAcc}`;
                     const title =
                       txn.note?.trim() ||
+                      txn.counterpartyName?.trim() ||
                       (txn.type === "transfer"
-                        ? `${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}`
+                        ? transferDirection
                         : categoryName(txn.categoryId));
+
+                    const postingStatusLabel = getPostingStatusLabel(txn.postingStatus, {
+                      posted: t("transactions.review.statusPosted") || "Posted",
+                      pending: t("transactions.review.statusPending") || "Pending",
+                    });
+
                     const subtitle =
                       txn.type === "transfer"
-                        ? `${t("transactions.types.transfer")} · ${accountName(txn.accountId)} → ${accountName(txn.toAccountId)}`
-                        : `${categoryName(txn.categoryId)} · ${accountName(txn.accountId)}`;
+                        ? (title === transferDirection
+                            ? [t("transactions.types.transfer"), postingStatusLabel]
+                            : [t("transactions.types.transfer"), transferDirection, postingStatusLabel]
+                          )
+                            .filter(Boolean)
+                            .join(" · ")
+                        : [categoryName(txn.categoryId), accountName(txn.accountId), postingStatusLabel]
+                            .filter(Boolean)
+                            .join(" · ");
+
                     const amountPrefix = txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
                     const TypeIcon = getTransactionTypeIcon(txn.type);
+                    const itemCurrency = txn.currency || accountCurrency(txn.accountId) || "VND";
+                    const formattedSignedAmount = `${amountPrefix}${formatMoney(
+                      Math.abs(txn.amount ?? 0),
+                      itemCurrency,
+                      { locale: defaultLocale },
+                    )}`;
+
                     return (
                       <TransactionRow
                         key={txn.transactionId}
@@ -626,10 +1216,16 @@ export function TransactionsScreen() {
                         leading={<TypeIcon className="h-5 w-5" strokeWidth={2.25} />}
                         title={title}
                         subtitle={subtitle}
-                        amount={`${amountPrefix}${formatAmount(txn.amount)}đ`}
-                        amountMeta={txn.txnDate ? new Date(txn.txnDate).toLocaleDateString("vi-VN") : "—"}
-                        ariaLabel={`Mở giao dịch ${title}`}
-                        onActivate={() => openEdit(txn)}
+                        amount={formattedSignedAmount}
+                        amountMeta={txn.txnDate ? parseDateKey(txn.txnDate).toLocaleDateString(defaultLocale) : "—"}
+                        ariaLabel={t("transactions.review.openItem", {
+                          title,
+                          amount: formattedSignedAmount,
+                        })}
+                        onActivate={() => {
+                          setReviewTxn(txn);
+                          setReviewOpen(true);
+                        }}
                         className="border-b border-[var(--color-border-subtle)] px-4 last:border-b-0 md:px-6"
                         actions={
                           <button
@@ -654,7 +1250,33 @@ export function TransactionsScreen() {
           <div className="flex items-center justify-center gap-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3">
             <button
               type="button"
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              onClick={() => {
+                const nextPage = Math.max(0, page - 1);
+                setPage(nextPage);
+                const compatibleCategoryId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
+                const nextUrl = buildTransactionsUrl({
+                  page: nextPage,
+                  size: pageSize,
+                  from: activeFrom,
+                  to: activeTo,
+                  accountId: activeAccountId,
+                  categoryId: compatibleCategoryId,
+                  type: activeType,
+                  query: historyQuery,
+                });
+                router.replace(nextUrl, { scroll: false });
+                navigationState.setFilters(filterStatePath, {
+                  activeFilterChoice,
+                  activeFrom,
+                  activeTo,
+                  activeType,
+                  activeAccountId,
+                  activeCategoryId: compatibleCategoryId,
+                  historyQuery,
+                  page: nextPage,
+                  pageSize,
+                });
+              }}
               disabled={page === 0 || loading}
               aria-label={t("transactions.pagination.prev")}
               className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-base)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-40"
@@ -668,7 +1290,31 @@ export function TransactionsScreen() {
               type="button"
               onClick={() => {
                 const maxPage = Math.max(0, Math.ceil(total / pageSize) - 1);
-                setPage((p) => Math.min(maxPage, p + 1));
+                const nextPage = Math.min(maxPage, page + 1);
+                setPage(nextPage);
+                const compatibleCategoryId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
+                const nextUrl = buildTransactionsUrl({
+                  page: nextPage,
+                  size: pageSize,
+                  from: activeFrom,
+                  to: activeTo,
+                  accountId: activeAccountId,
+                  categoryId: compatibleCategoryId,
+                  type: activeType,
+                  query: historyQuery,
+                });
+                router.replace(nextUrl, { scroll: false });
+                navigationState.setFilters(filterStatePath, {
+                  activeFilterChoice,
+                  activeFrom,
+                  activeTo,
+                  activeType,
+                  activeAccountId,
+                  activeCategoryId: compatibleCategoryId,
+                  historyQuery,
+                  page: nextPage,
+                  pageSize,
+                });
               }}
               disabled={loading || (page + 1) * pageSize >= total}
               aria-label={t("transactions.pagination.next")}
@@ -771,13 +1417,54 @@ export function TransactionsScreen() {
                       initialFrom={activeFrom}
                       initialTo={activeTo}
                       initialType={activeType}
-                      onApply={({ choice, from, to, type }) => {
+                      initialCategoryId={activeCategoryId}
+                      initialAccountId={activeAccountId}
+                      onApply={({ choice, from, to, type, categoryId, accountId }) => {
+                        const nextType = type;
+                        const nextCategoryId = getCompatibleCategoryId(categories, categoryId, nextType);
+                        let nextFrom = from;
+                        let nextTo = to;
+                        if (choice === "1m") {
+                          nextFrom = shiftDateKey(currentDateInput(), -30);
+                          nextTo = currentDateInput();
+                        } else if (choice === "3m") {
+                          nextFrom = shiftDateKey(currentDateInput(), -90);
+                          nextTo = currentDateInput();
+                        } else if (choice === "all") {
+                          nextFrom = "";
+                          nextTo = "";
+                        }
                         setActiveFilterChoice(choice);
-                        setActiveFrom(from);
-                        setActiveTo(to);
-                        setActiveType(type);
+                        setActiveFrom(nextFrom);
+                        setActiveTo(nextTo);
+                        setActiveType(nextType);
+                        setActiveCategoryId(nextCategoryId);
+                        setActiveAccountId(accountId);
                         setPage(0);
                         setShowFilterModal(false);
+
+                        const nextUrl = buildTransactionsUrl({
+                          page: 0,
+                          size: pageSize,
+                          from: nextFrom,
+                          to: nextTo,
+                          accountId,
+                          categoryId: nextCategoryId,
+                          type: nextType,
+                          query: historyQuery,
+                        });
+                        router.replace(nextUrl, { scroll: false });
+                        navigationState.setFilters(filterStatePath, {
+                          activeFilterChoice: choice,
+                          activeFrom: nextFrom,
+                          activeTo: nextTo,
+                          activeType: nextType,
+                          activeAccountId: accountId,
+                          activeCategoryId: nextCategoryId,
+                          historyQuery,
+                          page: 0,
+                          pageSize,
+                        });
                       }}
                     />
                   </div>
@@ -928,7 +1615,16 @@ export function TransactionsScreen() {
                       </span>
                       <input
                         type="number"
-                        step="0.01"
+                        step={
+                          getMoneyFractionDigits("currency-default", accountCurrency(form.accountId)) === 0
+                            ? "1"
+                            : "0.01"
+                        }
+                        inputMode={
+                          getMoneyFractionDigits("currency-default", accountCurrency(form.accountId)) === 0
+                            ? "numeric"
+                            : "decimal"
+                        }
                         value={form.amount}
                         onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
                         required
@@ -987,7 +1683,7 @@ export function TransactionsScreen() {
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="rounded-lg bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:brightness-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
+                        className="rounded-lg bg-[var(--color-primary-800)] px-4 py-2 text-sm font-semibold text-[var(--color-text-inverse)] shadow-sm transition hover:bg-[var(--color-primary-900)] disabled:cursor-not-allowed disabled:opacity-70"
                       >
                         {submitting
                           ? editing
@@ -1005,6 +1701,47 @@ export function TransactionsScreen() {
           </div>
         </Dialog>
       </Transition>
+
+      <TransactionScopedReviewSurface
+        isOpen={reviewOpen}
+        onClose={() => {
+          closeEdit();
+          setReviewOpen(false);
+          setReviewTxn(null);
+        }}
+        selectedTransaction={reviewTxn}
+        transactions={transactions}
+        onSelectTransaction={(txn) => setReviewTxn(txn)}
+        editingTransaction={editing}
+        editContent={
+          editing ? (
+            <TransactionEditorForm
+              form={editForm}
+              setForm={setEditForm}
+              accounts={accounts}
+              categories={categories}
+              preserveCategoryId={editing.categoryId}
+              errors={editErrors}
+              errorMessage={editError}
+              submitting={updateMutation.isPending}
+              onSubmit={saveReviewEdit}
+              onCancel={closeEdit}
+              submitLabel={t("transactions.buttons.save")}
+              submittingLabel={t("common.saving")}
+            />
+          ) : null
+        }
+        onEdit={openEdit}
+        onDelete={(txn) => {
+          closeEdit();
+          setReviewOpen(false);
+          setReviewTxn(null);
+          setPendingDeleteTxn(txn);
+        }}
+        accountName={accountName}
+        categoryName={categoryName}
+        accountCurrency={accountCurrency}
+      />
     </>
   );
 }

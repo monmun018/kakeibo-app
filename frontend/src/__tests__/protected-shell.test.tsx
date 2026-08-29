@@ -5,6 +5,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
+import { NotificationProvider } from "../components/notification-provider";
 import { ProtectedShell } from "../components/protected-shell";
 import { AppShell } from "../components/app-shell";
 import { QueryProvider } from "../components/query-provider";
@@ -142,7 +143,7 @@ describe("ProtectedShell", () => {
     );
 
     await waitFor(() => expect(screen.getByText("Body")).toBeInTheDocument());
-    expect(screen.getByRole("link", { name: /import & ocr/i })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /tools|công cụ/i })).toHaveAttribute("aria-current", "page");
   });
 
   it("logs out through the BFF without reading browser tokens", async () => {
@@ -384,9 +385,11 @@ describe("ProtectedShell", () => {
     render(
       <QueryProvider>
         <I18nProvider>
-          <AppShell>
-            <DashboardClient />
-          </AppShell>
+          <NotificationProvider>
+            <AppShell>
+              <DashboardClient />
+            </AppShell>
+          </NotificationProvider>
         </I18nProvider>
       </QueryProvider>,
     );
@@ -444,9 +447,11 @@ describe("ProtectedShell", () => {
     render(
       <QueryProvider>
         <I18nProvider>
-          <AppShell>
-            <DashboardClient />
-          </AppShell>
+          <NotificationProvider>
+            <AppShell>
+              <DashboardClient />
+            </AppShell>
+          </NotificationProvider>
         </I18nProvider>
       </QueryProvider>,
     );
@@ -474,9 +479,11 @@ describe("ProtectedShell", () => {
     render(
       <QueryProvider>
         <I18nProvider>
-          <AppShell>
-            <DashboardClient />
-          </AppShell>
+          <NotificationProvider>
+            <AppShell>
+              <DashboardClient />
+            </AppShell>
+          </NotificationProvider>
         </I18nProvider>
       </QueryProvider>,
     );
@@ -498,9 +505,11 @@ describe("ProtectedShell", () => {
     render(
       <QueryProvider>
         <I18nProvider>
-          <AppShell>
-            <DashboardClient />
-          </AppShell>
+          <NotificationProvider>
+            <AppShell>
+              <DashboardClient />
+            </AppShell>
+          </NotificationProvider>
         </I18nProvider>
       </QueryProvider>,
     );

@@ -362,12 +362,18 @@ describe("ledger feature boundaries - transaction form", () => {
     expect(fs.existsSync(newPath)).toBe(true);
   });
 
-  it("requires Calendar to import TransactionFormFields contracts through public features/transactions entrypoint", () => {
+  it("requires Calendar to import the transaction editor through public features/transactions entrypoint", () => {
     const calendarPath = path.join(SRC, "features/calendar/CalendarScreen.tsx");
     const content = fs.readFileSync(calendarPath, "utf8");
     expect(content).not.toMatch(/from\s+["'].*components\/transaction-form-fields["']/);
     expect(content).toMatch(
-      /import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\.\/transactions["']/,
+      /import\s+[\s\S]*?TransactionEditorForm[\s\S]*?\s+from\s+["']\.\.\/transactions["']/,
+    );
+
+    const editorPath = path.join(SRC, "features/transactions/components/TransactionEditorForm.tsx");
+    const editorContent = fs.readFileSync(editorPath, "utf8");
+    expect(editorContent).toMatch(
+      /import\s+[\s\S]*?TransactionFormFields[\s\S]*?\s+from\s+["']\.\/TransactionFormFields["']/,
     );
   });
 
@@ -419,10 +425,10 @@ describe("ledger feature boundaries - transactions screens", () => {
     expect(content).not.toMatch(/async\s+function\s+request/);
 
     expect(content).toMatch(
-      /import\s+\{\s*TransactionsScreen\s*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/,
+      /import\s+\{[^}]*TransactionsScreen[^}]*\}\s+from\s+["']\.\.\/\.\.\/\.\.\/features\/transactions["']/,
     );
     expect(content).toMatch(
-      /export\s+default\s+function\s+TransactionsPage\(\)\s*\{\s*return\s*<TransactionsScreen\s*\/>;?\s*\}/,
+      /export\s+default\s+function\s+TransactionsPage\(\)\s*\{[\s\S]*?<TransactionsScreen\s*\/>[\s\S]*?\}/,
     );
   });
 

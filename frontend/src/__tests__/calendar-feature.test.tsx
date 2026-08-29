@@ -51,6 +51,16 @@ const mockAccounts = [
     icon: "landmark",
     color: "#3b82f6",
   },
+  {
+    id: "acc-3",
+    name: "Ví JPY",
+    type: "cash",
+    currency: "JPY",
+    startingBalance: 100000,
+    currentBalance: 100000,
+    icon: "wallet",
+    color: "#8b5cf6",
+  },
 ];
 
 const mockCategories = [
@@ -219,6 +229,8 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     const addBtn = within(topHeader).getByRole("link", { name: /add transaction/i });
     expect(addBtn).toBeInTheDocument();
     expect(addBtn).toHaveAttribute("href", "/transactions/new");
+    expect(addBtn).toHaveAttribute("data-ui", "add-transaction-button");
+    expect(addBtn).toHaveClass("border-[var(--color-primary-200)]", "text-[var(--color-primary-800)]");
   });
 
   it("renders calendar month grid with day cell activity and aggregates", async () => {
@@ -236,6 +248,21 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
       name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
     });
     expect(cell).toBeInTheDocument();
+  });
+
+  it("keeps the selected-day panel beside the calendar at the desktop navigation breakpoint", async () => {
+    renderCalendarScreen();
+
+    const monthGrid = await waitFor(() => {
+      const element = document.querySelector('[data-ui="calendar-month-grid"]');
+      expect(element).toBeInTheDocument();
+      return element as HTMLElement;
+    });
+    const calendarLayout = monthGrid.closest('[data-ui="calendar-desktop-layout"]');
+    const selectedDayPanel = document.querySelector('[data-ui="calendar-desktop-selected-day"]');
+
+    expect(calendarLayout).toHaveClass("lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]");
+    expect(selectedDayPanel).toHaveClass("hidden", "lg:block");
   });
 
   it("allows switching between month, week, and day view modes", async () => {
@@ -352,5 +379,311 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     await screen.findByText(/Ăn trưa/);
     expect(screen.getByText(/Cà phê/)).toBeInTheDocument();
     expect(screen.getByText(/Thưởng dự án/)).toBeInTheDocument();
+  });
+
+  it("opens read-only transaction review surface when a transaction row is clicked in DayDetailPanel", async () => {
+    const user = userEvent.setup();
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    await user.click(cell);
+
+    const lunchRow = await screen.findByRole("button", { name: /Ăn trưa/i });
+    await user.click(lunchRow);
+
+    // Review surface dialog opens
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("heading", { name: /Chi tiết giao dịch|Transaction details/i }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/Ăn trưa/).length).toBeGreaterThan(0);
+    expect(within(dialog).getByRole("button", { name: /sửa|edit/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: /xóa|delete/i })).toBeInTheDocument();
+
+    // Clicking Edit opens the edit dialog
+    const editBtn = within(dialog).getByRole("button", { name: /sửa|edit/i });
+    await user.click(editBtn);
+
+    // Edit form appears
+    expect(await screen.findByRole("heading", { name: /sửa|edit/i })).toBeInTheDocument();
+    expect(screen.getByTestId("transaction-editor-form")).toBeInTheDocument();
+    expect(within(screen.getByTestId("transaction-editor-form")).getByRole("button", { name: /expense/i })).toBeInTheDocument();
+  });
+
+  it("returns to the selected day collection after saving the shared edit form", async () => {
+    const user = userEvent.setup();
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    await user.click(cell);
+    await user.click(await screen.findByRole("button", { name: /Ăn trưa/i }));
+    await user.click(screen.getByRole("button", { name: /sửa|edit/i }));
+
+    const editor = await screen.findByTestId("transaction-editor-form");
+    await user.clear(within(editor).getByRole("spinbutton"));
+    await user.type(within(editor).getByRole("spinbutton"), "250000");
+    await user.click(within(editor).getByRole("button", { name: /lưu|save/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("transaction-editor-form")).not.toBeInTheDocument();
+      expect(screen.getAllByText("Ăn trưa").length).toBeGreaterThan(0);
+    });
+  });
+
+  it("clears mobile edit state when crossing to the desktop layout", async () => {
+    const user = userEvent.setup();
+    let isDesktop = false;
+    let desktopChangeListener: ((event: MediaQueryListEvent) => void) | undefined;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("min-width: 1024px") ? isDesktop : true,
+        media: query,
+        onchange: null,
+        addEventListener: (_event: string, listener: (event: MediaQueryListEvent) => void) => {
+          if (query.includes("min-width: 1024px")) desktopChangeListener = listener;
+        },
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    await user.click(
+      await screen.findByRole("button", {
+        name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+      }),
+    );
+    const mobileDialog = await screen.findByRole("dialog");
+    await user.click(within(mobileDialog).getByRole("button", { name: /Ăn trưa/i }));
+    await user.click(within(mobileDialog).getByRole("button", { name: /sửa|edit/i }));
+    expect(screen.getByTestId("transaction-editor-form")).toBeInTheDocument();
+
+    isDesktop = true;
+    desktopChangeListener?.({ matches: true } as MediaQueryListEvent);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("transaction-editor-form")).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    await user.click(await screen.findByRole("button", { name: /Ăn trưa/i }));
+    expect(screen.getByRole("heading", { name: /chi tiết giao dịch|transaction details/i })).toBeInTheDocument();
+    expect(screen.queryByTestId("transaction-editor-form")).not.toBeInTheDocument();
+  });
+
+  it("sends the selected account currency when editing a transfer", async () => {
+    const user = userEvent.setup();
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    await user.click(
+      await screen.findByRole("button", {
+        name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: /Ăn trưa/i }));
+    await user.click(screen.getByRole("button", { name: /sửa|edit/i }));
+
+    const editor = await screen.findByTestId("transaction-editor-form");
+    await user.click(within(editor).getByRole("button", { name: /transfer/i }));
+    await user.selectOptions(within(editor).getByLabelText(/^account$/i), "acc-3");
+    await user.selectOptions(within(editor).getByLabelText(/^to account$/i), "acc-1");
+    await user.click(within(editor).getByRole("button", { name: /lưu|save/i }));
+
+    await waitFor(() => {
+      const patchCall = vi
+        .mocked(fetch)
+        .mock.calls.find(
+          ([input, init]) =>
+            String(input).includes("/api/bff/transactions/txn-1") && init?.method === "PATCH",
+        );
+      expect(patchCall).toBeDefined();
+      expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({
+        type: "transfer",
+        accountId: "acc-3",
+        toAccountId: "acc-1",
+        currency: "JPY",
+      });
+    });
+  });
+
+  it("keeps mobile transaction review in one fullscreen surface with in-place back navigation", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: !query.includes("min-width: 1024px"),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    await user.click(cell);
+
+    const collectionDialog = await screen.findByRole("dialog");
+    const mobileSurface = collectionDialog.querySelector('[data-ui="calendar-mobile-review-surface"]');
+    expect(mobileSurface).toBeInTheDocument();
+    expect(mobileSurface).toHaveClass("min-h-dvh");
+
+    await user.click(within(collectionDialog).getByRole("button", { name: /Ăn trưa/i }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /quay lại|back/i })).toBeInTheDocument();
+    expect(screen.getByText(/Chi tiết giao dịch|Transaction details/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /quay lại|back/i }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(within(screen.getByRole("dialog")).getByText("Cà phê")).toBeInTheDocument();
+  });
+
+  it("protects fullscreen mobile review content from iOS safe areas", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: !query.includes("min-width: 1024px"),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    await userEvent.setup().click(
+      await screen.findByRole("button", {
+        name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+      }),
+    );
+
+    const surface = (await screen.findByRole("dialog")).querySelector(
+      '[data-ui="calendar-mobile-review-surface"]',
+    );
+    expect(surface).toBeInTheDocument();
+    expect(surface?.querySelector('[data-ui="calendar-mobile-review-header"]')).toHaveClass(
+      "calendar-mobile-review-header",
+    );
+    expect(surface?.querySelector('[data-ui="calendar-mobile-review-content"]')).toHaveClass(
+      "calendar-mobile-review-content",
+    );
+  });
+
+  it("provides view all transactions link with exact date filter and preserves compatible filters", async () => {
+    const user = userEvent.setup();
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    await user.click(cell);
+
+    // Filter by type expense
+    const typeSelect = screen.getByDisplayValue(/all types/i);
+    fireEvent.change(typeSelect, { target: { value: "expense" } });
+
+    // Open review surface by clicking a transaction
+    const lunchRow = await screen.findByRole("button", { name: /Ăn trưa/i });
+    await user.click(lunchRow);
+
+    // Back to collection in review surface
+    const backBtn = screen.getByRole("button", { name: /quay lại|back/i });
+    await user.click(backBtn);
+
+    // View all transactions link
+    const viewAllLink = screen.getByRole("link", { name: /xem tất cả|view all/i });
+    expect(viewAllLink).toBeInTheDocument();
+    expect(viewAllLink.getAttribute("href")).toContain(`from=${targetDateKey}`);
+    expect(viewAllLink.getAttribute("href")).toContain(`to=${targetDateKey}`);
+    expect(viewAllLink.getAttribute("href")).toContain("type=expense");
+  });
+
+  it("disables keyboard navigation shortcuts while transaction review surface is open", async () => {
+    const user = userEvent.setup();
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    await user.click(cell);
+
+    const lunchRow = await screen.findByRole("button", { name: /Ăn trưa/i });
+    await user.click(lunchRow);
+
+    // Review surface dialog is now open
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("heading", { name: /Chi tiết giao dịch|Transaction details/i }),
+    ).toBeInTheDocument();
+
+    // Trigger keyboard event 'n' for new transaction
+    fireEvent.keyDown(window, { key: "n" });
+
+    // Create dialog should NOT have opened while review surface is open
+    expect(
+      screen.queryByRole("heading", { name: /add transaction|thêm giao dịch/i }),
+    ).not.toBeInTheDocument();
+
+    // Close review surface
+    const closeBtn = within(dialog).getByRole("button", { name: /đóng|close/i });
+    await user.click(closeBtn);
+
+    // After closing review surface, keyboard shortcut 'n' works again
+    fireEvent.keyDown(window, { key: "n" });
+    expect(
+      await screen.findByRole("heading", { name: /add transaction|thêm giao dịch/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens delete confirmation with canonical delete confirmation translations when delete is clicked", async () => {
+    const user = userEvent.setup();
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    await user.click(cell);
+
+    const lunchRow = await screen.findByRole("button", { name: /Ăn trưa/i });
+    await user.click(lunchRow);
+
+    const dialog = await screen.findByRole("dialog");
+    const deleteBtn = within(dialog).getByRole("button", { name: /xóa|delete/i });
+    await user.click(deleteBtn);
+
+    // Delete confirmation dialog should use canonical confirmation texts
+    const deleteConfirmDialog = await screen.findByRole("dialog");
+    expect(
+      within(deleteConfirmDialog).getByText(/Delete transaction|Xóa giao dịch|取引を削除/i),
+    ).toBeInTheDocument();
+    expect(
+      within(deleteConfirmDialog).getByText(
+        /This action cannot be undone|Thao tác này không thể hoàn tác|この操作は元に戻せません/i,
+      ),
+    ).toBeInTheDocument();
   });
 });

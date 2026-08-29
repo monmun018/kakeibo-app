@@ -29,5 +29,18 @@ public interface MailConnectionRepository {
       String importId,
       ConnectionStatus status,
       OffsetDateTime createdAt,
-      OffsetDateTime rotatedAt) {}
+      OffsetDateTime rotatedAt,
+      UUID defaultAccountId) {
+
+    /** Preserves the legacy connection snapshot shape when no default account is configured. */
+    public Connection(
+        UUID id,
+        UUID userId,
+        String importId,
+        ConnectionStatus status,
+        OffsetDateTime createdAt,
+        OffsetDateTime rotatedAt) {
+      this(id, userId, importId, status, createdAt, rotatedAt, null);
+    }
+  }
 }

@@ -12,6 +12,7 @@ import { TransactionsSecondaryNav } from "../../components/transactions-secondar
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
 import { extractErrorMessage } from "../../lib/api-error";
+import { MoneyText } from "../../components/ui/money-text";
 import { formatNumberAmount } from "../../lib/money-format";
 import { importPdfBreadcrumb } from "../../lib/route-context";
 import { type Account, listAccounts } from "../accounts";
@@ -148,7 +149,16 @@ export function PdfImportFlow() {
       description="Upload, review, resolve issues, and confirm before adding transactions."
       showRouteBreadcrumb={false}
     >
-      <Breadcrumb items={importPdfBreadcrumb("start")} />
+      <Breadcrumb
+        items={importPdfBreadcrumb("start", {
+          tools: t("navGroups.tools"),
+          tool: t("nav.importStatement"),
+          overview: t("navGroups.overview"),
+          start: t("toolsPage.startImport"),
+          history: t("toolsPage.importHistory"),
+          detail: t("shell.detail"),
+        })}
+      />
       <TransactionsSecondaryNav />
 
       {result ? (
@@ -367,7 +377,7 @@ export function PdfImportFlow() {
                           {itemLabel(item)}
                         </td>
                         <td className="px-4 py-3 text-right tabular-nums">
-                          {item.currency} {formatNumberAmount(item.amountSigned || 0)}
+                          <MoneyText value={item.amountSigned || 0} currency={item.currency || "VND"} />
                         </td>
                         <td className="px-4 py-3">{item.type || "—"}</td>
                       </tr>
@@ -512,7 +522,7 @@ function ImportCard({
         <span className="body-sm mt-1 flex flex-wrap justify-between gap-2 text-[var(--color-text-muted)]">
           <span>{item.txnDate || `Row ${index + 1}`}</span>
           <span className="font-semibold tabular-nums text-[var(--color-text-base)]">
-            {item.currency} {formatNumberAmount(item.amountSigned || 0)}
+            <MoneyText value={item.amountSigned || 0} currency={item.currency || "VND"} />
           </span>
         </span>
       </span>

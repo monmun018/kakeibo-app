@@ -19,6 +19,7 @@ export interface MailImportConnection {
   connectionId: string;
   forwardingAddress: string;
   status: string;
+  defaultAccountId?: string | null;
 }
 export interface VerificationCheck {
   sessionId: string | null;
@@ -52,9 +53,13 @@ export interface MailCandidate {
   amount: number;
   transactionDate: string;
   merchant: string;
-  accountId: string;
+  accountId: string | null;
   categoryId: string | null;
   note: string | null;
+}
+export interface BulkConfirmOptions {
+  accountId?: string;
+  categoryId?: string | null;
 }
 export interface MailCandidatePage {
   items: MailCandidate[];
@@ -78,6 +83,8 @@ export interface CandidateActionResponse {
 export interface BulkCandidateAction {
   candidateId: string;
   expectedVersion: number;
+  accountId?: string;
+  categoryId?: string | null;
 }
 export interface BulkCandidateOutcome {
   candidateId: string;

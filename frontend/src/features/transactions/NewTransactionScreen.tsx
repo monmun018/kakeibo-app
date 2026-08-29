@@ -19,7 +19,7 @@ import {
 } from "./components/TransactionFormFields";
 import type { TransactionType } from "./model";
 import { useCreateTransactionMutation } from "./queries";
-import { formatNumberAmount } from "../../lib/money-format";
+import { formatMoney, getMoneyFractionDigits } from "../../lib/money-format";
 import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
 import { toDateInputValue } from "../../lib/date-utils";
 import { createTransactionFormSchema } from "../../lib/form-schemas";
@@ -67,10 +67,6 @@ function generateCommandKey(prefix: string) {
     return `${prefix}-${crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
-function formatAmount(value: number) {
-  return formatNumberAmount(Number(value || 0));
 }
 
 function formatDisplayDate(value: string, locale: string) {
@@ -210,6 +206,14 @@ export function NewTransactionScreen() {
       }
       if (input.type !== "transfer" && input.accountId && !accountCurrency(input.accountId)) {
         next.accountId = t("transactions.errors.accountCurrencyMissing");
+      }
+      const numAmount = Number(input.amount || 0);
+      const currency = accountCurrency(input.accountId);
+      if (currency && numAmount > 0) {
+        const isZeroDecimal = getMoneyFractionDigits("currency-default", currency) === 0;
+        if (isZeroDecimal && !Number.isInteger(numAmount)) {
+          next.amount = t("transactions.errors.amountInvalid");
+        }
       }
       return next;
     },
@@ -566,9 +570,8 @@ export function NewTransactionScreen() {
                         </div>
                         <div className="shrink-0 text-right">
                           <p className={`text-sm font-semibold ${amountClass}`}>
-                            {item.currency ? `${item.currency} ` : ""}
                             {amountPrefix}
-                            {formatAmount(item.amount)}
+                            {formatMoney(item.amount, item.currency || "VND")}
                           </p>
                           <div className="mt-1">{rapidStateBadge(item)}</div>
                         </div>
@@ -612,13 +615,13 @@ export function NewTransactionScreen() {
                 <div>
                   <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.expense")}</p>
                   <p className="mt-1 text-[15px] font-bold text-[var(--color-error-700)]">
-                    -{formatAmount(summaryExpense)}
+                    -{formatMoney(summaryExpense, recentCaptures[0]?.currency || accounts[0]?.currency || "VND")}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.income")}</p>
                   <p className="mt-1 text-[15px] font-bold text-[var(--color-success-700)]">
-                    +{formatAmount(summaryIncome)}
+                    +{formatMoney(summaryIncome, recentCaptures[0]?.currency || accounts[0]?.currency || "VND")}
                   </p>
                 </div>
               </div>
@@ -628,7 +631,7 @@ export function NewTransactionScreen() {
                   className={`font-bold ${summaryNet >= 0 ? "text-[var(--color-success-700)]" : "text-[var(--color-error-700)]"}`}
                 >
                   {summaryNet >= 0 ? "+" : "-"}
-                  {formatAmount(Math.abs(summaryNet))}
+                  {formatMoney(Math.abs(summaryNet), recentCaptures[0]?.currency || accounts[0]?.currency || "VND")}
                 </span>
               </div>
               <div className="mt-2 flex items-center justify-between text-xs text-[var(--color-text-muted)]">

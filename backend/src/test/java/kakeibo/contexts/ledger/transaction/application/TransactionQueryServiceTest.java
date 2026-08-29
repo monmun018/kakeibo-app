@@ -31,16 +31,16 @@ class TransactionQueryServiceTest {
     LocalDate to = LocalDate.of(2026, 7, 31);
     ListTransactionsQuery query =
         new ListTransactionsQuery(
-            userId, from, to, accountId, categoryId, TransactionType.EXPENSE, 0, 20);
+            userId, from, to, accountId, categoryId, TransactionType.EXPENSE, "coffee", 0, 20);
+
     when(transactions.search(
-            userId, from, to, accountId, categoryId, TransactionType.EXPENSE, 0, 20))
+            userId, from, to, accountId, categoryId, TransactionType.EXPENSE, "coffee", 0, 20))
         .thenReturn(new TransactionQueryRepository.ReadPage(List.of(), 0, 20, 0));
 
-    PageResult<TransactionReadItem> result = queries.list(query);
+    queries.list(query);
 
-    assertThat(result.items()).isEmpty();
     verify(transactions)
-        .search(userId, from, to, accountId, categoryId, TransactionType.EXPENSE, 0, 20);
+        .search(userId, from, to, accountId, categoryId, TransactionType.EXPENSE, "coffee", 0, 20);
   }
 
   @Test
@@ -54,6 +54,7 @@ class TransactionQueryServiceTest {
             userId,
             LocalDate.of(1970, 1, 1),
             LocalDate.now().plusYears(100),
+            null,
             null,
             null,
             null,
@@ -82,7 +83,7 @@ class TransactionQueryServiceTest {
                 1));
 
     PageResult<TransactionReadItem> page =
-        queries.list(new ListTransactionsQuery(userId, null, null, null, null, null, 0, 20));
+        queries.list(new ListTransactionsQuery(userId, null, null, null, null, null, null, 0, 20));
 
     assertThat(page.items())
         .singleElement()

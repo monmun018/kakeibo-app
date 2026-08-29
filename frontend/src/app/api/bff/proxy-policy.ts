@@ -78,6 +78,7 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
 
   if (exact(path, "mail-import", "connection"))
     return normalizedMethod === "GET" || normalizedMethod === "POST";
+  if (exact(path, "mail-import", "connection", "default-account")) return normalizedMethod === "PATCH";
   if (
     path[0] === "mail-import" &&
     path[1] === "connection" &&

@@ -15,6 +15,7 @@ import java.util.UUID;
 import kakeibo.api.contract.mailimport.MailImportDtos.BulkCandidateAction;
 import kakeibo.api.contract.mailimport.MailImportDtos.BulkCandidateRequest;
 import kakeibo.api.contract.mailimport.MailImportDtos.CandidateReviewRequest;
+import kakeibo.api.contract.mailimport.MailImportDtos.UpdateDefaultAccountRequest;
 import kakeibo.contexts.imports.mail.application.MailCandidateCommandService;
 import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.MailImportQueryService;
@@ -22,7 +23,9 @@ import kakeibo.contexts.imports.mail.application.MailRunCommandService;
 import kakeibo.contexts.imports.mail.application.port.CandidatePage;
 import kakeibo.contexts.imports.mail.application.port.CandidateSort;
 import kakeibo.contexts.imports.mail.application.port.CandidateView;
+import kakeibo.contexts.imports.mail.application.port.ConnectionView;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
+import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
 import kakeibo.platform.security.UserPrincipal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,12 +38,13 @@ class MailImportControllerTest {
 
   private MailRunCommandService runs;
   private MailCandidateCommandService candidates;
+  private MailConnectionCommandService connections;
   private MailImportQueryService queries;
   private MailImportController controller;
 
   @BeforeEach
   void setUp() {
-    MailConnectionCommandService connections = mock(MailConnectionCommandService.class);
+    connections = mock(MailConnectionCommandService.class);
     runs = mock(MailRunCommandService.class);
     candidates = mock(MailCandidateCommandService.class);
     queries = mock(MailImportQueryService.class);
@@ -117,6 +121,73 @@ class MailImportControllerTest {
 
     assertThat(response.version()).isEqualTo(8);
     verify(candidates).update(eq(USER_ID), eq(CANDIDATE_ID), eq(7L), any());
+  }
+
+  @Test
+  void confirmPassesExpectedVersionAndReviewSnapshotToCandidateService() {
+    UUID accountId = UUID.fromString("50000000-0000-0000-0000-000000000005");
+    UUID categoryId = UUID.fromString("60000000-0000-0000-0000-000000000006");
+    CandidateReviewRequest request =
+        new CandidateReviewRequest(
+            3L,
+            new BigDecimal("2500"),
+            LocalDate.parse("2026-08-10"),
+            "Mercari",
+            accountId,
+            categoryId,
+            "memo");
+    when(candidates.confirm(
+            eq(USER_ID),
+            eq(CANDIDATE_ID),
+            eq(3L),
+            eq(
+                new kakeibo.contexts.imports.mail.application.port.CandidateReviewUpdate(
+                    new BigDecimal("2500"),
+                    LocalDate.parse("2026-08-10"),
+                    "Mercari",
+                    accountId,
+                    categoryId,
+                    "memo"))))
+        .thenReturn(
+            new MailCandidateCommandService.CandidateActionResult(CANDIDATE_ID, "CONFIRMED", 4L));
+
+    var response = controller.confirm(user(), CANDIDATE_ID, request);
+
+    assertThat(response.candidateId()).isEqualTo(CANDIDATE_ID);
+    assertThat(response.status()).isEqualTo("CONFIRMED");
+    assertThat(response.version()).isEqualTo(4L);
+    verify(candidates)
+        .confirm(
+            eq(USER_ID),
+            eq(CANDIDATE_ID),
+            eq(3L),
+            eq(
+                new kakeibo.contexts.imports.mail.application.port.CandidateReviewUpdate(
+                    new BigDecimal("2500"),
+                    LocalDate.parse("2026-08-10"),
+                    "Mercari",
+                    accountId,
+                    categoryId,
+                    "memo")));
+  }
+
+  @Test
+  void updatesDefaultAccountThroughAuthenticatedMailImportBoundary() {
+    UUID accountId = UUID.fromString("70000000-0000-0000-0000-000000000007");
+    when(connections.updateDefaultAccount(USER_ID, accountId))
+        .thenReturn(
+            new ConnectionView(
+                UUID.fromString("80000000-0000-0000-0000-000000000008"),
+                "mail-import+ABC@example.invalid",
+                ConnectionStatus.ACTIVE,
+                accountId));
+
+    var response =
+        controller.updateDefaultAccount(user(), new UpdateDefaultAccountRequest(accountId));
+
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().defaultAccountId()).isEqualTo(accountId);
+    verify(connections).updateDefaultAccount(USER_ID, accountId);
   }
 
   @Test
