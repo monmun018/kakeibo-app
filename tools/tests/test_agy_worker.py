@@ -85,6 +85,7 @@ class AgyWorkerContractTests(unittest.TestCase):
             "from pathlib import Path\n"
             "import signal\n"
             "import subprocess\n"
+            "import sys\n"
             "import time\n"
             f"child = subprocess.Popen([{sys.executable!r}, {str(child_script)!r}]{child_process_options})\n"
             f"Path({str(provider_pid_path)!r}).write_text(str(os.getpid()))\n"
@@ -98,6 +99,18 @@ class AgyWorkerContractTests(unittest.TestCase):
         )
         provider.chmod(provider.stat().st_mode | stat.S_IXUSR)
         return str(provider), str(child_script), child_pid_path, provider_pid_path, signal_path
+
+    def write_startup_cancellation_provider(self, directory):
+        provider = Path(directory) / "startup_cancellation_provider.sh"
+        provider_pid_path = Path(directory) / "startup_provider.pid"
+        provider.write_text(
+            "#!/bin/sh\n"
+            f"printf '%s' \"$$\" > {str(provider_pid_path)!r}\n"
+            "kill -STOP \"$PPID\"\n"
+            "while :; do sleep 1; done\n"
+        )
+        provider.chmod(provider.stat().st_mode | stat.S_IXUSR)
+        return str(provider), provider_pid_path
 
     def read_pid(self, pid_path, timeout=2):
         deadline = time.monotonic() + timeout
@@ -134,6 +147,27 @@ class AgyWorkerContractTests(unittest.TestCase):
             time.sleep(0.01)
 
         self.fail(f"process {pid} did not terminate within {timeout} seconds")
+
+    def wait_for_process_state(self, pid, expected_states, timeout=2):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            proc_stat_path = Path(f"/proc/{pid}/stat")
+            try:
+                proc_stat = proc_stat_path.read_text()
+            except FileNotFoundError:
+                return
+
+            # The first field after the closing command name is the process state.
+            proc_stat_suffix = proc_stat.rsplit(")", 1)[1].strip()
+            process_state = proc_stat_suffix.split(maxsplit=1)[0]
+            if process_state in expected_states:
+                return
+            time.sleep(0.01)
+
+        self.fail(
+            f"process {pid} did not reach one of {expected_states} "
+            f"within {timeout} seconds"
+        )
 
     def write_request(self, directory, **overrides):
         request = {
@@ -420,6 +454,49 @@ class AgyWorkerContractTests(unittest.TestCase):
                     child_pid = int(child_pid_path.read_text())
                 if child_pid is not None:
                     self.kill_pid_group(child_pid)
+
+    def test_cleans_provider_when_cancelled_during_startup(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            provider, provider_pid_path = self.write_startup_cancellation_provider(
+                temporary_directory
+            )
+            request = self.write_request(temporary_directory)
+            logs_directory = Path(temporary_directory) / "logs"
+            command = [
+                str(WRAPPER),
+                "run",
+                "--input",
+                str(request),
+                "--worker-command",
+                provider,
+                "--logs-dir",
+                str(logs_directory),
+            ]
+            process = subprocess.Popen(
+                command,
+                cwd=WORKTREE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            provider_pid = None
+
+            try:
+                provider_pid = self.read_pid(provider_pid_path, timeout=3)
+                self.wait_for_process_state(process.pid, {"T", "t"})
+                process.send_signal(signal.SIGTERM)
+                process.send_signal(signal.SIGCONT)
+                process.wait(timeout=4)
+                self.assertEqual(process.returncode, 143)
+                self.wait_for_process_termination(provider_pid)
+            finally:
+                if process.poll() is None:
+                    os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+                    process.wait()
+                if provider_pid is None and provider_pid_path.exists():
+                    provider_pid = int(provider_pid_path.read_text())
+                if provider_pid is not None:
+                    self.kill_pid_group(provider_pid)
 
     def test_forwards_cancellation_to_provider_group(self):
         for cancellation_signal in (signal.SIGTERM, signal.SIGINT):

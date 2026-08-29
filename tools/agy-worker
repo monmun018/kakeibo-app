@@ -166,6 +166,7 @@ import json
 TIMED_OUT_EXIT_CODE = 124
 TERMINATION_GRACE_SECONDS = 1
 PROCESS_GROUP_EXISTENCE_SIGNAL = 0  # Signal 0 checks whether a PGID still has members.
+CANCELLATION_SIGNALS = (signal.SIGINT, signal.SIGTERM)
 
 PEM_PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
@@ -277,6 +278,11 @@ def handle_wrapper_signal(signal_number, _frame):
     raise WorkerCancellation(signal_number)
 
 
+def restore_provider_signal_mask():
+    """Unblock wrapper cancellation signals before the provider is executed."""
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, CANCELLATION_SIGNALS)
+
+
 provider = sys.argv[1]
 request_path = sys.argv[2]
 logs_dir = sys.argv[3]
@@ -286,55 +292,72 @@ with open(request_path, encoding="utf-8") as request_file:
 
 timeout_ms = request.get("timeoutMs")
 timeout_seconds = timeout_ms / 1000 if timeout_ms is not None else None
-provider_process = subprocess.Popen(
-    [provider, request_path],
-    stdout=subprocess.PIPE,
-    stderr=subprocess.PIPE,
-    env=environment,
-    start_new_session=True,
-)
-process_group_id = os.getpgid(provider_process.pid)
-previous_signal_handlers = {
-    signal.SIGINT: signal.signal(signal.SIGINT, handle_wrapper_signal),
-    signal.SIGTERM: signal.signal(signal.SIGTERM, handle_wrapper_signal),
-}
+provider_process = None
+process_group_id = None
+previous_signal_handlers = {}
+handlers_installed = False
+signals_blocked = False
 timeout_message = None
 cancellation_message = None
 cancellation_signal_number = None
 
 try:
+    # Step 1: Block cancellation while the provider and its process group become
+    # observable; this closes the startup window before handlers are ready.
+    previous_signal_handlers = {
+        cancellation_signal: signal.getsignal(cancellation_signal)
+        for cancellation_signal in CANCELLATION_SIGNALS
+    }
+    signal.pthread_sigmask(signal.SIG_BLOCK, CANCELLATION_SIGNALS)
+    signals_blocked = True
+    for cancellation_signal in CANCELLATION_SIGNALS:
+        signal.signal(cancellation_signal, handle_wrapper_signal)
+    handlers_installed = True
+
+    # Step 2: Spawn the provider and capture its group before unblocking signals.
+    provider_process = subprocess.Popen(
+        [provider, request_path],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=environment,
+        start_new_session=True,
+        preexec_fn=restore_provider_signal_mask,
+    )
+    process_group_id = os.getpgid(provider_process.pid)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, CANCELLATION_SIGNALS)
+    signals_blocked = False
+
+    # Step 3: Collect normal provider output under the configured deadline.
     try:
-        # Step 4: Collect normal provider output under the configured deadline.
         raw_stdout, raw_stderr = provider_process.communicate(timeout=timeout_seconds)
     except subprocess.TimeoutExpired:
-        # Step 5: Timeout cleanup uses the stable process-group ID from spawn.
+        # Step 4: Timeout cleanup uses the stable process-group ID from spawn.
         raw_stdout, raw_stderr = terminate_process_group(
             provider_process, process_group_id
         )
         timeout_message = f"agy-worker: provider timed out after {timeout_ms} ms\n"
-    except WorkerCancellation as cancellation:
-        # Step 6: Wrapper cancellation follows the same group cleanup path.
-        raw_stdout, raw_stderr = terminate_process_group(
-            provider_process, process_group_id, cancellation.signal_number
-        )
-        cancellation_signal_number = cancellation.signal_number
-        cancellation_message = (
-            "agy-worker: wrapper cancelled by "
-            f"{signal.Signals(cancellation_signal_number).name}\n"
-        )
 except WorkerCancellation as cancellation:
-    # Step 7: Cover cancellation arriving between collection and cleanup.
-    raw_stdout, raw_stderr = terminate_process_group(
-        provider_process, process_group_id, cancellation.signal_number
-    )
+    # Step 5: Handle cancellation from startup, collection, or the transition
+    # between them after the provider group is known.
     cancellation_signal_number = cancellation.signal_number
+    if provider_process is not None and process_group_id is not None:
+        raw_stdout, raw_stderr = terminate_process_group(
+            provider_process, process_group_id, cancellation_signal_number
+        )
+    else:
+        raw_stdout, raw_stderr = b"", b""
     cancellation_message = (
         "agy-worker: wrapper cancelled by "
         f"{signal.Signals(cancellation_signal_number).name}\n"
     )
 finally:
-    signal.signal(signal.SIGINT, previous_signal_handlers[signal.SIGINT])
-    signal.signal(signal.SIGTERM, previous_signal_handlers[signal.SIGTERM])
+    if signals_blocked:
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, CANCELLATION_SIGNALS)
+    if handlers_installed:
+        for cancellation_signal in CANCELLATION_SIGNALS:
+            signal.signal(
+                cancellation_signal, previous_signal_handlers[cancellation_signal]
+            )
 
 stdout = redact(raw_stdout.decode("utf-8", errors="replace"))
 stderr = redact(raw_stderr.decode("utf-8", errors="replace"))

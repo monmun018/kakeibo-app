@@ -85,16 +85,17 @@ Expected: FAIL because the current wrapper has no signal handler and can leave t
 
 - [ ] **Step 3: Implement cancellation cleanup**
 
-Install handlers after the provider starts. The handler must signal the captured PGID, wait with the existing grace period, force-kill the same PGID if necessary, reap the child, and exit with a nonzero cancellation code. Restore/default handlers only after provider cleanup is complete; do not run cleanup twice concurrently.
+Install the temporary handlers before provider startup while cancellation signals are blocked, capture the provider PGID, then unblock the signals only after the group is observable. Unblock the inherited signal mask in the provider child before `exec`. The handler must signal the captured PGID, wait with the existing grace period, force-kill the same PGID if necessary, reap the child, and exit with a nonzero cancellation code. Restore/default handlers only after provider cleanup is complete; do not run cleanup twice concurrently.
 
 - [ ] **Step 4: Document the cancellation contract**
 
 Update `AGENT-RULES.md` to state that wrapper cancellation forwards to the provider group and reaps the provider before returning.
 
-- [ ] **Step 5: Run focused and full tooling tests**
+- [ ] **Step 5: Add startup-cancellation regression coverage and run focused/full tooling tests**
 
 ```bash
 python3 -m unittest tools.tests.test_agy_worker.AgyWorkerContractTests.test_forwards_cancellation_to_provider_group -v
+python3 -m unittest tools.tests.test_agy_worker.AgyWorkerContractTests.test_cleans_provider_when_cancelled_during_startup -v
 python3 -m unittest discover -s tools/tests -p 'test_*.py' -v
 ```
 
