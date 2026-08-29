@@ -97,4 +97,49 @@ describe("DayDetailPanel shared presentation", () => {
     fireEvent.dragStart(row);
     expect(onDragStart).toHaveBeenCalledTimes(1);
   });
+
+  it("renders one chronological feed and keeps category/account as row metadata", () => {
+    const laterItem = { ...item, id: "tx-later", txnDate: "2026-07-18", note: "Later" };
+    const earlierItem = {
+      ...item,
+      id: "tx-earlier",
+      txnDate: "2026-07-17",
+      categoryName: "Transport",
+      accountName: "Bank",
+      note: "Earlier",
+    };
+
+    const { container } = renderPanel({ items: [laterItem, earlierItem], expense: 2400, net: -2400 });
+    const feed = container.querySelector('[data-ui="day-detail-feed"]');
+    const rows = Array.from(feed?.querySelectorAll('[data-ui="day-detail-item"]') ?? []);
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Earlier");
+    expect(rows[1]).toHaveTextContent("Later");
+    expect(container.querySelector('[data-ui="day-detail-group"]')).not.toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent("Transport");
+    expect(rows[0]).toHaveTextContent("Bank");
+  });
+
+  it("groups summary totals by currency and only shows net for one currency", () => {
+    const mixedItems: DayDetailItem[] = [
+      { ...item, id: "vnd", amount: 50000, currency: "VND", note: "VND expense" },
+      { ...item, id: "usd", type: "income", amount: 500, currency: "USD", note: "USD income" },
+    ];
+
+    const { container, unmount } = renderPanel({
+      items: mixedItems,
+      income: 500,
+      expense: 50000,
+      net: -49500,
+    });
+    const summary = container.querySelector('[data-ui="day-detail-summary"]');
+    expect(summary).toHaveTextContent(/VND/);
+    expect(summary).toHaveTextContent(/USD/);
+    expect(summary).not.toHaveTextContent("Net");
+    unmount();
+
+    renderPanel({ items: [{ ...item, note: "Single currency" }], expense: 1200, net: -1200 });
+    expect(document.querySelector('[data-ui="day-detail-summary"]')).toHaveTextContent("Net");
+  });
 });

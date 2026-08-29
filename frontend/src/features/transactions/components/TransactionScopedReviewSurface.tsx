@@ -36,6 +36,10 @@ export type TransactionScopedReviewSurfaceProps = {
   backLabel?: string;
   /** Callback triggered when the user explicitly requests editing a transaction. */
   onEdit?: (transaction: Transaction) => void;
+  /** Transaction currently being edited inside this review surface. */
+  editingTransaction?: Transaction | null;
+  /** Form content rendered in place of detail content while editing. */
+  editContent?: React.ReactNode;
   /** Callback triggered when the user explicitly requests deleting a transaction. */
   onDelete?: (transaction: Transaction) => void;
   /** Resolver function to map account ID to human-readable account name. */
@@ -88,6 +92,8 @@ export function TransactionScopedReviewSurface({
   onSelectTransaction,
   backLabel,
   onEdit,
+  editingTransaction,
+  editContent,
   onDelete,
   accountName,
   categoryName,
@@ -151,6 +157,7 @@ export function TransactionScopedReviewSurface({
   }, [isOpen, selectedTransaction, selectedTransactionId, transactions]);
 
   const activeTransaction = isControlled ? selectedTransaction : internalSelectedTxn;
+  const isEditing = Boolean(editingTransaction && editContent);
 
   // Step 2: Handle transaction selection and back navigation
   const handleSelect = (txn: Transaction) => {
@@ -172,10 +179,7 @@ export function TransactionScopedReviewSurface({
     const map = new Map<string, { income: number; expense: number }>();
     for (const txn of transactions) {
       const itemCurrency =
-        txn.currency ||
-        (accountCurrency ? accountCurrency(txn.accountId) : undefined) ||
-        currency ||
-        "VND";
+        txn.currency || (accountCurrency ? accountCurrency(txn.accountId) : undefined) || currency || "VND";
       let entry = map.get(itemCurrency);
       if (!entry) {
         entry = { income: 0, expense: 0 };
@@ -191,6 +195,7 @@ export function TransactionScopedReviewSurface({
       .map(([curr, totals]) => ({
         currency: curr,
         ...totals,
+        net: totals.income - totals.expense,
       }))
       .filter((entry) => entry.income > 0 || entry.expense > 0);
   }, [transactions, accountCurrency, currency]);
@@ -234,10 +239,16 @@ export function TransactionScopedReviewSurface({
                   <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3.5 sm:px-6">
                     <div className="min-w-0 flex-1">
                       <Dialog.Title className="truncate text-base sm:text-lg font-bold text-[var(--color-text-strong)]">
-                        {activeTransaction ? t("transactions.review.title") || "Chi tiết giao dịch" : title || t("nav.transactions")}
+                        {isEditing
+                          ? t("transactions.review.edit") || "Edit transaction"
+                          : activeTransaction
+                          ? t("transactions.review.title") || "Chi tiết giao dịch"
+                          : title || t("nav.transactions")}
                       </Dialog.Title>
                       {description && !activeTransaction ? (
-                        <p className="truncate text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">{description}</p>
+                        <p className="truncate text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">
+                          {description}
+                        </p>
                       ) : null}
                     </div>
 
@@ -253,7 +264,9 @@ export function TransactionScopedReviewSurface({
 
                   {/* Independently Scrollable Body Area */}
                   <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-                    {activeTransaction ? (
+                    {isEditing ? (
+                      editContent
+                    ) : activeTransaction ? (
                       /* Detail View */
                       <TransactionDetailView
                         transaction={activeTransaction}
@@ -306,14 +319,18 @@ export function TransactionScopedReviewSurface({
                       /* Collection View */
                       <div className="space-y-4">
                         {/* Collection Summary Totals */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-[var(--color-surface-muted)]/50 p-3 text-xs sm:text-sm">
-                          <span className="font-semibold text-[var(--color-text-muted)]">
-                            {countText}
-                          </span>
+                        <div
+                          data-ui="review-summary"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-[var(--color-surface-muted)]/50 p-3 text-xs sm:text-sm"
+                        >
+                          <span className="font-semibold text-[var(--color-text-muted)]">{countText}</span>
                           {summaryByCurrency.length > 0 && (
                             <div className="flex flex-wrap items-center gap-3 font-bold">
                               {summaryByCurrency.map((entry) => (
                                 <div key={entry.currency} className="flex items-center gap-2">
+                                  <span className="rounded-full bg-[var(--color-surface-default)] px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[var(--color-text-muted)]">
+                                    {entry.currency}
+                                  </span>
                                   {entry.income > 0 && (
                                     <span className="text-[var(--color-success-600)]">
                                       +{formatMoney(entry.income, entry.currency, { locale })}
@@ -322,6 +339,21 @@ export function TransactionScopedReviewSurface({
                                   {entry.expense > 0 && (
                                     <span className="text-[var(--color-error-700)]">
                                       -{formatMoney(entry.expense, entry.currency, { locale })}
+                                    </span>
+                                  )}
+                                  {summaryByCurrency.length === 1 && (
+                                    <span className="text-[var(--color-text-muted)]">
+                                      · {t("calendar.labels.net") || "Net"}{" "}
+                                      <span
+                                        className={
+                                          entry.net >= 0
+                                            ? "text-[var(--color-success-600)]"
+                                            : "text-[var(--color-error-700)]"
+                                        }
+                                      >
+                                        {entry.net >= 0 ? "+" : "-"}
+                                        {formatMoney(Math.abs(entry.net), entry.currency, { locale })}
+                                      </span>
                                     </span>
                                   )}
                                 </div>
@@ -351,7 +383,8 @@ export function TransactionScopedReviewSurface({
                                 : `${categoryName ? categoryName(txn.categoryId) : "—"} · ${
                                     accountName ? accountName(txn.accountId) : "—"
                                   }`;
-                            const amountPrefix = txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
+                            const amountPrefix =
+                              txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
                             const TypeIcon = getTransactionTypeIcon(txn.type);
                             const itemCurrency =
                               txn.currency ||

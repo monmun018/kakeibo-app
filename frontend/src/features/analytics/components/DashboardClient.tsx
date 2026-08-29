@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
-  Plus,
   Tags,
   TrendingUp,
   TrendingDown,
@@ -14,6 +13,7 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { AddTransactionButton } from "../../../components/add-transaction-button";
 import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
 import { formatCompactMoney, formatMoney } from "../../../lib/money-format";
@@ -507,15 +507,7 @@ export function DashboardClient() {
         </>
       ),
       controls: <MonthNavigator value={month} max={maxMonth} onChange={setMonth} />,
-      actions: (
-        <Link
-          href="/transactions/new"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[var(--color-primary-800)] text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] sm:w-auto sm:px-4"
-        >
-          <Plus className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">{t("nav.addTransaction")}</span>
-        </Link>
-      ),
+      actions: <AddTransactionButton />,
     },
     [month, maxMonth, data?.profile.name, t],
   );

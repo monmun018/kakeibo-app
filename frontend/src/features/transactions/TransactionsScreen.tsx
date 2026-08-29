@@ -8,12 +8,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  Plus,
   Search,
   SlidersHorizontal,
   Trash2,
   Upload,
 } from "lucide-react";
+import { AddTransactionButton } from "../../components/add-transaction-button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { TransactionsFilter } from "./components/TransactionsFilter";
@@ -828,15 +828,7 @@ export function TransactionsScreen() {
           </div>
         </div>
       ),
-      actions: (
-        <Link
-          href="/transactions/new"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[var(--color-primary-800)] text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] sm:w-auto sm:px-4"
-        >
-          <Plus className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">{t("nav.addTransaction")}</span>
-        </Link>
-      ),
+      actions: <AddTransactionButton />,
     },
     [activeType, activeAccountId, activeCategoryId, activeFilterChoice, activeFrom, activeTo, historyQuery, pageSize, t],
   );
