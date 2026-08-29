@@ -58,6 +58,7 @@ class AgyWorkerContractTests(unittest.TestCase):
         child_script = directory_path / "stubborn_child.py"
         child_pid_path = directory_path / "child.pid"
         provider_pid_path = directory_path / "provider.pid"
+        signal_path = directory_path / "provider.signal"
         child_script.write_text(
             "#!" + sys.executable + "\n"
             "import os\n"
@@ -82,13 +83,16 @@ class AgyWorkerContractTests(unittest.TestCase):
             "import time\n"
             f"child = subprocess.Popen([{sys.executable!r}, {str(child_script)!r}])\n"
             f"Path({str(provider_pid_path)!r}).write_text(str(os.getpid()))\n"
-            "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\n"
-            "signal.signal(signal.SIGINT, lambda *_: sys.exit(0))\n"
+            "def handle_signal(signal_number, _frame):\n"
+            f"    Path({str(signal_path)!r}).write_text(str(signal_number))\n"
+            "    sys.exit(0)\n"
+            "signal.signal(signal.SIGTERM, handle_signal)\n"
+            "signal.signal(signal.SIGINT, handle_signal)\n"
             "while True:\n"
             "    time.sleep(1)\n"
         )
         provider.chmod(provider.stat().st_mode | stat.S_IXUSR)
-        return str(provider), str(child_script), child_pid_path, provider_pid_path
+        return str(provider), str(child_script), child_pid_path, provider_pid_path, signal_path
 
     def read_pid(self, pid_path, timeout=2):
         deadline = time.monotonic() + timeout
@@ -333,7 +337,7 @@ class AgyWorkerContractTests(unittest.TestCase):
 
     def test_kills_stubborn_provider_group_on_timeout(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
-            provider, child_script, child_pid_path, _provider_pid_path = self.write_stubborn_provider(
+            provider, child_script, child_pid_path, _provider_pid_path, _signal_path = self.write_stubborn_provider(
                 temporary_directory
             )
             request = self.write_request(temporary_directory, timeoutMs=100)
@@ -375,7 +379,7 @@ class AgyWorkerContractTests(unittest.TestCase):
     def test_forwards_cancellation_to_provider_group(self):
         for cancellation_signal in (signal.SIGTERM, signal.SIGINT):
             with self.subTest(cancellation_signal=cancellation_signal), tempfile.TemporaryDirectory() as temporary_directory:
-                provider, _child_script, child_pid_path, _provider_pid_path = self.write_stubborn_provider(
+                provider, _child_script, child_pid_path, _provider_pid_path, signal_path = self.write_stubborn_provider(
                     temporary_directory
                 )
                 request = self.write_request(temporary_directory)
@@ -413,6 +417,7 @@ class AgyWorkerContractTests(unittest.TestCase):
                 self.assertIsNotNone(process.returncode)
                 expected_return_code = 128 + cancellation_signal
                 self.assertEqual(process.returncode, expected_return_code)
+                self.assertEqual(int(signal_path.read_text()), cancellation_signal)
                 self.wait_for_process_termination(child_pid)
 
     def test_creates_required_log_directory_and_passes_it_to_provider(self):

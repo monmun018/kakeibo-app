@@ -212,14 +212,16 @@ def signal_process_group(process_group_id, signal_number):
         pass
 
 
-def terminate_process_group(provider_process, process_group_id):
+def terminate_process_group(
+    provider_process, process_group_id, initial_signal=signal.SIGTERM
+):
     """Stop the provider group and collect its output using bounded waits."""
     # Ignore repeated cancellation signals while cleanup is already in flight.
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
     # Step 1: Ask the complete provider group to terminate gracefully.
-    signal_process_group(process_group_id, signal.SIGTERM)
+    signal_process_group(process_group_id, initial_signal)
     try:
         return provider_process.communicate(timeout=TERMINATION_GRACE_SECONDS)
     except subprocess.TimeoutExpired as first_timeout:
@@ -288,7 +290,7 @@ try:
     except WorkerCancellation as cancellation:
         # Step 6: Wrapper cancellation follows the same group cleanup path.
         raw_stdout, raw_stderr = terminate_process_group(
-            provider_process, process_group_id
+            provider_process, process_group_id, cancellation.signal_number
         )
         cancellation_signal_number = cancellation.signal_number
         cancellation_message = (
@@ -298,7 +300,7 @@ try:
 except WorkerCancellation as cancellation:
     # Step 7: Cover cancellation arriving between collection and cleanup.
     raw_stdout, raw_stderr = terminate_process_group(
-        provider_process, process_group_id
+        provider_process, process_group_id, cancellation.signal_number
     )
     cancellation_signal_number = cancellation.signal_number
     cancellation_message = (
