@@ -165,6 +165,9 @@ import json
 
 TIMED_OUT_EXIT_CODE = 124
 TERMINATION_GRACE_SECONDS = 1
+PROCESS_GROUP_EXISTENCE_SIGNAL = 0  # Signal 0 checks whether a PGID still has members.
+CANCELLATION_SIGNALS = (signal.SIGINT, signal.SIGTERM)
+cancellation_in_progress = False
 
 PEM_PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
@@ -196,13 +199,96 @@ def write_logs(logs_directory, stdout, stderr):
         stderr_log.write(stderr)
 
 
-def terminate_process_group(provider_process):
-    """Stop the provider and its descendants after the run deadline expires."""
+class WorkerCancellation(Exception):
+    """Signal that the wrapper must cancel and clean up the provider."""
+
+    def __init__(self, signal_number):
+        super().__init__(signal_number)
+        self.signal_number = signal_number
+
+
+def signal_process_group(process_group_id, signal_number):
+    """Send a signal to the captured provider process group if it still exists."""
     try:
-        process_group_id = os.getpgid(provider_process.pid)
-        os.killpg(process_group_id, signal.SIGTERM)
+        os.killpg(process_group_id, signal_number)
     except ProcessLookupError:
+        pass
+
+
+def process_group_exists(process_group_id):
+    """Return whether the captured process group still contains a process."""
+    try:
+        os.killpg(process_group_id, PROCESS_GROUP_EXISTENCE_SIGNAL)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def kill_surviving_process_group(process_group_id):
+    """Force-kill descendants that outlive the provider leader."""
+    if process_group_exists(process_group_id):
+        signal_process_group(process_group_id, signal.SIGKILL)
+
+
+def prepare_process_group_cleanup():
+    """Block repeated cancellation and ignore it during group cleanup."""
+    signal.pthread_sigmask(signal.SIG_BLOCK, CANCELLATION_SIGNALS)
+    for cancellation_signal in CANCELLATION_SIGNALS:
+        signal.signal(cancellation_signal, signal.SIG_IGN)
+
+
+def terminate_process_group(
+    provider_process, process_group_id, initial_signal=signal.SIGTERM
+):
+    """Stop the provider group and collect its output using bounded waits."""
+    # Step 1: Ask the complete provider group to terminate gracefully.
+    signal_process_group(process_group_id, initial_signal)
+    try:
+        raw_stdout, raw_stderr = provider_process.communicate(
+            timeout=TERMINATION_GRACE_SECONDS
+        )
+        # The provider may close its pipes before its descendants exit.
+        kill_surviving_process_group(process_group_id)
+        return raw_stdout, raw_stderr
+    except subprocess.TimeoutExpired as first_timeout:
+        # Step 2: Force-kill the same captured group; never rediscover the PGID
+        # after its leader may already have exited.
+        signal_process_group(process_group_id, signal.SIGKILL)
+        try:
+            raw_stdout, raw_stderr = provider_process.communicate(
+                timeout=TERMINATION_GRACE_SECONDS
+            )
+            kill_surviving_process_group(process_group_id)
+            return raw_stdout, raw_stderr
+        except subprocess.TimeoutExpired as final_timeout:
+            # Step 3: Do not wait forever if a detached descendant still owns a
+            # pipe. Preserve the output captured by communicate and close the
+            # wrapper's pipe handles before the bounded reap attempt.
+            stdout = final_timeout.output or first_timeout.output or b""
+            stderr = final_timeout.stderr or first_timeout.stderr or b""
+            if provider_process.stdout is not None:
+                provider_process.stdout.close()
+            if provider_process.stderr is not None:
+                provider_process.stderr.close()
+            try:
+                provider_process.wait(timeout=TERMINATION_GRACE_SECONDS)
+            except subprocess.TimeoutExpired:
+                pass
+            return stdout, stderr
+
+
+def handle_wrapper_signal(signal_number, _frame):
+    """Interrupt provider collection so the caller can perform group cleanup."""
+    global cancellation_in_progress
+    if cancellation_in_progress:
         return
+    cancellation_in_progress = True
+    raise WorkerCancellation(signal_number)
+
+
+def restore_provider_signal_mask():
+    """Unblock wrapper cancellation signals before the provider is executed."""
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, CANCELLATION_SIGNALS)
 
 
 provider = sys.argv[1]
@@ -214,36 +300,79 @@ with open(request_path, encoding="utf-8") as request_file:
 
 timeout_ms = request.get("timeoutMs")
 timeout_seconds = timeout_ms / 1000 if timeout_ms is not None else None
-provider_process = subprocess.Popen(
-    [provider, request_path],
-    stdout=subprocess.PIPE,
-    stderr=subprocess.PIPE,
-    env=environment,
-    start_new_session=True,
-)
+provider_process = None
+process_group_id = None
+previous_signal_handlers = {}
+handlers_installed = False
+signals_blocked = False
+cleanup_signals_blocked = False
+timeout_message = None
+cancellation_message = None
+cancellation_signal_number = None
 
 try:
-    raw_stdout, raw_stderr = provider_process.communicate(timeout=timeout_seconds)
-except subprocess.TimeoutExpired:
-    terminate_process_group(provider_process)
+    # Step 1: Block cancellation while the provider and its process group become
+    # observable; this closes the startup window before handlers are ready.
+    previous_signal_handlers = {
+        cancellation_signal: signal.getsignal(cancellation_signal)
+        for cancellation_signal in CANCELLATION_SIGNALS
+    }
+    signal.pthread_sigmask(signal.SIG_BLOCK, CANCELLATION_SIGNALS)
+    signals_blocked = True
+    for cancellation_signal in CANCELLATION_SIGNALS:
+        signal.signal(cancellation_signal, handle_wrapper_signal)
+    handlers_installed = True
+
+    # Step 2: Spawn the provider and capture its group before unblocking signals.
+    provider_process = subprocess.Popen(
+        [provider, request_path],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=environment,
+        start_new_session=True,
+        preexec_fn=restore_provider_signal_mask,
+    )
+    process_group_id = os.getpgid(provider_process.pid)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, CANCELLATION_SIGNALS)
+    signals_blocked = False
+
+    # Step 3: Collect normal provider output under the configured deadline.
     try:
-        raw_stdout, raw_stderr = provider_process.communicate(
-            timeout=TERMINATION_GRACE_SECONDS
-        )
+        raw_stdout, raw_stderr = provider_process.communicate(timeout=timeout_seconds)
     except subprocess.TimeoutExpired:
-        try:
-            process_group_id = os.getpgid(provider_process.pid)
-            os.killpg(process_group_id, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        raw_stdout, raw_stderr = provider_process.communicate()
-    stdout = redact(raw_stdout.decode("utf-8", errors="replace"))
-    stderr = redact(raw_stderr.decode("utf-8", errors="replace"))
-    write_logs(logs_dir, stdout, stderr)
-    sys.stdout.write(stdout)
-    sys.stderr.write(stderr)
-    sys.stderr.write(f"agy-worker: provider timed out after {timeout_ms} ms\n")
-    sys.exit(TIMED_OUT_EXIT_CODE)
+        # Step 4: Timeout cleanup uses the stable process-group ID from spawn.
+        prepare_process_group_cleanup()
+        cleanup_signals_blocked = True
+        raw_stdout, raw_stderr = terminate_process_group(
+            provider_process, process_group_id
+        )
+        timeout_message = f"agy-worker: provider timed out after {timeout_ms} ms\n"
+except WorkerCancellation as cancellation:
+    # Step 5: Handle cancellation from startup, collection, or the transition
+    # between them after the provider group is known.
+    cancellation_signal_number = cancellation.signal_number
+    prepare_process_group_cleanup()
+    cleanup_signals_blocked = True
+    if provider_process is not None and process_group_id is not None:
+        raw_stdout, raw_stderr = terminate_process_group(
+            provider_process, process_group_id, cancellation_signal_number
+        )
+    else:
+        raw_stdout, raw_stderr = b"", b""
+    cancellation_message = (
+        "agy-worker: wrapper cancelled by "
+        f"{signal.Signals(cancellation_signal_number).name}\n"
+    )
+finally:
+    if cleanup_signals_blocked or signals_blocked:
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, CANCELLATION_SIGNALS)
+        cleanup_signals_blocked = False
+        signals_blocked = False
+    if handlers_installed:
+        for cancellation_signal in CANCELLATION_SIGNALS:
+            signal.signal(
+                cancellation_signal, previous_signal_handlers[cancellation_signal]
+            )
 
 stdout = redact(raw_stdout.decode("utf-8", errors="replace"))
 stderr = redact(raw_stderr.decode("utf-8", errors="replace"))
@@ -251,5 +380,11 @@ write_logs(logs_dir, stdout, stderr)
 
 sys.stdout.write(stdout)
 sys.stderr.write(stderr)
+if timeout_message is not None:
+    sys.stderr.write(timeout_message)
+    sys.exit(TIMED_OUT_EXIT_CODE)
+if cancellation_message is not None:
+    sys.stderr.write(cancellation_message)
+    sys.exit(128 + cancellation_signal_number)
 sys.exit(provider_process.returncode)
 PY
