@@ -23,6 +23,14 @@ class CheckPrIssueLinkTests(unittest.TestCase):
             check=False,
         )
 
+    def run_event_validator(self, event):
+        """Serialize an event payload and validate it through the CLI."""
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json") as event_file:
+            json.dump(event, event_file)
+            event_file.flush()
+
+            return self.run_validator("--event", event_file.name)
+
     def test_accepts_exact_closes_reference(self):
         result = self.run_validator("--body", "Please review. Closes #106")
 
@@ -30,6 +38,11 @@ class CheckPrIssueLinkTests(unittest.TestCase):
 
     def test_accepts_case_insensitive_closes_reference(self):
         result = self.run_validator("--body", "closes #106")
+
+        self.assertEqual(result.returncode, 0)
+
+    def test_accepts_mixed_case_closes_reference(self):
+        result = self.run_validator("--body", "ClOsEs #106")
 
         self.assertEqual(result.returncode, 0)
 
@@ -56,13 +69,49 @@ class CheckPrIssueLinkTests(unittest.TestCase):
 
     def test_reads_pull_request_body_from_event_json(self):
         event = {"pull_request": {"body": "Closes #106"}}
+        result = self.run_event_validator(event)
+
+        self.assertEqual(result.returncode, 0)
+
+    def test_rejects_malformed_event_json(self):
         with tempfile.NamedTemporaryFile(mode="w", suffix=".json") as event_file:
-            json.dump(event, event_file)
+            event_file.write("{not valid json")
             event_file.flush()
 
             result = self.run_validator("--event", event_file.name)
 
-        self.assertEqual(result.returncode, 0)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not valid JSON", result.stderr)
+
+    def test_rejects_unreadable_event_json(self):
+        result = self.run_validator("--event", "/path/that/does/not/exist.json")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cannot read event file", result.stderr)
+
+    def test_rejects_event_without_pull_request(self):
+        result = self.run_event_validator({})
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Closes #<positive-number>", result.stderr)
+
+    def test_rejects_event_with_missing_body(self):
+        result = self.run_event_validator({"pull_request": {}})
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Closes #<positive-number>", result.stderr)
+
+    def test_rejects_event_with_null_body(self):
+        result = self.run_event_validator({"pull_request": {"body": None}})
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Closes #<positive-number>", result.stderr)
+
+    def test_rejects_event_with_non_string_body(self):
+        result = self.run_event_validator({"pull_request": {"body": 106}})
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("body must be text or null", result.stderr)
 
     def test_rejects_multiple_body_sources(self):
         result = self.run_validator("--body", "Closes #106", "--event", "event.json")
