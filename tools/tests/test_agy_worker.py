@@ -1,3 +1,4 @@
+import os
 import json
 import stat
 import subprocess
@@ -21,8 +22,9 @@ class AgyWorkerContractTests(unittest.TestCase):
             check=False,
         )
 
-    def write_provider(self, directory, exit_code=0):
+    def write_provider(self, directory, exit_code=0, output=None):
         provider = Path(directory) / "provider.py"
+        output_line = f"print({output!r})\n" if output is not None else ""
         provider.write_text(
             "#!" + sys.executable + "\n"
             "import json\n"
@@ -33,7 +35,8 @@ class AgyWorkerContractTests(unittest.TestCase):
             "request = json.loads(request_path.read_text())\n"
             "print(json.dumps({'request': request, 'input': os.environ['AGY_WORKER_INPUT'], "
             "'logs': os.environ.get('AGY_WORKER_LOGS_DIR')}))\n"
-            f"sys.exit({exit_code})\n"
+            + output_line
+            + f"sys.exit({exit_code})\n"
         )
         provider.chmod(provider.stat().st_mode | stat.S_IXUSR)
         return str(provider)
@@ -56,6 +59,7 @@ class AgyWorkerContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             provider = self.write_provider(temporary_directory)
             request = self.write_request(temporary_directory)
+            logs_directory = Path(temporary_directory) / "logs"
 
             result = self.run_wrapper(
                 "run",
@@ -63,6 +67,8 @@ class AgyWorkerContractTests(unittest.TestCase):
                 str(request),
                 "--worker-command",
                 provider,
+                "--logs-dir",
+                str(logs_directory),
             )
 
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -70,7 +76,7 @@ class AgyWorkerContractTests(unittest.TestCase):
                 json.loads(result.stdout)["request"]["metadata"], {"change": "issue-106"}
             )
             self.assertEqual(json.loads(result.stdout)["input"], str(request.resolve()))
-            self.assertIsNone(json.loads(result.stdout)["logs"])
+            self.assertEqual(json.loads(result.stdout)["logs"], str(logs_directory.resolve()))
 
     def test_rejects_missing_required_request_fields(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -81,7 +87,13 @@ class AgyWorkerContractTests(unittest.TestCase):
             request.write_text(json.dumps(payload))
 
             result = self.run_wrapper(
-                "run", "--input", str(request), "--worker-command", provider
+                "run",
+                "--input",
+                str(request),
+                "--worker-command",
+                provider,
+                "--logs-dir",
+                str(Path(temporary_directory) / "logs"),
             )
 
             self.assertNotEqual(result.returncode, 0)
@@ -93,7 +105,13 @@ class AgyWorkerContractTests(unittest.TestCase):
             for workspace in ("relative/workspace", str(Path(temporary_directory) / "missing")):
                 request = self.write_request(temporary_directory, workspace=workspace)
                 result = self.run_wrapper(
-                    "run", "--input", str(request), "--worker-command", provider
+                    "run",
+                    "--input",
+                    str(request),
+                    "--worker-command",
+                    provider,
+                    "--logs-dir",
+                    str(Path(temporary_directory) / "logs"),
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("workspace", result.stderr)
@@ -104,20 +122,29 @@ class AgyWorkerContractTests(unittest.TestCase):
             request = self.write_request(temporary_directory, operation="deploy")
 
             result = self.run_wrapper(
-                "run", "--input", str(request), "--worker-command", provider
+                "run",
+                "--input",
+                str(request),
+                "--worker-command",
+                provider,
+                "--logs-dir",
+                str(Path(temporary_directory) / "logs"),
             )
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("operation", result.stderr)
 
     def test_rejects_missing_input_file_and_provider_command(self):
-        missing_input = self.run_wrapper(
-            "run",
-            "--input",
-            "/does/not/exist",
-            "--worker-command",
-            "python3",
-        )
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            missing_input = self.run_wrapper(
+                "run",
+                "--input",
+                "/does/not/exist",
+                "--worker-command",
+                sys.executable,
+                "--logs-dir",
+                str(Path(temporary_directory) / "logs"),
+            )
         self.assertNotEqual(missing_input.returncode, 0)
         self.assertIn("input", missing_input.stderr)
 
@@ -127,18 +154,57 @@ class AgyWorkerContractTests(unittest.TestCase):
             self.assertNotEqual(missing_provider.returncode, 0)
             self.assertIn("worker-command", missing_provider.stderr)
 
-    def test_propagates_provider_exit_code(self):
+    def test_rejects_missing_logs_directory(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
-            provider = self.write_provider(temporary_directory, exit_code=17)
+            provider = self.write_provider(temporary_directory)
             request = self.write_request(temporary_directory)
 
             result = self.run_wrapper(
                 "run", "--input", str(request), "--worker-command", provider
             )
 
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("logs-dir", result.stderr)
+
+    def test_rejects_relative_provider_command(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            provider = self.write_provider(temporary_directory)
+            request = self.write_request(temporary_directory)
+            logs_directory = Path(temporary_directory) / "logs"
+            relative_provider = os.path.relpath(provider, WORKTREE)
+
+            result = self.run_wrapper(
+                "run",
+                "--input",
+                str(request),
+                "--worker-command",
+                relative_provider,
+                "--logs-dir",
+                str(logs_directory),
+            )
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("absolute executable", result.stderr)
+
+    def test_propagates_provider_exit_code(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            provider = self.write_provider(temporary_directory, exit_code=17)
+            request = self.write_request(temporary_directory)
+            logs_directory = Path(temporary_directory) / "logs"
+
+            result = self.run_wrapper(
+                "run",
+                "--input",
+                str(request),
+                "--worker-command",
+                provider,
+                "--logs-dir",
+                str(logs_directory),
+            )
+
             self.assertEqual(result.returncode, 17)
 
-    def test_creates_optional_log_directory_and_passes_it_to_provider(self):
+    def test_creates_required_log_directory_and_passes_it_to_provider(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             provider = self.write_provider(temporary_directory)
             request = self.write_request(temporary_directory)
@@ -159,6 +225,88 @@ class AgyWorkerContractTests(unittest.TestCase):
             self.assertEqual(
                 json.loads(result.stdout)["logs"], str(logs_directory.resolve())
             )
+
+    def test_rejects_secret_like_keys_recursively(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            provider = self.write_provider(temporary_directory)
+            request = self.write_request(
+                temporary_directory,
+                metadata={"nested": [{"credentials": {"value": "must reject"}}]},
+            )
+            logs_directory = Path(temporary_directory) / "logs"
+
+            result = self.run_wrapper(
+                "run",
+                "--input",
+                str(request),
+                "--worker-command",
+                provider,
+                "--logs-dir",
+                str(logs_directory),
+            )
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("secret-like", result.stderr)
+
+    def test_rejects_common_credential_formats_recursively(self):
+        credential_values = [
+            "-----BEGIN RSA PRIVATE KEY-----\\nprivate\\n-----END RSA PRIVATE KEY-----",
+            "ghp_123456789012345678901234567890123456",
+            "AKIAIOSFODNN7EXAMPLE",
+            "Bearer eyJhbGciOiJIUzI1NiJ9.payload.signature",
+        ]
+        for credential_value in credential_values:
+            with self.subTest(credential_value=credential_value), tempfile.TemporaryDirectory() as temporary_directory:
+                provider = self.write_provider(temporary_directory)
+                request = self.write_request(
+                    temporary_directory, metadata={"nested": [{"value": credential_value}]}
+                )
+                logs_directory = Path(temporary_directory) / "logs"
+
+                result = self.run_wrapper(
+                    "run",
+                    "--input",
+                    str(request),
+                    "--worker-command",
+                    provider,
+                    "--logs-dir",
+                    str(logs_directory),
+                )
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("credential", result.stderr)
+
+    def test_redacts_common_credentials_from_provider_output_and_logs(self):
+        raw_values = [
+            "-----BEGIN PRIVATE KEY-----\\nprivate\\n-----END PRIVATE KEY-----",
+            "Bearer super-secret-token",
+            "ghs_123456789012345678901234567890123456",
+            "ASIAIOSFODNN7EXAMPLE",
+            'password="plain-secret"',
+        ]
+        output = "\\n".join(raw_values)
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            provider = self.write_provider(temporary_directory, output=output)
+            request = self.write_request(temporary_directory)
+            logs_directory = Path(temporary_directory) / "logs"
+
+            result = self.run_wrapper(
+                "run",
+                "--input",
+                str(request),
+                "--worker-command",
+                provider,
+                "--logs-dir",
+                str(logs_directory),
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            stdout_log = (logs_directory / "provider.stdout.log").read_text()
+            for raw_value in raw_values:
+                self.assertNotIn(raw_value, result.stdout)
+                self.assertNotIn(raw_value, stdout_log)
+            self.assertIn("[REDACTED]", result.stdout)
+            self.assertIn("[REDACTED]", stdout_log)
 
 
 if __name__ == "__main__":
