@@ -196,17 +196,6 @@ export function DayDetailPanel({
           variant="compact"
           title={labels.noTransactions}
           description={labels.hint}
-          action={
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={onAdd}
-            >
-              <Plus className="mr-1 h-4 w-4" />
-              {labels.addLabel}
-            </Button>
-          }
         />
       ) : (
         <div data-ui="day-detail-feed" className="min-h-0 flex-1 overflow-y-auto">
@@ -264,8 +253,14 @@ export function DayDetailPanel({
       )}
 
       <div className="shrink-0 border-t border-[var(--color-border-subtle)] px-4 py-3 md:px-6">
-        <Button type="button" variant="secondary" size="sm" fullWidth onClick={onAdd}>
-          <Plus className="mr-1 h-4 w-4" />
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          fullWidth
+          onClick={onAdd}
+          leftIcon={<Plus className="h-4 w-4" />}
+        >
           {labels.addLabel}
         </Button>
       </div>

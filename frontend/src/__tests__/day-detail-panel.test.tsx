@@ -62,12 +62,16 @@ describe("DayDetailPanel shared presentation", () => {
     );
     loading.unmount();
 
-    const empty = renderPanel();
+    const onAdd = vi.fn();
+    const empty = renderPanel({ onAdd });
     expect(empty.container.querySelector('[data-ui="empty-state"]')).toHaveAttribute(
       "data-variant",
       "compact",
     );
-    expect(screen.getAllByRole("button", { name: "Add" }).length).toBeGreaterThan(0);
+    const addButton = screen.getByRole("button", { name: "Add" });
+    expect(addButton).toBeInTheDocument();
+    fireEvent.click(addButton);
+    expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
   it("keeps row activation, nested delete, and drag behavior separate", async () => {
