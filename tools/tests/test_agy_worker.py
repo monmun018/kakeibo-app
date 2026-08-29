@@ -108,6 +108,24 @@ class AgyWorkerContractTests(unittest.TestCase):
         except ProcessLookupError:
             return
 
+    def wait_for_process_termination(self, pid, timeout=2):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            proc_stat_path = Path(f"/proc/{pid}/stat")
+            try:
+                proc_stat = proc_stat_path.read_text()
+            except FileNotFoundError:
+                return
+
+            # The first field after the closing command name is the process state.
+            proc_stat_suffix = proc_stat.rsplit(")", 1)[1].strip()
+            process_state = proc_stat_suffix.split(maxsplit=1)[0]
+            if process_state == "Z":
+                return
+            time.sleep(0.01)
+
+        self.fail(f"process {pid} did not terminate within {timeout} seconds")
+
     def write_request(self, directory, **overrides):
         request = {
             "operation": "implement",
@@ -393,8 +411,9 @@ class AgyWorkerContractTests(unittest.TestCase):
                         self.kill_pid_group(self.read_pid(child_pid_path))
 
                 self.assertIsNotNone(process.returncode)
-                self.assertNotEqual(process.returncode, 0)
-                self.assertRaises(ProcessLookupError, os.getpgid, child_pid)
+                expected_return_code = 128 + cancellation_signal
+                self.assertEqual(process.returncode, expected_return_code)
+                self.wait_for_process_termination(child_pid)
 
     def test_creates_required_log_directory_and_passes_it_to_provider(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

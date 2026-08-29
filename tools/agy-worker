@@ -273,6 +273,7 @@ previous_signal_handlers = {
 }
 timeout_message = None
 cancellation_message = None
+cancellation_signal_number = None
 
 try:
     try:
@@ -289,18 +290,20 @@ try:
         raw_stdout, raw_stderr = terminate_process_group(
             provider_process, process_group_id
         )
+        cancellation_signal_number = cancellation.signal_number
         cancellation_message = (
             "agy-worker: wrapper cancelled by "
-            f"{signal.Signals(cancellation.signal_number).name}\n"
+            f"{signal.Signals(cancellation_signal_number).name}\n"
         )
 except WorkerCancellation as cancellation:
     # Step 7: Cover cancellation arriving between collection and cleanup.
     raw_stdout, raw_stderr = terminate_process_group(
         provider_process, process_group_id
     )
+    cancellation_signal_number = cancellation.signal_number
     cancellation_message = (
         "agy-worker: wrapper cancelled by "
-        f"{signal.Signals(cancellation.signal_number).name}\n"
+        f"{signal.Signals(cancellation_signal_number).name}\n"
     )
 finally:
     signal.signal(signal.SIGINT, previous_signal_handlers[signal.SIGINT])
@@ -317,6 +320,6 @@ if timeout_message is not None:
     sys.exit(TIMED_OUT_EXIT_CODE)
 if cancellation_message is not None:
     sys.stderr.write(cancellation_message)
-    sys.exit(128 + cancellation.signal_number)
+    sys.exit(128 + cancellation_signal_number)
 sys.exit(provider_process.returncode)
 PY
