@@ -54,4 +54,16 @@ Before non-trivial implementation work, read and follow `./AGENT-RULES.md`.
 Project-specific rules in this `AGENTS.md` remain authoritative for architecture,
 conventions, testing, and repository-specific constraints.
 
-Use `AGENT-RULES.md` for Codex ↔ Antigravity orchestration behavior.
+Use the GitHub Issue and Kakeibo Project item as the workflow source of truth:
+set the Project item to `In progress` before coding, record progress on the Issue,
+open a PR with `Closes #<issue-number>`, set the item to `In review` when review
+is requested, and confirm
+the merged Issue/Project state is closed/`Done`. Log every milestone and material
+change on the corresponding Issue; Issue #106 is the current workflow record.
+
+Use `AGENT-RULES.md` for Codex ↔ optional worker orchestration behavior. Direct
+Codex implementation and native skills are valid alternatives to the optional
+`tools/agy-worker` path. Before requesting review or merge, check the PR links
+the Issue, includes the required closing syntax, states verification results,
+and calls out migrations, configuration changes, and remaining risks. The
+`Require Closes issue reference` workflow check must pass before merge.

@@ -1,0 +1,255 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage:
+  tools/agy-worker run --input REQUEST.json --worker-command PROVIDER --logs-dir DIR
+EOF
+}
+
+fail() {
+    echo "agy-worker: $*" >&2
+    exit 2
+}
+
+if [[ "$#" -eq 0 || "$1" == "--help" || "$1" == "-h" ]]; then
+    usage
+    exit 0
+fi
+
+[[ "$1" == "run" ]] || fail "only the 'run' operation is supported"
+shift
+
+input_path=""
+worker_command=""
+logs_dir=""
+while [[ "$#" -gt 0 ]]; do
+    case "$1" in
+        --input)
+            [[ "$#" -ge 2 ]] || fail "--input requires a value"
+            input_path="$2"
+            shift 2
+            ;;
+        --worker-command)
+            [[ "$#" -ge 2 ]] || fail "--worker-command requires a value"
+            worker_command="$2"
+            shift 2
+            ;;
+        --logs-dir)
+            [[ "$#" -ge 2 ]] || fail "--logs-dir requires a value"
+            logs_dir="$2"
+            shift 2
+            ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        *)
+            fail "unknown argument: $1"
+            ;;
+    esac
+done
+
+[[ -n "$input_path" ]] || fail "--input is required"
+[[ -n "$worker_command" ]] || fail "--worker-command is required; provider lookup is disabled"
+[[ -n "$logs_dir" ]] || fail "--logs-dir is required"
+[[ "$worker_command" = /* ]] || fail "--worker-command must be an absolute executable file"
+[[ -f "$worker_command" && -x "$worker_command" ]] || fail "--worker-command must be an absolute executable file"
+
+input_path="$(python3 - "$input_path" <<'PY'
+import os
+import sys
+
+candidate = os.path.abspath(sys.argv[1])
+if not os.path.isfile(candidate):
+    raise SystemExit("agy-worker: input file does not exist: " + candidate)
+print(candidate)
+PY
+)" || exit 2
+
+python3 - "$input_path" <<'PY'
+import json
+import os
+import re
+import sys
+
+request_path = sys.argv[1]
+try:
+    with open(request_path, encoding="utf-8") as request_file:
+        request = json.load(request_file)
+except (OSError, json.JSONDecodeError) as error:
+    raise SystemExit(f"agy-worker: invalid request JSON: {error}")
+
+if not isinstance(request, dict):
+    raise SystemExit("agy-worker: request must be a JSON object")
+
+operation = request.get("operation")
+if not isinstance(operation, str) or not operation:
+    raise SystemExit("agy-worker: request requires operation")
+if operation not in {"implement", "fix", "review"}:
+    raise SystemExit(f"agy-worker: unsupported operation: {operation}")
+
+task = request.get("task")
+if not isinstance(task, str) or not task.strip():
+    raise SystemExit("agy-worker: request requires a non-empty task")
+
+workspace = request.get("workspace")
+if not isinstance(workspace, str) or not workspace:
+    raise SystemExit("agy-worker: request requires workspace")
+if not os.path.isabs(workspace) or not os.path.isdir(workspace):
+    raise SystemExit("agy-worker: workspace must be an absolute existing directory")
+
+secret_key = re.compile(
+    r"(?:token|password|secret|api[_-]?key|authorization|private[_-]?key|credential)",
+    re.IGNORECASE,
+)
+credential_patterns = (
+    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----", re.DOTALL),
+    re.compile(r"(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)"),
+    re.compile(r"(?:AKIA|ASIA)[A-Z0-9]{16}"),
+    re.compile(r"Bearer\s+[^\s]+", re.IGNORECASE),
+)
+
+
+def reject_credentials(value, path="request"):
+    if isinstance(value, dict):
+        for key, nested_value in value.items():
+            if not isinstance(key, str):
+                raise SystemExit("agy-worker: request object keys must be strings")
+            if secret_key.search(key):
+                raise SystemExit(f"agy-worker: secret-like request key is not allowed: {path}.{key}")
+            reject_credentials(nested_value, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, nested_value in enumerate(value):
+            reject_credentials(nested_value, f"{path}[{index}]")
+    elif isinstance(value, str) and any(pattern.search(value) for pattern in credential_patterns):
+        raise SystemExit(f"agy-worker: credential-like request value is not allowed: {path}")
+
+
+reject_credentials(request)
+
+if "acceptanceCriteria" in request and not isinstance(request["acceptanceCriteria"], list):
+    raise SystemExit("agy-worker: acceptanceCriteria must be an array")
+if "timeoutMs" in request and (
+    not isinstance(request["timeoutMs"], (int, float))
+    or isinstance(request["timeoutMs"], bool)
+    or request["timeoutMs"] <= 0
+):
+    raise SystemExit("agy-worker: timeoutMs must be positive")
+if "metadata" in request and not isinstance(request["metadata"], dict):
+    raise SystemExit("agy-worker: metadata must be an object")
+PY
+
+logs_dir="$(python3 - "$logs_dir" <<'PY'
+import os
+import sys
+
+path = os.path.abspath(sys.argv[1])
+os.makedirs(path, exist_ok=True)
+if not os.path.isdir(path):
+    raise SystemExit("agy-worker: logs directory is not a directory: " + path)
+print(path)
+PY
+)" || exit 2
+export AGY_WORKER_LOGS_DIR="$logs_dir"
+export AGY_WORKER_INPUT="$input_path"
+
+exec python3 - "$worker_command" "$input_path" "${logs_dir:-}" <<'PY'
+import os
+import re
+import signal
+import subprocess
+import sys
+import json
+
+TIMED_OUT_EXIT_CODE = 124
+TERMINATION_GRACE_SECONDS = 1
+
+PEM_PRIVATE_KEY = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+    re.DOTALL,
+)
+BEARER_TOKEN = re.compile(r"Bearer\s+[^\s]+", re.IGNORECASE)
+GITHUB_TOKEN = re.compile(r"(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)")
+AWS_ACCESS_KEY = re.compile(r"(?:AKIA|ASIA)[A-Z0-9]{16}")
+SECRET_KEY_VALUE = re.compile(
+    r"(?i)([\"']?[A-Za-z0-9_.-]*(?:token|password|secret|api[_-]?key|"
+    r"authorization|private[_-]?key|credential)[A-Za-z0-9_.-]*[\"']?\s*[:=]\s*[\"']?)([^\"'\s,}\]]+)([\"']?)"
+)
+
+
+def redact(text):
+    """Remove common credential forms before output is forwarded or logged."""
+    redacted = PEM_PRIVATE_KEY.sub("[REDACTED PEM PRIVATE KEY]", text)
+    redacted = BEARER_TOKEN.sub("Bearer [REDACTED]", redacted)
+    redacted = GITHUB_TOKEN.sub("[REDACTED GITHUB TOKEN]", redacted)
+    redacted = AWS_ACCESS_KEY.sub("[REDACTED AWS ACCESS KEY]", redacted)
+    return SECRET_KEY_VALUE.sub(r"\1[REDACTED]\3", redacted)
+
+
+def write_logs(logs_directory, stdout, stderr):
+    """Persist already-redacted provider streams for the current run."""
+    with open(os.path.join(logs_directory, "provider.stdout.log"), "w", encoding="utf-8") as stdout_log:
+        stdout_log.write(stdout)
+    with open(os.path.join(logs_directory, "provider.stderr.log"), "w", encoding="utf-8") as stderr_log:
+        stderr_log.write(stderr)
+
+
+def terminate_process_group(provider_process):
+    """Stop the provider and its descendants after the run deadline expires."""
+    try:
+        process_group_id = os.getpgid(provider_process.pid)
+        os.killpg(process_group_id, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+
+
+provider = sys.argv[1]
+request_path = sys.argv[2]
+logs_dir = sys.argv[3]
+environment = os.environ.copy()
+with open(request_path, encoding="utf-8") as request_file:
+    request = json.load(request_file)
+
+timeout_ms = request.get("timeoutMs")
+timeout_seconds = timeout_ms / 1000 if timeout_ms is not None else None
+provider_process = subprocess.Popen(
+    [provider, request_path],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    env=environment,
+    start_new_session=True,
+)
+
+try:
+    raw_stdout, raw_stderr = provider_process.communicate(timeout=timeout_seconds)
+except subprocess.TimeoutExpired:
+    terminate_process_group(provider_process)
+    try:
+        raw_stdout, raw_stderr = provider_process.communicate(
+            timeout=TERMINATION_GRACE_SECONDS
+        )
+    except subprocess.TimeoutExpired:
+        try:
+            process_group_id = os.getpgid(provider_process.pid)
+            os.killpg(process_group_id, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        raw_stdout, raw_stderr = provider_process.communicate()
+    stdout = redact(raw_stdout.decode("utf-8", errors="replace"))
+    stderr = redact(raw_stderr.decode("utf-8", errors="replace"))
+    write_logs(logs_dir, stdout, stderr)
+    sys.stdout.write(stdout)
+    sys.stderr.write(stderr)
+    sys.stderr.write(f"agy-worker: provider timed out after {timeout_ms} ms\n")
+    sys.exit(TIMED_OUT_EXIT_CODE)
+
+stdout = redact(raw_stdout.decode("utf-8", errors="replace"))
+stderr = redact(raw_stderr.decode("utf-8", errors="replace"))
+write_logs(logs_dir, stdout, stderr)
+
+sys.stdout.write(stdout)
+sys.stderr.write(stderr)
+sys.exit(provider_process.returncode)
+PY

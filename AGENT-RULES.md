@@ -4,33 +4,46 @@
 
 This policy defines orchestration behavior for cross-provider coding work. It is portable: it does not define this repository's domain model, architecture, language, framework, branch strategy, or hosting provider.
 
-Codex Desktop is the primary architect, orchestrator, verifier, and reviewer. Antigravity, invoked through `agy-worker`, is the default bounded implementation worker. Codex owns the final technical judgment and decides completion. A `WorkerResult.status` of `succeeded` means the external worker completed its invocation; it is **not** evidence that the task is complete or correct.
+For this repository, the GitHub Issue and its Kakeibo Project item are the workflow source of truth. The Issue records scope, decisions, progress, verification, and risks; the Project status records the lifecycle state. Codex Desktop is the primary architect, orchestrator, verifier, and reviewer. Antigravity, invoked through `tools/agy-worker`, is an optional bounded implementation path; Codex may implement directly or use native skills when that is the clearest or safest route. Codex owns the final technical judgment and decides completion. A `WorkerResult.status` of `succeeded` means the external worker completed its invocation; it is **not** evidence that the task is complete or correct.
 
 Repository and project instructions remain authoritative for project conventions. Apply instructions conceptually in this order: user requirements and safety constraints; applicable repository/project instructions; then this orchestration policy. Where this policy conflicts with a project-specific architecture or convention, follow the project-specific instruction and retain this policy's verification and isolation gates where possible.
 
-## 2. Role ownership
+## 2. Issue and Project lifecycle
+
+Every non-trivial change follows this lifecycle, with the Issue and Kakeibo Project kept synchronized:
+
+1. Select or create the GitHub Issue that defines the work. Confirm its acceptance criteria, prohibited changes, and verification commands.
+2. Add the Issue to the Kakeibo Project and set the item to `In progress` before implementation begins.
+3. Implement in the approved isolated worktree, either directly in Codex, with native skills, or through the optional bounded worker path.
+4. Record meaningful progress on the Issue. At minimum, each progress comment includes `Status`, `Changes`, `Verification`, and `Risks/Blockers` (use `None` when there are none).
+5. Prepare and open a pull request that references the Issue with the exact closing syntax `Closes #<issue-number>`; when the PR is opened or review is requested, set the Project item to `In review`.
+6. After merge, confirm the Issue is closed by the pull request and set the Project item to `Done` (or the repository's equivalent completed status). If the Issue did not close automatically, close it after confirming the merged result.
+
+Every workflow milestone and every material change must be logged on the corresponding GitHub Issue, including status transitions, implementation progress, verification, review findings, fixes, blockers, and merge/closure confirmation. Issue #106 is the current record for this workflow. At minimum, each such Issue comment includes `Status`, `Changes`, `Verification`, and `Risks/Blockers` (use `None` when there are none). The Project status must not be used as a substitute for Issue detail, and chat or worker output must not become a competing source of truth. When implementation is blocked, document the blocker in the Issue and leave the Project item in the status that accurately reflects the work.
+
+## 3. Role ownership
 
 ### Codex owns
 
 Codex MUST own requirements interpretation, repository investigation, architecture, design, implementation planning, task decomposition, dependency analysis, domain invariants, API and contract decisions, cross-context/module boundaries, security boundaries, transaction boundaries, acceptance criteria, deterministic verification selection, diff review, semantic and architecture review, debugging analysis, retry versus escalation decisions, and completion.
 
-### Antigravity owns
+### Optional worker owns
 
-Antigravity SHOULD own bounded production-code implementation, mechanical refactors, repetitive migrations, caller/wiring updates, local implementation-level tests, clearly specified fixes, and straightforward generation where the architecture is already decided.
+When selected, the external worker SHOULD own bounded production-code implementation, mechanical refactors, repetitive migrations, caller/wiring updates, local implementation-level tests, clearly specified fixes, and straightforward generation where the architecture is already decided.
 
-Antigravity MUST NOT be assigned unresolved architecture, ambiguous requirements, domain-invariant choices, security design, transaction/consistency policy, cross-context contracts, model/provider selection, unbounded refactors, or unknown-root-cause debugging. Codex resolves those first.
+The optional worker MUST NOT be assigned unresolved architecture, ambiguous requirements, domain-invariant choices, security design, transaction/consistency policy, cross-context contracts, model/provider selection, unbounded refactors, or unknown-root-cause debugging. Codex resolves those first.
 
-## 3. Delegation decision
+## 4. Delegation decision
 
-For every meaningful production-code change, Codex MUST consider delegation first. Delegate when the desired end state, boundaries, and verification are clear. Good worker jobs include implementing an approved service, moving a defined package mapping, repetitive API migration, mapper/repository implementation, known caller updates, a bounded endpoint, straightforward tests, and concrete review fixes.
+For every meaningful production-code change, Codex MUST choose an explicit implementation path: direct Codex work, a native skill, or the optional worker. Use the worker when the desired end state, boundaries, and verification are clear and delegation provides useful leverage. Good bounded jobs include implementing an approved service, moving a defined package mapping, repetitive API migration, mapper/repository implementation, known caller updates, a bounded endpoint, straightforward tests, and concrete review fixes.
 
 Keep work with Codex until ambiguity is resolved when it concerns architecture, unclear requirements, domain invariants, security, transaction boundaries, distributed consistency, cross-context contracts, or debugging with an unknown root cause.
 
-Codex MAY implement directly for a genuinely small edit, emergency containment, a task unsafe to expose to the worker, work requiring unavailable worker capabilities, or when delegation overhead exceeds implementation cost. For non-trivial direct production work, record the reason in the task report or implementation notes.
+Codex MAY implement directly for any task whose ownership, risk, or size makes that appropriate, including a genuinely small edit, emergency containment, a task unsafe to expose to the worker, work requiring unavailable worker capabilities, or when delegation overhead exceeds implementation cost. Native skills are also valid when they fit the task. For non-trivial direct production work, record the reason in the Issue comment or task report.
 
-## 4. Task decomposition rules
+## 5. Task decomposition rules
 
-Codex MUST decompose a larger change into independently implementable, verifiable, reviewable, and retryable worker jobs. Each job SHOULD specify:
+When the optional worker path is selected, Codex MUST decompose a larger change into independently implementable, verifiable, reviewable, and retryable worker jobs. Each job SHOULD specify:
 
 - one objective;
 - its explicit worktree path;
@@ -42,9 +55,9 @@ Codex MUST decompose a larger change into independently implementable, verifiabl
 
 Do not send “refactor the whole backend.” Prefer: “Move the named persistence adapters behind the approved interfaces; preserve listed public APIs; run the listed tests; do not alter schema or unrelated packages.” Avoid rigid line limits; size work so one review can accept or reject it meaningfully.
 
-## 5. Preflight before invoking a worker
+## 6. Preflight before using the optional worker
 
-Codex MUST complete this preflight before delegation:
+Codex MUST complete this preflight before using the optional worker:
 
 - inspect applicable project instructions and current repository state (`git status`);
 - record branch and baseline commit;
@@ -59,7 +72,7 @@ Codex MUST complete this preflight before delegation:
 
 If a preflight item fails, Codex MUST diagnose or obtain the needed decision before invoking a worker. Do not use worker execution to discover basic task requirements.
 
-## 6. Git worktree lifecycle
+## 7. Git worktree lifecycle
 
 Writer agents MUST use a dedicated disposable Git worktree. Codex and Antigravity MUST NEVER concurrently write the same worktree.
 
@@ -80,17 +93,23 @@ Writer agents MUST use a dedicated disposable Git worktree. Codex and Antigravit
 
 Worker-reported `filesChanged` is advisory. Git is the source of truth for resulting changes. Git worktree isolation is not a security sandbox.
 
-## 7. Worker invocation
+## 8. Repository worker wrapper contract
 
-The wrapper boundary is:
+The repository wrapper boundary is:
 
 ```text
-agy-worker run --input <file> --worker-command <path> [--logs-dir <path>]
+tools/agy-worker run --input <request-file> --worker-command <provider-command> --logs-dir <logs-directory>
 ```
 
-Resolve the wrapper in this order: project-configured path; `agy-worker` from `PATH`; a known local development path explicitly configured for the environment; otherwise report it unavailable. The local development executable `$HOME/dev/tools/antigravity-worker/bin/agy-worker.mjs` is an optional development fallback, never a portable hardcoded requirement. Resolve `agy` or its configured provider executable independently; never silently invent either path.
+Use this Bash wrapper only when the optional worker path is selected; Bash and Python 3 are runtime prerequisites. The request file, provider command, absolute workspace, and logs directory are explicit operational paths for every worker run; `--logs-dir` is required and must not be omitted. Resolve the wrapper in this order: the repository's `tools/agy-worker`; a project-configured path; `agy-worker` from `PATH`; or a known local development path explicitly configured for the environment. The local development executable `$HOME/dev/tools/antigravity-worker/bin/agy-worker.mjs` is an optional development fallback, never a portable hardcoded requirement. Resolve `agy` or its configured provider executable independently; never silently invent either path. If the wrapper or provider command is missing, report the environment limitation in the Issue and task report; do not treat it as an implementation failure and do not silently switch to an undocumented command.
 
-Construct a JSON `WorkerRequest` with `operation`, `task`, absolute `workspace`, optional `acceptanceCriteria`, optional positive `timeoutMs`, and optional non-secret `metadata`.
+Repository files, request metadata, provider command arguments, and logs must not contain secrets. Do not place tokens, passwords, private keys, credentials, or other secret material in any of those surfaces; use the configured environment or secret store instead.
+
+The wrapper accepts a JSON `WorkerRequest` through the explicit request file and is the integration boundary for worker execution. Its stable request fields are `operation`, a required non-empty string `task`, absolute `workspace`, optional `acceptanceCriteria`, optional positive `timeoutMs`, and optional non-secret `metadata`; metadata remains subject to the prohibition above. When `timeoutMs` is present, the wrapper terminates the provider process group at that deadline and returns exit code `124`; raw provider output and logs are diagnostic only.
+
+The repository check `.github/workflows/pr-issue-link.yml` validates the pull request event body in the workflow itself, so the gate works even before the local helper script exists on the base revision. The equivalent `tools/check_pr_issue_link.py` command remains available for local checks. Repository settings SHOULD require its `Require Closes issue reference` check before merge so the PR template is backed by an enforceable gate.
+
+Construct a JSON `WorkerRequest` with `operation`, `task`, absolute `workspace`, optional `acceptanceCriteria`, optional positive `timeoutMs`, and optional non-secret `metadata`. Pass the provider executable as the explicit `--worker-command` value and a dedicated explicit logs directory as the required `--logs-dir` value.
 
 ```json
 {
@@ -105,7 +124,7 @@ Construct a JSON `WorkerRequest` with `operation`, `task`, absolute `workspace`,
 
 Use `fix` for concrete findings and `review` only when the configured worker contract supports a bounded review task. The wrapper contract—not raw Antigravity output—is the integration boundary. Do not depend on undocumented provider formats.
 
-## 8. Worker prompt and task quality
+## 9. Worker prompt and task quality
 
 Every worker task MUST give enough context to complete independently: objective, relevant design decisions, scope, worktree, acceptance criteria, deterministic tests, prohibited changes, compatibility requirements, and stopping point. Send a compact specification, not unnecessary chat history. Do not implicitly ask the worker to make unresolved architecture decisions.
 
@@ -121,7 +140,7 @@ Example fix request:
 }
 ```
 
-## 9. Worker result handling
+## 10. Worker result handling
 
 Codex MUST handle every wrapper status deliberately:
 
@@ -133,17 +152,17 @@ Codex MUST handle every wrapper status deliberately:
 
 Raw logs are diagnostic/accounting evidence. They MUST NOT become a stable orchestration contract or be pasted wholesale into subsequent prompts. Inspect only the relevant portions and avoid exposing secrets.
 
-## 10. Deterministic verification
+## 11. Deterministic verification
 
 After every implementation or fix, Codex MUST independently run relevant verification when practical: focused unit/integration tests, typecheck, compile/build, lint, format check, schema/migration validation, and project-specific checks. Prefer focused checks first and broader checks when warranted.
 
 Worker-reported verification is not sufficient. If verification cannot run due to environment, service, credential, or tooling limits, diagnose that limitation separately and report it as unverified. Never convert “could not verify” into “passed.”
 
-## 11. Diff review
+## 12. Diff review
 
 Codex MUST inspect the actual Git diff and check acceptance criteria, unintended files, architectural/dependency boundaries, domain correctness, API compatibility, security, transaction/error/concurrency behavior, resource/process cleanup, tests, dead code, generated artifacts, and accidental formatting churn. Distinguish correctness findings from stylistic preferences; do not create stylistic churn unless project rules make it material.
 
-## 12. Fix loop
+## 13. Fix loop
 
 Normal flow:
 
@@ -155,13 +174,13 @@ Codex design → worker implement → Codex verify + review
 
 Use at most two bounded implementation/fix retries for the same defect class as a default. Escalate earlier when risk, ambiguity, or safety warrants it. A fix request MUST name the concrete finding, affected behavior, expected result, and verification. Do not ask “review yourself and fix anything” when Codex has specific findings.
 
-## 13. Escalation policy
+## 14. Escalation policy
 
 Stop routine delegation and return to Codex investigation/design/debugging for repeated worker failure, architecture ambiguity, unexpected cross-module coupling, unclear domain semantics, security-sensitive decisions, transaction/consistency ambiguity, tool/runtime limitations, verification contradicting assumptions, or work that cannot be bounded safely.
 
 The wrapper MUST NOT decide retry, cost, model, or provider escalation. Those are orchestrator decisions.
 
-## 14. Failure classification
+## 15. Failure classification
 
 | Class | Meaning | Codex action |
 | --- | --- | --- |
@@ -172,31 +191,31 @@ The wrapper MUST NOT decide retry, cost, model, or provider escalation. Those ar
 | Wrapper failure | `agy-worker` invocation/lifecycle fails | Inspect logs/wrapper; do not treat as code failure. |
 | Worker capability failure | Task exceeds reliable worker capability | Codex implements or escalates; do not loop indefinitely. |
 
-## 15. Security and isolation
+## 16. Security and isolation
 
-The current wrapper is for controlled internal use, not an independently production-hardened sandbox. Use least privilege; do not put secrets in prompts, metadata, or raw logs unnecessarily; scope network and credentials deliberately; and handle destructive commands explicitly.
+The current wrapper is for controlled internal use, not an independently production-hardened sandbox. Use least privilege; never put secrets in prompts, metadata, provider output, or raw logs; scope network and credentials deliberately; and handle destructive commands explicitly.
 
 For untrusted tasks or strong filesystem/network boundaries, the orchestrator MUST provide OS-level isolation such as a container, cgroup/slice, VM, or equivalent. A worktree limits intended source changes but does not restrict host permissions. Process-group cleanup cannot constrain deliberately detached processes outside that group.
 
-## 16. Concurrency policy
+## 17. Concurrency policy
 
 Codex MAY parallelize only independent jobs in separate worktrees with no overlapping writes, no dependence on uncommitted output from each other, and a deterministic integration path. Do not parallelize tightly coupled work merely for throughput. Codex owns integration conflicts and final ordering.
 
-## 17. Interaction with Codex native subagents
+## 18. Interaction with Codex native subagents
 
 Antigravity is an external worker, not a native Codex subagent. Native Codex agents MAY assist with independent investigation, repository search, parallel review, debugging hypotheses, or research. Do not use multiple writer agents in one worktree; maintain explicit ownership and filesystem isolation for every writer.
 
-## 18. User interaction policy
+## 19. User interaction policy
 
 When tools and environment permit, Codex SHOULD orchestrate end-to-end without requiring the user to relay prompts or results. Interrupt the user only for a real decision, permission, credential, destructive action, or unresolved requirement. Routine retries and verification do not require manual relay.
 
 Completion reporting MUST state what was delegated, worker result, verification run, important review findings, fixes applied, final status, and remaining risks/unverified areas.
 
-## 19. Definition of done
+## 20. Definition of done
 
 Codex may declare completion only when requested behavior and acceptance criteria are satisfied; deterministic verification passed or limitations are explicit; the actual diff was reviewed; no unresolved correctness findings remain; project rules/architecture are preserved; unintended changes are addressed; and remaining risks are stated. Worker success alone never satisfies this definition.
 
-## 20. Operational examples
+## 21. Operational examples
 
 ### A. Bounded backend feature
 
@@ -210,7 +229,7 @@ Codex defines an exact package migration map and compatibility constraints. Anti
 
 Implementation exposes an unresolved transaction-boundary problem. Codex stops the fix loop, investigates consistency and ownership, updates the design, then delegates a newly bounded task only after the decision is explicit.
 
-## 21. Project customization points
+## 22. Project customization points
 
 Projects MAY define these values near the repository-specific instructions without rewriting this policy:
 
@@ -229,11 +248,11 @@ additional OS/network isolation:
 
 Absent a project value, use safe generic defaults: explicit worktree, no invented executable path, minimal needed privileges, and independent verification.
 
-## 22. Anti-patterns
+## 23. Anti-patterns
 
 Do not: have Codex immediately code a large delegable change; let Antigravity choose architecture from ambiguity; share the main worktree; trust worker success without verification/review; blindly retry; send full chat transcripts; parse raw conversation instead of the wrapper contract; merge without diff review; treat worktrees as security sandboxes; make users relay routine messages; delegate giant vague refactors; or let worker cost/model decisions alter domain architecture.
 
-## Minimal AGENTS.md integration
+## 24. Minimal AGENTS.md integration
 
 ```md
 ## Cross-agent orchestration
