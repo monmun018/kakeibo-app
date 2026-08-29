@@ -196,13 +196,58 @@ def write_logs(logs_directory, stdout, stderr):
         stderr_log.write(stderr)
 
 
-def terminate_process_group(provider_process):
-    """Stop the provider and its descendants after the run deadline expires."""
+class WorkerCancellation(Exception):
+    """Signal that the wrapper must cancel and clean up the provider."""
+
+    def __init__(self, signal_number):
+        super().__init__(signal_number)
+        self.signal_number = signal_number
+
+
+def signal_process_group(process_group_id, signal_number):
+    """Send a signal to the captured provider process group if it still exists."""
     try:
-        process_group_id = os.getpgid(provider_process.pid)
-        os.killpg(process_group_id, signal.SIGTERM)
+        os.killpg(process_group_id, signal_number)
     except ProcessLookupError:
-        return
+        pass
+
+
+def terminate_process_group(provider_process, process_group_id):
+    """Stop the provider group and collect its output using bounded waits."""
+    # Ignore repeated cancellation signals while cleanup is already in flight.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+    # Step 1: Ask the complete provider group to terminate gracefully.
+    signal_process_group(process_group_id, signal.SIGTERM)
+    try:
+        return provider_process.communicate(timeout=TERMINATION_GRACE_SECONDS)
+    except subprocess.TimeoutExpired as first_timeout:
+        # Step 2: Force-kill the same captured group; never rediscover the PGID
+        # after its leader may already have exited.
+        signal_process_group(process_group_id, signal.SIGKILL)
+        try:
+            return provider_process.communicate(timeout=TERMINATION_GRACE_SECONDS)
+        except subprocess.TimeoutExpired as final_timeout:
+            # Step 3: Do not wait forever if a detached descendant still owns a
+            # pipe. Preserve the output captured by communicate and close the
+            # wrapper's pipe handles before the bounded reap attempt.
+            stdout = final_timeout.output or first_timeout.output or b""
+            stderr = final_timeout.stderr or first_timeout.stderr or b""
+            if provider_process.stdout is not None:
+                provider_process.stdout.close()
+            if provider_process.stderr is not None:
+                provider_process.stderr.close()
+            try:
+                provider_process.wait(timeout=TERMINATION_GRACE_SECONDS)
+            except subprocess.TimeoutExpired:
+                pass
+            return stdout, stderr
+
+
+def handle_wrapper_signal(signal_number, _frame):
+    """Interrupt provider collection so the caller can perform group cleanup."""
+    raise WorkerCancellation(signal_number)
 
 
 provider = sys.argv[1]
@@ -221,29 +266,45 @@ provider_process = subprocess.Popen(
     env=environment,
     start_new_session=True,
 )
+process_group_id = os.getpgid(provider_process.pid)
+previous_signal_handlers = {
+    signal.SIGINT: signal.signal(signal.SIGINT, handle_wrapper_signal),
+    signal.SIGTERM: signal.signal(signal.SIGTERM, handle_wrapper_signal),
+}
+timeout_message = None
+cancellation_message = None
 
 try:
-    raw_stdout, raw_stderr = provider_process.communicate(timeout=timeout_seconds)
-except subprocess.TimeoutExpired:
-    terminate_process_group(provider_process)
     try:
-        raw_stdout, raw_stderr = provider_process.communicate(
-            timeout=TERMINATION_GRACE_SECONDS
-        )
+        # Step 4: Collect normal provider output under the configured deadline.
+        raw_stdout, raw_stderr = provider_process.communicate(timeout=timeout_seconds)
     except subprocess.TimeoutExpired:
-        try:
-            process_group_id = os.getpgid(provider_process.pid)
-            os.killpg(process_group_id, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        raw_stdout, raw_stderr = provider_process.communicate()
-    stdout = redact(raw_stdout.decode("utf-8", errors="replace"))
-    stderr = redact(raw_stderr.decode("utf-8", errors="replace"))
-    write_logs(logs_dir, stdout, stderr)
-    sys.stdout.write(stdout)
-    sys.stderr.write(stderr)
-    sys.stderr.write(f"agy-worker: provider timed out after {timeout_ms} ms\n")
-    sys.exit(TIMED_OUT_EXIT_CODE)
+        # Step 5: Timeout cleanup uses the stable process-group ID from spawn.
+        raw_stdout, raw_stderr = terminate_process_group(
+            provider_process, process_group_id
+        )
+        timeout_message = f"agy-worker: provider timed out after {timeout_ms} ms\n"
+    except WorkerCancellation as cancellation:
+        # Step 6: Wrapper cancellation follows the same group cleanup path.
+        raw_stdout, raw_stderr = terminate_process_group(
+            provider_process, process_group_id
+        )
+        cancellation_message = (
+            "agy-worker: wrapper cancelled by "
+            f"{signal.Signals(cancellation.signal_number).name}\n"
+        )
+except WorkerCancellation as cancellation:
+    # Step 7: Cover cancellation arriving between collection and cleanup.
+    raw_stdout, raw_stderr = terminate_process_group(
+        provider_process, process_group_id
+    )
+    cancellation_message = (
+        "agy-worker: wrapper cancelled by "
+        f"{signal.Signals(cancellation.signal_number).name}\n"
+    )
+finally:
+    signal.signal(signal.SIGINT, previous_signal_handlers[signal.SIGINT])
+    signal.signal(signal.SIGTERM, previous_signal_handlers[signal.SIGTERM])
 
 stdout = redact(raw_stdout.decode("utf-8", errors="replace"))
 stderr = redact(raw_stderr.decode("utf-8", errors="replace"))
@@ -251,5 +312,11 @@ write_logs(logs_dir, stdout, stderr)
 
 sys.stdout.write(stdout)
 sys.stderr.write(stderr)
+if timeout_message is not None:
+    sys.stderr.write(timeout_message)
+    sys.exit(TIMED_OUT_EXIT_CODE)
+if cancellation_message is not None:
+    sys.stderr.write(cancellation_message)
+    sys.exit(128 + cancellation.signal_number)
 sys.exit(provider_process.returncode)
 PY

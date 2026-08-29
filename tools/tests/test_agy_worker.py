@@ -1,5 +1,6 @@
 import os
 import json
+import signal
 import stat
 import subprocess
 import sys
@@ -51,6 +52,61 @@ class AgyWorkerContractTests(unittest.TestCase):
         )
         provider.chmod(provider.stat().st_mode | stat.S_IXUSR)
         return str(provider)
+
+    def write_stubborn_provider(self, directory):
+        directory_path = Path(directory)
+        child_script = directory_path / "stubborn_child.py"
+        child_pid_path = directory_path / "child.pid"
+        provider_pid_path = directory_path / "provider.pid"
+        child_script.write_text(
+            "#!" + sys.executable + "\n"
+            "import os\n"
+            "from pathlib import Path\n"
+            "import signal\n"
+            "import time\n"
+            f"Path({str(child_pid_path)!r}).write_text(str(os.getpid()))\n"
+            "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+            "signal.signal(signal.SIGINT, signal.SIG_IGN)\n"
+            "while True:\n"
+            "    time.sleep(1)\n"
+        )
+        child_script.chmod(child_script.stat().st_mode | stat.S_IXUSR)
+
+        provider = directory_path / "stubborn_provider.py"
+        provider.write_text(
+            "#!" + sys.executable + "\n"
+            "import os\n"
+            "from pathlib import Path\n"
+            "import signal\n"
+            "import subprocess\n"
+            "import time\n"
+            f"child = subprocess.Popen([{sys.executable!r}, {str(child_script)!r}])\n"
+            f"Path({str(provider_pid_path)!r}).write_text(str(os.getpid()))\n"
+            "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\n"
+            "signal.signal(signal.SIGINT, lambda *_: sys.exit(0))\n"
+            "while True:\n"
+            "    time.sleep(1)\n"
+        )
+        provider.chmod(provider.stat().st_mode | stat.S_IXUSR)
+        return str(provider), str(child_script), child_pid_path, provider_pid_path
+
+    def read_pid(self, pid_path, timeout=2):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if pid_path.exists():
+                return int(pid_path.read_text())
+            time.sleep(0.01)
+        self.fail(f"provider did not write its PID file: {pid_path}")
+
+    def kill_pid_group(self, pid):
+        try:
+            process_group_id = os.getpgid(pid)
+        except ProcessLookupError:
+            return
+        try:
+            os.killpg(process_group_id, signal.SIGKILL)
+        except ProcessLookupError:
+            return
 
     def write_request(self, directory, **overrides):
         request = {
@@ -256,6 +312,89 @@ class AgyWorkerContractTests(unittest.TestCase):
             self.assertEqual(result.returncode, 124, result.stderr)
             self.assertIn("timed out", result.stderr)
             self.assertLess(elapsed_seconds, 3)
+
+    def test_kills_stubborn_provider_group_on_timeout(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            provider, child_script, child_pid_path, _provider_pid_path = self.write_stubborn_provider(
+                temporary_directory
+            )
+            request = self.write_request(temporary_directory, timeoutMs=100)
+            logs_directory = Path(temporary_directory) / "logs"
+            command = [
+                str(WRAPPER),
+                "run",
+                "--input",
+                str(request),
+                "--worker-command",
+                provider,
+                "--logs-dir",
+                str(logs_directory),
+            ]
+            process = subprocess.Popen(
+                command,
+                cwd=WORKTREE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                start_new_session=True,
+            )
+
+            try:
+                stdout, stderr = process.communicate(timeout=4)
+            except subprocess.TimeoutExpired:
+                os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+                process.communicate()
+                self.kill_pid_group(self.read_pid(child_pid_path))
+                self.fail(
+                    "wrapper hung after the provider leader exited and its child "
+                    f"kept the captured pipes open (child script: {child_script})"
+                )
+
+            self.assertEqual(process.returncode, 124, stderr)
+            self.assertIn("timed out", stderr)
+            self.assertEqual(stdout, "")
+
+    def test_forwards_cancellation_to_provider_group(self):
+        for cancellation_signal in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(cancellation_signal=cancellation_signal), tempfile.TemporaryDirectory() as temporary_directory:
+                provider, _child_script, child_pid_path, _provider_pid_path = self.write_stubborn_provider(
+                    temporary_directory
+                )
+                request = self.write_request(temporary_directory)
+                logs_directory = Path(temporary_directory) / "logs"
+                command = [
+                    str(WRAPPER),
+                    "run",
+                    "--input",
+                    str(request),
+                    "--worker-command",
+                    provider,
+                    "--logs-dir",
+                    str(logs_directory),
+                ]
+                process = subprocess.Popen(
+                    command,
+                    cwd=WORKTREE,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+
+                try:
+                    time.sleep(0.2)
+                    child_pid = self.read_pid(child_pid_path)
+                    process.send_signal(cancellation_signal)
+                    process.wait(timeout=4)
+                finally:
+                    if process.poll() is None:
+                        os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+                        process.wait()
+                    if child_pid_path.exists():
+                        self.kill_pid_group(self.read_pid(child_pid_path))
+
+                self.assertIsNotNone(process.returncode)
+                self.assertNotEqual(process.returncode, 0)
+                self.assertRaises(ProcessLookupError, os.getpgid, child_pid)
 
     def test_creates_required_log_directory_and_passes_it_to_provider(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
