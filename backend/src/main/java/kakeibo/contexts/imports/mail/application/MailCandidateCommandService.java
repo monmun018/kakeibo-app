@@ -152,23 +152,42 @@ public class MailCandidateCommandService {
     return new BulkCandidateActionResult(outcomes);
   }
 
-  /** Confirms a candidate applying fallback account and category when the candidate has none. */
+  /**
+   * Confirms a candidate applying action-level overrides, existing candidate values, or fallback
+   * defaults.
+   *
+   * @param userId owner of the candidate
+   * @param candidateId candidate identifier
+   * @param expectedVersion optimistic locking version
+   * @param overrideAccountId action-level account override
+   * @param overrideCategoryId action-level category override
+   * @param defaultAccountId request-level fallback account
+   * @param defaultCategoryId request-level fallback category
+   * @return result with new status and version
+   */
   @Transactional
   public CandidateActionResult confirmWithDefaults(
       UUID userId,
       UUID candidateId,
       long expectedVersion,
+      UUID overrideAccountId,
+      UUID overrideCategoryId,
       UUID defaultAccountId,
       UUID defaultCategoryId) {
     // Step 1: Lock and verify the candidate
     LockedCandidate candidate = requireLockedOwned(userId, candidateId);
     requireVersion(candidate, expectedVersion);
 
-    // Step 2: Determine effective review fields with candidate-specific values prioritized
+    // Step 2: Determine effective review fields: action override > candidate value > fallback
+    // default
     UUID effectiveAccountId =
-        candidate.accountId() != null ? candidate.accountId() : defaultAccountId;
+        overrideAccountId != null
+            ? overrideAccountId
+            : (candidate.accountId() != null ? candidate.accountId() : defaultAccountId);
     UUID effectiveCategoryId =
-        candidate.categoryId() != null ? candidate.categoryId() : defaultCategoryId;
+        overrideCategoryId != null
+            ? overrideCategoryId
+            : (candidate.categoryId() != null ? candidate.categoryId() : defaultCategoryId);
     CandidateReviewUpdate update =
         new CandidateReviewUpdate(
             candidate.amount(),
@@ -180,6 +199,18 @@ public class MailCandidateCommandService {
 
     // Step 3: Perform normal review validation and ledger transaction creation
     return confirm(userId, candidateId, expectedVersion, update);
+  }
+
+  /** Confirms a candidate applying fallback account and category when the candidate has none. */
+  @Transactional
+  public CandidateActionResult confirmWithDefaults(
+      UUID userId,
+      UUID candidateId,
+      long expectedVersion,
+      UUID defaultAccountId,
+      UUID defaultCategoryId) {
+    return confirmWithDefaults(
+        userId, candidateId, expectedVersion, null, null, defaultAccountId, defaultCategoryId);
   }
 
   /** Confirms up to fifty explicitly selected candidates, isolating every item transaction. */

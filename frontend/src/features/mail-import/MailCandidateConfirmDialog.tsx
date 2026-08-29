@@ -35,9 +35,9 @@ export function MailCandidateConfirmDialog({
     [accounts],
   );
 
-  // Pre-select the first JPY account by default if available
+  // Pre-select the first JPY account by default only when some candidate has missing account
   const [selectedAccountId, setSelectedAccountId] = useState<string>(
-    () => (jpyAccounts.length > 0 ? jpyAccounts[0].id : ""),
+    () => (hasMissingAccount && jpyAccounts.length > 0 ? jpyAccounts[0].id : ""),
   );
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
 

@@ -53,6 +53,8 @@ const t = (key: string, params?: Record<string, number | string>) => {
     "mailImportDiscard.queueDescription": `Discard ${params?.count} candidates permanently`,
     "mailImportConfirm.confirmAction": "Confirm transactions",
     "mailImportConfirm.title": `Confirm ${params?.count} transaction(s)`,
+    "mailImportConfirm.accountLabel": "Destination account",
+    "mailImportConfirm.categoryLabel": "Destination category",
     "mailImport.queue.bulkPartial": "Partial results",
     "mailImport.queue.bulkSuccess": `Bulk success ${params?.count}`,
     "mailImport.queue.bulkPartialSuccess": `Bulk partial ${params?.succeeded} ${params?.failed}`,
@@ -135,8 +137,10 @@ describe("Mail candidate queue", () => {
     await user.click(await screen.findByRole("checkbox", { name: "Chọn" }));
     await user.click(screen.getByRole("button", { name: "Confirm 2" }));
 
-    expect(screen.getByRole("dialog")).toHaveTextContent("Confirm 2 transaction(s)");
-    await user.click(screen.getByRole("button", { name: "Confirm transactions" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Confirm 2 transaction(s)");
+    await user.selectOptions(within(dialog).getByLabelText("Destination account"), "account-1");
+    await user.click(within(dialog).getByRole("button", { name: "Confirm transactions" }));
 
     await waitFor(() =>
       expect(api.bulkAction).toHaveBeenCalledWith(
