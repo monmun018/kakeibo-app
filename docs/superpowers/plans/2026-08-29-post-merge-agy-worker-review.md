@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Close the post-merge process-lifecycle and PR-body revalidation findings reported against PR #107.
+**Goal:** Close the post-merge process-lifecycle, descendant-cleanup, and PR-body revalidation findings reported against PR #107.
 
-**Architecture:** Keep `tools/agy-worker` as the process boundary. Capture the provider process-group ID once after spawning, use it for every cleanup signal, and install temporary wrapper signal handlers that terminate and reap the provider before exiting. Keep the PR issue-link check self-contained in GitHub Actions and add the `edited` event to its trigger list.
+**Architecture:** Keep `tools/agy-worker` as the process boundary. Capture the provider process-group ID once after spawning, use it for every cleanup signal, verify the group after pipe collection, and install temporary wrapper signal handlers that terminate and reap the provider before exiting. Keep the PR issue-link check self-contained in GitHub Actions and add the `edited` event to its trigger list.
 
 **Tech Stack:** Bash, Python 3 standard library, Python `unittest`, GitHub Actions YAML.
 
@@ -31,7 +31,7 @@
 
 - [ ] **Step 1: Write failing regression coverage**
 
-Add a provider that starts a child ignoring `SIGTERM` while the provider exits after receiving the first signal. Assert the wrapper returns `124` within a bounded interval and does not hang while collecting pipes.
+Add providers that start a child ignoring `SIGTERM` while the provider exits after receiving the first signal: one child keeps the captured pipes open, and one redirects both pipes before remaining alive. Assert the wrapper returns `124` within a bounded interval and kills the surviving process group in both cases.
 
 - [ ] **Step 2: Run the focused test and verify it fails**
 
@@ -41,11 +41,11 @@ Run:
 python3 -m unittest tools.tests.test_agy_worker.AgyWorkerContractTests.test_kills_stubborn_provider_group_on_timeout -v
 ```
 
-Expected: FAIL against the current implementation because the second cleanup lookup can lose the provider PGID.
+Expected: the pipe-holding scenario is timing-sensitive on this host, while the redirected-pipe scenario fails because the current implementation returns after provider EOF without checking whether a descendant remains in the captured process group.
 
 - [ ] **Step 3: Implement stable PGID cleanup**
 
-Capture `process_group_id = os.getpgid(provider_process.pid)` immediately after `Popen`, pass that integer to cleanup helpers, send `SIGTERM`, wait the grace period, then send `SIGKILL` to the same PGID if needed. Always call `communicate()` after cleanup to reap the provider and drain pipes.
+Capture `process_group_id = os.getpgid(provider_process.pid)` immediately after `Popen`, pass that integer to cleanup helpers, send `SIGTERM`, wait the grace period, then send `SIGKILL` to the same PGID if needed. After every successful `communicate()`, probe the captured PGID with signal 0 and send `SIGKILL` if any descendant remains. Always use bounded collection/reap attempts.
 
 - [ ] **Step 4: Run the focused test and verify it passes**
 

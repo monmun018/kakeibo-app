@@ -165,6 +165,7 @@ import json
 
 TIMED_OUT_EXIT_CODE = 124
 TERMINATION_GRACE_SECONDS = 1
+PROCESS_GROUP_EXISTENCE_SIGNAL = 0  # Signal 0 checks whether a PGID still has members.
 
 PEM_PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
@@ -212,6 +213,21 @@ def signal_process_group(process_group_id, signal_number):
         pass
 
 
+def process_group_exists(process_group_id):
+    """Return whether the captured process group still contains a process."""
+    try:
+        os.killpg(process_group_id, PROCESS_GROUP_EXISTENCE_SIGNAL)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def kill_surviving_process_group(process_group_id):
+    """Force-kill descendants that outlive the provider leader."""
+    if process_group_exists(process_group_id):
+        signal_process_group(process_group_id, signal.SIGKILL)
+
+
 def terminate_process_group(
     provider_process, process_group_id, initial_signal=signal.SIGTERM
 ):
@@ -223,13 +239,22 @@ def terminate_process_group(
     # Step 1: Ask the complete provider group to terminate gracefully.
     signal_process_group(process_group_id, initial_signal)
     try:
-        return provider_process.communicate(timeout=TERMINATION_GRACE_SECONDS)
+        raw_stdout, raw_stderr = provider_process.communicate(
+            timeout=TERMINATION_GRACE_SECONDS
+        )
+        # The provider may close its pipes before its descendants exit.
+        kill_surviving_process_group(process_group_id)
+        return raw_stdout, raw_stderr
     except subprocess.TimeoutExpired as first_timeout:
         # Step 2: Force-kill the same captured group; never rediscover the PGID
         # after its leader may already have exited.
         signal_process_group(process_group_id, signal.SIGKILL)
         try:
-            return provider_process.communicate(timeout=TERMINATION_GRACE_SECONDS)
+            raw_stdout, raw_stderr = provider_process.communicate(
+                timeout=TERMINATION_GRACE_SECONDS
+            )
+            kill_surviving_process_group(process_group_id)
+            return raw_stdout, raw_stderr
         except subprocess.TimeoutExpired as final_timeout:
             # Step 3: Do not wait forever if a detached descendant still owns a
             # pipe. Preserve the output captured by communicate and close the

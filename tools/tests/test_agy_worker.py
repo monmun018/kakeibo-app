@@ -53,7 +53,7 @@ class AgyWorkerContractTests(unittest.TestCase):
         provider.chmod(provider.stat().st_mode | stat.S_IXUSR)
         return str(provider)
 
-    def write_stubborn_provider(self, directory):
+    def write_stubborn_provider(self, directory, close_child_output=False):
         directory_path = Path(directory)
         child_script = directory_path / "stubborn_child.py"
         child_pid_path = directory_path / "child.pid"
@@ -74,6 +74,11 @@ class AgyWorkerContractTests(unittest.TestCase):
         child_script.chmod(child_script.stat().st_mode | stat.S_IXUSR)
 
         provider = directory_path / "stubborn_provider.py"
+        child_process_options = (
+            ", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL"
+            if close_child_output
+            else ""
+        )
         provider.write_text(
             "#!" + sys.executable + "\n"
             "import os\n"
@@ -81,7 +86,7 @@ class AgyWorkerContractTests(unittest.TestCase):
             "import signal\n"
             "import subprocess\n"
             "import time\n"
-            f"child = subprocess.Popen([{sys.executable!r}, {str(child_script)!r}])\n"
+            f"child = subprocess.Popen([{sys.executable!r}, {str(child_script)!r}]{child_process_options})\n"
             f"Path({str(provider_pid_path)!r}).write_text(str(os.getpid()))\n"
             "def handle_signal(signal_number, _frame):\n"
             f"    Path({str(signal_path)!r}).write_text(str(signal_number))\n"
@@ -375,6 +380,43 @@ class AgyWorkerContractTests(unittest.TestCase):
             self.assertEqual(process.returncode, 124, stderr)
             self.assertIn("timed out", stderr)
             self.assertEqual(stdout, "")
+
+    def test_kills_surviving_provider_group_after_pipes_close_on_timeout(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            provider, _child_script, child_pid_path, _provider_pid_path, _signal_path = self.write_stubborn_provider(
+                temporary_directory, close_child_output=True
+            )
+            request = self.write_request(temporary_directory, timeoutMs=100)
+            logs_directory = Path(temporary_directory) / "logs"
+            command = [
+                str(WRAPPER),
+                "run",
+                "--input",
+                str(request),
+                "--worker-command",
+                provider,
+                "--logs-dir",
+                str(logs_directory),
+            ]
+            process = subprocess.Popen(
+                command,
+                cwd=WORKTREE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                start_new_session=True,
+            )
+            child_pid = self.read_pid(child_pid_path)
+
+            try:
+                _stdout, stderr = process.communicate(timeout=4)
+                self.assertEqual(process.returncode, 124, stderr)
+                self.wait_for_process_termination(child_pid)
+            finally:
+                if process.poll() is None:
+                    os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+                    process.wait()
+                self.kill_pid_group(child_pid)
 
     def test_forwards_cancellation_to_provider_group(self):
         for cancellation_signal in (signal.SIGTERM, signal.SIGINT):
