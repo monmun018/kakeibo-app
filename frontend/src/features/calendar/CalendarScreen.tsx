@@ -3,9 +3,9 @@
 import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { startOfMonth } from "date-fns";
-import { Plus, X } from "lucide-react";
-import Link from "next/link";
+import { X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { AddTransactionButton } from "../../components/add-transaction-button";
 import { Button } from "../../components/button";
 import { MonthNavigator } from "../../components/ui/month-navigator";
 import { usePageHeader } from "../../hooks/use-page-header";
@@ -15,10 +15,11 @@ import {
   createTransaction,
   deleteTransaction,
   updateTransaction,
-  TransactionFormFields,
+  TransactionEditorForm,
   TransactionDetailView,
   TransactionScopedReviewSurface,
   type Transaction,
+  type TransactionFormErrors,
   type TransactionFormModel,
 } from "../transactions";
 import { calendarKeys, useCalendarDay, useCalendarSummary } from "./queries";
@@ -28,6 +29,7 @@ import { CalendarWeekRow } from "./components/CalendarWeekRow";
 import { DayDetailPanel, type DayDetailItem } from "./components/DayDetailPanel";
 import { extractErrorMessage } from "../../lib/api-error";
 import { formatMoney, formatNumberAmount } from "../../lib/money-format";
+import { createTransactionFormSchema } from "../../lib/form-schemas";
 import { navigationState } from "../../lib/navigation-state";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -150,9 +152,18 @@ export function CalendarScreen() {
     txnDate: todayKey(),
     note: "",
   });
-  const [editAmount, setEditAmount] = useState("");
-  const [editDate, setEditDate] = useState("");
-  const [editNote, setEditNote] = useState("");
+  const [editForm, setEditForm] = useState<TransactionFormModel>({
+    type: "expense",
+    accountId: "",
+    toAccountId: "",
+    categoryId: "",
+    amount: "",
+    txnDate: todayKey(),
+    note: "",
+  });
+  const [editErrors, setEditErrors] = useState<TransactionFormErrors>({});
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editingSaving, setEditingSaving] = useState(false);
 
   const monthKey = useMemo(() => toMonthKey(currentMonth), [currentMonth]);
 
@@ -387,6 +398,17 @@ export function CalendarScreen() {
     [accounts],
   );
 
+  const transactionFormSchema = useMemo(
+    () =>
+      createTransactionFormSchema({
+        accountRequired: t("transactions.errors.accountRequired"),
+        amountInvalid: t("transactions.errors.amountInvalid"),
+        categoryRequired: t("transactions.errors.categoryRequired"),
+        toAccountRequired: t("transactions.errors.toAccountRequired"),
+      }),
+    [t],
+  );
+
   const closeCreateDialog = () => {
     setShowCreateDialog(false);
     setCreating(false);
@@ -459,43 +481,69 @@ export function CalendarScreen() {
 
   const openEdit = (item: CalendarDayItem) => {
     setEditing(item);
-    setEditAmount(String(Math.abs(item.amount || 0)));
-    setEditDate(item.txnDate || selectedDate);
-    setEditNote(item.note || "");
+    setEditForm({
+      type: item.type,
+      accountId: item.accountId,
+      toAccountId: item.toAccountId || "",
+      categoryId: item.categoryId || "",
+      amount: String(Math.abs(item.amount || 0)),
+      txnDate: item.txnDate || selectedDate,
+      note: item.note || "",
+    });
+    setEditErrors({});
+    setEditError(null);
   };
 
   const closeEdit = () => {
     setEditing(null);
-    setEditAmount("");
-    setEditDate("");
-    setEditNote("");
+    setEditErrors({});
+    setEditError(null);
+    setEditingSaving(false);
   };
 
-  const saveEdit = async (event: FormEvent) => {
+  const saveEdit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editing) return;
-    setError(null);
-    try {
-      if (editing.type === "transfer") {
-        throw new Error(
-          "Transfer entry cannot be edited from calendar detail. Move it directly on calendar or recreate it.",
-        );
+    if (!editing || editingSaving) return;
+    setEditError(null);
+    setEditErrors({});
+
+    const validation = transactionFormSchema.safeParse(editForm);
+    if (!validation.success) {
+      const nextErrors: TransactionFormErrors = {};
+      for (const issue of validation.error.issues) {
+        const field = issue.path[0];
+        if (
+          field === "amount" ||
+          field === "accountId" ||
+          field === "toAccountId" ||
+          field === "categoryId"
+        ) {
+          nextErrors[field] = issue.message;
+        }
       }
-      const amount = Number(editAmount || 0);
-      if (!Number.isFinite(amount) || amount <= 0) throw new Error(t("calendar.errors.amountInvalid"));
-      const account = accounts.find((item) => item.id === editing.accountId);
+      setEditErrors(nextErrors);
+      setEditError(t("transactions.errors.saveFailed"));
+      return;
+    }
+
+    setEditingSaving(true);
+    try {
+      const amount = Number(editForm.amount);
+      const account = accounts.find((item) => item.id === editForm.accountId);
       if (!account) throw new Error(t("transactions.errors.accountCurrencyMissing"));
       await updateTransaction(editing.id, {
         commandKey: generateCommandKey("update"),
-        type: editing.type,
-        accountId: editing.accountId,
-        categoryId: editing.categoryId || null,
-        currency: account.currency,
+        type: editForm.type,
+        accountId: editForm.accountId,
+        toAccountId: editForm.type === "transfer" ? editForm.toAccountId : null,
+        categoryId: editForm.type === "transfer" ? null : editForm.categoryId || null,
+        currency: editForm.type === "transfer" ? null : account.currency,
         amount,
-        txnDate: editDate,
-        note: editNote || null,
+        txnDate: editForm.txnDate,
+        note: editForm.note || null,
       });
       closeEdit();
+      setSelectedReviewTxn(null);
       await queryClient.invalidateQueries({ queryKey: calendarKeys.all });
       await queryClient.invalidateQueries({ queryKey: ["analytics"] });
       await queryClient.invalidateQueries({ queryKey: ["accounts"] });
@@ -503,7 +551,9 @@ export function CalendarScreen() {
       await queryClient.invalidateQueries({ queryKey: ["transactions"] });
       notification.success(t("calendar.status.updated"));
     } catch (err: any) {
-      setError(extractErrorMessage(err, t) || t("calendar.errors.update"));
+      setEditError(extractErrorMessage(err, t) || t("calendar.errors.update"));
+    } finally {
+      setEditingSaving(false);
     }
   };
 
@@ -692,15 +742,7 @@ export function CalendarScreen() {
           </Button>
         </div>
       ),
-      actions: (
-        <Link
-          href="/transactions/new"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border border-[var(--color-primary-200)] bg-[var(--color-surface-default)] text-sm font-semibold text-[var(--color-primary-800)] shadow-xs transition hover:bg-[var(--color-primary-50)] sm:w-auto sm:px-4"
-        >
-          <Plus className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">{t("nav.addTransaction")}</span>
-        </Link>
-      ),
+      actions: <AddTransactionButton />,
     },
     [monthKey, t],
   );
@@ -1036,6 +1078,7 @@ export function CalendarScreen() {
           as="div"
           className="relative z-50 lg:hidden"
           onClose={() => {
+            closeEdit();
             setDayPanelOpen(false);
             setSelectedReviewTxn(null);
           }}
@@ -1072,17 +1115,20 @@ export function CalendarScreen() {
                     className="calendar-mobile-review-header flex items-center justify-between border-b border-[var(--color-border-subtle)]"
                   >
                     <Dialog.Title className="text-[15px] font-bold text-[var(--color-text-strong)]">
-                      {selectedReviewTxn
-                        ? t("transactions.review.title") || "Transaction details"
-                        : selectedDateObj.toLocaleDateString(locale, {
-                            weekday: "short",
-                            month: "short",
-                            day: "numeric",
-                          })}
+                      {editing
+                        ? t("calendar.edit.title") || t("transactions.review.edit")
+                        : selectedReviewTxn
+                          ? t("transactions.review.title") || "Transaction details"
+                          : selectedDateObj.toLocaleDateString(locale, {
+                              weekday: "short",
+                              month: "short",
+                              day: "numeric",
+                            })}
                     </Dialog.Title>
                     <button
                       type="button"
                       onClick={() => {
+                        closeEdit();
                         setDayPanelOpen(false);
                         setSelectedReviewTxn(null);
                       }}
@@ -1096,7 +1142,22 @@ export function CalendarScreen() {
                     data-ui="calendar-mobile-review-content"
                     className="calendar-mobile-review-content min-h-0 flex-1 overflow-hidden"
                   >
-                    {selectedReviewTxn ? (
+                    {editing ? (
+                      <TransactionEditorForm
+                        form={editForm}
+                        setForm={setEditForm}
+                        accounts={accounts}
+                        categories={categories}
+                        errors={editErrors}
+                        errorMessage={editError}
+                        submitting={editingSaving}
+                        onSubmit={saveEdit}
+                        onCancel={closeEdit}
+                        submitLabel={t("transactions.buttons.save")}
+                        submittingLabel={t("common.saving")}
+                        className="h-full overflow-y-auto pb-4"
+                      />
+                    ) : selectedReviewTxn ? (
                       <TransactionDetailView
                         transaction={selectedReviewTxn}
                         accountName={resolveAccountName}
@@ -1106,8 +1167,6 @@ export function CalendarScreen() {
                         locale={locale}
                         onBack={() => setSelectedReviewTxn(null)}
                         onEdit={(txn) => {
-                          setDayPanelOpen(false);
-                          setSelectedReviewTxn(null);
                           const item = dayItems.find((i) => i.id === txn.transactionId);
                           if (item) openEdit(item);
                         }}
@@ -1168,119 +1227,18 @@ export function CalendarScreen() {
                     </button>
                   </div>
 
-                  <form onSubmit={saveCreate} className="mt-4 space-y-4">
-                    <TransactionFormFields
-                      form={createForm}
-                      setForm={setCreateForm}
-                      accounts={accounts}
-                      categories={categories}
-                    />
-
-                    <div className="flex items-center justify-end gap-2 pt-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={closeCreateDialog}
-                        disabled={creating}
-                      >
-                        {t("common.cancel")}
-                      </Button>
-                      <Button type="submit" disabled={creating}>
-                        {creating ? t("common.saving") : t("common.save")}
-                      </Button>
-                    </div>
-                  </form>
-                </Dialog.Panel>
-              </Transition.Child>
-            </div>
-          </div>
-        </Dialog>
-      </Transition>
-
-      <Transition show={Boolean(editing)} as={Fragment}>
-        <Dialog as="div" className="relative z-50" onClose={closeEdit}>
-          <Transition.Child
-            as={Fragment}
-            enter="ease-out duration-200"
-            enterFrom="opacity-0"
-            enterTo="opacity-100"
-            leave="ease-in duration-150"
-            leaveFrom="opacity-100"
-            leaveTo="opacity-0"
-          >
-            <div className="fixed inset-0 bg-black/40 backdrop-blur-xs" />
-          </Transition.Child>
-
-          <div className="fixed inset-0 overflow-y-auto p-4 sm:p-6">
-            <div className="flex min-h-full items-end justify-center sm:items-center">
-              <Transition.Child
-                as={Fragment}
-                enter="ease-out duration-200"
-                enterFrom="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                enterTo="opacity-100 translate-y-0 sm:scale-100"
-                leave="ease-in duration-150"
-                leaveFrom="opacity-100 translate-y-0 sm:scale-100"
-                leaveTo="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-              >
-                <Dialog.Panel className="w-full max-w-md overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
-                  <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] pb-4">
-                    <Dialog.Title className="text-[17px] font-bold text-[var(--color-text-strong)]">
-                      {t("calendar.actions.edit")} {editing?.categoryName || editing?.type}
-                    </Dialog.Title>
-                    <button
-                      type="button"
-                      onClick={closeEdit}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)]"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <form onSubmit={saveEdit} className="mt-4 space-y-4">
-                    <div>
-                      <label className="block text-[12px] font-semibold text-[var(--color-text-muted)]">
-                        {t("transactions.amount")}
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        value={editAmount}
-                        onChange={(e) => setEditAmount(e.target.value)}
-                        className="mt-1 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[12px] font-semibold text-[var(--color-text-muted)]">
-                        {t("transactions.date")}
-                      </label>
-                      <input
-                        type="date"
-                        value={editDate}
-                        onChange={(e) => setEditDate(e.target.value)}
-                        className="mt-1 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[12px] font-semibold text-[var(--color-text-muted)]">
-                        {t("transactions.note")}
-                      </label>
-                      <input
-                        type="text"
-                        value={editNote}
-                        onChange={(e) => setEditNote(e.target.value)}
-                        className="mt-1 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-end gap-2 pt-2">
-                      <Button type="button" variant="secondary" onClick={closeEdit}>
-                        {t("common.cancel")}
-                      </Button>
-                      <Button type="submit">{t("common.save")}</Button>
-                    </div>
-                  </form>
+                  <TransactionEditorForm
+                    form={createForm}
+                    setForm={setCreateForm}
+                    accounts={accounts}
+                    categories={categories}
+                    onSubmit={saveCreate}
+                    onCancel={closeCreateDialog}
+                    submitting={creating}
+                    errorMessage={error}
+                    submitLabel={t("common.save")}
+                    submittingLabel={t("common.saving")}
+                  />
                 </Dialog.Panel>
               </Transition.Child>
             </div>
@@ -1338,6 +1296,7 @@ export function CalendarScreen() {
       <TransactionScopedReviewSurface
         isOpen={reviewOpen}
         onClose={() => {
+          closeEdit();
           setReviewOpen(false);
           setSelectedReviewTxn(null);
         }}
@@ -1350,6 +1309,24 @@ export function CalendarScreen() {
         transactions={dayTransactions}
         selectedTransaction={selectedReviewTxn}
         onSelectTransaction={(txn) => setSelectedReviewTxn(txn)}
+        editingTransaction={editing ? mapCalendarDayItemToTransaction(editing) : null}
+        editContent={
+          editing ? (
+            <TransactionEditorForm
+              form={editForm}
+              setForm={setEditForm}
+              accounts={accounts}
+              categories={categories}
+              errors={editErrors}
+              errorMessage={editError}
+              submitting={editingSaving}
+              onSubmit={saveEdit}
+              onCancel={closeEdit}
+              submitLabel={t("transactions.buttons.save")}
+              submittingLabel={t("common.saving")}
+            />
+          ) : null
+        }
         accountName={resolveAccountName}
         categoryName={resolveCategoryName}
         accountCurrency={resolveAccountCurrency}
@@ -1363,7 +1340,6 @@ export function CalendarScreen() {
         }}
         viewAllHref={calendarViewAllHref}
         onEdit={(txn) => {
-          setReviewOpen(false);
           const item = dayItems.find((i) => i.id === txn.transactionId);
           if (item) {
             openEdit(item);

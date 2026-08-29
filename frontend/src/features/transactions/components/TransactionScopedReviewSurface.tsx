@@ -36,6 +36,10 @@ export type TransactionScopedReviewSurfaceProps = {
   backLabel?: string;
   /** Callback triggered when the user explicitly requests editing a transaction. */
   onEdit?: (transaction: Transaction) => void;
+  /** Transaction currently being edited inside this review surface. */
+  editingTransaction?: Transaction | null;
+  /** Form content rendered in place of detail content while editing. */
+  editContent?: React.ReactNode;
   /** Callback triggered when the user explicitly requests deleting a transaction. */
   onDelete?: (transaction: Transaction) => void;
   /** Resolver function to map account ID to human-readable account name. */
@@ -88,6 +92,8 @@ export function TransactionScopedReviewSurface({
   onSelectTransaction,
   backLabel,
   onEdit,
+  editingTransaction,
+  editContent,
   onDelete,
   accountName,
   categoryName,
@@ -151,6 +157,7 @@ export function TransactionScopedReviewSurface({
   }, [isOpen, selectedTransaction, selectedTransactionId, transactions]);
 
   const activeTransaction = isControlled ? selectedTransaction : internalSelectedTxn;
+  const isEditing = Boolean(editingTransaction && editContent);
 
   // Step 2: Handle transaction selection and back navigation
   const handleSelect = (txn: Transaction) => {
@@ -232,7 +239,9 @@ export function TransactionScopedReviewSurface({
                   <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3.5 sm:px-6">
                     <div className="min-w-0 flex-1">
                       <Dialog.Title className="truncate text-base sm:text-lg font-bold text-[var(--color-text-strong)]">
-                        {activeTransaction
+                        {isEditing
+                          ? t("transactions.review.edit") || "Edit transaction"
+                          : activeTransaction
                           ? t("transactions.review.title") || "Chi tiết giao dịch"
                           : title || t("nav.transactions")}
                       </Dialog.Title>
@@ -255,7 +264,9 @@ export function TransactionScopedReviewSurface({
 
                   {/* Independently Scrollable Body Area */}
                   <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-                    {activeTransaction ? (
+                    {isEditing ? (
+                      editContent
+                    ) : activeTransaction ? (
                       /* Detail View */
                       <TransactionDetailView
                         transaction={activeTransaction}

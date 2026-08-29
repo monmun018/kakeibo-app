@@ -219,6 +219,8 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     const addBtn = within(topHeader).getByRole("link", { name: /add transaction/i });
     expect(addBtn).toBeInTheDocument();
     expect(addBtn).toHaveAttribute("href", "/transactions/new");
+    expect(addBtn).toHaveAttribute("data-ui", "add-transaction-button");
+    expect(addBtn).toHaveClass("border-[var(--color-primary-200)]", "text-[var(--color-primary-800)]");
   });
 
   it("renders calendar month grid with day cell activity and aggregates", async () => {
@@ -397,6 +399,31 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
 
     // Edit form appears
     expect(await screen.findByRole("heading", { name: /sửa|edit/i })).toBeInTheDocument();
+    expect(screen.getByTestId("transaction-editor-form")).toBeInTheDocument();
+    expect(within(screen.getByTestId("transaction-editor-form")).getByRole("button", { name: /expense/i })).toBeInTheDocument();
+  });
+
+  it("returns to the selected day collection after saving the shared edit form", async () => {
+    const user = userEvent.setup();
+    renderCalendarScreen();
+
+    const monthName = targetDate.toLocaleDateString("en-US", { month: "long" });
+    const cell = await screen.findByRole("button", {
+      name: new RegExp(`${monthName} 15.*2 Expense.*1 Income`),
+    });
+    await user.click(cell);
+    await user.click(await screen.findByRole("button", { name: /Ăn trưa/i }));
+    await user.click(screen.getByRole("button", { name: /sửa|edit/i }));
+
+    const editor = await screen.findByTestId("transaction-editor-form");
+    await user.clear(within(editor).getByRole("spinbutton"));
+    await user.type(within(editor).getByRole("spinbutton"), "250000");
+    await user.click(within(editor).getByRole("button", { name: /lưu|save/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("transaction-editor-form")).not.toBeInTheDocument();
+      expect(screen.getAllByText("Ăn trưa").length).toBeGreaterThan(0);
+    });
   });
 
   it("keeps mobile transaction review in one fullscreen surface with in-place back navigation", async () => {

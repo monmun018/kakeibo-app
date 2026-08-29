@@ -190,7 +190,10 @@ describe("DashboardClient with React Query & Top Header Slot", () => {
     // Top Header slot populated via usePageHeader in AppShell
     await screen.findByRole("heading", { name: "Financial status" });
     expect(screen.getByTestId("app-shell-top-header")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /thêm giao dịch|add transaction/i })).toBeInTheDocument();
+    const addTransactionLink = screen.getByRole("link", { name: /thêm giao dịch|add transaction/i });
+    expect(addTransactionLink).toBeInTheDocument();
+    expect(addTransactionLink).toHaveAttribute("data-ui", "add-transaction-button");
+    expect(addTransactionLink).toHaveClass("border-[var(--color-primary-200)]", "text-[var(--color-primary-800)]");
     expect(screen.getByLabelText("Dashboard month")).toBeInTheDocument();
 
     // Cards hierarchy below header
