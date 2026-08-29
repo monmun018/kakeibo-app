@@ -31,6 +31,7 @@ type Props = {
   className?: string;
   showManageCategories?: boolean;
   errors?: TransactionFormErrors;
+  preserveCategoryId?: string;
   variant?: "default" | "entry";
 };
 
@@ -59,6 +60,7 @@ export function TransactionFormFields({
   className,
   showManageCategories = true,
   errors = {},
+  preserveCategoryId,
   variant = "default",
 }: Props) {
   const { t } = useI18n();
@@ -66,10 +68,12 @@ export function TransactionFormFields({
   const compactChoices = variant === "entry";
   const availableCategories = useMemo(() => {
     if (form.type === "transfer") return [];
-    return categories.filter((category) =>
-      form.type === "income" ? category.type === "income" : category.type === "expense",
+    return categories.filter(
+      (category) =>
+        category.id === preserveCategoryId ||
+        (form.type === "income" ? category.type === "income" : category.type === "expense"),
     );
-  }, [categories, form.type]);
+  }, [categories, form.type, preserveCategoryId]);
   const transferAccounts = useMemo(
     () => accounts.filter((account) => account.id !== form.accountId),
     [accounts, form.accountId],

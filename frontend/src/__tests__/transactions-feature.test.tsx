@@ -1045,6 +1045,64 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     });
   });
 
+  it("preserves a legacy category when opening the shared editor", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+
+      if (url.includes("/api/bff/accounts")) {
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      }
+      if (url.includes("/api/bff/categories")) {
+        return new Response(
+          JSON.stringify([
+            { id: "cat-1", name: "Ăn uống đã đổi loại", type: "income" },
+            { id: "cat-2", name: "Lương", type: "income" },
+          ]),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/bff/transactions/txn-1") && method === "PATCH") {
+        return new Response(
+          JSON.stringify({
+            transactionId: "txn-1",
+            commandKey: "cmd-legacy-category",
+            acceptedAt: new Date().toISOString(),
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/bff/transactions") && method === "GET") {
+        return new Response(JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await user.click(await screen.findByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i }));
+    const reviewDialog = await screen.findByRole("dialog");
+    await user.click(within(reviewDialog).getByRole("button", { name: /edit|sửa/i }));
+
+    const editor = within(reviewDialog).getByTestId("transaction-editor-form");
+    expect(within(editor).getByRole("option", { name: "Ăn uống đã đổi loại" })).toBeInTheDocument();
+    await user.click(within(editor).getByRole("button", { name: /save changes|lưu/i }));
+
+    await waitFor(() => {
+      const patchCall = fetchMock.mock.calls.find(([url, request]) => {
+        return String(url).includes("/api/bff/transactions/txn-1") && (request as RequestInit)?.method === "PATCH";
+      });
+      expect(patchCall).toBeDefined();
+      expect(JSON.parse(String((patchCall?.[1] as RequestInit).body))).toMatchObject({
+        categoryId: "cat-1",
+      });
+    });
+  });
+
   it("activates row review via keyboard Enter and closes review with close button", async () => {
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);

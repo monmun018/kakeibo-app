@@ -1720,6 +1720,7 @@ export function TransactionsScreen() {
               setForm={setEditForm}
               accounts={accounts}
               categories={categories}
+              preserveCategoryId={editing.categoryId}
               errors={editErrors}
               errorMessage={editError}
               submitting={updateMutation.isPending}

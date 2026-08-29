@@ -779,6 +779,7 @@ export function DashboardClient() {
               setForm={setEditForm}
               accounts={dashboardAccounts}
               categories={dashboardCategories}
+              preserveCategoryId={editingTxn.categoryId}
               errors={editErrors}
               errorMessage={editError}
               submitting={updateMutation.isPending}

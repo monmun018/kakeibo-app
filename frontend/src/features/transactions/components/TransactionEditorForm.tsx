@@ -20,6 +20,8 @@ type Props = {
   submitLabel?: ReactNode;
   submittingLabel?: ReactNode;
   showManageCategories?: boolean;
+  /** Keeps a transaction's legacy category selectable while it is being edited. */
+  preserveCategoryId?: string;
   className?: string;
 };
 
@@ -40,6 +42,7 @@ export function TransactionEditorForm({
   submitLabel,
   submittingLabel,
   showManageCategories = false,
+  preserveCategoryId,
   className,
 }: Props) {
   const { t } = useI18n();
@@ -62,6 +65,7 @@ export function TransactionEditorForm({
         categories={categories}
         errors={errors}
         showManageCategories={showManageCategories}
+        preserveCategoryId={preserveCategoryId}
         variant="entry"
       />
 
