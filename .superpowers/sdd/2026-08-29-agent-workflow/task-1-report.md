@@ -1,7 +1,7 @@
 # Task 1 Report
 
 - Status: DONE
-- Commit SHA(s): `49b20ca` (initial), `b3eebbc` (review fix)
+- Commit SHA(s): `49b20ca` (initial), `b3eebbc` (review fix), `5eda0f4` (report evidence)
 - Test summary: Passed the exact verification command from the brief after the fix; targeted contract assertions, `git diff --check`, and post-commit scope checks also passed.
 - Concerns: Pre-existing untracked `docs/superpowers/plans/2026-08-29-agent-workflow.md` was preserved and not included in the commit.
 
