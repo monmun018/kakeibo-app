@@ -408,9 +408,9 @@ export function TransactionFormFields({
       </div>
 
       <div className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-5 py-7 text-center sm:px-6">
-        <div className="mb-3 text-xs font-semibold text-[var(--color-text-muted)]">
+        <label htmlFor="transaction-amount" className="mb-3 block text-xs font-semibold text-[var(--color-text-muted)]">
           {`${t("transactions.modal.amount")}${accountCurrency(form.accountId) ? ` (${accountCurrency(form.accountId).toUpperCase()})` : ""}`}
-        </div>
+        </label>
         <div className="flex items-center justify-center">
           {amountSign ? (
             <span
@@ -427,6 +427,7 @@ export function TransactionFormFields({
             />
           )}
           <input
+            id="transaction-amount"
             type="number"
             step={isZeroDecimal ? "1" : "0.01"}
             min="0"
@@ -449,10 +450,11 @@ export function TransactionFormFields({
 
       <div className="grid border-b border-[var(--color-border-subtle)] md:grid-cols-2">
         <div className="border-b border-[var(--color-border-subtle)] px-5 py-4 md:border-b-0 md:border-r">
-          <label className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]">
+          <label htmlFor="transaction-date" className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]">
             {t("transactions.modal.date")}
           </label>
           <input
+            id="transaction-date"
             type="date"
             value={form.txnDate}
             onChange={(event) => setForm((prev) => ({ ...prev, txnDate: event.target.value }))}
@@ -461,10 +463,11 @@ export function TransactionFormFields({
           />
         </div>
         <div className="px-5 py-4">
-          <label className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]">
+          <label htmlFor="transaction-note" className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]">
             {t("transactions.modal.note")}
           </label>
           <input
+            id="transaction-note"
             type="text"
             value={form.note}
             onChange={(event) => setForm((prev) => ({ ...prev, note: event.target.value }))}

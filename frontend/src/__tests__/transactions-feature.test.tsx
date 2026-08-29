@@ -925,7 +925,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     expect(within(dialog).queryByRole("textbox", { name: /^note$/i })).not.toBeInTheDocument();
   });
 
-  it("opens edit modal from review surface and updates a transaction via updateMutation", async () => {
+  it("edits a transaction in the same review surface and returns to its collection", async () => {
     let txns = [...mockTransactions];
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -973,19 +973,22 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     const editActionBtn = within(reviewDialog).getByRole("button", { name: /edit|sửa/i });
     await user.click(editActionBtn);
 
-    // Edit modal heading (after review surface closes, no nested dialogs)
-    await screen.findByRole("heading", { name: /edit transaction/i });
+    // Edit form replaces the detail view in the same review surface.
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    const editor = await screen.findByTestId("transaction-editor-form");
 
     // Change note
-    const noteInput = screen.getByLabelText(/^note$/i);
+    const noteInput = within(editor).getByLabelText(/^note$/i);
     fireEvent.change(noteInput, { target: { value: "Cà phê sáng Highland" } });
 
     // Submit edit
-    const saveBtn = screen.getByRole("button", { name: /save changes/i });
+    const saveBtn = within(editor).getByRole("button", { name: /save changes/i });
     await user.click(saveBtn);
 
     await waitFor(() => {
-      expect(screen.getByText("Cà phê sáng Highland")).toBeInTheDocument();
+      const reviewSurface = screen.getByRole("dialog");
+      expect(within(reviewSurface).queryByTestId("transaction-editor-form")).not.toBeInTheDocument();
+      expect(within(reviewSurface).getByText("Cà phê sáng Highland")).toBeInTheDocument();
     });
   });
 
