@@ -110,6 +110,14 @@ describe("formatCompactCurrency", () => {
   });
 
 
+  describe("Locale awareness", () => {
+    it("respects locale decimal and thousands separators", () => {
+      expect(formatCompactCurrency(4800, "JPY", "ja-JP")).toBe("¥4,800");
+      expect(formatCompactCurrency(12.5, "USD", "de-DE")).toBe("$12,50");
+      expect(formatCompactCurrency(1500, "USD", "de-DE")).toBe("$1,5K");
+    });
+  });
+
   describe("Edge cases", () => {
     it("handles 0", () => {
       expect(formatCompactCurrency(0, "JPY")).toBe("¥0");

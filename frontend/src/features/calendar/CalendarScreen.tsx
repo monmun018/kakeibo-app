@@ -960,6 +960,7 @@ export function CalendarScreen() {
                       isLastRow={isLastRow}
                       isLastCol={isLastCol}
                       currency={calendarCurrency}
+                      locale={locale}
                       ariaLabel={`${date.toLocaleDateString(locale, { month: "long", day: "numeric" })}, ${agg?.expenseCount ?? 0} ${t("calendar.type.expense")}, ${agg?.incomeCount ?? 0} ${t("calendar.type.income")}`}
                       addLabel={t("nav.addTransaction")}
                       onSelect={() => selectDay(dateKey)}

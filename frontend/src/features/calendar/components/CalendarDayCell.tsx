@@ -30,6 +30,7 @@ type CalendarDayCellProps = {
   isIncomePositive: boolean;
   isDragOver: boolean;
   currency?: string;
+  locale?: string;
   ariaLabel: string;
   addLabel: string;
   isBottomLeft?: boolean;
@@ -55,6 +56,7 @@ export function CalendarDayCell({
   isIncomePositive,
   isDragOver,
   currency,
+  locale,
   ariaLabel,
   addLabel,
   isBottomLeft = false,
@@ -132,7 +134,7 @@ export function CalendarDayCell({
             <Plus className="h-3 w-3" />
           </button>
         </div>
-        <CalendarCellActivitySummary aggregate={aggregate} currency={currency} />
+        <CalendarCellActivitySummary aggregate={aggregate} currency={currency} locale={locale} />
       </div>
     </div>
   );
