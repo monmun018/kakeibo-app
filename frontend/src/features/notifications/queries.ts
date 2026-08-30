@@ -7,7 +7,6 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { getQueryClient } from "../../lib/query-client";
 import {
   dismissAllNotifications,
   dismissNotification,
@@ -25,15 +24,6 @@ export const notificationKeys = {
   list: (filter: NotificationFilter) => [...notificationKeys.all, "list", filter] as const,
 };
 
-function useSafeQueryClient(customClient?: QueryClient): QueryClient {
-  if (customClient) return customClient;
-  try {
-    return useQueryClient();
-  } catch {
-    return getQueryClient();
-  }
-}
-
 function restoreNotificationLists(
   queryClient: QueryClient,
   lists: [QueryKey, InfiniteData<NotificationPage> | undefined][],
@@ -44,7 +34,7 @@ function restoreNotificationLists(
 }
 
 export function useUnreadNotificationCount(client?: QueryClient) {
-  const queryClient = useSafeQueryClient(client);
+  const queryClient = useQueryClient(client);
   return useQuery(
     {
       queryKey: notificationKeys.unreadCount(),
@@ -60,7 +50,7 @@ export function useNotifications(
   enabled = true,
   client?: QueryClient,
 ) {
-  const queryClient = useSafeQueryClient(client);
+  const queryClient = useQueryClient(client);
   return useInfiniteQuery(
     {
       queryKey: notificationKeys.list(filter),
@@ -76,7 +66,7 @@ export function useNotifications(
 }
 
 export function useMarkNotificationAsReadMutation(client?: QueryClient) {
-  const queryClient = useSafeQueryClient(client);
+  const queryClient = useQueryClient(client);
 
   return useMutation(
     {
@@ -111,21 +101,36 @@ export function useMarkNotificationAsReadMutation(client?: QueryClient) {
           });
         }
 
-        queryClient.setQueriesData<InfiniteData<NotificationPage>>(
-          { queryKey: notificationKeys.lists() },
-          (old) => {
-            if (!old) return old;
-            return {
-              ...old,
-              pages: old.pages.map((page) => ({
+        for (const [queryKey, listData] of previousLists) {
+          if (!listData) continue;
+          const filter = queryKey[2] as NotificationFilter | undefined;
+
+          if (filter === "UNREAD") {
+            const hasItem = listData.pages.some((page) =>
+              page.items.some((item) => item.id === id),
+            );
+            const shouldDecrement = hasItem || wasUnread;
+            queryClient.setQueryData<InfiniteData<NotificationPage>>(queryKey, {
+              ...listData,
+              pages: listData.pages.map((page) => ({
+                ...page,
+                items: page.items.filter((item) => item.id !== id),
+                total: shouldDecrement ? Math.max(0, page.total - 1) : page.total,
+              })),
+            });
+          } else {
+            queryClient.setQueryData<InfiniteData<NotificationPage>>(queryKey, {
+              ...listData,
+              pages: listData.pages.map((page) => ({
                 ...page,
                 items: page.items.map((item) =>
                   item.id === id ? { ...item, read: true } : item,
                 ),
+                total: page.total,
               })),
-            };
-          },
-        );
+            });
+          }
+        }
 
         return { previousCount, previousLists };
       },
@@ -146,7 +151,7 @@ export function useMarkNotificationAsReadMutation(client?: QueryClient) {
 }
 
 export function useMarkAllNotificationsAsReadMutation(client?: QueryClient) {
-  const queryClient = useSafeQueryClient(client);
+  const queryClient = useQueryClient(client);
 
   return useMutation(
     {
@@ -165,19 +170,30 @@ export function useMarkAllNotificationsAsReadMutation(client?: QueryClient) {
           count: 0,
         });
 
-        queryClient.setQueriesData<InfiniteData<NotificationPage>>(
-          { queryKey: notificationKeys.lists() },
-          (old) => {
-            if (!old) return old;
-            return {
-              ...old,
-              pages: old.pages.map((page) => ({
+        for (const [queryKey, listData] of previousLists) {
+          if (!listData) continue;
+          const filter = queryKey[2] as NotificationFilter | undefined;
+
+          if (filter === "UNREAD") {
+            queryClient.setQueryData<InfiniteData<NotificationPage>>(queryKey, {
+              ...listData,
+              pages: listData.pages.map((page) => ({
+                ...page,
+                items: [],
+                total: 0,
+              })),
+            });
+          } else {
+            queryClient.setQueryData<InfiniteData<NotificationPage>>(queryKey, {
+              ...listData,
+              pages: listData.pages.map((page) => ({
                 ...page,
                 items: page.items.map((item) => ({ ...item, read: true })),
+                total: page.total,
               })),
-            };
-          },
-        );
+            });
+          }
+        }
 
         return { previousCount, previousLists };
       },
@@ -198,7 +214,7 @@ export function useMarkAllNotificationsAsReadMutation(client?: QueryClient) {
 }
 
 export function useDismissNotificationMutation(client?: QueryClient) {
-  const queryClient = useSafeQueryClient(client);
+  const queryClient = useQueryClient(client);
 
   return useMutation(
     {
@@ -233,23 +249,26 @@ export function useDismissNotificationMutation(client?: QueryClient) {
           });
         }
 
-        queryClient.setQueriesData<InfiniteData<NotificationPage>>(
-          { queryKey: notificationKeys.lists() },
-          (old) => {
-            if (!old) return old;
-            return {
-              ...old,
-              pages: old.pages.map((page) => {
-                const hasItem = page.items.some((item) => item.id === id);
-                return {
-                  ...page,
-                  items: page.items.filter((item) => item.id !== id),
-                  total: hasItem ? Math.max(0, page.total - 1) : page.total,
-                };
-              }),
-            };
-          },
-        );
+        for (const [queryKey, listData] of previousLists) {
+          if (!listData) continue;
+          const filter = queryKey[2] as NotificationFilter | undefined;
+          const hasItem = listData.pages.some((page) =>
+            page.items.some((item) => item.id === id),
+          );
+          const shouldDecrement =
+            hasItem ||
+            filter === "ALL" ||
+            (filter === "UNREAD" && wasUnread);
+
+          queryClient.setQueryData<InfiniteData<NotificationPage>>(queryKey, {
+            ...listData,
+            pages: listData.pages.map((page) => ({
+              ...page,
+              items: page.items.filter((item) => item.id !== id),
+              total: shouldDecrement ? Math.max(0, page.total - 1) : page.total,
+            })),
+          });
+        }
 
         return { previousCount, previousLists };
       },
@@ -270,7 +289,7 @@ export function useDismissNotificationMutation(client?: QueryClient) {
 }
 
 export function useDismissAllNotificationsMutation(client?: QueryClient) {
-  const queryClient = useSafeQueryClient(client);
+  const queryClient = useQueryClient(client);
 
   return useMutation(
     {
@@ -289,20 +308,17 @@ export function useDismissAllNotificationsMutation(client?: QueryClient) {
           count: 0,
         });
 
-        queryClient.setQueriesData<InfiniteData<NotificationPage>>(
-          { queryKey: notificationKeys.lists() },
-          (old) => {
-            if (!old) return old;
-            return {
-              ...old,
-              pages: old.pages.map((page) => ({
-                ...page,
-                items: [],
-                total: 0,
-              })),
-            };
-          },
-        );
+        for (const [queryKey, listData] of previousLists) {
+          if (!listData) continue;
+          queryClient.setQueryData<InfiniteData<NotificationPage>>(queryKey, {
+            ...listData,
+            pages: listData.pages.map((page) => ({
+              ...page,
+              items: [],
+              total: 0,
+            })),
+          });
+        }
 
         return { previousCount, previousLists };
       },

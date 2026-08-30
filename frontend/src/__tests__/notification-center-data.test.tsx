@@ -45,6 +45,30 @@ const sampleNotification2: Notification = {
   read: false,
 };
 
+const sampleNotification3: Notification = {
+  id: "01918a2e-4b45-7281-9b12-333333333333",
+  type: "EXPORT_COMPLETED",
+  category: "EXPORT",
+  priority: "LOW",
+  contentParams: { exportJobId: "job-1" },
+  actionType: "VIEW_EXPORT_JOB",
+  actionParams: { exportJobId: "job-1" },
+  createdAt: "2026-08-30T00:10:00Z",
+  read: true,
+};
+
+const sampleNotification4: Notification = {
+  id: "01918a2e-4b45-7281-9b12-444444444444",
+  type: "MAIL_IMPORT_READY_FOR_REVIEW",
+  category: "MAIL_IMPORT",
+  priority: "MEDIUM",
+  contentParams: { importCandidateId: "cand-1" },
+  actionType: "REVIEW_MAIL_IMPORT",
+  actionParams: { importCandidateId: "cand-1" },
+  createdAt: "2026-08-30T00:15:00Z",
+  read: false,
+};
+
 function createTestQueryClient() {
   return new QueryClient({
     defaultOptions: {
@@ -102,6 +126,19 @@ describe("Notification Server State & Queries", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  describe("Query client resolution", () => {
+    it("throws when rendered outside QueryClientProvider without custom client", () => {
+      expect(() => renderHook(() => useUnreadNotificationCount())).toThrow(
+        /No QueryClient set, use QueryClientProvider to set one/,
+      );
+    });
+
+    it("unconditionally resolves passed custom client", () => {
+      const { result } = renderHook(() => useUnreadNotificationCount(queryClient));
+      expect(result.current).toBeDefined();
+    });
   });
 
   describe("Query timing, polling, and legacy storage absence", () => {
@@ -164,24 +201,64 @@ describe("Notification Server State & Queries", () => {
     });
   });
 
-  describe("Optimistic mutations and rollback", () => {
+  describe("Optimistic mutations and rollback across multiple filters and pages", () => {
     beforeEach(() => {
-      // Seed query cache with initial count and list
-      queryClient.setQueryData<UnreadCount>(notificationKeys.unreadCount(), { count: 2 });
+      // Seed multi-filter, multi-page query caches
+      queryClient.setQueryData<UnreadCount>(notificationKeys.unreadCount(), { count: 3 });
+
+      // ALL cache: 2 pages (total: 4)
       queryClient.setQueryData(notificationKeys.list("ALL"), {
         pages: [
           {
             items: [{ ...sampleNotification }, { ...sampleNotification2 }],
             page: 0,
-            size: 20,
-            total: 2,
+            size: 2,
+            total: 4,
+          },
+          {
+            items: [{ ...sampleNotification3 }, { ...sampleNotification4 }],
+            page: 1,
+            size: 2,
+            total: 4,
+          },
+        ],
+        pageParams: [0, 1],
+      });
+
+      // UNREAD cache: 2 pages (total: 3)
+      queryClient.setQueryData(notificationKeys.list("UNREAD"), {
+        pages: [
+          {
+            items: [{ ...sampleNotification }, { ...sampleNotification2 }],
+            page: 0,
+            size: 2,
+            total: 3,
+          },
+          {
+            items: [{ ...sampleNotification4 }],
+            page: 1,
+            size: 2,
+            total: 3,
+          },
+        ],
+        pageParams: [0, 1],
+      });
+
+      // ALERTS cache: 1 page (total: 1)
+      queryClient.setQueryData(notificationKeys.list("ALERTS"), {
+        pages: [
+          {
+            items: [{ ...sampleNotification2 }],
+            page: 0,
+            size: 2,
+            total: 1,
           },
         ],
         pageParams: [0],
       });
     });
 
-    it("optimistically marks a single notification as read and rolls back on error", async () => {
+    it("marking an unread alert notification as read removes it from UNREAD list and updates ALL/ALERTS rows with rollback", async () => {
       let rejectMutation!: (err: Error) => void;
       markReadSpy.mockImplementationOnce(
         () =>
@@ -196,35 +273,77 @@ describe("Notification Server State & Queries", () => {
         ),
       });
 
-      // Trigger mutation
+      // Mutate sampleNotification2 (unread alert item)
       await act(async () => {
-        result.current.mutate(sampleNotification.id);
+        result.current.mutate(sampleNotification2.id);
       });
 
-      // Optimistic update: count decremented to 1, item marked read
-      expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(1);
-      const listData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
-        notificationKeys.list("ALL"),
-      );
-      expect(listData?.pages[0].items.find((i) => i.id === sampleNotification.id)?.read).toBe(true);
-
-      // Simulate failure
-      await act(async () => {
-        rejectMutation(new Error("Network failure"));
-      });
-
-      // Rollback: count back to 2, item read is false
+      // Optimistic assertions:
+      // 1. Unread count decremented to 2
       expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(2);
-      const rolledBackList = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+
+      // 2. ALL cache: item updated to read: true, totals remain 4 across all pages
+      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
         notificationKeys.list("ALL"),
       );
-      expect(
-        rolledBackList?.pages[0].items.find((i) => i.id === sampleNotification.id)?.read,
-      ).toBe(false);
+      expect(allData?.pages[0].items.find((i) => i.id === sampleNotification2.id)?.read).toBe(true);
+      expect(allData?.pages[0].total).toBe(4);
+      expect(allData?.pages[1].total).toBe(4);
+
+      // 3. UNREAD cache: item removed from page 0 items, total decremented to 2 across ALL pages
+      const unreadData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("UNREAD"),
+      );
+      expect(unreadData?.pages[0].items.find((i) => i.id === sampleNotification2.id)).toBeUndefined();
+      expect(unreadData?.pages[0].items).toHaveLength(1);
+      expect(unreadData?.pages[0].total).toBe(2);
+      expect(unreadData?.pages[1].total).toBe(2);
+
+      // 4. ALERTS cache: item updated to read: true, total remains 1
+      const alertsData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("ALERTS"),
+      );
+      expect(alertsData?.pages[0].items.find((i) => i.id === sampleNotification2.id)?.read).toBe(true);
+      expect(alertsData?.pages[0].total).toBe(1);
+
+      // Simulate failure -> Rollback
+      await act(async () => {
+        rejectMutation(new Error("Mark read failed"));
+      });
+
+      // Assert rollback restores unread count and all multi-filter, multi-page caches exactly
+      expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(3);
+
+      const rolledBackAll = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("ALL"),
+      );
+      expect(rolledBackAll?.pages[0].items.find((i) => i.id === sampleNotification2.id)?.read).toBe(false);
+      expect(rolledBackAll?.pages[0].total).toBe(4);
+      expect(rolledBackAll?.pages[1].total).toBe(4);
+
+      const rolledBackUnread = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("UNREAD"),
+      );
+      expect(rolledBackUnread?.pages[0].items.find((i) => i.id === sampleNotification2.id)).toBeDefined();
+      expect(rolledBackUnread?.pages[0].items).toHaveLength(2);
+      expect(rolledBackUnread?.pages[0].total).toBe(3);
+      expect(rolledBackUnread?.pages[1].total).toBe(3);
+
+      const rolledBackAlerts = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("ALERTS"),
+      );
+      expect(rolledBackAlerts?.pages[0].items.find((i) => i.id === sampleNotification2.id)?.read).toBe(false);
+      expect(rolledBackAlerts?.pages[0].total).toBe(1);
     });
 
-    it("optimistically marks all notifications as read and settles by invalidating unread count", async () => {
-      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    it("marking all notifications as read empties UNREAD caches, marks ALL/ALERTS items read, and rolls back on error", async () => {
+      let rejectMutation!: (err: Error) => void;
+      markAllReadSpy.mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectMutation = reject;
+          }),
+      );
 
       const { result } = renderHook(() => useMarkAllNotificationsAsReadMutation(), {
         wrapper: ({ children }) => (
@@ -236,23 +355,48 @@ describe("Notification Server State & Queries", () => {
         result.current.mutate();
       });
 
-      // Optimistic update: count is 0, all items read: true
+      // Optimistic assertions:
       expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(0);
-      const listData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+
+      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
         notificationKeys.list("ALL"),
       );
-      expect(listData?.pages[0].items.every((i) => i.read)).toBe(true);
+      expect(allData?.pages[0].items.every((i) => i.read)).toBe(true);
+      expect(allData?.pages[1].items.every((i) => i.read)).toBe(true);
+      expect(allData?.pages[0].total).toBe(4);
+      expect(allData?.pages[1].total).toBe(4);
 
-      await waitFor(() => {
-        expect(result.current.isSuccess).toBe(true);
+      const unreadData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("UNREAD"),
+      );
+      expect(unreadData?.pages[0].items).toHaveLength(0);
+      expect(unreadData?.pages[1].items).toHaveLength(0);
+      expect(unreadData?.pages[0].total).toBe(0);
+      expect(unreadData?.pages[1].total).toBe(0);
+
+      const alertsData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("ALERTS"),
+      );
+      expect(alertsData?.pages[0].items.every((i) => i.read)).toBe(true);
+      expect(alertsData?.pages[0].total).toBe(1);
+
+      // Simulate failure -> Rollback
+      await act(async () => {
+        rejectMutation(new Error("Mark all read failed"));
       });
 
-      expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: notificationKeys.unreadCount(),
-      });
+      expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(3);
+
+      const rolledBackUnread = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("UNREAD"),
+      );
+      expect(rolledBackUnread?.pages[0].items).toHaveLength(2);
+      expect(rolledBackUnread?.pages[1].items).toHaveLength(1);
+      expect(rolledBackUnread?.pages[0].total).toBe(3);
+      expect(rolledBackUnread?.pages[1].total).toBe(3);
     });
 
-    it("optimistically dismisses a notification and rolls back on error", async () => {
+    it("dismissing a notification decrements shared total consistently across all cached pages in the list and rolls back on error", async () => {
       let rejectMutation!: (err: Error) => void;
       dismissSpy.mockImplementationOnce(
         () =>
@@ -267,35 +411,70 @@ describe("Notification Server State & Queries", () => {
         ),
       });
 
+      // Dismiss sampleNotification (on page 0 of ALL and UNREAD, not in ALERTS)
       await act(async () => {
         result.current.mutate(sampleNotification.id);
       });
 
-      // Optimistic update: count is 1, item removed from list
-      expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(1);
-      const listData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+      // Optimistic assertions:
+      expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(2);
+
+      // ALL cache: item removed from page 0, both page 0 and page 1 have total = 3
+      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
         notificationKeys.list("ALL"),
       );
-      expect(listData?.pages[0].items.find((i) => i.id === sampleNotification.id)).toBeUndefined();
-      expect(listData?.pages[0].items).toHaveLength(1);
-      expect(listData?.pages[0].total).toBe(1);
+      expect(allData?.pages[0].items.find((i) => i.id === sampleNotification.id)).toBeUndefined();
+      expect(allData?.pages[0].items).toHaveLength(1);
+      expect(allData?.pages[0].total).toBe(3);
+      expect(allData?.pages[1].total).toBe(3);
 
-      // Simulate failure
+      // UNREAD cache: item removed from page 0, both page 0 and page 1 have total = 2
+      const unreadData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("UNREAD"),
+      );
+      expect(unreadData?.pages[0].items.find((i) => i.id === sampleNotification.id)).toBeUndefined();
+      expect(unreadData?.pages[0].items).toHaveLength(1);
+      expect(unreadData?.pages[0].total).toBe(2);
+      expect(unreadData?.pages[1].total).toBe(2);
+
+      // ALERTS cache: item was not in ALERTS, total remains 1
+      const alertsData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("ALERTS"),
+      );
+      expect(alertsData?.pages[0].total).toBe(1);
+
+      // Simulate failure -> Rollback
       await act(async () => {
         rejectMutation(new Error("Dismiss failed"));
       });
 
-      // Rollback: count back to 2, item restored
-      expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(2);
-      const rolledBackList = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+      expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(3);
+
+      const rolledBackAll = queryClient.getQueryData<{ pages: NotificationPage[] }>(
         notificationKeys.list("ALL"),
       );
-      expect(rolledBackList?.pages[0].items).toHaveLength(2);
-      expect(rolledBackList?.pages[0].total).toBe(2);
+      expect(rolledBackAll?.pages[0].items.find((i) => i.id === sampleNotification.id)).toBeDefined();
+      expect(rolledBackAll?.pages[0].items).toHaveLength(2);
+      expect(rolledBackAll?.pages[0].total).toBe(4);
+      expect(rolledBackAll?.pages[1].total).toBe(4);
+
+      const rolledBackUnread = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("UNREAD"),
+      );
+      expect(rolledBackUnread?.pages[0].items.find((i) => i.id === sampleNotification.id)).toBeDefined();
+      expect(rolledBackUnread?.pages[0].items).toHaveLength(2);
+      expect(rolledBackUnread?.pages[0].total).toBe(3);
+      expect(rolledBackUnread?.pages[1].total).toBe(3);
     });
 
-    it("optimistically dismisses all notifications and settles by invalidating unread count", async () => {
-      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    it("dismissing all notifications clears all pages and totals across all filter caches and rolls back on error", async () => {
+      let rejectMutation!: (err: Error) => void;
+      dismissAllSpy.mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectMutation = reject;
+          }),
+      );
 
       const { result } = renderHook(() => useDismissAllNotificationsMutation(), {
         wrapper: ({ children }) => (
@@ -307,20 +486,45 @@ describe("Notification Server State & Queries", () => {
         result.current.mutate();
       });
 
+      // Optimistic assertions:
       expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(0);
-      const listData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+
+      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
         notificationKeys.list("ALL"),
       );
-      expect(listData?.pages[0].items).toHaveLength(0);
-      expect(listData?.pages[0].total).toBe(0);
+      expect(allData?.pages[0].items).toHaveLength(0);
+      expect(allData?.pages[1].items).toHaveLength(0);
+      expect(allData?.pages[0].total).toBe(0);
+      expect(allData?.pages[1].total).toBe(0);
 
-      await waitFor(() => {
-        expect(result.current.isSuccess).toBe(true);
+      const unreadData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("UNREAD"),
+      );
+      expect(unreadData?.pages[0].items).toHaveLength(0);
+      expect(unreadData?.pages[1].items).toHaveLength(0);
+      expect(unreadData?.pages[0].total).toBe(0);
+      expect(unreadData?.pages[1].total).toBe(0);
+
+      const alertsData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("ALERTS"),
+      );
+      expect(alertsData?.pages[0].items).toHaveLength(0);
+      expect(alertsData?.pages[0].total).toBe(0);
+
+      // Simulate failure -> Rollback
+      await act(async () => {
+        rejectMutation(new Error("Dismiss all failed"));
       });
 
-      expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: notificationKeys.unreadCount(),
-      });
+      expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(3);
+
+      const rolledBackAll = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("ALL"),
+      );
+      expect(rolledBackAll?.pages[0].items).toHaveLength(2);
+      expect(rolledBackAll?.pages[1].items).toHaveLength(2);
+      expect(rolledBackAll?.pages[0].total).toBe(4);
+      expect(rolledBackAll?.pages[1].total).toBe(4);
     });
   });
 
@@ -351,6 +555,68 @@ describe("Notification Server State & Queries", () => {
       const user = userEvent.setup();
       await user.click(screen.getByRole("button", { name: "Toggle" }));
       expect(screen.getByTestId("is-open").textContent).toBe("open");
+    });
+
+    it("invalidates and refetches ALL list every time the drawer is opened even when data is fresh in cache", async () => {
+      function TestConsumer() {
+        const { isOpen, setIsOpen } = useNotificationCenter();
+        return (
+          <div>
+            <span data-testid="is-open">{isOpen ? "open" : "closed"}</span>
+            <button type="button" onClick={() => setIsOpen(true)}>
+              Open
+            </button>
+            <button type="button" onClick={() => setIsOpen(false)}>
+              Close
+            </button>
+          </div>
+        );
+      }
+
+      // Set staleTime to 60s so cache data is treated as fresh
+      queryClient.setDefaultOptions({
+        queries: {
+          staleTime: 60_000,
+        },
+      });
+
+      // Pre-seed fresh cache data for ALL list
+      queryClient.setQueryData(notificationKeys.list("ALL"), {
+        pages: [
+          {
+            items: [sampleNotification],
+            page: 0,
+            size: 20,
+            total: 1,
+          },
+        ],
+        pageParams: [0],
+      });
+
+      render(<TestConsumer />, { wrapper: createWrapper(queryClient) });
+
+      expect(listNotificationsSpy).toHaveBeenCalledTimes(0);
+
+      const user = userEvent.setup();
+      // First open: must fetch from server
+      await user.click(screen.getByRole("button", { name: "Open" }));
+      expect(screen.getByTestId("is-open").textContent).toBe("open");
+
+      await waitFor(() => {
+        expect(listNotificationsSpy).toHaveBeenCalledTimes(1);
+      });
+
+      // Close drawer
+      await user.click(screen.getByRole("button", { name: "Close" }));
+      expect(screen.getByTestId("is-open").textContent).toBe("closed");
+
+      // Reopen drawer: must explicitly refetch from server even though data is fresh in cache
+      await user.click(screen.getByRole("button", { name: "Open" }));
+      expect(screen.getByTestId("is-open").textContent).toBe("open");
+
+      await waitFor(() => {
+        expect(listNotificationsSpy).toHaveBeenCalledTimes(2);
+      });
     });
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type {
   Notification,
   NotificationCategory as BackendCategory,
@@ -8,6 +9,7 @@ import type {
   NotificationType as BackendType,
 } from "../../features/notifications/model";
 import {
+  notificationKeys,
   useDismissAllNotificationsMutation,
   useDismissNotificationMutation,
   useMarkAllNotificationsAsReadMutation,
@@ -15,8 +17,6 @@ import {
   useNotifications,
   useUnreadNotificationCount,
 } from "../../features/notifications/queries";
-import { AppShell } from "../app-shell";
-import { NotificationCenter } from "./NotificationCenter";
 
 export type NotificationCategory =
   | "budget_alert"
@@ -50,7 +50,7 @@ export type NotificationCenterContextValue = {
   notifications: AppNotification[];
   unreadCount: number;
   isOpen: boolean;
-  setIsOpen: (open: boolean) => void;
+  setIsOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
   toggleOpen: () => void;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
@@ -82,15 +82,25 @@ const NotificationCenterContext = createContext<NotificationCenterContextValue>(
 
 export function NotificationCenterProvider({
   children,
-  fallbackAppShellProps,
 }: {
   children: React.ReactNode;
-  fallbackAppShellProps?: {
-    initialSidebarCollapsed: boolean;
-    initialSidebarPreferenceKnown: boolean;
-  };
 }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const [isOpen, setIsOpenState] = useState(false);
+
+  const setIsOpen = useCallback(
+    (openOrUpdater: boolean | ((prev: boolean) => boolean)) => {
+      setIsOpenState((prev) => {
+        const next =
+          typeof openOrUpdater === "function" ? openOrUpdater(prev) : openOrUpdater;
+        if (next && !prev) {
+          queryClient.invalidateQueries({ queryKey: notificationKeys.list("ALL") });
+        }
+        return next;
+      });
+    },
+    [queryClient],
+  );
 
   const { data: unreadData } = useUnreadNotificationCount();
   const unreadCount = unreadData?.count ?? 0;
@@ -122,7 +132,7 @@ export function NotificationCenterProvider({
 
   const toggleOpen = useCallback(() => {
     setIsOpen((prev) => !prev);
-  }, []);
+  }, [setIsOpen]);
 
   const markAsRead = useCallback(
     (id: string) => {
@@ -172,6 +182,7 @@ export function NotificationCenterProvider({
       notifications,
       unreadCount,
       isOpen,
+      setIsOpen,
       toggleOpen,
       markAsRead,
       markAllAsRead,
@@ -181,24 +192,9 @@ export function NotificationCenterProvider({
     ],
   );
 
-  let content = children;
-  if (fallbackAppShellProps) {
-    const hasAppShell = React.Children.toArray(children).some(
-      (child) => React.isValidElement(child) && child.type === AppShell,
-    );
-    if (!hasAppShell) {
-      content = (
-        <>
-          <AppShell {...fallbackAppShellProps}>{children}</AppShell>
-          <NotificationCenter />
-        </>
-      );
-    }
-  }
-
   return (
     <NotificationCenterContext.Provider value={value}>
-      {content}
+      {children}
     </NotificationCenterContext.Provider>
   );
 }

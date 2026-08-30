@@ -28,7 +28,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
     initialSidebarPreferenceKnown: sidebarPreference !== undefined,
   };
   return (
-    <NotificationCenterProvider fallbackAppShellProps={appShellProps}>
+    <NotificationCenterProvider>
       <AppShell {...appShellProps}>
         {children}
       </AppShell>
