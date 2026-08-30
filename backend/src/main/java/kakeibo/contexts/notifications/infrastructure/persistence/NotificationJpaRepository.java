@@ -131,19 +131,22 @@ public interface NotificationJpaRepository extends JpaRepository<NotificationEnt
   int markAllRead(@Param("userId") UUID userId, @Param("now") OffsetDateTime now);
 
   /**
-   * Soft-dismisses a visible notification for a user.
+   * Soft-dismisses a notification for the owning user idempotently, setting dismissed_at if not
+   * already set and preserving the original dismissal timestamp on repeated calls.
    *
-   * @return number of affected rows (1 if owned and visible, 0 otherwise)
+   * @param userId user identifier
+   * @param id notification identifier
+   * @param now the dismissal timestamp to record if not previously dismissed
+   * @return number of affected rows (1 if owned by the user, 0 if not found or not owned)
    */
   @Modifying
   @Query(
       value =
           """
           UPDATE notifications
-          SET dismissed_at = :now
+          SET dismissed_at = COALESCE(dismissed_at, :now)
           WHERE user_id = :userId
             AND id = :id
-            AND dismissed_at IS NULL
           """,
       nativeQuery = true)
   int dismiss(@Param("userId") UUID userId, @Param("id") UUID id, @Param("now") OffsetDateTime now);

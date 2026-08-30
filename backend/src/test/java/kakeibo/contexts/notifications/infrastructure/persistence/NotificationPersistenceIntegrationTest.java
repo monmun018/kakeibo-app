@@ -187,14 +187,18 @@ class NotificationPersistenceIntegrationTest {
     assertThat(secondReadView.readAt()).isEqualTo(firstReadAt);
 
     // Dismiss soft-dismisses the notification
-    OffsetDateTime dismissedAt = NOW.plusMinutes(15);
-    assertThat(repository.dismiss(owner, notificationId, dismissedAt)).isTrue();
+    OffsetDateTime firstDismissedAt = NOW.plusMinutes(15);
+    assertThat(repository.dismiss(owner, notificationId, firstDismissedAt)).isTrue();
     assertThat(repository.list(owner, NotificationFilter.ALL, 0, 10).items()).isEmpty();
     assertThat(repository.countUnread(owner)).isZero();
 
-    // Repeated dismiss returns false because notification is already dismissed
+    // Repeated dismiss by owner succeeds idempotently and preserves first dismissed_at
     OffsetDateTime secondDismissedAt = NOW.plusMinutes(20);
-    assertThat(repository.dismiss(owner, notificationId, secondDismissedAt)).isFalse();
+    assertThat(repository.dismiss(owner, notificationId, secondDismissedAt)).isTrue();
+
+    NotificationEntity entity = entityManager.find(NotificationEntity.class, notificationId);
+    assertThat(entity).isNotNull();
+    assertThat(entity.getDismissedAt()).isEqualTo(firstDismissedAt);
   }
 
   @Test

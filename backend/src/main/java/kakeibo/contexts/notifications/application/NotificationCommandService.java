@@ -46,12 +46,12 @@ public class NotificationCommandService {
   }
 
   /**
-   * Soft-dismisses a single notification for the authenticated user.
+   * Soft-dismisses a single notification for the authenticated user idempotently. Repeated dismiss
+   * calls by the same owner succeed while preserving the original dismissal timestamp.
    *
    * @param userId the owning user ID
    * @param notificationId the notification ID
-   * @throws NotFoundException if the notification does not exist, is not owned by the user, or is
-   *     dismissed
+   * @throws NotFoundException if the notification does not exist or is not owned by the user
    */
   @Transactional
   public void dismiss(UUID userId, UUID notificationId) {

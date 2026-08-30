@@ -56,12 +56,13 @@ public interface NotificationRepository {
   int markAllRead(UUID userId, OffsetDateTime now);
 
   /**
-   * Soft-dismisses a single notification by setting dismissed_at.
+   * Soft-dismisses a single notification for the owning user, preserving any existing first
+   * dismissed_at timestamp. Repeated dismiss calls by the same owner succeed idempotently.
    *
    * @param userId the owning user ID
    * @param notificationId the notification ID
-   * @param now the dismissal timestamp
-   * @return true if updated; false if not found, not owned, or already dismissed
+   * @param now the dismissal timestamp to record if not previously dismissed
+   * @return true if updated or already dismissed by the owner; false if not found or not owned
    */
   boolean dismiss(UUID userId, UUID notificationId, OffsetDateTime now);
 

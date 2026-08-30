@@ -132,6 +132,7 @@ export function useMarkNotificationAsReadMutation(client?: QueryClient) {
       },
       onSettled: () => {
         queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount() });
+        queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
       },
     },
     queryClient,
@@ -193,6 +194,7 @@ export function useMarkAllNotificationsAsReadMutation(client?: QueryClient) {
       },
       onSettled: () => {
         queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount() });
+        queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
       },
     },
     queryClient,
@@ -270,6 +272,7 @@ export function useDismissNotificationMutation(client?: QueryClient) {
       },
       onSettled: () => {
         queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount() });
+        queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
       },
     },
     queryClient,
@@ -318,6 +321,7 @@ export function useDismissAllNotificationsMutation(client?: QueryClient) {
       },
       onSettled: () => {
         queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount() });
+        queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
       },
     },
     queryClient,

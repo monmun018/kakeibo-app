@@ -738,4 +738,177 @@ describe("Notification Server State & Queries", () => {
       expect(invalidateSpy).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe("Mutation settlement invalidation, pagination revalidation, and concurrency recovery", () => {
+    it("invalidates notification lists and unread count on settlement for all four mutations (success and failure)", async () => {
+      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+      const { result: markRead } = renderHook(() => useMarkNotificationAsReadMutation(), {
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+      });
+      const { result: markAllRead } = renderHook(() => useMarkAllNotificationsAsReadMutation(), {
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+      });
+      const { result: dismiss } = renderHook(() => useDismissNotificationMutation(), {
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+      });
+      const { result: dismissAll } = renderHook(() => useDismissAllNotificationsMutation(), {
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+      });
+
+      // 1. Mark Read (success)
+      await act(async () => {
+        await markRead.current.mutateAsync(sampleNotification.id);
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: notificationKeys.unreadCount() });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: notificationKeys.lists() });
+
+      invalidateSpy.mockClear();
+
+      // 2. Mark All Read (success)
+      await act(async () => {
+        await markAllRead.current.mutateAsync();
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: notificationKeys.unreadCount() });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: notificationKeys.lists() });
+
+      invalidateSpy.mockClear();
+
+      // 3. Dismiss (success)
+      await act(async () => {
+        await dismiss.current.mutateAsync(sampleNotification.id);
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: notificationKeys.unreadCount() });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: notificationKeys.lists() });
+
+      invalidateSpy.mockClear();
+
+      // 4. Dismiss All (success)
+      await act(async () => {
+        await dismissAll.current.mutateAsync();
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: notificationKeys.unreadCount() });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: notificationKeys.lists() });
+
+      invalidateSpy.mockClear();
+
+      // 5. Dismiss on error also invalidates on settlement
+      dismissSpy.mockRejectedValueOnce(new Error("Dismiss failed"));
+      await act(async () => {
+        try {
+          await dismiss.current.mutateAsync(sampleNotification.id);
+        } catch {
+          // Expected rejection
+        }
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: notificationKeys.unreadCount() });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: notificationKeys.lists() });
+    });
+
+    it("revalidates active list queries on mutation settlement without refetching inactive list queries", async () => {
+      // Mount active query for ALL filter
+      const { result: activeList } = renderHook(() => useNotifications("ALL", true), {
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+      });
+
+      await waitFor(() => {
+        expect(activeList.current.isSuccess).toBe(true);
+      });
+      expect(listNotificationsSpy).toHaveBeenCalledTimes(1);
+      expect(listNotificationsSpy).toHaveBeenLastCalledWith(expect.objectContaining({ filter: "ALL" }));
+
+      // Also pre-seed UNREAD cache (inactive, not mounted)
+      queryClient.setQueryData(notificationKeys.list("UNREAD"), {
+        pages: [
+          {
+            items: [sampleNotification],
+            page: 0,
+            size: 20,
+            total: 1,
+          },
+        ],
+        pageParams: [0],
+      });
+
+      const { result: dismissMutation } = renderHook(() => useDismissNotificationMutation(), {
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+      });
+
+      // Dismiss mutation settles -> only active query ("ALL") refetches automatically
+      await act(async () => {
+        await dismissMutation.current.mutateAsync(sampleNotification.id);
+      });
+
+      await waitFor(() => {
+        expect(listNotificationsSpy).toHaveBeenCalledTimes(2);
+      });
+      expect(listNotificationsSpy).toHaveBeenLastCalledWith(expect.objectContaining({ filter: "ALL" }));
+
+      // Inactive "UNREAD" query is marked stale but was NOT refetched across the wire
+      expect(queryClient.getQueryState(notificationKeys.list("UNREAD"))?.isInvalidated).toBe(true);
+    });
+
+    it("recovers from concurrent snapshot rollback so a successful dismissal is not resurrected in active list", async () => {
+      // Initial server state: [sampleNotification, sampleNotification2]
+      listNotificationsSpy.mockResolvedValue({
+        items: [sampleNotification, sampleNotification2],
+        page: 0,
+        size: 20,
+        total: 2,
+      });
+
+      // Render active list
+      const { result: listResult } = renderHook(() => useNotifications("ALL", true), {
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+      });
+
+      await waitFor(() => {
+        expect(listResult.current.data?.pages[0].items).toHaveLength(2);
+      });
+
+      const { result: dismissMutation } = renderHook(() => useDismissNotificationMutation(), {
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+      });
+
+      // Mutation A dismisses sampleNotification (succeeds on server)
+      // Server state becomes [sampleNotification2]
+      listNotificationsSpy.mockResolvedValue({
+        items: [sampleNotification2],
+        page: 0,
+        size: 20,
+        total: 1,
+      });
+
+      let rejectMutationB!: (err: Error) => void;
+      dismissSpy.mockImplementationOnce(() => Promise.resolve()); // Mutation A succeeds
+      dismissSpy.mockImplementationOnce(
+        () =>
+          new Promise<void>((_, reject) => {
+            rejectMutationB = reject;
+          }),
+      ); // Mutation B will fail
+
+      // Start Mutation A
+      await act(async () => {
+        dismissMutation.current.mutate(sampleNotification.id);
+      });
+
+      // Start concurrent Mutation B (dismiss sampleNotification2)
+      await act(async () => {
+        dismissMutation.current.mutate(sampleNotification2.id);
+      });
+
+      // Mutation B fails and rolls back its snapshot
+      await act(async () => {
+        rejectMutationB(new Error("Mutation B failed"));
+      });
+
+      // On settlement, active list query revalidates with authoritative server state:
+      // sampleNotification (item 1) must NOT be resurrected; only sampleNotification2 remains
+      await waitFor(() => {
+        expect(listResult.current.data?.pages[0].items).toHaveLength(1);
+        expect(listResult.current.data?.pages[0].items[0].id).toBe(sampleNotification2.id);
+      });
+    });
+  });
 });
