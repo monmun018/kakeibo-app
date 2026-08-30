@@ -1,29 +1,52 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import type {
+  Notification,
+  NotificationCategory as BackendCategory,
+  NotificationPriority as BackendPriority,
+  NotificationType as BackendType,
+} from "../../features/notifications/model";
+import {
+  useDismissAllNotificationsMutation,
+  useDismissNotificationMutation,
+  useMarkAllNotificationsAsReadMutation,
+  useMarkNotificationAsReadMutation,
+  useNotifications,
+  useUnreadNotificationCount,
+} from "../../features/notifications/queries";
+import { AppShell } from "../app-shell";
+import { NotificationCenter } from "./NotificationCenter";
 
 export type NotificationCategory =
   | "budget_alert"
   | "receipt_processed"
   | "mail_import_ready"
   | "transaction_recorded"
-  | "system";
+  | "system"
+  | BackendCategory
+  | BackendType;
 
-export type NotificationPriority = "high" | "medium" | "low";
+export type NotificationPriority = "high" | "medium" | "low" | BackendPriority;
 
 export type AppNotification = {
   id: string;
   type: NotificationCategory;
   title: string;
   message: string;
-  timestamp: string; // ISO string
+  timestamp: string;
   read: boolean;
   priority: NotificationPriority;
   actionUrl?: string;
   actionLabel?: string;
+  category?: BackendCategory;
+  contentParams?: Record<string, unknown>;
+  actionType?: string | null;
+  actionParams?: Record<string, unknown>;
+  createdAt?: string;
 };
 
-type NotificationCenterContextValue = {
+export type NotificationCenterContextValue = {
   notifications: AppNotification[];
   unreadCount: number;
   isOpen: boolean;
@@ -33,138 +56,101 @@ type NotificationCenterContextValue = {
   markAllAsRead: () => void;
   deleteNotification: (id: string) => void;
   clearAll: () => void;
-  addNotification: (
-    item: Omit<AppNotification, "id" | "timestamp" | "read"> & {
-      id?: string;
-      timestamp?: string;
-      read?: boolean;
-    },
-  ) => void;
+  dismiss: (id: string) => void;
+  dismissAll: () => void;
+  isPending: boolean;
+  addNotification: (item: unknown) => void;
 };
 
-const STORAGE_KEY = "kakeibo_in_app_notifications";
+const DEFAULT_CONTEXT_VALUE: NotificationCenterContextValue = {
+  notifications: [],
+  unreadCount: 0,
+  isOpen: false,
+  setIsOpen: () => {},
+  toggleOpen: () => {},
+  markAsRead: () => {},
+  markAllAsRead: () => {},
+  deleteNotification: () => {},
+  clearAll: () => {},
+  dismiss: () => {},
+  dismissAll: () => {},
+  isPending: false,
+  addNotification: () => {},
+};
 
-const DEFAULT_NOTIFICATIONS: AppNotification[] = [
-  {
-    id: "notif-budget-alert-1",
-    type: "budget_alert",
-    title: "Cảnh báo ngân sách Ăn uống",
-    message: "Bạn đã chi tiêu đạt 85% hạn mức ngân sách tháng này. Hãy cân đối cho các ngày còn lại.",
-    timestamp: new Date(Date.now() - 1000 * 60 * 25).toISOString(), // 25 mins ago
-    read: false,
-    priority: "high",
-    actionUrl: "/budgets",
-    actionLabel: "Xem ngân sách",
-  },
-  {
-    id: "notif-mail-import-1",
-    type: "mail_import_ready",
-    title: "Sao kê email mới cần duyệt",
-    message: "Hệ thống đã tự động quét thấy 3 giao dịch mới từ hóa đơn điện tử.",
-    timestamp: new Date(Date.now() - 1000 * 60 * 180).toISOString(), // 3 hours ago
-    read: false,
-    priority: "medium",
-    actionUrl: "/tools/mail-import",
-    actionLabel: "Duyệt giao dịch",
-  },
-  {
-    id: "notif-system-welcome",
-    type: "system",
-    title: "Chào mừng đến với Kakeibo 2.0",
-    message: "Trải nghiệm quản lý tài chính theo phương pháp Kakeibo Nhật Bản trực quan và bảo mật.",
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(), // 1 day ago
-    read: true,
-    priority: "low",
-  },
-];
+const NotificationCenterContext = createContext<NotificationCenterContextValue>(DEFAULT_CONTEXT_VALUE);
 
-const NotificationCenterContext = createContext<NotificationCenterContextValue | undefined>(undefined);
-
-function loadStoredNotifications(): AppNotification[] {
-  if (typeof window === "undefined") return DEFAULT_NOTIFICATIONS;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_NOTIFICATIONS));
-      return DEFAULT_NOTIFICATIONS;
-    }
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : DEFAULT_NOTIFICATIONS;
-  } catch {
-    return DEFAULT_NOTIFICATIONS;
-  }
-}
-
-function saveNotifications(items: AppNotification[]) {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-  } catch {
-    // best-effort persistence
-  }
-}
-
-export function NotificationCenterProvider({ children }: { children: React.ReactNode }) {
-  const [notifications, setNotifications] = useState<AppNotification[]>(DEFAULT_NOTIFICATIONS);
+export function NotificationCenterProvider({
+  children,
+  fallbackAppShellProps,
+}: {
+  children: React.ReactNode;
+  fallbackAppShellProps?: {
+    initialSidebarCollapsed: boolean;
+    initialSidebarPreferenceKnown: boolean;
+  };
+}) {
   const [isOpen, setIsOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
 
-  useEffect(() => {
-    setNotifications(loadStoredNotifications());
-    setMounted(true);
-  }, []);
+  const { data: unreadData } = useUnreadNotificationCount();
+  const unreadCount = unreadData?.count ?? 0;
 
-  useEffect(() => {
-    if (mounted) {
-      saveNotifications(notifications);
-    }
-  }, [notifications, mounted]);
+  const { data: listData } = useNotifications("ALL", isOpen);
+  const notifications = useMemo<AppNotification[]>(
+    () =>
+      (listData?.pages.flatMap((page) => page.items) ?? []).map((item) => ({
+        id: item.id,
+        type: item.type as NotificationCategory,
+        title: "",
+        message: "",
+        timestamp: item.createdAt,
+        read: item.read,
+        priority: item.priority as NotificationPriority,
+        category: item.category,
+        contentParams: item.contentParams,
+        actionType: item.actionType,
+        actionParams: item.actionParams,
+        createdAt: item.createdAt,
+      })),
+    [listData],
+  );
 
-  const unreadCount = useMemo(() => notifications.filter((item) => !item.read).length, [notifications]);
+  const markReadMutation = useMarkNotificationAsReadMutation();
+  const markAllReadMutation = useMarkAllNotificationsAsReadMutation();
+  const dismissMutation = useDismissNotificationMutation();
+  const dismissAllMutation = useDismissAllNotificationsMutation();
 
   const toggleOpen = useCallback(() => {
     setIsOpen((prev) => !prev);
   }, []);
 
-  const markAsRead = useCallback((id: string) => {
-    setNotifications((prev) => prev.map((item) => (item.id === id ? { ...item, read: true } : item)));
-  }, []);
+  const markAsRead = useCallback(
+    (id: string) => {
+      markReadMutation.mutate(id);
+    },
+    [markReadMutation],
+  );
 
   const markAllAsRead = useCallback(() => {
-    setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
-  }, []);
+    markAllReadMutation.mutate();
+  }, [markAllReadMutation]);
 
-  const deleteNotification = useCallback((id: string) => {
-    setNotifications((prev) => prev.filter((item) => item.id !== id));
-  }, []);
+  const deleteNotification = useCallback(
+    (id: string) => {
+      dismissMutation.mutate(id);
+    },
+    [dismissMutation],
+  );
 
   const clearAll = useCallback(() => {
-    setNotifications([]);
-  }, []);
+    dismissAllMutation.mutate();
+  }, [dismissAllMutation]);
 
-  const addNotification = useCallback(
-    (
-      item: Omit<AppNotification, "id" | "timestamp" | "read"> & {
-        id?: string;
-        timestamp?: string;
-        read?: boolean;
-      },
-    ) => {
-      const newItem: AppNotification = {
-        id: item.id || `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        type: item.type,
-        title: item.title,
-        message: item.message,
-        timestamp: item.timestamp || new Date().toISOString(),
-        read: item.read ?? false,
-        priority: item.priority || "medium",
-        actionUrl: item.actionUrl,
-        actionLabel: item.actionLabel,
-      };
-      setNotifications((prev) => [newItem, ...prev]);
-    },
-    [],
-  );
+  const isPending =
+    markReadMutation.isPending ||
+    markAllReadMutation.isPending ||
+    dismissMutation.isPending ||
+    dismissAllMutation.isPending;
 
   const value = useMemo(
     () => ({
@@ -177,7 +163,10 @@ export function NotificationCenterProvider({ children }: { children: React.React
       markAllAsRead,
       deleteNotification,
       clearAll,
-      addNotification,
+      dismiss: deleteNotification,
+      dismissAll: clearAll,
+      isPending,
+      addNotification: () => {},
     }),
     [
       notifications,
@@ -188,27 +177,32 @@ export function NotificationCenterProvider({ children }: { children: React.React
       markAllAsRead,
       deleteNotification,
       clearAll,
-      addNotification,
+      isPending,
     ],
   );
 
-  return <NotificationCenterContext.Provider value={value}>{children}</NotificationCenterContext.Provider>;
+  let content = children;
+  if (fallbackAppShellProps) {
+    const hasAppShell = React.Children.toArray(children).some(
+      (child) => React.isValidElement(child) && child.type === AppShell,
+    );
+    if (!hasAppShell) {
+      content = (
+        <>
+          <AppShell {...fallbackAppShellProps}>{children}</AppShell>
+          <NotificationCenter />
+        </>
+      );
+    }
+  }
+
+  return (
+    <NotificationCenterContext.Provider value={value}>
+      {content}
+    </NotificationCenterContext.Provider>
+  );
 }
 
-const DEFAULT_CONTEXT_VALUE: NotificationCenterContextValue = {
-  notifications: [],
-  unreadCount: 0,
-  isOpen: false,
-  setIsOpen: () => {},
-  toggleOpen: () => {},
-  markAsRead: () => {},
-  markAllAsRead: () => {},
-  deleteNotification: () => {},
-  clearAll: () => {},
-  addNotification: () => {},
-};
-
 export function useNotificationCenter() {
-  const context = useContext(NotificationCenterContext);
-  return context ?? DEFAULT_CONTEXT_VALUE;
+  return useContext(NotificationCenterContext);
 }
