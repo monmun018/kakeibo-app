@@ -53,13 +53,13 @@ public class NotificationRetentionService {
     // Step 1: Compute strict cutoff timestamp based on the configured clock
     OffsetDateTime cutoff = OffsetDateTime.now(clock).minusDays(retentionDays);
 
-    // Step 2: Delete expired rows in bounded batches until all batches are processed
+    // Step 2: Delete expired rows in bounded batches until a partial batch indicates exhaustion
     int totalDeleted = 0;
     int deleted;
     do {
       deleted = repository.deleteCreatedBefore(cutoff, batchSize);
       totalDeleted += deleted;
-    } while (deleted > 0);
+    } while (deleted == batchSize);
 
     // Step 3: Return total number of deleted rows
     return totalDeleted;

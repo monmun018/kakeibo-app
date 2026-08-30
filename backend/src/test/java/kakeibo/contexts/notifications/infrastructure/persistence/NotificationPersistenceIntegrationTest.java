@@ -1,6 +1,7 @@
 package kakeibo.contexts.notifications.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
@@ -190,6 +191,40 @@ class NotificationPersistenceIntegrationTest {
     assertThat(repository.dismiss(owner, notificationId, dismissedAt)).isTrue();
     assertThat(repository.list(owner, NotificationFilter.ALL, 0, 10).items()).isEmpty();
     assertThat(repository.countUnread(owner)).isZero();
+
+    // Repeated dismiss returns false because notification is already dismissed
+    OffsetDateTime secondDismissedAt = NOW.plusMinutes(20);
+    assertThat(repository.dismiss(owner, notificationId, secondDismissedAt)).isFalse();
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void serializationFailureFailsProjectionAndDoesNotPersistEmptyJson() {
+    UUID userId = fixtureUser();
+    UUID receiptId = UUID.randomUUID();
+    Object nonSerializableValue =
+        new Object() {
+          public String getThrowing() {
+            throw new RuntimeException("Serialization failure simulation");
+          }
+        };
+    NotificationProjection projection =
+        new NotificationProjection(
+            UUID.randomUUID(),
+            userId,
+            NotificationType.RECEIPT_READY_FOR_REVIEW,
+            NotificationCategory.RECEIPT,
+            NotificationPriority.MEDIUM,
+            Map.of("bad", nonSerializableValue),
+            NotificationActionType.REVIEW_RECEIPT,
+            Map.of("receiptId", receiptId.toString()),
+            "ocr-ready:" + receiptId,
+            NOW);
+
+    assertThatThrownBy(() -> service.project(projection)).isInstanceOf(RuntimeException.class);
+
+    assertThat(repository.countUnread(userId)).isZero();
+    assertThat(repository.list(userId, NotificationFilter.ALL, 0, 10).items()).isEmpty();
   }
 
   @Test

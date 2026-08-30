@@ -24,11 +24,11 @@ class NotificationRetentionServiceTest {
   void deletesOnlyRowsStrictlyOlderThanTheConfiguredCutoff() {
     Clock clock = Clock.fixed(Instant.parse("2026-08-30T00:00:00Z"), ZoneOffset.UTC);
     when(repository.deleteCreatedBefore(OffsetDateTime.parse("2026-06-01T00:00:00Z"), 500))
-        .thenReturn(2, 0);
+        .thenReturn(2);
 
     assertThat(new NotificationRetentionService(repository, clock, 90, 500).purgeExpired())
         .isEqualTo(2);
-    verify(repository, times(2))
+    verify(repository, times(1))
         .deleteCreatedBefore(OffsetDateTime.parse("2026-06-01T00:00:00Z"), 500);
   }
 
@@ -48,11 +48,11 @@ class NotificationRetentionServiceTest {
   void purgesInBatchesUntilExhausted() {
     Clock clock = Clock.fixed(Instant.parse("2026-08-30T00:00:00Z"), ZoneOffset.UTC);
     when(repository.deleteCreatedBefore(OffsetDateTime.parse("2026-06-01T00:00:00Z"), 500))
-        .thenReturn(500, 300, 0);
+        .thenReturn(500, 300);
 
     assertThat(new NotificationRetentionService(repository, clock, 90, 500).purgeExpired())
         .isEqualTo(800);
-    verify(repository, times(3))
+    verify(repository, times(2))
         .deleteCreatedBefore(OffsetDateTime.parse("2026-06-01T00:00:00Z"), 500);
   }
 }

@@ -106,6 +106,11 @@ public class JpaNotificationRepository implements NotificationRepository {
     return jpaRepository.deleteCreatedBefore(cutoff, limit);
   }
 
+  /**
+   * Serializes notification parameter maps to JSON string.
+   *
+   * @throws IllegalStateException when parameter serialization fails
+   */
   private String toJson(Map<String, Object> params) {
     if (params == null || params.isEmpty()) {
       return "{}";
@@ -113,7 +118,7 @@ public class JpaNotificationRepository implements NotificationRepository {
     try {
       return objectMapper.writeValueAsString(params);
     } catch (Exception ex) {
-      return "{}";
+      throw new IllegalStateException("Failed to serialize notification parameters to JSON", ex);
     }
   }
 
