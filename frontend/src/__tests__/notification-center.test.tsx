@@ -357,4 +357,169 @@ describe("NotificationCenter & NotificationBell UI/UX Accessibility", () => {
       expect(screen.getByText("Budget limit reached")).toBeInTheDocument();
     });
   });
+
+  it("renders drawer-attached action-error recovery region on mutation failure and retries exact failed operation", async () => {
+    let rejectDismiss!: (err: Error) => void;
+    dismissSpy.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          rejectDismiss = reject;
+        }),
+    );
+
+    const user = userEvent.setup();
+    renderNotificationCenter(queryClient);
+
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+    await screen.findByRole("dialog");
+
+    const dismissBtns = screen.getAllByRole("button", { name: /dismiss/i });
+    await user.click(dismissBtns[0]);
+
+    // Item disappears optimistically
+    await waitFor(() => {
+      expect(screen.queryByText("Receipt ready for review")).not.toBeInTheDocument();
+    });
+
+    // Reject mutation -> optimistic rollback + action-error recovery region
+    await act(async () => {
+      rejectDismiss(new Error("Dismiss failed"));
+    });
+
+    // Item is restored after rollback
+    await waitFor(() => {
+      expect(screen.getByText("Receipt ready for review")).toBeInTheDocument();
+    });
+
+    // Drawer-attached action error region is visible
+    const actionErrorRegion = await screen.findByTestId("notification-action-error");
+    expect(actionErrorRegion).toBeInTheDocument();
+    expect(actionErrorRegion).toHaveTextContent(/updating notifications/i);
+
+    // Clicking Retry retries the exact failed dismiss operation
+    dismissSpy.mockResolvedValueOnce(undefined);
+    const retryBtn = screen.getByRole("button", { name: /retry/i });
+    await user.click(retryBtn);
+
+    expect(dismissSpy).toHaveBeenCalledTimes(2);
+    expect(dismissSpy).toHaveBeenLastCalledWith(sampleReceiptNotification.id);
+
+    // On successful retry, action error region is cleared
+    await waitFor(() => {
+      expect(screen.queryByTestId("notification-action-error")).not.toBeInTheDocument();
+    });
+  });
+
+  it("renders action-error recovery on mark-all-read failure, retries exact bulk operation, and clears on success", async () => {
+    let rejectMarkAll!: (err: Error) => void;
+    markAllReadSpy.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          rejectMarkAll = reject;
+        }),
+    );
+
+    const user = userEvent.setup();
+    renderNotificationCenter(queryClient);
+
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+    await screen.findByRole("dialog");
+
+    const markAllBtn = screen.getByRole("button", { name: /mark all read/i });
+    await user.click(markAllBtn);
+
+    // Reject mutation
+    await act(async () => {
+      rejectMarkAll(new Error("Mark all read failed"));
+    });
+
+    const actionErrorRegion = await screen.findByTestId("notification-action-error");
+    expect(actionErrorRegion).toBeInTheDocument();
+
+    // Clicking retry retries bulk mark all read
+    markAllReadSpy.mockResolvedValueOnce(undefined);
+    const retryBtn = screen.getByRole("button", { name: /retry/i });
+    await user.click(retryBtn);
+
+    expect(markAllReadSpy).toHaveBeenCalledTimes(2);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("notification-action-error")).not.toBeInTheDocument();
+    });
+  });
+
+  it("clears action-error recovery region when a subsequent operation succeeds", async () => {
+    let rejectDismiss!: (err: Error) => void;
+    dismissSpy.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          rejectDismiss = reject;
+        }),
+    );
+
+    const user = userEvent.setup();
+    renderNotificationCenter(queryClient);
+
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+    await screen.findByRole("dialog");
+
+    const dismissBtns = screen.getAllByRole("button", { name: /dismiss/i });
+    await user.click(dismissBtns[0]);
+
+    await act(async () => {
+      rejectDismiss(new Error("Dismiss failed"));
+    });
+
+    expect(await screen.findByTestId("notification-action-error")).toBeInTheDocument();
+
+    // Now perform another operation (mark second item as read) which succeeds
+    const markReadBtns = screen.getAllByRole("button", { name: /mark .* as read/i });
+    await user.click(markReadBtns[0]);
+
+    expect(markReadSpy).toHaveBeenCalled();
+
+    // Action error region is cleared upon new successful operation
+    await waitFor(() => {
+      expect(screen.queryByTestId("notification-action-error")).not.toBeInTheDocument();
+    });
+  });
+
+  it("reopening the drawer invalidates and revalidates the currently active filter query (e.g. UNREAD or ALERTS, not just ALL)", async () => {
+    const user = userEvent.setup();
+    renderNotificationCenter(queryClient);
+
+    // Open drawer -> ALL filter initially
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+    await screen.findByRole("dialog");
+    expect(listNotificationsSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: "ALL" }),
+    );
+
+    // Switch to UNREAD tab
+    const unreadTab = screen.getByRole("tab", { name: /unread/i });
+    await user.click(unreadTab);
+    expect(listNotificationsSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: "UNREAD" }),
+    );
+
+    // Close drawer
+    const closeBtn = screen.getByRole("button", { name: /close/i });
+    await user.click(closeBtn);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    const callCountBeforeReopen = listNotificationsSpy.mock.calls.length;
+
+    // Reopen drawer: should revalidate the currently active UNREAD filter!
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+    await screen.findByRole("dialog");
+
+    await waitFor(() => {
+      expect(listNotificationsSpy.mock.calls.length).toBeGreaterThan(callCountBeforeReopen);
+    });
+    expect(listNotificationsSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ filter: "UNREAD" }),
+    );
+  });
 });

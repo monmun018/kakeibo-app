@@ -59,7 +59,10 @@ export function resolveNotificationAction(action: NotificationActionInput): stri
       if (exportType === "BACKUP") {
         return "/tools/backup";
       }
-      return "/tools/export";
+      if (exportType === "TRANSACTIONS") {
+        return "/tools/export";
+      }
+      return null;
     }
     default:
       return null;

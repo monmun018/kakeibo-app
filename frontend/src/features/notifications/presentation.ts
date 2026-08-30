@@ -10,6 +10,17 @@ export type NotificationPresentation = {
 
 export type TranslateFn = (key: string, params?: Record<string, string | number>) => string;
 
+function getExportTypeLabel(exportType: unknown, t: TranslateFn): string {
+  if (typeof exportType === "string" && exportType.trim().length > 0) {
+    const key = `notifications.exportTypes.${exportType}`;
+    const localized = t(key);
+    if (localized && localized !== key) {
+      return localized;
+    }
+  }
+  return String(exportType ?? "");
+}
+
 /**
  * Resolves localized presentation (title, message, CTA label, and route) for a structured notification.
  * Uses structured params only, rendering text only (no HTML or dangerouslySetInnerHTML).
@@ -35,16 +46,18 @@ export function resolveNotificationPresentation(
       break;
     }
     case "EXPORT_COMPLETED": {
+      const exportTypeLabel = getExportTypeLabel(contentParams?.exportType, t);
       title = t("notifications.types.EXPORT_COMPLETED.title");
       message = t("notifications.types.EXPORT_COMPLETED.message", {
-        exportType: String(contentParams?.exportType ?? ""),
+        exportType: exportTypeLabel,
       });
       break;
     }
     case "EXPORT_FAILED": {
+      const exportTypeLabel = getExportTypeLabel(contentParams?.exportType, t);
       title = t("notifications.types.EXPORT_FAILED.title");
       message = t("notifications.types.EXPORT_FAILED.message", {
-        exportType: String(contentParams?.exportType ?? ""),
+        exportType: exportTypeLabel,
       });
       break;
     }

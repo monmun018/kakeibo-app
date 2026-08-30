@@ -92,7 +92,7 @@ describe("Notification Action Resolver", () => {
     ).toBeNull();
   });
 
-  it("maps VIEW_EXPORT_JOB with BACKUP to /tools/backup and other types to /tools/export", () => {
+  it("maps VIEW_EXPORT_JOB with BACKUP to /tools/backup and TRANSACTIONS to /tools/export when valid UUID", () => {
     expect(
       resolveNotificationAction({
         actionType: "VIEW_EXPORT_JOB",
@@ -106,6 +106,29 @@ describe("Notification Action Resolver", () => {
         actionParams: { exportJobId: validExportJobId, exportType: "TRANSACTIONS" },
       }),
     ).toBe("/tools/export");
+  });
+
+  it("returns null for VIEW_EXPORT_JOB when exportType is missing, unknown, or arbitrary", () => {
+    expect(
+      resolveNotificationAction({
+        actionType: "VIEW_EXPORT_JOB",
+        actionParams: { exportJobId: validExportJobId },
+      }),
+    ).toBeNull();
+
+    expect(
+      resolveNotificationAction({
+        actionType: "VIEW_EXPORT_JOB",
+        actionParams: { exportJobId: validExportJobId, exportType: "CUSTOM_EXPORT" },
+      }),
+    ).toBeNull();
+
+    expect(
+      resolveNotificationAction({
+        actionType: "VIEW_EXPORT_JOB",
+        actionParams: { exportJobId: validExportJobId, exportType: "/arbitrary/route" },
+      }),
+    ).toBeNull();
   });
 
   it("returns null for VIEW_EXPORT_JOB when exportJobId is invalid", () => {
@@ -186,53 +209,140 @@ describe("Notification Presentation Resolver", () => {
     },
   );
 
-  it.each(locales)(
-    "resolves parameterized message for EXPORT_COMPLETED and EXPORT_FAILED in %s",
-    (locale) => {
-      const t = (key: string, params?: Record<string, string | number>) =>
-        translate(locale, key, params);
+  it("resolves genuinely localized export type messages and labels in English", () => {
+    const t = (key: string, params?: Record<string, string | number>) =>
+      translate("en", key, params);
 
-      const completed = resolveNotificationPresentation(
-        {
-          type: "EXPORT_COMPLETED",
-          contentParams: {
-            exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
-            exportType: "BACKUP",
-          },
-          actionType: "VIEW_EXPORT_JOB",
-          actionParams: {
-            exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
-            exportType: "BACKUP",
-          },
+    const completedBackup = resolveNotificationPresentation(
+      {
+        type: "EXPORT_COMPLETED",
+        contentParams: {
+          exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
+          exportType: "BACKUP",
         },
-        t,
-      );
-
-      expect(completed.title).toBeTruthy();
-      expect(completed.message).toContain("BACKUP");
-      expect(completed.actionUrl).toBe("/tools/backup");
-
-      const failed = resolveNotificationPresentation(
-        {
-          type: "EXPORT_FAILED",
-          contentParams: {
-            exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
-            exportType: "TRANSACTIONS",
-          },
-          actionType: "VIEW_EXPORT_JOB",
-          actionParams: {
-            exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
-            exportType: "TRANSACTIONS",
-          },
+        actionType: "VIEW_EXPORT_JOB",
+        actionParams: {
+          exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
+          exportType: "BACKUP",
         },
-        t,
-      );
+      },
+      t,
+    );
+    expect(completedBackup.title).toBe("Export completed");
+    expect(completedBackup.message).toBe("Backup export is ready for download.");
+    expect(completedBackup.actionLabel).toBe("View backup");
+    expect(completedBackup.actionUrl).toBe("/tools/backup");
 
-      expect(failed.title).toBeTruthy();
-      expect(failed.message).toContain("TRANSACTIONS");
-      expect(failed.actionUrl).toBe("/tools/export");
-    },
-  );
+    const failedTransactions = resolveNotificationPresentation(
+      {
+        type: "EXPORT_FAILED",
+        contentParams: {
+          exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
+          exportType: "TRANSACTIONS",
+        },
+        actionType: "VIEW_EXPORT_JOB",
+        actionParams: {
+          exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
+          exportType: "TRANSACTIONS",
+        },
+      },
+      t,
+    );
+    expect(failedTransactions.title).toBe("Export failed");
+    expect(failedTransactions.message).toBe("Failed to export Transactions.");
+    expect(failedTransactions.actionLabel).toBe("View export");
+    expect(failedTransactions.actionUrl).toBe("/tools/export");
+  });
+
+  it("resolves genuinely localized export type messages and labels in Japanese", () => {
+    const t = (key: string, params?: Record<string, string | number>) =>
+      translate("ja", key, params);
+
+    const completedBackup = resolveNotificationPresentation(
+      {
+        type: "EXPORT_COMPLETED",
+        contentParams: {
+          exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
+          exportType: "BACKUP",
+        },
+        actionType: "VIEW_EXPORT_JOB",
+        actionParams: {
+          exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
+          exportType: "BACKUP",
+        },
+      },
+      t,
+    );
+    expect(completedBackup.title).toBe("エクスポート完了");
+    expect(completedBackup.message).toBe("バックアップのエクスポートが完了しました。");
+    expect(completedBackup.actionLabel).toBe("バックアップを表示");
+    expect(completedBackup.actionUrl).toBe("/tools/backup");
+
+    const failedTransactions = resolveNotificationPresentation(
+      {
+        type: "EXPORT_FAILED",
+        contentParams: {
+          exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
+          exportType: "TRANSACTIONS",
+        },
+        actionType: "VIEW_EXPORT_JOB",
+        actionParams: {
+          exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
+          exportType: "TRANSACTIONS",
+        },
+      },
+      t,
+    );
+    expect(failedTransactions.title).toBe("エクスポート失敗");
+    expect(failedTransactions.message).toBe("取引履歴のエクスポートに失敗しました。");
+    expect(failedTransactions.actionLabel).toBe("エクスポートを表示");
+    expect(failedTransactions.actionUrl).toBe("/tools/export");
+  });
+
+  it("resolves genuinely localized export type messages and labels in Vietnamese", () => {
+    const t = (key: string, params?: Record<string, string | number>) =>
+      translate("vi", key, params);
+
+    const completedBackup = resolveNotificationPresentation(
+      {
+        type: "EXPORT_COMPLETED",
+        contentParams: {
+          exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
+          exportType: "BACKUP",
+        },
+        actionType: "VIEW_EXPORT_JOB",
+        actionParams: {
+          exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
+          exportType: "BACKUP",
+        },
+      },
+      t,
+    );
+    expect(completedBackup.title).toBe("Xuất dữ liệu hoàn tất");
+    expect(completedBackup.message).toBe("Tệp xuất bản sao lưu đã sẵn sàng để tải xuống.");
+    expect(completedBackup.actionLabel).toBe("Xem bản sao lưu");
+    expect(completedBackup.actionUrl).toBe("/tools/backup");
+
+    const failedTransactions = resolveNotificationPresentation(
+      {
+        type: "EXPORT_FAILED",
+        contentParams: {
+          exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
+          exportType: "TRANSACTIONS",
+        },
+        actionType: "VIEW_EXPORT_JOB",
+        actionParams: {
+          exportJobId: "98765432-10fe-dcba-9876-543210fedcba",
+          exportType: "TRANSACTIONS",
+        },
+      },
+      t,
+    );
+    expect(failedTransactions.title).toBe("Xuất dữ liệu thất bại");
+    expect(failedTransactions.message).toBe("Không thể xuất tệp giao dịch.");
+    expect(failedTransactions.actionLabel).toBe("Xem tệp xuất");
+    expect(failedTransactions.actionUrl).toBe("/tools/export");
+  });
 
   it.each(locales)(
     "resolves 80%% warning and 100%% threshold titles and month/threshold message for BUDGET_THRESHOLD_REACHED in %s",

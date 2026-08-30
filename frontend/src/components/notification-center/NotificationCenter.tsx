@@ -15,7 +15,8 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "../i18n-provider";
 import { resolveNotificationPresentation } from "../../features/notifications/presentation";
 import type {
@@ -25,6 +26,7 @@ import type {
   NotificationType,
 } from "../../features/notifications/model";
 import {
+  notificationKeys,
   useDismissAllNotificationsMutation,
   useDismissNotificationMutation,
   useMarkAllNotificationsAsReadMutation,
@@ -107,10 +109,26 @@ function CategoryBadge({
   );
 }
 
+type FailedAction =
+  | { type: "MARK_READ"; id: string }
+  | { type: "MARK_ALL_READ" }
+  | { type: "DISMISS"; id: string }
+  | { type: "DISMISS_ALL" };
+
 export function NotificationCenter() {
   const { t } = useI18n();
+  const queryClient = useQueryClient();
   const { isOpen, setIsOpen, unreadCount } = useNotificationCenter();
   const [filter, setFilter] = useState<NotificationFilter>("ALL");
+  const [actionError, setActionError] = useState<FailedAction | null>(null);
+
+  const prevIsOpenRef = useRef(isOpen);
+  useEffect(() => {
+    if (isOpen && !prevIsOpenRef.current) {
+      queryClient.invalidateQueries({ queryKey: notificationKeys.list(filter) });
+    }
+    prevIsOpenRef.current = isOpen;
+  }, [isOpen, filter, queryClient]);
 
   const {
     data: listData,
@@ -126,6 +144,58 @@ export function NotificationCenter() {
   const markAllReadMutation = useMarkAllNotificationsAsReadMutation();
   const dismissMutation = useDismissNotificationMutation();
   const dismissAllMutation = useDismissAllNotificationsMutation();
+
+  const handleMarkRead = useCallback(
+    (id: string) => {
+      markReadMutation.mutate(id, {
+        onSuccess: () => setActionError(null),
+        onError: () => setActionError({ type: "MARK_READ", id }),
+      });
+    },
+    [markReadMutation],
+  );
+
+  const handleMarkAllRead = useCallback(() => {
+    markAllReadMutation.mutate(undefined, {
+      onSuccess: () => setActionError(null),
+      onError: () => setActionError({ type: "MARK_ALL_READ" }),
+    });
+  }, [markAllReadMutation]);
+
+  const handleDismiss = useCallback(
+    (id: string) => {
+      dismissMutation.mutate(id, {
+        onSuccess: () => setActionError(null),
+        onError: () => setActionError({ type: "DISMISS", id }),
+      });
+    },
+    [dismissMutation],
+  );
+
+  const handleDismissAll = useCallback(() => {
+    dismissAllMutation.mutate(undefined, {
+      onSuccess: () => setActionError(null),
+      onError: () => setActionError({ type: "DISMISS_ALL" }),
+    });
+  }, [dismissAllMutation]);
+
+  const handleRetryAction = useCallback(() => {
+    if (!actionError) return;
+    switch (actionError.type) {
+      case "MARK_READ":
+        handleMarkRead(actionError.id);
+        break;
+      case "MARK_ALL_READ":
+        handleMarkAllRead();
+        break;
+      case "DISMISS":
+        handleDismiss(actionError.id);
+        break;
+      case "DISMISS_ALL":
+        handleDismissAll();
+        break;
+    }
+  }, [actionError, handleMarkRead, handleMarkAllRead, handleDismiss, handleDismissAll]);
 
   const notifications = useMemo<Notification[]>(
     () => listData?.pages.flatMap((page) => page.items) ?? [],
@@ -173,7 +243,7 @@ export function NotificationCenter() {
               {unreadCount > 0 ? (
                 <button
                   type="button"
-                  onClick={() => markAllReadMutation.mutate()}
+                  onClick={handleMarkAllRead}
                   disabled={markAllReadMutation.isPending}
                   aria-busy={markAllReadMutation.isPending ? "true" : undefined}
                   aria-label={t("notifications.markAllRead") || "Mark all read"}
@@ -190,7 +260,7 @@ export function NotificationCenter() {
               {notifications.length > 0 ? (
                 <button
                   type="button"
-                  onClick={() => dismissAllMutation.mutate()}
+                  onClick={handleDismissAll}
                   disabled={dismissAllMutation.isPending}
                   aria-busy={dismissAllMutation.isPending ? "true" : undefined}
                   aria-label={t("notifications.clearAll") || "Clear all"}
@@ -263,6 +333,34 @@ export function NotificationCenter() {
 
           {/* Drawer Body */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {/* Drawer-Attached Action Error Recovery Region */}
+            {actionError ? (
+              <div
+                role="alert"
+                data-testid="notification-action-error"
+                className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] p-3 text-xs text-[var(--color-error-700)] shadow-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertTriangle
+                    className="h-4 w-4 shrink-0 text-[var(--color-error-600)]"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate font-medium">
+                    {t("notifications.actionErrorDescription") ||
+                      t("notifications.actionErrorTitle") ||
+                      "There was a problem updating notifications. Please try again."}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRetryAction}
+                  className="inline-flex h-8 shrink-0 items-center justify-center rounded-xl bg-[var(--color-surface-default)] px-3 text-xs font-semibold text-[var(--color-error-700)] shadow-2xs ring-1 ring-[var(--color-error-200)] transition hover:bg-[var(--color-error-50)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                >
+                  {t("notifications.retry") || "Retry"}
+                </button>
+              </div>
+            ) : null}
+
             {/* Loading / Skeleton State */}
             {isLoading && notifications.length === 0 ? (
               <div data-testid="notification-skeleton" className="space-y-3">
@@ -363,7 +461,7 @@ export function NotificationCenter() {
                             <Link
                               href={presentation.actionUrl}
                               onClick={() => {
-                                markReadMutation.mutate(item.id);
+                                handleMarkRead(item.id);
                                 setIsOpen(false);
                               }}
                               className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--color-surface-default)] px-3 py-1.5 text-xs font-semibold text-[var(--color-primary-700)] shadow-2xs ring-1 ring-[var(--color-border-default)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
@@ -384,7 +482,7 @@ export function NotificationCenter() {
                         {!item.read ? (
                           <button
                             type="button"
-                            onClick={() => markReadMutation.mutate(item.id)}
+                            onClick={() => handleMarkRead(item.id)}
                             disabled={isItemMarkingRead}
                             aria-busy={isItemMarkingRead ? "true" : undefined}
                             aria-label={
@@ -400,7 +498,7 @@ export function NotificationCenter() {
 
                         <button
                           type="button"
-                          onClick={() => dismissMutation.mutate(item.id)}
+                          onClick={() => handleDismiss(item.id)}
                           disabled={isItemDismissing}
                           aria-busy={isItemDismissing ? "true" : undefined}
                           aria-label={

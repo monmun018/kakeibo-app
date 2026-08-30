@@ -51,6 +51,12 @@ export const translations: Record<Locale, Record<string, any>> = {
       loading: "Loading...",
       errorTitle: "Unable to load notifications",
       errorDescription: "There was a problem loading your notification inbox.",
+      actionErrorTitle: "Action failed",
+      actionErrorDescription: "There was a problem updating notifications. Please try again.",
+      exportTypes: {
+        BACKUP: "Backup",
+        TRANSACTIONS: "Transactions",
+      },
       actions: {
         REVIEW_RECEIPT: "Review receipt",
         REVIEW_MAIL_IMPORT: "Review candidate",
@@ -1403,6 +1409,12 @@ export const translations: Record<Locale, Record<string, any>> = {
       loading: "読み込み中...",
       errorTitle: "通知を読み込めません",
       errorDescription: "通知の読み込み中に問題が発生しました。",
+      actionErrorTitle: "操作を実行できませんでした",
+      actionErrorDescription: "通知の更新中に問題が発生しました。もう一度お試しください。",
+      exportTypes: {
+        BACKUP: "バックアップ",
+        TRANSACTIONS: "取引履歴",
+      },
       actions: {
         REVIEW_RECEIPT: "レシートを確認",
         REVIEW_MAIL_IMPORT: "取込候補を確認",
@@ -2753,6 +2765,12 @@ export const translations: Record<Locale, Record<string, any>> = {
       loading: "Đang tải...",
       errorTitle: "Không thể tải thông báo",
       errorDescription: "Đã xảy ra lỗi khi tải hộp thư thông báo.",
+      actionErrorTitle: "Không thể thực hiện thao tác",
+      actionErrorDescription: "Đã xảy ra lỗi khi cập nhật thông báo. Vui lòng thử lại.",
+      exportTypes: {
+        BACKUP: "bản sao lưu",
+        TRANSACTIONS: "giao dịch",
+      },
       actions: {
         REVIEW_RECEIPT: "Kiểm tra hóa đơn",
         REVIEW_MAIL_IMPORT: "Kiểm tra giao dịch",

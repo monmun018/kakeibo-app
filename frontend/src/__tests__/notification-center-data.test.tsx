@@ -5,6 +5,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import { NotificationBell } from "../components/notification-center/NotificationBell";
+import { NotificationCenter } from "../components/notification-center/NotificationCenter";
 import {
   NotificationCenterProvider,
   useNotificationCenter,
@@ -628,15 +629,17 @@ describe("Notification Server State & Queries", () => {
   });
 
   describe("NotificationCenterProvider integration", () => {
-    it("provides unread count from server state and exposes drawer toggle without mock data", async () => {
+    it("provides unread count from server state and exposes drawer toggle without list queries or legacy state", async () => {
       getUnreadCountSpy.mockResolvedValue({ count: 5 });
 
       function TestConsumer() {
-        const { unreadCount, isOpen, toggleOpen } = useNotificationCenter();
+        const contextValue = useNotificationCenter();
+        const { unreadCount, isOpen, toggleOpen } = contextValue;
         return (
           <div>
             <span data-testid="unread-count">{unreadCount}</span>
             <span data-testid="is-open">{isOpen ? "open" : "closed"}</span>
+            <span data-testid="keys">{Object.keys(contextValue).sort().join(",")}</span>
             <button type="button" onClick={toggleOpen}>
               Toggle
             </button>
@@ -650,28 +653,19 @@ describe("Notification Server State & Queries", () => {
         expect(screen.getByTestId("unread-count").textContent).toBe("5");
       });
       expect(screen.getByTestId("is-open").textContent).toBe("closed");
+      // Verify provider context contains ONLY the expected fields
+      expect(screen.getByTestId("keys").textContent).toBe("isOpen,setIsOpen,toggleOpen,unreadCount");
+
+      // Provider mount/render must never invoke listNotifications
+      expect(listNotificationsSpy).not.toHaveBeenCalled();
 
       const user = userEvent.setup();
       await user.click(screen.getByRole("button", { name: "Toggle" }));
       expect(screen.getByTestId("is-open").textContent).toBe("open");
+      expect(listNotificationsSpy).not.toHaveBeenCalled();
     });
 
-    it("invalidates and refetches ALL list every time the drawer is opened even when data is fresh in cache", async () => {
-      function TestConsumer() {
-        const { isOpen, setIsOpen } = useNotificationCenter();
-        return (
-          <div>
-            <span data-testid="is-open">{isOpen ? "open" : "closed"}</span>
-            <button type="button" onClick={() => setIsOpen(true)}>
-              Open
-            </button>
-            <button type="button" onClick={() => setIsOpen(false)}>
-              Close
-            </button>
-          </div>
-        );
-      }
-
+    it("invalidates and refetches active filter list every time the drawer is opened even when data is fresh in cache", async () => {
       // Set staleTime to 60s so cache data is treated as fresh
       queryClient.setDefaultOptions({
         queries: {
@@ -692,26 +686,34 @@ describe("Notification Server State & Queries", () => {
         pageParams: [0],
       });
 
-      render(<TestConsumer />, { wrapper: createWrapper(queryClient) });
+      render(
+        <div>
+          <NotificationBell />
+          <NotificationCenter />
+        </div>,
+        { wrapper: createWrapper(queryClient) },
+      );
 
       expect(listNotificationsSpy).toHaveBeenCalledTimes(0);
 
       const user = userEvent.setup();
       // First open: must fetch from server
-      await user.click(screen.getByRole("button", { name: "Open" }));
-      expect(screen.getByTestId("is-open").textContent).toBe("open");
+      await user.click(await screen.findByRole("button", { name: /notifications/i }));
+      await screen.findByRole("dialog");
 
       await waitFor(() => {
         expect(listNotificationsSpy).toHaveBeenCalledTimes(1);
       });
 
       // Close drawer
-      await user.click(screen.getByRole("button", { name: "Close" }));
-      expect(screen.getByTestId("is-open").textContent).toBe("closed");
+      await user.click(screen.getByRole("button", { name: /close/i }));
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      });
 
       // Reopen drawer: must explicitly refetch from server even though data is fresh in cache
-      await user.click(screen.getByRole("button", { name: "Open" }));
-      expect(screen.getByTestId("is-open").textContent).toBe("open");
+      await user.click(await screen.findByRole("button", { name: /notifications/i }));
+      await screen.findByRole("dialog");
 
       await waitFor(() => {
         expect(listNotificationsSpy).toHaveBeenCalledTimes(2);
@@ -721,30 +723,15 @@ describe("Notification Server State & Queries", () => {
     it("performs one logical refresh per closed-to-open transition without duplicate Strict Mode side effects", async () => {
       const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
 
-      function StrictTestConsumer() {
-        const { isOpen, setIsOpen } = useNotificationCenter();
-        return (
-          <div>
-            <span data-testid="is-open">{isOpen ? "open" : "closed"}</span>
-            <button type="button" onClick={() => setIsOpen((prev) => !prev)}>
-              Toggle
-            </button>
-            <button type="button" onClick={() => setIsOpen(true)}>
-              Open
-            </button>
-            <button type="button" onClick={() => setIsOpen(false)}>
-              Close
-            </button>
-          </div>
-        );
-      }
-
       render(
         <React.StrictMode>
           <QueryClientProvider client={queryClient}>
             <I18nProvider>
               <NotificationCenterProvider>
-                <StrictTestConsumer />
+                <div>
+                  <NotificationBell />
+                  <NotificationCenter />
+                </div>
               </NotificationCenterProvider>
             </I18nProvider>
           </QueryClientProvider>
@@ -756,8 +743,8 @@ describe("Notification Server State & Queries", () => {
       const user = userEvent.setup();
 
       // Open drawer (closed -> open)
-      await user.click(screen.getByRole("button", { name: "Open" }));
-      expect(screen.getByTestId("is-open").textContent).toBe("open");
+      await user.click(await screen.findByRole("button", { name: /notifications/i }));
+      await screen.findByRole("dialog");
 
       // In Strict Mode, updater functions run twice, but effect-driven invalidation must only run ONCE per transition
       expect(invalidateSpy).toHaveBeenCalledTimes(1);
@@ -765,18 +752,16 @@ describe("Notification Server State & Queries", () => {
         queryKey: notificationKeys.list("ALL"),
       });
 
-      // Clicking Open again while already open should NOT trigger another invalidation
-      await user.click(screen.getByRole("button", { name: "Open" }));
-      expect(invalidateSpy).toHaveBeenCalledTimes(1);
-
       // Close drawer (open -> closed)
-      await user.click(screen.getByRole("button", { name: "Close" }));
-      expect(screen.getByTestId("is-open").textContent).toBe("closed");
+      await user.click(screen.getByRole("button", { name: /close/i }));
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      });
       expect(invalidateSpy).toHaveBeenCalledTimes(1);
 
       // Reopen drawer (closed -> open transition)
-      await user.click(screen.getByRole("button", { name: "Toggle" }));
-      expect(screen.getByTestId("is-open").textContent).toBe("open");
+      await user.click(await screen.findByRole("button", { name: /notifications/i }));
+      await screen.findByRole("dialog");
       expect(invalidateSpy).toHaveBeenCalledTimes(2);
     });
   });
