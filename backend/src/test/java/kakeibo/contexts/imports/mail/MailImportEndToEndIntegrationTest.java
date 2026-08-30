@@ -365,7 +365,16 @@ class MailImportEndToEndIntegrationTest {
             new JpaTransactionSourceRepository(transactions, sourceMetadata),
             new JpaAccountBalanceUpdater(accounts),
             new JpaTransactionCommandLog(commands),
-            event -> {},
+            new kakeibo.contexts.ledger.transaction.application.TransactionEvents() {
+              @Override
+              public void append(
+                  kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1 event) {}
+
+              @Override
+              public void append(
+                  kakeibo.contexts.ledger.transaction.application.TransactionBudgetImpactChangedV1
+                      event) {}
+            },
             java.time.Clock.systemUTC(),
             new UuidGenerator());
     return new MailCandidateCommandService(

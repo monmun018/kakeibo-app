@@ -280,4 +280,22 @@ class ArchitectureRulesTest {
           .should()
           .dependOnClassesThat()
           .resideInAPackage("kakeibo.contexts.identity.auth.application..");
+
+  @ArchTest
+  static final ArchRule budget_does_not_depend_on_notifications =
+      noClasses()
+          .that()
+          .resideInAPackage("kakeibo.contexts.ledger.budget..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("kakeibo.contexts.notifications..");
+
+  @ArchTest
+  static final ArchRule ledger_does_not_depend_on_notifications =
+      noClasses()
+          .that()
+          .resideInAPackage("kakeibo.contexts.ledger..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("kakeibo.contexts.notifications..");
 }
