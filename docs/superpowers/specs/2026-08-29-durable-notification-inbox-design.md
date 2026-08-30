@@ -125,8 +125,8 @@ The authenticated HTTP contract is:
 - `GET /notifications/unread-count`
 - `PATCH /notifications/{id}/read`
 - `POST /notifications/read-all`
-- `DELETE /notifications/{id}`
-- `DELETE /notifications`
+- `POST /notifications/{id}/dismiss`
+- `POST /notifications/dismiss-all`
 
 List results use the repository's page response shape and order newest first. Page size has a conservative upper bound. `ALERTS` includes high-priority notifications and budget alerts. The unread count excludes read and dismissed rows.
 
@@ -220,7 +220,7 @@ Verification before review runs focused tests first, then backend tests and Spot
 
 ## Migration and rollout
 
-The migration creates an empty inbox table; it does not migrate or seed browser mock data. On deployment, existing `localStorage` rows are ignored and the old storage key is removed best-effort by the frontend once, preventing stale mock data from returning if an older bundle is loaded later.
+The migration creates an empty inbox table; it does not migrate or seed browser mock data. Existing `localStorage` rows are ignored. New notification code never reads or writes the legacy key, so durable server state is the only inbox source of truth.
 
 Consumers and producers ship in the same application release. Because consumers are idempotent and the table starts empty, redelivered outbox messages can safely populate the inbox. No compatibility bridge writes to both local storage and PostgreSQL.
 
