@@ -1,73 +1,76 @@
+// Format numeric part using Intl.NumberFormat to get comma separators
+function formatNumber(num: number, useFraction: boolean): string {
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: useFraction ? 1 : 0,
+    maximumFractionDigits: useFraction ? 1 : 0,
+  }).format(num);
+}
+
+function formatMetricUnits(absValue: number, prefix: string = ""): string {
+  if (absValue < 1000) {
+    const rounded = Math.round(absValue);
+    if (rounded >= 1000) return `${prefix}1K`;
+    return `${prefix}${new Intl.NumberFormat("en-US").format(rounded)}`;
+  }
+  if (absValue < 1_000_000) {
+    const val = absValue / 1000;
+    const rounded = Math.round(val * 10) / 10;
+    if (rounded >= 1000) return `${prefix}1M`;
+    return `${prefix}${formatNumber(rounded, !Number.isInteger(rounded))}K`;
+  }
+  if (absValue < 1_000_000_000) {
+    const val = absValue / 1_000_000;
+    const rounded = Math.round(val * 10) / 10;
+    if (rounded >= 1000) return `${prefix}1B`;
+    return `${prefix}${formatNumber(rounded, !Number.isInteger(rounded))}M`;
+  }
+  const val = absValue / 1_000_000_000;
+  const rounded = Math.round(val * 10) / 10;
+  return `${prefix}${formatNumber(rounded, !Number.isInteger(rounded))}B`;
+}
+
 export function formatCompactCurrency(value: number, currency?: string): string {
   const absValue = Math.abs(value);
   const isJPY = currency === "JPY";
   const isVND = currency === "VND";
   const isUSD = currency === "USD";
 
-  // Format numeric part using Intl.NumberFormat to get comma separators
-  const formatNumber = (num: number, useFraction: boolean) => {
-    return new Intl.NumberFormat("en-US", {
-      minimumFractionDigits: useFraction ? 1 : 0,
-      maximumFractionDigits: useFraction ? 1 : 0,
-    }).format(num);
-  };
-
   if (isJPY) {
     if (absValue < 10000) {
-      return `¥${formatNumber(absValue, false)}`;
+      const rounded = Math.round(absValue);
+      if (rounded >= 10000) return "¥1万";
+      return `¥${formatNumber(rounded, false)}`;
     }
-    if (absValue < 100000000) {
+    if (absValue < 100_000_000) {
       const val = absValue / 10000;
-      return `¥${formatNumber(val, !Number.isInteger(val))}万`;
+      const rounded = Math.round(val * 10) / 10;
+      if (rounded >= 10000) return "¥1億";
+      return `¥${formatNumber(rounded, !Number.isInteger(rounded))}万`;
     }
-    const val = absValue / 100000000;
-    return `¥${formatNumber(val, !Number.isInteger(val))}億`;
+    const val = absValue / 100_000_000;
+    const rounded = Math.round(val * 10) / 10;
+    return `¥${formatNumber(rounded, !Number.isInteger(rounded))}億`;
   }
 
   if (isVND) {
-    if (absValue < 1000) {
-      return formatNumber(absValue, false); // No symbol for VND
-    }
-    if (absValue < 1000000) {
-      const val = absValue / 1000;
-      return `${formatNumber(val, !Number.isInteger(val))}K`;
-    }
-    if (absValue < 1000000000) {
-      const val = absValue / 1000000;
-      return `${formatNumber(val, !Number.isInteger(val))}M`;
-    }
-    const val = absValue / 1000000000;
-    return `${formatNumber(val, !Number.isInteger(val))}B`;
+    return formatMetricUnits(absValue, "");
   }
 
   if (isUSD) {
     if (absValue < 1000) {
-      return `$${formatNumber(absValue, false)}`;
+      if (Number.isInteger(absValue)) {
+        const rounded = Math.round(absValue);
+        if (rounded >= 1000) return "$1K";
+        return `$${formatNumber(rounded, false)}`;
+      }
+      const rounded = Math.round(absValue * 100) / 100;
+      if (rounded >= 1000) return "$1K";
+      return `$${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(rounded)}`;
     }
-    if (absValue < 1000000) {
-      const val = absValue / 1000;
-      return `$${formatNumber(val, !Number.isInteger(val))}K`;
-    }
-    if (absValue < 1000000000) {
-      const val = absValue / 1000000;
-      return `$${formatNumber(val, !Number.isInteger(val))}M`;
-    }
-    const val = absValue / 1000000000;
-    return `$${formatNumber(val, !Number.isInteger(val))}B`;
+    return formatMetricUnits(absValue, "$");
   }
 
   // Generic case (no currency or unknown)
-  if (absValue < 1000) {
-    return formatNumber(absValue, false);
-  }
-  if (absValue < 1000000) {
-    const val = absValue / 1000;
-    return `${formatNumber(val, !Number.isInteger(val))}K`;
-  }
-  if (absValue < 1000000000) {
-    const val = absValue / 1000000;
-    return `${formatNumber(val, !Number.isInteger(val))}M`;
-  }
-  const val = absValue / 1000000000;
-  return `${formatNumber(val, !Number.isInteger(val))}B`;
+  return formatMetricUnits(absValue, "");
 }
+

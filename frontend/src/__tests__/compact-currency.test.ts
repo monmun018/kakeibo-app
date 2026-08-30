@@ -42,9 +42,15 @@ describe("formatCompactCurrency", () => {
   });
 
   describe("USD", () => {
-    it("formats values below 1,000", () => {
+    it("formats values below 1,000 without cents", () => {
       expect(formatCompactCurrency(500, "USD")).toBe("$500");
       expect(formatCompactCurrency(980, "USD")).toBe("$980");
+    });
+
+    it("preserves cents for values below 1,000", () => {
+      expect(formatCompactCurrency(12.5, "USD")).toBe("$12.50");
+      expect(formatCompactCurrency(999.99, "USD")).toBe("$999.99");
+      expect(formatCompactCurrency(0.5, "USD")).toBe("$0.50");
     });
     
     it("formats values at or above 1,000", () => {
@@ -74,6 +80,36 @@ describe("formatCompactCurrency", () => {
     });
   });
 
+  describe("Boundary rollover promotions", () => {
+    it("promotes USD values rounding to next unit", () => {
+      expect(formatCompactCurrency(999.996, "USD")).toBe("$1K");
+      expect(formatCompactCurrency(999900, "USD")).toBe("$999.9K");
+      expect(formatCompactCurrency(999999, "USD")).toBe("$1M");
+      expect(formatCompactCurrency(999999000, "USD")).toBe("$1B");
+    });
+
+    it("promotes JPY values rounding to next unit", () => {
+      expect(formatCompactCurrency(9999.6, "JPY")).toBe("¥1万");
+      expect(formatCompactCurrency(99990000, "JPY")).toBe("¥9,999万");
+      expect(formatCompactCurrency(99999900, "JPY")).toBe("¥1億");
+    });
+
+    it("promotes VND values rounding to next unit", () => {
+      expect(formatCompactCurrency(999.6, "VND")).toBe("1K");
+      expect(formatCompactCurrency(999900, "VND")).toBe("999.9K");
+      expect(formatCompactCurrency(999999, "VND")).toBe("1M");
+      expect(formatCompactCurrency(999999000, "VND")).toBe("1B");
+    });
+
+    it("promotes Generic values rounding to next unit", () => {
+      expect(formatCompactCurrency(999.6)).toBe("1K");
+      expect(formatCompactCurrency(999900)).toBe("999.9K");
+      expect(formatCompactCurrency(999999)).toBe("1M");
+      expect(formatCompactCurrency(999999000)).toBe("1B");
+    });
+  });
+
+
   describe("Edge cases", () => {
     it("handles 0", () => {
       expect(formatCompactCurrency(0, "JPY")).toBe("¥0");
@@ -85,6 +121,8 @@ describe("formatCompactCurrency", () => {
     it("uses absolute values (ignores negative signs)", () => {
       expect(formatCompactCurrency(-4800, "JPY")).toBe("¥4,800");
       expect(formatCompactCurrency(-1500, "USD")).toBe("$1.5K");
+      expect(formatCompactCurrency(-12.5, "USD")).toBe("$12.50");
     });
   });
 });
+
