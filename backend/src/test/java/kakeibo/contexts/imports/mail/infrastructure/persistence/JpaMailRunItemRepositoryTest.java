@@ -1,8 +1,10 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -65,7 +67,8 @@ class JpaMailRunItemRepositoryTest {
 
   @BeforeEach
   void setUp() {
-    when(transactionManager.getTransaction(any(TransactionDefinition.class)))
+    lenient()
+        .when(transactionManager.getTransaction(any(TransactionDefinition.class)))
         .thenReturn(new SimpleTransactionStatus());
 
     repository =
@@ -80,6 +83,42 @@ class JpaMailRunItemRepositoryTest {
             uuidGenerator,
             FIXED_CLOCK);
     repository.initializeTransactionTemplate();
+  }
+
+  @Test
+  void constructorRejectsNullMailCandidateEvents() {
+    assertThatThrownBy(
+            () ->
+                new JpaMailRunItemRepository(
+                    runs,
+                    items,
+                    messages,
+                    candidates,
+                    transactionManager,
+                    objectMapper,
+                    null,
+                    uuidGenerator,
+                    FIXED_CLOCK))
+        .isInstanceOf(NullPointerException.class)
+        .hasMessageContaining("mailCandidateEvents must not be null");
+  }
+
+  @Test
+  void constructorRejectsNullUuidGenerator() {
+    assertThatThrownBy(
+            () ->
+                new JpaMailRunItemRepository(
+                    runs,
+                    items,
+                    messages,
+                    candidates,
+                    transactionManager,
+                    objectMapper,
+                    mailCandidateEvents,
+                    null,
+                    FIXED_CLOCK))
+        .isInstanceOf(NullPointerException.class)
+        .hasMessageContaining("uuidGenerator must not be null");
   }
 
   @Test

@@ -38,6 +38,8 @@ import kakeibo.contexts.imports.mail.domain.run.MailImportRange;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
 import kakeibo.contexts.imports.mail.infrastructure.messaging.MailImportEventOutboxAdapter;
 import kakeibo.contexts.imports.mail.infrastructure.messaging.MailImportMessagingProperties;
+import kakeibo.contexts.imports.mail.infrastructure.messaging.OutboxMailCandidateEvents;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,6 +79,8 @@ import tools.jackson.databind.ObjectMapper;
   JpaMailCandidateQueryRepository.class,
   MailImportEventOutboxAdapter.class,
   MailImportMessagingProperties.class,
+  OutboxMailCandidateEvents.class,
+  UuidGenerator.class,
   JpaMailRunRepositoryIntegrationTest.JsonConfiguration.class
 })
 class JpaMailRunRepositoryIntegrationTest {
@@ -145,12 +149,25 @@ class JpaMailRunRepositoryIntegrationTest {
         .isEqualTo(RecordOutcomeResult.RECORDED_DUPLICATE_EVENT);
 
     assertThat(candidatesFor(userId)).hasSize(1);
+    MailImportCandidateEntity savedCandidate = candidatesFor(userId).getFirst();
     assertThat(runItems.countByRunId(secondSlice.runId())).isEqualTo(1);
     assertThat(messages.findByUserIdAndMessageFingerprint(userId, fingerprint("a"))).isPresent();
     assertThat(messages.findByUserIdAndMessageFingerprint(userId, fingerprint("b"))).isPresent();
     assertThat(runItems.findAll())
         .extracting(MailImportRunItemEntity::getOutcome)
         .contains(MessageOutcome.EXISTING_PENDING.name());
+    assertThat(
+            outboxEvents.findAll().stream()
+                .filter(event -> savedCandidate.getId().equals(event.getAggregateId())))
+        .singleElement()
+        .satisfies(
+            event -> {
+              assertThat(event.getRoutingKey()).isEqualTo("mail.candidate.ready.v1");
+              assertThat(event.getEventType()).isEqualTo("MailImportCandidateReady");
+              assertThat(event.getEventVersion()).isEqualTo(1);
+              assertThat(event.getUserId()).isEqualTo(userId);
+              assertThat(event.getStatus()).isEqualTo("PENDING");
+            });
   }
 
   @Test

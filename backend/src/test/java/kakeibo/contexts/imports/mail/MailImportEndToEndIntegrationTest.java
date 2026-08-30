@@ -31,6 +31,7 @@ import kakeibo.contexts.imports.mail.application.port.MailImportProvider;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.ProviderProbeResult;
 import kakeibo.contexts.imports.mail.application.port.ProviderProcessingResult;
+import kakeibo.contexts.imports.mail.infrastructure.messaging.OutboxMailCandidateEvents;
 import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailCandidateRepository;
 import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailRunItemRepository;
 import kakeibo.contexts.imports.mail.infrastructure.persistence.JpaMailRunRepository;
@@ -95,6 +96,8 @@ import tools.jackson.databind.ObjectMapper;
 @Import({
   JpaMailRunRepository.class,
   JpaMailRunItemRepository.class,
+  OutboxMailCandidateEvents.class,
+  UuidGenerator.class,
   MailImportEndToEndIntegrationTest.JsonConfiguration.class
 })
 class MailImportEndToEndIntegrationTest {
@@ -169,6 +172,13 @@ class MailImportEndToEndIntegrationTest {
             read(
                 () -> runRepository.findById(fixture.overlappingRunId()).orElseThrow().getStatus()))
         .isEqualTo("SUCCEEDED");
+    assertThat(
+            read(
+                () ->
+                    outbox.findAll().stream()
+                        .filter(event -> afterDelivery.candidateId().equals(event.getAggregateId()))
+                        .count()))
+        .isEqualTo(1L);
 
     CandidateReviewUpdate review =
         new CandidateReviewUpdate(
