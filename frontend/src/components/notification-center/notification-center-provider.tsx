@@ -1,12 +1,6 @@
 "use client";
 
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-} from "react";
+import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useUnreadNotificationCount } from "../../features/notifications/queries";
 
 export type NotificationCenterContextValue = {
@@ -23,14 +17,9 @@ const DEFAULT_CONTEXT_VALUE: NotificationCenterContextValue = {
   toggleOpen: () => {},
 };
 
-const NotificationCenterContext =
-  createContext<NotificationCenterContextValue>(DEFAULT_CONTEXT_VALUE);
+const NotificationCenterContext = createContext<NotificationCenterContextValue>(DEFAULT_CONTEXT_VALUE);
 
-export function NotificationCenterProvider({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export function NotificationCenterProvider({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const { data: unreadData } = useUnreadNotificationCount();
   const unreadCount = unreadData?.count ?? 0;
@@ -49,11 +38,7 @@ export function NotificationCenterProvider({
     [unreadCount, isOpen, toggleOpen],
   );
 
-  return (
-    <NotificationCenterContext.Provider value={value}>
-      {children}
-    </NotificationCenterContext.Provider>
-  );
+  return <NotificationCenterContext.Provider value={value}>{children}</NotificationCenterContext.Provider>;
 }
 
 export function useNotificationCenter() {

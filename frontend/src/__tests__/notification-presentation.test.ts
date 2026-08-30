@@ -160,8 +160,7 @@ describe("Notification Presentation Resolver", () => {
   it.each(locales)(
     "resolves localized title, message, and CTA for RECEIPT_READY_FOR_REVIEW in %s",
     (locale) => {
-      const t = (key: string, params?: Record<string, string | number>) =>
-        translate(locale, key, params);
+      const t = (key: string, params?: Record<string, string | number>) => translate(locale, key, params);
 
       const presentation = resolveNotificationPresentation(
         {
@@ -178,17 +177,14 @@ describe("Notification Presentation Resolver", () => {
       expect(presentation.message).toBeTruthy();
       expect(presentation.message).not.toContain("notifications.types");
       expect(presentation.actionLabel).toBeTruthy();
-      expect(presentation.actionUrl).toBe(
-        "/tools/receipt-ocr/0d27dca0-64cc-4daa-891f-b38a55290d88",
-      );
+      expect(presentation.actionUrl).toBe("/tools/receipt-ocr/0d27dca0-64cc-4daa-891f-b38a55290d88");
     },
   );
 
   it.each(locales)(
     "resolves localized title, message, and CTA for MAIL_IMPORT_READY_FOR_REVIEW in %s",
     (locale) => {
-      const t = (key: string, params?: Record<string, string | number>) =>
-        translate(locale, key, params);
+      const t = (key: string, params?: Record<string, string | number>) => translate(locale, key, params);
 
       const presentation = resolveNotificationPresentation(
         {
@@ -210,8 +206,7 @@ describe("Notification Presentation Resolver", () => {
   );
 
   it("resolves genuinely localized export type messages and labels in English", () => {
-    const t = (key: string, params?: Record<string, string | number>) =>
-      translate("en", key, params);
+    const t = (key: string, params?: Record<string, string | number>) => translate("en", key, params);
 
     const completedBackup = resolveNotificationPresentation(
       {
@@ -255,8 +250,7 @@ describe("Notification Presentation Resolver", () => {
   });
 
   it("resolves genuinely localized export type messages and labels in Japanese", () => {
-    const t = (key: string, params?: Record<string, string | number>) =>
-      translate("ja", key, params);
+    const t = (key: string, params?: Record<string, string | number>) => translate("ja", key, params);
 
     const completedBackup = resolveNotificationPresentation(
       {
@@ -300,8 +294,7 @@ describe("Notification Presentation Resolver", () => {
   });
 
   it("resolves genuinely localized export type messages and labels in Vietnamese", () => {
-    const t = (key: string, params?: Record<string, string | number>) =>
-      translate("vi", key, params);
+    const t = (key: string, params?: Record<string, string | number>) => translate("vi", key, params);
 
     const completedBackup = resolveNotificationPresentation(
       {
@@ -347,8 +340,7 @@ describe("Notification Presentation Resolver", () => {
   it.each(locales)(
     "resolves 80%% warning and 100%% threshold titles and month/threshold message for BUDGET_THRESHOLD_REACHED in %s",
     (locale) => {
-      const t = (key: string, params?: Record<string, string | number>) =>
-        translate(locale, key, params);
+      const t = (key: string, params?: Record<string, string | number>) => translate(locale, key, params);
 
       const budget80 = resolveNotificationPresentation(
         {

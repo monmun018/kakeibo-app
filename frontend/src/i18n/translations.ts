@@ -682,7 +682,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         clearAll: "Clear all",
         removeFilter: "Remove filter {name}",
         activeCount: "{count} filters active",
-        searchQuery: "Search: \"{query}\"",
+        searchQuery: 'Search: "{query}"',
         scopeNotice: "Totals on this page",
       },
       empty: {
@@ -1302,7 +1302,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         previous: "Previous",
         next: "Next",
         pageInfo: "Page {page}",
-        summaryUnavailable: "Per-batch candidate breakdown and spending totals are not available in current read data.",
+        summaryUnavailable:
+          "Per-batch candidate breakdown and spending totals are not available in current read data.",
       },
       queue: {
         tabs: "Candidate status",
@@ -3394,7 +3395,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         clearAll: "Xóa tất cả",
         removeFilter: "Xóa bộ lọc {name}",
         activeCount: "{count} bộ lọc đang áp dụng",
-        searchQuery: "Tìm kiếm: \"{query}\"",
+        searchQuery: 'Tìm kiếm: "{query}"',
         scopeNotice: "Tổng trên trang này",
       },
       empty: {

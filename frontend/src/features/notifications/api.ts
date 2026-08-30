@@ -1,10 +1,5 @@
 import { bffRequest } from "../../lib/bff-request";
-import type {
-  Notification,
-  NotificationListQuery,
-  NotificationPage,
-  UnreadCount,
-} from "./model";
+import type { Notification, NotificationListQuery, NotificationPage, UnreadCount } from "./model";
 
 type NotificationDto = {
   id: string;

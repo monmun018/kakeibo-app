@@ -63,13 +63,7 @@ function formatRelativeTime(
   }
 }
 
-function CategoryBadge({
-  category,
-  type,
-}: {
-  category?: NotificationCategory;
-  type: NotificationType;
-}) {
+function CategoryBadge({ category, type }: { category?: NotificationCategory; type: NotificationType }) {
   if (category === "BUDGET" || type === "BUDGET_THRESHOLD_REACHED") {
     return (
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600 ring-1 ring-amber-500/20">
@@ -205,11 +199,7 @@ export function NotificationCenter() {
   const totalCount = listData?.pages[0]?.total;
 
   return (
-    <Dialog
-      open={isOpen}
-      onClose={() => setIsOpen(false)}
-      className="relative z-50"
-    >
+    <Dialog open={isOpen} onClose={() => setIsOpen(false)} className="relative z-50">
       {/* Backdrop */}
       <DialogBackdrop
         transition
@@ -422,8 +412,7 @@ export function NotificationCenter() {
                   const presentation = resolveNotificationPresentation(item, t);
                   const isItemMarkingRead =
                     markReadMutation.isPending && markReadMutation.variables === item.id;
-                  const isItemDismissing =
-                    dismissMutation.isPending && dismissMutation.variables === item.id;
+                  const isItemDismissing = dismissMutation.isPending && dismissMutation.variables === item.id;
 
                   return (
                     <div
@@ -467,9 +456,7 @@ export function NotificationCenter() {
                               className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--color-surface-default)] px-3 py-1.5 text-xs font-semibold text-[var(--color-primary-700)] shadow-2xs ring-1 ring-[var(--color-border-default)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                             >
                               <span>
-                                {presentation.actionLabel ||
-                                  t("notifications.viewDetails") ||
-                                  "View"}
+                                {presentation.actionLabel || t("notifications.viewDetails") || "View"}
                               </span>
                               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                             </Link>

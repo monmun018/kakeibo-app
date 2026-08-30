@@ -377,7 +377,7 @@ describe("business BFF route", () => {
   it("rejects a malformed session cookie", async () => {
     const response = await GET(
       new Request("https://app.example/api/bff/accounts", {
-    headers: { Cookie: "kakeibo_session=short" },
+        headers: { Cookie: "kakeibo_session=short" },
       }),
       context(["accounts"]),
     );

@@ -29,9 +29,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
   };
   return (
     <NotificationCenterProvider>
-      <AppShell {...appShellProps}>
-        {children}
-      </AppShell>
+      <AppShell {...appShellProps}>{children}</AppShell>
       <NotificationCenter />
     </NotificationCenterProvider>
   );

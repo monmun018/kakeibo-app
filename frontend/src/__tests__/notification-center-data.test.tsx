@@ -147,9 +147,7 @@ describe("Notification Server State & Queries", () => {
       vi.useFakeTimers();
 
       const { result } = renderHook(() => useUnreadNotificationCount(), {
-        wrapper: ({ children }) => (
-          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-        ),
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
       });
 
       await act(async () => {
@@ -173,15 +171,10 @@ describe("Notification Server State & Queries", () => {
     });
 
     it("fetches notification list only when enabled (drawer opens)", async () => {
-      const { result, rerender } = renderHook(
-        ({ enabled }) => useNotifications("ALL", enabled),
-        {
-          initialProps: { enabled: false },
-          wrapper: ({ children }) => (
-            <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-          ),
-        },
-      );
+      const { result, rerender } = renderHook(({ enabled }) => useNotifications("ALL", enabled), {
+        initialProps: { enabled: false },
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+      });
 
       expect(listNotificationsSpy).not.toHaveBeenCalled();
       expect(result.current.data).toBeUndefined();
@@ -269,9 +262,7 @@ describe("Notification Server State & Queries", () => {
       );
 
       const { result } = renderHook(() => useMarkNotificationAsReadMutation(), {
-        wrapper: ({ children }) => (
-          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-        ),
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
       });
 
       // Mutate sampleNotification2 (unread alert item)
@@ -284,9 +275,7 @@ describe("Notification Server State & Queries", () => {
       expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(2);
 
       // 2. ALL cache: item updated to read: true, totals remain 4 across all pages
-      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
-        notificationKeys.list("ALL"),
-      );
+      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(notificationKeys.list("ALL"));
       expect(allData?.pages[0].items.find((i) => i.id === sampleNotification2.id)?.read).toBe(true);
       expect(allData?.pages[0].total).toBe(4);
       expect(allData?.pages[1].total).toBe(4);
@@ -347,9 +336,7 @@ describe("Notification Server State & Queries", () => {
       );
 
       const { result } = renderHook(() => useMarkAllNotificationsAsReadMutation(), {
-        wrapper: ({ children }) => (
-          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-        ),
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
       });
 
       await act(async () => {
@@ -359,9 +346,7 @@ describe("Notification Server State & Queries", () => {
       // Optimistic assertions:
       expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(0);
 
-      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
-        notificationKeys.list("ALL"),
-      );
+      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(notificationKeys.list("ALL"));
       expect(allData?.pages[0].items.every((i) => i.read)).toBe(true);
       expect(allData?.pages[1].items.every((i) => i.read)).toBe(true);
       expect(allData?.pages[0].total).toBe(4);
@@ -407,9 +392,7 @@ describe("Notification Server State & Queries", () => {
       );
 
       const { result } = renderHook(() => useDismissNotificationMutation(), {
-        wrapper: ({ children }) => (
-          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-        ),
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
       });
 
       // Dismiss sampleNotification (on page 0 of ALL and UNREAD, not in ALERTS)
@@ -421,9 +404,7 @@ describe("Notification Server State & Queries", () => {
       expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(2);
 
       // ALL cache: item removed from page 0, both page 0 and page 1 have total = 3
-      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
-        notificationKeys.list("ALL"),
-      );
+      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(notificationKeys.list("ALL"));
       expect(allData?.pages[0].items.find((i) => i.id === sampleNotification.id)).toBeUndefined();
       expect(allData?.pages[0].items).toHaveLength(1);
       expect(allData?.pages[0].total).toBe(3);
@@ -478,9 +459,7 @@ describe("Notification Server State & Queries", () => {
       );
 
       const { result } = renderHook(() => useDismissAllNotificationsMutation(), {
-        wrapper: ({ children }) => (
-          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-        ),
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
       });
 
       await act(async () => {
@@ -490,9 +469,7 @@ describe("Notification Server State & Queries", () => {
       // Optimistic assertions:
       expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(0);
 
-      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
-        notificationKeys.list("ALL"),
-      );
+      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(notificationKeys.list("ALL"));
       expect(allData?.pages[0].items).toHaveLength(0);
       expect(allData?.pages[1].items).toHaveLength(0);
       expect(allData?.pages[0].total).toBe(0);
@@ -568,9 +545,7 @@ describe("Notification Server State & Queries", () => {
       });
 
       const { result } = renderHook(() => useDismissNotificationMutation(), {
-        wrapper: ({ children }) => (
-          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-        ),
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
       });
 
       // Dismiss sampleNotification2 (BUDGET / HIGH alert present in ALL and UNREAD, absent from ALERTS items)
@@ -582,9 +557,7 @@ describe("Notification Server State & Queries", () => {
       expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(2);
 
       // 2. ALL cache: item removed, total decremented across all pages
-      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
-        notificationKeys.list("ALL"),
-      );
+      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(notificationKeys.list("ALL"));
       expect(allData?.pages[0].items.find((i) => i.id === sampleNotification2.id)).toBeUndefined();
       expect(allData?.pages[0].total).toBe(3);
       expect(allData?.pages[1].total).toBe(3);

@@ -15,12 +15,7 @@ import {
   markAllNotificationsAsRead,
   markNotificationAsRead,
 } from "./api";
-import type {
-  Notification,
-  NotificationFilter,
-  NotificationPage,
-  UnreadCount,
-} from "./model";
+import type { Notification, NotificationFilter, NotificationPage, UnreadCount } from "./model";
 
 export const notificationKeys = {
   all: ["notifications"] as const,
@@ -50,20 +45,14 @@ export function useUnreadNotificationCount(client?: QueryClient) {
   );
 }
 
-export function useNotifications(
-  filter: NotificationFilter = "ALL",
-  enabled = true,
-  client?: QueryClient,
-) {
+export function useNotifications(filter: NotificationFilter = "ALL", enabled = true, client?: QueryClient) {
   const queryClient = useQueryClient(client);
   return useInfiniteQuery(
     {
       queryKey: notificationKeys.list(filter),
-      queryFn: ({ pageParam = 0 }) =>
-        listNotifications({ page: pageParam as number, size: 20, filter }),
+      queryFn: ({ pageParam = 0 }) => listNotifications({ page: pageParam as number, size: 20, filter }),
       initialPageParam: 0,
-      getNextPageParam: (last) =>
-        (last.page + 1) * last.size < last.total ? last.page + 1 : undefined,
+      getNextPageParam: (last) => ((last.page + 1) * last.size < last.total ? last.page + 1 : undefined),
       enabled,
     },
     queryClient,
@@ -79,9 +68,7 @@ export function useMarkNotificationAsReadMutation(client?: QueryClient) {
       onMutate: async (id: string) => {
         await queryClient.cancelQueries({ queryKey: notificationKeys.all });
 
-        const previousCount = queryClient.getQueryData<UnreadCount>(
-          notificationKeys.unreadCount(),
-        );
+        const previousCount = queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount());
         const previousLists = queryClient.getQueriesData<InfiniteData<NotificationPage>>({
           queryKey: notificationKeys.lists(),
         });
@@ -111,9 +98,7 @@ export function useMarkNotificationAsReadMutation(client?: QueryClient) {
           const filter = queryKey[2] as NotificationFilter | undefined;
 
           if (filter === "UNREAD") {
-            const hasItem = listData.pages.some((page) =>
-              page.items.some((item) => item.id === id),
-            );
+            const hasItem = listData.pages.some((page) => page.items.some((item) => item.id === id));
             const shouldDecrement = hasItem || wasUnread;
             queryClient.setQueryData<InfiniteData<NotificationPage>>(queryKey, {
               ...listData,
@@ -128,9 +113,7 @@ export function useMarkNotificationAsReadMutation(client?: QueryClient) {
               ...listData,
               pages: listData.pages.map((page) => ({
                 ...page,
-                items: page.items.map((item) =>
-                  item.id === id ? { ...item, read: true } : item,
-                ),
+                items: page.items.map((item) => (item.id === id ? { ...item, read: true } : item)),
                 total: page.total,
               })),
             });
@@ -164,9 +147,7 @@ export function useMarkAllNotificationsAsReadMutation(client?: QueryClient) {
       onMutate: async () => {
         await queryClient.cancelQueries({ queryKey: notificationKeys.all });
 
-        const previousCount = queryClient.getQueryData<UnreadCount>(
-          notificationKeys.unreadCount(),
-        );
+        const previousCount = queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount());
         const previousLists = queryClient.getQueriesData<InfiniteData<NotificationPage>>({
           queryKey: notificationKeys.lists(),
         });
@@ -227,9 +208,7 @@ export function useDismissNotificationMutation(client?: QueryClient) {
       onMutate: async (id: string) => {
         await queryClient.cancelQueries({ queryKey: notificationKeys.all });
 
-        const previousCount = queryClient.getQueryData<UnreadCount>(
-          notificationKeys.unreadCount(),
-        );
+        const previousCount = queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount());
         const previousLists = queryClient.getQueriesData<InfiniteData<NotificationPage>>({
           queryKey: notificationKeys.lists(),
         });
@@ -262,9 +241,7 @@ export function useDismissNotificationMutation(client?: QueryClient) {
         for (const [queryKey, listData] of previousLists) {
           if (!listData) continue;
           const filter = queryKey[2] as NotificationFilter | undefined;
-          const hasItem = listData.pages.some((page) =>
-            page.items.some((item) => item.id === id),
-          );
+          const hasItem = listData.pages.some((page) => page.items.some((item) => item.id === id));
           const shouldDecrement =
             hasItem ||
             filter === "ALL" ||
@@ -308,9 +285,7 @@ export function useDismissAllNotificationsMutation(client?: QueryClient) {
       onMutate: async () => {
         await queryClient.cancelQueries({ queryKey: notificationKeys.all });
 
-        const previousCount = queryClient.getQueryData<UnreadCount>(
-          notificationKeys.unreadCount(),
-        );
+        const previousCount = queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount());
         const previousLists = queryClient.getQueriesData<InfiniteData<NotificationPage>>({
           queryKey: notificationKeys.lists(),
         });

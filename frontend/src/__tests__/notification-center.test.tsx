@@ -195,10 +195,7 @@ describe("NotificationCenter & NotificationBell UI/UX Accessibility", () => {
 
     // Receipt review CTA link
     const receiptLink = screen.getByRole("link", { name: /review receipt/i });
-    expect(receiptLink).toHaveAttribute(
-      "href",
-      `/tools/receipt-ocr/${sampleReceiptNotification.id}`,
-    );
+    expect(receiptLink).toHaveAttribute("href", `/tools/receipt-ocr/${sampleReceiptNotification.id}`);
 
     // Clicking CTA marks as read and closes drawer
     await user.click(receiptLink);
@@ -302,27 +299,29 @@ describe("NotificationCenter & NotificationBell UI/UX Accessibility", () => {
 
   it("allows switching filter tabs, shows load more when hasNextPage, and exposes aria-busy during fetching", async () => {
     let resolveNextPage!: (data: any) => void;
-    listNotificationsSpy.mockImplementation(async (query?: { page?: number; size?: number; filter?: string }) => {
-      if (query?.filter === "UNREAD") {
-        if (query.page === 1) {
-          return new Promise((resolve) => {
-            resolveNextPage = resolve;
-          });
+    listNotificationsSpy.mockImplementation(
+      async (query?: { page?: number; size?: number; filter?: string }) => {
+        if (query?.filter === "UNREAD") {
+          if (query.page === 1) {
+            return new Promise((resolve) => {
+              resolveNextPage = resolve;
+            });
+          }
+          return {
+            items: [sampleReceiptNotification],
+            page: 0,
+            size: 1,
+            total: 2,
+          };
         }
         return {
-          items: [sampleReceiptNotification],
-          page: 0,
-          size: 1,
+          items: [sampleReceiptNotification, sampleBudgetNotification],
+          page: query?.page ?? 0,
+          size: 20,
           total: 2,
         };
-      }
-      return {
-        items: [sampleReceiptNotification, sampleBudgetNotification],
-        page: query?.page ?? 0,
-        size: 20,
-        total: 2,
-      };
-    });
+      },
+    );
 
     const user = userEvent.setup();
     renderNotificationCenter(queryClient);
@@ -491,16 +490,12 @@ describe("NotificationCenter & NotificationBell UI/UX Accessibility", () => {
     // Open drawer -> ALL filter initially
     await user.click(await screen.findByRole("button", { name: /notifications/i }));
     await screen.findByRole("dialog");
-    expect(listNotificationsSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ filter: "ALL" }),
-    );
+    expect(listNotificationsSpy).toHaveBeenCalledWith(expect.objectContaining({ filter: "ALL" }));
 
     // Switch to UNREAD tab
     const unreadTab = screen.getByRole("tab", { name: /unread/i });
     await user.click(unreadTab);
-    expect(listNotificationsSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ filter: "UNREAD" }),
-    );
+    expect(listNotificationsSpy).toHaveBeenCalledWith(expect.objectContaining({ filter: "UNREAD" }));
 
     // Close drawer
     const closeBtn = screen.getByRole("button", { name: /close/i });
@@ -518,8 +513,6 @@ describe("NotificationCenter & NotificationBell UI/UX Accessibility", () => {
     await waitFor(() => {
       expect(listNotificationsSpy.mock.calls.length).toBeGreaterThan(callCountBeforeReopen);
     });
-    expect(listNotificationsSpy).toHaveBeenLastCalledWith(
-      expect.objectContaining({ filter: "UNREAD" }),
-    );
+    expect(listNotificationsSpy).toHaveBeenLastCalledWith(expect.objectContaining({ filter: "UNREAD" }));
   });
 });
