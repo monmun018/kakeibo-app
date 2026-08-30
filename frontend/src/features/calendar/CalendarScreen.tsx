@@ -927,7 +927,7 @@ export function CalendarScreen() {
               </div>
             ) : (
               <div data-ui="calendar-month-grid" className="grid min-w-0 grid-cols-7">
-                {gridDates.map((date) => {
+                {gridDates.map((date, index) => {
                   const dateKey = toDateKey(date);
                   const agg = monthData[dateKey];
                   const isCurrent = date.getMonth() === currentMonth.getMonth();
@@ -935,6 +935,13 @@ export function CalendarScreen() {
                   const isTodayDate = dateKey === todayKey();
                   const isTopExp = topExpenseDates.has(dateKey);
                   const isIncomePos = (agg?.incomeTotal || 0) > (agg?.expenseTotal || 0);
+
+                  const totalCells = gridDates.length;
+                  const isFirstCol = index % 7 === 0;
+                  const isLastCol = index % 7 === 6;
+                  const isLastRow = index >= totalCells - 7;
+                  const isBottomLeft = isLastRow && isFirstCol;
+                  const isBottomRight = isLastRow && isLastCol;
 
                   return (
                     <CalendarDayCell
@@ -948,8 +955,12 @@ export function CalendarScreen() {
                       isTopExpense={isTopExp}
                       isIncomePositive={isIncomePos}
                       isDragOver={dragOverDate === dateKey}
-                      locale={locale}
+                      isBottomLeft={isBottomLeft}
+                      isBottomRight={isBottomRight}
+                      isLastRow={isLastRow}
+                      isLastCol={isLastCol}
                       currency={calendarCurrency}
+                      locale={locale}
                       ariaLabel={`${date.toLocaleDateString(locale, { month: "long", day: "numeric" })}, ${agg?.expenseCount ?? 0} ${t("calendar.type.expense")}, ${agg?.incomeCount ?? 0} ${t("calendar.type.income")}`}
                       addLabel={t("nav.addTransaction")}
                       onSelect={() => selectDay(dateKey)}

@@ -29,10 +29,14 @@ type CalendarDayCellProps = {
   isTopExpense: boolean;
   isIncomePositive: boolean;
   isDragOver: boolean;
-  locale: string;
   currency?: string;
+  locale?: string;
   ariaLabel: string;
   addLabel: string;
+  isBottomLeft?: boolean;
+  isBottomRight?: boolean;
+  isLastRow?: boolean;
+  isLastCol?: boolean;
   onSelect: () => void;
   onAdd: () => void;
   onDragOver: (event: React.DragEvent<HTMLDivElement>) => void;
@@ -51,10 +55,14 @@ export function CalendarDayCell({
   isTopExpense,
   isIncomePositive,
   isDragOver,
-  locale,
   currency,
+  locale,
   ariaLabel,
   addLabel,
+  isBottomLeft = false,
+  isBottomRight = false,
+  isLastRow = false,
+  isLastCol = false,
   onSelect,
   onAdd,
   onDragOver,
@@ -76,6 +84,14 @@ export function CalendarDayCell({
       ? "ring-2 ring-inset ring-[var(--color-primary-300)]"
       : "";
 
+  const cornerClass = isBottomLeft
+    ? "rounded-bl-[17px]"
+    : isBottomRight
+      ? "rounded-br-[17px]"
+      : "";
+
+  const borderClass = `${isLastRow ? "border-b-0" : "border-b"} ${isLastCol ? "border-r-0" : "border-r"} border-[var(--color-border-subtle)]`;
+
   const dayNumberClass = `inline-flex items-center justify-center rounded-full font-bold tracking-[var(--tracking-medium)] ${
     isToday
       ? "bg-[var(--color-primary-800)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)]"
@@ -95,7 +111,7 @@ export function CalendarDayCell({
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
-      className={`group relative min-h-[64px] min-w-0 overflow-hidden border-b border-r border-[var(--color-border-subtle)] text-left transition md:min-h-[108px] ${backgroundClass} ${ringClass} ${
+      className={`group relative min-h-[64px] min-w-0 overflow-hidden text-left transition md:min-h-[108px] ${borderClass} ${cornerClass} ${backgroundClass} ${ringClass} ${
         isCurrentMonth ? "" : "opacity-40"
       }`}
     >
@@ -118,7 +134,7 @@ export function CalendarDayCell({
             <Plus className="h-3 w-3" />
           </button>
         </div>
-        <CalendarCellActivitySummary aggregate={aggregate} locale={locale} currency={currency} />
+        <CalendarCellActivitySummary aggregate={aggregate} currency={currency} locale={locale} />
       </div>
     </div>
   );

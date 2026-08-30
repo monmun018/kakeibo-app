@@ -171,8 +171,8 @@ describe("Calendar mobile month flow", () => {
     const day = await screen.findByRole("button", {
       name: new RegExp(`${monthName} 12.*3 Expense.*2 Income`),
     });
-    expect(day).toHaveTextContent(/↓3 ¥4\.8[Kk]/);
-    expect(day).toHaveTextContent(/↑2 ¥1\.5[Kk]/);
+    expect(day).toHaveTextContent("↓ ¥4,800");
+    expect(day).toHaveTextContent("↑ ¥1,500");
 
     await user.click(day);
 
