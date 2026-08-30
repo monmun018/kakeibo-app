@@ -7,11 +7,15 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 import kakeibo.contexts.imports.mail.application.MailRunItemRepository;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
+import kakeibo.contexts.imports.mail.application.port.MailCandidateEvents;
+import kakeibo.contexts.imports.mail.application.port.MailImportCandidateReadyV1;
 import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
+import kakeibo.platform.id.UuidGenerator;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
@@ -32,21 +36,63 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
   private final MailCandidateJpaRepository candidates;
   private final PlatformTransactionManager transactionManager;
   private final ObjectMapper objectMapper;
+  private final ObjectProvider<MailCandidateEvents> mailCandidateEvents;
+  private final UuidGenerator uuidGenerator;
   private final Clock clock;
   private TransactionTemplate requiresNew;
 
-  /** Creates the run item repository with default system UTC clock. */
+  /**
+   * Creates the run item repository with direct event port and default system UTC clock for tests.
+   */
   public JpaMailRunItemRepository(
       MailRunJpaRepository runs,
       MailRunItemJpaRepository items,
       MailMessageJpaRepository messages,
       MailCandidateJpaRepository candidates,
       PlatformTransactionManager transactionManager,
-      ObjectMapper objectMapper) {
-    this(runs, items, messages, candidates, transactionManager, objectMapper, Clock.systemUTC());
+      ObjectMapper objectMapper,
+      MailCandidateEvents mailCandidateEvents,
+      UuidGenerator uuidGenerator) {
+    this(
+        runs,
+        items,
+        messages,
+        candidates,
+        transactionManager,
+        objectMapper,
+        mailCandidateEvents,
+        uuidGenerator,
+        Clock.systemUTC());
   }
 
-  /** Creates the run item repository with configurable clock for deterministic test control. */
+  /**
+   * Creates the run item repository with direct event port and configurable clock for deterministic
+   * test control.
+   */
+  public JpaMailRunItemRepository(
+      MailRunJpaRepository runs,
+      MailRunItemJpaRepository items,
+      MailMessageJpaRepository messages,
+      MailCandidateJpaRepository candidates,
+      PlatformTransactionManager transactionManager,
+      ObjectMapper objectMapper,
+      MailCandidateEvents mailCandidateEvents,
+      UuidGenerator uuidGenerator,
+      Clock clock) {
+    this.runs = runs;
+    this.items = items;
+    this.messages = messages;
+    this.candidates = candidates;
+    this.transactionManager = transactionManager;
+    this.objectMapper = objectMapper;
+    this.mailCandidateEvents = new StaticObjectProvider<>(mailCandidateEvents);
+    this.uuidGenerator = uuidGenerator != null ? uuidGenerator : new UuidGenerator();
+    this.clock = clock != null ? clock : Clock.systemUTC();
+  }
+
+  /**
+   * Creates the run item repository with Spring ObjectProvider injection and configurable clock.
+   */
   @Autowired
   public JpaMailRunItemRepository(
       MailRunJpaRepository runs,
@@ -55,6 +101,8 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
       MailCandidateJpaRepository candidates,
       PlatformTransactionManager transactionManager,
       ObjectMapper objectMapper,
+      ObjectProvider<MailCandidateEvents> mailCandidateEvents,
+      ObjectProvider<UuidGenerator> uuidGenerator,
       Clock clock) {
     this.runs = runs;
     this.items = items;
@@ -62,6 +110,11 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
     this.candidates = candidates;
     this.transactionManager = transactionManager;
     this.objectMapper = objectMapper;
+    this.mailCandidateEvents = mailCandidateEvents;
+    this.uuidGenerator =
+        uuidGenerator != null && uuidGenerator.getIfAvailable() != null
+            ? uuidGenerator.getIfAvailable()
+            : new UuidGenerator();
     this.clock = clock != null ? clock : Clock.systemUTC();
   }
 
@@ -180,13 +233,14 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
     return false;
   }
 
-  /** Maps parsed provider data without dropping optional payment or funding evidence. */
+  /** Maps parsed provider data, saves the candidate, and appends a ready-for-review domain fact. */
   private void saveCandidate(
       ClaimedRunSlice slice,
       MailImportMessageEntity message,
       String fingerprint,
       Parsed parsed,
       OffsetDateTime now) {
+    // Step 1: Instantiate candidate aggregate with default PENDING_REVIEW state
     MailImportCandidateEntity candidate = new MailImportCandidateEntity();
     candidate.setId(UuidCreator.getTimeOrderedEpoch());
     candidate.setUserId(slice.userId());
@@ -208,7 +262,18 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
     candidate.setConfirmationGeneration(1);
     candidate.setCreatedAt(now);
     candidate.setUpdatedAt(now);
-    candidates.saveAndFlush(candidate);
+
+    // Step 2: Flush candidate to enforce provider event uniqueness inside the transaction
+    MailImportCandidateEntity saved = candidates.saveAndFlush(candidate);
+
+    // Step 3: Append candidate ready domain fact atomically in the same transaction
+    MailCandidateEvents events =
+        mailCandidateEvents != null ? mailCandidateEvents.getIfAvailable() : null;
+    if (events != null) {
+      events.append(
+          new MailImportCandidateReadyV1(
+              uuidGenerator.generate(), slice.userId(), saved.getId(), now));
+    }
   }
 
   private String writeFundingBreakdown(Parsed parsed) {
@@ -216,6 +281,34 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
       return objectMapper.writeValueAsString(parsed.fundingBreakdown());
     } catch (JacksonException exception) {
       throw new IllegalArgumentException("Funding breakdown is not serializable", exception);
+    }
+  }
+
+  private static class StaticObjectProvider<T> implements ObjectProvider<T> {
+    private final T instance;
+
+    StaticObjectProvider(T instance) {
+      this.instance = instance;
+    }
+
+    @Override
+    public T getObject(Object... args) {
+      return instance;
+    }
+
+    @Override
+    public T getIfAvailable() {
+      return instance;
+    }
+
+    @Override
+    public T getIfUnique() {
+      return instance;
+    }
+
+    @Override
+    public T getObject() {
+      return instance;
     }
   }
 }

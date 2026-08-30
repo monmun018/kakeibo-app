@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptAuditTrail.ProcessingSnapshot;
+import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort;
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ObservationHandle;
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ScopeHandle;
@@ -45,6 +46,7 @@ import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParsedRec
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.sharedkernel.application.UnprocessableException;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -68,6 +70,8 @@ public class ReceiptJobProcessor {
   private final ReceiptMetricsPort metrics;
   private final ReceiptJsonCodec jsonCodec;
   private final ReceiptAuditTrail auditTrail;
+  private final ReceiptEventOutboxPort receiptEvents;
+  private final UuidGenerator uuidGenerator;
 
   /**
    * Claims a queued job, ignores terminal duplicate deliveries, and persists each processing stage.
@@ -269,12 +273,16 @@ public class ReceiptJobProcessor {
         confidence);
   }
 
-  /** Atomically projects a successful draft into the terminal session and job states. */
+  /**
+   * Atomically projects a successful draft into the terminal session and job states and emits ready
+   * event.
+   */
   private void complete(
       ReceiptSession session,
       ReceiptProcessingJob job,
       ReceiptDraft draft,
       OffsetDateTime completedAt) {
+    // Step 1: Update and persist terminal session state
     session.setReceiptStatus(STATUS_READY_FOR_REVIEW);
     session.setProcessingStage(STAGE_DRAFT_READY);
     session.setMerchantPreview(draft.getMerchantName());
@@ -287,6 +295,8 @@ public class ReceiptJobProcessor {
     session.setLastStageUpdatedAt(completedAt);
     session.setUpdatedAt(completedAt);
     receiptSessions.save(session);
+
+    // Step 2: Update and persist terminal job state
     job.setJobStatus(JOB_SUCCEEDED);
     job.setStage(STAGE_DRAFT_READY);
     job.setRetryable(false);
@@ -296,6 +306,11 @@ public class ReceiptJobProcessor {
     job.setLastHeartbeatAt(completedAt);
     job.setUpdatedAt(completedAt);
     receiptJobs.save(job);
+
+    // Step 3: Append ready-for-review domain fact atomically in the same transaction
+    receiptEvents.appendReadyForReview(
+        new ReceiptReadyForReviewV1(
+            uuidGenerator.generate(), session.getUserId(), session.getId(), completedAt));
   }
 
   /** Writes non-empty diagnostic payloads and returns their opaque storage reference. */
