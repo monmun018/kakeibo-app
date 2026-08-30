@@ -1,17 +1,15 @@
 "use client";
 
-import { formatCalendarCompactAmount } from "../../../lib/calendar-compact-amount";
+import { formatCompactCurrency } from "../../../lib/compact-currency";
 import type { CalendarDayCellAggregate } from "./CalendarDayCell";
 
 type CalendarCellActivitySummaryProps = {
   aggregate?: CalendarDayCellAggregate;
-  locale: string;
   currency?: string;
 };
 
 export function CalendarCellActivitySummary({
   aggregate,
-  locale,
   currency,
 }: CalendarCellActivitySummaryProps) {
   const incomeCount = aggregate?.incomeCount ?? 0;
@@ -26,17 +24,17 @@ export function CalendarCellActivitySummary({
     <div className="mt-0.5 min-w-0 space-y-px text-[9px] font-bold leading-[1.25] tabular-nums tracking-[-0.02em] md:mt-2 md:space-y-1 md:text-[12px] md:leading-[1.3]">
       {hasExpense ? (
         <p className="overflow-hidden text-ellipsis whitespace-nowrap text-[var(--color-error-700)]">
-          ↓{expenseCount} {formatCalendarCompactAmount(aggregate?.expenseTotal ?? 0, locale, currency)}
+          ↓ {formatCompactCurrency(aggregate?.expenseTotal ?? 0, currency)}
         </p>
       ) : null}
       {hasIncome ? (
         <p className="overflow-hidden text-ellipsis whitespace-nowrap text-[var(--color-success-600)]">
-          ↑{incomeCount} {formatCalendarCompactAmount(aggregate?.incomeTotal ?? 0, locale, currency)}
+          ↑ {formatCompactCurrency(aggregate?.incomeTotal ?? 0, currency)}
         </p>
       ) : null}
       {transferCount > 0 ? (
         <p className="overflow-hidden text-ellipsis whitespace-nowrap text-[var(--color-info-700)]">
-          ↔{transferCount}
+          ↔
         </p>
       ) : null}
     </div>
