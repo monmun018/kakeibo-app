@@ -15,7 +15,12 @@ import {
   markAllNotificationsAsRead,
   markNotificationAsRead,
 } from "./api";
-import type { NotificationFilter, NotificationPage, UnreadCount } from "./model";
+import type {
+  Notification,
+  NotificationFilter,
+  NotificationPage,
+  UnreadCount,
+} from "./model";
 
 export const notificationKeys = {
   all: ["notifications"] as const,
@@ -229,19 +234,24 @@ export function useDismissNotificationMutation(client?: QueryClient) {
           queryKey: notificationKeys.lists(),
         });
 
-        let wasUnread = false;
+        let targetNotification: Notification | undefined;
         for (const [, listData] of previousLists) {
           if (listData?.pages) {
             for (const page of listData.pages) {
               const found = page.items.find((item) => item.id === id);
-              if (found && !found.read) {
-                wasUnread = true;
+              if (found) {
+                targetNotification = found;
                 break;
               }
             }
           }
-          if (wasUnread) break;
+          if (targetNotification) break;
         }
+
+        const wasUnread = targetNotification ? !targetNotification.read : false;
+        const wasAlert = targetNotification
+          ? targetNotification.priority === "HIGH" || targetNotification.category === "BUDGET"
+          : false;
 
         if (wasUnread && previousCount) {
           queryClient.setQueryData<UnreadCount>(notificationKeys.unreadCount(), {
@@ -258,7 +268,8 @@ export function useDismissNotificationMutation(client?: QueryClient) {
           const shouldDecrement =
             hasItem ||
             filter === "ALL" ||
-            (filter === "UNREAD" && wasUnread);
+            (filter === "UNREAD" && wasUnread) ||
+            (filter === "ALERTS" && wasAlert);
 
           queryClient.setQueryData<InfiniteData<NotificationPage>>(queryKey, {
             ...listData,

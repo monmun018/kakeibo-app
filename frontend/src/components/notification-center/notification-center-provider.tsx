@@ -1,6 +1,14 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   Notification,
@@ -86,21 +94,15 @@ export function NotificationCenterProvider({
   children: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const [isOpen, setIsOpenState] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const prevIsOpenRef = useRef(isOpen);
 
-  const setIsOpen = useCallback(
-    (openOrUpdater: boolean | ((prev: boolean) => boolean)) => {
-      setIsOpenState((prev) => {
-        const next =
-          typeof openOrUpdater === "function" ? openOrUpdater(prev) : openOrUpdater;
-        if (next && !prev) {
-          queryClient.invalidateQueries({ queryKey: notificationKeys.list("ALL") });
-        }
-        return next;
-      });
-    },
-    [queryClient],
-  );
+  useEffect(() => {
+    if (isOpen && !prevIsOpenRef.current) {
+      queryClient.invalidateQueries({ queryKey: notificationKeys.list("ALL") });
+    }
+    prevIsOpenRef.current = isOpen;
+  }, [isOpen, queryClient]);
 
   const { data: unreadData } = useUnreadNotificationCount();
   const unreadCount = unreadData?.count ?? 0;

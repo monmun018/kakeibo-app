@@ -526,6 +526,105 @@ describe("Notification Server State & Queries", () => {
       expect(rolledBackAll?.pages[0].total).toBe(4);
       expect(rolledBackAll?.pages[1].total).toBe(4);
     });
+
+    it("dismissing a budget or high-priority alert absent from loaded ALERTS items decrements ALERTS total across all pages and rolls back on error", async () => {
+      let rejectMutation!: (err: Error) => void;
+      dismissSpy.mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectMutation = reject;
+          }),
+      );
+
+      const otherAlert: Notification = {
+        id: "01918a2e-4b45-7281-9b12-555555555555",
+        type: "BUDGET_THRESHOLD_REACHED",
+        category: "BUDGET",
+        priority: "HIGH",
+        contentParams: {},
+        actionType: "VIEW_BUDGET",
+        actionParams: {},
+        createdAt: "2026-08-30T00:20:00Z",
+        read: false,
+      };
+
+      queryClient.setQueryData(notificationKeys.list("ALERTS"), {
+        pages: [
+          {
+            items: [otherAlert],
+            page: 0,
+            size: 2,
+            total: 5,
+          },
+          {
+            items: [],
+            page: 1,
+            size: 2,
+            total: 5,
+          },
+        ],
+        pageParams: [0, 1],
+      });
+
+      const { result } = renderHook(() => useDismissNotificationMutation(), {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        ),
+      });
+
+      // Dismiss sampleNotification2 (BUDGET / HIGH alert present in ALL and UNREAD, absent from ALERTS items)
+      await act(async () => {
+        result.current.mutate(sampleNotification2.id);
+      });
+
+      // 1. Unread count decremented
+      expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(2);
+
+      // 2. ALL cache: item removed, total decremented across all pages
+      const allData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("ALL"),
+      );
+      expect(allData?.pages[0].items.find((i) => i.id === sampleNotification2.id)).toBeUndefined();
+      expect(allData?.pages[0].total).toBe(3);
+      expect(allData?.pages[1].total).toBe(3);
+
+      // 3. UNREAD cache: item removed, total decremented across all pages
+      const unreadData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("UNREAD"),
+      );
+      expect(unreadData?.pages[0].items.find((i) => i.id === sampleNotification2.id)).toBeUndefined();
+      expect(unreadData?.pages[0].total).toBe(2);
+      expect(unreadData?.pages[1].total).toBe(2);
+
+      // 4. ALERTS cache: sampleNotification2 was absent from loaded items, but since it is an alert in ALL, ALERTS total MUST be decremented to 4 across every page
+      const alertsData = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("ALERTS"),
+      );
+      expect(alertsData?.pages[0].items).toHaveLength(1);
+      expect(alertsData?.pages[0].items[0].id).toBe(otherAlert.id);
+      expect(alertsData?.pages[0].total).toBe(4);
+      expect(alertsData?.pages[1].total).toBe(4);
+
+      // 5. Rollback on error restores all caches and counts exactly
+      await act(async () => {
+        rejectMutation(new Error("Dismiss failed"));
+      });
+
+      expect(queryClient.getQueryData<UnreadCount>(notificationKeys.unreadCount())?.count).toBe(3);
+
+      const rolledBackAlerts = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("ALERTS"),
+      );
+      expect(rolledBackAlerts?.pages[0].total).toBe(5);
+      expect(rolledBackAlerts?.pages[1].total).toBe(5);
+
+      const rolledBackAll = queryClient.getQueryData<{ pages: NotificationPage[] }>(
+        notificationKeys.list("ALL"),
+      );
+      expect(rolledBackAll?.pages[0].items.find((i) => i.id === sampleNotification2.id)).toBeDefined();
+      expect(rolledBackAll?.pages[0].total).toBe(4);
+      expect(rolledBackAll?.pages[1].total).toBe(4);
+    });
   });
 
   describe("NotificationCenterProvider integration", () => {
@@ -617,6 +716,68 @@ describe("Notification Server State & Queries", () => {
       await waitFor(() => {
         expect(listNotificationsSpy).toHaveBeenCalledTimes(2);
       });
+    });
+
+    it("performs one logical refresh per closed-to-open transition without duplicate Strict Mode side effects", async () => {
+      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+      function StrictTestConsumer() {
+        const { isOpen, setIsOpen } = useNotificationCenter();
+        return (
+          <div>
+            <span data-testid="is-open">{isOpen ? "open" : "closed"}</span>
+            <button type="button" onClick={() => setIsOpen((prev) => !prev)}>
+              Toggle
+            </button>
+            <button type="button" onClick={() => setIsOpen(true)}>
+              Open
+            </button>
+            <button type="button" onClick={() => setIsOpen(false)}>
+              Close
+            </button>
+          </div>
+        );
+      }
+
+      render(
+        <React.StrictMode>
+          <QueryClientProvider client={queryClient}>
+            <I18nProvider>
+              <NotificationCenterProvider>
+                <StrictTestConsumer />
+              </NotificationCenterProvider>
+            </I18nProvider>
+          </QueryClientProvider>
+        </React.StrictMode>,
+      );
+
+      expect(invalidateSpy).not.toHaveBeenCalled();
+
+      const user = userEvent.setup();
+
+      // Open drawer (closed -> open)
+      await user.click(screen.getByRole("button", { name: "Open" }));
+      expect(screen.getByTestId("is-open").textContent).toBe("open");
+
+      // In Strict Mode, updater functions run twice, but effect-driven invalidation must only run ONCE per transition
+      expect(invalidateSpy).toHaveBeenCalledTimes(1);
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: notificationKeys.list("ALL"),
+      });
+
+      // Clicking Open again while already open should NOT trigger another invalidation
+      await user.click(screen.getByRole("button", { name: "Open" }));
+      expect(invalidateSpy).toHaveBeenCalledTimes(1);
+
+      // Close drawer (open -> closed)
+      await user.click(screen.getByRole("button", { name: "Close" }));
+      expect(screen.getByTestId("is-open").textContent).toBe("closed");
+      expect(invalidateSpy).toHaveBeenCalledTimes(1);
+
+      // Reopen drawer (closed -> open transition)
+      await user.click(screen.getByRole("button", { name: "Toggle" }));
+      expect(screen.getByTestId("is-open").textContent).toBe("open");
+      expect(invalidateSpy).toHaveBeenCalledTimes(2);
     });
   });
 });
