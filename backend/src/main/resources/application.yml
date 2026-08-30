@@ -43,6 +43,14 @@ kakeibo:
       EUR: 27000
 
 app:
+  domain-events:
+    exchange: ${DOMAIN_EVENTS_EXCHANGE:kakeibo.domain-events}
+    notification-queue: ${NOTIFICATION_EVENTS_QUEUE:kakeibo.notifications.projection}
+    budget-queue: ${BUDGET_EVENTS_QUEUE:kakeibo.budget.transaction-events}
+    dead-letter-exchange: ${DOMAIN_EVENTS_DLX:kakeibo.domain-events.dlx}
+    dead-letter-queue: ${DOMAIN_EVENTS_DLQ:kakeibo.domain-events.dlq}
+    outbox-poll-ms: ${DOMAIN_EVENTS_OUTBOX_POLL_MS:2000}
+    outbox-max-retries: ${DOMAIN_EVENTS_OUTBOX_MAX_RETRIES:25}
   mail-import:
     enabled: ${MAIL_IMPORT_ENABLED:false}
     mailbox-address: ${MAIL_IMPORT_MAILBOX_ADDRESS:}
