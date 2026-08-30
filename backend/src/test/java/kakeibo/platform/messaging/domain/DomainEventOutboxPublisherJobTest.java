@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -20,6 +22,7 @@ import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 class DomainEventOutboxPublisherJobTest {
@@ -35,6 +38,17 @@ class DomainEventOutboxPublisherJobTest {
     rabbit = mock(RabbitTemplate.class);
     properties = new DomainEventMessagingProperties();
     publisher = new DomainEventOutboxPublisherJob(events, rabbit, properties);
+
+    doAnswer(
+            invocation -> {
+              CorrelationData cd = invocation.getArgument(3);
+              if (cd != null) {
+                cd.getFuture().complete(new CorrelationData.Confirm(true, null));
+              }
+              return null;
+            })
+        .when(rabbit)
+        .convertAndSend(anyString(), anyString(), anyString(), any(CorrelationData.class));
   }
 
   @Test
@@ -60,27 +74,46 @@ class DomainEventOutboxPublisherJobTest {
 
     verify(rabbit)
         .convertAndSend(
-            "kakeibo.domain-events",
-            "ledger.budget-impact.changed.v1",
-            budgetImpact.getPayloadJson());
+            eq("kakeibo.domain-events"),
+            eq("ledger.budget-impact.changed.v1"),
+            eq(budgetImpact.getPayloadJson()),
+            any(CorrelationData.class));
     verify(rabbit)
         .convertAndSend(
-            "kakeibo.domain-events", "receipt.review.ready.v1", receiptReview.getPayloadJson());
+            eq("kakeibo.domain-events"),
+            eq("receipt.review.ready.v1"),
+            eq(receiptReview.getPayloadJson()),
+            any(CorrelationData.class));
     verify(rabbit)
         .convertAndSend(
-            "kakeibo.domain-events", "mail.candidate.ready.v1", mailCandidate.getPayloadJson());
+            eq("kakeibo.domain-events"),
+            eq("mail.candidate.ready.v1"),
+            eq(mailCandidate.getPayloadJson()),
+            any(CorrelationData.class));
     verify(rabbit)
         .convertAndSend(
-            "kakeibo.domain-events", "export.job.completed.v1", exportJob.getPayloadJson());
+            eq("kakeibo.domain-events"),
+            eq("export.job.completed.v1"),
+            eq(exportJob.getPayloadJson()),
+            any(CorrelationData.class));
     verify(rabbit)
         .convertAndSend(
-            "kakeibo.domain-events",
-            "budget.threshold.reached.v1",
-            budgetThreshold.getPayloadJson());
+            eq("kakeibo.domain-events"),
+            eq("budget.threshold.reached.v1"),
+            eq(budgetThreshold.getPayloadJson()),
+            any(CorrelationData.class));
     verify(rabbit, never())
-        .convertAndSend(eq("kakeibo.domain-events"), eq("receipt.ocr.job.queued.v1"), anyString());
+        .convertAndSend(
+            eq("kakeibo.domain-events"),
+            eq("receipt.ocr.job.queued.v1"),
+            anyString(),
+            any(CorrelationData.class));
     verify(rabbit, never())
-        .convertAndSend(eq("kakeibo.domain-events"), eq("mail-import.run.process"), anyString());
+        .convertAndSend(
+            eq("kakeibo.domain-events"),
+            eq("mail-import.run.process"),
+            anyString(),
+            any(CorrelationData.class));
 
     assertThat(budgetImpact.getStatus()).isEqualTo("PUBLISHED");
     assertThat(receiptReview.getStatus()).isEqualTo("PUBLISHED");
@@ -105,7 +138,11 @@ class DomainEventOutboxPublisherJobTest {
     publisher.publishPendingEvents();
 
     verify(rabbit, times(1))
-        .convertAndSend("kakeibo.domain-events", "receipt.review.ready.v1", first.getPayloadJson());
+        .convertAndSend(
+            eq("kakeibo.domain-events"),
+            eq("receipt.review.ready.v1"),
+            eq(first.getPayloadJson()),
+            any(CorrelationData.class));
     verify(events, times(1)).save(any(OutboxEventEntity.class));
     assertThat(first.getStatus()).isEqualTo("PUBLISHED");
   }
@@ -131,7 +168,10 @@ class DomainEventOutboxPublisherJobTest {
     doThrow(new AmqpException("Connection failure"))
         .when(rabbit)
         .convertAndSend(
-            "kakeibo.domain-events", "receipt.review.ready.v1", failEvent.getPayloadJson());
+            eq("kakeibo.domain-events"),
+            eq("receipt.review.ready.v1"),
+            eq(failEvent.getPayloadJson()),
+            any(CorrelationData.class));
 
     publisher.publishPendingEvents();
 
@@ -146,6 +186,217 @@ class DomainEventOutboxPublisherJobTest {
     assertThat(okEvent2.getPublishedAt()).isNotNull();
 
     verify(events, times(3)).save(any(OutboxEventEntity.class));
+  }
+
+  @Test
+  void propertiesExposePublishConfirmTimeoutWithDefault5000ms() {
+    assertThat(properties.getPublishConfirmTimeoutMs()).isEqualTo(5000L);
+    properties.setPublishConfirmTimeoutMs(8000L);
+    assertThat(properties.getPublishConfirmTimeoutMs()).isEqualTo(8000L);
+  }
+
+  @Test
+  void publishesWithCorrelationDataAndMarksPublishedOnPositiveAck() {
+    OutboxEventEntity event = event("ledger.budget-impact.changed.v1", "{\"txId\":\"1\"}");
+    when(events.findPublishableByRoutingKeyPrefix(eq("ledger.budget-impact."), anyInt(), anyInt()))
+        .thenReturn(List.of(event));
+    when(events.findPublishableByRoutingKeyPrefix(
+            argThatNot("ledger.budget-impact."), anyInt(), anyInt()))
+        .thenReturn(List.of());
+
+    doAnswer(
+            invocation -> {
+              CorrelationData cd = invocation.getArgument(3);
+              if (cd != null) {
+                cd.getFuture().complete(new CorrelationData.Confirm(true, null));
+              }
+              return null;
+            })
+        .when(rabbit)
+        .convertAndSend(
+            eq("kakeibo.domain-events"),
+            eq("ledger.budget-impact.changed.v1"),
+            eq(event.getPayloadJson()),
+            any(CorrelationData.class));
+
+    publisher.publishPendingEvents();
+
+    verify(rabbit)
+        .convertAndSend(
+            eq("kakeibo.domain-events"),
+            eq("ledger.budget-impact.changed.v1"),
+            eq(event.getPayloadJson()),
+            argThat(
+                (CorrelationData cd) ->
+                    cd != null && event.getEventId().toString().equals(cd.getId())));
+    assertThat(event.getStatus()).isEqualTo("PUBLISHED");
+    assertThat(event.getPublishedAt()).isNotNull();
+    assertThat(event.getRetryCount()).isEqualTo(0);
+    verify(events).save(event);
+  }
+
+  @Test
+  void marksFailedWithoutPublishedAtOnNack() {
+    OutboxEventEntity event = event("receipt.review.ready.v1", "{\"receiptId\":\"2\"}");
+    when(events.findPublishableByRoutingKeyPrefix(eq("receipt.review."), anyInt(), anyInt()))
+        .thenReturn(List.of(event));
+    when(events.findPublishableByRoutingKeyPrefix(
+            argThatNot("receipt.review."), anyInt(), anyInt()))
+        .thenReturn(List.of());
+
+    doAnswer(
+            invocation -> {
+              CorrelationData cd = invocation.getArgument(3);
+              if (cd != null) {
+                cd.getFuture()
+                    .complete(new CorrelationData.Confirm(false, "Broker rejected message"));
+              }
+              return null;
+            })
+        .when(rabbit)
+        .convertAndSend(
+            eq("kakeibo.domain-events"),
+            eq("receipt.review.ready.v1"),
+            eq(event.getPayloadJson()),
+            any(CorrelationData.class));
+
+    publisher.publishPendingEvents();
+
+    assertThat(event.getStatus()).isEqualTo("FAILED");
+    assertThat(event.getPublishedAt()).isNull();
+    assertThat(event.getRetryCount()).isEqualTo(1);
+    verify(events).save(event);
+  }
+
+  @Test
+  void marksFailedWithoutPublishedAtOnConfirmTimeout() {
+    properties.setPublishConfirmTimeoutMs(20L);
+    OutboxEventEntity event = event("mail.candidate.ready.v1", "{\"candidateId\":\"3\"}");
+    when(events.findPublishableByRoutingKeyPrefix(eq("mail.candidate."), anyInt(), anyInt()))
+        .thenReturn(List.of(event));
+    when(events.findPublishableByRoutingKeyPrefix(
+            argThatNot("mail.candidate."), anyInt(), anyInt()))
+        .thenReturn(List.of());
+
+    doAnswer(invocation -> null)
+        .when(rabbit)
+        .convertAndSend(
+            eq("kakeibo.domain-events"),
+            eq("mail.candidate.ready.v1"),
+            eq(event.getPayloadJson()),
+            any(CorrelationData.class));
+
+    publisher.publishPendingEvents();
+
+    assertThat(event.getStatus()).isEqualTo("FAILED");
+    assertThat(event.getPublishedAt()).isNull();
+    assertThat(event.getRetryCount()).isEqualTo(1);
+    verify(events).save(event);
+  }
+
+  @Test
+  void marksFailedWithoutPublishedAtOnSendFailure() {
+    OutboxEventEntity event = event("export.job.completed.v1", "{\"jobId\":\"4\"}");
+    when(events.findPublishableByRoutingKeyPrefix(eq("export.job."), anyInt(), anyInt()))
+        .thenReturn(List.of(event));
+    when(events.findPublishableByRoutingKeyPrefix(argThatNot("export.job."), anyInt(), anyInt()))
+        .thenReturn(List.of());
+
+    doThrow(new AmqpException("Network unreachable"))
+        .when(rabbit)
+        .convertAndSend(
+            eq("kakeibo.domain-events"),
+            eq("export.job.completed.v1"),
+            eq(event.getPayloadJson()),
+            any(CorrelationData.class));
+
+    publisher.publishPendingEvents();
+
+    assertThat(event.getStatus()).isEqualTo("FAILED");
+    assertThat(event.getPublishedAt()).isNull();
+    assertThat(event.getRetryCount()).isEqualTo(1);
+    verify(events).save(event);
+  }
+
+  @Test
+  void marksFailedWithoutPublishedAtOnExecutionFailure() {
+    OutboxEventEntity event = event("budget.threshold.reached.v1", "{\"threshold\":80}");
+    when(events.findPublishableByRoutingKeyPrefix(eq("budget.threshold."), anyInt(), anyInt()))
+        .thenReturn(List.of(event));
+    when(events.findPublishableByRoutingKeyPrefix(
+            argThatNot("budget.threshold."), anyInt(), anyInt()))
+        .thenReturn(List.of());
+
+    doAnswer(
+            invocation -> {
+              CorrelationData cd = invocation.getArgument(3);
+              if (cd != null) {
+                cd.getFuture()
+                    .completeExceptionally(new RuntimeException("Channel unexpectedly closed"));
+              }
+              return null;
+            })
+        .when(rabbit)
+        .convertAndSend(
+            eq("kakeibo.domain-events"),
+            eq("budget.threshold.reached.v1"),
+            eq(event.getPayloadJson()),
+            any(CorrelationData.class));
+
+    publisher.publishPendingEvents();
+
+    assertThat(event.getStatus()).isEqualTo("FAILED");
+    assertThat(event.getPublishedAt()).isNull();
+    assertThat(event.getRetryCount()).isEqualTo(1);
+    verify(events).save(event);
+  }
+
+  @Test
+  void
+      onInterruptedExceptionRestoresInterruptFlagMarksFailedAndStopsProcessingRemainingCandidates() {
+    OutboxEventEntity firstEvent = event("ledger.budget-impact.changed.v1", "{\"txId\":\"1\"}");
+    OutboxEventEntity secondEvent = event("receipt.review.ready.v1", "{\"receiptId\":\"2\"}");
+
+    when(events.findPublishableByRoutingKeyPrefix(eq("ledger.budget-impact."), anyInt(), anyInt()))
+        .thenReturn(List.of(firstEvent));
+    when(events.findPublishableByRoutingKeyPrefix(eq("receipt.review."), anyInt(), anyInt()))
+        .thenReturn(List.of(secondEvent));
+    when(events.findPublishableByRoutingKeyPrefix(
+            argThatNotAny("ledger.budget-impact.", "receipt.review."), anyInt(), anyInt()))
+        .thenReturn(List.of());
+
+    doAnswer(
+            invocation -> {
+              Thread.currentThread().interrupt();
+              return null;
+            })
+        .when(rabbit)
+        .convertAndSend(
+            eq("kakeibo.domain-events"),
+            eq("ledger.budget-impact.changed.v1"),
+            eq(firstEvent.getPayloadJson()),
+            any(CorrelationData.class));
+
+    try {
+      publisher.publishPendingEvents();
+
+      assertThat(Thread.currentThread().isInterrupted()).isTrue();
+      assertThat(firstEvent.getStatus()).isEqualTo("FAILED");
+      assertThat(firstEvent.getRetryCount()).isEqualTo(1);
+      assertThat(firstEvent.getPublishedAt()).isNull();
+      verify(events).save(firstEvent);
+
+      verify(rabbit, never())
+          .convertAndSend(
+              eq("kakeibo.domain-events"),
+              eq("receipt.review.ready.v1"),
+              anyString(),
+              any(CorrelationData.class));
+      verify(events, never()).save(secondEvent);
+      assertThat(secondEvent.getStatus()).isEqualTo("PENDING");
+    } finally {
+      Thread.interrupted();
+    }
   }
 
   private static String argThatNot(String excludedPrefix) {

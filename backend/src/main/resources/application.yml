@@ -25,6 +25,7 @@ spring:
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASSWORD:guest}
     virtual-host: ${RABBITMQ_VHOST:/}
+    publisher-confirm-type: correlated
     listener:
       simple:
         missing-queues-fatal: false
@@ -51,6 +52,7 @@ app:
     dead-letter-queue: ${DOMAIN_EVENTS_DLQ:kakeibo.domain-events.dlq}
     outbox-poll-ms: ${DOMAIN_EVENTS_OUTBOX_POLL_MS:2000}
     outbox-max-retries: ${DOMAIN_EVENTS_OUTBOX_MAX_RETRIES:25}
+    publish-confirm-timeout-ms: ${DOMAIN_EVENTS_PUBLISH_CONFIRM_TIMEOUT_MS:5000}
   mail-import:
     enabled: ${MAIL_IMPORT_ENABLED:false}
     mailbox-address: ${MAIL_IMPORT_MAILBOX_ADDRESS:}

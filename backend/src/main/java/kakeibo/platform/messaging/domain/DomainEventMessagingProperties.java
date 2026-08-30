@@ -20,6 +20,7 @@ public class DomainEventMessagingProperties {
   private String deadLetterQueue = "kakeibo.domain-events.dlq";
   private long outboxPollMs = 2000L;
   private int outboxMaxRetries = 25;
+  private long publishConfirmTimeoutMs = 5000L;
 
   /**
    * Returns the name of the main domain-events topic exchange.
@@ -145,5 +146,23 @@ public class DomainEventMessagingProperties {
    */
   public void setOutboxMaxRetries(int outboxMaxRetries) {
     this.outboxMaxRetries = outboxMaxRetries;
+  }
+
+  /**
+   * Returns the timeout in milliseconds to wait for broker publisher confirmations.
+   *
+   * @return publisher confirmation timeout in milliseconds
+   */
+  public long getPublishConfirmTimeoutMs() {
+    return publishConfirmTimeoutMs;
+  }
+
+  /**
+   * Sets the timeout in milliseconds to wait for broker publisher confirmations.
+   *
+   * @param publishConfirmTimeoutMs publisher confirmation timeout in milliseconds to set
+   */
+  public void setPublishConfirmTimeoutMs(long publishConfirmTimeoutMs) {
+    this.publishConfirmTimeoutMs = publishConfirmTimeoutMs;
   }
 }

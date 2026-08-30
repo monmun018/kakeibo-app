@@ -84,7 +84,7 @@ Giới hạn đăng ký theo client ở production phụ thuộc vào việc Ngi
   production cơ bản này.
 
 ## Cấu hình Messaging và Notification Inbox
-- Domain events sử dụng topic exchange mặc định `kakeibo.domain-events` (`DOMAIN_EVENTS_EXCHANGE`) và các hàng đợi liên quan (`NOTIFICATION_EVENTS_QUEUE`, `BUDGET_EVENTS_QUEUE`, `DOMAIN_EVENTS_DLX`, `DOMAIN_EVENTS_DLQ`).
+- Domain events sử dụng topic exchange mặc định `kakeibo.domain-events` (`DOMAIN_EVENTS_EXCHANGE`), các hàng đợi liên quan (`NOTIFICATION_EVENTS_QUEUE`, `BUDGET_EVENTS_QUEUE`, `DOMAIN_EVENTS_DLX`, `DOMAIN_EVENTS_DLQ`), và cơ chế publisher confirms đồng bộ với timeout cấu hình qua `DOMAIN_EVENTS_PUBLISH_CONFIRM_TIMEOUT_MS` (mặc định 5000 ms, cùng `DOMAIN_EVENTS_OUTBOX_POLL_MS` và `DOMAIN_EVENTS_OUTBOX_MAX_RETRIES`).
 - Notification inbox được lưu trữ bền vững trong PostgreSQL, phân tách theo tài khoản (`account-scoped`), và chiếu bất đồng bộ từ các sự kiện domain (`event-projected`).
 - Thời gian lưu trữ (retention) mặc định là 90 ngày, được cấu hình qua biến môi trường `NOTIFICATION_RETENTION_DAYS=90` (cùng `NOTIFICATION_CLEANUP_CRON` và `NOTIFICATION_CLEANUP_BATCH_SIZE`).
 - Frontend tách riêng việc polling định kỳ cho unread count (`GET /notifications/unread-count`, chu kỳ ~60 giây) và chỉ nạp danh sách thông báo phân trang khi mở drawer UI (`GET /notifications`).
