@@ -455,6 +455,57 @@ describe("LoginPage", () => {
     fireEvent.click(retry);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   });
+
+  it("toggles password visibility with accessible label and input type", () => {
+    const view = render(
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>,
+    );
+
+    const passwordInput = view.getByPlaceholderText("••••••••");
+    expect(passwordInput).toHaveAttribute("type", "password");
+
+    const toggleButton = view.getByRole("button", { name: "Show password" });
+    expect(toggleButton).toBeInTheDocument();
+
+    fireEvent.change(passwordInput, { target: { value: "secret-password" } });
+    expect(passwordInput).toHaveValue("secret-password");
+
+    // Toggle on -> show password
+    fireEvent.click(toggleButton);
+    expect(passwordInput).toHaveAttribute("type", "text");
+    expect(passwordInput).toHaveValue("secret-password");
+    expect(view.getByRole("button", { name: "Hide password" })).toBeInTheDocument();
+
+    // Toggle off -> hide password
+    fireEvent.click(view.getByRole("button", { name: "Hide password" }));
+    expect(passwordInput).toHaveAttribute("type", "password");
+    expect(passwordInput).toHaveValue("secret-password");
+    expect(view.getByRole("button", { name: "Show password" })).toBeInTheDocument();
+  });
+
+  it("changes language via the language dropdown selector", () => {
+    const view = render(
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>,
+    );
+
+    const languageSelect = view.getByLabelText(/^language/i);
+    expect(languageSelect).toHaveValue("en");
+    expect(view.getByRole("heading", { name: "Log in" })).toBeInTheDocument();
+
+    // Switch to Vietnamese
+    fireEvent.change(languageSelect, { target: { value: "vi" } });
+    expect(view.getByRole("heading", { name: "Đăng nhập" })).toBeInTheDocument();
+    expect(view.getByLabelText(/^mật khẩu$/i)).toBeInTheDocument();
+
+    // Switch to Japanese
+    fireEvent.change(languageSelect, { target: { value: "ja" } });
+    expect(view.getByRole("heading", { name: "ログイン" })).toBeInTheDocument();
+    expect(view.getByLabelText(/^パスワード$/i)).toBeInTheDocument();
+  });
 });
 
 function authFetch(status: number, payload: unknown) {

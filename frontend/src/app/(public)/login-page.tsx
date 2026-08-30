@@ -1,8 +1,10 @@
 "use client";
 
 import React, { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import { ChevronDown, Eye, EyeOff } from "lucide-react";
 import { navigateToAuthenticatedApp } from "../../lib/bff-navigation";
 import { useI18n } from "../../components/i18n-provider";
+import type { Locale } from "../../i18n/translations";
 import { ApiRequestError, apiRequestError, localizedFetch } from "../../lib/api-error";
 import { clearQueryCache } from "../../lib/query-client";
 
@@ -490,17 +492,13 @@ export default function LoginPage() {
                       type="button"
                       onClick={() => setShowPassword((value) => !value)}
                       aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
-                      className="inline-grid h-8 w-8 place-items-center rounded-full border border-slate-300/70 bg-slate-50 text-slate-600 transition hover:bg-slate-100"
+                      className="inline-grid h-11 w-11 place-items-center rounded-full border border-slate-300/70 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
                     >
-                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
-                        <path
-                          d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinejoin="round"
-                        />
-                        <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
-                      </svg>
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
                     </button>
                   </span>
                   {mode === "register" && (
@@ -604,30 +602,27 @@ export default function LoginPage() {
 
             <footer className="border-t border-slate-200 px-10 py-5">
               <div className="flex flex-wrap items-center justify-center gap-3 text-[13px] text-slate-500">
-                <span className="font-semibold">{t("common.language")}:</span>
-                <div
-                  role="group"
-                  aria-label={t("common.language")}
-                  className="inline-flex rounded-full border border-slate-200 bg-white p-1 shadow-sm"
-                >
-                  {languageOptions.map((locale) => {
-                    const active = locale === lang;
-                    return (
-                      <button
-                        key={locale}
-                        type="button"
-                        onClick={() => setLang(locale)}
-                        aria-pressed={active}
-                        className={`rounded-full px-3 py-1.5 text-[13px] font-medium transition ${
-                          active
-                            ? "bg-[var(--brand)] text-white shadow-sm"
-                            : "text-slate-500 hover:text-slate-900"
-                        }`}
-                      >
+                <label htmlFor="login-language-select" className="font-semibold text-slate-700">
+                  {t("common.language")}:
+                </label>
+                <div className="relative inline-flex items-center">
+                  <select
+                    id="login-language-select"
+                    value={lang}
+                    onChange={(e) => setLang(e.target.value as Locale)}
+                    aria-label={t("common.language")}
+                    className="cursor-pointer appearance-none rounded-xl border border-slate-300/70 bg-white py-1.5 pl-3.5 pr-8 text-[13px] font-medium text-slate-700 shadow-sm outline-none transition hover:border-slate-400 focus:border-[rgba(40,84,232,0.48)] focus:ring-2 focus:ring-[rgba(40,84,232,0.12)]"
+                  >
+                    {languageOptions.map((locale) => (
+                      <option key={locale} value={locale}>
                         {languageLabels[locale]}
-                      </button>
-                    );
-                  })}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="pointer-events-none absolute right-2.5 h-4 w-4 text-slate-400"
+                    aria-hidden="true"
+                  />
                 </div>
               </div>
             </footer>
