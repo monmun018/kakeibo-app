@@ -140,4 +140,24 @@ describe("CalendarDayCell shared presentation", () => {
     expect(onDragLeave).toHaveBeenCalledTimes(1);
     expect(onDrop).toHaveBeenCalledTimes(1);
   });
+
+  it("applies bottom-left corner radius when isBottomLeft is true", () => {
+    const { container } = renderCell(baseAggregate, { isBottomLeft: true });
+    const cell = container.firstElementChild as HTMLElement;
+    expect(cell).toHaveClass("rounded-bl-[17px]");
+  });
+
+  it("applies bottom-right corner radius when isBottomRight is true", () => {
+    const { container } = renderCell(baseAggregate, { isBottomRight: true });
+    const cell = container.firstElementChild as HTMLElement;
+    expect(cell).toHaveClass("rounded-br-[17px]");
+  });
+
+  it("removes outer borders for edge cells on last row and last col", () => {
+    const { container } = renderCell(baseAggregate, { isLastRow: true, isLastCol: true });
+    const cell = container.firstElementChild as HTMLElement;
+    expect(cell).toHaveClass("border-b-0");
+    expect(cell).toHaveClass("border-r-0");
+  });
 });
+
