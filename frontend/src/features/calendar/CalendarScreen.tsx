@@ -948,7 +948,6 @@ export function CalendarScreen() {
                       isTopExpense={isTopExp}
                       isIncomePositive={isIncomePos}
                       isDragOver={dragOverDate === dateKey}
-                      locale={locale}
                       currency={calendarCurrency}
                       ariaLabel={`${date.toLocaleDateString(locale, { month: "long", day: "numeric" })}, ${agg?.expenseCount ?? 0} ${t("calendar.type.expense")}, ${agg?.incomeCount ?? 0} ${t("calendar.type.income")}`}
                       addLabel={t("nav.addTransaction")}
