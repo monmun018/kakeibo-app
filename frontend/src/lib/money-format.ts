@@ -190,11 +190,3 @@ export function formatCurrencyAmount(
   return formatMoney(value, currency, { precision });
 }
 
-export function formatCompactAmount(value: number): string {
-  const abs = Math.abs(Number(value || 0));
-  const sign = Number(value || 0) < 0 ? "-" : "";
-  if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toFixed(abs >= 10_000_000_000 ? 0 : 1)}B`;
-  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(abs >= 10_000_000 ? 0 : 1)}M`;
-  if (abs >= 1_000) return `${sign}${(abs / 1_000).toFixed(abs >= 10_000 ? 0 : 1)}K`;
-  return `${sign}${abs.toFixed(abs % 1 === 0 ? 0 : 1)}`;
-}
