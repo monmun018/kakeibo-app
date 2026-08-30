@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { ReceiptListItem } from './receiptListItem';
+import type { ReceiptListItem } from "./receiptListItem";
 
 export interface ReceiptListResponse {
   items?: ReceiptListItem[];

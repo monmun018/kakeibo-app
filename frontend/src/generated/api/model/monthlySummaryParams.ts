@@ -6,5 +6,5 @@
  */
 
 export type MonthlySummaryParams = {
-month: string;
+  month: string;
 };

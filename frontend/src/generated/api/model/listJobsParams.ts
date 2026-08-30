@@ -6,5 +6,5 @@
  */
 
 export type ListJobsParams = {
-limit?: number;
+  limit?: number;
 };

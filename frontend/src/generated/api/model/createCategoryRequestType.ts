@@ -5,10 +5,10 @@
  * OpenAPI spec version: v0
  */
 
-export type CreateCategoryRequestType = typeof CreateCategoryRequestType[keyof typeof CreateCategoryRequestType];
-
+export type CreateCategoryRequestType =
+  (typeof CreateCategoryRequestType)[keyof typeof CreateCategoryRequestType];
 
 export const CreateCategoryRequestType = {
-  income: 'income',
-  expense: 'expense',
+  income: "income",
+  expense: "expense",
 } as const;

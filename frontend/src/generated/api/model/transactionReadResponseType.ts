@@ -5,11 +5,11 @@
  * OpenAPI spec version: v0
  */
 
-export type TransactionReadResponseType = typeof TransactionReadResponseType[keyof typeof TransactionReadResponseType];
-
+export type TransactionReadResponseType =
+  (typeof TransactionReadResponseType)[keyof typeof TransactionReadResponseType];
 
 export const TransactionReadResponseType = {
-  income: 'income',
-  expense: 'expense',
-  transfer: 'transfer',
+  income: "income",
+  expense: "expense",
+  transfer: "transfer",
 } as const;

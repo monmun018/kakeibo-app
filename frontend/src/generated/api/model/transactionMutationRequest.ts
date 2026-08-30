@@ -4,14 +4,14 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { TransactionMutationRequestCurrency } from './transactionMutationRequestCurrency';
-import type { TransactionMutationRequestType } from './transactionMutationRequestType';
+import type { TransactionMutationRequestCurrency } from "./transactionMutationRequestCurrency";
+import type { TransactionMutationRequestType } from "./transactionMutationRequestType";
 
 export interface TransactionMutationRequest {
   /**
-     * @minLength 0
-     * @maxLength 120
-     */
+   * @minLength 0
+   * @maxLength 120
+   */
   commandKey: string;
   type: TransactionMutationRequestType;
   accountId: string;
@@ -21,8 +21,8 @@ export interface TransactionMutationRequest {
   currency?: TransactionMutationRequestCurrency;
   txnDate: string;
   /**
-     * @minLength 0
-     * @maxLength 500
-     */
+   * @minLength 0
+   * @maxLength 500
+   */
   note?: string;
 }

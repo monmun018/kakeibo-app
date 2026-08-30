@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { CalendarDayAggregate } from './calendarDayAggregate';
+import type { CalendarDayAggregate } from "./calendarDayAggregate";
 
 export interface CalendarMonthResponse {
   month?: string;

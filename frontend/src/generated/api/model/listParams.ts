@@ -6,12 +6,12 @@
  */
 
 export type ListParams = {
-from?: string;
-to?: string;
-accountId?: string;
-categoryId?: string;
-type?: string;
-query?: string;
-page?: number;
-size?: number;
+  from?: string;
+  to?: string;
+  accountId?: string;
+  categoryId?: string;
+  type?: string;
+  query?: string;
+  page?: number;
+  size?: number;
 };

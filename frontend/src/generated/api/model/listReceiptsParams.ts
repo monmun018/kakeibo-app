@@ -6,7 +6,7 @@
  */
 
 export type ListReceiptsParams = {
-status?: string;
-cursor?: string;
-limit?: number;
+  status?: string;
+  cursor?: string;
+  limit?: number;
 };

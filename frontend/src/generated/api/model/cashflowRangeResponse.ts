@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { CashflowDay } from './cashflowDay';
+import type { CashflowDay } from "./cashflowDay";
 
 export interface CashflowRangeResponse {
   baseCurrency?: string;

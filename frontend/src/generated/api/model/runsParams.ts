@@ -6,6 +6,6 @@
  */
 
 export type RunsParams = {
-page?: number;
-size?: number;
+  page?: number;
+  size?: number;
 };

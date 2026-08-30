@@ -5,11 +5,11 @@
  * OpenAPI spec version: v0
  */
 
-export type TransactionMutationRequestType = typeof TransactionMutationRequestType[keyof typeof TransactionMutationRequestType];
-
+export type TransactionMutationRequestType =
+  (typeof TransactionMutationRequestType)[keyof typeof TransactionMutationRequestType];
 
 export const TransactionMutationRequestType = {
-  income: 'income',
-  expense: 'expense',
-  transfer: 'transfer',
+  income: "income",
+  expense: "expense",
+  transfer: "transfer",
 } as const;

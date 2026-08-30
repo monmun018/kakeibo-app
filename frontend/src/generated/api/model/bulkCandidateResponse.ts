@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { BulkCandidateOutcomeResponse } from './bulkCandidateOutcomeResponse';
+import type { BulkCandidateOutcomeResponse } from "./bulkCandidateOutcomeResponse";
 
 export interface BulkCandidateResponse {
   outcomes?: BulkCandidateOutcomeResponse[];

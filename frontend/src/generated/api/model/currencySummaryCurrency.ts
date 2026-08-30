@@ -5,11 +5,10 @@
  * OpenAPI spec version: v0
  */
 
-export type CurrencySummaryCurrency = typeof CurrencySummaryCurrency[keyof typeof CurrencySummaryCurrency];
-
+export type CurrencySummaryCurrency = (typeof CurrencySummaryCurrency)[keyof typeof CurrencySummaryCurrency];
 
 export const CurrencySummaryCurrency = {
-  JPY: 'JPY',
-  USD: 'USD',
-  VND: 'VND',
+  JPY: "JPY",
+  USD: "USD",
+  VND: "VND",
 } as const;

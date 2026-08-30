@@ -7,14 +7,14 @@
 
 export interface RegisterUploadRequest {
   /**
-     * @minLength 0
-     * @maxLength 200
-     */
+   * @minLength 0
+   * @maxLength 200
+   */
   fileName: string;
   /**
-     * @minLength 0
-     * @maxLength 100
-     */
+   * @minLength 0
+   * @maxLength 100
+   */
   contentType: string;
   sizeBytes: number;
 }

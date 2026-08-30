@@ -4,10 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
   DataTag,
   DefinedInitialDataOptions,
@@ -20,29 +17,26 @@ import type {
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
-} from '@tanstack/react-query';
+  UseQueryResult,
+} from "@tanstack/react-query";
 
 import type {
   CreateTransactionExportRequest,
   ExportJobListResponse,
   ExportJobResponse,
-  ListJobsParams
-} from '../model';
+  ListJobsParams,
+} from "../model";
 
-import { orvalFetch } from '../../../lib/orval-fetch';
-
+import { orvalFetch } from "../../../lib/orval-fetch";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
-
-
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
   for (const key of Object.keys(query)) {
     // The explicit queryKey always wins, matching the previous
     // `{ ...query, queryKey }` spread where it was set last.
-    if (key === 'queryKey') continue;
+    if (key === "queryKey") continue;
     Object.defineProperty(result, key, {
       enumerable: true,
       configurable: true,
@@ -53,419 +47,435 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 export const getCreateTransactionExportUrl = () => {
+  return `/export/transactions`;
+};
 
-
-
-
-  return `/export/transactions`
-}
-
-export const createTransactionExport = async (createTransactionExportRequest?: CreateTransactionExportRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<ExportJobResponse> => {
-
-  return orvalFetch<ExportJobResponse>(getCreateTransactionExportUrl(),
-  {
+export const createTransactionExport = async (
+  createTransactionExportRequest?: CreateTransactionExportRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<ExportJobResponse> => {
+  return orvalFetch<ExportJobResponse>(getCreateTransactionExportUrl(), {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(createTransactionExportRequest)
-  }
-);}
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createTransactionExportRequest),
+  });
+};
 
+export const getCreateTransactionExportMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createTransactionExport>>,
+    TError,
+    { data?: CreateTransactionExportRequest },
+    TContext
+  >;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createTransactionExport>>,
+  TError,
+  { data?: CreateTransactionExportRequest },
+  TContext
+> => {
+  const mutationKey = ["createTransactionExport"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createTransactionExport>>,
+    { data?: CreateTransactionExportRequest }
+  > = (props) => {
+    const { data } = props ?? {};
 
+    return createTransactionExport(data, requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getCreateTransactionExportMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTransactionExport>>, TError,{data?: CreateTransactionExportRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createTransactionExport>>, TError,{data?: CreateTransactionExportRequest}, TContext> => {
+export type CreateTransactionExportMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createTransactionExport>>
+>;
+export type CreateTransactionExportMutationBody = CreateTransactionExportRequest | undefined;
+export type CreateTransactionExportMutationError = unknown;
 
-const mutationKey = ['createTransactionExport'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+export const useCreateTransactionExport = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createTransactionExport>>,
+      TError,
+      { data?: CreateTransactionExportRequest },
+      TContext
+    >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createTransactionExport>>,
+  TError,
+  { data?: CreateTransactionExportRequest },
+  TContext
+> => {
+  return useMutation(getCreateTransactionExportMutationOptions(options), queryClient);
+};
+export const getCreateBackupExportUrl = () => {
+  return `/export/backup`;
+};
 
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createTransactionExport>>, {data?: CreateTransactionExportRequest}> = (props) => {
-          const {data} = props ?? {};
-
-          return  createTransactionExport(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CreateTransactionExportMutationResult = NonNullable<Awaited<ReturnType<typeof createTransactionExport>>>
-    export type CreateTransactionExportMutationBody = CreateTransactionExportRequest | undefined
-    export type CreateTransactionExportMutationError = unknown
-
-    export const useCreateTransactionExport = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTransactionExport>>, TError,{data?: CreateTransactionExportRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof createTransactionExport>>,
-        TError,
-        {data?: CreateTransactionExportRequest},
-        TContext
-      > => {
-      return useMutation(getCreateTransactionExportMutationOptions(options), queryClient);
-    }
-    export const getCreateBackupExportUrl = () => {
-
-
-
-
-  return `/export/backup`
-}
-
-export const createBackupExport = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<ExportJobResponse> => {
-
-  return orvalFetch<ExportJobResponse>(getCreateBackupExportUrl(),
-  {
+export const createBackupExport = async (
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<ExportJobResponse> => {
+  return orvalFetch<ExportJobResponse>(getCreateBackupExportUrl(), {
     ...options,
-    method: 'POST'
+    method: "POST",
+  });
+};
 
+export const getCreateBackupExportMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof createBackupExport>>, TError, void, TContext>;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<Awaited<ReturnType<typeof createBackupExport>>, TError, void, TContext> => {
+  const mutationKey = ["createBackupExport"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-  }
-);}
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBackupExport>>, void> = () => {
+    return createBackupExport(requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
+export type CreateBackupExportMutationResult = NonNullable<Awaited<ReturnType<typeof createBackupExport>>>;
 
+export type CreateBackupExportMutationError = unknown;
 
-
-export const getCreateBackupExportMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBackupExport>>, TError,void, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createBackupExport>>, TError,void, TContext> => {
-
-const mutationKey = ['createBackupExport'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBackupExport>>, void> = () => {
-
-
-          return  createBackupExport(requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CreateBackupExportMutationResult = NonNullable<Awaited<ReturnType<typeof createBackupExport>>>
-
-    export type CreateBackupExportMutationError = unknown
-
-    export const useCreateBackupExport = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBackupExport>>, TError,void, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof createBackupExport>>,
-        TError,
-        void,
-        TContext
-      > => {
-      return useMutation(getCreateBackupExportMutationOptions(options), queryClient);
-    }
-    export const getListJobsUrl = (params?: ListJobsParams,) => {
+export const useCreateBackupExport = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof createBackupExport>>, TError, void, TContext>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof createBackupExport>>, TError, void, TContext> => {
+  return useMutation(getCreateBackupExportMutationOptions(options), queryClient);
+};
+export const getListJobsUrl = (params?: ListJobsParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-
     if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
+      normalizedParams.append(key, value === null ? "null" : String(value));
     }
   });
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/export/jobs?${stringifiedParams}` : `/export/jobs`
-}
+  return stringifiedParams.length > 0 ? `/export/jobs?${stringifiedParams}` : `/export/jobs`;
+};
 
-export const listJobs = async (params?: ListJobsParams, options?: Parameters<typeof orvalFetch>[1]): Promise<ExportJobListResponse> => {
-
-  return orvalFetch<ExportJobListResponse>(getListJobsUrl(params),
-  {
+export const listJobs = async (
+  params?: ListJobsParams,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<ExportJobListResponse> => {
+  return orvalFetch<ExportJobListResponse>(getListJobsUrl(params), {
     ...options,
-    method: 'GET'
+    method: "GET",
+  });
+};
 
+export const getListJobsQueryKey = (params?: ListJobsParams) => {
+  return [`/export/jobs`, ...(params ? [params] : [])] as const;
+};
 
-  }
-);}
-
-
-
-
-
-export const getListJobsQueryKey = (params?: ListJobsParams,) => {
-    return [
-    `/export/jobs`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getListJobsQueryOptions = <TData = Awaited<ReturnType<typeof listJobs>>, TError = unknown>(params?: ListJobsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
+export const getListJobsQueryOptions = <TData = Awaited<ReturnType<typeof listJobs>>, TError = unknown>(
+  params?: ListJobsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
 ) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getListJobsQueryKey(params);
 
-  const queryKey =  queryOptions?.queryKey ?? getListJobsQueryKey(params);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listJobs>>> = ({ signal }) =>
+    listJobs(params, { signal, ...requestOptions });
 
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listJobs>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listJobs>>> = ({ signal }) => listJobs(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ListJobsQueryResult = NonNullable<Awaited<ReturnType<typeof listJobs>>>
-export type ListJobsQueryError = unknown
-
+export type ListJobsQueryResult = NonNullable<Awaited<ReturnType<typeof listJobs>>>;
+export type ListJobsQueryError = unknown;
 
 export function useListJobs<TData = Awaited<ReturnType<typeof listJobs>>, TError = unknown>(
- params: undefined |  ListJobsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>> & Pick<
+  params: undefined | ListJobsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listJobs>>,
           TError,
           Awaited<ReturnType<typeof listJobs>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListJobs<TData = Awaited<ReturnType<typeof listJobs>>, TError = unknown>(
- params?: ListJobsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>> & Pick<
+  params?: ListJobsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listJobs>>,
           TError,
           Awaited<ReturnType<typeof listJobs>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListJobs<TData = Awaited<ReturnType<typeof listJobs>>, TError = unknown>(
- params?: ListJobsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  params?: ListJobsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
 export function useListJobs<TData = Awaited<ReturnType<typeof listJobs>>, TError = unknown>(
- params?: ListJobsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  params?: ListJobsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListJobsQueryOptions(params, options);
 
-  const queryOptions = getListJobsQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getGetJobUrl = (jobId: string) => {
+  return `/export/jobs/${jobId}`;
+};
 
-
-
-
-
-export const getGetJobUrl = (jobId: string,) => {
-
-
-
-
-  return `/export/jobs/${jobId}`
-}
-
-export const getJob = async (jobId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<ExportJobResponse> => {
-
-  return orvalFetch<ExportJobResponse>(getGetJobUrl(jobId),
-  {
+export const getJob = async (
+  jobId: string,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<ExportJobResponse> => {
+  return orvalFetch<ExportJobResponse>(getGetJobUrl(jobId), {
     ...options,
-    method: 'GET'
+    method: "GET",
+  });
+};
 
+export const getGetJobQueryKey = (jobId: string) => {
+  return [`/export/jobs/${jobId}`] as const;
+};
 
-  }
-);}
-
-
-
-
-
-export const getGetJobQueryKey = (jobId: string,) => {
-    return [
-    `/export/jobs/${jobId}`
-    ] as const;
-    }
-
-
-export const getGetJobQueryOptions = <TData = Awaited<ReturnType<typeof getJob>>, TError = unknown>(jobId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
+export const getGetJobQueryOptions = <TData = Awaited<ReturnType<typeof getJob>>, TError = unknown>(
+  jobId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
 ) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getGetJobQueryKey(jobId);
 
-  const queryKey =  queryOptions?.queryKey ?? getGetJobQueryKey(jobId);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getJob>>> = ({ signal }) =>
+    getJob(jobId, { signal, ...requestOptions });
 
+  return {
+    queryKey,
+    queryFn,
+    enabled: jobId !== null && jobId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
 
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getJob>>> = ({ signal }) => getJob(jobId, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: jobId !== null && jobId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetJobQueryResult = NonNullable<Awaited<ReturnType<typeof getJob>>>
-export type GetJobQueryError = unknown
-
+export type GetJobQueryResult = NonNullable<Awaited<ReturnType<typeof getJob>>>;
+export type GetJobQueryError = unknown;
 
 export function useGetJob<TData = Awaited<ReturnType<typeof getJob>>, TError = unknown>(
- jobId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData>> & Pick<
+  jobId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getJob>>,
           TError,
           Awaited<ReturnType<typeof getJob>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetJob<TData = Awaited<ReturnType<typeof getJob>>, TError = unknown>(
- jobId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData>> & Pick<
+  jobId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getJob>>,
           TError,
           Awaited<ReturnType<typeof getJob>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetJob<TData = Awaited<ReturnType<typeof getJob>>, TError = unknown>(
- jobId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  jobId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
 export function useGetJob<TData = Awaited<ReturnType<typeof getJob>>, TError = unknown>(
- jobId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  jobId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetJobQueryOptions(jobId, options);
 
-  const queryOptions = getGetJobQueryOptions(jobId,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getDownloadJobUrl = (jobId: string) => {
+  return `/export/jobs/${jobId}/download`;
+};
 
-
-
-
-
-export const getDownloadJobUrl = (jobId: string,) => {
-
-
-
-
-  return `/export/jobs/${jobId}/download`
-}
-
-export const downloadJob = async (jobId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<Blob> => {
-
-  return orvalFetch<Blob>(getDownloadJobUrl(jobId),
-  {
+export const downloadJob = async (
+  jobId: string,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<Blob> => {
+  return orvalFetch<Blob>(getDownloadJobUrl(jobId), {
     ...options,
-    method: 'GET'
+    method: "GET",
+  });
+};
 
+export const getDownloadJobQueryKey = (jobId: string) => {
+  return [`/export/jobs/${jobId}/download`] as const;
+};
 
-  }
-);}
-
-
-
-
-
-export const getDownloadJobQueryKey = (jobId: string,) => {
-    return [
-    `/export/jobs/${jobId}/download`
-    ] as const;
-    }
-
-
-export const getDownloadJobQueryOptions = <TData = Awaited<ReturnType<typeof downloadJob>>, TError = unknown>(jobId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadJob>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
+export const getDownloadJobQueryOptions = <TData = Awaited<ReturnType<typeof downloadJob>>, TError = unknown>(
+  jobId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadJob>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
 ) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getDownloadJobQueryKey(jobId);
 
-  const queryKey =  queryOptions?.queryKey ?? getDownloadJobQueryKey(jobId);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadJob>>> = ({ signal }) =>
+    downloadJob(jobId, { signal, ...requestOptions });
 
+  return {
+    queryKey,
+    queryFn,
+    enabled: jobId !== null && jobId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof downloadJob>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
 
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadJob>>> = ({ signal }) => downloadJob(jobId, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: jobId !== null && jobId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadJob>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type DownloadJobQueryResult = NonNullable<Awaited<ReturnType<typeof downloadJob>>>
-export type DownloadJobQueryError = unknown
-
+export type DownloadJobQueryResult = NonNullable<Awaited<ReturnType<typeof downloadJob>>>;
+export type DownloadJobQueryError = unknown;
 
 export function useDownloadJob<TData = Awaited<ReturnType<typeof downloadJob>>, TError = unknown>(
- jobId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadJob>>, TError, TData>> & Pick<
+  jobId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadJob>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof downloadJob>>,
           TError,
           Awaited<ReturnType<typeof downloadJob>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useDownloadJob<TData = Awaited<ReturnType<typeof downloadJob>>, TError = unknown>(
- jobId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadJob>>, TError, TData>> & Pick<
+  jobId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadJob>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof downloadJob>>,
           TError,
           Awaited<ReturnType<typeof downloadJob>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useDownloadJob<TData = Awaited<ReturnType<typeof downloadJob>>, TError = unknown>(
- jobId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadJob>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  jobId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadJob>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
 export function useDownloadJob<TData = Awaited<ReturnType<typeof downloadJob>>, TError = unknown>(
- jobId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadJob>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  jobId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadJob>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getDownloadJobQueryOptions(jobId, options);
 
-  const queryOptions = getDownloadJobQueryOptions(jobId,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
-
-
-
-
-
-

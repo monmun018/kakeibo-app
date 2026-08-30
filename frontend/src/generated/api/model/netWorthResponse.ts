@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { NetWorthAccount } from './netWorthAccount';
+import type { NetWorthAccount } from "./netWorthAccount";
 
 export interface NetWorthResponse {
   baseCurrency?: string;

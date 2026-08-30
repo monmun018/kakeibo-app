@@ -5,12 +5,12 @@
  * OpenAPI spec version: v0
  */
 
-export type NotificationResponseCategory = typeof NotificationResponseCategory[keyof typeof NotificationResponseCategory];
-
+export type NotificationResponseCategory =
+  (typeof NotificationResponseCategory)[keyof typeof NotificationResponseCategory];
 
 export const NotificationResponseCategory = {
-  BUDGET: 'BUDGET',
-  RECEIPT: 'RECEIPT',
-  MAIL_IMPORT: 'MAIL_IMPORT',
-  EXPORT: 'EXPORT',
+  BUDGET: "BUDGET",
+  RECEIPT: "RECEIPT",
+  MAIL_IMPORT: "MAIL_IMPORT",
+  EXPORT: "EXPORT",
 } as const;

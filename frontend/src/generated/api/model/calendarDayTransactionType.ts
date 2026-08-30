@@ -5,11 +5,11 @@
  * OpenAPI spec version: v0
  */
 
-export type CalendarDayTransactionType = typeof CalendarDayTransactionType[keyof typeof CalendarDayTransactionType];
-
+export type CalendarDayTransactionType =
+  (typeof CalendarDayTransactionType)[keyof typeof CalendarDayTransactionType];
 
 export const CalendarDayTransactionType = {
-  income: 'income',
-  expense: 'expense',
-  transfer: 'transfer',
+  income: "income",
+  expense: "expense",
+  transfer: "transfer",
 } as const;

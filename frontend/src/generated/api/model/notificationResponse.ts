@@ -4,12 +4,12 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { NotificationResponseActionParams } from './notificationResponseActionParams';
-import type { NotificationResponseActionType } from './notificationResponseActionType';
-import type { NotificationResponseCategory } from './notificationResponseCategory';
-import type { NotificationResponseContentParams } from './notificationResponseContentParams';
-import type { NotificationResponsePriority } from './notificationResponsePriority';
-import type { NotificationResponseType } from './notificationResponseType';
+import type { NotificationResponseActionParams } from "./notificationResponseActionParams";
+import type { NotificationResponseActionType } from "./notificationResponseActionType";
+import type { NotificationResponseCategory } from "./notificationResponseCategory";
+import type { NotificationResponseContentParams } from "./notificationResponseContentParams";
+import type { NotificationResponsePriority } from "./notificationResponsePriority";
+import type { NotificationResponseType } from "./notificationResponseType";
 
 export interface NotificationResponse {
   id?: string;

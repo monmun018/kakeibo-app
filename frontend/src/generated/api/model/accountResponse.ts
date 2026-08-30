@@ -4,8 +4,8 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { AccountResponseCurrency } from './accountResponseCurrency';
-import type { AccountResponseType } from './accountResponseType';
+import type { AccountResponseCurrency } from "./accountResponseCurrency";
+import type { AccountResponseType } from "./accountResponseType";
 
 export interface AccountResponse {
   id?: string;

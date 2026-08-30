@@ -5,12 +5,12 @@
  * OpenAPI spec version: v0
  */
 
-export type CreateAccountRequestType = typeof CreateAccountRequestType[keyof typeof CreateAccountRequestType];
-
+export type CreateAccountRequestType =
+  (typeof CreateAccountRequestType)[keyof typeof CreateAccountRequestType];
 
 export const CreateAccountRequestType = {
-  cash: 'cash',
-  bank: 'bank',
-  card: 'card',
-  ewallet: 'ewallet',
+  cash: "cash",
+  bank: "bank",
+  card: "card",
+  ewallet: "ewallet",
 } as const;

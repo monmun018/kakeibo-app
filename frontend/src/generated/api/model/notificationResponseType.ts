@@ -5,13 +5,13 @@
  * OpenAPI spec version: v0
  */
 
-export type NotificationResponseType = typeof NotificationResponseType[keyof typeof NotificationResponseType];
-
+export type NotificationResponseType =
+  (typeof NotificationResponseType)[keyof typeof NotificationResponseType];
 
 export const NotificationResponseType = {
-  RECEIPT_READY_FOR_REVIEW: 'RECEIPT_READY_FOR_REVIEW',
-  MAIL_IMPORT_READY_FOR_REVIEW: 'MAIL_IMPORT_READY_FOR_REVIEW',
-  EXPORT_COMPLETED: 'EXPORT_COMPLETED',
-  EXPORT_FAILED: 'EXPORT_FAILED',
-  BUDGET_THRESHOLD_REACHED: 'BUDGET_THRESHOLD_REACHED',
+  RECEIPT_READY_FOR_REVIEW: "RECEIPT_READY_FOR_REVIEW",
+  MAIL_IMPORT_READY_FOR_REVIEW: "MAIL_IMPORT_READY_FOR_REVIEW",
+  EXPORT_COMPLETED: "EXPORT_COMPLETED",
+  EXPORT_FAILED: "EXPORT_FAILED",
+  BUDGET_THRESHOLD_REACHED: "BUDGET_THRESHOLD_REACHED",
 } as const;

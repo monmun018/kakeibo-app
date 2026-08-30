@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { RunResponse } from './runResponse';
+import type { RunResponse } from "./runResponse";
 
 export interface RunHistoryResponse {
   items?: RunResponse[];

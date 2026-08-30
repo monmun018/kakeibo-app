@@ -4,10 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
   DataTag,
   DefinedInitialDataOptions,
@@ -20,8 +17,8 @@ import type {
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
-} from '@tanstack/react-query';
+  UseQueryResult,
+} from "@tanstack/react-query";
 
 import type {
   CsvCommitResponse,
@@ -30,22 +27,19 @@ import type {
   CsvUploadResponse,
   ListHistory1Params,
   UpdateMappingRequest,
-  UploadFileBody
-} from '../model';
+  UploadFileBody,
+} from "../model";
 
-import { orvalFetch } from '../../../lib/orval-fetch';
-
+import { orvalFetch } from "../../../lib/orval-fetch";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
-
-
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
   for (const key of Object.keys(query)) {
     // The explicit queryKey always wins, matching the previous
     // `{ ...query, queryKey }` spread where it was set last.
-    if (key === 'queryKey') continue;
+    if (key === "queryKey") continue;
     Object.defineProperty(result, key, {
       enumerable: true,
       configurable: true,
@@ -56,488 +50,537 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 export const getUploadFileUrl = () => {
+  return `/import/csv/upload`;
+};
 
-
-
-
-  return `/import/csv/upload`
-}
-
-export const uploadFile = async (uploadFileBody?: UploadFileBody, options?: Parameters<typeof orvalFetch>[1]): Promise<CsvUploadResponse> => {
-    const formData = new FormData();
-if(uploadFileBody?.file !== undefined) {
- formData.append(`file`, uploadFileBody.file);
- }
-
-  return orvalFetch<CsvUploadResponse>(getUploadFileUrl(),
-  {
-    ...options,
-    method: 'POST'
-    ,
-    body: formData
+export const uploadFile = async (
+  uploadFileBody?: UploadFileBody,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<CsvUploadResponse> => {
+  const formData = new FormData();
+  if (uploadFileBody?.file !== undefined) {
+    formData.append(`file`, uploadFileBody.file);
   }
-);}
 
-
-
-
-
-export const getUploadFileMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadFile>>, TError,{data?: UploadFileBody}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof uploadFile>>, TError,{data?: UploadFileBody}, TContext> => {
-
-const mutationKey = ['uploadFile'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadFile>>, {data?: UploadFileBody}> = (props) => {
-          const {data} = props ?? {};
-
-          return  uploadFile(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type UploadFileMutationResult = NonNullable<Awaited<ReturnType<typeof uploadFile>>>
-    export type UploadFileMutationBody = UploadFileBody | undefined
-    export type UploadFileMutationError = unknown
-
-    export const useUploadFile = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadFile>>, TError,{data?: UploadFileBody}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof uploadFile>>,
-        TError,
-        {data?: UploadFileBody},
-        TContext
-      > => {
-      return useMutation(getUploadFileMutationOptions(options), queryClient);
-    }
-    export const getCommitImportUrl = (sessionId: string,) => {
-
-
-
-
-  return `/import/csv/sessions/${sessionId}/commit`
-}
-
-export const commitImport = async (sessionId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<CsvCommitResponse> => {
-
-  return orvalFetch<CsvCommitResponse>(getCommitImportUrl(sessionId),
-  {
+  return orvalFetch<CsvUploadResponse>(getUploadFileUrl(), {
     ...options,
-    method: 'POST'
+    method: "POST",
+    body: formData,
+  });
+};
 
+export const getUploadFileMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadFile>>,
+    TError,
+    { data?: UploadFileBody },
+    TContext
+  >;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof uploadFile>>,
+  TError,
+  { data?: UploadFileBody },
+  TContext
+> => {
+  const mutationKey = ["uploadFile"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-  }
-);}
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadFile>>, { data?: UploadFileBody }> = (
+    props,
+  ) => {
+    const { data } = props ?? {};
 
+    return uploadFile(data, requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
+export type UploadFileMutationResult = NonNullable<Awaited<ReturnType<typeof uploadFile>>>;
+export type UploadFileMutationBody = UploadFileBody | undefined;
+export type UploadFileMutationError = unknown;
 
+export const useUploadFile = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof uploadFile>>,
+      TError,
+      { data?: UploadFileBody },
+      TContext
+    >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof uploadFile>>, TError, { data?: UploadFileBody }, TContext> => {
+  return useMutation(getUploadFileMutationOptions(options), queryClient);
+};
+export const getCommitImportUrl = (sessionId: string) => {
+  return `/import/csv/sessions/${sessionId}/commit`;
+};
 
-export const getCommitImportMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commitImport>>, TError,{sessionId: string}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof commitImport>>, TError,{sessionId: string}, TContext> => {
-
-const mutationKey = ['commitImport'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof commitImport>>, {sessionId: string}> = (props) => {
-          const {sessionId} = props ?? {};
-
-          return  commitImport(sessionId,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CommitImportMutationResult = NonNullable<Awaited<ReturnType<typeof commitImport>>>
-
-    export type CommitImportMutationError = unknown
-
-    export const useCommitImport = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commitImport>>, TError,{sessionId: string}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof commitImport>>,
-        TError,
-        {sessionId: string},
-        TContext
-      > => {
-      return useMutation(getCommitImportMutationOptions(options), queryClient);
-    }
-    export const getGetSessionUrl = (sessionId: string,) => {
-
-
-
-
-  return `/import/csv/sessions/${sessionId}`
-}
-
-export const getSession = async (sessionId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<CsvImportSessionResponse> => {
-
-  return orvalFetch<CsvImportSessionResponse>(getGetSessionUrl(sessionId),
-  {
+export const commitImport = async (
+  sessionId: string,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<CsvCommitResponse> => {
+  return orvalFetch<CsvCommitResponse>(getCommitImportUrl(sessionId), {
     ...options,
-    method: 'GET'
+    method: "POST",
+  });
+};
 
+export const getCommitImportMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof commitImport>>,
+    TError,
+    { sessionId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<Awaited<ReturnType<typeof commitImport>>, TError, { sessionId: string }, TContext> => {
+  const mutationKey = ["commitImport"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-  }
-);}
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof commitImport>>, { sessionId: string }> = (
+    props,
+  ) => {
+    const { sessionId } = props ?? {};
 
+    return commitImport(sessionId, requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
+export type CommitImportMutationResult = NonNullable<Awaited<ReturnType<typeof commitImport>>>;
 
+export type CommitImportMutationError = unknown;
 
-export const getGetSessionQueryKey = (sessionId: string,) => {
-    return [
-    `/import/csv/sessions/${sessionId}`
-    ] as const;
-    }
+export const useCommitImport = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof commitImport>>,
+      TError,
+      { sessionId: string },
+      TContext
+    >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof commitImport>>, TError, { sessionId: string }, TContext> => {
+  return useMutation(getCommitImportMutationOptions(options), queryClient);
+};
+export const getGetSessionUrl = (sessionId: string) => {
+  return `/import/csv/sessions/${sessionId}`;
+};
 
+export const getSession = async (
+  sessionId: string,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<CsvImportSessionResponse> => {
+  return orvalFetch<CsvImportSessionResponse>(getGetSessionUrl(sessionId), {
+    ...options,
+    method: "GET",
+  });
+};
 
-export const getGetSessionQueryOptions = <TData = Awaited<ReturnType<typeof getSession>>, TError = unknown>(sessionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
+export const getGetSessionQueryKey = (sessionId: string) => {
+  return [`/import/csv/sessions/${sessionId}`] as const;
+};
+
+export const getGetSessionQueryOptions = <TData = Awaited<ReturnType<typeof getSession>>, TError = unknown>(
+  sessionId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
 ) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getGetSessionQueryKey(sessionId);
 
-  const queryKey =  queryOptions?.queryKey ?? getGetSessionQueryKey(sessionId);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSession>>> = ({ signal }) =>
+    getSession(sessionId, { signal, ...requestOptions });
 
+  return {
+    queryKey,
+    queryFn,
+    enabled: sessionId !== null && sessionId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
 
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSession>>> = ({ signal }) => getSession(sessionId, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: sessionId !== null && sessionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetSessionQueryResult = NonNullable<Awaited<ReturnType<typeof getSession>>>
-export type GetSessionQueryError = unknown
-
+export type GetSessionQueryResult = NonNullable<Awaited<ReturnType<typeof getSession>>>;
+export type GetSessionQueryError = unknown;
 
 export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = unknown>(
- sessionId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>> & Pick<
+  sessionId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getSession>>,
           TError,
           Awaited<ReturnType<typeof getSession>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = unknown>(
- sessionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>> & Pick<
+  sessionId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getSession>>,
           TError,
           Awaited<ReturnType<typeof getSession>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = unknown>(
- sessionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  sessionId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
 export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = unknown>(
- sessionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  sessionId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetSessionQueryOptions(sessionId, options);
 
-  const queryOptions = getGetSessionQueryOptions(sessionId,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getUpdateMappingUrl = (sessionId: string) => {
+  return `/import/csv/sessions/${sessionId}`;
+};
 
-
-
-
-
-export const getUpdateMappingUrl = (sessionId: string,) => {
-
-
-
-
-  return `/import/csv/sessions/${sessionId}`
-}
-
-export const updateMapping = async (sessionId: string,
-    updateMappingRequest: UpdateMappingRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CsvImportSessionResponse> => {
-
-  return orvalFetch<CsvImportSessionResponse>(getUpdateMappingUrl(sessionId),
-  {
+export const updateMapping = async (
+  sessionId: string,
+  updateMappingRequest: UpdateMappingRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<CsvImportSessionResponse> => {
+  return orvalFetch<CsvImportSessionResponse>(getUpdateMappingUrl(sessionId), {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(updateMappingRequest)
-  }
-);}
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateMappingRequest),
+  });
+};
 
+export const getUpdateMappingMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateMapping>>,
+    TError,
+    { sessionId: string; data: UpdateMappingRequest },
+    TContext
+  >;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateMapping>>,
+  TError,
+  { sessionId: string; data: UpdateMappingRequest },
+  TContext
+> => {
+  const mutationKey = ["updateMapping"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateMapping>>,
+    { sessionId: string; data: UpdateMappingRequest }
+  > = (props) => {
+    const { sessionId, data } = props ?? {};
 
+    return updateMapping(sessionId, data, requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getUpdateMappingMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMapping>>, TError,{sessionId: string;data: UpdateMappingRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof updateMapping>>, TError,{sessionId: string;data: UpdateMappingRequest}, TContext> => {
+export type UpdateMappingMutationResult = NonNullable<Awaited<ReturnType<typeof updateMapping>>>;
+export type UpdateMappingMutationBody = UpdateMappingRequest;
+export type UpdateMappingMutationError = unknown;
 
-const mutationKey = ['updateMapping'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+export const useUpdateMapping = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateMapping>>,
+      TError,
+      { sessionId: string; data: UpdateMappingRequest },
+      TContext
+    >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateMapping>>,
+  TError,
+  { sessionId: string; data: UpdateMappingRequest },
+  TContext
+> => {
+  return useMutation(getUpdateMappingMutationOptions(options), queryClient);
+};
+export const getDownloadErrorReportUrl = (sessionId: string) => {
+  return `/import/csv/sessions/${sessionId}/error-report`;
+};
 
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMapping>>, {sessionId: string;data: UpdateMappingRequest}> = (props) => {
-          const {sessionId,data} = props ?? {};
-
-          return  updateMapping(sessionId,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type UpdateMappingMutationResult = NonNullable<Awaited<ReturnType<typeof updateMapping>>>
-    export type UpdateMappingMutationBody = UpdateMappingRequest
-    export type UpdateMappingMutationError = unknown
-
-    export const useUpdateMapping = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMapping>>, TError,{sessionId: string;data: UpdateMappingRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof updateMapping>>,
-        TError,
-        {sessionId: string;data: UpdateMappingRequest},
-        TContext
-      > => {
-      return useMutation(getUpdateMappingMutationOptions(options), queryClient);
-    }
-    export const getDownloadErrorReportUrl = (sessionId: string,) => {
-
-
-
-
-  return `/import/csv/sessions/${sessionId}/error-report`
-}
-
-export const downloadErrorReport = async (sessionId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<Blob> => {
-
-  return orvalFetch<Blob>(getDownloadErrorReportUrl(sessionId),
-  {
+export const downloadErrorReport = async (
+  sessionId: string,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<Blob> => {
+  return orvalFetch<Blob>(getDownloadErrorReportUrl(sessionId), {
     ...options,
-    method: 'GET'
+    method: "GET",
+  });
+};
 
+export const getDownloadErrorReportQueryKey = (sessionId: string) => {
+  return [`/import/csv/sessions/${sessionId}/error-report`] as const;
+};
 
-  }
-);}
-
-
-
-
-
-export const getDownloadErrorReportQueryKey = (sessionId: string,) => {
-    return [
-    `/import/csv/sessions/${sessionId}/error-report`
-    ] as const;
-    }
-
-
-export const getDownloadErrorReportQueryOptions = <TData = Awaited<ReturnType<typeof downloadErrorReport>>, TError = unknown>(sessionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadErrorReport>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
+export const getDownloadErrorReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof downloadErrorReport>>,
+  TError = unknown,
+>(
+  sessionId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadErrorReport>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
 ) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getDownloadErrorReportQueryKey(sessionId);
 
-  const queryKey =  queryOptions?.queryKey ?? getDownloadErrorReportQueryKey(sessionId);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadErrorReport>>> = ({ signal }) =>
+    downloadErrorReport(sessionId, { signal, ...requestOptions });
 
+  return {
+    queryKey,
+    queryFn,
+    enabled: sessionId !== null && sessionId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof downloadErrorReport>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
 
+export type DownloadErrorReportQueryResult = NonNullable<Awaited<ReturnType<typeof downloadErrorReport>>>;
+export type DownloadErrorReportQueryError = unknown;
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadErrorReport>>> = ({ signal }) => downloadErrorReport(sessionId, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: sessionId !== null && sessionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadErrorReport>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type DownloadErrorReportQueryResult = NonNullable<Awaited<ReturnType<typeof downloadErrorReport>>>
-export type DownloadErrorReportQueryError = unknown
-
-
-export function useDownloadErrorReport<TData = Awaited<ReturnType<typeof downloadErrorReport>>, TError = unknown>(
- sessionId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadErrorReport>>, TError, TData>> & Pick<
+export function useDownloadErrorReport<
+  TData = Awaited<ReturnType<typeof downloadErrorReport>>,
+  TError = unknown,
+>(
+  sessionId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadErrorReport>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof downloadErrorReport>>,
           TError,
           Awaited<ReturnType<typeof downloadErrorReport>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useDownloadErrorReport<TData = Awaited<ReturnType<typeof downloadErrorReport>>, TError = unknown>(
- sessionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadErrorReport>>, TError, TData>> & Pick<
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useDownloadErrorReport<
+  TData = Awaited<ReturnType<typeof downloadErrorReport>>,
+  TError = unknown,
+>(
+  sessionId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadErrorReport>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof downloadErrorReport>>,
           TError,
           Awaited<ReturnType<typeof downloadErrorReport>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useDownloadErrorReport<TData = Awaited<ReturnType<typeof downloadErrorReport>>, TError = unknown>(
- sessionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadErrorReport>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useDownloadErrorReport<
+  TData = Awaited<ReturnType<typeof downloadErrorReport>>,
+  TError = unknown,
+>(
+  sessionId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadErrorReport>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
-export function useDownloadErrorReport<TData = Awaited<ReturnType<typeof downloadErrorReport>>, TError = unknown>(
- sessionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadErrorReport>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useDownloadErrorReport<
+  TData = Awaited<ReturnType<typeof downloadErrorReport>>,
+  TError = unknown,
+>(
+  sessionId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadErrorReport>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getDownloadErrorReportQueryOptions(sessionId, options);
 
-  const queryOptions = getDownloadErrorReportQueryOptions(sessionId,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-
-
-
-
-
-export const getListHistory1Url = (params?: ListHistory1Params,) => {
+export const getListHistory1Url = (params?: ListHistory1Params) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-
     if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
+      normalizedParams.append(key, value === null ? "null" : String(value));
     }
   });
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/import/csv/history?${stringifiedParams}` : `/import/csv/history`
-}
+  return stringifiedParams.length > 0 ? `/import/csv/history?${stringifiedParams}` : `/import/csv/history`;
+};
 
-export const listHistory1 = async (params?: ListHistory1Params, options?: Parameters<typeof orvalFetch>[1]): Promise<CsvImportHistoryListResponse> => {
-
-  return orvalFetch<CsvImportHistoryListResponse>(getListHistory1Url(params),
-  {
+export const listHistory1 = async (
+  params?: ListHistory1Params,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<CsvImportHistoryListResponse> => {
+  return orvalFetch<CsvImportHistoryListResponse>(getListHistory1Url(params), {
     ...options,
-    method: 'GET'
+    method: "GET",
+  });
+};
 
+export const getListHistory1QueryKey = (params?: ListHistory1Params) => {
+  return [`/import/csv/history`, ...(params ? [params] : [])] as const;
+};
 
-  }
-);}
-
-
-
-
-
-export const getListHistory1QueryKey = (params?: ListHistory1Params,) => {
-    return [
-    `/import/csv/history`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getListHistory1QueryOptions = <TData = Awaited<ReturnType<typeof listHistory1>>, TError = unknown>(params?: ListHistory1Params, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory1>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
+export const getListHistory1QueryOptions = <
+  TData = Awaited<ReturnType<typeof listHistory1>>,
+  TError = unknown,
+>(
+  params?: ListHistory1Params,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory1>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
 ) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getListHistory1QueryKey(params);
 
-  const queryKey =  queryOptions?.queryKey ?? getListHistory1QueryKey(params);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listHistory1>>> = ({ signal }) =>
+    listHistory1(params, { signal, ...requestOptions });
 
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listHistory1>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listHistory1>>> = ({ signal }) => listHistory1(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listHistory1>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ListHistory1QueryResult = NonNullable<Awaited<ReturnType<typeof listHistory1>>>
-export type ListHistory1QueryError = unknown
-
+export type ListHistory1QueryResult = NonNullable<Awaited<ReturnType<typeof listHistory1>>>;
+export type ListHistory1QueryError = unknown;
 
 export function useListHistory1<TData = Awaited<ReturnType<typeof listHistory1>>, TError = unknown>(
- params: undefined |  ListHistory1Params, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory1>>, TError, TData>> & Pick<
+  params: undefined | ListHistory1Params,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory1>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listHistory1>>,
           TError,
           Awaited<ReturnType<typeof listHistory1>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListHistory1<TData = Awaited<ReturnType<typeof listHistory1>>, TError = unknown>(
- params?: ListHistory1Params, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory1>>, TError, TData>> & Pick<
+  params?: ListHistory1Params,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory1>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listHistory1>>,
           TError,
           Awaited<ReturnType<typeof listHistory1>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListHistory1<TData = Awaited<ReturnType<typeof listHistory1>>, TError = unknown>(
- params?: ListHistory1Params, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory1>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  params?: ListHistory1Params,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory1>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
 export function useListHistory1<TData = Awaited<ReturnType<typeof listHistory1>>, TError = unknown>(
- params?: ListHistory1Params, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory1>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  params?: ListHistory1Params,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory1>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListHistory1QueryOptions(params, options);
 
-  const queryOptions = getListHistory1QueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
-
-
-
-
-
-

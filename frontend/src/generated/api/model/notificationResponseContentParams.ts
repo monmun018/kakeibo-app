@@ -5,4 +5,4 @@
  * OpenAPI spec version: v0
  */
 
-export type NotificationResponseContentParams = {[key: string]: unknown};
+export type NotificationResponseContentParams = { [key: string]: unknown };

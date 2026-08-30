@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { CandidateResponse } from './candidateResponse';
+import type { CandidateResponse } from "./candidateResponse";
 
 export interface CandidatePageResponse {
   items?: CandidateResponse[];

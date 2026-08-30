@@ -4,10 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
   DataTag,
   DefinedInitialDataOptions,
@@ -20,28 +17,21 @@ import type {
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
-} from '@tanstack/react-query';
+  UseQueryResult,
+} from "@tanstack/react-query";
 
-import type {
-  List3Params,
-  PageResponseNotificationResponse,
-  UnreadCountResponse
-} from '../model';
+import type { List3Params, PageResponseNotificationResponse, UnreadCountResponse } from "../model";
 
-import { orvalFetch } from '../../../lib/orval-fetch';
-
+import { orvalFetch } from "../../../lib/orval-fetch";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
-
-
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
   for (const key of Object.keys(query)) {
     // The explicit queryKey always wins, matching the previous
     // `{ ...query, queryKey }` spread where it was set last.
-    if (key === 'queryKey') continue;
+    if (key === "queryKey") continue;
     Object.defineProperty(result, key, {
       enumerable: true,
       configurable: true,
@@ -51,454 +41,379 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export const getDismissUrl = (id: string,) => {
-
-
-
-
-  return `/notifications/${id}/dismiss`
-}
+export const getDismissUrl = (id: string) => {
+  return `/notifications/${id}/dismiss`;
+};
 
 export const dismiss = async (id: string, options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
-
-  return orvalFetch<void>(getDismissUrl(id),
-  {
+  return orvalFetch<void>(getDismissUrl(id), {
     ...options,
-    method: 'POST'
+    method: "POST",
+  });
+};
 
+export const getDismissMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof dismiss>>, TError, { id: string }, TContext>;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<Awaited<ReturnType<typeof dismiss>>, TError, { id: string }, TContext> => {
+  const mutationKey = ["dismiss"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-  }
-);}
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof dismiss>>, { id: string }> = (props) => {
+    const { id } = props ?? {};
 
+    return dismiss(id, requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
+export type DismissMutationResult = NonNullable<Awaited<ReturnType<typeof dismiss>>>;
 
+export type DismissMutationError = unknown;
 
-export const getDismissMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismiss>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof dismiss>>, TError,{id: string}, TContext> => {
+export const useDismiss = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof dismiss>>, TError, { id: string }, TContext>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof dismiss>>, TError, { id: string }, TContext> => {
+  return useMutation(getDismissMutationOptions(options), queryClient);
+};
+export const getMarkAllReadUrl = () => {
+  return `/notifications/read-all`;
+};
 
-const mutationKey = ['dismiss'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof dismiss>>, {id: string}> = (props) => {
-          const {id} = props ?? {};
-
-          return  dismiss(id,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type DismissMutationResult = NonNullable<Awaited<ReturnType<typeof dismiss>>>
-
-    export type DismissMutationError = unknown
-
-    export const useDismiss = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismiss>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof dismiss>>,
-        TError,
-        {id: string},
-        TContext
-      > => {
-      return useMutation(getDismissMutationOptions(options), queryClient);
-    }
-    export const getMarkAllReadUrl = () => {
-
-
-
-
-  return `/notifications/read-all`
-}
-
-export const markAllRead = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
-
-  return orvalFetch<void>(getMarkAllReadUrl(),
-  {
+export const markAllRead = async (options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
+  return orvalFetch<void>(getMarkAllReadUrl(), {
     ...options,
-    method: 'POST'
+    method: "POST",
+  });
+};
 
+export const getMarkAllReadMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof markAllRead>>, TError, void, TContext>;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<Awaited<ReturnType<typeof markAllRead>>, TError, void, TContext> => {
+  const mutationKey = ["markAllRead"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-  }
-);}
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof markAllRead>>, void> = () => {
+    return markAllRead(requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
+export type MarkAllReadMutationResult = NonNullable<Awaited<ReturnType<typeof markAllRead>>>;
 
+export type MarkAllReadMutationError = unknown;
 
+export const useMarkAllRead = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof markAllRead>>, TError, void, TContext>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof markAllRead>>, TError, void, TContext> => {
+  return useMutation(getMarkAllReadMutationOptions(options), queryClient);
+};
+export const getDismissAllUrl = () => {
+  return `/notifications/dismiss-all`;
+};
 
-export const getMarkAllReadMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAllRead>>, TError,void, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof markAllRead>>, TError,void, TContext> => {
-
-const mutationKey = ['markAllRead'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markAllRead>>, void> = () => {
-
-
-          return  markAllRead(requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type MarkAllReadMutationResult = NonNullable<Awaited<ReturnType<typeof markAllRead>>>
-
-    export type MarkAllReadMutationError = unknown
-
-    export const useMarkAllRead = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAllRead>>, TError,void, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof markAllRead>>,
-        TError,
-        void,
-        TContext
-      > => {
-      return useMutation(getMarkAllReadMutationOptions(options), queryClient);
-    }
-    export const getDismissAllUrl = () => {
-
-
-
-
-  return `/notifications/dismiss-all`
-}
-
-export const dismissAll = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
-
-  return orvalFetch<void>(getDismissAllUrl(),
-  {
+export const dismissAll = async (options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
+  return orvalFetch<void>(getDismissAllUrl(), {
     ...options,
-    method: 'POST'
+    method: "POST",
+  });
+};
 
+export const getDismissAllMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof dismissAll>>, TError, void, TContext>;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<Awaited<ReturnType<typeof dismissAll>>, TError, void, TContext> => {
+  const mutationKey = ["dismissAll"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-  }
-);}
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof dismissAll>>, void> = () => {
+    return dismissAll(requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
+export type DismissAllMutationResult = NonNullable<Awaited<ReturnType<typeof dismissAll>>>;
 
+export type DismissAllMutationError = unknown;
 
-
-export const getDismissAllMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismissAll>>, TError,void, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof dismissAll>>, TError,void, TContext> => {
-
-const mutationKey = ['dismissAll'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof dismissAll>>, void> = () => {
-
-
-          return  dismissAll(requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type DismissAllMutationResult = NonNullable<Awaited<ReturnType<typeof dismissAll>>>
-
-    export type DismissAllMutationError = unknown
-
-    export const useDismissAll = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismissAll>>, TError,void, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof dismissAll>>,
-        TError,
-        void,
-        TContext
-      > => {
-      return useMutation(getDismissAllMutationOptions(options), queryClient);
-    }
-    export const getMarkReadUrl = (id: string,) => {
-
-
-
-
-  return `/notifications/${id}/read`
-}
+export const useDismissAll = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof dismissAll>>, TError, void, TContext>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof dismissAll>>, TError, void, TContext> => {
+  return useMutation(getDismissAllMutationOptions(options), queryClient);
+};
+export const getMarkReadUrl = (id: string) => {
+  return `/notifications/${id}/read`;
+};
 
 export const markRead = async (id: string, options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
-
-  return orvalFetch<void>(getMarkReadUrl(id),
-  {
+  return orvalFetch<void>(getMarkReadUrl(id), {
     ...options,
-    method: 'PATCH'
+    method: "PATCH",
+  });
+};
 
+export const getMarkReadMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof markRead>>, TError, { id: string }, TContext>;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<Awaited<ReturnType<typeof markRead>>, TError, { id: string }, TContext> => {
+  const mutationKey = ["markRead"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-  }
-);}
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof markRead>>, { id: string }> = (props) => {
+    const { id } = props ?? {};
 
+    return markRead(id, requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
+export type MarkReadMutationResult = NonNullable<Awaited<ReturnType<typeof markRead>>>;
 
+export type MarkReadMutationError = unknown;
 
-export const getMarkReadMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markRead>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof markRead>>, TError,{id: string}, TContext> => {
-
-const mutationKey = ['markRead'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markRead>>, {id: string}> = (props) => {
-          const {id} = props ?? {};
-
-          return  markRead(id,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type MarkReadMutationResult = NonNullable<Awaited<ReturnType<typeof markRead>>>
-
-    export type MarkReadMutationError = unknown
-
-    export const useMarkRead = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markRead>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof markRead>>,
-        TError,
-        {id: string},
-        TContext
-      > => {
-      return useMutation(getMarkReadMutationOptions(options), queryClient);
-    }
-    export const getList3Url = (params?: List3Params,) => {
+export const useMarkRead = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof markRead>>, TError, { id: string }, TContext>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof markRead>>, TError, { id: string }, TContext> => {
+  return useMutation(getMarkReadMutationOptions(options), queryClient);
+};
+export const getList3Url = (params?: List3Params) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-
     if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
+      normalizedParams.append(key, value === null ? "null" : String(value));
     }
   });
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/notifications?${stringifiedParams}` : `/notifications`
-}
+  return stringifiedParams.length > 0 ? `/notifications?${stringifiedParams}` : `/notifications`;
+};
 
-export const list3 = async (params?: List3Params, options?: Parameters<typeof orvalFetch>[1]): Promise<PageResponseNotificationResponse> => {
-
-  return orvalFetch<PageResponseNotificationResponse>(getList3Url(params),
-  {
+export const list3 = async (
+  params?: List3Params,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<PageResponseNotificationResponse> => {
+  return orvalFetch<PageResponseNotificationResponse>(getList3Url(params), {
     ...options,
-    method: 'GET'
+    method: "GET",
+  });
+};
 
+export const getList3QueryKey = (params?: List3Params) => {
+  return [`/notifications`, ...(params ? [params] : [])] as const;
+};
 
-  }
-);}
-
-
-
-
-
-export const getList3QueryKey = (params?: List3Params,) => {
-    return [
-    `/notifications`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getList3QueryOptions = <TData = Awaited<ReturnType<typeof list3>>, TError = unknown>(params?: List3Params, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof list3>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
+export const getList3QueryOptions = <TData = Awaited<ReturnType<typeof list3>>, TError = unknown>(
+  params?: List3Params,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof list3>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
 ) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getList3QueryKey(params);
 
-  const queryKey =  queryOptions?.queryKey ?? getList3QueryKey(params);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof list3>>> = ({ signal }) =>
+    list3(params, { signal, ...requestOptions });
 
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof list3>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof list3>>> = ({ signal }) => list3(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof list3>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type List3QueryResult = NonNullable<Awaited<ReturnType<typeof list3>>>
-export type List3QueryError = unknown
-
+export type List3QueryResult = NonNullable<Awaited<ReturnType<typeof list3>>>;
+export type List3QueryError = unknown;
 
 export function useList3<TData = Awaited<ReturnType<typeof list3>>, TError = unknown>(
- params: undefined |  List3Params, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof list3>>, TError, TData>> & Pick<
+  params: undefined | List3Params,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof list3>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof list3>>,
           TError,
           Awaited<ReturnType<typeof list3>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useList3<TData = Awaited<ReturnType<typeof list3>>, TError = unknown>(
- params?: List3Params, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof list3>>, TError, TData>> & Pick<
+  params?: List3Params,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof list3>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof list3>>,
           TError,
           Awaited<ReturnType<typeof list3>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useList3<TData = Awaited<ReturnType<typeof list3>>, TError = unknown>(
- params?: List3Params, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof list3>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  params?: List3Params,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof list3>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
 export function useList3<TData = Awaited<ReturnType<typeof list3>>, TError = unknown>(
- params?: List3Params, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof list3>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  params?: List3Params,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof list3>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getList3QueryOptions(params, options);
 
-  const queryOptions = getList3QueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
-
-
-
-
-
 
 export const getGetUnreadCountUrl = () => {
+  return `/notifications/unread-count`;
+};
 
-
-
-
-  return `/notifications/unread-count`
-}
-
-export const getUnreadCount = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<UnreadCountResponse> => {
-
-  return orvalFetch<UnreadCountResponse>(getGetUnreadCountUrl(),
-  {
+export const getUnreadCount = async (
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<UnreadCountResponse> => {
+  return orvalFetch<UnreadCountResponse>(getGetUnreadCountUrl(), {
     ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
+    method: "GET",
+  });
+};
 
 export const getGetUnreadCountQueryKey = () => {
-    return [
-    `/notifications/unread-count`
-    ] as const;
-    }
+  return [`/notifications/unread-count`] as const;
+};
 
+export const getGetUnreadCountQueryOptions = <
+  TData = Awaited<ReturnType<typeof getUnreadCount>>,
+  TError = unknown,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getUnreadCount>>, TError, TData>>;
+  request?: SecondParameter<typeof orvalFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-export const getGetUnreadCountQueryOptions = <TData = Awaited<ReturnType<typeof getUnreadCount>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUnreadCount>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
-) => {
+  const queryKey = queryOptions?.queryKey ?? getGetUnreadCountQueryKey();
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getUnreadCount>>> = ({ signal }) =>
+    getUnreadCount({ signal, ...requestOptions });
 
-  const queryKey =  queryOptions?.queryKey ?? getGetUnreadCountQueryKey();
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getUnreadCount>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getUnreadCount>>> = ({ signal }) => getUnreadCount({ signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUnreadCount>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetUnreadCountQueryResult = NonNullable<Awaited<ReturnType<typeof getUnreadCount>>>
-export type GetUnreadCountQueryError = unknown
-
+export type GetUnreadCountQueryResult = NonNullable<Awaited<ReturnType<typeof getUnreadCount>>>;
+export type GetUnreadCountQueryError = unknown;
 
 export function useGetUnreadCount<TData = Awaited<ReturnType<typeof getUnreadCount>>, TError = unknown>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUnreadCount>>, TError, TData>> & Pick<
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getUnreadCount>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getUnreadCount>>,
           TError,
           Awaited<ReturnType<typeof getUnreadCount>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetUnreadCount<TData = Awaited<ReturnType<typeof getUnreadCount>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUnreadCount>>, TError, TData>> & Pick<
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getUnreadCount>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getUnreadCount>>,
           TError,
           Awaited<ReturnType<typeof getUnreadCount>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetUnreadCount<TData = Awaited<ReturnType<typeof getUnreadCount>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUnreadCount>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getUnreadCount>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
 export function useGetUnreadCount<TData = Awaited<ReturnType<typeof getUnreadCount>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUnreadCount>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getUnreadCount>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetUnreadCountQueryOptions(options);
 
-  const queryOptions = getGetUnreadCountQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
-
-
-
-
-
-

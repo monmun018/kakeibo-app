@@ -5,11 +5,11 @@
  * OpenAPI spec version: v0
  */
 
-export type NotificationResponsePriority = typeof NotificationResponsePriority[keyof typeof NotificationResponsePriority];
-
+export type NotificationResponsePriority =
+  (typeof NotificationResponsePriority)[keyof typeof NotificationResponsePriority];
 
 export const NotificationResponsePriority = {
-  HIGH: 'HIGH',
-  MEDIUM: 'MEDIUM',
-  LOW: 'LOW',
+  HIGH: "HIGH",
+  MEDIUM: "MEDIUM",
+  LOW: "LOW",
 } as const;

@@ -5,11 +5,11 @@
  * OpenAPI spec version: v0
  */
 
-export type CreateAccountRequestCurrency = typeof CreateAccountRequestCurrency[keyof typeof CreateAccountRequestCurrency];
-
+export type CreateAccountRequestCurrency =
+  (typeof CreateAccountRequestCurrency)[keyof typeof CreateAccountRequestCurrency];
 
 export const CreateAccountRequestCurrency = {
-  JPY: 'JPY',
-  USD: 'USD',
-  VND: 'VND',
+  JPY: "JPY",
+  USD: "USD",
+  VND: "VND",
 } as const;

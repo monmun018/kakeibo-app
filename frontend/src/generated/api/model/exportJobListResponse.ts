@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { ExportJobResponse } from './exportJobResponse';
+import type { ExportJobResponse } from "./exportJobResponse";
 
 export interface ExportJobListResponse {
   items?: ExportJobResponse[];

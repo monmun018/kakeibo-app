@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { CsvImportSessionResponse } from './csvImportSessionResponse';
+import type { CsvImportSessionResponse } from "./csvImportSessionResponse";
 
 export interface CsvImportHistoryListResponse {
   items?: CsvImportSessionResponse[];

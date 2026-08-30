@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { ProcessingAuditInfo } from './processingAuditInfo';
+import type { ProcessingAuditInfo } from "./processingAuditInfo";
 
 export interface JobInfo {
   jobId?: string;

@@ -5,11 +5,11 @@
  * OpenAPI spec version: v0
  */
 
-export type CalendarDayTransactionCurrency = typeof CalendarDayTransactionCurrency[keyof typeof CalendarDayTransactionCurrency];
-
+export type CalendarDayTransactionCurrency =
+  (typeof CalendarDayTransactionCurrency)[keyof typeof CalendarDayTransactionCurrency];
 
 export const CalendarDayTransactionCurrency = {
-  JPY: 'JPY',
-  USD: 'USD',
-  VND: 'VND',
+  JPY: "JPY",
+  USD: "USD",
+  VND: "VND",
 } as const;

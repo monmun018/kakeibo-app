@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { TopCategory } from './topCategory';
+import type { TopCategory } from "./topCategory";
 
 export interface CalendarDayAggregate {
   date?: string;

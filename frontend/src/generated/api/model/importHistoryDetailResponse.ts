@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { ImportPreviewResponse } from './importPreviewResponse';
+import type { ImportPreviewResponse } from "./importPreviewResponse";
 
 export interface ImportHistoryDetailResponse {
   id?: string;

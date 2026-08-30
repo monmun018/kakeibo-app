@@ -7,13 +7,13 @@
 
 export interface UpdateProfileRequest {
   /**
-     * @minLength 0
-     * @maxLength 120
-     */
+   * @minLength 0
+   * @maxLength 120
+   */
   name?: string;
   /**
-     * @minLength 3
-     * @maxLength 8
-     */
+   * @minLength 3
+   * @maxLength 8
+   */
   baseCurrency?: string;
 }

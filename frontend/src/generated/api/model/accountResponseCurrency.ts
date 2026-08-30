@@ -5,11 +5,10 @@
  * OpenAPI spec version: v0
  */
 
-export type AccountResponseCurrency = typeof AccountResponseCurrency[keyof typeof AccountResponseCurrency];
-
+export type AccountResponseCurrency = (typeof AccountResponseCurrency)[keyof typeof AccountResponseCurrency];
 
 export const AccountResponseCurrency = {
-  JPY: 'JPY',
-  USD: 'USD',
-  VND: 'VND',
+  JPY: "JPY",
+  USD: "USD",
+  VND: "VND",
 } as const;

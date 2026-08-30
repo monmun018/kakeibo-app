@@ -6,8 +6,8 @@
  */
 
 export type ListCandidatesParams = {
-status?: string;
-sort?: string;
-limit?: number;
-cursor?: string;
+  status?: string;
+  sort?: string;
+  limit?: number;
+  cursor?: string;
 };

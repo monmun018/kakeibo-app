@@ -4,10 +4,10 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { ImportItem } from './importItem';
-import type { ImportWarning } from './importWarning';
-import type { Metadata } from './metadata';
-import type { Stats } from './stats';
+import type { ImportItem } from "./importItem";
+import type { ImportWarning } from "./importWarning";
+import type { Metadata } from "./metadata";
+import type { Stats } from "./stats";
 
 export interface ImportPreviewResponse {
   previewId?: string;

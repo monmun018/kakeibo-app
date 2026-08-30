@@ -5,12 +5,12 @@
  * OpenAPI spec version: v0
  */
 
-export type NotificationResponseActionType = typeof NotificationResponseActionType[keyof typeof NotificationResponseActionType];
-
+export type NotificationResponseActionType =
+  (typeof NotificationResponseActionType)[keyof typeof NotificationResponseActionType];
 
 export const NotificationResponseActionType = {
-  REVIEW_RECEIPT: 'REVIEW_RECEIPT',
-  REVIEW_MAIL_IMPORT: 'REVIEW_MAIL_IMPORT',
-  VIEW_EXPORT_JOB: 'VIEW_EXPORT_JOB',
-  VIEW_BUDGET: 'VIEW_BUDGET',
+  REVIEW_RECEIPT: "REVIEW_RECEIPT",
+  REVIEW_MAIL_IMPORT: "REVIEW_MAIL_IMPORT",
+  VIEW_EXPORT_JOB: "VIEW_EXPORT_JOB",
+  VIEW_BUDGET: "VIEW_BUDGET",
 } as const;

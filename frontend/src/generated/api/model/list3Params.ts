@@ -6,7 +6,7 @@
  */
 
 export type List3Params = {
-filter?: string;
-page?: number;
-size?: number;
+  filter?: string;
+  page?: number;
+  size?: number;
 };
