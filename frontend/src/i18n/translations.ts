@@ -43,6 +43,45 @@ export const translations: Record<Locale, Record<string, any>> = {
       daysAgo: "d ago",
       unreadBadge: "new",
       dismiss: "Dismiss notification",
+      close: "Close notifications",
+      markItemRead: "Mark {title} as read",
+      dismissItem: "Dismiss {title}",
+      retry: "Retry",
+      loadMore: "Load more",
+      loading: "Loading...",
+      errorTitle: "Unable to load notifications",
+      errorDescription: "There was a problem loading your notification inbox.",
+      actions: {
+        REVIEW_RECEIPT: "Review receipt",
+        REVIEW_MAIL_IMPORT: "Review candidate",
+        VIEW_EXPORT_JOB: "View export",
+        VIEW_BACKUP: "View backup",
+        VIEW_BUDGET: "View budget",
+      },
+      types: {
+        RECEIPT_READY_FOR_REVIEW: {
+          title: "Receipt ready for review",
+          message: "Receipt is ready for your review.",
+        },
+        MAIL_IMPORT_READY_FOR_REVIEW: {
+          title: "Mail candidate ready for review",
+          message: "A new transaction from email import is ready for review.",
+        },
+        EXPORT_COMPLETED: {
+          title: "Export completed",
+          message: "{exportType} export is ready for download.",
+        },
+        EXPORT_FAILED: {
+          title: "Export failed",
+          message: "Failed to export {exportType}.",
+        },
+        BUDGET_THRESHOLD_REACHED: {
+          title: "Budget threshold reached",
+          title80: "Budget warning (80%)",
+          title100: "Budget limit reached",
+          message: "Spending for {month} has reached {threshold}% of the budget.",
+        },
+      },
     },
     apiErrors: {
       fallback: { title: "Unable to complete the request", description: "Please try again later." },
@@ -1356,6 +1395,45 @@ export const translations: Record<Locale, Record<string, any>> = {
       daysAgo: "日前",
       unreadBadge: "件",
       dismiss: "通知を閉じる",
+      close: "通知を閉じる",
+      markItemRead: "{title}を既読にする",
+      dismissItem: "{title}を閉じる",
+      retry: "再試行",
+      loadMore: "さらに読み込む",
+      loading: "読み込み中...",
+      errorTitle: "通知を読み込めません",
+      errorDescription: "通知の読み込み中に問題が発生しました。",
+      actions: {
+        REVIEW_RECEIPT: "レシートを確認",
+        REVIEW_MAIL_IMPORT: "取込候補を確認",
+        VIEW_EXPORT_JOB: "エクスポートを表示",
+        VIEW_BACKUP: "バックアップを表示",
+        VIEW_BUDGET: "予算を表示",
+      },
+      types: {
+        RECEIPT_READY_FOR_REVIEW: {
+          title: "レシート確認準備完了",
+          message: "レシートの確認準備ができました。",
+        },
+        MAIL_IMPORT_READY_FOR_REVIEW: {
+          title: "メール取込候補の確認準備完了",
+          message: "メール取込から新しい取引候補の確認準備ができました。",
+        },
+        EXPORT_COMPLETED: {
+          title: "エクスポート完了",
+          message: "{exportType}のエクスポートが完了しました。",
+        },
+        EXPORT_FAILED: {
+          title: "エクスポート失敗",
+          message: "{exportType}のエクスポートに失敗しました。",
+        },
+        BUDGET_THRESHOLD_REACHED: {
+          title: "予算しきい値到達",
+          title80: "予算警告 (80%)",
+          title100: "予算上限到達",
+          message: "{month}の支出が予算の{threshold}%に達しました。",
+        },
+      },
     },
     apiErrors: {
       fallback: {
@@ -2667,6 +2745,45 @@ export const translations: Record<Locale, Record<string, any>> = {
       daysAgo: "ngày trước",
       unreadBadge: "mới",
       dismiss: "Đóng thông báo",
+      close: "Đóng thông báo",
+      markItemRead: "Đánh dấu {title} là đã đọc",
+      dismissItem: "Bỏ qua {title}",
+      retry: "Thử lại",
+      loadMore: "Tải thêm",
+      loading: "Đang tải...",
+      errorTitle: "Không thể tải thông báo",
+      errorDescription: "Đã xảy ra lỗi khi tải hộp thư thông báo.",
+      actions: {
+        REVIEW_RECEIPT: "Kiểm tra hóa đơn",
+        REVIEW_MAIL_IMPORT: "Kiểm tra giao dịch",
+        VIEW_EXPORT_JOB: "Xem tệp xuất",
+        VIEW_BACKUP: "Xem bản sao lưu",
+        VIEW_BUDGET: "Xem ngân sách",
+      },
+      types: {
+        RECEIPT_READY_FOR_REVIEW: {
+          title: "Hóa đơn đã sẵn sàng để duyệt",
+          message: "Hóa đơn đã sẵn sàng để bạn kiểm tra.",
+        },
+        MAIL_IMPORT_READY_FOR_REVIEW: {
+          title: "Giao dịch từ email đã sẵn sàng để duyệt",
+          message: "Giao dịch mới từ email đã sẵn sàng để bạn kiểm tra.",
+        },
+        EXPORT_COMPLETED: {
+          title: "Xuất dữ liệu hoàn tất",
+          message: "Tệp xuất {exportType} đã sẵn sàng để tải xuống.",
+        },
+        EXPORT_FAILED: {
+          title: "Xuất dữ liệu thất bại",
+          message: "Không thể xuất tệp {exportType}.",
+        },
+        BUDGET_THRESHOLD_REACHED: {
+          title: "Ngân sách đạt ngưỡng",
+          title80: "Cảnh báo ngân sách (80%)",
+          title100: "Đã đạt giới hạn ngân sách",
+          message: "Chi tiêu tháng {month} đã đạt {threshold}% ngân sách.",
+        },
+      },
     },
     apiErrors: {
       fallback: { title: "Không thể hoàn tất yêu cầu", description: "Vui lòng thử lại sau." },

@@ -1,139 +1,360 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
 import { NotificationBell } from "../components/notification-center/NotificationBell";
 import { NotificationCenter } from "../components/notification-center/NotificationCenter";
-import {
-  NotificationCenterProvider,
-  useNotificationCenter,
-} from "../components/notification-center/notification-center-provider";
+import { NotificationCenterProvider } from "../components/notification-center/notification-center-provider";
+import * as api from "../features/notifications/api";
+import type { Notification } from "../features/notifications/model";
 
 vi.mock("next/link", () => ({
   default: ({
     href,
     children,
+    onClick,
     ...props
-  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
-    <a href={href} {...props}>
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; onClick?: (e: any) => void }) => (
+    <a
+      href={href}
+      onClick={(e) => {
+        e.preventDefault();
+        onClick?.(e);
+      }}
+      {...props}
+    >
       {children}
     </a>
   ),
 }));
 
-function NotificationCenterTestHarness() {
-  const { addNotification } = useNotificationCenter();
+const sampleReceiptNotification: Notification = {
+  id: "0d27dca0-64cc-4daa-891f-b38a55290d88",
+  type: "RECEIPT_READY_FOR_REVIEW",
+  category: "RECEIPT",
+  priority: "MEDIUM",
+  contentParams: { receiptId: "0d27dca0-64cc-4daa-891f-b38a55290d88" },
+  actionType: "REVIEW_RECEIPT",
+  actionParams: { receiptId: "0d27dca0-64cc-4daa-891f-b38a55290d88" },
+  createdAt: "2026-08-30T00:00:00Z",
+  read: false,
+};
 
-  return (
-    <div>
-      <NotificationBell />
-      <NotificationCenter />
-      <button
-        type="button"
-        onClick={() =>
-          addNotification({
-            type: "budget_alert",
-            title: "Overspent Food budget",
-            message: "You have exceeded 100% of your food budget this month.",
-            priority: "high",
-          })
-        }
-      >
-        Add Test Alert
-      </button>
-    </div>
+const sampleBudgetNotification: Notification = {
+  id: "a0b1c2d3-e4f5-6789-0123-456789abcdef",
+  type: "BUDGET_THRESHOLD_REACHED",
+  category: "BUDGET",
+  priority: "HIGH",
+  contentParams: {
+    budgetId: "a0b1c2d3-e4f5-6789-0123-456789abcdef",
+    month: "2026-08",
+    threshold: 100,
+  },
+  actionType: "VIEW_BUDGET",
+  actionParams: {
+    budgetId: "a0b1c2d3-e4f5-6789-0123-456789abcdef",
+    month: "2026-08",
+  },
+  createdAt: "2026-08-30T00:05:00Z",
+  read: false,
+};
+
+function createTestQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+      mutations: {
+        retry: false,
+      },
+    },
+  });
+}
+
+function renderNotificationCenter(queryClient: QueryClient) {
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <I18nProvider>
+        <NotificationCenterProvider>
+          <div>
+            <NotificationBell />
+            <NotificationCenter />
+          </div>
+        </NotificationCenterProvider>
+      </I18nProvider>
+    </QueryClientProvider>,
   );
 }
 
-describe("Notification Center & Bell", () => {
+describe("NotificationCenter & NotificationBell UI/UX Accessibility", () => {
+  let queryClient: QueryClient;
+  let getUnreadCountSpy: ReturnType<typeof vi.spyOn>;
+  let listNotificationsSpy: ReturnType<typeof vi.spyOn>;
+  let markReadSpy: ReturnType<typeof vi.spyOn>;
+  let markAllReadSpy: ReturnType<typeof vi.spyOn>;
+  let dismissSpy: ReturnType<typeof vi.spyOn>;
+  let dismissAllSpy: ReturnType<typeof vi.spyOn>;
+
   beforeEach(() => {
     localStorage.clear();
+    queryClient = createTestQueryClient();
+
+    getUnreadCountSpy = vi.spyOn(api, "getUnreadCount").mockResolvedValue({ count: 12 });
+    listNotificationsSpy = vi.spyOn(api, "listNotifications").mockResolvedValue({
+      items: [sampleReceiptNotification, sampleBudgetNotification],
+      page: 0,
+      size: 20,
+      total: 2,
+    });
+    markReadSpy = vi.spyOn(api, "markNotificationAsRead").mockResolvedValue(undefined);
+    markAllReadSpy = vi.spyOn(api, "markAllNotificationsAsRead").mockResolvedValue(undefined);
+    dismissSpy = vi.spyOn(api, "dismissNotification").mockResolvedValue(undefined);
+    dismissAllSpy = vi.spyOn(api, "dismissAllNotifications").mockResolvedValue(undefined);
   });
 
-  it("renders NotificationBell with initial unread badge and toggles NotificationCenter open", async () => {
-    const user = userEvent.setup();
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
-    render(
-      <I18nProvider>
-        <NotificationCenterProvider>
-          <NotificationCenterTestHarness />
-        </NotificationCenterProvider>
-      </I18nProvider>,
-    );
+  it("bell announces full unread count in accessible name while visual badge abbreviates to 9+", async () => {
+    renderNotificationCenter(queryClient);
 
-    // Initial unread badge is visible
+    const bell = await screen.findByRole("button", { name: /notifications.*12/i });
+    expect(bell).toBeInTheDocument();
+
     const badge = screen.getByTestId("notification-unread-badge");
-    expect(badge).toBeInTheDocument();
-    expect(Number(badge.textContent)).toBeGreaterThan(0);
-
-    // Click bell to open drawer
-    const bellButton = screen.getByRole("button", { name: /notifications/i });
-    await user.click(bellButton);
-
-    // Drawer is displayed with title and filter tabs
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: /notifications/i })).toBeInTheDocument();
-    });
-
-    // Check filter tabs
-    expect(screen.getByRole("button", { name: /^all \(/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^unread \(/i })).toBeInTheDocument();
+    expect(badge.textContent).toBe("9+");
   });
 
-  it("marks all notifications as read when clicking mark all read", async () => {
+  it("opens drawer with Headless UI Dialog, traps focus, and returns focus to bell on Escape", async () => {
     const user = userEvent.setup();
+    renderNotificationCenter(queryClient);
 
-    render(
-      <I18nProvider>
-        <NotificationCenterProvider>
-          <NotificationCenterTestHarness />
-        </NotificationCenterProvider>
-      </I18nProvider>,
+    const bell = await screen.findByRole("button", { name: /notifications/i });
+    bell.focus();
+    expect(bell).toHaveFocus();
+
+    await user.click(bell);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+
+    // Close on Escape key
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    // Focus returns to the bell
+    expect(bell).toHaveFocus();
+  });
+
+  it("all header close/clear and item read/dismiss icon targets are at least h-11 w-11 (44x44) with visible focus and gap-2", async () => {
+    const user = userEvent.setup();
+    renderNotificationCenter(queryClient);
+
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+    await screen.findByRole("dialog");
+
+    // Header close button
+    const closeBtn = screen.getByRole("button", { name: /close/i });
+    expect(closeBtn).toHaveClass("h-11", "w-11");
+    expect(closeBtn.className).toMatch(/focus-visible:ring/);
+
+    // Header clear all button
+    const clearAllBtn = screen.getByRole("button", { name: /clear all/i });
+    expect(clearAllBtn).toHaveClass("h-11", "w-11");
+    expect(clearAllBtn.className).toMatch(/focus-visible:ring/);
+
+    // Item mark read button
+    const markReadButtons = screen.getAllByRole("button", { name: /mark .* as read/i });
+    expect(markReadButtons.length).toBeGreaterThan(0);
+    for (const btn of markReadButtons) {
+      expect(btn).toHaveClass("h-11", "w-11");
+      expect(btn.className).toMatch(/focus-visible:ring/);
+    }
+
+    // Item dismiss button
+    const dismissButtons = screen.getAllByRole("button", { name: /dismiss/i });
+    expect(dismissButtons.length).toBeGreaterThan(0);
+    for (const btn of dismissButtons) {
+      expect(btn).toHaveClass("h-11", "w-11");
+      expect(btn.className).toMatch(/focus-visible:ring/);
+    }
+  });
+
+  it("renders structured presentation with localized text and CTA link", async () => {
+    const user = userEvent.setup();
+    renderNotificationCenter(queryClient);
+
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+    await screen.findByRole("dialog");
+
+    // Receipt review CTA link
+    const receiptLink = screen.getByRole("link", { name: /review receipt/i });
+    expect(receiptLink).toHaveAttribute(
+      "href",
+      `/tools/receipt-ocr/${sampleReceiptNotification.id}`,
     );
 
-    // Open drawer
-    await user.click(screen.getByRole("button", { name: /notifications/i }));
-
-    // Click "Mark all read"
-    const markAllButton = screen.getByTitle(/mark all read/i);
-    await user.click(markAllButton);
-
-    // Unread count is now 0 (badge disappears)
+    // Clicking CTA marks as read and closes drawer
+    await user.click(receiptLink);
+    expect(markReadSpy).toHaveBeenCalledWith(sampleReceiptNotification.id);
     await waitFor(() => {
-      expect(screen.queryByTestId("notification-unread-badge")).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
   });
 
-  it("allows adding and clearing all notifications", async () => {
-    const user = userEvent.setup();
-
-    render(
-      <I18nProvider>
-        <NotificationCenterProvider>
-          <NotificationCenterTestHarness />
-        </NotificationCenterProvider>
-      </I18nProvider>,
+  it("optimistically dismisses item and rolls back on failure while maintaining accessible controls", async () => {
+    let rejectDismiss!: (err: Error) => void;
+    dismissSpy.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          rejectDismiss = reject;
+        }),
     );
 
-    // Add new alert
-    await user.click(screen.getByRole("button", { name: "Add Test Alert" }));
+    const user = userEvent.setup();
+    renderNotificationCenter(queryClient);
 
-    // Open drawer
-    await user.click(screen.getByRole("button", { name: /notifications/i }));
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+    await screen.findByRole("dialog");
 
-    // Verify added notification exists
+    expect(screen.getByText("Receipt ready for review")).toBeInTheDocument();
+
+    const dismissBtns = screen.getAllByRole("button", { name: /dismiss/i });
+    const targetBtn = dismissBtns[0];
+
+    await user.click(targetBtn);
+
+    // Optimistic removal: item disappears immediately
     await waitFor(() => {
-      expect(screen.getByText("Overspent Food budget")).toBeInTheDocument();
+      expect(screen.queryByText("Receipt ready for review")).not.toBeInTheDocument();
     });
 
-    // Clear all notifications
-    const clearAllButton = screen.getByTitle(/clear all/i);
-    await user.click(clearAllButton);
+    // Rollback on rejection: item reappears
+    await act(async () => {
+      rejectDismiss(new Error("Dismiss failed"));
+    });
 
-    // Verify empty state is shown
+    await waitFor(() => {
+      expect(screen.getByText("Receipt ready for review")).toBeInTheDocument();
+    });
+  });
+
+  it("shows drawer-attached skeleton while loading and empty state when empty", async () => {
+    let resolveList!: (data: any) => void;
+    listNotificationsSpy.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveList = resolve;
+        }),
+    );
+
+    const user = userEvent.setup();
+    renderNotificationCenter(queryClient);
+
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+    await screen.findByRole("dialog");
+
+    // Skeleton state is visible
+    expect(screen.getByTestId("notification-skeleton")).toBeInTheDocument();
+
+    // Resolve with empty list
+    await act(async () => {
+      resolveList({ items: [], page: 0, size: 20, total: 0 });
+    });
+
     await waitFor(() => {
       expect(screen.getByText(/no notifications/i)).toBeInTheDocument();
+    });
+  });
+
+  it("shows drawer-attached error state with retry button on load failure", async () => {
+    listNotificationsSpy.mockRejectedValueOnce(new Error("Network error"));
+
+    const user = userEvent.setup();
+    renderNotificationCenter(queryClient);
+
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+    await screen.findByRole("dialog");
+
+    // Error state appears inside drawer
+    const retryBtn = await screen.findByRole("button", { name: /retry/i });
+    expect(retryBtn).toBeInTheDocument();
+
+    // Clicking retry refetches
+    listNotificationsSpy.mockResolvedValueOnce({
+      items: [sampleReceiptNotification],
+      page: 0,
+      size: 20,
+      total: 1,
+    });
+    await user.click(retryBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: /review receipt/i })).toBeInTheDocument();
+    });
+  });
+
+  it("allows switching filter tabs, shows load more when hasNextPage, and exposes aria-busy during fetching", async () => {
+    let resolveNextPage!: (data: any) => void;
+    listNotificationsSpy.mockImplementation(async (query?: { page?: number; size?: number; filter?: string }) => {
+      if (query?.filter === "UNREAD") {
+        if (query.page === 1) {
+          return new Promise((resolve) => {
+            resolveNextPage = resolve;
+          });
+        }
+        return {
+          items: [sampleReceiptNotification],
+          page: 0,
+          size: 1,
+          total: 2,
+        };
+      }
+      return {
+        items: [sampleReceiptNotification, sampleBudgetNotification],
+        page: query?.page ?? 0,
+        size: 20,
+        total: 2,
+      };
+    });
+
+    const user = userEvent.setup();
+    renderNotificationCenter(queryClient);
+
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+    await screen.findByRole("dialog");
+
+    // Switch to UNREAD tab
+    const unreadTab = screen.getByRole("tab", { name: /unread/i });
+    await user.click(unreadTab);
+
+    // Load more button should appear since page 0 (size 1) < total 2
+    const loadMoreBtn = await screen.findByRole("button", { name: /load more/i });
+    expect(loadMoreBtn).toBeInTheDocument();
+
+    await user.click(loadMoreBtn);
+
+    // During fetch next page: button is disabled and has aria-busy="true"
+    expect(loadMoreBtn).toBeDisabled();
+    expect(loadMoreBtn).toHaveAttribute("aria-busy", "true");
+
+    await act(async () => {
+      resolveNextPage({
+        items: [sampleBudgetNotification],
+        page: 1,
+        size: 1,
+        total: 2,
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Budget limit reached")).toBeInTheDocument();
     });
   });
 });

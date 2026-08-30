@@ -1,11 +1,13 @@
 "use client";
 
+import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
 import {
   AlertTriangle,
   ArrowRight,
   Bell,
   Check,
   CheckCheck,
+  FileDown,
   Mail,
   Receipt,
   Sparkles,
@@ -13,9 +15,23 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useI18n } from "../i18n-provider";
-import { AppNotification, NotificationCategory, useNotificationCenter } from "./notification-center-provider";
+import { resolveNotificationPresentation } from "../../features/notifications/presentation";
+import type {
+  Notification,
+  NotificationCategory,
+  NotificationFilter,
+  NotificationType,
+} from "../../features/notifications/model";
+import {
+  useDismissAllNotificationsMutation,
+  useDismissNotificationMutation,
+  useMarkAllNotificationsAsReadMutation,
+  useMarkNotificationAsReadMutation,
+  useNotifications,
+} from "../../features/notifications/queries";
+import { useNotificationCenter } from "./notification-center-provider";
 
 function formatRelativeTime(
   timestamp: string,
@@ -29,11 +45,11 @@ function formatRelativeTime(
     const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
     const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
-    if (diffMins < 1) return t("notifications.justNow") || "Vừa xong";
-    if (diffMins < 60) return `${diffMins} ${t("notifications.minutesAgo") || "phút trước"}`;
-    if (diffHours < 24) return `${diffHours} ${t("notifications.hoursAgo") || "giờ trước"}`;
-    if (diffDays === 1) return t("notifications.yesterday") || "Hôm qua";
-    if (diffDays < 7) return `${diffDays} ${t("notifications.daysAgo") || "ngày trước"}`;
+    if (diffMins < 1) return t("notifications.justNow") || "Just now";
+    if (diffMins < 60) return `${diffMins} ${t("notifications.minutesAgo") || "m ago"}`;
+    if (diffHours < 24) return `${diffHours} ${t("notifications.hoursAgo") || "h ago"}`;
+    if (diffDays === 1) return t("notifications.yesterday") || "Yesterday";
+    if (diffDays < 7) return `${diffDays} ${t("notifications.daysAgo") || "d ago"}`;
 
     return date.toLocaleDateString(undefined, {
       month: "short",
@@ -45,283 +61,382 @@ function formatRelativeTime(
   }
 }
 
-function CategoryBadge({ type }: { type: NotificationCategory }) {
-  switch (type) {
-    case "budget_alert":
-      return (
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600 ring-1 ring-amber-500/20">
-          <AlertTriangle className="h-4 w-4" />
-        </div>
-      );
-    case "receipt_processed":
-      return (
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 ring-1 ring-emerald-500/20">
-          <Receipt className="h-4 w-4" />
-        </div>
-      );
-    case "mail_import_ready":
-      return (
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-purple-500/10 text-purple-600 ring-1 ring-purple-500/20">
-          <Mail className="h-4 w-4" />
-        </div>
-      );
-    case "transaction_recorded":
-      return (
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-sky-500/10 text-sky-600 ring-1 ring-sky-500/20">
-          <Sparkles className="h-4 w-4" />
-        </div>
-      );
-    case "system":
-    default:
-      return (
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[var(--color-primary-50)] text-[var(--color-primary-600)] ring-1 ring-[var(--color-primary-200)]">
-          <Bell className="h-4 w-4" />
-        </div>
-      );
+function CategoryBadge({
+  category,
+  type,
+}: {
+  category?: NotificationCategory;
+  type: NotificationType;
+}) {
+  if (category === "BUDGET" || type === "BUDGET_THRESHOLD_REACHED") {
+    return (
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600 ring-1 ring-amber-500/20">
+        <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+      </div>
+    );
   }
+
+  if (category === "RECEIPT" || type === "RECEIPT_READY_FOR_REVIEW") {
+    return (
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 ring-1 ring-emerald-500/20">
+        <Receipt className="h-5 w-5" aria-hidden="true" />
+      </div>
+    );
+  }
+
+  if (category === "MAIL_IMPORT" || type === "MAIL_IMPORT_READY_FOR_REVIEW") {
+    return (
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-purple-500/10 text-purple-600 ring-1 ring-purple-500/20">
+        <Mail className="h-5 w-5" aria-hidden="true" />
+      </div>
+    );
+  }
+
+  if (category === "EXPORT" || type === "EXPORT_COMPLETED" || type === "EXPORT_FAILED") {
+    return (
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-500/10 text-sky-600 ring-1 ring-sky-500/20">
+        <FileDown className="h-5 w-5" aria-hidden="true" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--color-primary-50)] text-[var(--color-primary-600)] ring-1 ring-[var(--color-primary-200)]">
+      <Bell className="h-5 w-5" aria-hidden="true" />
+    </div>
+  );
 }
 
 export function NotificationCenter() {
   const { t } = useI18n();
+  const { isOpen, setIsOpen, unreadCount } = useNotificationCenter();
+  const [filter, setFilter] = useState<NotificationFilter>("ALL");
+
   const {
-    notifications,
-    unreadCount,
-    isOpen,
-    setIsOpen,
-    markAsRead,
-    markAllAsRead,
-    deleteNotification,
-    clearAll,
-  } = useNotificationCenter();
+    data: listData,
+    isLoading,
+    isError,
+    refetch,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useNotifications(filter, isOpen);
 
-  const [filter, setFilter] = useState<"all" | "unread" | "alerts">("all");
+  const markReadMutation = useMarkNotificationAsReadMutation();
+  const markAllReadMutation = useMarkAllNotificationsAsReadMutation();
+  const dismissMutation = useDismissNotificationMutation();
+  const dismissAllMutation = useDismissAllNotificationsMutation();
 
-  // Close on Escape
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) {
-        setIsOpen(false);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, setIsOpen]);
+  const notifications = useMemo<Notification[]>(
+    () => listData?.pages.flatMap((page) => page.items) ?? [],
+    [listData],
+  );
 
-  // Lock body scroll when open on mobile
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [isOpen]);
-
-  const filteredNotifications = useMemo(() => {
-    return notifications.filter((item) => {
-      if (filter === "unread") return !item.read;
-      if (filter === "alerts") return item.type === "budget_alert" || item.priority === "high";
-      return true;
-    });
-  }, [notifications, filter]);
-
-  if (!isOpen) return null;
+  const totalCount = listData?.pages[0]?.total;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="notification-center-title"
-      className="fixed inset-0 z-50 flex justify-end"
+    <Dialog
+      open={isOpen}
+      onClose={() => setIsOpen(false)}
+      className="relative z-50"
     >
       {/* Backdrop */}
-      <div
-        onClick={() => setIsOpen(false)}
-        className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity duration-300 animate-in fade-in"
-        aria-hidden="true"
+      <DialogBackdrop
+        transition
+        className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity duration-300 ease-out data-closed:opacity-0 motion-reduce:transition-none"
       />
 
-      {/* Drawer Panel */}
-      <div className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-2xl transition-transform duration-300 animate-in slide-in-from-right sm:w-[420px]">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <h2
-              id="notification-center-title"
-              className="text-base font-bold text-[var(--color-text-strong)]"
-            >
-              {t("notifications.title") || "Thông báo"}
-            </h2>
-            {unreadCount > 0 ? (
-              <span className="flex h-5 items-center justify-center rounded-full bg-[var(--color-error-500)] px-2 text-xs font-bold text-white shadow-xs">
-                {unreadCount}
-              </span>
-            ) : null}
+      {/* Drawer Container */}
+      <div className="fixed inset-0 flex justify-end">
+        <DialogPanel
+          transition
+          className="relative flex h-full w-full max-w-md flex-col border-l border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-2xl transition-transform duration-300 ease-out data-closed:translate-x-full motion-reduce:transition-none sm:w-[420px] max-w-full overflow-x-hidden"
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-5 py-4">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <DialogTitle
+                id="notification-center-title"
+                className="truncate text-base font-bold text-[var(--color-text-strong)]"
+              >
+                {t("notifications.title") || "Notifications"}
+              </DialogTitle>
+              {unreadCount > 0 ? (
+                <span className="flex h-5 items-center justify-center rounded-full bg-[var(--color-error-500)] px-2 text-xs font-bold text-white shadow-xs">
+                  {unreadCount}
+                </span>
+              ) : null}
+            </div>
+
+            {/* Header Actions - 44x44 targets with gap-2 */}
+            <div className="flex items-center gap-2 shrink-0">
+              {unreadCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => markAllReadMutation.mutate()}
+                  disabled={markAllReadMutation.isPending}
+                  aria-busy={markAllReadMutation.isPending ? "true" : undefined}
+                  aria-label={t("notifications.markAllRead") || "Mark all read"}
+                  title={t("notifications.markAllRead") || "Mark all read"}
+                  className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-[var(--color-primary-600)] transition hover:bg-[var(--color-primary-50)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 disabled:pointer-events-none"
+                >
+                  <CheckCheck className="h-5 w-5" aria-hidden="true" />
+                  <span className="hidden sm:inline">
+                    {t("notifications.markAllRead") || "Mark all read"}
+                  </span>
+                </button>
+              ) : null}
+
+              {notifications.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => dismissAllMutation.mutate()}
+                  disabled={dismissAllMutation.isPending}
+                  aria-busy={dismissAllMutation.isPending ? "true" : undefined}
+                  aria-label={t("notifications.clearAll") || "Clear all"}
+                  title={t("notifications.clearAll") || "Clear all"}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-[var(--color-text-muted)] transition hover:bg-[var(--color-error-50)] hover:text-[var(--color-error-600)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 disabled:pointer-events-none"
+                >
+                  <Trash2 className="h-5 w-5" aria-hidden="true" />
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                aria-label={t("notifications.close") || t("common.close") || "Close notifications"}
+                title={t("notifications.close") || t("common.close") || "Close notifications"}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {unreadCount > 0 ? (
-              <button
-                type="button"
-                onClick={markAllAsRead}
-                title={t("notifications.markAllRead") || "Đánh dấu tất cả đã đọc"}
-                className="inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-[var(--color-primary-600)] transition hover:bg-[var(--color-primary-50)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-              >
-                <CheckCheck className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{t("notifications.markAllRead") || "Đã đọc"}</span>
-              </button>
-            ) : null}
-
-            {notifications.length > 0 ? (
-              <button
-                type="button"
-                onClick={clearAll}
-                title={t("notifications.clearAll") || "Xóa tất cả"}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--color-text-muted)] transition hover:bg-[var(--color-error-50)] hover:text-[var(--color-error-600)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            ) : null}
-
+          {/* Filter Tabs */}
+          <div
+            role="tablist"
+            className="flex items-center gap-1.5 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 p-2"
+          >
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
-              aria-label={t("common.close") || "Close"}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              role="tab"
+              aria-selected={filter === "ALL"}
+              onClick={() => setFilter("ALL")}
+              className={`flex-1 rounded-xl py-2 px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+                filter === "ALL"
+                  ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs"
+                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)] hover:bg-[var(--color-surface-default)]/50"
+              }`}
             >
-              <X className="h-4 w-4" />
+              {t("notifications.all") || "All"}
+              {filter === "ALL" && totalCount !== undefined ? ` (${totalCount})` : ""}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === "UNREAD"}
+              onClick={() => setFilter("UNREAD")}
+              className={`flex-1 rounded-xl py-2 px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+                filter === "UNREAD"
+                  ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs"
+                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)] hover:bg-[var(--color-surface-default)]/50"
+              }`}
+            >
+              {t("notifications.unread") || "Unread"}
+              {unreadCount > 0 ? ` (${unreadCount})` : ""}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === "ALERTS"}
+              onClick={() => setFilter("ALERTS")}
+              className={`flex-1 rounded-xl py-2 px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+                filter === "ALERTS"
+                  ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs"
+                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)] hover:bg-[var(--color-surface-default)]/50"
+              }`}
+            >
+              {t("notifications.alerts") || "Alerts"}
             </button>
           </div>
-        </div>
 
-        {/* Filter Tabs */}
-        <div className="flex items-center gap-1.5 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 px-4 py-2.5">
-          <button
-            type="button"
-            onClick={() => setFilter("all")}
-            className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-              filter === "all"
-                ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs"
-                : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-            }`}
-          >
-            {t("notifications.all") || "Tất cả"} ({notifications.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter("unread")}
-            className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-              filter === "unread"
-                ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs"
-                : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-            }`}
-          >
-            {t("notifications.unread") || "Chưa đọc"} ({unreadCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter("alerts")}
-            className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-              filter === "alerts"
-                ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs"
-                : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-            }`}
-          >
-            {t("notifications.alerts") || "Cảnh báo"}
-          </button>
-        </div>
-
-        {/* Notification List */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-          {filteredNotifications.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center p-6 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
-                <Bell className="h-6 w-6" />
+          {/* Drawer Body */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {/* Loading / Skeleton State */}
+            {isLoading && notifications.length === 0 ? (
+              <div data-testid="notification-skeleton" className="space-y-3">
+                {[1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="flex items-start gap-3.5 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-3.5 animate-pulse"
+                  >
+                    <div className="h-10 w-10 rounded-2xl bg-[var(--color-surface-muted)] shrink-0" />
+                    <div className="flex-1 space-y-2 py-1">
+                      <div className="h-3.5 w-3/4 rounded bg-[var(--color-surface-muted)]" />
+                      <div className="h-3 w-1/2 rounded bg-[var(--color-surface-muted)]" />
+                    </div>
+                  </div>
+                ))}
               </div>
-              <h3 className="mt-3 text-sm font-bold text-[var(--color-text-strong)]">
-                {t("notifications.empty") || "Không có thông báo nào"}
-              </h3>
-              <p className="mt-1 max-w-[240px] text-xs text-[var(--color-text-muted)]">
-                {t("notifications.emptyDescription") ||
-                  "Các cập nhật về ngân sách, sao kê và hóa đơn sẽ xuất hiện tại đây."}
-              </p>
-            </div>
-          ) : (
-            filteredNotifications.map((item) => (
-              <div
-                key={item.id}
-                className={`group relative flex items-start gap-3.5 rounded-2xl border p-3.5 transition ${
-                  !item.read
-                    ? "border-[var(--color-primary-200)] bg-[var(--color-primary-50)]/30"
-                    : "border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] hover:bg-[var(--color-surface-muted)]/50"
-                }`}
-              >
-                <CategoryBadge type={item.type} />
+            ) : null}
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <h4
-                      className={`text-xs font-bold leading-tight ${
-                        !item.read ? "text-[var(--color-text-strong)]" : "text-[var(--color-text-muted)]"
+            {/* Error State (Drawer-Attached) */}
+            {isError ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--color-error-200)] bg-[var(--color-error-50)] p-6 text-center">
+                <AlertTriangle className="h-8 w-8 text-[var(--color-error-600)]" aria-hidden="true" />
+                <h3 className="mt-2 text-sm font-bold text-[var(--color-error-700)]">
+                  {t("notifications.errorTitle") || "Unable to load notifications"}
+                </h3>
+                <p className="mt-1 text-xs text-[var(--color-error-600)] max-w-[260px]">
+                  {t("notifications.errorDescription") ||
+                    "There was a problem loading your notification inbox."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => refetch()}
+                  className="mt-4 inline-flex h-9 items-center justify-center rounded-xl bg-[var(--color-surface-default)] px-4 text-xs font-semibold text-[var(--color-error-700)] shadow-xs ring-1 ring-[var(--color-error-200)] transition hover:bg-[var(--color-error-50)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                >
+                  {t("notifications.retry") || "Retry"}
+                </button>
+              </div>
+            ) : null}
+
+            {/* Empty State */}
+            {!isLoading && !isError && notifications.length === 0 ? (
+              <div className="flex h-full min-h-[300px] flex-col items-center justify-center p-6 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
+                  <Bell className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <h3 className="mt-3 text-sm font-bold text-[var(--color-text-strong)]">
+                  {t("notifications.empty") || "No notifications"}
+                </h3>
+                <p className="mt-1 max-w-[240px] text-xs text-[var(--color-text-muted)]">
+                  {t("notifications.emptyDescription") ||
+                    "Updates about budgets, statements, and receipts will appear here."}
+                </p>
+              </div>
+            ) : null}
+
+            {/* Notification Items */}
+            {!isError && notifications.length > 0
+              ? notifications.map((item) => {
+                  const presentation = resolveNotificationPresentation(item, t);
+                  const isItemMarkingRead =
+                    markReadMutation.isPending && markReadMutation.variables === item.id;
+                  const isItemDismissing =
+                    dismissMutation.isPending && dismissMutation.variables === item.id;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`group relative flex items-start gap-3.5 rounded-2xl border p-3.5 transition ${
+                        !item.read
+                          ? "border-[var(--color-primary-200)] bg-[var(--color-primary-50)]/30"
+                          : "border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] hover:bg-[var(--color-surface-muted)]/50"
                       }`}
                     >
-                      {item.title}
-                    </h4>
-                    <span className="shrink-0 text-[11px] text-[var(--color-text-muted)]">
-                      {formatRelativeTime(item.timestamp, t)}
-                    </span>
-                  </div>
+                      <CategoryBadge category={item.category} type={item.type} />
 
-                  <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-muted)]">
-                    {item.message}
-                  </p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4
+                            className={`text-xs font-bold leading-tight truncate ${
+                              !item.read
+                                ? "text-[var(--color-text-strong)]"
+                                : "text-[var(--color-text-muted)]"
+                            }`}
+                          >
+                            {presentation.title}
+                          </h4>
+                          <span className="shrink-0 text-[11px] text-[var(--color-text-muted)]">
+                            {formatRelativeTime(item.createdAt, t)}
+                          </span>
+                        </div>
 
-                  {item.actionUrl ? (
-                    <div className="mt-2.5">
-                      <Link
-                        href={item.actionUrl}
-                        onClick={() => {
-                          markAsRead(item.id);
-                          setIsOpen(false);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-surface-default)] px-2.5 py-1 text-xs font-semibold text-[var(--color-primary-700)] shadow-2xs ring-1 ring-[var(--color-border-default)] transition hover:bg-[var(--color-surface-muted)]"
-                      >
-                        <span>{item.actionLabel || t("notifications.viewDetails") || "Xem"}</span>
-                        <ArrowRight className="h-3 w-3" />
-                      </Link>
+                        <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-muted)] break-words">
+                          {presentation.message}
+                        </p>
+
+                        {presentation.actionUrl ? (
+                          <div className="mt-2.5">
+                            <Link
+                              href={presentation.actionUrl}
+                              onClick={() => {
+                                markReadMutation.mutate(item.id);
+                                setIsOpen(false);
+                              }}
+                              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--color-surface-default)] px-3 py-1.5 text-xs font-semibold text-[var(--color-primary-700)] shadow-2xs ring-1 ring-[var(--color-border-default)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                            >
+                              <span>
+                                {presentation.actionLabel ||
+                                  t("notifications.viewDetails") ||
+                                  "View"}
+                              </span>
+                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      {/* Item Actions - 44x44 targets with gap-2 */}
+                      <div className="flex shrink-0 items-center gap-2">
+                        {!item.read ? (
+                          <button
+                            type="button"
+                            onClick={() => markReadMutation.mutate(item.id)}
+                            disabled={isItemMarkingRead}
+                            aria-busy={isItemMarkingRead ? "true" : undefined}
+                            aria-label={
+                              t("notifications.markItemRead", { title: presentation.title }) ||
+                              `Mark ${presentation.title} as read`
+                            }
+                            title={t("notifications.markRead") || "Mark as read"}
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-[var(--color-primary-600)] transition hover:bg-[var(--color-primary-100)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 disabled:pointer-events-none"
+                          >
+                            <Check className="h-5 w-5" aria-hidden="true" />
+                          </button>
+                        ) : null}
+
+                        <button
+                          type="button"
+                          onClick={() => dismissMutation.mutate(item.id)}
+                          disabled={isItemDismissing}
+                          aria-busy={isItemDismissing ? "true" : undefined}
+                          aria-label={
+                            t("notifications.dismissItem", { title: presentation.title }) ||
+                            `Dismiss ${presentation.title}`
+                          }
+                          title={t("notifications.dismiss") || "Dismiss"}
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-[var(--color-text-muted)] transition hover:bg-[var(--color-error-50)] hover:text-[var(--color-error-600)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 disabled:pointer-events-none"
+                        >
+                          <X className="h-5 w-5" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
-                  ) : null}
-                </div>
+                  );
+                })
+              : null}
 
-                {/* Item Actions */}
-                <div className="flex shrink-0 flex-col items-center gap-1 opacity-80 group-hover:opacity-100">
-                  {!item.read ? (
-                    <button
-                      type="button"
-                      onClick={() => markAsRead(item.id)}
-                      title={t("notifications.markRead") || "Đánh dấu đã đọc"}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-[var(--color-primary-600)] transition hover:bg-[var(--color-primary-100)]"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                    </button>
-                  ) : null}
-
-                  <button
-                    type="button"
-                    onClick={() => deleteNotification(item.id)}
-                    title={t("notifications.delete") || "Xóa"}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-[var(--color-text-muted)] transition hover:bg-[var(--color-error-50)] hover:text-[var(--color-error-600)]"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+            {/* Load More Button */}
+            {hasNextPage ? (
+              <div className="pt-2 pb-1">
+                <button
+                  type="button"
+                  onClick={() => fetchNextPage()}
+                  disabled={isFetchingNextPage}
+                  aria-busy={isFetchingNextPage ? "true" : undefined}
+                  className="w-full py-2.5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] text-xs font-semibold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
+                >
+                  {isFetchingNextPage
+                    ? t("notifications.loading") || "Loading..."
+                    : t("notifications.loadMore") || "Load more"}
+                </button>
               </div>
-            ))
-          )}
-        </div>
+            ) : null}
+          </div>
+        </DialogPanel>
       </div>
-    </div>
+    </Dialog>
   );
 }
