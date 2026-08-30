@@ -4,9 +4,9 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { DraftItem } from './draftItem';
-import type { DraftWarning } from './draftWarning';
-import type { ProcessingAuditInfo } from './processingAuditInfo';
+import type { DraftItem } from "./draftItem";
+import type { DraftWarning } from "./draftWarning";
+import type { ProcessingAuditInfo } from "./processingAuditInfo";
 
 export interface ReceiptDraftResponse {
   draftId?: string;

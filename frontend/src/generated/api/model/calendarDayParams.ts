@@ -6,8 +6,8 @@
  */
 
 export type CalendarDayParams = {
-date: string;
-accountId?: string;
-categoryId?: string;
-type?: string;
+  date: string;
+  accountId?: string;
+  categoryId?: string;
+  type?: string;
 };

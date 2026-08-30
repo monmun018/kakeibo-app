@@ -4,8 +4,8 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { CalendarDayTransactionCurrency } from './calendarDayTransactionCurrency';
-import type { CalendarDayTransactionType } from './calendarDayTransactionType';
+import type { CalendarDayTransactionCurrency } from "./calendarDayTransactionCurrency";
+import type { CalendarDayTransactionType } from "./calendarDayTransactionType";
 
 export interface CalendarDayTransaction {
   id?: string;

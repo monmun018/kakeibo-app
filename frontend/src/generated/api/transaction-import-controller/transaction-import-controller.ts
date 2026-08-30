@@ -4,10 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
   DataTag,
   DefinedInitialDataOptions,
@@ -20,8 +17,8 @@ import type {
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
-} from '@tanstack/react-query';
+  UseQueryResult,
+} from "@tanstack/react-query";
 
 import type {
   HistoryParams,
@@ -31,22 +28,19 @@ import type {
   ImportHistoryPageResponse,
   ImportPreviewResponse,
   PreviewBody,
-  PreviewParams
-} from '../model';
+  PreviewParams,
+} from "../model";
 
-import { orvalFetch } from '../../../lib/orval-fetch';
-
+import { orvalFetch } from "../../../lib/orval-fetch";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
-
-
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
   for (const key of Object.keys(query)) {
     // The explicit queryKey always wins, matching the previous
     // `{ ...query, queryKey }` spread where it was set last.
-    if (key === 'queryKey') continue;
+    if (key === "queryKey") continue;
     Object.defineProperty(result, key, {
       enumerable: true,
       configurable: true,
@@ -56,332 +50,372 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export const getPreviewUrl = (params?: PreviewParams,) => {
+export const getPreviewUrl = (params?: PreviewParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-
     if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
+      normalizedParams.append(key, value === null ? "null" : String(value));
     }
   });
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/transactions/import/pdf/preview?${stringifiedParams}` : `/transactions/import/pdf/preview`
-}
+  return stringifiedParams.length > 0
+    ? `/transactions/import/pdf/preview?${stringifiedParams}`
+    : `/transactions/import/pdf/preview`;
+};
 
-export const preview = async (previewBody?: PreviewBody,
-    params?: PreviewParams, options?: Parameters<typeof orvalFetch>[1]): Promise<ImportPreviewResponse> => {
-    const formData = new FormData();
-if(previewBody?.file !== undefined) {
- formData.append(`file`, previewBody.file);
- }
-
-  return orvalFetch<ImportPreviewResponse>(getPreviewUrl(params),
-  {
-    ...options,
-    method: 'POST'
-    ,
-    body: formData
+export const preview = async (
+  previewBody?: PreviewBody,
+  params?: PreviewParams,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<ImportPreviewResponse> => {
+  const formData = new FormData();
+  if (previewBody?.file !== undefined) {
+    formData.append(`file`, previewBody.file);
   }
-);}
 
-
-
-
-
-export const getPreviewMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof preview>>, TError,{data?: PreviewBody;params?: PreviewParams}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof preview>>, TError,{data?: PreviewBody;params?: PreviewParams}, TContext> => {
-
-const mutationKey = ['preview'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof preview>>, {data?: PreviewBody;params?: PreviewParams}> = (props) => {
-          const {data,params} = props ?? {};
-
-          return  preview(data,params,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type PreviewMutationResult = NonNullable<Awaited<ReturnType<typeof preview>>>
-    export type PreviewMutationBody = PreviewBody | undefined
-    export type PreviewMutationError = unknown
-
-    export const usePreview = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof preview>>, TError,{data?: PreviewBody;params?: PreviewParams}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof preview>>,
-        TError,
-        {data?: PreviewBody;params?: PreviewParams},
-        TContext
-      > => {
-      return useMutation(getPreviewMutationOptions(options), queryClient);
-    }
-    export const getCommitUrl = () => {
-
-
-
-
-  return `/transactions/import/pdf/commit`
-}
-
-export const commit = async (importCommitRequest: ImportCommitRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<ImportCommitResponse> => {
-
-  return orvalFetch<ImportCommitResponse>(getCommitUrl(),
-  {
+  return orvalFetch<ImportPreviewResponse>(getPreviewUrl(params), {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(importCommitRequest)
-  }
-);}
+    method: "POST",
+    body: formData,
+  });
+};
 
+export const getPreviewMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof preview>>,
+    TError,
+    { data?: PreviewBody; params?: PreviewParams },
+    TContext
+  >;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof preview>>,
+  TError,
+  { data?: PreviewBody; params?: PreviewParams },
+  TContext
+> => {
+  const mutationKey = ["preview"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof preview>>,
+    { data?: PreviewBody; params?: PreviewParams }
+  > = (props) => {
+    const { data, params } = props ?? {};
 
+    return preview(data, params, requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getCommitMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commit>>, TError,{data: ImportCommitRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof commit>>, TError,{data: ImportCommitRequest}, TContext> => {
+export type PreviewMutationResult = NonNullable<Awaited<ReturnType<typeof preview>>>;
+export type PreviewMutationBody = PreviewBody | undefined;
+export type PreviewMutationError = unknown;
 
-const mutationKey = ['commit'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+export const usePreview = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof preview>>,
+      TError,
+      { data?: PreviewBody; params?: PreviewParams },
+      TContext
+    >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof preview>>,
+  TError,
+  { data?: PreviewBody; params?: PreviewParams },
+  TContext
+> => {
+  return useMutation(getPreviewMutationOptions(options), queryClient);
+};
+export const getCommitUrl = () => {
+  return `/transactions/import/pdf/commit`;
+};
 
+export const commit = async (
+  importCommitRequest: ImportCommitRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<ImportCommitResponse> => {
+  return orvalFetch<ImportCommitResponse>(getCommitUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(importCommitRequest),
+  });
+};
 
+export const getCommitMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof commit>>,
+    TError,
+    { data: ImportCommitRequest },
+    TContext
+  >;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof commit>>,
+  TError,
+  { data: ImportCommitRequest },
+  TContext
+> => {
+  const mutationKey = ["commit"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof commit>>, { data: ImportCommitRequest }> = (
+    props,
+  ) => {
+    const { data } = props ?? {};
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof commit>>, {data: ImportCommitRequest}> = (props) => {
-          const {data} = props ?? {};
+    return commit(data, requestOptions);
+  };
 
-          return  commit(data,requestOptions)
-        }
+  return { mutationFn, ...mutationOptions };
+};
 
+export type CommitMutationResult = NonNullable<Awaited<ReturnType<typeof commit>>>;
+export type CommitMutationBody = ImportCommitRequest;
+export type CommitMutationError = unknown;
 
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CommitMutationResult = NonNullable<Awaited<ReturnType<typeof commit>>>
-    export type CommitMutationBody = ImportCommitRequest
-    export type CommitMutationError = unknown
-
-    export const useCommit = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commit>>, TError,{data: ImportCommitRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof commit>>,
-        TError,
-        {data: ImportCommitRequest},
-        TContext
-      > => {
-      return useMutation(getCommitMutationOptions(options), queryClient);
-    }
-    export const getHistoryUrl = (params?: HistoryParams,) => {
+export const useCommit = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof commit>>,
+      TError,
+      { data: ImportCommitRequest },
+      TContext
+    >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof commit>>, TError, { data: ImportCommitRequest }, TContext> => {
+  return useMutation(getCommitMutationOptions(options), queryClient);
+};
+export const getHistoryUrl = (params?: HistoryParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-
     if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
+      normalizedParams.append(key, value === null ? "null" : String(value));
     }
   });
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/transactions/import/pdf/history?${stringifiedParams}` : `/transactions/import/pdf/history`
-}
+  return stringifiedParams.length > 0
+    ? `/transactions/import/pdf/history?${stringifiedParams}`
+    : `/transactions/import/pdf/history`;
+};
 
-export const history = async (params?: HistoryParams, options?: Parameters<typeof orvalFetch>[1]): Promise<ImportHistoryPageResponse> => {
-
-  return orvalFetch<ImportHistoryPageResponse>(getHistoryUrl(params),
-  {
+export const history = async (
+  params?: HistoryParams,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<ImportHistoryPageResponse> => {
+  return orvalFetch<ImportHistoryPageResponse>(getHistoryUrl(params), {
     ...options,
-    method: 'GET'
+    method: "GET",
+  });
+};
 
+export const getHistoryQueryKey = (params?: HistoryParams) => {
+  return [`/transactions/import/pdf/history`, ...(params ? [params] : [])] as const;
+};
 
-  }
-);}
-
-
-
-
-
-export const getHistoryQueryKey = (params?: HistoryParams,) => {
-    return [
-    `/transactions/import/pdf/history`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getHistoryQueryOptions = <TData = Awaited<ReturnType<typeof history>>, TError = unknown>(params?: HistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof history>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
+export const getHistoryQueryOptions = <TData = Awaited<ReturnType<typeof history>>, TError = unknown>(
+  params?: HistoryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof history>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
 ) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getHistoryQueryKey(params);
 
-  const queryKey =  queryOptions?.queryKey ?? getHistoryQueryKey(params);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof history>>> = ({ signal }) =>
+    history(params, { signal, ...requestOptions });
 
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof history>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof history>>> = ({ signal }) => history(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof history>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type HistoryQueryResult = NonNullable<Awaited<ReturnType<typeof history>>>
-export type HistoryQueryError = unknown
-
+export type HistoryQueryResult = NonNullable<Awaited<ReturnType<typeof history>>>;
+export type HistoryQueryError = unknown;
 
 export function useHistory<TData = Awaited<ReturnType<typeof history>>, TError = unknown>(
- params: undefined |  HistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof history>>, TError, TData>> & Pick<
+  params: undefined | HistoryParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof history>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof history>>,
           TError,
           Awaited<ReturnType<typeof history>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useHistory<TData = Awaited<ReturnType<typeof history>>, TError = unknown>(
- params?: HistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof history>>, TError, TData>> & Pick<
+  params?: HistoryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof history>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof history>>,
           TError,
           Awaited<ReturnType<typeof history>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useHistory<TData = Awaited<ReturnType<typeof history>>, TError = unknown>(
- params?: HistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof history>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  params?: HistoryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof history>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
 export function useHistory<TData = Awaited<ReturnType<typeof history>>, TError = unknown>(
- params?: HistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof history>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  params?: HistoryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof history>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getHistoryQueryOptions(params, options);
 
-  const queryOptions = getHistoryQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getHistoryDetailUrl = (id: string) => {
+  return `/transactions/import/pdf/history/${id}`;
+};
 
-
-
-
-
-export const getHistoryDetailUrl = (id: string,) => {
-
-
-
-
-  return `/transactions/import/pdf/history/${id}`
-}
-
-export const historyDetail = async (id: string, options?: Parameters<typeof orvalFetch>[1]): Promise<ImportHistoryDetailResponse> => {
-
-  return orvalFetch<ImportHistoryDetailResponse>(getHistoryDetailUrl(id),
-  {
+export const historyDetail = async (
+  id: string,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<ImportHistoryDetailResponse> => {
+  return orvalFetch<ImportHistoryDetailResponse>(getHistoryDetailUrl(id), {
     ...options,
-    method: 'GET'
+    method: "GET",
+  });
+};
 
+export const getHistoryDetailQueryKey = (id: string) => {
+  return [`/transactions/import/pdf/history/${id}`] as const;
+};
 
-  }
-);}
-
-
-
-
-
-export const getHistoryDetailQueryKey = (id: string,) => {
-    return [
-    `/transactions/import/pdf/history/${id}`
-    ] as const;
-    }
-
-
-export const getHistoryDetailQueryOptions = <TData = Awaited<ReturnType<typeof historyDetail>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof historyDetail>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
+export const getHistoryDetailQueryOptions = <
+  TData = Awaited<ReturnType<typeof historyDetail>>,
+  TError = unknown,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof historyDetail>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
 ) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getHistoryDetailQueryKey(id);
 
-  const queryKey =  queryOptions?.queryKey ?? getHistoryDetailQueryKey(id);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof historyDetail>>> = ({ signal }) =>
+    historyDetail(id, { signal, ...requestOptions });
 
+  return { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof historyDetail>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof historyDetail>>> = ({ signal }) => historyDetail(id, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof historyDetail>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type HistoryDetailQueryResult = NonNullable<Awaited<ReturnType<typeof historyDetail>>>
-export type HistoryDetailQueryError = unknown
-
+export type HistoryDetailQueryResult = NonNullable<Awaited<ReturnType<typeof historyDetail>>>;
+export type HistoryDetailQueryError = unknown;
 
 export function useHistoryDetail<TData = Awaited<ReturnType<typeof historyDetail>>, TError = unknown>(
- id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof historyDetail>>, TError, TData>> & Pick<
+  id: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof historyDetail>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof historyDetail>>,
           TError,
           Awaited<ReturnType<typeof historyDetail>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useHistoryDetail<TData = Awaited<ReturnType<typeof historyDetail>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof historyDetail>>, TError, TData>> & Pick<
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof historyDetail>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof historyDetail>>,
           TError,
           Awaited<ReturnType<typeof historyDetail>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useHistoryDetail<TData = Awaited<ReturnType<typeof historyDetail>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof historyDetail>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof historyDetail>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
 export function useHistoryDetail<TData = Awaited<ReturnType<typeof historyDetail>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof historyDetail>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof historyDetail>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getHistoryDetailQueryOptions(id, options);
 
-  const queryOptions = getHistoryDetailQueryOptions(id,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

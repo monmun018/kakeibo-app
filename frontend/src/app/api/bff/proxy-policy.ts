@@ -165,6 +165,15 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
     return normalizedMethod === "GET";
   if (exact(path, "restore", "history")) return normalizedMethod === "GET";
 
+  if (exact(path, "notifications")) return normalizedMethod === "GET";
+  if (exact(path, "notifications", "unread-count")) return normalizedMethod === "GET";
+  if (exact(path, "notifications", "read-all") || exact(path, "notifications", "dismiss-all"))
+    return normalizedMethod === "POST";
+  if (path[0] === "notifications" && path.length === 3 && isId(path[1]) && path[2] === "read")
+    return normalizedMethod === "PATCH";
+  if (path[0] === "notifications" && path.length === 3 && isId(path[1]) && path[2] === "dismiss")
+    return normalizedMethod === "POST";
+
   return false;
 }
 

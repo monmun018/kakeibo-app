@@ -5,12 +5,11 @@
  * OpenAPI spec version: v0
  */
 
-export type AccountResponseType = typeof AccountResponseType[keyof typeof AccountResponseType];
-
+export type AccountResponseType = (typeof AccountResponseType)[keyof typeof AccountResponseType];
 
 export const AccountResponseType = {
-  cash: 'cash',
-  bank: 'bank',
-  card: 'card',
-  ewallet: 'ewallet',
+  cash: "cash",
+  bank: "bank",
+  card: "card",
+  ewallet: "ewallet",
 } as const;

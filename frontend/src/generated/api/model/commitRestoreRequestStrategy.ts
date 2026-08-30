@@ -5,10 +5,10 @@
  * OpenAPI spec version: v0
  */
 
-export type CommitRestoreRequestStrategy = typeof CommitRestoreRequestStrategy[keyof typeof CommitRestoreRequestStrategy];
-
+export type CommitRestoreRequestStrategy =
+  (typeof CommitRestoreRequestStrategy)[keyof typeof CommitRestoreRequestStrategy];
 
 export const CommitRestoreRequestStrategy = {
-  CLEAN_RESTORE: 'CLEAN_RESTORE',
-  MERGE: 'MERGE',
+  CLEAN_RESTORE: "CLEAN_RESTORE",
+  MERGE: "MERGE",
 } as const;

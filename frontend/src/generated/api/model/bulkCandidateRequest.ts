@@ -4,12 +4,14 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { BulkCandidateAction } from './bulkCandidateAction';
+import type { BulkCandidateAction } from "./bulkCandidateAction";
 
 export interface BulkCandidateRequest {
   /**
-     * @minItems 1
-     * @maxItems 50
-     */
+   * @minItems 1
+   * @maxItems 50
+   */
   actions: BulkCandidateAction[];
+  accountId?: string;
+  categoryId?: string;
 }

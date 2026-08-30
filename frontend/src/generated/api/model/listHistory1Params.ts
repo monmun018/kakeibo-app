@@ -6,5 +6,5 @@
  */
 
 export type ListHistory1Params = {
-limit?: number;
+  limit?: number;
 };

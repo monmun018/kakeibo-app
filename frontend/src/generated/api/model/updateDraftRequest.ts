@@ -4,20 +4,20 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { DraftItemRequest } from './draftItemRequest';
+import type { DraftItemRequest } from "./draftItemRequest";
 
 export interface UpdateDraftRequest {
   expectedVersion: number;
   /**
-     * @minLength 0
-     * @maxLength 160
-     */
+   * @minLength 0
+   * @maxLength 160
+   */
   merchantName?: string;
   purchasedAt?: string;
   /**
-     * @minLength 0
-     * @maxLength 10
-     */
+   * @minLength 0
+   * @maxLength 10
+   */
   currency?: string;
   subtotal?: number;
   tax?: number;

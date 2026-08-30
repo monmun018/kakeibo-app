@@ -6,8 +6,8 @@
  */
 
 export type CalendarMonthParams = {
-month: string;
-accountId?: string;
-categoryId?: string;
-type?: string;
+  month: string;
+  accountId?: string;
+  categoryId?: string;
+  type?: string;
 };

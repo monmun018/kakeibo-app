@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { CommitRestoreRequestStrategy } from './commitRestoreRequestStrategy';
+import type { CommitRestoreRequestStrategy } from "./commitRestoreRequestStrategy";
 
 export interface CommitRestoreRequest {
   strategy: CommitRestoreRequestStrategy;

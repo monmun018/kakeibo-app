@@ -2,12 +2,17 @@ package kakeibo.contexts.ledger.transaction.application;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.application.AccountBalanceUpdater;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
 import kakeibo.contexts.ledger.category.domain.Category;
 import kakeibo.contexts.ledger.category.domain.CategoryRepository;
+import kakeibo.contexts.ledger.transaction.application.TransactionBudgetImpactChangedV1.AffectedBudgetPeriodV1;
 import kakeibo.contexts.ledger.transaction.domain.Money;
 import kakeibo.contexts.ledger.transaction.domain.PostingStatus;
 import kakeibo.contexts.ledger.transaction.domain.Transaction;
@@ -96,6 +101,7 @@ public class TransactionCommandService
             now);
     Transaction saved = transactions.save(transaction);
     balances.apply(saved.balanceImpact(), now);
+    emitBudgetImpactIfExpense(saved, now);
     return commandLog.record(command.userId(), "RECORD_TRANSACTION", commandKey, saved.id(), now);
   }
 
@@ -176,6 +182,7 @@ public class TransactionCommandService
     Transaction saved = transactions.save(updated);
     balances.apply(current.balanceImpact().reverse(), now);
     balances.apply(saved.balanceImpact(), now);
+    emitBudgetImpactOnUpdate(current, saved, now);
     return commandLog.record(command.userId(), "UPDATE_TRANSACTION", commandKey, saved.id(), now);
   }
 
@@ -196,6 +203,7 @@ public class TransactionCommandService
     Transaction deleted = transactions.save(current.delete(now));
     balances.apply(current.balanceImpact().reverse(), now);
     events.append(new TransactionDeletedV1(ids.generate(), deleted.id(), command.userId(), now));
+    emitBudgetImpactIfExpense(current, now);
     commandLog.record(command.userId(), "DELETE_TRANSACTION", commandKey, deleted.id(), now);
   }
 
@@ -278,6 +286,7 @@ public class TransactionCommandService
       sources.upsert(saved.id(), defaultSourceTimes(command.source(), acceptedAt));
     }
     balances.apply(saved.balanceImpact(), acceptedAt);
+    emitBudgetImpactIfExpense(saved, acceptedAt);
     return saved.id();
   }
 
@@ -415,5 +424,62 @@ public class TransactionCommandService
         source.rawPayloadJson(),
         source.firstSeenAt() != null ? source.firstSeenAt() : acceptedAt,
         source.lastSeenAt() != null ? source.lastSeenAt() : acceptedAt);
+  }
+
+  /** Emits a budget impact event if the transaction is an expense with an associated category. */
+  private void emitBudgetImpactIfExpense(Transaction transaction, OffsetDateTime occurredAt) {
+    // Step 1: Verify transaction qualifies as an expense with a category
+    if (transaction.type() != TransactionType.EXPENSE || transaction.categoryId() == null) {
+      return;
+    }
+
+    // Step 2: Extract formatted YearMonth and construct affected period list
+    String month = YearMonth.from(transaction.transactionDate()).toString();
+    List<AffectedBudgetPeriodV1> periods =
+        List.of(new AffectedBudgetPeriodV1(transaction.categoryId(), month));
+
+    // Step 3: Append the versioned integration event
+    events.append(
+        new TransactionBudgetImpactChangedV1(
+            ids.generate(), transaction.id(), transaction.userId(), periods, occurredAt));
+  }
+
+  /**
+   * Emits a budget impact event containing the sorted unique union of affected periods across an
+   * update.
+   */
+  private void emitBudgetImpactOnUpdate(
+      Transaction current, Transaction updated, OffsetDateTime occurredAt) {
+    // Step 1: Collect eligible expense category periods from before and after update
+    List<AffectedBudgetPeriodV1> periods = new ArrayList<>();
+    if (current.type() == TransactionType.EXPENSE && current.categoryId() != null) {
+      periods.add(
+          new AffectedBudgetPeriodV1(
+              current.categoryId(), YearMonth.from(current.transactionDate()).toString()));
+    }
+    if (updated.type() == TransactionType.EXPENSE && updated.categoryId() != null) {
+      periods.add(
+          new AffectedBudgetPeriodV1(
+              updated.categoryId(), YearMonth.from(updated.transactionDate()).toString()));
+    }
+
+    // Step 2: Skip event emission if neither side affected any expense budget
+    if (periods.isEmpty()) {
+      return;
+    }
+
+    // Step 3: Compute deterministic de-duplicated sorted union
+    List<AffectedBudgetPeriodV1> sortedUnique =
+        periods.stream()
+            .distinct()
+            .sorted(
+                Comparator.comparing(AffectedBudgetPeriodV1::categoryId)
+                    .thenComparing(AffectedBudgetPeriodV1::month))
+            .toList();
+
+    // Step 4: Append the versioned integration event
+    events.append(
+        new TransactionBudgetImpactChangedV1(
+            ids.generate(), updated.id(), updated.userId(), sortedUnique, occurredAt));
   }
 }

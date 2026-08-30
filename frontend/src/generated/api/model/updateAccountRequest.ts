@@ -4,21 +4,21 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { UpdateAccountRequestCurrency } from './updateAccountRequestCurrency';
-import type { UpdateAccountRequestType } from './updateAccountRequestType';
+import type { UpdateAccountRequestCurrency } from "./updateAccountRequestCurrency";
+import type { UpdateAccountRequestType } from "./updateAccountRequestType";
 
 export interface UpdateAccountRequest {
   /**
-     * @minLength 0
-     * @maxLength 100
-     */
+   * @minLength 0
+   * @maxLength 100
+   */
   name?: string;
   type?: UpdateAccountRequestType;
   currency?: UpdateAccountRequestCurrency;
   /**
-     * @minLength 0
-     * @maxLength 64
-     */
+   * @minLength 0
+   * @maxLength 64
+   */
   icon?: string;
   /** @pattern ^#[0-9a-fA-F]{6}$ */
   color?: string;

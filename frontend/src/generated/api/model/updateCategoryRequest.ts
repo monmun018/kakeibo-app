@@ -4,25 +4,25 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { UpdateCategoryRequestType } from './updateCategoryRequestType';
+import type { UpdateCategoryRequestType } from "./updateCategoryRequestType";
 
 export interface UpdateCategoryRequest {
   /**
-     * @minLength 0
-     * @maxLength 100
-     */
+   * @minLength 0
+   * @maxLength 100
+   */
   name?: string;
   type?: UpdateCategoryRequestType;
   parentId?: string;
   sortOrder?: number;
   /**
-     * @minLength 0
-     * @maxLength 64
-     */
+   * @minLength 0
+   * @maxLength 64
+   */
   icon?: string;
   /**
-     * @minLength 0
-     * @maxLength 32
-     */
+   * @minLength 0
+   * @maxLength 32
+   */
   color?: string;
 }

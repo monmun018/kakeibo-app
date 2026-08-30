@@ -15,7 +15,8 @@ Tài liệu này là mô tả canonical cho hướng kiến trúc backend Kakeib
               │                           │
               │  identity, ledger,        │
               │  imports, receipt,        │
-              │  reporting               │
+              │  reporting, notifications,│
+              │  dataportability          │
               └─────────────┬─────────────┘
                             │
             Pragmatic Layered DDD + CQRS
@@ -141,6 +142,17 @@ Consumer của context khác → idempotent side effect
 - Integration event là contract xuyên process/context và cần version ổn định.
 - Outbox loại bỏ khoảng trống giữa commit business data và publish message bằng cách lưu cả hai trong cùng transaction.
 - Consumer không được dùng để né transaction đồng bộ của command chính; consumer xử lý projection, notification hoặc side effect có thể trễ.
+- Phân phối event qua topic exchange dùng chung `kakeibo.domain-events` (`DOMAIN_EVENTS_EXCHANGE`), điều hướng các routing key: `ledger.budget-impact.#`, `receipt.review.#`, `mail.candidate.#`, `export.job.#`, và `budget.threshold.#`.
+
+## Context Notifications và mô hình Projection
+
+`contexts/notifications` là một read projection độc lập, lưu trữ dữ liệu bền vững trong PostgreSQL:
+- Phân tách theo tài khoản (`account-scoped`) và bảo đảm idempotency qua khóa duy nhất tại database `UNIQUE (user_id, deduplication_key)`.
+- Nhận event từ `kakeibo.domain-events` qua queue `kakeibo.notifications.projection` (bao gồm `receipt.review.ready.v1`, `mail.candidate.ready.v1`, `export.job.completed.v1`, `export.job.failed.v1`, `budget.threshold.reached.v1`).
+- Notifications không sở hữu logic tính toán ngân sách hay số dư; Budget context hoàn toàn sở hữu việc đánh giá ngưỡng 80%/100% trước khi phát event.
+- Thời gian lưu trữ (retention) mặc định là 90 ngày thông qua cấu hình `NOTIFICATION_RETENTION_DAYS`, được dọn dẹp định kỳ theo batch với điều kiện cutoff nghiêm ngặt (`created_at < cutoff`).
+- Frontend tách biệt việc polling số lượng chưa đọc (`GET /notifications/unread-count`, chu kỳ ~60s) với việc nạp danh sách phân trang chỉ khi người dùng mở drawer (`GET /notifications`).
+- Các tính năng mở rộng như push notifications, email, SMS, và notification preferences theo category được giữ trong phạm vi tương lai (future scope).
 
 ## Context Receipt và mô hình layer
 

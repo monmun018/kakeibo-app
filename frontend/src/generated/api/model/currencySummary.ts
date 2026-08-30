@@ -4,8 +4,8 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { CategorySummary } from './categorySummary';
-import type { CurrencySummaryCurrency } from './currencySummaryCurrency';
+import type { CategorySummary } from "./categorySummary";
+import type { CurrencySummaryCurrency } from "./currencySummaryCurrency";
 
 export interface CurrencySummary {
   currency?: CurrencySummaryCurrency;

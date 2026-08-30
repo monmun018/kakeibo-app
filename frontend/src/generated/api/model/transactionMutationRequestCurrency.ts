@@ -5,11 +5,11 @@
  * OpenAPI spec version: v0
  */
 
-export type TransactionMutationRequestCurrency = typeof TransactionMutationRequestCurrency[keyof typeof TransactionMutationRequestCurrency];
-
+export type TransactionMutationRequestCurrency =
+  (typeof TransactionMutationRequestCurrency)[keyof typeof TransactionMutationRequestCurrency];
 
 export const TransactionMutationRequestCurrency = {
-  JPY: 'JPY',
-  USD: 'USD',
-  VND: 'VND',
+  JPY: "JPY",
+  USD: "USD",
+  VND: "VND",
 } as const;

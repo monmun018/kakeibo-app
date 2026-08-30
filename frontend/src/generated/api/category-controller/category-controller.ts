@@ -4,10 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
   DataTag,
   DefinedInitialDataOptions,
@@ -20,28 +17,21 @@ import type {
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
-} from '@tanstack/react-query';
+  UseQueryResult,
+} from "@tanstack/react-query";
 
-import type {
-  CategoryResponse,
-  CreateCategoryRequest,
-  UpdateCategoryRequest
-} from '../model';
+import type { CategoryResponse, CreateCategoryRequest, UpdateCategoryRequest } from "../model";
 
-import { orvalFetch } from '../../../lib/orval-fetch';
-
+import { orvalFetch } from "../../../lib/orval-fetch";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
-
-
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
   for (const key of Object.keys(query)) {
     // The explicit queryKey always wins, matching the previous
     // `{ ...query, queryKey }` spread where it was set last.
-    if (key === 'queryKey') continue;
+    if (key === "queryKey") continue;
     Object.defineProperty(result, key, {
       enumerable: true,
       configurable: true,
@@ -52,289 +42,280 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 export const getList1Url = () => {
+  return `/categories`;
+};
 
-
-
-
-  return `/categories`
-}
-
-export const list1 = async ( options?: Parameters<typeof orvalFetch>[1]): Promise<CategoryResponse[]> => {
-
-  return orvalFetch<CategoryResponse[]>(getList1Url(),
-  {
+export const list1 = async (options?: Parameters<typeof orvalFetch>[1]): Promise<CategoryResponse[]> => {
+  return orvalFetch<CategoryResponse[]>(getList1Url(), {
     ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
+    method: "GET",
+  });
+};
 
 export const getList1QueryKey = () => {
-    return [
-    `/categories`
-    ] as const;
-    }
+  return [`/categories`] as const;
+};
 
+export const getList1QueryOptions = <TData = Awaited<ReturnType<typeof list1>>, TError = unknown>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof list1>>, TError, TData>>;
+  request?: SecondParameter<typeof orvalFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-export const getList1QueryOptions = <TData = Awaited<ReturnType<typeof list1>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof list1>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
-) => {
+  const queryKey = queryOptions?.queryKey ?? getList1QueryKey();
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof list1>>> = ({ signal }) =>
+    list1({ signal, ...requestOptions });
 
-  const queryKey =  queryOptions?.queryKey ?? getList1QueryKey();
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof list1>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof list1>>> = ({ signal }) => list1({ signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof list1>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type List1QueryResult = NonNullable<Awaited<ReturnType<typeof list1>>>
-export type List1QueryError = unknown
-
+export type List1QueryResult = NonNullable<Awaited<ReturnType<typeof list1>>>;
+export type List1QueryError = unknown;
 
 export function useList1<TData = Awaited<ReturnType<typeof list1>>, TError = unknown>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof list1>>, TError, TData>> & Pick<
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof list1>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof list1>>,
           TError,
           Awaited<ReturnType<typeof list1>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useList1<TData = Awaited<ReturnType<typeof list1>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof list1>>, TError, TData>> & Pick<
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof list1>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof list1>>,
           TError,
           Awaited<ReturnType<typeof list1>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useList1<TData = Awaited<ReturnType<typeof list1>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof list1>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof list1>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
 export function useList1<TData = Awaited<ReturnType<typeof list1>>, TError = unknown>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof list1>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof list1>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getList1QueryOptions(options);
 
-  const queryOptions = getList1QueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-
-
-
-
-
 export const getCreate1Url = () => {
+  return `/categories`;
+};
 
-
-
-
-  return `/categories`
-}
-
-export const create1 = async (createCategoryRequest: CreateCategoryRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CategoryResponse> => {
-
-  return orvalFetch<CategoryResponse>(getCreate1Url(),
-  {
+export const create1 = async (
+  createCategoryRequest: CreateCategoryRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<CategoryResponse> => {
+  return orvalFetch<CategoryResponse>(getCreate1Url(), {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(createCategoryRequest)
-  }
-);}
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createCategoryRequest),
+  });
+};
 
+export const getCreate1MutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof create1>>,
+    TError,
+    { data: CreateCategoryRequest },
+    TContext
+  >;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof create1>>,
+  TError,
+  { data: CreateCategoryRequest },
+  TContext
+> => {
+  const mutationKey = ["create1"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof create1>>, { data: CreateCategoryRequest }> = (
+    props,
+  ) => {
+    const { data } = props ?? {};
 
+    return create1(data, requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getCreate1MutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof create1>>, TError,{data: CreateCategoryRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof create1>>, TError,{data: CreateCategoryRequest}, TContext> => {
+export type Create1MutationResult = NonNullable<Awaited<ReturnType<typeof create1>>>;
+export type Create1MutationBody = CreateCategoryRequest;
+export type Create1MutationError = unknown;
 
-const mutationKey = ['create1'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof create1>>, {data: CreateCategoryRequest}> = (props) => {
-          const {data} = props ?? {};
-
-          return  create1(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type Create1MutationResult = NonNullable<Awaited<ReturnType<typeof create1>>>
-    export type Create1MutationBody = CreateCategoryRequest
-    export type Create1MutationError = unknown
-
-    export const useCreate1 = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof create1>>, TError,{data: CreateCategoryRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof create1>>,
-        TError,
-        {data: CreateCategoryRequest},
-        TContext
-      > => {
-      return useMutation(getCreate1MutationOptions(options), queryClient);
-    }
-    export const getDelete1Url = (id: string,) => {
-
-
-
-
-  return `/categories/${id}/delete`
-}
+export const useCreate1 = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof create1>>,
+      TError,
+      { data: CreateCategoryRequest },
+      TContext
+    >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof create1>>,
+  TError,
+  { data: CreateCategoryRequest },
+  TContext
+> => {
+  return useMutation(getCreate1MutationOptions(options), queryClient);
+};
+export const getDelete1Url = (id: string) => {
+  return `/categories/${id}/delete`;
+};
 
 export const delete1 = async (id: string, options?: Parameters<typeof orvalFetch>[1]): Promise<void> => {
-
-  return orvalFetch<void>(getDelete1Url(id),
-  {
+  return orvalFetch<void>(getDelete1Url(id), {
     ...options,
-    method: 'POST'
+    method: "POST",
+  });
+};
 
+export const getDelete1MutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof delete1>>, TError, { id: string }, TContext>;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<Awaited<ReturnType<typeof delete1>>, TError, { id: string }, TContext> => {
+  const mutationKey = ["delete1"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-  }
-);}
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof delete1>>, { id: string }> = (props) => {
+    const { id } = props ?? {};
 
+    return delete1(id, requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
+export type Delete1MutationResult = NonNullable<Awaited<ReturnType<typeof delete1>>>;
 
+export type Delete1MutationError = unknown;
 
-export const getDelete1MutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof delete1>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof delete1>>, TError,{id: string}, TContext> => {
+export const useDelete1 = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof delete1>>, TError, { id: string }, TContext>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof delete1>>, TError, { id: string }, TContext> => {
+  return useMutation(getDelete1MutationOptions(options), queryClient);
+};
+export const getUpdate1Url = (id: string) => {
+  return `/categories/${id}`;
+};
 
-const mutationKey = ['delete1'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof delete1>>, {id: string}> = (props) => {
-          const {id} = props ?? {};
-
-          return  delete1(id,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type Delete1MutationResult = NonNullable<Awaited<ReturnType<typeof delete1>>>
-
-    export type Delete1MutationError = unknown
-
-    export const useDelete1 = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof delete1>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof delete1>>,
-        TError,
-        {id: string},
-        TContext
-      > => {
-      return useMutation(getDelete1MutationOptions(options), queryClient);
-    }
-    export const getUpdate1Url = (id: string,) => {
-
-
-
-
-  return `/categories/${id}`
-}
-
-export const update1 = async (id: string,
-    updateCategoryRequest: UpdateCategoryRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CategoryResponse> => {
-
-  return orvalFetch<CategoryResponse>(getUpdate1Url(id),
-  {
+export const update1 = async (
+  id: string,
+  updateCategoryRequest: UpdateCategoryRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<CategoryResponse> => {
+  return orvalFetch<CategoryResponse>(getUpdate1Url(id), {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(updateCategoryRequest)
-  }
-);}
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateCategoryRequest),
+  });
+};
 
+export const getUpdate1MutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof update1>>,
+    TError,
+    { id: string; data: UpdateCategoryRequest },
+    TContext
+  >;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof update1>>,
+  TError,
+  { id: string; data: UpdateCategoryRequest },
+  TContext
+> => {
+  const mutationKey = ["update1"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof update1>>,
+    { id: string; data: UpdateCategoryRequest }
+  > = (props) => {
+    const { id, data } = props ?? {};
 
+    return update1(id, data, requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getUpdate1MutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof update1>>, TError,{id: string;data: UpdateCategoryRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof update1>>, TError,{id: string;data: UpdateCategoryRequest}, TContext> => {
+export type Update1MutationResult = NonNullable<Awaited<ReturnType<typeof update1>>>;
+export type Update1MutationBody = UpdateCategoryRequest;
+export type Update1MutationError = unknown;
 
-const mutationKey = ['update1'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof update1>>, {id: string;data: UpdateCategoryRequest}> = (props) => {
-          const {id,data} = props ?? {};
-
-          return  update1(id,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type Update1MutationResult = NonNullable<Awaited<ReturnType<typeof update1>>>
-    export type Update1MutationBody = UpdateCategoryRequest
-    export type Update1MutationError = unknown
-
-    export const useUpdate1 = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof update1>>, TError,{id: string;data: UpdateCategoryRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof update1>>,
-        TError,
-        {id: string;data: UpdateCategoryRequest},
-        TContext
-      > => {
-      return useMutation(getUpdate1MutationOptions(options), queryClient);
-    }
+export const useUpdate1 = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof update1>>,
+      TError,
+      { id: string; data: UpdateCategoryRequest },
+      TContext
+    >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof update1>>,
+  TError,
+  { id: string; data: UpdateCategoryRequest },
+  TContext
+> => {
+  return useMutation(getUpdate1MutationOptions(options), queryClient);
+};

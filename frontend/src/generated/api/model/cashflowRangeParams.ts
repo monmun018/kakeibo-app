@@ -6,6 +6,6 @@
  */
 
 export type CashflowRangeParams = {
-from: string;
-to: string;
+  from: string;
+  to: string;
 };

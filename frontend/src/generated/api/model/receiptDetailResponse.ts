@@ -4,13 +4,13 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { DraftSummary } from './draftSummary';
-import type { DraftWarning } from './draftWarning';
-import type { ErrorInfo } from './errorInfo';
-import type { FileInfo } from './fileInfo';
-import type { JobInfo } from './jobInfo';
-import type { PreviewInfo } from './previewInfo';
-import type { ProcessingAuditInfo } from './processingAuditInfo';
+import type { DraftSummary } from "./draftSummary";
+import type { DraftWarning } from "./draftWarning";
+import type { ErrorInfo } from "./errorInfo";
+import type { FileInfo } from "./fileInfo";
+import type { JobInfo } from "./jobInfo";
+import type { PreviewInfo } from "./previewInfo";
+import type { ProcessingAuditInfo } from "./processingAuditInfo";
 
 export interface ReceiptDetailResponse {
   receiptId?: string;

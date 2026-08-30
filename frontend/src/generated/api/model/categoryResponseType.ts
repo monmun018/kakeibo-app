@@ -5,10 +5,9 @@
  * OpenAPI spec version: v0
  */
 
-export type CategoryResponseType = typeof CategoryResponseType[keyof typeof CategoryResponseType];
-
+export type CategoryResponseType = (typeof CategoryResponseType)[keyof typeof CategoryResponseType];
 
 export const CategoryResponseType = {
-  income: 'income',
-  expense: 'expense',
+  income: "income",
+  expense: "expense",
 } as const;

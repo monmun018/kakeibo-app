@@ -5,13 +5,12 @@
  * OpenAPI spec version: v0
  */
 
-export type RestoreSessionDtoStatus = typeof RestoreSessionDtoStatus[keyof typeof RestoreSessionDtoStatus];
-
+export type RestoreSessionDtoStatus = (typeof RestoreSessionDtoStatus)[keyof typeof RestoreSessionDtoStatus];
 
 export const RestoreSessionDtoStatus = {
-  UPLOADED: 'UPLOADED',
-  VALIDATED: 'VALIDATED',
-  COMMITTED: 'COMMITTED',
-  FAILED: 'FAILED',
-  EXPIRED: 'EXPIRED',
+  UPLOADED: "UPLOADED",
+  VALIDATED: "VALIDATED",
+  COMMITTED: "COMMITTED",
+  FAILED: "FAILED",
+  EXPIRED: "EXPIRED",
 } as const;

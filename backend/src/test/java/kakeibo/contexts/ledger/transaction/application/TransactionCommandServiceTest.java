@@ -14,7 +14,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -406,7 +405,7 @@ class TransactionCommandServiceTest {
   }
 
   @Test
-  void deleteEntryReversesBalanceAndAppendsOnlyTheDeletionEvent() {
+  void deleteEntryReversesBalanceAndAppendsDeletionAndBudgetImpactEvents() {
     Dependencies dependencies = dependencies();
     Transaction active =
         Transaction.recordEntry(
@@ -429,21 +428,327 @@ class TransactionCommandServiceTest {
         .thenReturn(Optional.of(active));
     when(dependencies.transactions.save(any(Transaction.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    List<TransactionDeletedV1> appended = new ArrayList<>();
-    dependencies.events = appended::add;
-    dependencies.rebuildService();
 
     dependencies.service.deleteEntry(new DeleteEntryCommand(USER_ID, "delete-1", TRANSACTION_ID));
 
     verify(dependencies.balances).apply(active.balanceImpact().reverse(), NOW);
-    assertThat(appended)
-        .singleElement()
-        .satisfies(
-            event -> {
-              assertThat(event.eventId()).isEqualTo(TRANSACTION_ID);
-              assertThat(event.transactionId()).isEqualTo(TRANSACTION_ID);
-              assertThat(event.deletedAt()).isEqualTo(NOW);
-            });
+    verify(dependencies.events)
+        .append(new TransactionDeletedV1(TRANSACTION_ID, TRANSACTION_ID, USER_ID, NOW));
+    verify(dependencies.events)
+        .append(
+            new TransactionBudgetImpactChangedV1(
+                TRANSACTION_ID,
+                TRANSACTION_ID,
+                USER_ID,
+                List.of(
+                    new TransactionBudgetImpactChangedV1.AffectedBudgetPeriodV1(
+                        CATEGORY_ID, "2026-08")),
+                NOW));
+  }
+
+  @Test
+  void recordEntryForExpenseAppendsBudgetImpactChangedEvent() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.commandLog.normalizeCommandKey("record-1")).thenReturn("record-1");
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.recordEntry(
+        new RecordEntryCommand(
+            USER_ID,
+            "record-1",
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            TransactionType.EXPENSE,
+            new BigDecimal("1200"),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "lunch"));
+
+    verify(dependencies.events)
+        .append(
+            new TransactionBudgetImpactChangedV1(
+                TRANSACTION_ID,
+                TRANSACTION_ID,
+                USER_ID,
+                List.of(
+                    new TransactionBudgetImpactChangedV1.AffectedBudgetPeriodV1(
+                        CATEGORY_ID, "2026-08")),
+                NOW));
+  }
+
+  @Test
+  void recordEntryForIncomeDoesNotAppendBudgetImpactChangedEvent() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.commandLog.normalizeCommandKey("record-inc")).thenReturn("record-inc");
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.INCOME)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.recordEntry(
+        new RecordEntryCommand(
+            USER_ID,
+            "record-inc",
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            TransactionType.INCOME,
+            new BigDecimal("50000"),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "salary"));
+
+    verify(dependencies.events, never()).append(any(TransactionBudgetImpactChangedV1.class));
+  }
+
+  @Test
+  void updateEntryAppendsSortedUniqueUnionOfAffectedPeriods() {
+    Dependencies dependencies = dependencies();
+    UUID categoryTwo = UUID.fromString("00000000-0000-7000-8000-000000000009");
+    Transaction current =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1200"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 11),
+            null,
+            "old",
+            PostingStatus.POSTED,
+            true,
+            NOW.minusDays(1));
+    when(dependencies.commandLog.normalizeCommandKey("update-1")).thenReturn("update-1");
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(current));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, categoryTwo))
+        .thenReturn(Optional.of(category(categoryTwo, CategoryType.EXPENSE)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.updateEntry(
+        new UpdateEntryCommand(
+            USER_ID,
+            "update-1",
+            TRANSACTION_ID,
+            ACCOUNT_ID,
+            null,
+            categoryTwo,
+            TransactionType.EXPENSE,
+            new BigDecimal("1500"),
+            Currency.JPY,
+            LocalDate.of(2026, 9, 1),
+            "new"));
+
+    // CATEGORY_ID and categoryTwo should be sorted deterministically by categoryId then month
+    List<TransactionBudgetImpactChangedV1.AffectedBudgetPeriodV1> expectedPeriods =
+        CATEGORY_ID.compareTo(categoryTwo) < 0
+            ? List.of(
+                new TransactionBudgetImpactChangedV1.AffectedBudgetPeriodV1(CATEGORY_ID, "2026-08"),
+                new TransactionBudgetImpactChangedV1.AffectedBudgetPeriodV1(categoryTwo, "2026-09"))
+            : List.of(
+                new TransactionBudgetImpactChangedV1.AffectedBudgetPeriodV1(categoryTwo, "2026-09"),
+                new TransactionBudgetImpactChangedV1.AffectedBudgetPeriodV1(
+                    CATEGORY_ID, "2026-08"));
+
+    verify(dependencies.events)
+        .append(
+            new TransactionBudgetImpactChangedV1(
+                TRANSACTION_ID, TRANSACTION_ID, USER_ID, expectedPeriods, NOW));
+  }
+
+  @Test
+  void updateEntryExpenseToIncomeAppendsOldPeriodOnly() {
+    Dependencies dependencies = dependencies();
+    Transaction current =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1200"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 11),
+            null,
+            "old",
+            PostingStatus.POSTED,
+            true,
+            NOW.minusDays(1));
+    when(dependencies.commandLog.normalizeCommandKey("update-inc")).thenReturn("update-inc");
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(current));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.INCOME)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.updateEntry(
+        new UpdateEntryCommand(
+            USER_ID,
+            "update-inc",
+            TRANSACTION_ID,
+            ACCOUNT_ID,
+            null,
+            CATEGORY_ID,
+            TransactionType.INCOME,
+            new BigDecimal("1500"),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 15),
+            "new-inc"));
+
+    verify(dependencies.events)
+        .append(
+            new TransactionBudgetImpactChangedV1(
+                TRANSACTION_ID,
+                TRANSACTION_ID,
+                USER_ID,
+                List.of(
+                    new TransactionBudgetImpactChangedV1.AffectedBudgetPeriodV1(
+                        CATEGORY_ID, "2026-08")),
+                NOW));
+  }
+
+  @Test
+  void updateEntryIncomeToIncomeDoesNotAppendBudgetImpactEvent() {
+    Dependencies dependencies = dependencies();
+    Transaction current =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.INCOME,
+            TransactionType.INCOME,
+            new Money(new BigDecimal("50000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 11),
+            null,
+            "salary",
+            PostingStatus.POSTED,
+            true,
+            NOW.minusDays(1));
+    when(dependencies.commandLog.normalizeCommandKey("update-inc2")).thenReturn("update-inc2");
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(current));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.INCOME)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.updateEntry(
+        new UpdateEntryCommand(
+            USER_ID,
+            "update-inc2",
+            TRANSACTION_ID,
+            ACCOUNT_ID,
+            null,
+            CATEGORY_ID,
+            TransactionType.INCOME,
+            new BigDecimal("60000"),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 15),
+            "bonus"));
+
+    verify(dependencies.events, never()).append(any(TransactionBudgetImpactChangedV1.class));
+  }
+
+  @Test
+  void deleteEntryForIncomeAppendsOnlyDeletionEventNotBudgetImpact() {
+    Dependencies dependencies = dependencies();
+    Transaction active =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.INCOME,
+            TransactionType.INCOME,
+            new Money(new BigDecimal("50000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            null,
+            null,
+            PostingStatus.POSTED,
+            true,
+            NOW.minusDays(1));
+    when(dependencies.commandLog.normalizeCommandKey("delete-inc")).thenReturn("delete-inc");
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(active));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.deleteEntry(new DeleteEntryCommand(USER_ID, "delete-inc", TRANSACTION_ID));
+
+    verify(dependencies.balances).apply(active.balanceImpact().reverse(), NOW);
+    verify(dependencies.events)
+        .append(new TransactionDeletedV1(TRANSACTION_ID, TRANSACTION_ID, USER_ID, NOW));
+    verify(dependencies.events, never()).append(any(TransactionBudgetImpactChangedV1.class));
+  }
+
+  @Test
+  void importedExpenseTransactionAppendsBudgetImpactEvent() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.writeFacts.lockOwned(USER_ID, ACCOUNT_ID, CATEGORY_ID))
+        .thenReturn(
+            new TransactionWriteFacts(ACCOUNT_ID, Currency.JPY, CATEGORY_ID, CategoryType.EXPENSE));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    RecordImportedTransactionCommand command = importedCommand("mail:imp-exp");
+
+    dependencies.service.recordImportedTransaction(command);
+
+    verify(dependencies.events)
+        .append(
+            new TransactionBudgetImpactChangedV1(
+                TRANSACTION_ID,
+                TRANSACTION_ID,
+                USER_ID,
+                List.of(
+                    new TransactionBudgetImpactChangedV1.AffectedBudgetPeriodV1(
+                        CATEGORY_ID, "2026-08")),
+                NOW));
+  }
+
+  @Test
+  void uncategorizedImportedTransactionDoesNotAppendBudgetImpactEvent() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.writeFacts.lockOwned(USER_ID, ACCOUNT_ID, null))
+        .thenReturn(new TransactionWriteFacts(ACCOUNT_ID, Currency.JPY, null, null));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.recordCategorizedImportedTransaction(
+        new RecordCategorizedImportedTransactionCommand(
+            USER_ID,
+            ACCOUNT_ID,
+            null,
+            new BigDecimal("1200"),
+            LocalDate.of(2026, 8, 9),
+            "Store",
+            "Store",
+            false,
+            null,
+            NOW,
+            null));
+
+    verify(dependencies.events, never()).append(any(TransactionBudgetImpactChangedV1.class));
   }
 
   private static RecordImportedTransactionCommand importedCommand(String idempotencyKey) {

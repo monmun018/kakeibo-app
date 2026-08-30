@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { CategorySummaryType } from './categorySummaryType';
+import type { CategorySummaryType } from "./categorySummaryType";
 
 export interface CategorySummary {
   categoryId?: string;

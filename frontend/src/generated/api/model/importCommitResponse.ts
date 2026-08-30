@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { SkippedReason } from './skippedReason';
+import type { SkippedReason } from "./skippedReason";
 
 export interface ImportCommitResponse {
   created?: number;

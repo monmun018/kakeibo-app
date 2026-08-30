@@ -4,8 +4,8 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { RestoreSessionDtoStatus } from './restoreSessionDtoStatus';
-import type { RestoreSessionDtoStrategy } from './restoreSessionDtoStrategy';
+import type { RestoreSessionDtoStatus } from "./restoreSessionDtoStatus";
+import type { RestoreSessionDtoStrategy } from "./restoreSessionDtoStrategy";
 
 export interface RestoreSessionDto {
   id?: string;

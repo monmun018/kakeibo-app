@@ -14,10 +14,17 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Scheduled publisher job that delivers pending receipt OCR processing events from the outbox.
+ *
+ * <p>Restricted strictly to the {@code receipt.ocr.} routing key prefix to avoid racing with the
+ * shared domain-event publisher.
+ */
 @Component
 public class ReceiptOcrOutboxPublisherJob {
 
-  private static final String ROUTING_PREFIX = "receipt.";
+  private static final String ROUTING_PREFIX = "receipt.ocr.";
+  private static final int BATCH_SIZE = 100;
 
   private final OutboxEventRepository outboxEventRepository;
   private final RabbitTemplate rabbitTemplate;
@@ -26,6 +33,14 @@ public class ReceiptOcrOutboxPublisherJob {
   private final Counter failedCounter;
   private final AtomicLong publishablePendingGauge = new AtomicLong(0L);
 
+  /**
+   * Constructs the receipt OCR outbox publisher job with metrics.
+   *
+   * @param outboxEventRepository repository for reading and updating outbox events
+   * @param rabbitTemplate template used to send AMQP messages to RabbitMQ
+   * @param properties receipt OCR configuration properties
+   * @param meterRegistry Micrometer registry for publisher metrics
+   */
   public ReceiptOcrOutboxPublisherJob(
       OutboxEventRepository outboxEventRepository,
       RabbitTemplate rabbitTemplate,
@@ -49,12 +64,26 @@ public class ReceiptOcrOutboxPublisherJob {
         .register(meterRegistry);
   }
 
+  /**
+   * Polls and publishes publishable receipt OCR events from the outbox.
+   *
+   * <p>Structured execution flow:
+   *
+   * <ol>
+   *   <li>Step 1: Query publishable events matching the {@code receipt.ocr.} prefix.
+   *   <li>Step 2: Send each payload to the receipt OCR exchange and update event status.
+   *   <li>Step 3: Update the pending events gauge for observability.
+   * </ol>
+   */
   @Scheduled(fixedDelayString = "${receipt.ocr.outbox-poll-ms:2000}")
   @Transactional
   public void publishPendingEvents() {
+    // Step 1: Query publishable events strictly under the receipt.ocr. prefix
     List<OutboxEventEntity> events =
         outboxEventRepository.findPublishableByRoutingKeyPrefix(
-            ROUTING_PREFIX, properties.getOutboxMaxRetries(), 100);
+            ROUTING_PREFIX, properties.getOutboxMaxRetries(), BATCH_SIZE);
+
+    // Step 2: Publish each event independently and update status
     for (OutboxEventEntity event : events) {
       try {
         rabbitTemplate.convertAndSend(
@@ -70,6 +99,8 @@ public class ReceiptOcrOutboxPublisherJob {
       event.setUpdatedAt(OffsetDateTime.now());
       outboxEventRepository.save(event);
     }
+
+    // Step 3: Refresh the pending gauge count
     publishablePendingGauge.set(
         outboxEventRepository.countPublishableByRoutingKeyPrefix(
             ROUTING_PREFIX, properties.getOutboxMaxRetries()));

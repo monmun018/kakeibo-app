@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { CategoryResponseType } from './categoryResponseType';
+import type { CategoryResponseType } from "./categoryResponseType";
 
 export interface CategoryResponse {
   id?: string;

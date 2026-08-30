@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { TransactionReadResponse } from './transactionReadResponse';
+import type { TransactionReadResponse } from "./transactionReadResponse";
 
 export interface PageResponseTransactionReadResponse {
   items?: TransactionReadResponse[];

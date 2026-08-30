@@ -7,8 +7,8 @@
 
 export interface DeleteTransactionRequest {
   /**
-     * @minLength 0
-     * @maxLength 120
-     */
+   * @minLength 0
+   * @maxLength 120
+   */
   commandKey: string;
 }

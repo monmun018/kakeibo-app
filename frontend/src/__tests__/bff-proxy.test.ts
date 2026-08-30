@@ -92,6 +92,12 @@ describe("business BFF allowlist", () => {
     ["POST", ["restore", "sessions", "id", "commit"]],
     ["GET", ["restore", "sessions", "id"]],
     ["GET", ["restore", "history"]],
+    ["GET", ["notifications"]],
+    ["GET", ["notifications", "unread-count"]],
+    ["PATCH", ["notifications", "id", "read"]],
+    ["POST", ["notifications", "read-all"]],
+    ["POST", ["notifications", "id", "dismiss"]],
+    ["POST", ["notifications", "dismiss-all"]],
   ])("allows %s /%s", (method, path) => expect(isAllowed(method, path)).toBe(true));
 
   it.each([
@@ -117,6 +123,12 @@ describe("business BFF allowlist", () => {
     ["POST", ["mail-import", "candidates", "id", "confirm", "extra"]],
     ["GET", ["mail-import", "candidates", "bulk-confirm"]],
     ["GET", ["internal", "bff", "mail-import", "verification", "redirect", "nonce"]],
+    ["POST", ["notifications", "id", "unknown"]],
+    ["DELETE", ["notifications", "id"]],
+    ["GET", ["notifications", "id", "read"]],
+    ["POST", ["notifications", "id", "read"]],
+    ["DELETE", ["notifications", "id", "dismiss"]],
+    ["GET", ["notifications", "read-all"]],
   ])("rejects %s /%s", (method, path) => expect(isAllowed(method, path)).toBe(false));
 
   it("models route-specific mutation content types", () => {
@@ -365,7 +377,7 @@ describe("business BFF route", () => {
   it("rejects a malformed session cookie", async () => {
     const response = await GET(
       new Request("https://app.example/api/bff/accounts", {
-    headers: { Cookie: "kakeibo_session=short" },
+        headers: { Cookie: "kakeibo_session=short" },
       }),
       context(["accounts"]),
     );

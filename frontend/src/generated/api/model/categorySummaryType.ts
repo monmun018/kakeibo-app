@@ -5,10 +5,9 @@
  * OpenAPI spec version: v0
  */
 
-export type CategorySummaryType = typeof CategorySummaryType[keyof typeof CategorySummaryType];
-
+export type CategorySummaryType = (typeof CategorySummaryType)[keyof typeof CategorySummaryType];
 
 export const CategorySummaryType = {
-  income: 'income',
-  expense: 'expense',
+  income: "income",
+  expense: "expense",
 } as const;

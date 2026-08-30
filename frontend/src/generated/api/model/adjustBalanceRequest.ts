@@ -8,8 +8,8 @@
 export interface AdjustBalanceRequest {
   targetBalance: number;
   /**
-     * @minLength 0
-     * @maxLength 500
-     */
+   * @minLength 0
+   * @maxLength 500
+   */
   note?: string;
 }

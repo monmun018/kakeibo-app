@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { UploadInstruction } from './uploadInstruction';
+import type { UploadInstruction } from "./uploadInstruction";
 
 export interface RegisterUploadResponse {
   receiptId?: string;

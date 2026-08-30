@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { CsvColumnMappingDto } from './csvColumnMappingDto';
+import type { CsvColumnMappingDto } from "./csvColumnMappingDto";
 
 export interface UpdateMappingRequest {
   mapping?: CsvColumnMappingDto;

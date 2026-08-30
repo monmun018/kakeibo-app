@@ -10,9 +10,9 @@ export interface ConfirmDraftRequest {
   accountId: string;
   categoryId?: string;
   /**
-     * @minLength 0
-     * @maxLength 300
-     */
+   * @minLength 0
+   * @maxLength 300
+   */
   noteTemplate?: string;
   txnDateOverride?: string;
 }

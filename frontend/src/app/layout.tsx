@@ -2,8 +2,6 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { I18nProvider } from "../components/i18n-provider";
-import { NotificationCenter } from "../components/notification-center/NotificationCenter";
-import { NotificationCenterProvider } from "../components/notification-center/notification-center-provider";
 import { NotificationProvider } from "../components/notification-provider";
 import { QueryProvider } from "../components/query-provider";
 import { ThemeProvider } from "../components/theme-provider";
@@ -64,12 +62,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <ThemeProvider>
           <QueryProvider>
             <I18nProvider>
-              <NotificationCenterProvider>
-                <NotificationProvider>
-                  {children}
-                  <NotificationCenter />
-                </NotificationProvider>
-              </NotificationCenterProvider>
+              <NotificationProvider>{children}</NotificationProvider>
             </I18nProvider>
           </QueryProvider>
         </ThemeProvider>

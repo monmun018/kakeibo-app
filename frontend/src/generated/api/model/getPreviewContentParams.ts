@@ -6,5 +6,5 @@
  */
 
 export type GetPreviewContentParams = {
-token: string;
+  token: string;
 };

@@ -7,9 +7,9 @@
 
 export interface DraftItemRequest {
   /**
-     * @minLength 0
-     * @maxLength 200
-     */
+   * @minLength 0
+   * @maxLength 200
+   */
   name: string;
   qty?: number;
   unitPrice?: number;

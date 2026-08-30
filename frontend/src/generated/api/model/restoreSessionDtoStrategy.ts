@@ -5,10 +5,10 @@
  * OpenAPI spec version: v0
  */
 
-export type RestoreSessionDtoStrategy = typeof RestoreSessionDtoStrategy[keyof typeof RestoreSessionDtoStrategy];
-
+export type RestoreSessionDtoStrategy =
+  (typeof RestoreSessionDtoStrategy)[keyof typeof RestoreSessionDtoStrategy];
 
 export const RestoreSessionDtoStrategy = {
-  CLEAN_RESTORE: 'CLEAN_RESTORE',
-  MERGE: 'MERGE',
+  CLEAN_RESTORE: "CLEAN_RESTORE",
+  MERGE: "MERGE",
 } as const;

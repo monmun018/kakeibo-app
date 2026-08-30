@@ -5,11 +5,11 @@
  * OpenAPI spec version: v0
  */
 
-export type TransactionReadResponseCurrency = typeof TransactionReadResponseCurrency[keyof typeof TransactionReadResponseCurrency];
-
+export type TransactionReadResponseCurrency =
+  (typeof TransactionReadResponseCurrency)[keyof typeof TransactionReadResponseCurrency];
 
 export const TransactionReadResponseCurrency = {
-  JPY: 'JPY',
-  USD: 'USD',
-  VND: 'VND',
+  JPY: "JPY",
+  USD: "USD",
+  VND: "VND",
 } as const;

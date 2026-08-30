@@ -6,6 +6,7 @@ import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
+import { QueryProvider } from "../components/query-provider";
 
 const mocks = vi.hoisted(() => ({
   cookieValue: undefined as string | undefined,
@@ -94,17 +95,31 @@ describe("protected server layout", () => {
     mocks.read.mockResolvedValueOnce({ userId: "user-1" });
     const view = await ProtectedLayout({ children: <div>Loading child</div> });
 
-    const rendered = render(<I18nProvider>{view}</I18nProvider>);
+    const rendered = render(
+      <QueryProvider>
+        <I18nProvider>{view}</I18nProvider>
+      </QueryProvider>,
+    );
     expect(screen.getAllByTestId("app-shell")).toHaveLength(1);
     expect(screen.getByText("Loading child")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /collapse sidebar/i }));
 
+    const childrenArray = React.Children.toArray(
+      (view as React.ReactElement<{ children: React.ReactNode }>).props.children,
+    );
+    const appShellElement = childrenArray[0] as React.ReactElement<{ children: React.ReactNode }>;
+    const otherChildren = childrenArray.slice(1);
     const contentView = React.cloneElement(
       view as React.ReactElement<{ children: React.ReactNode }>,
       {},
-      <div>Loaded child</div>,
+      React.cloneElement(appShellElement, {}, <div>Loaded child</div>),
+      ...otherChildren,
     );
-    rendered.rerender(<I18nProvider>{contentView}</I18nProvider>);
+    rendered.rerender(
+      <QueryProvider>
+        <I18nProvider>{contentView}</I18nProvider>
+      </QueryProvider>,
+    );
     expect(screen.getByText("Loaded child")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /expand sidebar/i })).toBeInTheDocument();
     expect(screen.getAllByTestId("app-shell")).toHaveLength(1);
@@ -117,7 +132,11 @@ describe("protected server layout", () => {
     mocks.read.mockResolvedValueOnce({ userId: "user-1" });
 
     const view = await ProtectedLayout({ children: <div>Dashboard</div> });
-    render(<I18nProvider>{view}</I18nProvider>);
+    render(
+      <QueryProvider>
+        <I18nProvider>{view}</I18nProvider>
+      </QueryProvider>,
+    );
 
     expect(screen.getByRole("button", { name: /expand sidebar/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /collapse sidebar/i })).not.toBeInTheDocument();
@@ -130,14 +149,22 @@ describe("protected server layout", () => {
     localStorage.setItem("sidebar-collapsed", "1");
 
     const view = await ProtectedLayout({ children: <div>Dashboard</div> });
-    const serverHtml = renderToString(<I18nProvider>{view}</I18nProvider>);
+    const serverHtml = renderToString(
+      <QueryProvider>
+        <I18nProvider>{view}</I18nProvider>
+      </QueryProvider>,
+    );
     expect(serverHtml).toContain('data-sidebar-ready="false"');
     expect(serverHtml).toContain("lg:invisible");
     expect(serverHtml).toContain("transition-none");
     expect(serverHtml).toContain("--sidebar-transition-duration:0ms");
     expect(serverHtml).not.toContain('class="app-shell-bg h-screen overflow-hidden invisible"');
 
-    render(<I18nProvider>{view}</I18nProvider>);
+    render(
+      <QueryProvider>
+        <I18nProvider>{view}</I18nProvider>
+      </QueryProvider>,
+    );
     const expandButton = screen.getByRole("button", { name: /expand sidebar/i });
     expect(expandButton.closest("aside")).toHaveClass("transition-none");
     expect(document.cookie).toContain("sidebar-collapsed=1");
@@ -153,7 +180,11 @@ describe("protected server layout", () => {
 
     try {
       const view = await ProtectedLayout({ children: <div>Dashboard</div> });
-      render(<I18nProvider>{view}</I18nProvider>);
+      render(
+        <QueryProvider>
+          <I18nProvider>{view}</I18nProvider>
+        </QueryProvider>,
+      );
       expect(screen.getByTestId("app-shell").closest("[data-sidebar-ready]")).toHaveAttribute(
         "data-sidebar-ready",
         "true",

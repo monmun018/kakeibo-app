@@ -6,9 +6,9 @@
  */
 
 export type PreviewParams = {
-profileHint?: string;
-locale?: string;
-defaultCurrency?: string;
-strictHeaderMatch?: boolean;
-allowBalanceColumn?: boolean;
+  profileHint?: string;
+  locale?: string;
+  defaultCurrency?: string;
+  strictHeaderMatch?: boolean;
+  allowBalanceColumn?: boolean;
 };

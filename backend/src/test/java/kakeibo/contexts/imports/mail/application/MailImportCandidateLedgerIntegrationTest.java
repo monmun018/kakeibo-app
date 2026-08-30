@@ -37,7 +37,9 @@ import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRe
 import kakeibo.contexts.ledger.category.infrastructure.persistence.JpaCategoryRepository;
 import kakeibo.contexts.ledger.transaction.application.DeleteEntryCommand;
 import kakeibo.contexts.ledger.transaction.application.RecordImportedTransactionCommand;
+import kakeibo.contexts.ledger.transaction.application.TransactionBudgetImpactChangedV1;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommandService;
+import kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1;
 import kakeibo.contexts.ledger.transaction.application.TransactionEvents;
 import kakeibo.contexts.ledger.transaction.domain.Money;
 import kakeibo.contexts.ledger.transaction.domain.PostingStatus;
@@ -284,7 +286,9 @@ class MailImportCandidateLedgerIntegrationTest {
                 .filter(command -> "delete-task8".equals(command.getCommandKey())))
         .hasSize(1);
     assertThat(
-            outbox.findAll().stream().filter(event -> transactionId.equals(event.getAggregateId())))
+            outbox.findAll().stream()
+                .filter(event -> transactionId.equals(event.getAggregateId()))
+                .filter(event -> "ledger.transaction.deleted.v1".equals(event.getRoutingKey())))
         .singleElement()
         .satisfies(
             event -> {
@@ -309,7 +313,9 @@ class MailImportCandidateLedgerIntegrationTest {
         .convertAndSend(
             eq(properties.getExchange()), eq("ledger.transaction.deleted.v1"), anyString());
     assertThat(
-            outbox.findAll().stream().filter(event -> transactionId.equals(event.getAggregateId())))
+            outbox.findAll().stream()
+                .filter(event -> transactionId.equals(event.getAggregateId()))
+                .filter(event -> "ledger.transaction.deleted.v1".equals(event.getRoutingKey())))
         .singleElement()
         .satisfies(event -> assertThat(event.getStatus()).isEqualTo("PUBLISHED"));
   }
@@ -321,9 +327,22 @@ class MailImportCandidateLedgerIntegrationTest {
     UUID transactionId =
         inTransaction(
             () -> fixture.ledger().recordImportedTransaction(transactionCommand(fixture)));
+    inTransaction(
+        () -> {
+          outbox.deleteAll();
+          return null;
+        });
     TransactionEvents throwingOutbox =
-        event -> {
-          throw new IllegalStateException("outbox unavailable");
+        new TransactionEvents() {
+          @Override
+          public void append(TransactionDeletedV1 event) {
+            throw new IllegalStateException("outbox unavailable");
+          }
+
+          @Override
+          public void append(TransactionBudgetImpactChangedV1 event) {
+            throw new IllegalStateException("outbox unavailable");
+          }
         };
     TransactionCommandService failingLedger = canonicalService(throwingOutbox);
 

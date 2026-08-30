@@ -4,11 +4,13 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { CurrencySummary } from './currencySummary';
+import type { BaseCategorySummary } from "./baseCategorySummary";
+import type { CurrencySummary } from "./currencySummary";
 
 export interface MonthlySummaryResponse {
   summaries?: CurrencySummary[];
   baseCurrency?: string;
   totalIncomeInBase?: number;
   totalExpenseInBase?: number;
+  categoryRankingInBase?: BaseCategorySummary[];
 }

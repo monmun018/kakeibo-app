@@ -13,6 +13,7 @@ import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter;
 import kakeibo.contexts.dataportability.csv.application.TransactionExportFilter;
 import kakeibo.contexts.dataportability.csv.infrastructure.CsvTransactionWriter;
 import kakeibo.contexts.dataportability.csv.infrastructure.XlsxTransactionWriter;
+import kakeibo.contexts.dataportability.shared.application.ExportJobCompletionService;
 import kakeibo.contexts.dataportability.shared.domain.ExportFormat;
 import kakeibo.contexts.dataportability.shared.domain.ExportJob;
 import kakeibo.contexts.dataportability.shared.domain.ExportJobRepository;
@@ -38,6 +39,7 @@ public class ExportJobWorker {
   private static final Logger log = LoggerFactory.getLogger(ExportJobWorker.class);
 
   private final ExportJobRepository exportJobs;
+  private final ExportJobCompletionService completionService;
   private final ExportFileStorage fileStorage;
   private final TransactionQueryService transactionQueries;
   private final AccountQueryService accountQueries;
@@ -47,9 +49,12 @@ public class ExportJobWorker {
   private final JsonBackupWriter backupWriter;
   private final ObjectMapper objectMapper;
 
-  /** Constructs the worker with necessary query services and format writers. */
+  /**
+   * Constructs the worker with necessary query services, format writers, and completion service.
+   */
   public ExportJobWorker(
       ExportJobRepository exportJobs,
+      ExportJobCompletionService completionService,
       ExportFileStorage fileStorage,
       TransactionQueryService transactionQueries,
       AccountQueryService accountQueries,
@@ -59,6 +64,7 @@ public class ExportJobWorker {
       JsonBackupWriter backupWriter,
       ObjectMapper objectMapper) {
     this.exportJobs = exportJobs;
+    this.completionService = completionService;
     this.fileStorage = fileStorage;
     this.transactionQueries = transactionQueries;
     this.accountQueries = accountQueries;
@@ -107,11 +113,10 @@ public class ExportJobWorker {
       }
     } catch (Exception ex) {
       log.error("Failed executing export job [id={}]", job.id(), ex);
-      // Step 2 (Error): Mark job as FAILED
-      job =
-          job.markFailed(
-              ex.getMessage() != null ? ex.getMessage() : "Unknown error", OffsetDateTime.now());
-      exportJobs.save(job);
+      completionService.fail(
+          job.id(),
+          ex.getMessage() != null ? ex.getMessage() : "Unknown error",
+          OffsetDateTime.now());
     }
   }
 
@@ -166,29 +171,35 @@ public class ExportJobWorker {
       }
     }
 
-    // Step 5: Mark job as COMPLETED
+    // Step 5: Mark job as COMPLETED and append completion domain event via completion service
     long fileSizeBytes = fileStorage.getFileSize(targetPath.toString());
     ExportJob completed =
-        job.markCompleted(targetPath.toString(), fileSizeBytes, rowsWritten, OffsetDateTime.now());
-    exportJobs.save(completed);
+        completionService.complete(
+            job.id(), targetPath.toString(), fileSizeBytes, rowsWritten, OffsetDateTime.now());
     log.info(
         "Export job [id={}] completed: {} rows, {} bytes", job.id(), rowsWritten, fileSizeBytes);
   }
 
   private void processBackupExport(ExportJob job) throws Exception {
+    // Step 1: Resolve target file path and open output stream
     String filename = "kakeibo-backup-" + job.id() + job.format().extension();
     Path targetPath = fileStorage.resolvePath(job.id(), filename);
 
+    // Step 2: Generate backup manifest and write entities
     BackupManifest manifest;
     try (OutputStream outputStream = fileStorage.openOutputStream(targetPath)) {
       manifest = backupWriter.write(job.userId(), outputStream);
     }
 
+    // Step 3: Mark job as COMPLETED and append completion domain event via completion service
     long fileSizeBytes = fileStorage.getFileSize(targetPath.toString());
     ExportJob completed =
-        job.markCompleted(
-            targetPath.toString(), fileSizeBytes, manifest.totalEntities(), OffsetDateTime.now());
-    exportJobs.save(completed);
+        completionService.complete(
+            job.id(),
+            targetPath.toString(),
+            fileSizeBytes,
+            manifest.totalEntities(),
+            OffsetDateTime.now());
     log.info(
         "Backup job [id={}] completed: {} total entities, {} bytes",
         job.id(),

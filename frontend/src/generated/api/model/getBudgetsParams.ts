@@ -6,5 +6,5 @@
  */
 
 export type GetBudgetsParams = {
-month?: string;
+  month?: string;
 };

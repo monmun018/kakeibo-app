@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../components/app-shell";
+import { NotificationCenter } from "../../components/notification-center/NotificationCenter";
+import { NotificationCenterProvider } from "../../components/notification-center/notification-center-provider";
 import { isValidSessionId, SESSION_COOKIE_NAME } from "../../auth/cookie";
 import { sessionService } from "../../auth/session-service";
 import { parseSidebarPreference, SIDEBAR_PREFERENCE_KEY } from "../../lib/sidebar-preference";
@@ -21,12 +23,14 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
   if (!session) redirect("/api/auth/session-expired");
 
   const sidebarPreference = parseSidebarPreference(cookieStore.get(SIDEBAR_PREFERENCE_KEY)?.value);
+  const appShellProps = {
+    initialSidebarCollapsed: sidebarPreference ?? false,
+    initialSidebarPreferenceKnown: sidebarPreference !== undefined,
+  };
   return (
-    <AppShell
-      initialSidebarCollapsed={sidebarPreference ?? false}
-      initialSidebarPreferenceKnown={sidebarPreference !== undefined}
-    >
-      {children}
-    </AppShell>
+    <NotificationCenterProvider>
+      <AppShell {...appShellProps}>{children}</AppShell>
+      <NotificationCenter />
+    </NotificationCenterProvider>
   );
 }

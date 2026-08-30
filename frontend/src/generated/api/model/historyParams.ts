@@ -6,6 +6,6 @@
  */
 
 export type HistoryParams = {
-page?: number;
-size?: number;
+  page?: number;
+  size?: number;
 };

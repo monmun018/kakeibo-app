@@ -4,8 +4,8 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { TransactionReadResponseCurrency } from './transactionReadResponseCurrency';
-import type { TransactionReadResponseType } from './transactionReadResponseType';
+import type { TransactionReadResponseCurrency } from "./transactionReadResponseCurrency";
+import type { TransactionReadResponseType } from "./transactionReadResponseType";
 
 export interface TransactionReadResponse {
   transactionId?: string;

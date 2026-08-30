@@ -4,7 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import type { ImportHistoryItem } from './importHistoryItem';
+import type { ImportHistoryItem } from "./importHistoryItem";
 
 export interface ImportHistoryPageResponse {
   items?: ImportHistoryItem[];

@@ -4,10 +4,7 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
   DataTag,
   DefinedInitialDataOptions,
@@ -20,8 +17,8 @@ import type {
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
-} from '@tanstack/react-query';
+  UseQueryResult,
+} from "@tanstack/react-query";
 
 import type {
   CommitRestoreRequest,
@@ -29,22 +26,19 @@ import type {
   RestoreCommitResponse,
   RestorePreviewResponse,
   RestoreSessionDto,
-  UploadBackupArchiveBody
-} from '../model';
+  UploadBackupArchiveBody,
+} from "../model";
 
-import { orvalFetch } from '../../../lib/orval-fetch';
-
+import { orvalFetch } from "../../../lib/orval-fetch";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
-
-
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
   for (const key of Object.keys(query)) {
     // The explicit queryKey always wins, matching the previous
     // `{ ...query, queryKey }` spread where it was set last.
-    if (key === 'queryKey') continue;
+    if (key === "queryKey") continue;
     Object.defineProperty(result, key, {
       enumerable: true,
       configurable: true,
@@ -55,324 +49,363 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 export const getUploadBackupArchiveUrl = () => {
+  return `/restore/upload`;
+};
 
-
-
-
-  return `/restore/upload`
-}
-
-export const uploadBackupArchive = async (uploadBackupArchiveBody?: UploadBackupArchiveBody, options?: Parameters<typeof orvalFetch>[1]): Promise<RestorePreviewResponse> => {
-    const formData = new FormData();
-if(uploadBackupArchiveBody?.file !== undefined) {
- formData.append(`file`, uploadBackupArchiveBody.file);
- }
-
-  return orvalFetch<RestorePreviewResponse>(getUploadBackupArchiveUrl(),
-  {
-    ...options,
-    method: 'POST'
-    ,
-    body: formData
+export const uploadBackupArchive = async (
+  uploadBackupArchiveBody?: UploadBackupArchiveBody,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<RestorePreviewResponse> => {
+  const formData = new FormData();
+  if (uploadBackupArchiveBody?.file !== undefined) {
+    formData.append(`file`, uploadBackupArchiveBody.file);
   }
-);}
 
-
-
-
-
-export const getUploadBackupArchiveMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadBackupArchive>>, TError,{data?: UploadBackupArchiveBody}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof uploadBackupArchive>>, TError,{data?: UploadBackupArchiveBody}, TContext> => {
-
-const mutationKey = ['uploadBackupArchive'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadBackupArchive>>, {data?: UploadBackupArchiveBody}> = (props) => {
-          const {data} = props ?? {};
-
-          return  uploadBackupArchive(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type UploadBackupArchiveMutationResult = NonNullable<Awaited<ReturnType<typeof uploadBackupArchive>>>
-    export type UploadBackupArchiveMutationBody = UploadBackupArchiveBody | undefined
-    export type UploadBackupArchiveMutationError = unknown
-
-    export const useUploadBackupArchive = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadBackupArchive>>, TError,{data?: UploadBackupArchiveBody}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof uploadBackupArchive>>,
-        TError,
-        {data?: UploadBackupArchiveBody},
-        TContext
-      > => {
-      return useMutation(getUploadBackupArchiveMutationOptions(options), queryClient);
-    }
-    export const getCommitRestoreUrl = (sessionId: string,) => {
-
-
-
-
-  return `/restore/sessions/${sessionId}/commit`
-}
-
-export const commitRestore = async (sessionId: string,
-    commitRestoreRequest: CommitRestoreRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<RestoreCommitResponse> => {
-
-  return orvalFetch<RestoreCommitResponse>(getCommitRestoreUrl(sessionId),
-  {
+  return orvalFetch<RestorePreviewResponse>(getUploadBackupArchiveUrl(), {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(commitRestoreRequest)
-  }
-);}
+    method: "POST",
+    body: formData,
+  });
+};
 
+export const getUploadBackupArchiveMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadBackupArchive>>,
+    TError,
+    { data?: UploadBackupArchiveBody },
+    TContext
+  >;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof uploadBackupArchive>>,
+  TError,
+  { data?: UploadBackupArchiveBody },
+  TContext
+> => {
+  const mutationKey = ["uploadBackupArchive"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof uploadBackupArchive>>,
+    { data?: UploadBackupArchiveBody }
+  > = (props) => {
+    const { data } = props ?? {};
 
+    return uploadBackupArchive(data, requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getCommitRestoreMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commitRestore>>, TError,{sessionId: string;data: CommitRestoreRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof commitRestore>>, TError,{sessionId: string;data: CommitRestoreRequest}, TContext> => {
+export type UploadBackupArchiveMutationResult = NonNullable<Awaited<ReturnType<typeof uploadBackupArchive>>>;
+export type UploadBackupArchiveMutationBody = UploadBackupArchiveBody | undefined;
+export type UploadBackupArchiveMutationError = unknown;
 
-const mutationKey = ['commitRestore'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
+export const useUploadBackupArchive = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof uploadBackupArchive>>,
+      TError,
+      { data?: UploadBackupArchiveBody },
+      TContext
+    >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof uploadBackupArchive>>,
+  TError,
+  { data?: UploadBackupArchiveBody },
+  TContext
+> => {
+  return useMutation(getUploadBackupArchiveMutationOptions(options), queryClient);
+};
+export const getCommitRestoreUrl = (sessionId: string) => {
+  return `/restore/sessions/${sessionId}/commit`;
+};
 
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof commitRestore>>, {sessionId: string;data: CommitRestoreRequest}> = (props) => {
-          const {sessionId,data} = props ?? {};
-
-          return  commitRestore(sessionId,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CommitRestoreMutationResult = NonNullable<Awaited<ReturnType<typeof commitRestore>>>
-    export type CommitRestoreMutationBody = CommitRestoreRequest
-    export type CommitRestoreMutationError = unknown
-
-    export const useCommitRestore = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commitRestore>>, TError,{sessionId: string;data: CommitRestoreRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof commitRestore>>,
-        TError,
-        {sessionId: string;data: CommitRestoreRequest},
-        TContext
-      > => {
-      return useMutation(getCommitRestoreMutationOptions(options), queryClient);
-    }
-    export const getGetSession1Url = (sessionId: string,) => {
-
-
-
-
-  return `/restore/sessions/${sessionId}`
-}
-
-export const getSession1 = async (sessionId: string, options?: Parameters<typeof orvalFetch>[1]): Promise<RestoreSessionDto> => {
-
-  return orvalFetch<RestoreSessionDto>(getGetSession1Url(sessionId),
-  {
+export const commitRestore = async (
+  sessionId: string,
+  commitRestoreRequest: CommitRestoreRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<RestoreCommitResponse> => {
+  return orvalFetch<RestoreCommitResponse>(getCommitRestoreUrl(sessionId), {
     ...options,
-    method: 'GET'
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(commitRestoreRequest),
+  });
+};
 
+export const getCommitRestoreMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof commitRestore>>,
+    TError,
+    { sessionId: string; data: CommitRestoreRequest },
+    TContext
+  >;
+  request?: SecondParameter<typeof orvalFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof commitRestore>>,
+  TError,
+  { sessionId: string; data: CommitRestoreRequest },
+  TContext
+> => {
+  const mutationKey = ["commitRestore"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-  }
-);}
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof commitRestore>>,
+    { sessionId: string; data: CommitRestoreRequest }
+  > = (props) => {
+    const { sessionId, data } = props ?? {};
 
+    return commitRestore(sessionId, data, requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
+export type CommitRestoreMutationResult = NonNullable<Awaited<ReturnType<typeof commitRestore>>>;
+export type CommitRestoreMutationBody = CommitRestoreRequest;
+export type CommitRestoreMutationError = unknown;
 
+export const useCommitRestore = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof commitRestore>>,
+      TError,
+      { sessionId: string; data: CommitRestoreRequest },
+      TContext
+    >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof commitRestore>>,
+  TError,
+  { sessionId: string; data: CommitRestoreRequest },
+  TContext
+> => {
+  return useMutation(getCommitRestoreMutationOptions(options), queryClient);
+};
+export const getGetSession1Url = (sessionId: string) => {
+  return `/restore/sessions/${sessionId}`;
+};
 
-export const getGetSession1QueryKey = (sessionId: string,) => {
-    return [
-    `/restore/sessions/${sessionId}`
-    ] as const;
-    }
+export const getSession1 = async (
+  sessionId: string,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<RestoreSessionDto> => {
+  return orvalFetch<RestoreSessionDto>(getGetSession1Url(sessionId), {
+    ...options,
+    method: "GET",
+  });
+};
 
+export const getGetSession1QueryKey = (sessionId: string) => {
+  return [`/restore/sessions/${sessionId}`] as const;
+};
 
-export const getGetSession1QueryOptions = <TData = Awaited<ReturnType<typeof getSession1>>, TError = unknown>(sessionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession1>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
+export const getGetSession1QueryOptions = <TData = Awaited<ReturnType<typeof getSession1>>, TError = unknown>(
+  sessionId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession1>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
 ) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getGetSession1QueryKey(sessionId);
 
-  const queryKey =  queryOptions?.queryKey ?? getGetSession1QueryKey(sessionId);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSession1>>> = ({ signal }) =>
+    getSession1(sessionId, { signal, ...requestOptions });
 
+  return {
+    queryKey,
+    queryFn,
+    enabled: sessionId !== null && sessionId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getSession1>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
 
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSession1>>> = ({ signal }) => getSession1(sessionId, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: sessionId !== null && sessionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSession1>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetSession1QueryResult = NonNullable<Awaited<ReturnType<typeof getSession1>>>
-export type GetSession1QueryError = unknown
-
+export type GetSession1QueryResult = NonNullable<Awaited<ReturnType<typeof getSession1>>>;
+export type GetSession1QueryError = unknown;
 
 export function useGetSession1<TData = Awaited<ReturnType<typeof getSession1>>, TError = unknown>(
- sessionId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession1>>, TError, TData>> & Pick<
+  sessionId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession1>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getSession1>>,
           TError,
           Awaited<ReturnType<typeof getSession1>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetSession1<TData = Awaited<ReturnType<typeof getSession1>>, TError = unknown>(
- sessionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession1>>, TError, TData>> & Pick<
+  sessionId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession1>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getSession1>>,
           TError,
           Awaited<ReturnType<typeof getSession1>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetSession1<TData = Awaited<ReturnType<typeof getSession1>>, TError = unknown>(
- sessionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession1>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  sessionId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession1>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
 export function useGetSession1<TData = Awaited<ReturnType<typeof getSession1>>, TError = unknown>(
- sessionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession1>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  sessionId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession1>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetSession1QueryOptions(sessionId, options);
 
-  const queryOptions = getGetSession1QueryOptions(sessionId,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-
-
-
-
-
-export const getListHistoryUrl = (params?: ListHistoryParams,) => {
+export const getListHistoryUrl = (params?: ListHistoryParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-
     if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
+      normalizedParams.append(key, value === null ? "null" : String(value));
     }
   });
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/restore/history?${stringifiedParams}` : `/restore/history`
-}
+  return stringifiedParams.length > 0 ? `/restore/history?${stringifiedParams}` : `/restore/history`;
+};
 
-export const listHistory = async (params?: ListHistoryParams, options?: Parameters<typeof orvalFetch>[1]): Promise<RestoreSessionDto[]> => {
-
-  return orvalFetch<RestoreSessionDto[]>(getListHistoryUrl(params),
-  {
+export const listHistory = async (
+  params?: ListHistoryParams,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<RestoreSessionDto[]> => {
+  return orvalFetch<RestoreSessionDto[]>(getListHistoryUrl(params), {
     ...options,
-    method: 'GET'
+    method: "GET",
+  });
+};
 
+export const getListHistoryQueryKey = (params?: ListHistoryParams) => {
+  return [`/restore/history`, ...(params ? [params] : [])] as const;
+};
 
-  }
-);}
-
-
-
-
-
-export const getListHistoryQueryKey = (params?: ListHistoryParams,) => {
-    return [
-    `/restore/history`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getListHistoryQueryOptions = <TData = Awaited<ReturnType<typeof listHistory>>, TError = unknown>(params?: ListHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
+export const getListHistoryQueryOptions = <TData = Awaited<ReturnType<typeof listHistory>>, TError = unknown>(
+  params?: ListHistoryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
 ) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
 
-const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getListHistoryQueryKey(params);
 
-  const queryKey =  queryOptions?.queryKey ?? getListHistoryQueryKey(params);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listHistory>>> = ({ signal }) =>
+    listHistory(params, { signal, ...requestOptions });
 
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listHistory>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listHistory>>> = ({ signal }) => listHistory(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ListHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof listHistory>>>
-export type ListHistoryQueryError = unknown
-
+export type ListHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof listHistory>>>;
+export type ListHistoryQueryError = unknown;
 
 export function useListHistory<TData = Awaited<ReturnType<typeof listHistory>>, TError = unknown>(
- params: undefined |  ListHistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory>>, TError, TData>> & Pick<
+  params: undefined | ListHistoryParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listHistory>>,
           TError,
           Awaited<ReturnType<typeof listHistory>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListHistory<TData = Awaited<ReturnType<typeof listHistory>>, TError = unknown>(
- params?: ListHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory>>, TError, TData>> & Pick<
+  params?: ListHistoryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listHistory>>,
           TError,
           Awaited<ReturnType<typeof listHistory>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListHistory<TData = Awaited<ReturnType<typeof listHistory>>, TError = unknown>(
- params?: ListHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  params?: ListHistoryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
 export function useListHistory<TData = Awaited<ReturnType<typeof listHistory>>, TError = unknown>(
- params?: ListHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory>>, TError, TData>>, request?: SecondParameter<typeof orvalFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  params?: ListHistoryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHistory>>, TError, TData>>;
+    request?: SecondParameter<typeof orvalFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListHistoryQueryOptions(params, options);
 
-  const queryOptions = getListHistoryQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
