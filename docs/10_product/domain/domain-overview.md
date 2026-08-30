@@ -48,17 +48,24 @@ Kakeibo là ứng dụng quản lý chi tiêu gia đình, tập trung vào việ
 - Cho phép người dùng tải ảnh hóa đơn lên, xem dữ liệu draft đã parse, và xác nhận ledger entry cuối cùng.
 - Phần triển khai hiện đã tồn tại nhưng chưa sẵn sàng production.
 
+### Notifications
+- Hộp thư thông báo trong ứng dụng (in-app notification inbox) đã bàn giao, lưu trữ bền vững trong PostgreSQL, phân tách theo tài khoản người dùng (account-scoped), và được chiếu bất đồng bộ từ các sự kiện nghiệp vụ (event-projected).
+- Nhận diện sự kiện từ receipt ready, mail import candidate ready, hoàn tất/thất bại export/backup, và cảnh báo ngưỡng ngân sách (budget thresholds 80%/100%).
+- Thời gian lưu trữ mặc định 90 ngày (`NOTIFICATION_RETENTION_DAYS`), hỗ trợ đánh dấu đã đọc (read) và ẩn thông báo (dismiss).
+- Frontend tách riêng polling số lượng chưa đọc (`unread-count`) và chỉ tải trang danh sách khi mở drawer; các hành động chuyển hướng được resolve nội bộ an toàn.
+
 ## Quan hệ trong domain
-- Một người dùng sở hữu accounts, categories, budgets, transactions, imports, và receipts.
+- Một người dùng sở hữu accounts, categories, budgets, transactions, imports, receipts, và notifications.
 - Transaction tham chiếu tới một account và tùy chọn một category.
 - Chuyển khoản tạo ra cặp outflow/inflow giữa hai account.
 - Budget so sánh chi tiêu theo category với mục tiêu theo tháng.
 - Reporting đọc từ dữ liệu transaction định hướng ledger và các snapshot.
+- Notifications được chiếu bất đồng bộ từ các sự kiện của receipt, mail import, export và budget.
 
 ## Ranh giới sản phẩm hiện tại
 - Chia sẻ hộ gia đình và role nâng cao là phạm vi tương lai.
 - Savings goals và analytics phong phú hơn là phạm vi tương lai.
-- Notifications mới ở mức roadmap, chưa phải capability đã bàn giao.
+- Thông báo qua push (web/mobile push), email, SMS, và tùy chọn thông báo theo danh mục (per-category notification preferences) là phạm vi tương lai.
 
 ## Tài liệu liên quan
 - [capability-map.md](capability-map.md)

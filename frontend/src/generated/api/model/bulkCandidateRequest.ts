@@ -12,4 +12,6 @@ export interface BulkCandidateRequest {
      * @maxItems 50
      */
   actions: BulkCandidateAction[];
+  accountId?: string;
+  categoryId?: string;
 }

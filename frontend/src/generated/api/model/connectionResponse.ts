@@ -9,4 +9,5 @@ export interface ConnectionResponse {
   connectionId?: string;
   forwardingAddress?: string;
   status?: string;
+  defaultAccountId?: string;
 }

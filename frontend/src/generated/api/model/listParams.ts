@@ -11,6 +11,7 @@ to?: string;
 accountId?: string;
 categoryId?: string;
 type?: string;
+query?: string;
 page?: number;
 size?: number;
 };

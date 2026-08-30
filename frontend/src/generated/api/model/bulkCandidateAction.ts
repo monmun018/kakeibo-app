@@ -8,4 +8,6 @@
 export interface BulkCandidateAction {
   candidateId: string;
   expectedVersion: number;
+  accountId?: string;
+  categoryId?: string;
 }

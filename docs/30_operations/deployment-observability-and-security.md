@@ -83,6 +83,13 @@ Giới hạn đăng ký theo client ở production phụ thuộc vào việc Ngi
 - cAdvisor, Alertmanager, notification ra ngoài và tracing chưa nằm trong stack
   production cơ bản này.
 
+## Cấu hình Messaging và Notification Inbox
+- Domain events sử dụng topic exchange mặc định `kakeibo.domain-events` (`DOMAIN_EVENTS_EXCHANGE`) và các hàng đợi liên quan (`NOTIFICATION_EVENTS_QUEUE`, `BUDGET_EVENTS_QUEUE`, `DOMAIN_EVENTS_DLX`, `DOMAIN_EVENTS_DLQ`).
+- Notification inbox được lưu trữ bền vững trong PostgreSQL, phân tách theo tài khoản (`account-scoped`), và chiếu bất đồng bộ từ các sự kiện domain (`event-projected`).
+- Thời gian lưu trữ (retention) mặc định là 90 ngày, được cấu hình qua biến môi trường `NOTIFICATION_RETENTION_DAYS=90` (cùng `NOTIFICATION_CLEANUP_CRON` và `NOTIFICATION_CLEANUP_BATCH_SIZE`).
+- Frontend tách riêng việc polling định kỳ cho unread count (`GET /notifications/unread-count`, chu kỳ ~60 giây) và chỉ nạp danh sách thông báo phân trang khi mở drawer UI (`GET /notifications`).
+- Các kênh gửi thông báo mở rộng như Web/Mobile Push, Email, SMS, cũng như tính năng tùy chỉnh thông báo theo danh mục (notification preferences) chưa nằm trong runtime hiện tại và thuộc phạm vi tương lai.
+
 ## Tooling production
 - Jenkins là orchestrator duy nhất được hỗ trợ cho build và deployment.
 - `docker-compose.yml`, `docker-compose.prod.yml`, và Compose file của OCR VM vẫn là các runtime manifest được commit để quy trình deployment sử dụng.

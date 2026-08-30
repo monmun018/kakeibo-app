@@ -385,3 +385,9 @@ export function useHistoryDetail<TData = Awaited<ReturnType<typeof historyDetail
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+
+
+
+
+

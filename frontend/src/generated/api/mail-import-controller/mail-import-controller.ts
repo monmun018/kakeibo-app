@@ -38,6 +38,7 @@ import type {
   RunHistoryResponse,
   RunResponse,
   RunsParams,
+  UpdateDefaultAccountRequest,
   VerificationCheckResponse
 } from '../model';
 
@@ -782,14 +783,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 }
 
 export const confirm = async (candidateId: string,
-    candidateActionRequest: CandidateActionRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CandidateActionResponse> => {
+    candidateReviewRequest: CandidateReviewRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<CandidateActionResponse> => {
 
   return orvalFetch<CandidateActionResponse>(getConfirmUrl(candidateId),
   {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(candidateActionRequest)
+    body: JSON.stringify(candidateReviewRequest)
   }
 );}
 
@@ -798,8 +799,8 @@ export const confirm = async (candidateId: string,
 
 
 export const getConfirmMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirm>>, TError,{candidateId: string;data: CandidateActionRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof confirm>>, TError,{candidateId: string;data: CandidateActionRequest}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirm>>, TError,{candidateId: string;data: CandidateReviewRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirm>>, TError,{candidateId: string;data: CandidateReviewRequest}, TContext> => {
 
 const mutationKey = ['confirm'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -811,7 +812,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirm>>, {candidateId: string;data: CandidateActionRequest}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirm>>, {candidateId: string;data: CandidateReviewRequest}> = (props) => {
           const {candidateId,data} = props ?? {};
 
           return  confirm(candidateId,data,requestOptions)
@@ -825,15 +826,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type ConfirmMutationResult = NonNullable<Awaited<ReturnType<typeof confirm>>>
-    export type ConfirmMutationBody = CandidateActionRequest
+    export type ConfirmMutationBody = CandidateReviewRequest
     export type ConfirmMutationError = unknown
 
     export const useConfirm = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirm>>, TError,{candidateId: string;data: CandidateActionRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirm>>, TError,{candidateId: string;data: CandidateReviewRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof confirm>>,
         TError,
-        {candidateId: string;data: CandidateActionRequest},
+        {candidateId: string;data: CandidateReviewRequest},
         TContext
       > => {
       return useMutation(getConfirmMutationOptions(options), queryClient);
@@ -1029,6 +1030,70 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getBulkConfirmMutationOptions(options), queryClient);
+    }
+    export const getUpdateDefaultAccountUrl = () => {
+
+
+
+
+  return `/mail-import/connection/default-account`
+}
+
+export const updateDefaultAccount = async (updateDefaultAccountRequest: UpdateDefaultAccountRequest, options?: Parameters<typeof orvalFetch>[1]): Promise<ConnectionResponse> => {
+
+  return orvalFetch<ConnectionResponse>(getUpdateDefaultAccountUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateDefaultAccountRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateDefaultAccountMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDefaultAccount>>, TError,{data: UpdateDefaultAccountRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateDefaultAccount>>, TError,{data: UpdateDefaultAccountRequest}, TContext> => {
+
+const mutationKey = ['updateDefaultAccount'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateDefaultAccount>>, {data: UpdateDefaultAccountRequest}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateDefaultAccount(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateDefaultAccountMutationResult = NonNullable<Awaited<ReturnType<typeof updateDefaultAccount>>>
+    export type UpdateDefaultAccountMutationBody = UpdateDefaultAccountRequest
+    export type UpdateDefaultAccountMutationError = unknown
+
+    export const useUpdateDefaultAccount = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDefaultAccount>>, TError,{data: UpdateDefaultAccountRequest}, TContext>, request?: SecondParameter<typeof orvalFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateDefaultAccount>>,
+        TError,
+        {data: UpdateDefaultAccountRequest},
+        TContext
+      > => {
+      return useMutation(getUpdateDefaultAccountMutationOptions(options), queryClient);
     }
     export const getCandidateUrl = (candidateId: string,) => {
 
@@ -1378,3 +1443,9 @@ export function useListCandidates<TData = Awaited<ReturnType<typeof listCandidat
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+
+
+
+
+
