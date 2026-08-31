@@ -1,0 +1,310 @@
+package kakeibo.contexts.imports.infrastructure.mongo;
+
+import com.mongodb.MongoException;
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.MongoDatabase;
+import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.Updates;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+@Component
+public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
+
+  private static final Logger log = LoggerFactory.getLogger(MongoBankSourceRegistryAdapter.class);
+  private static final String STATUS_RESERVED = "RESERVED";
+  private static final String STATUS_COMMITTED = "COMMITTED";
+  private static final String STATUS_FAILED = "FAILED";
+
+  private final MongoDatabase database;
+  private final long leaseSeconds;
+
+  public MongoBankSourceRegistryAdapter(
+      MongoDatabase database,
+      @Value("${app.bank-imports.mongo.reservation-lease-seconds:300}") long leaseSeconds) {
+    this.database = database;
+    this.leaseSeconds = leaseSeconds;
+  }
+
+  private MongoCollection<Document> getCollection() {
+    return database.getCollection(MongoIndexInitializer.COLLECTION_NAME);
+  }
+
+  @Override
+  public DuplicateCheckResult checkDuplicates(
+      UUID userId, UUID accountId, short providerCode, List<String> sourceDocumentIds) {
+    if (sourceDocumentIds == null || sourceDocumentIds.isEmpty()) {
+      return new DuplicateCheckResult(Map.of());
+    }
+    Map<String, String> result = new HashMap<>();
+    for (String id : sourceDocumentIds) {
+      result.put(id, "NEW");
+    }
+
+    Bson filter =
+        Filters.and(
+            Filters.in("_id", sourceDocumentIds),
+            Filters.eq("userId", userId.toString()),
+            Filters.eq("accountId", accountId.toString()),
+            Filters.eq("providerCode", (int) providerCode));
+
+    for (Document doc : getCollection().find(filter)) {
+      String id = doc.getString("_id");
+      String status = doc.getString("status");
+      if (STATUS_COMMITTED.equals(status)) {
+        result.put(id, "COMMITTED");
+      } else if (STATUS_RESERVED.equals(status)) {
+        Date leaseUntil = doc.getDate("leaseUntil");
+        if (leaseUntil != null && leaseUntil.toInstant().isAfter(Instant.now())) {
+          result.put(id, "RESERVED");
+        }
+      }
+    }
+    return new DuplicateCheckResult(result);
+  }
+
+  @Override
+  public BatchReservationResult reserveBatch(
+      UUID userId,
+      UUID accountId,
+      short providerCode,
+      String reservationOwner,
+      List<SourceReservationItem> items) {
+    List<String> reserved = new ArrayList<>();
+    List<String> committedDuplicates = new ArrayList<>();
+    List<String> busyConflicts = new ArrayList<>();
+
+    Instant now = Instant.now();
+    Instant leaseUntil = now.plus(leaseSeconds, ChronoUnit.SECONDS);
+
+    MongoCollection<Document> collection = getCollection();
+
+    for (SourceReservationItem item : items) {
+      String docId = item.sourceDocumentId();
+
+      Document existing = collection.find(Filters.eq("_id", docId)).first();
+      if (existing == null) {
+        // Attempt insert
+        Document newDoc =
+            new Document("_id", docId)
+                .append("userId", userId.toString())
+                .append("accountId", accountId.toString())
+                .append("providerCode", (int) providerCode)
+                .append("schemaVersion", 1)
+                .append("hashVersion", 1)
+                .append("sourceRowHash", item.sourceRowHash())
+                .append("status", STATUS_RESERVED)
+                .append("reservationOwner", reservationOwner)
+                .append("leaseUntil", Date.from(leaseUntil))
+                .append("transactionId", null)
+                .append("payload", new Document(item.payload()))
+                .append("createdAt", Date.from(now))
+                .append("committedAt", null);
+        try {
+          collection.insertOne(newDoc);
+          reserved.add(docId);
+        } catch (MongoException e) {
+          // Concurrent race, re-check
+          existing = collection.find(Filters.eq("_id", docId)).first();
+          handleExistingDoc(
+              existing, reservationOwner, leaseUntil, reserved, committedDuplicates, busyConflicts);
+        }
+      } else {
+        handleExistingDoc(
+            existing, reservationOwner, leaseUntil, reserved, committedDuplicates, busyConflicts);
+      }
+    }
+
+    return new BatchReservationResult(reserved, committedDuplicates, busyConflicts);
+  }
+
+  private void handleExistingDoc(
+      Document existing,
+      String reservationOwner,
+      Instant leaseUntil,
+      List<String> reserved,
+      List<String> committedDuplicates,
+      List<String> busyConflicts) {
+    if (existing == null) {
+      return;
+    }
+    String docId = existing.getString("_id");
+    String status = existing.getString("status");
+    String currentOwner = existing.getString("reservationOwner");
+    Date leaseDate = existing.getDate("leaseUntil");
+    Instant currentLease = leaseDate != null ? leaseDate.toInstant() : Instant.EPOCH;
+
+    if (STATUS_COMMITTED.equals(status)) {
+      committedDuplicates.add(docId);
+    } else if (STATUS_RESERVED.equals(status)) {
+      if (reservationOwner.equals(currentOwner)) {
+        // Same owner retry: renew lease
+        getCollection()
+            .updateOne(
+                Filters.and(
+                    Filters.eq("_id", docId), Filters.eq("reservationOwner", reservationOwner)),
+                Updates.set("leaseUntil", Date.from(leaseUntil)));
+        reserved.add(docId);
+      } else if (currentLease.isAfter(Instant.now())) {
+        // Foreign active reservation
+        busyConflicts.add(docId);
+      } else {
+        // Stale lease expired: take over reservation
+        long modified =
+            getCollection()
+                .updateOne(
+                    Filters.and(
+                        Filters.eq("_id", docId),
+                        Filters.eq("status", STATUS_RESERVED),
+                        Filters.eq("reservationOwner", currentOwner)),
+                    Updates.combine(
+                        Updates.set("reservationOwner", reservationOwner),
+                        Updates.set("leaseUntil", Date.from(leaseUntil))))
+                .getModifiedCount();
+        if (modified > 0) {
+          reserved.add(docId);
+        } else {
+          busyConflicts.add(docId);
+        }
+      }
+    } else if (STATUS_FAILED.equals(status)) {
+      // Re-claim previously failed document
+      long modified =
+          getCollection()
+              .updateOne(
+                  Filters.and(Filters.eq("_id", docId), Filters.eq("status", STATUS_FAILED)),
+                  Updates.combine(
+                      Updates.set("status", STATUS_RESERVED),
+                      Updates.set("reservationOwner", reservationOwner),
+                      Updates.set("leaseUntil", Date.from(leaseUntil))))
+              .getModifiedCount();
+      if (modified > 0) {
+        reserved.add(docId);
+      } else {
+        busyConflicts.add(docId);
+      }
+    }
+  }
+
+  @Override
+  public int finalizeBatch(String reservationOwner, Map<String, UUID> sourceDocIdToTxIdMap) {
+    if (sourceDocIdToTxIdMap == null || sourceDocIdToTxIdMap.isEmpty()) {
+      return 0;
+    }
+    int finalizedCount = 0;
+    Instant now = Instant.now();
+    for (Map.Entry<String, UUID> entry : sourceDocIdToTxIdMap.entrySet()) {
+      String docId = entry.getKey();
+      UUID txId = entry.getValue();
+
+      long updated =
+          getCollection()
+              .updateOne(
+                  Filters.and(
+                      Filters.eq("_id", docId),
+                      Filters.eq("reservationOwner", reservationOwner),
+                      Filters.eq("status", STATUS_RESERVED)),
+                  Updates.combine(
+                      Updates.set("status", STATUS_COMMITTED),
+                      Updates.set("transactionId", txId.toString()),
+                      Updates.set("committedAt", Date.from(now))))
+              .getModifiedCount();
+      if (updated > 0) {
+        finalizedCount++;
+      }
+    }
+    return finalizedCount;
+  }
+
+  @Override
+  public void releaseBatch(String reservationOwner) {
+    getCollection()
+        .updateMany(
+            Filters.and(
+                Filters.eq("reservationOwner", reservationOwner),
+                Filters.eq("status", STATUS_RESERVED)),
+            Updates.set("status", STATUS_FAILED));
+  }
+
+  @Override
+  public Optional<Map<String, Object>> loadSourcePayload(
+      UUID userId, UUID accountId, short providerCode, String sourceDocumentId) {
+    Bson filter =
+        Filters.and(
+            Filters.eq("_id", sourceDocumentId),
+            Filters.eq("userId", userId.toString()),
+            Filters.eq("accountId", accountId.toString()),
+            Filters.eq("providerCode", (int) providerCode),
+            Filters.eq("status", STATUS_COMMITTED));
+
+    Document doc = getCollection().find(filter).first();
+    if (doc == null) {
+      return Optional.empty();
+    }
+    Document payloadDoc = doc.get("payload", Document.class);
+    return Optional.ofNullable(payloadDoc != null ? new HashMap<>(payloadDoc) : null);
+  }
+
+  @Override
+  public void purgeByUserId(UUID userId) {
+    getCollection().deleteMany(Filters.eq("userId", userId.toString()));
+  }
+
+  @Override
+  public void purgeByAccountId(UUID userId, UUID accountId) {
+    getCollection()
+        .deleteMany(
+            Filters.and(
+                Filters.eq("userId", userId.toString()),
+                Filters.eq("accountId", accountId.toString())));
+  }
+
+  @Override
+  public StaleReconciliationResult reconcileStaleReservations(
+      Instant cutoff, LedgerTransactionLookup lookup) {
+    Bson filter =
+        Filters.and(
+            Filters.eq("status", STATUS_RESERVED), Filters.lt("leaseUntil", Date.from(cutoff)));
+
+    int recovered = 0;
+    int released = 0;
+    int mismatch = 0;
+
+    for (Document doc : getCollection().find(filter)) {
+      String docId = doc.getString("_id");
+      Optional<UUID> txIdOpt = lookup.findTransactionIdBySourceDocRef(docId);
+      if (txIdOpt.isPresent()) {
+        getCollection()
+            .updateOne(
+                Filters.and(Filters.eq("_id", docId), Filters.eq("status", STATUS_RESERVED)),
+                Updates.combine(
+                    Updates.set("status", STATUS_COMMITTED),
+                    Updates.set("transactionId", txIdOpt.get().toString()),
+                    Updates.set("committedAt", Date.from(Instant.now()))));
+        recovered++;
+      } else {
+        getCollection()
+            .updateOne(
+                Filters.and(Filters.eq("_id", docId), Filters.eq("status", STATUS_RESERVED)),
+                Updates.set("status", STATUS_FAILED));
+        released++;
+      }
+    }
+
+    return new StaleReconciliationResult(recovered, released, mismatch);
+  }
+}
