@@ -244,7 +244,7 @@ class JpaMailRunItemRepositoryTest {
   }
 
   @Test
-  void providerEventConflictDetectsExistingCandidateAndDoesNotEmitCandidateReadyEvent() {
+  void providerEventConflictOnNewMessageFingerprintUpdatesMessageOutcome() {
     ClaimedRunSlice slice = createSlice();
     MailImportRunEntity runEntity = createRunEntity();
     when(runs.findForFence(RUN_ID)).thenReturn(Optional.of(runEntity));
@@ -303,6 +303,71 @@ class JpaMailRunItemRepositoryTest {
     verify(items)
         .save(argThat(item -> MessageOutcome.EXISTING_PENDING.name().equals(item.getOutcome())));
     verify(messages, org.mockito.Mockito.times(2)).save(any(MailImportMessageEntity.class));
+  }
+
+  @Test
+  void providerEventConflictOnExistingMessageFingerprintPreservesOriginalMessageOutcome() {
+    ClaimedRunSlice slice = createSlice();
+    MailImportRunEntity runEntity = createRunEntity();
+    when(runs.findForFence(RUN_ID)).thenReturn(Optional.of(runEntity));
+    when(items.existsByRunIdAndMessageFingerprint(RUN_ID, "fingerprint-123")).thenReturn(false);
+    when(items.saveAndFlush(any(MailImportRunItemEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(items.save(any(MailImportRunItemEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    MailImportMessageEntity existingMessage = new MailImportMessageEntity();
+    existingMessage.setId(UUID.randomUUID());
+    existingMessage.setOutcome(MessageOutcome.CANDIDATE_CREATED.name());
+    when(messages.findByUserIdAndMessageFingerprint(USER_ID, "fingerprint-123"))
+        .thenReturn(Optional.of(existingMessage));
+
+    // Simulate conflict: insertOnConflictDoNothing returns 0
+    when(candidates.insertOnConflictDoNothing(
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(int.class),
+            any(long.class),
+            any(),
+            any()))
+        .thenReturn(0);
+
+    MailImportCandidateEntity existingCandidate = new MailImportCandidateEntity();
+    existingCandidate.setStatus(CandidateStatus.PENDING_REVIEW.name());
+    when(candidates.findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
+            USER_ID, "MERCARI", "PURCHASE", "tx-999"))
+        .thenReturn(Optional.of(existingCandidate));
+
+    RecordOutcomeResult result =
+        repository.recordOutcomeInNewTransaction(
+            slice,
+            "ext-msg-1",
+            "fingerprint-123",
+            MessageOutcome.CANDIDATE_CREATED,
+            null,
+            createParsed());
+
+    assertThat(result).isEqualTo(RecordOutcomeResult.RECORDED_DUPLICATE_EVENT);
+    verify(mailCandidateEvents, never()).append(any());
+    verify(items)
+        .save(argThat(item -> MessageOutcome.EXISTING_PENDING.name().equals(item.getOutcome())));
+    verify(messages, never()).save(any(MailImportMessageEntity.class));
+    assertThat(existingMessage.getOutcome()).isEqualTo(MessageOutcome.CANDIDATE_CREATED.name());
   }
 
   @Test

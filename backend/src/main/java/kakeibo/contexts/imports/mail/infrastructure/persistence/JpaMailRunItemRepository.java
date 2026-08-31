@@ -150,27 +150,33 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
 
     // Step 4: Persist or find existing message audit entity
     final int auditRetentionDays = 90; // 90-day retention window for message audit records
-    MailImportMessageEntity message = new MailImportMessageEntity();
-    message.setId(UuidCreator.getTimeOrderedEpoch());
-    message.setUserId(slice.userId());
-    message.setExternalMessageId(externalMessageId);
-    message.setMessageFingerprint(fingerprint);
-    message.setInternalDate(now);
-    message.setNormalizedRecipientsJson("[]");
-    message.setAuthenticationEvidenceJson("{}");
-    message.setOutcome(outcome.name());
-    message.setFailureCode(failureCode);
-    message.setAuditExpiresAt(now.plusDays(auditRetentionDays));
-    message.setCreatedAt(now);
-    MailImportMessageEntity persistedMessage =
-        messages
-            .findByUserIdAndMessageFingerprint(slice.userId(), fingerprint)
-            .orElseGet(() -> messages.save(message));
+    Optional<MailImportMessageEntity> existingMessage =
+        messages.findByUserIdAndMessageFingerprint(slice.userId(), fingerprint);
+    boolean isNewMessage = existingMessage.isEmpty();
+
+    MailImportMessageEntity messageEntity;
+    if (isNewMessage) {
+      MailImportMessageEntity newMessage = new MailImportMessageEntity();
+      newMessage.setId(UuidCreator.getTimeOrderedEpoch());
+      newMessage.setUserId(slice.userId());
+      newMessage.setExternalMessageId(externalMessageId);
+      newMessage.setMessageFingerprint(fingerprint);
+      newMessage.setInternalDate(now);
+      newMessage.setNormalizedRecipientsJson("[]");
+      newMessage.setAuthenticationEvidenceJson("{}");
+      newMessage.setOutcome(outcome.name());
+      newMessage.setFailureCode(failureCode);
+      newMessage.setAuditExpiresAt(now.plusDays(auditRetentionDays));
+      newMessage.setCreatedAt(now);
+      messageEntity = messages.save(newMessage);
+    } else {
+      messageEntity = existingMessage.get();
+    }
 
     // Step 5: Save candidate with atomic conflict resolution or return created result
     if (parsedCandidate != null) {
       return saveCandidateOrRecordDuplicate(
-          slice, item, persistedMessage, fingerprint, parsedCandidate, now);
+          slice, item, messageEntity, isNewMessage, fingerprint, parsedCandidate, now);
     }
     return RecordOutcomeResult.CREATED;
   }
@@ -185,6 +191,7 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
       ClaimedRunSlice slice,
       MailImportRunItemEntity item,
       MailImportMessageEntity message,
+      boolean isNewMessage,
       String fingerprint,
       Parsed parsed,
       OffsetDateTime now) {
@@ -246,11 +253,13 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
     MessageOutcome duplicateOutcome =
         mapCandidateStatusToOutcome(CandidateStatus.valueOf(existingCandidate.getStatus()));
 
-    // Step 5: Update run-item and message audit outcomes to the specific duplicate status
+    // Step 5: Update run-item and (if newly created) message audit outcomes to the duplicate status
     item.setOutcome(duplicateOutcome.name());
     items.save(item);
-    message.setOutcome(duplicateOutcome.name());
-    messages.save(message);
+    if (isNewMessage) {
+      message.setOutcome(duplicateOutcome.name());
+      messages.save(message);
+    }
 
     return RecordOutcomeResult.RECORDED_DUPLICATE_EVENT;
   }
