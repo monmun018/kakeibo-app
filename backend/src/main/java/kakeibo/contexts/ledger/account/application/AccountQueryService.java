@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
 import kakeibo.contexts.ledger.account.domain.AccountType;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
@@ -59,7 +60,8 @@ public class AccountQueryService {
         walletAccount.startingBalanceAt(),
         walletAccount.currentBalance(),
         walletAccount.createdAt(),
-        walletAccount.updatedAt());
+        walletAccount.updatedAt(),
+        walletAccount.provider());
   }
 
   /** Identifies the user whose accounts are requested. */
@@ -78,5 +80,40 @@ public class AccountQueryService {
       LocalDate startingBalanceAt,
       BigDecimal currentBalance,
       OffsetDateTime createdAt,
-      OffsetDateTime updatedAt) {}
+      OffsetDateTime updatedAt,
+      AccountProvider provider) {
+
+    public AccountResult(
+        UUID id,
+        UUID userId,
+        String name,
+        AccountType type,
+        Currency currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance,
+        LocalDate startingBalanceAt,
+        BigDecimal currentBalance,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt) {
+      this(
+          id,
+          userId,
+          name,
+          type,
+          currency,
+          icon,
+          color,
+          startingBalance,
+          startingBalanceAt,
+          currentBalance,
+          createdAt,
+          updatedAt,
+          null);
+    }
+
+    public Short providerCode() {
+      return provider != null ? provider.code() : null;
+    }
+  }
 }

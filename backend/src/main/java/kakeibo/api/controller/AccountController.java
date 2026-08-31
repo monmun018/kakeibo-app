@@ -17,6 +17,7 @@ import kakeibo.contexts.ledger.account.application.AccountCommandService.UpdateA
 import kakeibo.contexts.ledger.account.application.AccountQueryService;
 import kakeibo.contexts.ledger.account.application.AccountQueryService.AccountResult;
 import kakeibo.contexts.ledger.account.application.AccountQueryService.ListAccountsQuery;
+import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
@@ -57,7 +58,10 @@ public class AccountController {
                 CurrencyMapper.toDomain(request.currency()),
                 request.icon(),
                 request.color(),
-                request.startingBalance()));
+                request.startingBalance(),
+                request.providerCode() != null
+                    ? AccountProvider.fromCode(request.providerCode())
+                    : null));
     return ResponseEntity.ok(toResponse(account));
   }
 
@@ -87,7 +91,10 @@ public class AccountController {
                 CurrencyMapper.toDomain(request.currency()),
                 request.icon(),
                 request.color(),
-                request.startingBalance()));
+                request.startingBalance(),
+                request.providerCode() != null
+                    ? AccountProvider.fromCode(request.providerCode())
+                    : null));
     return ResponseEntity.ok(toResponse(account));
   }
 
@@ -124,7 +131,8 @@ public class AccountController {
         account.startingBalanceAt(),
         account.currentBalance(),
         account.createdAt(),
-        account.updatedAt());
+        account.updatedAt(),
+        account.providerCode());
   }
 
   private AccountResponse toResponse(WalletAccount walletAccount) {
@@ -148,6 +156,7 @@ public class AccountController {
         walletAccount.startingBalanceAt(),
         walletAccount.currentBalance(),
         walletAccount.createdAt(),
-        walletAccount.updatedAt());
+        walletAccount.updatedAt(),
+        walletAccount.provider() != null ? walletAccount.provider().code() : null);
   }
 }

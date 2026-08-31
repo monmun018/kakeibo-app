@@ -19,6 +19,7 @@ import kakeibo.contexts.ledger.account.application.AccountCommandService.CreateA
 import kakeibo.contexts.ledger.account.application.AccountCommandService.DeleteAccountCommand;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.UpdateAccountCommand;
 import kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException;
+import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
 import kakeibo.contexts.ledger.account.domain.AccountType;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
@@ -55,15 +56,23 @@ class AccountCommandServiceTest {
     UUID accountId = UUID.randomUUID();
     IdentityUserView user = new IdentityUserView(userId, "VND");
 
-    WalletAccount walletAccount = wallet(accountId, userId, "JPY", BigDecimal.ZERO);
+    WalletAccount walletAccount =
+        wallet(accountId, userId, "JPY", BigDecimal.ZERO, AccountProvider.MUFG);
     when(identityUserDirectory.findUserById(userId)).thenReturn(java.util.Optional.of(user));
     when(accounts.create(any(WalletAccount.class))).thenReturn(walletAccount);
     when(accounts.requireOwned(userId, accountId))
-        .thenReturn(wallet(accountId, userId, "JPY", new BigDecimal("1000")));
+        .thenReturn(wallet(accountId, userId, "JPY", new BigDecimal("1000"), AccountProvider.MUFG));
 
     accountCommands.create(
         new CreateAccountCommand(
-            userId, "Cash", AccountType.CASH, Currency.JPY, null, null, new BigDecimal("1000")));
+            userId,
+            "MUFG Main",
+            AccountType.BANK,
+            Currency.JPY,
+            null,
+            null,
+            new BigDecimal("1000"),
+            AccountProvider.MUFG));
 
     verify(accounts)
         .save(
@@ -71,7 +80,8 @@ class AccountCommandServiceTest {
                 account ->
                     account.id().equals(accountId)
                         && account.startingBalance().compareTo(new BigDecimal("1000")) == 0
-                        && account.currentBalance().compareTo(new BigDecimal("1000")) == 0));
+                        && account.currentBalance().compareTo(new BigDecimal("1000")) == 0
+                        && account.provider() == AccountProvider.MUFG));
     verify(transactionCommands, never()).recordEntry(any(RecordEntryCommand.class));
   }
 
@@ -81,7 +91,7 @@ class AccountCommandServiceTest {
     UUID accountId = UUID.randomUUID();
     IdentityUserView user = new IdentityUserView(userId, "VND");
 
-    WalletAccount walletAccount = wallet(accountId, userId, "JPY", BigDecimal.ZERO);
+    WalletAccount walletAccount = wallet(accountId, userId, "JPY", BigDecimal.ZERO, null);
     when(identityUserDirectory.findUserById(userId)).thenReturn(java.util.Optional.of(user));
     when(accounts.create(any(WalletAccount.class))).thenReturn(walletAccount);
     when(accounts.requireOwned(userId, accountId)).thenReturn(walletAccount);
@@ -99,7 +109,7 @@ class AccountCommandServiceTest {
     UUID userId = UUID.randomUUID();
     UUID accountId = UUID.randomUUID();
     when(accounts.requireOwned(userId, accountId))
-        .thenReturn(wallet(accountId, userId, "JPY", BigDecimal.ZERO));
+        .thenReturn(wallet(accountId, userId, "JPY", BigDecimal.ZERO, null));
     when(accountUsage.hasTransactions(userId, accountId)).thenReturn(true);
 
     assertThatThrownBy(
@@ -143,12 +153,16 @@ class AccountCommandServiceTest {
   }
 
   private WalletAccount wallet(
-      UUID accountId, UUID userId, String currency, BigDecimal balanceSnapshot) {
+      UUID accountId,
+      UUID userId,
+      String currency,
+      BigDecimal balanceSnapshot,
+      AccountProvider provider) {
     return new WalletAccount(
         accountId,
         userId,
-        "Cash",
-        AccountType.CASH,
+        "Bank",
+        AccountType.BANK,
         Currency.of(currency),
         "wallet",
         "#0ea5e9",
@@ -156,6 +170,7 @@ class AccountCommandServiceTest {
         LocalDate.now(),
         balanceSnapshot,
         OffsetDateTime.now(),
-        OffsetDateTime.now());
+        OffsetDateTime.now(),
+        provider);
   }
 }

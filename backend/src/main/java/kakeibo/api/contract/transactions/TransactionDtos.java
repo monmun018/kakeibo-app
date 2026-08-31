@@ -22,7 +22,31 @@ public class TransactionDtos {
       @NotNull BigDecimal amount,
       CurrencyDto currency,
       @NotNull LocalDate txnDate,
-      @Size(max = 500) String note) {
+      @Size(max = 500) String note,
+      Boolean confirmSourceUnlock) {
+
+    public TransactionMutationRequest(
+        String commandKey,
+        TransactionTypeDto type,
+        UUID accountId,
+        UUID toAccountId,
+        UUID categoryId,
+        BigDecimal amount,
+        CurrencyDto currency,
+        LocalDate txnDate,
+        String note) {
+      this(
+          commandKey,
+          type,
+          accountId,
+          toAccountId,
+          categoryId,
+          amount,
+          currency,
+          txnDate,
+          note,
+          null);
+    }
 
     public TransactionType toCommandType() {
       return TransactionTypeMapper.toDomain(type);
@@ -33,6 +57,9 @@ public class TransactionDtos {
 
   public record TransactionMutationResponse(
       UUID transactionId, String commandKey, OffsetDateTime acceptedAt) {}
+
+  public record TransactionSourceSummaryDto(
+      Short providerCode, String providerKey, String mode, boolean resetAvailable) {}
 
   public record TransactionReadResponse(
       UUID transactionId,
@@ -45,5 +72,34 @@ public class TransactionDtos {
       UUID categoryId,
       String counterpartyName,
       String note,
-      String postingStatus) {}
+      String postingStatus,
+      TransactionSourceSummaryDto source) {
+
+    public TransactionReadResponse(
+        UUID transactionId,
+        TransactionTypeDto type,
+        BigDecimal amount,
+        CurrencyDto currency,
+        LocalDate txnDate,
+        UUID accountId,
+        UUID toAccountId,
+        UUID categoryId,
+        String counterpartyName,
+        String note,
+        String postingStatus) {
+      this(
+          transactionId,
+          type,
+          amount,
+          currency,
+          txnDate,
+          accountId,
+          toAccountId,
+          categoryId,
+          counterpartyName,
+          note,
+          postingStatus,
+          null);
+    }
+  }
 }

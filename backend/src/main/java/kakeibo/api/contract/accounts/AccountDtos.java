@@ -18,7 +18,19 @@ public class AccountDtos {
       @NotNull CurrencyDto currency,
       @Size(max = 64) String icon,
       @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String color,
-      BigDecimal startingBalance) {}
+      BigDecimal startingBalance,
+      Short providerCode) {
+
+    public CreateAccountRequest(
+        String name,
+        AccountTypeDto type,
+        CurrencyDto currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance) {
+      this(name, type, currency, icon, color, startingBalance, null);
+    }
+  }
 
   public record UpdateAccountRequest(
       @Size(max = 100) String name,
@@ -26,7 +38,19 @@ public class AccountDtos {
       CurrencyDto currency,
       @Size(max = 64) String icon,
       @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String color,
-      BigDecimal startingBalance) {}
+      BigDecimal startingBalance,
+      Short providerCode) {
+
+    public UpdateAccountRequest(
+        String name,
+        AccountTypeDto type,
+        CurrencyDto currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance) {
+      this(name, type, currency, icon, color, startingBalance, null);
+    }
+  }
 
   public record AdjustBalanceRequest(
       @NotNull BigDecimal targetBalance, @Size(max = 500) String note) {}
@@ -43,5 +67,36 @@ public class AccountDtos {
       LocalDate startingBalanceAt,
       BigDecimal currentBalance,
       OffsetDateTime createdAt,
-      OffsetDateTime updatedAt) {}
+      OffsetDateTime updatedAt,
+      Short providerCode) {
+
+    public AccountResponse(
+        UUID id,
+        UUID userId,
+        String name,
+        AccountTypeDto type,
+        CurrencyDto currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance,
+        LocalDate startingBalanceAt,
+        BigDecimal currentBalance,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt) {
+      this(
+          id,
+          userId,
+          name,
+          type,
+          currency,
+          icon,
+          color,
+          startingBalance,
+          startingBalanceAt,
+          currentBalance,
+          createdAt,
+          updatedAt,
+          null);
+    }
+  }
 }

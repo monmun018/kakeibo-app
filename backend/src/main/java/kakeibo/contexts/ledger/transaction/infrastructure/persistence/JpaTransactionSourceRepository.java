@@ -57,6 +57,9 @@ public class JpaTransactionSourceRepository implements TransactionSourceReposito
     entity.setRawPayloadJson(source.rawPayloadJson());
     entity.setFirstSeenAt(source.firstSeenAt());
     entity.setLastSeenAt(source.lastSeenAt());
+    entity.setProviderCode(source.providerCode());
+    entity.setSourceDocumentRef(source.sourceDocumentRef());
+    entity.setSourceMode(source.sourceMode());
   }
 
   /** Maps one source row without leaking its JPA relationship into the domain value. */
@@ -73,6 +76,9 @@ public class JpaTransactionSourceRepository implements TransactionSourceReposito
         entity.getDedupeKey(),
         entity.getRawPayloadJson(),
         entity.getFirstSeenAt(),
-        entity.getLastSeenAt());
+        entity.getLastSeenAt(),
+        entity.getProviderCode(),
+        entity.getSourceDocumentRef(),
+        entity.getSourceMode());
   }
 }

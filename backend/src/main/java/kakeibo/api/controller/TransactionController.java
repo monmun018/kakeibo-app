@@ -9,6 +9,7 @@ import kakeibo.api.contract.transactions.TransactionDtos.DeleteTransactionReques
 import kakeibo.api.contract.transactions.TransactionDtos.TransactionMutationRequest;
 import kakeibo.api.contract.transactions.TransactionDtos.TransactionMutationResponse;
 import kakeibo.api.contract.transactions.TransactionDtos.TransactionReadResponse;
+import kakeibo.api.contract.transactions.TransactionDtos.TransactionSourceSummaryDto;
 import kakeibo.api.contract.transactions.TransactionTypeDto;
 import kakeibo.api.mapper.CurrencyMapper;
 import kakeibo.contexts.ledger.transaction.application.DeleteEntryCommand;
@@ -96,7 +97,8 @@ public class TransactionController {
                 request.amount(),
                 CurrencyMapper.toDomain(request.currency()),
                 request.txnDate(),
-                request.note()));
+                request.note(),
+                Boolean.TRUE.equals(request.confirmSourceUnlock())));
     return ResponseEntity.ok(toResponse(result));
   }
 
@@ -144,6 +146,14 @@ public class TransactionController {
   }
 
   private TransactionReadResponse toResponse(TransactionReadItem item) {
+    TransactionSourceSummaryDto sourceDto =
+        item.source() != null
+            ? new TransactionSourceSummaryDto(
+                item.source().providerCode(),
+                item.source().providerKey(),
+                item.source().mode(),
+                item.source().resetAvailable())
+            : null;
     return new TransactionReadResponse(
         item.transactionId(),
         kakeibo.api.mapper.TransactionTypeMapper.toRead(item.type()),
@@ -155,7 +165,8 @@ public class TransactionController {
         item.categoryId(),
         item.counterpartyName(),
         item.note(),
-        item.postingStatus());
+        item.postingStatus(),
+        sourceDto);
   }
 
   private TransactionMutationResponse toResponse(TransactionCommandResult result) {

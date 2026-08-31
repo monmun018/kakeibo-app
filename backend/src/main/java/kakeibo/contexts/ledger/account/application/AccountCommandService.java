@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory;
+import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
 import kakeibo.contexts.ledger.account.domain.AccountType;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
@@ -68,7 +69,8 @@ public class AccountCommandService {
                 LocalDate.now(),
                 BigDecimal.ZERO,
                 now,
-                now));
+                now,
+                command.provider()));
     if (openingBalance.signum() != 0) {
       accounts.save(withBalance(account, openingBalance, openingBalance, now));
     }
@@ -82,6 +84,8 @@ public class AccountCommandService {
     Currency requestedCurrency =
         command.currency() != null ? command.currency() : current.currency();
     AccountType requestedType = command.type() != null ? command.type() : current.type();
+    AccountProvider requestedProvider =
+        command.provider() != null ? command.provider() : current.provider();
     current.assertCurrencyCanChangeTo(
         requestedCurrency, accountUsage.hasTransactions(command.userId(), command.accountId()));
 
@@ -94,7 +98,8 @@ public class AccountCommandService {
             command.color() != null
                 ? defaultIfBlank(command.color(), DEFAULT_COLOR)
                 : current.color(),
-            OffsetDateTime.now());
+            OffsetDateTime.now(),
+            requestedProvider);
     accounts.save(updated);
 
     if (command.startingBalance() != null) {
@@ -173,7 +178,8 @@ public class AccountCommandService {
         account.startingBalanceAt() != null ? account.startingBalanceAt() : LocalDate.now(),
         currentBalance,
         account.createdAt(),
-        updatedAt);
+        updatedAt,
+        account.provider());
   }
 
   /** Records the delta required to reach a target balance, unless no adjustment is needed. */
@@ -212,7 +218,20 @@ public class AccountCommandService {
       Currency currency,
       String icon,
       String color,
-      BigDecimal startingBalance) {}
+      BigDecimal startingBalance,
+      AccountProvider provider) {
+
+    public CreateAccountCommand(
+        UUID userId,
+        String name,
+        AccountType type,
+        Currency currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance) {
+      this(userId, name, type, currency, icon, color, startingBalance, null);
+    }
+  }
 
   /** Describes mutable account fields and an optional starting-balance target. */
   public record UpdateAccountCommand(
@@ -223,7 +242,21 @@ public class AccountCommandService {
       Currency currency,
       String icon,
       String color,
-      BigDecimal startingBalance) {}
+      BigDecimal startingBalance,
+      AccountProvider provider) {
+
+    public UpdateAccountCommand(
+        UUID userId,
+        UUID accountId,
+        String name,
+        AccountType type,
+        Currency currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance) {
+      this(userId, accountId, name, type, currency, icon, color, startingBalance, null);
+    }
+  }
 
   /** Describes a request to reconcile one account to a target balance. */
   public record AdjustBalanceCommand(

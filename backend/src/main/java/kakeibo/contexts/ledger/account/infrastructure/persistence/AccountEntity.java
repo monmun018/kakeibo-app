@@ -1,6 +1,7 @@
 package kakeibo.contexts.ledger.account.infrastructure.persistence;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -8,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -57,4 +59,8 @@ public class AccountEntity {
 
   @Column(name = "updated_at", nullable = false)
   private OffsetDateTime updatedAt;
+
+  @Column(name = "provider_code")
+  @Convert(converter = AccountProviderConverter.class)
+  private AccountProvider provider;
 }

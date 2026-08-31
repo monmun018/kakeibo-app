@@ -16,4 +16,39 @@ public record TransactionSource(
     String dedupeKey,
     String rawPayloadJson,
     OffsetDateTime firstSeenAt,
-    OffsetDateTime lastSeenAt) {}
+    OffsetDateTime lastSeenAt,
+    Short providerCode,
+    String sourceDocumentRef,
+    Short sourceMode) {
+
+  public TransactionSource(
+      String sourceType,
+      String provider,
+      String providerAccountRef,
+      String providerTransactionId,
+      String providerPendingId,
+      UUID importSessionId,
+      String sourceFileHash,
+      String sourceRowHash,
+      String dedupeKey,
+      String rawPayloadJson,
+      OffsetDateTime firstSeenAt,
+      OffsetDateTime lastSeenAt) {
+    this(
+        sourceType,
+        provider,
+        providerAccountRef,
+        providerTransactionId,
+        providerPendingId,
+        importSessionId,
+        sourceFileHash,
+        sourceRowHash,
+        dedupeKey,
+        rawPayloadJson,
+        firstSeenAt,
+        lastSeenAt,
+        null,
+        null,
+        null);
+  }
+}

@@ -50,6 +50,7 @@ public class TransactionQueryService {
         entity.categoryId(),
         entity.counterpartyName(),
         entity.note(),
-        entity.postingStatus());
+        entity.postingStatus(),
+        entity.source());
   }
 }
