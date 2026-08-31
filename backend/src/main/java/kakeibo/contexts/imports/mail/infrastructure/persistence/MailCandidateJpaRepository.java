@@ -22,6 +22,56 @@ public interface MailCandidateJpaRepository extends JpaRepository<MailImportCand
       findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
           UUID userId, String provider, String providerMessageType, String providerTransactionId);
 
+  /**
+   * Atomically inserts a candidate record into the database, ignoring provider-event uniqueness
+   * conflicts via {@code ON CONFLICT DO NOTHING} to avoid triggering JDBC exception log noise.
+   *
+   * @return 1 if a new candidate was inserted, or 0 if a conflicting provider event already exists
+   */
+  @Modifying
+  @Query(
+      value =
+          """
+          INSERT INTO mail_import_candidates (
+              id, user_id, source_message_id, source_message_fingerprint,
+              provider, provider_message_type, provider_transaction_id,
+              amount, currency, occurred_at, transaction_date, merchant,
+              payment_method, funding_breakdown_json, note, posting_status,
+              status, confirmation_generation, version, created_at, updated_at
+          ) VALUES (
+              :id, :userId, :sourceMessageId, :fingerprint,
+              :provider, :providerMessageType, :providerTransactionId,
+              :amount, :currency, :occurredAt, :transactionDate, :merchant,
+              :paymentMethod, cast(:fundingBreakdownJson as jsonb), :note, :postingStatus,
+              :status, :confirmationGeneration, :version, :createdAt, :updatedAt
+          )
+          ON CONFLICT (user_id, provider, provider_message_type, provider_transaction_id)
+          DO NOTHING
+          """,
+      nativeQuery = true)
+  int insertOnConflictDoNothing(
+      @Param("id") UUID id,
+      @Param("userId") UUID userId,
+      @Param("sourceMessageId") UUID sourceMessageId,
+      @Param("fingerprint") String fingerprint,
+      @Param("provider") String provider,
+      @Param("providerMessageType") String providerMessageType,
+      @Param("providerTransactionId") String providerTransactionId,
+      @Param("amount") java.math.BigDecimal amount,
+      @Param("currency") String currency,
+      @Param("occurredAt") java.time.OffsetDateTime occurredAt,
+      @Param("transactionDate") java.time.LocalDate transactionDate,
+      @Param("merchant") String merchant,
+      @Param("paymentMethod") String paymentMethod,
+      @Param("fundingBreakdownJson") String fundingBreakdownJson,
+      @Param("note") String note,
+      @Param("postingStatus") String postingStatus,
+      @Param("status") String status,
+      @Param("confirmationGeneration") int confirmationGeneration,
+      @Param("version") long version,
+      @Param("createdAt") java.time.OffsetDateTime createdAt,
+      @Param("updatedAt") java.time.OffsetDateTime updatedAt);
+
   /** Performs the matching deletion transition once; redelivery subsequently affects zero rows. */
   @Modifying
   @Query(
