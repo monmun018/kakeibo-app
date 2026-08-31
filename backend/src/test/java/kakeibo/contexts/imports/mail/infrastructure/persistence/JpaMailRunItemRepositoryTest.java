@@ -28,7 +28,6 @@ import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
 import kakeibo.contexts.imports.mail.domain.run.ImportWindow;
 import kakeibo.platform.id.UuidGenerator;
-import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -134,8 +133,29 @@ class JpaMailRunItemRepositoryTest {
         .thenReturn(Optional.empty());
     when(messages.save(any(MailImportMessageEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    when(candidates.saveAndFlush(any(MailImportCandidateEntity.class)))
-        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(candidates.insertOnConflictDoNothing(
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(int.class),
+            any(long.class),
+            any(),
+            any()))
+        .thenReturn(1);
     when(uuidGenerator.generate()).thenReturn(EVENT_ID);
 
     Parsed parsed = createParsed();
@@ -147,7 +167,29 @@ class JpaMailRunItemRepositoryTest {
 
     // Step 3: Verify candidate saved and event appended atomically with exact payload
     assertThat(result).isEqualTo(RecordOutcomeResult.CREATED);
-    verify(candidates).saveAndFlush(any(MailImportCandidateEntity.class));
+    verify(candidates)
+        .insertOnConflictDoNothing(
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(int.class),
+            any(long.class),
+            any(),
+            any());
     verify(mailCandidateEvents)
         .append(
             argThat(
@@ -175,32 +217,71 @@ class JpaMailRunItemRepositoryTest {
             createParsed());
 
     assertThat(result).isEqualTo(RecordOutcomeResult.DUPLICATE);
-    verify(candidates, never()).saveAndFlush(any());
+    verify(candidates, never())
+        .insertOnConflictDoNothing(
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(int.class),
+            any(long.class),
+            any(),
+            any());
     verify(mailCandidateEvents, never()).append(any());
   }
 
   @Test
-  void providerEventUniqueConstraintRecoveryDoesNotEmitCandidateReadyEvent() {
+  void providerEventConflictOnNewMessageFingerprintUpdatesMessageOutcome() {
     ClaimedRunSlice slice = createSlice();
     MailImportRunEntity runEntity = createRunEntity();
     when(runs.findForFence(RUN_ID)).thenReturn(Optional.of(runEntity));
     when(items.existsByRunIdAndMessageFingerprint(RUN_ID, "fingerprint-123")).thenReturn(false);
     when(items.saveAndFlush(any(MailImportRunItemEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
+    when(items.save(any(MailImportRunItemEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
     when(messages.findByUserIdAndMessageFingerprint(USER_ID, "fingerprint-123"))
         .thenReturn(Optional.empty());
     when(messages.save(any(MailImportMessageEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
-    // Simulate unique constraint violation on provider event
-    ConstraintViolationException cve =
-        new ConstraintViolationException(
-            "duplicate provider event",
-            new java.sql.SQLException("duplicate key"),
-            "uq_mail_import_candidate_provider_event");
-    DataIntegrityViolationException dive =
-        new DataIntegrityViolationException("duplicate provider event", cve);
-    when(candidates.saveAndFlush(any(MailImportCandidateEntity.class))).thenThrow(dive);
+    // Simulate conflict: insertOnConflictDoNothing returns 0
+    when(candidates.insertOnConflictDoNothing(
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(int.class),
+            any(long.class),
+            any(),
+            any()))
+        .thenReturn(0);
 
     MailImportCandidateEntity existingCandidate = new MailImportCandidateEntity();
     existingCandidate.setStatus(CandidateStatus.PENDING_REVIEW.name());
@@ -218,6 +299,125 @@ class JpaMailRunItemRepositoryTest {
             createParsed());
 
     assertThat(result).isEqualTo(RecordOutcomeResult.RECORDED_DUPLICATE_EVENT);
+    verify(mailCandidateEvents, never()).append(any());
+    verify(items)
+        .save(argThat(item -> MessageOutcome.EXISTING_PENDING.name().equals(item.getOutcome())));
+    verify(messages, org.mockito.Mockito.times(2)).save(any(MailImportMessageEntity.class));
+  }
+
+  @Test
+  void providerEventConflictOnExistingMessageFingerprintPreservesOriginalMessageOutcome() {
+    ClaimedRunSlice slice = createSlice();
+    MailImportRunEntity runEntity = createRunEntity();
+    when(runs.findForFence(RUN_ID)).thenReturn(Optional.of(runEntity));
+    when(items.existsByRunIdAndMessageFingerprint(RUN_ID, "fingerprint-123")).thenReturn(false);
+    when(items.saveAndFlush(any(MailImportRunItemEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(items.save(any(MailImportRunItemEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    MailImportMessageEntity existingMessage = new MailImportMessageEntity();
+    existingMessage.setId(UUID.randomUUID());
+    existingMessage.setOutcome(MessageOutcome.CANDIDATE_CREATED.name());
+    when(messages.findByUserIdAndMessageFingerprint(USER_ID, "fingerprint-123"))
+        .thenReturn(Optional.of(existingMessage));
+
+    // Simulate conflict: insertOnConflictDoNothing returns 0
+    when(candidates.insertOnConflictDoNothing(
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(int.class),
+            any(long.class),
+            any(),
+            any()))
+        .thenReturn(0);
+
+    MailImportCandidateEntity existingCandidate = new MailImportCandidateEntity();
+    existingCandidate.setStatus(CandidateStatus.PENDING_REVIEW.name());
+    when(candidates.findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
+            USER_ID, "MERCARI", "PURCHASE", "tx-999"))
+        .thenReturn(Optional.of(existingCandidate));
+
+    RecordOutcomeResult result =
+        repository.recordOutcomeInNewTransaction(
+            slice,
+            "ext-msg-1",
+            "fingerprint-123",
+            MessageOutcome.CANDIDATE_CREATED,
+            null,
+            createParsed());
+
+    assertThat(result).isEqualTo(RecordOutcomeResult.RECORDED_DUPLICATE_EVENT);
+    verify(mailCandidateEvents, never()).append(any());
+    verify(items)
+        .save(argThat(item -> MessageOutcome.EXISTING_PENDING.name().equals(item.getOutcome())));
+    verify(messages, never()).save(any(MailImportMessageEntity.class));
+    assertThat(existingMessage.getOutcome()).isEqualTo(MessageOutcome.CANDIDATE_CREATED.name());
+  }
+
+  @Test
+  void unrelatedIntegrityViolationPropagatesWhenInsertThrows() {
+    ClaimedRunSlice slice = createSlice();
+    MailImportRunEntity runEntity = createRunEntity();
+    when(runs.findForFence(RUN_ID)).thenReturn(Optional.of(runEntity));
+    when(items.existsByRunIdAndMessageFingerprint(RUN_ID, "fingerprint-123")).thenReturn(false);
+    when(items.saveAndFlush(any(MailImportRunItemEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(messages.findByUserIdAndMessageFingerprint(USER_ID, "fingerprint-123"))
+        .thenReturn(Optional.empty());
+    when(messages.save(any(MailImportMessageEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    when(candidates.insertOnConflictDoNothing(
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(int.class),
+            any(long.class),
+            any(),
+            any()))
+        .thenThrow(new DataIntegrityViolationException("check constraint failed"));
+
+    assertThatThrownBy(
+            () ->
+                repository.recordOutcomeInNewTransaction(
+                    slice,
+                    "ext-msg-1",
+                    "fingerprint-123",
+                    MessageOutcome.CANDIDATE_CREATED,
+                    null,
+                    createParsed()))
+        .isInstanceOf(DataIntegrityViolationException.class);
+
     verify(mailCandidateEvents, never()).append(any());
   }
 
@@ -244,7 +444,29 @@ class JpaMailRunItemRepositoryTest {
             null);
 
     assertThat(result).isEqualTo(RecordOutcomeResult.CREATED);
-    verify(candidates, never()).saveAndFlush(any());
+    verify(candidates, never())
+        .insertOnConflictDoNothing(
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(int.class),
+            any(long.class),
+            any(),
+            any());
     verify(mailCandidateEvents, never()).append(any());
   }
 
@@ -265,7 +487,29 @@ class JpaMailRunItemRepositoryTest {
             createParsed());
 
     assertThat(result).isEqualTo(RecordOutcomeResult.STALE_FENCE);
-    verify(candidates, never()).saveAndFlush(any());
+    verify(candidates, never())
+        .insertOnConflictDoNothing(
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(int.class),
+            any(long.class),
+            any(),
+            any());
     verify(mailCandidateEvents, never()).append(any());
   }
 

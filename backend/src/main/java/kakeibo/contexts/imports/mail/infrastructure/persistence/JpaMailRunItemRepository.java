@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.MailRunItemRepository;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.MailCandidateEvents;
@@ -15,7 +16,6 @@ import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
 import kakeibo.platform.id.UuidGenerator;
-import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
@@ -28,8 +28,6 @@ import tools.jackson.databind.ObjectMapper;
 /** Creates at most one outcome per fenced run message and provider event. */
 @Component
 public class JpaMailRunItemRepository implements MailRunItemRepository {
-  private static final String PROVIDER_EVENT_UNIQUE_CONSTRAINT =
-      "uq_mail_import_candidate_provider_event";
   private final MailRunJpaRepository runs;
   private final MailRunItemJpaRepository items;
   private final MailMessageJpaRepository messages;
@@ -107,24 +105,10 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
       MessageOutcome outcome,
       String failureCode,
       Parsed parsedCandidate) {
-    try {
-      return requiresNew.execute(
-          ignored ->
-              recordFencedOutcome(
-                  slice, externalMessageId, fingerprint, outcome, failureCode, parsedCandidate));
-    } catch (DataIntegrityViolationException violation) {
-      if (parsedCandidate == null || !isProviderEventUniqueViolation(violation)) throw violation;
-      MessageOutcome duplicateOutcome =
-          duplicateOutcome(slice.userId(), parsedCandidate, violation);
-      RecordOutcomeResult recovery =
-          requiresNew.execute(
-              ignored ->
-                  recordFencedOutcome(
-                      slice, externalMessageId, fingerprint, duplicateOutcome, failureCode, null));
-      return recovery == RecordOutcomeResult.CREATED
-          ? RecordOutcomeResult.RECORDED_DUPLICATE_EVENT
-          : recovery;
-    }
+    return requiresNew.execute(
+        ignored ->
+            recordFencedOutcome(
+                slice, externalMessageId, fingerprint, outcome, failureCode, parsedCandidate));
   }
 
   /** Writes every successful per-message effect under one row lock and lease fence. */
@@ -135,15 +119,22 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
       MessageOutcome outcome,
       String failureCode,
       Parsed parsedCandidate) {
+    // Step 1: Validate active lease fence ownership and expiration
     Optional<MailImportRunEntity> run = runs.findForFence(slice.runId());
     if (run.isEmpty()
         || !slice.leaseOwner().equals(run.get().getLeaseOwner())
         || slice.leaseGeneration() != run.get().getLeaseGeneration()
         || run.get().getLeaseUntil() == null
-        || !run.get().getLeaseUntil().isAfter(OffsetDateTime.now(clock)))
+        || !run.get().getLeaseUntil().isAfter(OffsetDateTime.now(clock))) {
       return RecordOutcomeResult.STALE_FENCE;
-    if (items.existsByRunIdAndMessageFingerprint(slice.runId(), fingerprint))
+    }
+
+    // Step 2: Check run-level message fingerprint duplicate
+    if (items.existsByRunIdAndMessageFingerprint(slice.runId(), fingerprint)) {
       return RecordOutcomeResult.DUPLICATE;
+    }
+
+    // Step 3: Record run item under current run fence
     OffsetDateTime now = OffsetDateTime.now(clock);
     MailImportRunItemEntity item = new MailImportRunItemEntity();
     item.setId(UuidCreator.getTimeOrderedEpoch());
@@ -156,95 +147,131 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
     } catch (DataIntegrityViolationException duplicate) {
       return RecordOutcomeResult.DUPLICATE;
     }
-    MailImportMessageEntity message = new MailImportMessageEntity();
-    message.setId(UuidCreator.getTimeOrderedEpoch());
-    message.setUserId(slice.userId());
-    message.setExternalMessageId(externalMessageId);
-    message.setMessageFingerprint(fingerprint);
-    message.setInternalDate(now);
-    message.setNormalizedRecipientsJson("[]");
-    message.setAuthenticationEvidenceJson("{}");
-    message.setOutcome(outcome.name());
-    message.setFailureCode(failureCode);
-    message.setAuditExpiresAt(now.plusDays(90));
-    message.setCreatedAt(now);
-    MailImportMessageEntity persistedMessage =
-        messages
-            .findByUserIdAndMessageFingerprint(slice.userId(), fingerprint)
-            .orElseGet(() -> messages.save(message));
-    if (parsedCandidate != null)
-      saveCandidate(slice, persistedMessage, fingerprint, parsedCandidate, now);
+
+    // Step 4: Persist or find existing message audit entity
+    final int auditRetentionDays = 90; // 90-day retention window for message audit records
+    Optional<MailImportMessageEntity> existingMessage =
+        messages.findByUserIdAndMessageFingerprint(slice.userId(), fingerprint);
+    boolean isNewMessage = existingMessage.isEmpty();
+
+    MailImportMessageEntity messageEntity;
+    if (isNewMessage) {
+      MailImportMessageEntity newMessage = new MailImportMessageEntity();
+      newMessage.setId(UuidCreator.getTimeOrderedEpoch());
+      newMessage.setUserId(slice.userId());
+      newMessage.setExternalMessageId(externalMessageId);
+      newMessage.setMessageFingerprint(fingerprint);
+      newMessage.setInternalDate(now);
+      newMessage.setNormalizedRecipientsJson("[]");
+      newMessage.setAuthenticationEvidenceJson("{}");
+      newMessage.setOutcome(outcome.name());
+      newMessage.setFailureCode(failureCode);
+      newMessage.setAuditExpiresAt(now.plusDays(auditRetentionDays));
+      newMessage.setCreatedAt(now);
+      messageEntity = messages.save(newMessage);
+    } else {
+      messageEntity = existingMessage.get();
+    }
+
+    // Step 5: Save candidate with atomic conflict resolution or return created result
+    if (parsedCandidate != null) {
+      return saveCandidateOrRecordDuplicate(
+          slice, item, messageEntity, isNewMessage, fingerprint, parsedCandidate, now);
+    }
     return RecordOutcomeResult.CREATED;
   }
 
-  /** Maps only a verified provider-event conflict; unrelated integrity failures remain visible. */
-  private MessageOutcome duplicateOutcome(
-      java.util.UUID userId, Parsed parsedCandidate, DataIntegrityViolationException violation) {
-    return candidates
-        .findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
-            userId,
-            parsedCandidate.provider(),
-            parsedCandidate.providerMessageType(),
-            parsedCandidate.providerTransactionId())
-        .map(
-            candidate ->
-                switch (CandidateStatus.valueOf(candidate.getStatus())) {
-                  case PENDING_REVIEW -> MessageOutcome.EXISTING_PENDING;
-                  case DEFERRED -> MessageOutcome.EXISTING_DEFERRED;
-                  case CONFIRMED -> MessageOutcome.DUPLICATE_CONFIRMED;
-                  case DISCARDED -> MessageOutcome.DISCARDED_RECENTLY;
-                })
-        .orElseThrow(() -> violation);
-  }
-
-  /** Accepts recovery only when PostgreSQL identifies the dedicated provider-event constraint. */
-  private static boolean isProviderEventUniqueViolation(DataIntegrityViolationException violation) {
-    Throwable cause = violation;
-    while (cause != null) {
-      if (cause instanceof ConstraintViolationException constraintViolation)
-        return PROVIDER_EVENT_UNIQUE_CONSTRAINT.equals(constraintViolation.getConstraintName());
-      cause = cause.getCause();
-    }
-    return false;
-  }
-
-  /** Maps parsed provider data, saves the candidate, and appends a ready-for-review domain fact. */
-  private void saveCandidate(
+  /**
+   * Attempts to insert a candidate atomically with conflict handling.
+   *
+   * @return {@link RecordOutcomeResult#CREATED} if newly inserted, or {@link
+   *     RecordOutcomeResult#RECORDED_DUPLICATE_EVENT} if duplicate
+   */
+  private RecordOutcomeResult saveCandidateOrRecordDuplicate(
       ClaimedRunSlice slice,
+      MailImportRunItemEntity item,
       MailImportMessageEntity message,
+      boolean isNewMessage,
       String fingerprint,
       Parsed parsed,
       OffsetDateTime now) {
-    // Step 1: Instantiate candidate aggregate with default PENDING_REVIEW state
-    MailImportCandidateEntity candidate = new MailImportCandidateEntity();
-    candidate.setId(UuidCreator.getTimeOrderedEpoch());
-    candidate.setUserId(slice.userId());
-    candidate.setSourceMessageId(message.getId());
-    candidate.setSourceMessageFingerprint(fingerprint);
-    candidate.setProvider(parsed.provider());
-    candidate.setProviderMessageType(parsed.providerMessageType());
-    candidate.setProviderTransactionId(parsed.providerTransactionId());
-    candidate.setAmount(parsed.amount());
-    candidate.setCurrency(parsed.currency().getCurrencyCode());
-    candidate.setOccurredAt(parsed.occurredAt());
-    candidate.setTransactionDate(parsed.transactionDate());
-    candidate.setMerchant(parsed.merchant());
-    candidate.setPaymentMethod(parsed.paymentMethod());
-    candidate.setFundingBreakdownJson(writeFundingBreakdown(parsed));
-    candidate.setNote(parsed.note());
-    candidate.setPostingStatus(parsed.postingStatus());
-    candidate.setStatus(CandidateStatus.PENDING_REVIEW.name());
-    candidate.setConfirmationGeneration(1);
-    candidate.setCreatedAt(now);
-    candidate.setUpdatedAt(now);
+    // Step 1: Generate candidate ID and serialize funding breakdown
+    UUID candidateId = UuidCreator.getTimeOrderedEpoch();
+    String fundingBreakdownJson = writeFundingBreakdown(parsed);
 
-    // Step 2: Flush candidate to enforce provider event uniqueness inside the transaction
-    MailImportCandidateEntity saved = candidates.saveAndFlush(candidate);
+    // Step 2: Atomic insert with conflict target (user_id, provider, provider_message_type,
+    // provider_transaction_id)
+    final int initialConfirmationGeneration =
+        1; // Default confirmation generation for new candidates
+    final long initialVersion = 0L; // Default version for new candidate aggregate
+    int insertedCount =
+        candidates.insertOnConflictDoNothing(
+            candidateId,
+            slice.userId(),
+            message.getId(),
+            fingerprint,
+            parsed.provider(),
+            parsed.providerMessageType(),
+            parsed.providerTransactionId(),
+            parsed.amount(),
+            parsed.currency().getCurrencyCode(),
+            parsed.occurredAt(),
+            parsed.transactionDate(),
+            parsed.merchant(),
+            parsed.paymentMethod(),
+            fundingBreakdownJson,
+            parsed.note(),
+            parsed.postingStatus(),
+            CandidateStatus.PENDING_REVIEW.name(),
+            initialConfirmationGeneration,
+            initialVersion,
+            now,
+            now);
 
-    // Step 3: Append candidate ready domain fact atomically in the same transaction
-    mailCandidateEvents.append(
-        new MailImportCandidateReadyV1(
-            uuidGenerator.generate(), slice.userId(), saved.getId(), now));
+    if (insertedCount > 0) {
+      // Step 3: Candidate newly inserted - emit domain event atomically
+      mailCandidateEvents.append(
+          new MailImportCandidateReadyV1(
+              uuidGenerator.generate(), slice.userId(), candidateId, now));
+      return RecordOutcomeResult.CREATED;
+    }
+
+    // Step 4: Duplicate provider event detected without Hibernate error noise - query existing
+    // candidate to determine duplicate audit outcome
+    MailImportCandidateEntity existingCandidate =
+        candidates
+            .findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
+                slice.userId(),
+                parsed.provider(),
+                parsed.providerMessageType(),
+                parsed.providerTransactionId())
+            .orElseThrow(
+                () ->
+                    new IllegalStateException(
+                        "Candidate conflict detected but existing candidate record could not be loaded"));
+
+    MessageOutcome duplicateOutcome =
+        mapCandidateStatusToOutcome(CandidateStatus.valueOf(existingCandidate.getStatus()));
+
+    // Step 5: Update run-item and (if newly created) message audit outcomes to the duplicate status
+    item.setOutcome(duplicateOutcome.name());
+    items.save(item);
+    if (isNewMessage) {
+      message.setOutcome(duplicateOutcome.name());
+      messages.save(message);
+    }
+
+    return RecordOutcomeResult.RECORDED_DUPLICATE_EVENT;
+  }
+
+  /** Maps the existing candidate's domain status to the corresponding message duplicate outcome. */
+  private static MessageOutcome mapCandidateStatusToOutcome(CandidateStatus status) {
+    return switch (status) {
+      case PENDING_REVIEW -> MessageOutcome.EXISTING_PENDING;
+      case DEFERRED -> MessageOutcome.EXISTING_DEFERRED;
+      case CONFIRMED -> MessageOutcome.DUPLICATE_CONFIRMED;
+      case DISCARDED -> MessageOutcome.DISCARDED_RECENTLY;
+    };
   }
 
   private String writeFundingBreakdown(Parsed parsed) {
