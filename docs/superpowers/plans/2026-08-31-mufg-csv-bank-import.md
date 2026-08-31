@@ -38,29 +38,29 @@
 
 **Interfaces:** `AccountProvider` exposes explicit code/key/allowed type/currency metadata; account commands accept nullable `providerCode`; transaction source views expose `providerCode`, `providerKey`, `sourceMode`, and `resetAvailable`.
 
-- [ ] Write failing tests for MUFG code 101, JPY/BANK validation, converter rejection of unknown codes, catalog metadata, source-mode persistence, and partial unique source-document reference.
-- [ ] Run the focused Gradle tests and confirm failure is caused by missing provider/source behavior.
-- [ ] Add the enum/converter, migration, entity fields, validation, and catalog projection with constructor injection and Javadocs.
-- [ ] Run focused tests, then existing account and transaction tests.
-- [ ] Commit `feat(imports): add bank provider and source metadata foundation`.
+- [x] Write failing tests for MUFG code 101, JPY/BANK validation, converter rejection of unknown codes, catalog metadata, source-mode persistence, and partial unique source-document reference.
+- [x] Run the focused Gradle tests and confirm failure is caused by missing provider/source behavior.
+- [x] Add the enum/converter, migration, entity fields, validation, and catalog projection with constructor injection and Javadocs.
+- [x] Run focused tests, then existing account and transaction tests.
+- [x] Commit `feat(imports): add bank provider and source metadata foundation`.
 
 ### Task 2: MUFG canonical model, hashing, and CP932 parser
 
 **Files:**
 - Create: `backend/src/main/java/kakeibo/contexts/imports/domain/mufg/MufgCsvRow.java`
 - Create: `backend/src/main/java/kakeibo/contexts/imports/domain/mufg/MufgCsvPreviewItem.java`
-- Create: `backend/src/main/java/kakeibo/contexts/imports/domain/mufg/MufgSourceCanonicalizer.java`
+- Create: `backend/src/main/java/kakeibo/contexts/imports/domain/mufg/MufgSourceNormalizer.java`
 - Create: `backend/src/main/java/kakeibo/contexts/imports/infrastructure/csv/mufg/MufgCsvParser.java`
 - Create: `backend/src/main/java/kakeibo/contexts/imports/infrastructure/csv/mufg/MufgCsvParseException.java`
 - Test: `backend/src/test/java/kakeibo/contexts/imports/infrastructure/csv/mufg/MufgCsvParserTest.java` and canonicalizer tests with anonymized fixtures
 
 **Interfaces:** `MufgCsvParser.parse(byte[])` returns ordered rows/warnings; canonicalizer returns versioned canonical JSON, SHA-256 row hash, and namespace document ID from user/account/provider; parser has no rule or persistence dependency.
 
-- [ ] Add failing tests for BOM/CP932, quoted commas, exact headers, non-zero-padded dates, amount direction, both/neither amount, direction mismatch, balance continuity, funds warnings, memo exclusion, normalization, and hash stability.
-- [ ] Run the parser tests and verify the expected red failures.
-- [ ] Implement minimal parser/canonicalizer using standard CSV handling already present or a narrowly scoped dependency; reject unsupported profile/rows with stable error codes.
-- [ ] Run parser tests and Spotless; preserve raw display values only in source payload while hashing canonical normalized values.
-- [ ] Commit `feat(imports): add MUFG CP932 parser and source identity`.
+- [x] Add failing tests for BOM/CP932, quoted commas, exact headers, non-zero-padded dates, amount direction, both/neither amount, direction mismatch, balance continuity, funds warnings, memo exclusion, normalization, and hash stability.
+- [x] Run the parser tests and verify the expected red failures.
+- [x] Implement minimal parser/canonicalizer using standard CSV handling already present or a narrowly scoped dependency; reject unsupported profile/rows with stable error codes.
+- [x] Run parser tests and Spotless; preserve raw display values only in source payload while hashing canonical normalized values.
+- [x] Commit `feat(imports): add MUFG CP932 parser and source identity`.
 
 ### Task 3: Configurable rule DSL and provider catalog/rule APIs
 
@@ -74,11 +74,11 @@
 
 **Interfaces:** Conditions are a bounded JSONB DSL over `summary`/`details` with whitelisted operators and bounded depth/value sizes; actions support category and transfer suggestions with `AUTO`/`SUGGEST`, priority, provider/account references, and ownership validation.
 
-- [ ] Write failing tests for NFKC/case/whitespace normalization, all/any/not, operator/depth limits, account-specific precedence, first valid action per kind, ownership/type validation, template copying, and no parser keyword special cases.
-- [ ] Run focused tests to confirm red.
-- [ ] Implement immutable rule evaluation and persistence; return stable `RULE_CONDITION_INVALID`/`RULE_REFERENCE_INVALID` errors and provider catalog from enum metadata.
-- [ ] Run focused and existing import tests; verify category/target deletion behavior is `SET NULL`.
-- [ ] Commit `feat(imports): add configurable bank import rules`.
+- [x] Write failing tests for NFKC/case/whitespace normalization, all/any/not, operator/depth limits, account-specific precedence, first valid action per kind, ownership/type validation, template copying, and no parser keyword special cases.
+- [x] Run focused tests to confirm red.
+- [x] Implement immutable rule evaluation and persistence; return stable `RULE_CONDITION_INVALID`/`RULE_REFERENCE_INVALID` errors and provider catalog from enum metadata.
+- [x] Run focused and existing import tests; verify category/target deletion behavior is `SET NULL`.
+- [x] Commit `feat(imports): add configurable bank import rules`.
 
 ### Task 4: Mongo source registry and reservation/reconciliation protocol
 
@@ -90,11 +90,11 @@
 
 **Interfaces:** The port supports preview lookup without reservation, bulk reservation by `reservationOwner`, compare-and-set release/finalize, source payload load for reset, and ownership-scoped purge. It must report `RESERVED_BY_THIS_COMMAND`, `COMMITTED_DUPLICATE`, and `RESERVED_BY_OTHER_COMMAND` distinctly.
 
-- [ ] Write failing tests for deterministic IDs, immutable payload, concurrent unique reservation, partial bulk results, same-owner retry, foreign live lease, valid transitions, stale batch recovery/release, partial-ledger incident, purge, and index initialization.
-- [ ] Run tests and confirm red without Mongo behavior.
-- [ ] Implement the port/adapter with explicit indexes and configurable lease; never use read-then-insert as the concurrency guard.
-- [ ] Run Mongo tests and existing Spring tests; verify Mongo outage maps to `SOURCE_REGISTRY_UNAVAILABLE`.
-- [ ] Commit `feat(imports): add Mongo bank source registry`.
+- [x] Write failing tests for deterministic IDs, immutable payload, concurrent unique reservation, partial bulk results, same-owner retry, foreign live lease, valid transitions, stale batch recovery/release, partial-ledger incident, purge, and index initialization.
+- [x] Run tests and confirm red without Mongo behavior.
+- [x] Implement the port/adapter with explicit indexes and configurable lease; never use read-then-insert as the concurrency guard.
+- [x] Run Mongo tests and existing Spring tests; verify Mongo outage maps to `SOURCE_REGISTRY_UNAVAILABLE`.
+- [x] Commit `feat(imports): add Mongo bank source registry`.
 
 ### Task 5: Preview/commit orchestration and transaction source behavior
 
@@ -107,11 +107,11 @@
 
 **Interfaces:** Preview accepts multipart `file/accountId/defaultMode`; commit accepts trusted preview ID, selected row IDs, dedupe strategy, enrichment/overrides, and idempotency key. Commit reserves the full eligible set, opens one PostgreSQL transaction, creates `mufg:<sourceDocumentId>` ledger idempotency keys, rebuilds affected snapshots, then finalizes Mongo.
 
-- [ ] Write failing tests proving preview has no ledger/source writes, account guard, trusted preview restoration, duplicate-at-end `ABORT`, duplicate `SKIP`, foreign reservation conflict, PostgreSQL rollback, finalization recovery, and retry idempotency.
-- [ ] Run focused integration tests and verify red.
-- [ ] Implement orchestration using existing canonical transaction application ports; never hold PostgreSQL transaction open across Mongo calls. Validate client-supplied mode/hash/proposal/ownership against preview/current state.
-- [ ] Add `POST /transactions/{id}/reset-from-source` and strict bank-field unlock confirmation; keep note/category/compatible transfer enrichment strict.
-- [ ] Run all backend tests, Spotless, and build; commit `feat(imports): implement MUFG preview commit and reset flow`.
+- [x] Write failing tests proving preview has no ledger/source writes, account guard, trusted preview restoration, duplicate-at-end `ABORT`, duplicate `SKIP`, foreign reservation conflict, PostgreSQL rollback, finalization recovery, and retry idempotency.
+- [x] Run focused integration tests and verify red.
+- [x] Implement orchestration using existing canonical transaction application ports; never hold PostgreSQL transaction open across Mongo calls. Validate client-supplied mode/hash/proposal/ownership against preview/current state.
+- [x] Add `POST /transactions/{id}/reset-from-source` and strict bank-field unlock confirmation; keep note/category/compatible transfer enrichment strict.
+- [x] Run all backend tests, Spotless, and build; commit `feat(imports): implement MUFG preview commit and reset flow`.
 
 ### Task 6: Frontend MUFG workflow, rules, provenance, and navigation
 
@@ -123,10 +123,10 @@
 
 **Interfaces:** Use existing BFF fetch conventions and notification provider. Desktop preview is a review table; mobile preview is cards. Strict rows have no bank-field editors, flexible rows do; reset/unlock confirmations and MUFG badge wording follow the design.
 
-- [ ] Write failing tests for no-account gate/prefilled CTA, account selector, upload/default strict mode, preview editors, rule suggestions, target-account CTA, badge visibility, unlock confirmation, reset notifications, BFF policy, and responsive review layout.
-- [ ] Run focused Vitest tests and verify red.
-- [ ] Implement pages/components with typed API models, provider catalog from backend, section-scoped errors, and transient notifications through `useNotification()`.
-- [ ] Run frontend lint/tests/build and commit `feat(frontend): add MUFG bank import workflow`.
+- [x] Write failing tests for no-account gate/prefilled CTA, account selector, upload/default strict mode, preview editors, rule suggestions, target-account CTA, badge visibility, unlock confirmation, reset notifications, BFF policy, and responsive review layout.
+- [x] Run focused Vitest tests and verify red.
+- [x] Implement pages/components with typed API models, provider catalog from backend, section-scoped errors, and transient notifications through `useNotification()`.
+- [x] Run frontend lint/tests/build and commit `feat(frontend): add MUFG bank import workflow`.
 
 ### Task 7: Operations, documentation, and release verification
 
@@ -135,12 +135,12 @@
 - Modify: relevant `docs/20_engineering`, `docs/30_operations`, and API docs
 - Test: compose config and full backend/frontend suites
 
-- [ ] Write failing configuration/contract checks for Mongo health, environment variables, readiness degradation, and authenticated production configuration where project test conventions permit.
-- [ ] Implement local/production Mongo service, named volume, healthcheck, timeout/lease settings, backup/retention notes, and non-sensitive structured logging/metrics.
-- [ ] Run the complete verification matrix:
+- [x] Write failing configuration/contract checks for Mongo health, environment variables, readiness degradation, and authenticated production configuration where project test conventions permit.
+- [x] Implement local/production Mongo service, named volume, healthcheck, timeout/lease settings, backup/retention notes, and non-sensitive structured logging/metrics.
+- [x] Run the complete verification matrix:
   `cd backend && ./gradlew spotlessCheck && ./gradlew test && ./gradlew build`;
   `cd frontend && npm install && npm run lint && npm test && npm run build`;
   `docker compose config -q`;
   `docker compose -f docker-compose.prod.yml config -q`.
-- [ ] Review the complete diff against the approved spec and commit `docs(operations): document MUFG import rollout`.
+- [x] Review the complete diff against the approved spec and commit `docs(operations): document MUFG import rollout`.
 
