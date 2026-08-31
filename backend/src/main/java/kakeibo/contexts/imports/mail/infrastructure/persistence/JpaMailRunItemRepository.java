@@ -135,27 +135,51 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
       MessageOutcome outcome,
       String failureCode,
       Parsed parsedCandidate) {
+    // Step 1: Validate active lease fence ownership and expiration
     Optional<MailImportRunEntity> run = runs.findForFence(slice.runId());
     if (run.isEmpty()
         || !slice.leaseOwner().equals(run.get().getLeaseOwner())
         || slice.leaseGeneration() != run.get().getLeaseGeneration()
         || run.get().getLeaseUntil() == null
-        || !run.get().getLeaseUntil().isAfter(OffsetDateTime.now(clock)))
+        || !run.get().getLeaseUntil().isAfter(OffsetDateTime.now(clock))) {
       return RecordOutcomeResult.STALE_FENCE;
-    if (items.existsByRunIdAndMessageFingerprint(slice.runId(), fingerprint))
+    }
+
+    // Step 2: Check run-level message fingerprint duplicate
+    if (items.existsByRunIdAndMessageFingerprint(slice.runId(), fingerprint)) {
       return RecordOutcomeResult.DUPLICATE;
+    }
+
+    // Step 3: Check provider event uniqueness pre-check to eliminate duplicate constraint log noise
+    Optional<MailImportCandidateEntity> existingCandidate =
+        parsedCandidate != null
+            ? candidates.findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
+                slice.userId(),
+                parsedCandidate.provider(),
+                parsedCandidate.providerMessageType(),
+                parsedCandidate.providerTransactionId())
+            : Optional.empty();
+
+    MessageOutcome effectiveOutcome =
+        existingCandidate.map(this::mapDuplicateOutcome).orElse(outcome);
+
     OffsetDateTime now = OffsetDateTime.now(clock);
+
+    // Step 4: Record run item
     MailImportRunItemEntity item = new MailImportRunItemEntity();
     item.setId(UuidCreator.getTimeOrderedEpoch());
     item.setRunId(slice.runId());
     item.setMessageFingerprint(fingerprint);
-    item.setOutcome(outcome.name());
+    item.setOutcome(effectiveOutcome.name());
     item.setCreatedAt(now);
     try {
       items.saveAndFlush(item);
     } catch (DataIntegrityViolationException duplicate) {
       return RecordOutcomeResult.DUPLICATE;
     }
+
+    // Step 5: Record message audit
+    final int auditRetentionDays = 90;
     MailImportMessageEntity message = new MailImportMessageEntity();
     message.setId(UuidCreator.getTimeOrderedEpoch());
     message.setUserId(slice.userId());
@@ -164,16 +188,25 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
     message.setInternalDate(now);
     message.setNormalizedRecipientsJson("[]");
     message.setAuthenticationEvidenceJson("{}");
-    message.setOutcome(outcome.name());
+    message.setOutcome(effectiveOutcome.name());
     message.setFailureCode(failureCode);
-    message.setAuditExpiresAt(now.plusDays(90));
+    message.setAuditExpiresAt(now.plusDays(auditRetentionDays));
     message.setCreatedAt(now);
     MailImportMessageEntity persistedMessage =
         messages
             .findByUserIdAndMessageFingerprint(slice.userId(), fingerprint)
             .orElseGet(() -> messages.save(message));
-    if (parsedCandidate != null)
+
+    // Step 6: If candidate already exists, record duplicate outcome without saving duplicate
+    // candidate
+    if (existingCandidate.isPresent()) {
+      return RecordOutcomeResult.RECORDED_DUPLICATE_EVENT;
+    }
+
+    // Step 7: Otherwise save new candidate and append domain event
+    if (parsedCandidate != null) {
       saveCandidate(slice, persistedMessage, fingerprint, parsedCandidate, now);
+    }
     return RecordOutcomeResult.CREATED;
   }
 
@@ -186,15 +219,21 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
             parsedCandidate.provider(),
             parsedCandidate.providerMessageType(),
             parsedCandidate.providerTransactionId())
-        .map(
-            candidate ->
-                switch (CandidateStatus.valueOf(candidate.getStatus())) {
-                  case PENDING_REVIEW -> MessageOutcome.EXISTING_PENDING;
-                  case DEFERRED -> MessageOutcome.EXISTING_DEFERRED;
-                  case CONFIRMED -> MessageOutcome.DUPLICATE_CONFIRMED;
-                  case DISCARDED -> MessageOutcome.DISCARDED_RECENTLY;
-                })
+        .map(this::mapDuplicateOutcome)
         .orElseThrow(() -> violation);
+  }
+
+  /**
+   * Maps an existing candidate aggregate review state to its corresponding auditable duplicate
+   * outcome.
+   */
+  private MessageOutcome mapDuplicateOutcome(MailImportCandidateEntity candidate) {
+    return switch (CandidateStatus.valueOf(candidate.getStatus())) {
+      case PENDING_REVIEW -> MessageOutcome.EXISTING_PENDING;
+      case DEFERRED -> MessageOutcome.EXISTING_DEFERRED;
+      case CONFIRMED -> MessageOutcome.DUPLICATE_CONFIRMED;
+      case DISCARDED -> MessageOutcome.DISCARDED_RECENTLY;
+    };
   }
 
   /** Accepts recovery only when PostgreSQL identifies the dedicated provider-event constraint. */

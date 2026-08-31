@@ -206,7 +206,7 @@ class JpaMailRunItemRepositoryTest {
     existingCandidate.setStatus(CandidateStatus.PENDING_REVIEW.name());
     when(candidates.findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
             USER_ID, "MERCARI", "PURCHASE", "tx-999"))
-        .thenReturn(Optional.of(existingCandidate));
+        .thenReturn(Optional.empty(), Optional.of(existingCandidate));
 
     RecordOutcomeResult result =
         repository.recordOutcomeInNewTransaction(
@@ -219,6 +219,44 @@ class JpaMailRunItemRepositoryTest {
 
     assertThat(result).isEqualTo(RecordOutcomeResult.RECORDED_DUPLICATE_EVENT);
     verify(mailCandidateEvents, never()).append(any());
+  }
+
+  @Test
+  void preCheckDetectsExistingCandidateAndSuppressesSaveAndEventPublication() {
+    ClaimedRunSlice slice = createSlice();
+    MailImportRunEntity runEntity = createRunEntity();
+    when(runs.findForFence(RUN_ID)).thenReturn(Optional.of(runEntity));
+    when(items.existsByRunIdAndMessageFingerprint(RUN_ID, "fingerprint-123")).thenReturn(false);
+    when(items.saveAndFlush(any(MailImportRunItemEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(messages.findByUserIdAndMessageFingerprint(USER_ID, "fingerprint-123"))
+        .thenReturn(Optional.empty());
+    when(messages.save(any(MailImportMessageEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    MailImportCandidateEntity existingCandidate = new MailImportCandidateEntity();
+    existingCandidate.setStatus(CandidateStatus.CONFIRMED.name());
+    when(candidates.findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
+            USER_ID, "MERCARI", "PURCHASE", "tx-999"))
+        .thenReturn(Optional.of(existingCandidate));
+
+    RecordOutcomeResult result =
+        repository.recordOutcomeInNewTransaction(
+            slice,
+            "ext-msg-1",
+            "fingerprint-123",
+            MessageOutcome.CANDIDATE_CREATED,
+            null,
+            createParsed());
+
+    assertThat(result).isEqualTo(RecordOutcomeResult.RECORDED_DUPLICATE_EVENT);
+    verify(candidates, never()).saveAndFlush(any());
+    verify(mailCandidateEvents, never()).append(any());
+    verify(items)
+        .saveAndFlush(
+            argThat(item -> item.getOutcome().equals(MessageOutcome.DUPLICATE_CONFIRMED.name())));
+    verify(messages)
+        .save(argThat(msg -> msg.getOutcome().equals(MessageOutcome.DUPLICATE_CONFIRMED.name())));
   }
 
   @Test
