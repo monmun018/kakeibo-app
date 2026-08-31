@@ -16,6 +16,8 @@ import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
 import kakeibo.platform.id.UuidGenerator;
 import org.hibernate.exception.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
@@ -28,6 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Creates at most one outcome per fenced run message and provider event. */
 @Component
 public class JpaMailRunItemRepository implements MailRunItemRepository {
+  private static final Logger log = LoggerFactory.getLogger(JpaMailRunItemRepository.class);
   private static final String PROVIDER_EVENT_UNIQUE_CONSTRAINT =
       "uq_mail_import_candidate_provider_event";
   private final MailRunJpaRepository runs;
@@ -200,6 +203,13 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
     // Step 6: If candidate already exists, record duplicate outcome without saving duplicate
     // candidate
     if (existingCandidate.isPresent()) {
+      log.debug(
+          "Suppressed duplicate candidate insert for userId={} provider={} providerMessageType={} providerTransactionId={} mappedOutcome={}",
+          slice.userId(),
+          parsedCandidate.provider(),
+          parsedCandidate.providerMessageType(),
+          parsedCandidate.providerTransactionId(),
+          effectiveOutcome);
       return RecordOutcomeResult.RECORDED_DUPLICATE_EVENT;
     }
 

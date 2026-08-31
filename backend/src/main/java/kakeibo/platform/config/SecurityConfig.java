@@ -86,6 +86,9 @@ public class SecurityConfig {
     return http.build();
   }
 
+  /**
+   * Provides the application-wide password encoder configured with the BCrypt hashing algorithm.
+   */
   @Bean
   public PasswordEncoder passwordEncoder() {
     return new BCryptPasswordEncoder();
