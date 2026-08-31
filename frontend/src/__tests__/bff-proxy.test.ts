@@ -98,6 +98,18 @@ describe("business BFF allowlist", () => {
     ["POST", ["notifications", "read-all"]],
     ["POST", ["notifications", "id", "dismiss"]],
     ["POST", ["notifications", "dismiss-all"]],
+    ["GET", ["account-providers"]],
+    ["POST", ["transactions", "id", "reset-from-source"]],
+    ["GET", ["banks", "mufg", "setup"]],
+    ["POST", ["banks", "mufg", "imports", "preview"]],
+    ["POST", ["banks", "mufg", "imports", "commit"]],
+    ["POST", ["banks", "mufg", "imports", "reset"]],
+    ["GET", ["banks", "mufg", "rules"]],
+    ["POST", ["banks", "mufg", "rules"]],
+    ["PATCH", ["banks", "mufg", "rules", "id"]],
+    ["POST", ["banks", "mufg", "rules", "id", "delete"]],
+    ["GET", ["banks", "mufg", "rule-templates"]],
+    ["POST", ["banks", "mufg", "rule-templates", "id", "enable"]],
   ])("allows %s /%s", (method, path) => expect(isAllowed(method, path)).toBe(true));
 
   it.each([

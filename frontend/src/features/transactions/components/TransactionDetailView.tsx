@@ -33,6 +33,8 @@ export type TransactionDetailViewProps = {
   onEdit?: (transaction: Transaction) => void;
   /** Callback triggered when the user explicitly requests deleting this transaction. */
   onDelete?: (transaction: Transaction) => void;
+  /** Callback triggered when the user requests resetting fields back to original bank source. */
+  onResetFromSource?: (transaction: Transaction) => void;
   /** Additional CSS classes for styling the container. */
   className?: string;
 };
@@ -77,6 +79,7 @@ export function TransactionDetailView({
   backLabel,
   onEdit,
   onDelete,
+  onResetFromSource,
   className,
 }: TransactionDetailViewProps) {
   const { t, lang } = useI18n();
@@ -267,6 +270,18 @@ export function TransactionDetailView({
             </div>
           ) : null}
 
+          {/* Source provenance (if present) */}
+          {transaction.source?.providerKey || transaction.source?.mode ? (
+            <div className="flex items-center justify-between px-4 py-3.5">
+              <span className="font-medium text-[var(--color-text-muted)]">
+                {t("transactions.source") || "Nguồn / 連携元"}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-md bg-[var(--color-primary-50)] px-2 py-0.5 text-xs font-semibold text-[var(--color-primary-800)] border border-[var(--color-primary-200)]">
+                {transaction.source.providerKey?.toUpperCase() || "BANK"} [{transaction.source.mode}]
+              </span>
+            </div>
+          ) : null}
+
           {/* Status (if present) */}
           {statusLabel ? (
             <div className="flex items-center justify-between px-4 py-3.5">
@@ -283,6 +298,16 @@ export function TransactionDetailView({
 
       {/* Explicit Actions Footer */}
       <div className="pt-4 border-t border-[var(--color-border-subtle)] flex items-center justify-end gap-3">
+        {transaction.source?.resetAvailable && onResetFromSource ? (
+          <button
+            type="button"
+            onClick={() => onResetFromSource(transaction)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-[12px] border border-[var(--color-warning-300)] bg-[var(--color-warning-50)] px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-[var(--color-warning-800)] shadow-xs transition hover:bg-[var(--color-warning-100)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          >
+            {t("transactions.buttons.resetFromSource") || "銀行明細から復元"}
+          </button>
+        ) : null}
+
         {onDelete ? (
           <button
             type="button"

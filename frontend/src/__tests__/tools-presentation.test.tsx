@@ -110,10 +110,10 @@ describe("Import and OCR presentation", () => {
     expect(source).not.toMatch(/border-(slate|rose)-|bg-(slate|blue|rose)-|text-(slate|sky|rose)-/);
   });
 
-  it("renders EntryCard icon before the title and description with solid CTA styling and 6 tools", () => {
+  it("renders EntryCard icon before the title and description with solid CTA styling and tools", () => {
     render(<ToolsLandingPage />);
     const headings = screen.getAllByRole("heading", { level: 2 });
-    expect(headings.length).toBe(6);
+    expect(headings.length).toBe(7);
 
     headings.forEach((heading) => {
       const topSection = heading.parentElement?.parentElement;
