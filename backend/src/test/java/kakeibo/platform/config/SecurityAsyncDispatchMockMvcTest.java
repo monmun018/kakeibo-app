@@ -99,7 +99,12 @@ class SecurityAsyncDispatchMockMvcTest {
 
     @Bean
     JwtService jwtService() {
-      return new JwtService("security-async-test-secret-at-least-32-chars", 3600, 604800);
+      final int accessTokenExpSeconds = 3600; // 1 hour token expiration
+      final int refreshTokenExpSeconds = 604800; // 7 days token expiration
+      return new JwtService(
+          "security-async-test-secret-at-least-32-chars",
+          accessTokenExpSeconds,
+          refreshTokenExpSeconds);
     }
 
     @Bean
@@ -108,9 +113,16 @@ class SecurityAsyncDispatchMockMvcTest {
     }
   }
 
+  /**
+   * Test controller providing a secured streaming response endpoint to exercise Spring Security
+   * async dispatch.
+   */
   @RestController
   static class TestStreamingController {
 
+    /**
+     * Streams test chunk data for authenticated users, validating the resolved security principal.
+     */
     @GetMapping("/test/stream")
     public ResponseEntity<StreamingResponseBody> stream(
         @AuthenticationPrincipal UserPrincipal principal) {
