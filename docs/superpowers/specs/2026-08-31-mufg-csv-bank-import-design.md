@@ -2,7 +2,7 @@
 
 ## Trạng thái
 
-Thiết kế này đã được thống nhất cho [GitHub issue #116](https://github.com/monmun018/kakeibo-app/issues/116) và implementation [sub-issue #123](https://github.com/monmun018/kakeibo-app/issues/123). Phạm vi là một chức năng riêng `Ngân hàng > MUFG` để import CSV của MUFG Direct vào ledger, giữ provenance có thể kiểm chứng, hỗ trợ rule do người dùng cấu hình và dùng MongoDB làm nguồn sự thật cho raw source cùng source dedupe.
+Thiết kế này đã được thống nhất cho [GitHub issue #116](https://github.com/monmun018/kakeibo-app/issues/116) và design [sub-issue #123](https://github.com/monmun018/kakeibo-app/issues/123). Phạm vi là một chức năng riêng `Ngân hàng > MUFG` để import CSV của MUFG Direct vào ledger, giữ provenance có thể kiểm chứng, hỗ trợ rule do người dùng cấu hình và dùng MongoDB làm nguồn sự thật cho raw source cùng source dedupe.
 
 PR chứa tài liệu này chỉ mô tả thiết kế. Production code, migration, Docker/Jenkins configuration và test được thực hiện ở các PR sau.
 
@@ -40,7 +40,7 @@ Các fixture đưa vào test phải được ẩn danh, không commit dữ liệ
 8. MongoDB là nguồn sự thật cho immutable source payload và source dedupe.
 9. PostgreSQL là nguồn sự thật cho account, rule configuration, canonical transaction và trạng thái source mode dùng khi đọc UI.
 10. Không lưu hoặc sử dụng `sourceFileHash`; không đưa memo, tên file hoặc source row number vào source payload/hash.
-11. MongoDB reservation kết hợp PostgreSQL idempotency giải quyết commit xuyên hai database.
+11. Toàn bộ selected source identities được reserve trong MongoDB trước một PostgreSQL batch transaction; idempotency và reconciliation giải quyết commit xuyên hai database.
 
 ## Mục tiêu
 
@@ -401,6 +401,7 @@ Collection: `bank_source_documents`.
   "hashVersion": 1,
   "sourceRowHash": "<sha256>",
   "status": "RESERVED",
+  "reservationOwner": "<commit command id>",
   "leaseUntil": "<instant>",
   "transactionId": null,
   "payload": {
@@ -418,7 +419,7 @@ Collection: `bank_source_documents`.
 }
 ```
 
-`payload`, `sourceRowHash`, account/provider identity, schema version và hash version là immutable. Operational envelope `status`, `leaseUntil`, `transactionId`, `committedAt` được phép thay đổi.
+`payload`, `sourceRowHash`, account/provider identity, schema version và hash version là immutable. Operational envelope `status`, `reservationOwner`, `leaseUntil`, `transactionId`, `committedAt` được phép thay đổi. `reservationOwner` cho phép retry của cùng commit tiếp tục reservation của chính nó và ngăn commit khác chiếm một reservation còn hiệu lực.
 
 ### Indexes
 
@@ -547,7 +548,7 @@ CREATE TABLE bank_import_rules (
     id UUID PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES users(id),
     provider_code SMALLINT NOT NULL,
-    source_account_id UUID NULL REFERENCES accounts(id),
+    source_account_id UUID NULL REFERENCES accounts(id) ON DELETE CASCADE,
     name VARCHAR(100) NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
     priority INTEGER NOT NULL DEFAULT 0,
@@ -563,6 +564,8 @@ CREATE TABLE bank_import_rules (
 ```
 
 `source_account_id=null` áp dụng cho mọi account cùng provider của user. Rule gắn source account cụ thể có precedence cao hơn provider-wide rule khi priority bằng nhau.
+
+Rule gắn `source_account_id` chỉ có ý nghĩa trong vòng đời account đó nên bị xóa cascade khi account bị permanent delete. Reference dùng làm suggestion không sở hữu account/category: `suggested_target_account_id` và `suggested_category_id` dùng `ON DELETE SET NULL` để rule còn tồn tại như một prompt chưa được cấu hình thay vì chặn account/category cleanup.
 
 Stable enum codes được quản lý trong Java, không dùng ordinal:
 
@@ -788,39 +791,68 @@ POST /transactions/{transactionId}/reset-from-source
 
 ## Cross-database commit protocol
 
-### Happy path cho mỗi row
+### Phase 1: reserve toàn bộ batch trong MongoDB
 
-1. Restore trusted row từ preview session.
-2. Recompute canonical payload, row hash và deterministic document ID.
-3. Insert Mongo document `RESERVED` với lease.
-4. Duplicate key được map theo dedupe strategy.
-5. Tạo PostgreSQL canonical transaction với `idempotencyKey = "mufg:" + sourceDocumentId`.
-6. Trong cùng PostgreSQL transaction, ghi `transaction_source_metadata` với source document ref/mode/provider code và áp dụng canonical account-balance effect.
-7. Commit PostgreSQL.
-8. Update Mongo reservation thành `COMMITTED` và gắn transaction ID.
-9. Rebuild reporting cho các ngày đã tạo theo behavior canonical hiện hữu, kể cả khi Mongo finalization đang chờ reconciliation.
+1. Restore và validate toàn bộ selected rows từ trusted preview session.
+2. Recompute canonical payload, row hash và deterministic document ID cho từng row.
+3. Tạo một stable `reservationOwner` từ commit command ID.
+4. Bulk-reserve mọi source document ID trước khi tạo transaction đầu tiên. Mỗi document insert/upsert vẫn dựa trên unique `_id`; partial bulk result phải được thu thập đầy đủ.
+5. Phân loại mỗi identity thành `RESERVED_BY_THIS_COMMAND`, `COMMITTED_DUPLICATE` hoặc `RESERVED_BY_OTHER_COMMAND`.
+6. Với `ABORT`, chỉ một committed duplicate hoặc foreign live reservation cũng làm dừng toàn batch. Không mở PostgreSQL transaction; mọi reservation vừa tạo bởi command này được chuyển về failed/releasable bằng compare-and-set trên `reservationOwner`.
+7. Với `SKIP`, committed duplicates bị loại khỏi eligible set. Foreign live reservation trả retryable conflict thay vì âm thầm skip một row chưa biết sẽ commit hay fail.
+8. Retry cùng command có thể tiếp tục reservation mang cùng `reservationOwner` và không tạo identity mới.
 
-Không giữ PostgreSQL transaction mở trong lúc chờ Mongo network call. Reservation xảy ra trước PostgreSQL transaction; finalization xảy ra sau commit.
+Phase này bảo đảm `ABORT` phát hiện duplicate, kể cả duplicate xuất hiện sau preview, trước khi ledger ghi row đầu tiên.
+
+### Phase 2: một PostgreSQL batch transaction
+
+Sau khi toàn bộ eligible source identities đã được reserve, mở đúng một PostgreSQL transaction cho batch:
+
+1. Tạo mọi canonical transaction eligible với `idempotencyKey = "mufg:" + sourceDocumentId`.
+2. Ghi `transaction_source_metadata` với source document ref/mode/provider code.
+3. Áp dụng mọi canonical account-balance effect.
+4. Ghi kết quả import session cần thiết.
+5. Rebuild monthly reporting snapshots cho toàn bộ affected dates.
+6. Commit một lần.
+
+Bất kỳ validation, persistence, balance hoặc snapshot failure nào rollback toàn bộ PostgreSQL batch. Vì snapshot rebuild nằm trong cùng transaction với ledger rows, service crash không thể để transaction đã commit nhưng monthly snapshot chưa rebuild.
+
+Nếu `SKIP` loại hết mọi row thì không cần mở PostgreSQL write transaction. `ABORT` giữ all-or-nothing semantics hiện có của PDF import đối với selected batch.
+
+### Phase 3: finalize MongoDB
+
+Sau PostgreSQL commit:
+
+1. Bulk-update các reservation thuộc `reservationOwner` thành `COMMITTED`.
+2. Gắn đúng PostgreSQL transaction ID cho từng source document.
+3. Nếu một hoặc nhiều finalization fail, response vẫn báo những ledger row đã tạo và đặt `sourceRecoveryPending=true`; reconciler hoàn tất operational envelope.
+
+Không giữ PostgreSQL transaction mở trong lúc chờ Mongo network call. Toàn bộ Mongo reservation xảy ra trước PostgreSQL transaction; Mongo finalization xảy ra sau PostgreSQL commit.
 
 ### Failure handling
 
-- Mongo unavailable trước reservation: không ghi PostgreSQL, trả lỗi retryable.
-- Mongo duplicate `COMMITTED`: skip hoặc abort theo request.
-- Mongo duplicate `RESERVED` còn lease: trả row busy/retryable, không ghi PostgreSQL.
-- PostgreSQL validation/commit fail sau reservation: best-effort chuyển reservation thành `FAILED`; reconciler cho phép cùng document được atomically re-reserve nếu ledger không tồn tại và payload/hash vẫn khớp.
-- Service chết sau PostgreSQL commit trước Mongo finalization: reservation còn raw payload; retry/reconciler tìm transaction bằng idempotency key và chuyển thành `COMMITTED`.
-- Mongo finalization fail sau PostgreSQL commit: HTTP trả row là created cùng `sourceRecoveryPending=true`, không tuyên bố ledger rollback; reconciliation hoàn tất trạng thái.
-- Retry commit cùng command/source document không tạo transaction thứ hai.
+- Mongo unavailable hoặc reservation phase không hoàn tất: không ghi PostgreSQL; best-effort release reservation thuộc command và trả lỗi retryable.
+- `ABORT` gặp committed duplicate ở bất kỳ vị trí nào: không row nào trong selected batch được ghi PostgreSQL.
+- `SKIP` gặp committed duplicate: loại row đó trước PostgreSQL batch transaction.
+- Mongo document `RESERVED` bởi command khác và còn lease: trả retryable conflict; không ghi partial PostgreSQL batch.
+- PostgreSQL validation/snapshot/commit fail sau reservation: rollback toàn bộ PostgreSQL batch; best-effort chuyển mọi reservation của command thành `FAILED`.
+- Service chết sau một số reservation nhưng trước PostgreSQL commit: reconciler không tìm thấy ledger idempotency keys và giải phóng toàn bộ stale reservation của command.
+- Service chết sau PostgreSQL commit trước Mongo finalization: reservation còn raw payload; retry/reconciler tìm transactions bằng deterministic idempotency keys rồi chuyển documents thành `COMMITTED`.
+- Mongo finalization fail sau PostgreSQL commit: HTTP trả rows là created cùng `sourceRecoveryPending=true`, không tuyên bố ledger rollback; reconciliation hoàn tất trạng thái.
+- Retry cùng command/source identities không tạo transaction thứ hai.
 
 ### Reconciliation
 
-Scheduled reconciliation xử lý reservation hết lease:
+Scheduled reconciliation xử lý reservation hết lease theo `reservationOwner`:
 
-1. tìm PostgreSQL transaction theo deterministic idempotency key;
-2. nếu có transaction/source link hợp lệ, finalize Mongo;
-3. nếu không có, đánh dấu failed/releasable theo retry policy;
-4. không xóa blind reservation chỉ dựa trên thời gian;
-5. metric hóa reserved age, recovered count, failed count và mismatch count.
+1. load toàn bộ stale reservation của command/batch;
+2. tìm PostgreSQL transactions theo deterministic idempotency keys;
+3. nếu toàn bộ expected ledger rows/source links tồn tại, finalize Mongo documents và gắn transaction IDs;
+4. nếu không ledger row nào tồn tại, đánh dấu batch failed/releasable;
+5. nếu chỉ một phần ledger rows tồn tại, báo integrity incident để operator repair; trạng thái này không được tạo bởi designed PostgreSQL batch transaction;
+6. không xóa blind reservation chỉ dựa trên thời gian;
+7. snapshot không cần reconciliation riêng vì được commit atomically cùng ledger batch;
+8. metric hóa reserved age, recovered count, failed count và mismatch count.
 
 ## Error contract
 
@@ -968,11 +1000,16 @@ Spring health/readiness:
 ### Mongo/source registry tests
 
 - Deterministic ID và unique reservation concurrency.
+- Bulk reservation thu thập partial Mongo result và chỉ giữ reservation thuộc đúng `reservationOwner`.
+- `ABORT` gặp duplicate ở cuối selected batch không tạo bất kỳ PostgreSQL transaction nào và release reservation đã tạo trước đó.
+- `SKIP` loại committed duplicates trước khi mở PostgreSQL batch transaction.
+- Foreign live reservation làm cả commit retryable thay vì tạo partial ledger batch.
 - Payload/hash immutable sau reservation.
 - Valid state transition reserved/committed/failed.
 - Retry cùng row không tạo document thứ hai.
-- Stale reservation recovery khi PostgreSQL transaction tồn tại.
-- Stale reservation release khi PostgreSQL transaction không tồn tại.
+- Stale batch recovery khi toàn bộ PostgreSQL transactions tồn tại.
+- Stale batch release khi không PostgreSQL transaction nào tồn tại.
+- Partial ledger presence được phát hiện như integrity incident.
 - Permanent purge theo user/account/transaction.
 - Index initializer contract.
 
@@ -989,7 +1026,10 @@ Mongo integration tests ưu tiên Testcontainers để chạy cùng behavior/ind
 - Reset khôi phục source facts, giữ enrichment và cập nhật balance/report.
 - Missing/mismatched Mongo source không gắn strict.
 - Idempotent retry qua failure points của dual-database protocol.
-- Duplicate SKIP/ABORT behavior.
+- Ledger rows, balance effects và monthly snapshots commit hoặc rollback cùng một PostgreSQL batch.
+- Account permanent delete cascade source-account-specific rules và không bị rule FK chặn.
+- Suggested target/category deletion set null đúng contract thay vì xóa provider-wide rule.
+- Duplicate SKIP/ABORT batch behavior.
 
 ### Frontend tests
 
@@ -1046,11 +1086,14 @@ Nếu rollout cần nhiều PR, mỗi PR phải giữ database/app backward comp
 - [ ] Memo, file name, file hash và source row number không nằm trong Mongo source payload/hash.
 - [ ] Source document payload/hash bất biến và operational state được reconciliation.
 - [ ] Concurrent/retried import của cùng source row không tạo transaction thứ hai.
+- [ ] `ABORT` reserve/validate toàn bộ selected source identities trước ledger write và không tạo partial batch khi gặp duplicate.
+- [ ] Ledger rows, balance effects và monthly snapshots commit atomically trong một PostgreSQL batch transaction.
 - [ ] Strict transaction khóa bank-controlled fields và hiển thị dấu MUFG.
 - [ ] Note/category/compatible transfer enrichment không làm mất strict.
 - [ ] Confirmed bank edit chuyển strict thành flexible atomically và bỏ dấu MUFG.
 - [ ] Reset đọc Mongo source, khôi phục source facts và đưa transaction về strict.
 - [ ] Transaction list/detail không N+1 query MongoDB để hiện provenance.
+- [ ] Permanent account deletion cascade source-account-specific rules; suggestion references không chặn cleanup.
 - [ ] Permanent deletion cleanup Mongo source theo retention policy.
 - [ ] Backend/frontend/integration tests bao phủ parser, rules, dedupe, recovery, mode và reset.
 - [ ] Local/production compose, health, backup và operational configuration cho Mongo được tài liệu hóa và kiểm tra.
