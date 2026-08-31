@@ -1,7 +1,7 @@
 "use client";
 
 import React, { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { ChevronDown, Eye, EyeOff } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, Globe } from "lucide-react";
 import { navigateToAuthenticatedApp } from "../../lib/bff-navigation";
 import { useI18n } from "../../components/i18n-provider";
 import type { Locale } from "../../i18n/translations";
@@ -392,7 +392,7 @@ export default function LoginPage() {
                 <h1 className="text-[clamp(34px,4vw,40px)] font-semibold leading-[1.04] tracking-[-0.03em] text-slate-900">
                   {mode === "login" ? t("auth.logIn") : t("auth.register")}
                 </h1>
-                <p className="mt-2 text-sm leading-6 text-slate-500">{authSubtitle}</p>
+                <p className="mt-2 min-h-[48px] text-sm leading-6 text-slate-500">{authSubtitle}</p>
               </header>
 
               <form ref={formRef} onSubmit={handleAuth} onKeyDown={handleFormKeyDown} className="space-y-4">
@@ -601,17 +601,21 @@ export default function LoginPage() {
             </div>
 
             <footer className="border-t border-slate-200 px-10 py-5">
-              <div className="flex flex-wrap items-center justify-center gap-3 text-[13px] text-slate-500">
-                <label htmlFor="login-language-select" className="font-semibold text-slate-700">
-                  {t("common.language")}:
+              <div className="flex items-center justify-center">
+                <label htmlFor="login-language-select" className="sr-only">
+                  {t("common.language")}
                 </label>
                 <div className="relative inline-flex items-center">
+                  <Globe
+                    className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-400"
+                    aria-hidden="true"
+                  />
                   <select
                     id="login-language-select"
                     value={lang}
                     onChange={(e) => setLang(e.target.value as Locale)}
                     aria-label={t("common.language")}
-                    className="cursor-pointer appearance-none rounded-xl border border-slate-300/70 bg-white py-1.5 pl-3.5 pr-8 text-[13px] font-medium text-slate-700 shadow-sm outline-none transition hover:border-slate-400 focus:border-[rgba(40,84,232,0.48)] focus:ring-2 focus:ring-[rgba(40,84,232,0.12)]"
+                    className="w-[156px] cursor-pointer appearance-none rounded-full border border-slate-300/80 bg-white py-2 pl-9.5 pr-8.5 text-[13px] font-medium text-slate-700 shadow-sm outline-none transition hover:border-slate-400 focus:border-[rgba(40,84,232,0.48)] focus:ring-2 focus:ring-[rgba(40,84,232,0.12)]"
                   >
                     {languageOptions.map((locale) => (
                       <option key={locale} value={locale}>
@@ -620,7 +624,7 @@ export default function LoginPage() {
                     ))}
                   </select>
                   <ChevronDown
-                    className="pointer-events-none absolute right-2.5 h-4 w-4 text-slate-400"
+                    className="pointer-events-none absolute right-3 h-4 w-4 text-slate-400"
                     aria-hidden="true"
                   />
                 </div>
