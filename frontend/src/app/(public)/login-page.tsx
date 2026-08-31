@@ -607,7 +607,7 @@ export default function LoginPage() {
                 </label>
                 <div className="relative inline-flex items-center">
                   <Globe
-                    className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400"
+                    className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-400"
                     aria-hidden="true"
                   />
                   <select
@@ -615,7 +615,7 @@ export default function LoginPage() {
                     value={lang}
                     onChange={(e) => setLang(e.target.value as Locale)}
                     aria-label={t("common.language")}
-                    className="w-[140px] cursor-pointer appearance-none rounded-xl border border-slate-300/70 bg-white py-1.5 pl-9 pr-8 text-[13px] font-medium text-slate-700 shadow-sm outline-none transition hover:border-slate-400 focus:border-[rgba(40,84,232,0.48)] focus:ring-2 focus:ring-[rgba(40,84,232,0.12)]"
+                    className="w-[156px] cursor-pointer appearance-none rounded-full border border-slate-300/80 bg-white py-2 pl-9.5 pr-8.5 text-[13px] font-medium text-slate-700 shadow-sm outline-none transition hover:border-slate-400 focus:border-[rgba(40,84,232,0.48)] focus:ring-2 focus:ring-[rgba(40,84,232,0.12)]"
                   >
                     {languageOptions.map((locale) => (
                       <option key={locale} value={locale}>
@@ -624,7 +624,7 @@ export default function LoginPage() {
                     ))}
                   </select>
                   <ChevronDown
-                    className="pointer-events-none absolute right-2.5 h-4 w-4 text-slate-400"
+                    className="pointer-events-none absolute right-3 h-4 w-4 text-slate-400"
                     aria-hidden="true"
                   />
                 </div>

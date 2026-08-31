@@ -494,7 +494,7 @@ describe("LoginPage", () => {
 
     const languageSelect = view.getByLabelText(/^language/i);
     expect(languageSelect).toHaveValue("en");
-    expect(languageSelect).toHaveClass("w-[140px]");
+    expect(languageSelect).toHaveClass("w-[156px]");
     expect(view.getByRole("heading", { name: "Log in" })).toBeInTheDocument();
 
     const subtitle = view.container.querySelector("header p");
