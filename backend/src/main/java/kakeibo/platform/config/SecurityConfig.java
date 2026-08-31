@@ -1,5 +1,6 @@
 package kakeibo.platform.config;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import kakeibo.api.error.ApiErrorResponse;
@@ -20,6 +21,10 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import tools.jackson.databind.ObjectMapper;
 
+/**
+ * Configures HTTP security filter chains, authentication entry points, authorization rules, and
+ * password encoders across the application.
+ */
 @Configuration
 public class SecurityConfig {
 
@@ -28,10 +33,15 @@ public class SecurityConfig {
   private final JwtAuthenticationFilter jwtAuthenticationFilter;
   private final ObjectMapper objectMapper = new ObjectMapper();
 
+  /** Constructs the security configuration with the required JWT authentication filter. */
   public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
     this.jwtAuthenticationFilter = jwtAuthenticationFilter;
   }
 
+  /**
+   * Builds the main security filter chain enforcing stateless JWT authentication and permitting
+   * internal async/error dispatches and public actuator/auth endpoints.
+   */
   @Bean
   public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
     http.csrf(csrf -> csrf.disable())
@@ -40,7 +50,9 @@ public class SecurityConfig {
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
             auth ->
-                auth.requestMatchers(
+                auth.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
+                    .permitAll()
+                    .requestMatchers(
                         "/auth/**",
                         "/internal/bff/auth/**",
                         "/v3/api-docs/**",
@@ -74,6 +86,9 @@ public class SecurityConfig {
     return http.build();
   }
 
+  /**
+   * Provides the application-wide password encoder configured with the BCrypt hashing algorithm.
+   */
   @Bean
   public PasswordEncoder passwordEncoder() {
     return new BCryptPasswordEncoder();
