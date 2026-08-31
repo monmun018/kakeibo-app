@@ -115,13 +115,19 @@ class MufgImportControllerTest {
 
     UUID txId = UUID.randomUUID();
     when(importService.commit(
-            eq(userId), eq(accountId), eq(BankSourceMode.STRICT), eq("token-123"), any()))
+            eq(userId),
+            eq(accountId),
+            eq(BankSourceMode.STRICT),
+            eq("token-123"),
+            any(),
+            eq("SKIP")))
         .thenReturn(new MufgCommitResult(1, 0, List.of(txId)));
 
     ResponseEntity<MufgCommitResponse> response = controller.commit(principal, request);
 
     assertThat(response.getBody()).isNotNull();
     assertThat(response.getBody().committedCount()).isEqualTo(1);
+    assertThat(response.getBody().sourceRecoveryPending()).isFalse();
     assertThat(response.getBody().transactionIds()).containsExactly(txId);
   }
 }

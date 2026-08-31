@@ -119,11 +119,19 @@ public class MufgImportController {
 
     MufgCommitResult result =
         importService.commit(
-            principal.id(), request.accountId(), mode, request.previewToken(), items);
+            principal.id(),
+            request.accountId(),
+            mode,
+            request.previewToken(),
+            items,
+            request.dedupeStrategy());
 
     return ResponseEntity.ok(
         new MufgCommitResponse(
-            result.committedCount(), result.skippedDuplicateCount(), result.transactionIds()));
+            result.committedCount(),
+            result.skippedDuplicateCount(),
+            result.sourceRecoveryPending(),
+            result.transactionIds()));
   }
 
   @PostMapping("/imports/reset")

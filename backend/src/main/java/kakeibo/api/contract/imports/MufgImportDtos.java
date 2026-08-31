@@ -32,7 +32,14 @@ public class MufgImportDtos {
       @NotBlank String previewToken,
       @NotNull UUID accountId,
       @NotBlank String sourceMode,
-      @NotNull List<MufgCommitItemDto> items) {}
+      @NotNull List<MufgCommitItemDto> items,
+      String dedupeStrategy) {
+
+    public MufgCommitRequest(
+        String previewToken, UUID accountId, String sourceMode, List<MufgCommitItemDto> items) {
+      this(previewToken, accountId, sourceMode, items, "SKIP");
+    }
+  }
 
   public record MufgCommitItemDto(
       String rowId,
@@ -44,7 +51,16 @@ public class MufgImportDtos {
       MufgCsvPreviewItem.BankFields bankFields) {}
 
   public record MufgCommitResponse(
-      int committedCount, int skippedDuplicateCount, List<UUID> transactionIds) {}
+      int committedCount,
+      int skippedDuplicateCount,
+      boolean sourceRecoveryPending,
+      List<UUID> transactionIds) {
+
+    public MufgCommitResponse(
+        int committedCount, int skippedDuplicateCount, List<UUID> transactionIds) {
+      this(committedCount, skippedDuplicateCount, false, transactionIds);
+    }
+  }
 
   public record MufgResetRequest(
       @NotNull UUID accountId, @NotNull UUID transactionId, @NotBlank String sourceDocumentRef) {}

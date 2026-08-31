@@ -111,10 +111,12 @@ export type MufgCommitRequest = {
   accountId: string;
   sourceMode: BankSourceMode;
   items: MufgCommitItemDto[];
+  dedupeStrategy?: "SKIP" | "ABORT";
 };
 
 export type MufgCommitResponse = {
   committedCount: number;
   skippedDuplicateCount: number;
+  sourceRecoveryPending: boolean;
   transactionIds: string[];
 };

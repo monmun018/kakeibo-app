@@ -114,6 +114,37 @@ class MongoBankSourceRegistryAdapterTest {
   }
 
   @Test
+  void reserveBatchThrowsIntegrityErrorWhenImmutableIdentityOrPayloadMismatchesOnRetry() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    short providerCode = 101;
+    String owner = "cmd-1";
+
+    SourceReservationItem itemOriginal =
+        new SourceReservationItem(
+            "doc-integrity", "hash-orig", Map.of("summary", "デビット", "amount", "1000"));
+    adapter.reserveBatch(userId, accountId, providerCode, owner, List.of(itemOriginal));
+
+    // Attempt with same docId but tampered payload
+    SourceReservationItem itemTampered =
+        new SourceReservationItem(
+            "doc-integrity", "hash-orig", Map.of("summary", "デビット", "amount", "99999"));
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                adapter.reserveBatch(userId, accountId, providerCode, owner, List.of(itemTampered)))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("SOURCE_INTEGRITY_ERROR");
+
+    // Attempt with same docId but wrong user
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                adapter.reserveBatch(
+                    UUID.randomUUID(), accountId, providerCode, owner, List.of(itemOriginal)))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("SOURCE_INTEGRITY_ERROR");
+  }
+
+  @Test
   void releaseBatchSetsStatusFailed() {
     UUID userId = UUID.randomUUID();
     UUID accountId = UUID.randomUUID();

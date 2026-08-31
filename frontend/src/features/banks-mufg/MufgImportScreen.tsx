@@ -31,6 +31,7 @@ export function MufgImportScreen() {
   const [setup, setSetup] = useState<MufgSetupResponse | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
   const [sourceMode, setSourceMode] = useState<BankSourceMode>("STRICT");
+  const [dedupeStrategy, setDedupeStrategy] = useState<"SKIP" | "ABORT">("SKIP");
   const [file, setFile] = useState<File | null>(null);
 
   const [loadingSetup, setLoadingSetup] = useState(true);
@@ -138,6 +139,7 @@ export function MufgImportScreen() {
         accountId: selectedAccountId,
         sourceMode,
         items: itemsToCommit,
+        dedupeStrategy,
       });
 
       setCommitResult(res);
@@ -166,6 +168,11 @@ export function MufgImportScreen() {
               {commitResult.committedCount} 件の明細を家計簿に登録しました。
               {commitResult.skippedDuplicateCount > 0 ? ` (${commitResult.skippedDuplicateCount} 件の重複明細をスキップ)` : ""}
             </p>
+            {commitResult.sourceRecoveryPending ? (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-sm text-amber-800">
+                台帳への登録は完了しましたが、MUFGソースの同期処理が保留中です。再インポートはせず、復旧処理の完了をお待ちください。
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
@@ -303,6 +310,21 @@ export function MufgImportScreen() {
                     <span className="text-[11px] leading-tight">確認ダイアログなしで自由編集が可能</span>
                   </button>
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="mufg-dedupe-strategy" className="text-xs font-bold text-[var(--color-text-strong)]">
+                  重複明細の処理
+                </label>
+                <select
+                  id="mufg-dedupe-strategy"
+                  value={dedupeStrategy}
+                  onChange={(e) => setDedupeStrategy(e.target.value as "SKIP" | "ABORT")}
+                  className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
+                >
+                  <option value="SKIP">重複をスキップして続行</option>
+                  <option value="ABORT">重複があれば全体を中止</option>
+                </select>
               </div>
 
               <Button

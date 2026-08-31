@@ -12,6 +12,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
@@ -96,40 +97,71 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
     for (SourceReservationItem item : items) {
       String docId = item.sourceDocumentId();
 
-      Document existing = collection.find(Filters.eq("_id", docId)).first();
-      if (existing == null) {
-        // Attempt insert
-        Document newDoc =
-            new Document("_id", docId)
-                .append("userId", userId.toString())
-                .append("accountId", accountId.toString())
-                .append("providerCode", (int) providerCode)
-                .append("schemaVersion", 1)
-                .append("hashVersion", 1)
-                .append("sourceRowHash", item.sourceRowHash())
-                .append("status", STATUS_RESERVED)
-                .append("reservationOwner", reservationOwner)
-                .append("leaseUntil", Date.from(leaseUntil))
-                .append("transactionId", null)
-                .append("payload", new Document(item.payload()))
-                .append("createdAt", Date.from(now))
-                .append("committedAt", null);
-        try {
-          collection.insertOne(newDoc);
-          reserved.add(docId);
-        } catch (MongoException e) {
-          // Concurrent race, re-check
-          existing = collection.find(Filters.eq("_id", docId)).first();
-          handleExistingDoc(
-              existing, reservationOwner, leaseUntil, reserved, committedDuplicates, busyConflicts);
+      Document newDoc =
+          new Document("_id", docId)
+              .append("userId", userId.toString())
+              .append("accountId", accountId.toString())
+              .append("providerCode", (int) providerCode)
+              .append("schemaVersion", 1)
+              .append("hashVersion", 1)
+              .append("sourceRowHash", item.sourceRowHash())
+              .append("status", STATUS_RESERVED)
+              .append("reservationOwner", reservationOwner)
+              .append("leaseUntil", Date.from(leaseUntil))
+              .append("transactionId", null)
+              .append("payload", new Document(item.payload()))
+              .append("createdAt", Date.from(now))
+              .append("committedAt", null);
+      try {
+        collection.insertOne(newDoc);
+        reserved.add(docId);
+      } catch (MongoException e) {
+        Document existing = collection.find(Filters.eq("_id", docId)).first();
+        if (existing == null) {
+          throw e;
         }
-      } else {
+        verifyImmutableDoc(existing, userId, accountId, providerCode, item);
         handleExistingDoc(
             existing, reservationOwner, leaseUntil, reserved, committedDuplicates, busyConflicts);
       }
     }
 
     return new BatchReservationResult(reserved, committedDuplicates, busyConflicts);
+  }
+
+  private void verifyImmutableDoc(
+      Document doc, UUID userId, UUID accountId, short providerCode, SourceReservationItem item) {
+    String docUserId = doc.getString("userId");
+    String docAccountId = doc.getString("accountId");
+    Integer docProvider = doc.getInteger("providerCode");
+    String docRowHash = doc.getString("sourceRowHash");
+    Document docPayload = doc.get("payload", Document.class);
+
+    if (!userId.toString().equals(docUserId)
+        || !accountId.toString().equals(docAccountId)
+        || docProvider == null
+        || docProvider != (int) providerCode
+        || !Objects.equals(item.sourceRowHash(), docRowHash)
+        || !isPayloadEqual(docPayload, item.payload())) {
+      throw new IllegalStateException(
+          "SOURCE_INTEGRITY_ERROR: Document "
+              + item.sourceDocumentId()
+              + " immutable identity or payload mismatch on retry/conflict");
+    }
+  }
+
+  private boolean isPayloadEqual(Document docPayload, Map<String, Object> itemPayload) {
+    if (docPayload == null && itemPayload == null) return true;
+    if (docPayload == null || itemPayload == null) return false;
+    if (docPayload.size() != itemPayload.size()) return false;
+    for (Map.Entry<String, Object> entry : itemPayload.entrySet()) {
+      Object expectedVal = entry.getValue();
+      Object actualVal = docPayload.get(entry.getKey());
+      if (!Objects.equals(Objects.toString(actualVal, ""), Objects.toString(expectedVal, ""))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private void handleExistingDoc(
@@ -153,24 +185,33 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
     } else if (STATUS_RESERVED.equals(status)) {
       if (reservationOwner.equals(currentOwner)) {
         // Same owner retry: renew lease
-        getCollection()
-            .updateOne(
-                Filters.and(
-                    Filters.eq("_id", docId), Filters.eq("reservationOwner", reservationOwner)),
-                Updates.set("leaseUntil", Date.from(leaseUntil)));
-        reserved.add(docId);
-      } else if (currentLease.isAfter(Instant.now())) {
-        // Foreign active reservation
-        busyConflicts.add(docId);
-      } else {
-        // Stale lease expired: take over reservation
         long modified =
             getCollection()
                 .updateOne(
                     Filters.and(
                         Filters.eq("_id", docId),
                         Filters.eq("status", STATUS_RESERVED),
-                        Filters.eq("reservationOwner", currentOwner)),
+                        Filters.eq("reservationOwner", reservationOwner)),
+                    Updates.set("leaseUntil", Date.from(leaseUntil)))
+                .getModifiedCount();
+        if (modified > 0) {
+          reserved.add(docId);
+        } else {
+          busyConflicts.add(docId);
+        }
+      } else if (currentLease.isAfter(Instant.now())) {
+        // Foreign active reservation
+        busyConflicts.add(docId);
+      } else {
+        // Stale lease expired: take over reservation atomically
+        long modified =
+            getCollection()
+                .updateOne(
+                    Filters.and(
+                        Filters.eq("_id", docId),
+                        Filters.eq("status", STATUS_RESERVED),
+                        Filters.eq("reservationOwner", currentOwner),
+                        Filters.lte("leaseUntil", Date.from(Instant.now()))),
                     Updates.combine(
                         Updates.set("reservationOwner", reservationOwner),
                         Updates.set("leaseUntil", Date.from(leaseUntil))))

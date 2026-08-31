@@ -1,5 +1,8 @@
 package kakeibo.contexts.imports.application.mufg;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -9,13 +12,17 @@ import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
@@ -38,20 +45,29 @@ import kakeibo.contexts.ledger.account.application.AccountQueryService.ListAccou
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
-import kakeibo.contexts.ledger.transaction.application.RecordEntryCommand;
+import kakeibo.contexts.ledger.category.domain.CategoryRepository;
 import kakeibo.contexts.ledger.transaction.application.RecordImportedTransactionCommand;
+import kakeibo.contexts.ledger.transaction.application.RecordTransferCommand;
+import kakeibo.contexts.ledger.transaction.application.TransactionCommandResult;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommandService;
 import kakeibo.contexts.ledger.transaction.domain.Money;
+import kakeibo.contexts.ledger.transaction.domain.PostingStatus;
 import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
+import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import kakeibo.sharedkernel.application.NotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class MufgImportService {
 
+  private static final Logger log = LoggerFactory.getLogger(MufgImportService.class);
   private static final short MUFG_PROVIDER_CODE = 101;
   private static final long PREVIEW_TOKEN_TTL_MINUTES = 30;
 
@@ -61,8 +77,13 @@ public class MufgImportService {
   private final BankImportRuleService ruleService;
   private final AccountRepository accounts;
   private final AccountQueryService accountQueries;
+  private final CategoryRepository categories;
   private final TransactionCommandService transactionCommandService;
+  private final TransactionSourceRepository transactionSources;
+  private final MonthlySnapshotCommandService monthlySnapshots;
+  private final TransactionTemplate transactionTemplate;
   private final byte[] tokenSecret;
+  private final ObjectMapper objectMapper;
 
   public MufgImportService(
       MufgCsvParser parser,
@@ -71,7 +92,11 @@ public class MufgImportService {
       BankImportRuleService ruleService,
       AccountRepository accounts,
       AccountQueryService accountQueries,
+      CategoryRepository categories,
       TransactionCommandService transactionCommandService,
+      TransactionSourceRepository transactionSources,
+      MonthlySnapshotCommandService monthlySnapshots,
+      PlatformTransactionManager transactionManager,
       @Value("${app.security.jwt.secret:dev-mufg-token-secret-change-me-32-bytes}")
           String tokenSecret) {
     this.parser = parser;
@@ -80,8 +105,13 @@ public class MufgImportService {
     this.ruleService = ruleService;
     this.accounts = accounts;
     this.accountQueries = accountQueries;
+    this.categories = categories;
     this.transactionCommandService = transactionCommandService;
+    this.transactionSources = transactionSources;
+    this.monthlySnapshots = monthlySnapshots;
+    this.transactionTemplate = new TransactionTemplate(transactionManager);
     this.tokenSecret = tokenSecret.getBytes(StandardCharsets.UTF_8);
+    this.objectMapper = new ObjectMapper();
   }
 
   public MufgSetupInfo getSetupInfo(UUID userId) {
@@ -119,6 +149,7 @@ public class MufgImportService {
         sourceRegistry.checkDuplicates(userId, accountId, MUFG_PROVIDER_CODE, docIds);
 
     List<MufgCsvPreviewItem> items = new ArrayList<>();
+    List<TrustedPreviewRow> trustedRows = new ArrayList<>();
     int duplicateCount = 0;
     int newCount = 0;
 
@@ -177,11 +208,30 @@ public class MufgImportService {
               matchedRuleNames,
               dupStatus,
               List.of()));
+
+      trustedRows.add(
+          new TrustedPreviewRow(
+              rowId,
+              rowHash,
+              row.txnDate().toString(),
+              row.summary(),
+              row.details(),
+              row.counterpartyName(),
+              row.amount().toPlainString(),
+              row.direction(),
+              row.runningBalance() != null ? row.runningBalance().toPlainString() : null,
+              row.paymentAmount() != null ? row.paymentAmount().toPlainString() : null,
+              row.depositAmount() != null ? row.depositAmount().toPlainString() : null,
+              row.fundsStatus(),
+              row.baseDirection(),
+              proposedType,
+              proposedCategoryId,
+              proposedTargetAccountId));
     }
 
     String previewId = UUID.randomUUID().toString();
     String previewToken =
-        generatePreviewToken(previewId, userId, accountId, sourceMode, rows.size());
+        generatePreviewToken(previewId, userId, accountId, sourceMode, rows.size(), trustedRows);
 
     return new MufgPreviewResult(
         previewId,
@@ -195,44 +245,84 @@ public class MufgImportService {
         parseResult.warnings());
   }
 
-  @Transactional
   public MufgCommitResult commit(
       UUID userId,
       UUID accountId,
       BankSourceMode sourceMode,
       String previewToken,
       List<MufgCommitItemRequest> items) {
+    return commit(userId, accountId, sourceMode, previewToken, items, "SKIP");
+  }
+
+  /** Commits selected preview rows with an explicit all-or-nothing duplicate policy. */
+  public MufgCommitResult commit(
+      UUID userId,
+      UUID accountId,
+      BankSourceMode sourceMode,
+      String previewToken,
+      List<MufgCommitItemRequest> items,
+      String dedupeStrategyValue) {
     WalletAccount account = requireMufgAccount(userId, accountId);
-    validatePreviewToken(previewToken, userId, accountId);
+    Map<String, TrustedPreviewRow> trustedByRowId =
+        validateAndRestorePreview(previewToken, userId, accountId, sourceMode);
+    DedupeStrategy dedupeStrategy = DedupeStrategy.from(dedupeStrategyValue);
 
     if (items == null || items.isEmpty()) {
-      return new MufgCommitResult(0, 0, List.of());
+      return new MufgCommitResult(0, 0, false, List.of());
+    }
+
+    Set<String> seenRowIds = new HashSet<>();
+    for (MufgCommitItemRequest item : items) {
+      if (!seenRowIds.add(item.rowId())) {
+        throw new IllegalArgumentException(
+            "DUPLICATE_COMMIT_ROW: Duplicate rowId in commit batch: " + item.rowId());
+      }
+    }
+
+    List<SourceReservationItem> reservationItems = new ArrayList<>();
+    Map<String, ValidatedCommitItem> trustedItemByDocId = new LinkedHashMap<>();
+
+    for (MufgCommitItemRequest item : items) {
+      TrustedPreviewRow trustedRow = trustedByRowId.get(item.rowId());
+      if (trustedRow == null) {
+        throw new IllegalArgumentException(
+            "UNKNOWN_ROW_ID: Row ID not found in preview: " + item.rowId());
+      }
+      if (!Objects.equals(item.sourceRowHash(), trustedRow.rowHash())) {
+        throw new IllegalArgumentException(
+            "SOURCE_INTEGRITY_ERROR: sourceRowHash does not match the signed preview state");
+      }
+
+      String docId =
+          canonicalizer.computeDocumentId(
+              userId, accountId, MUFG_PROVIDER_CODE, trustedRow.rowHash());
+
+      Map<String, Object> payload = new LinkedHashMap<>();
+      payload.put("date", trustedRow.txnDate());
+      payload.put("summary", trustedRow.summary());
+      payload.put("details", trustedRow.details());
+      payload.put("paymentAmount", trustedRow.paymentAmount());
+      payload.put("depositAmount", trustedRow.depositAmount());
+      payload.put("runningBalance", trustedRow.runningBalance());
+      payload.put("fundsStatus", trustedRow.fundsStatus());
+      payload.put("direction", trustedRow.direction());
+
+      reservationItems.add(new SourceReservationItem(docId, trustedRow.rowHash(), payload));
+      trustedItemByDocId.put(docId, new ValidatedCommitItem(trustedRow, item));
     }
 
     String reservationOwner = "mufg-commit-" + UUID.randomUUID();
 
-    List<SourceReservationItem> reservationItems = new ArrayList<>();
-    Map<String, MufgCommitItemRequest> itemByDocId = new LinkedHashMap<>();
-
-    for (MufgCommitItemRequest item : items) {
-      String docId =
-          canonicalizer.computeDocumentId(
-              userId, accountId, MUFG_PROVIDER_CODE, item.sourceRowHash());
-      Map<String, Object> payload =
-          Map.of(
-              "date", item.bankFields().txnDate().toString(),
-              "summary", Objects.toString(item.bankFields().summary(), ""),
-              "details", Objects.toString(item.bankFields().details(), ""),
-              "amount", item.bankFields().amount().toPlainString(),
-              "direction", Objects.toString(item.bankFields().direction(), ""),
-              "runningBalance", Objects.toString(item.bankFields().runningBalance(), ""));
-      reservationItems.add(new SourceReservationItem(docId, item.sourceRowHash(), payload));
-      itemByDocId.put(docId, item);
+    // Phase 1: Reserve batch in MongoDB (outside Postgres transaction)
+    BatchReservationResult resResult;
+    try {
+      resResult =
+          sourceRegistry.reserveBatch(
+              userId, accountId, MUFG_PROVIDER_CODE, reservationOwner, reservationItems);
+    } catch (RuntimeException e) {
+      sourceRegistry.releaseBatch(reservationOwner);
+      throw e;
     }
-
-    BatchReservationResult resResult =
-        sourceRegistry.reserveBatch(
-            userId, accountId, MUFG_PROVIDER_CODE, reservationOwner, reservationItems);
 
     if (!resResult.busyConflicts().isEmpty()) {
       sourceRegistry.releaseBatch(reservationOwner);
@@ -241,71 +331,159 @@ public class MufgImportService {
               + resResult.busyConflicts());
     }
 
-    List<UUID> transactionIds = new ArrayList<>();
-    Map<String, UUID> sourceDocIdToTxIdMap = new LinkedHashMap<>();
-
-    for (String docId : resResult.reserved()) {
-      MufgCommitItemRequest item = itemByDocId.get(docId);
-      if (item == null) continue;
-
-      String description =
-          item.notes() != null && !item.notes().isBlank()
-              ? item.notes()
-              : (item.bankFields().details() != null
-                  ? item.bankFields().details()
-                  : item.bankFields().summary());
-
-      UUID txId;
-      if ("transfer".equalsIgnoreCase(item.type()) && item.targetAccountId() != null) {
-        RecordEntryCommand cmd =
-            new RecordEntryCommand(
-                userId,
-                "mufg-transfer-" + docId,
-                accountId,
-                null,
-                TransactionType.TRANSFER,
-                item.bankFields().amount(),
-                account.currency(),
-                item.bankFields().txnDate(),
-                description);
-        txId = transactionCommandService.recordEntry(cmd).transactionId();
-      } else {
-        TransactionType txType =
-            "income".equalsIgnoreCase(item.type())
-                ? TransactionType.INCOME
-                : TransactionType.EXPENSE;
-        RecordImportedTransactionCommand cmd =
-            new RecordImportedTransactionCommand(
-                userId,
-                accountId,
-                item.categoryId(),
-                txType,
-                new Money(item.bankFields().amount(), account.currency()),
-                item.bankFields().txnDate(),
-                item.bankFields().counterpartyName(),
-                description,
-                kakeibo.contexts.ledger.transaction.domain.PostingStatus.POSTED,
-                false,
-                "mufg:" + docId,
-                OffsetDateTime.now(),
-                new TransactionSource(MUFG_PROVIDER_CODE, docId, sourceMode.code()));
-        txId = transactionCommandService.recordImportedTransaction(cmd);
-      }
-
-      transactionIds.add(txId);
-      sourceDocIdToTxIdMap.put(docId, txId);
+    if (dedupeStrategy == DedupeStrategy.ABORT && !resResult.committedDuplicates().isEmpty()) {
+      sourceRegistry.releaseBatch(reservationOwner);
+      throw new IllegalStateException(
+          "SOURCE_DUPLICATE: Selected batch contains already committed source rows: "
+              + resResult.committedDuplicates());
     }
 
-    sourceRegistry.finalizeBatch(reservationOwner, sourceDocIdToTxIdMap);
+    if (resResult.reserved().isEmpty()) {
+      return new MufgCommitResult(0, resResult.committedDuplicates().size(), false, List.of());
+    }
+
+    // Phase 2: PostgreSQL Batch Transaction
+    PostgresBatchResult batchResult;
+    try {
+      batchResult =
+          transactionTemplate.execute(
+              status -> {
+                List<UUID> txIds = new ArrayList<>();
+                Map<String, UUID> docIdToTxId = new LinkedHashMap<>();
+                Set<LocalDate> affectedDates = new HashSet<>();
+
+                for (String docId : resResult.reserved()) {
+                  ValidatedCommitItem valItem = trustedItemByDocId.get(docId);
+                  if (valItem == null) continue;
+                  TrustedPreviewRow trustedRow = valItem.trustedRow();
+                  MufgCommitItemRequest req = valItem.request();
+
+                  LocalDate trustedTxnDate = LocalDate.parse(trustedRow.txnDate());
+                  BigDecimal trustedAmount = new BigDecimal(trustedRow.amount());
+                  affectedDates.add(trustedTxnDate);
+
+                  String description =
+                      req.notes() != null && !req.notes().isBlank()
+                          ? req.notes()
+                          : (trustedRow.details() != null && !trustedRow.details().isBlank()
+                              ? trustedRow.details()
+                              : trustedRow.summary());
+
+                  UUID txId;
+                  if ("transfer".equalsIgnoreCase(req.type())) {
+                    if (req.targetAccountId() == null) {
+                      throw new IllegalArgumentException(
+                          "targetAccountId is required for transfer");
+                    }
+                    if (req.targetAccountId().equals(accountId)) {
+                      throw new IllegalArgumentException("Transfer accounts must be different");
+                    }
+                    WalletAccount targetAcc = accounts.requireOwned(userId, req.targetAccountId());
+                    if (targetAcc.currency() != account.currency()) {
+                      throw new IllegalArgumentException(
+                          "Transfer currency must match both accounts");
+                    }
+                    RecordTransferCommand cmd =
+                        new RecordTransferCommand(
+                            userId,
+                            "mufg-transfer-" + docId,
+                            accountId,
+                            targetAcc.id(),
+                            trustedAmount,
+                            trustedTxnDate,
+                            description);
+                    TransactionCommandResult cmdResult =
+                        transactionCommandService.recordTransfer(cmd);
+                    txId = cmdResult.transactionId();
+                    transactionSources.upsert(
+                        txId, new TransactionSource(MUFG_PROVIDER_CODE, docId, sourceMode.code()));
+                  } else {
+                    UUID catId = req.categoryId();
+                    if (catId != null) {
+                      categories
+                          .findOwned(userId, catId)
+                          .orElseThrow(
+                              () -> new NotFoundException("Category not found or not owned"));
+                    }
+                    TransactionType txType =
+                        "income".equalsIgnoreCase(req.type())
+                            ? TransactionType.INCOME
+                            : TransactionType.EXPENSE;
+                    RecordImportedTransactionCommand cmd =
+                        new RecordImportedTransactionCommand(
+                            userId,
+                            accountId,
+                            catId,
+                            txType,
+                            new Money(trustedAmount, account.currency()),
+                            trustedTxnDate,
+                            trustedRow.counterpartyName(),
+                            description,
+                            PostingStatus.POSTED,
+                            false,
+                            "mufg:" + docId,
+                            OffsetDateTime.now(),
+                            new TransactionSource(MUFG_PROVIDER_CODE, docId, sourceMode.code()));
+                    txId = transactionCommandService.recordImportedTransaction(cmd);
+                  }
+
+                  txIds.add(txId);
+                  docIdToTxId.put(docId, txId);
+                }
+
+                monthlySnapshots.rebuildMonths(userId, affectedDates);
+
+                return new PostgresBatchResult(txIds, docIdToTxId);
+              });
+    } catch (Exception e) {
+      sourceRegistry.releaseBatch(reservationOwner);
+      throw e;
+    }
+
+    if (batchResult == null) {
+      sourceRegistry.releaseBatch(reservationOwner);
+      throw new IllegalStateException("PostgreSQL batch transaction returned empty result");
+    }
+
+    // Phase 3: Finalize MongoDB (outside Postgres transaction)
+    boolean sourceRecoveryPending = false;
+    try {
+      int finalized = sourceRegistry.finalizeBatch(reservationOwner, batchResult.docIdToTxId());
+      if (finalized < batchResult.docIdToTxId().size()) {
+        sourceRecoveryPending = true;
+      }
+    } catch (Exception e) {
+      log.warn("Failed to finalize MongoDB batch for owner {}", reservationOwner, e);
+      sourceRecoveryPending = true;
+    }
 
     return new MufgCommitResult(
-        resResult.reserved().size(), resResult.committedDuplicates().size(), transactionIds);
+        batchResult.txIds().size(),
+        resResult.committedDuplicates().size(),
+        sourceRecoveryPending,
+        batchResult.txIds());
   }
 
-  @Transactional
   public MufgResetResult resetFromSource(
       UUID userId, UUID accountId, UUID transactionId, String sourceDocId) {
     requireMufgAccount(userId, accountId);
+
+    TransactionSource source =
+        transactionSources
+            .find(transactionId)
+            .filter(
+                candidate ->
+                    candidate.providerCode() != null
+                        && candidate.providerCode() == MUFG_PROVIDER_CODE
+                        && sourceDocId.equals(candidate.sourceDocumentRef()))
+            .orElseThrow(
+                () ->
+                    new NotFoundException(
+                        "SOURCE_INTEGRITY_ERROR: Transaction source does not match MUFG document"));
+    if (source.sourceMode() == null || source.sourceMode() != BankSourceMode.FLEXIBLE.code()) {
+      throw new IllegalArgumentException(
+          "SOURCE_RESET_NOT_ALLOWED: Only FLEXIBLE MUFG transactions can be reset");
+    }
 
     Optional<Map<String, Object>> payloadOpt =
         sourceRegistry.loadSourcePayload(userId, accountId, MUFG_PROVIDER_CODE, sourceDocId);
@@ -339,8 +517,10 @@ public class MufgImportService {
             : (rawDetails != null ? rawDetails : rawSummary);
 
     UUID resetId =
-        transactionCommandService.resetTransactionFromSource(
-            userId, transactionId, rawDate, rawAmount, rawCounterparty, rawDescription);
+        transactionTemplate.execute(
+            status ->
+                transactionCommandService.resetTransactionFromSource(
+                    userId, transactionId, rawDate, rawAmount, rawCounterparty, rawDescription));
 
     return new MufgResetResult(resetId, "Transaction restored from source statement");
   }
@@ -355,9 +535,15 @@ public class MufgImportService {
   }
 
   private String generatePreviewToken(
-      String previewId, UUID userId, UUID accountId, BankSourceMode sourceMode, int count) {
+      String previewId,
+      UUID userId,
+      UUID accountId,
+      BankSourceMode sourceMode,
+      int count,
+      List<TrustedPreviewRow> trustedRows) {
     long expiresAt =
         Instant.now().plus(PREVIEW_TOKEN_TTL_MINUTES, ChronoUnit.MINUTES).getEpochSecond();
+    String compressedPayload = compressTrustedRows(trustedRows);
     String payload =
         previewId
             + ":"
@@ -369,40 +555,87 @@ public class MufgImportService {
             + ":"
             + count
             + ":"
-            + expiresAt;
+            + expiresAt
+            + ":"
+            + compressedPayload;
     String signature = sign(payload);
     return Base64.getUrlEncoder()
         .withoutPadding()
         .encodeToString((payload + ":" + signature).getBytes(StandardCharsets.UTF_8));
   }
 
-  private void validatePreviewToken(String token, UUID userId, UUID accountId) {
+  private Map<String, TrustedPreviewRow> validateAndRestorePreview(
+      String token, UUID userId, UUID accountId, BankSourceMode sourceMode) {
     try {
       String decoded = new String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8);
-      String[] parts = decoded.split(":");
-      if (parts.length != 7) {
+      int lastColon = decoded.lastIndexOf(':');
+      if (lastColon <= 0) {
         throw new IllegalArgumentException("PREVIEW_TOKEN_INVALID: Malformed preview token");
       }
-      String payload =
-          parts[0] + ":" + parts[1] + ":" + parts[2] + ":" + parts[3] + ":" + parts[4] + ":"
-              + parts[5];
+      String payload = decoded.substring(0, lastColon);
+      String providedSig = decoded.substring(lastColon + 1);
       String expectedSig = sign(payload);
       if (!MessageDigest.isEqual(
           expectedSig.getBytes(StandardCharsets.UTF_8),
-          parts[6].getBytes(StandardCharsets.UTF_8))) {
+          providedSig.getBytes(StandardCharsets.UTF_8))) {
         throw new IllegalArgumentException("PREVIEW_TOKEN_INVALID: Token signature mismatch");
+      }
+      String[] parts = payload.split(":", 7);
+      if (parts.length != 7) {
+        throw new IllegalArgumentException("PREVIEW_TOKEN_INVALID: Malformed preview token parts");
       }
       if (!userId.toString().equals(parts[1]) || !accountId.toString().equals(parts[2])) {
         throw new IllegalArgumentException("PREVIEW_TOKEN_INVALID: Token subject mismatch");
+      }
+      if (!sourceMode.name().equals(parts[3])) {
+        throw new IllegalArgumentException("PREVIEW_TOKEN_INVALID: Token source mode mismatch");
       }
       long expiresAt = Long.parseLong(parts[5]);
       if (Instant.now().getEpochSecond() > expiresAt) {
         throw new IllegalArgumentException(
             "PREVIEW_TOKEN_EXPIRED: Preview session expired, please re-upload");
       }
+      List<TrustedPreviewRow> rows = decompressTrustedRows(parts[6]);
+      Map<String, TrustedPreviewRow> map = new LinkedHashMap<>();
+      for (TrustedPreviewRow r : rows) {
+        map.put(r.rowId(), r);
+      }
+      return map;
     } catch (Exception e) {
       if (e instanceof IllegalArgumentException iae) throw iae;
       throw new IllegalArgumentException("PREVIEW_TOKEN_INVALID: " + e.getMessage(), e);
+    }
+  }
+
+  private String compressTrustedRows(List<TrustedPreviewRow> rows) {
+    try {
+      byte[] jsonBytes = objectMapper.writeValueAsBytes(rows);
+      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+      try (GZIPOutputStream gzos = new GZIPOutputStream(baos)) {
+        gzos.write(jsonBytes);
+      }
+      return Base64.getUrlEncoder().withoutPadding().encodeToString(baos.toByteArray());
+    } catch (Exception e) {
+      throw new IllegalStateException("Could not compress preview state", e);
+    }
+  }
+
+  private List<TrustedPreviewRow> decompressTrustedRows(String compressedBase64) {
+    try {
+      byte[] compressedBytes = Base64.getUrlDecoder().decode(compressedBase64);
+      ByteArrayInputStream bais = new ByteArrayInputStream(compressedBytes);
+      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+      try (GZIPInputStream gzis = new GZIPInputStream(bais)) {
+        gzis.transferTo(baos);
+      }
+      return objectMapper.readValue(
+          baos.toByteArray(),
+          objectMapper
+              .getTypeFactory()
+              .constructCollectionType(List.class, TrustedPreviewRow.class));
+    } catch (Exception e) {
+      throw new IllegalArgumentException(
+          "PREVIEW_TOKEN_INVALID: Could not restore preview state", e);
     }
   }
 
@@ -431,4 +664,43 @@ public class MufgImportService {
       UUID targetAccountId,
       String notes,
       MufgCsvPreviewItem.BankFields bankFields) {}
+
+  public record TrustedPreviewRow(
+      String rowId,
+      String rowHash,
+      String txnDate,
+      String summary,
+      String details,
+      String counterpartyName,
+      String amount,
+      String direction,
+      String runningBalance,
+      String paymentAmount,
+      String depositAmount,
+      String fundsStatus,
+      String baseDirection,
+      String defaultType,
+      UUID defaultCategoryId,
+      UUID defaultTargetAccountId) {}
+
+  private record ValidatedCommitItem(TrustedPreviewRow trustedRow, MufgCommitItemRequest request) {}
+
+  private record PostgresBatchResult(List<UUID> txIds, Map<String, UUID> docIdToTxId) {}
+
+  private enum DedupeStrategy {
+    SKIP,
+    ABORT;
+
+    static DedupeStrategy from(String value) {
+      if (value == null || value.isBlank()) {
+        return SKIP;
+      }
+      try {
+        return valueOf(value.trim().toUpperCase(java.util.Locale.ROOT));
+      } catch (IllegalArgumentException e) {
+        throw new IllegalArgumentException(
+            "INVALID_DEDUPE_STRATEGY: Only SKIP or ABORT is supported", e);
+      }
+    }
+  }
 }
