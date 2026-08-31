@@ -143,4 +143,3 @@
   `docker compose config -q`;
   `docker compose -f docker-compose.prod.yml config -q`.
 - [x] Review the complete diff against the approved spec and commit `docs(operations): document MUFG import rollout`.
-
