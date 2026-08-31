@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
-import kakeibo.contexts.imports.application.rules.BankImportRuleApplicationService.RuleMatchResult;
+import kakeibo.contexts.imports.application.rules.BankImportRuleService.RuleMatchResult;
 import kakeibo.contexts.imports.domain.rules.BankImportRule;
 import kakeibo.contexts.imports.domain.rules.BankImportRuleRepository;
 import kakeibo.contexts.imports.domain.rules.RuleAction;
@@ -17,11 +17,10 @@ import kakeibo.contexts.imports.domain.rules.RuleApplicationMode;
 import kakeibo.contexts.imports.domain.rules.RuleCondition;
 import org.junit.jupiter.api.Test;
 
-class BankImportRuleApplicationServiceTest {
+class BankImportRuleServiceTest {
 
   private final BankImportRuleRepository rules = mock(BankImportRuleRepository.class);
-  private final BankImportRuleApplicationService service =
-      new BankImportRuleApplicationService(rules);
+  private final BankImportRuleService service = new BankImportRuleService(rules);
 
   @Test
   void matchRulesEvaluatesAccountSpecificBeforeProviderWideAndSelectsFirstActionPerKind() {

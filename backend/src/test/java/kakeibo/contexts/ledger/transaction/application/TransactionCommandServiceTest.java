@@ -3,6 +3,7 @@ package kakeibo.contexts.ledger.transaction.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -794,6 +795,154 @@ class TransactionCommandServiceTest {
         BigDecimal.ZERO,
         NOW,
         NOW);
+  }
+
+  @Test
+  void updateEntryThrowsWhenModifyingStrictBankImportFieldsWithoutConfirmUnlock() {
+    Dependencies dependencies = dependencies();
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "Bank ATM",
+            "Initial note",
+            PostingStatus.POSTED,
+            false,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 1)));
+
+    UpdateEntryCommand command =
+        new UpdateEntryCommand(
+            USER_ID,
+            "cmd-key",
+            TRANSACTION_ID,
+            ACCOUNT_ID,
+            null,
+            CATEGORY_ID,
+            TransactionType.EXPENSE,
+            new BigDecimal("2000"), // changed amount
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "Updated note",
+            false); // unlock not confirmed
+
+    assertThatThrownBy(() -> dependencies.service.updateEntry(command))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("SOURCE_FIELD_LOCKED");
+  }
+
+  @Test
+  void updateEntryDowngradesToFlexibleWhenModifyingStrictBankImportFieldsWithConfirmUnlock() {
+    Dependencies dependencies = dependencies();
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "Bank ATM",
+            "Initial note",
+            PostingStatus.POSTED,
+            false,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 1)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(dependencies.commandLog.record(any(), any(), any(), any(), any()))
+        .thenReturn(new TransactionCommandResult(TRANSACTION_ID, "cmd-key", NOW));
+
+    UpdateEntryCommand command =
+        new UpdateEntryCommand(
+            USER_ID,
+            "cmd-key",
+            TRANSACTION_ID,
+            ACCOUNT_ID,
+            null,
+            CATEGORY_ID,
+            TransactionType.EXPENSE,
+            new BigDecimal("2000"), // changed amount
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "Updated note",
+            true); // unlock confirmed!
+
+    TransactionCommandResult result = dependencies.service.updateEntry(command);
+    assertThat(result.transactionId()).isEqualTo(TRANSACTION_ID);
+
+    ArgumentCaptor<TransactionSource> sourceCaptor =
+        ArgumentCaptor.forClass(TransactionSource.class);
+    verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
+    assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 2);
+  }
+
+  @Test
+  void resetTransactionFromSourceRestoresOriginalValuesAndSetsStrict() {
+    Dependencies dependencies = dependencies();
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("2000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 15),
+            "Custom Counterparty",
+            "Custom note",
+            PostingStatus.POSTED,
+            true,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 2)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    UUID actual =
+        dependencies.service.resetTransactionFromSource(
+            USER_ID,
+            TRANSACTION_ID,
+            LocalDate.of(2026, 8, 12),
+            new BigDecimal("1000"),
+            "Bank Counterparty",
+            "Bank Summary / Details");
+
+    assertThat(actual).isEqualTo(TRANSACTION_ID);
+    ArgumentCaptor<TransactionSource> sourceCaptor =
+        ArgumentCaptor.forClass(TransactionSource.class);
+    verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
+    assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 1);
   }
 
   private static Category category(UUID id, CategoryType type) {

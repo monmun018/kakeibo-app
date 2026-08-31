@@ -51,4 +51,23 @@ public record TransactionSource(
         null,
         null);
   }
+
+  public TransactionSource(Short providerCode, String sourceDocumentRef, Short sourceMode) {
+    this(
+        "bank_csv",
+        "mufg",
+        null,
+        sourceDocumentRef,
+        null,
+        null,
+        null,
+        null,
+        sourceDocumentRef,
+        null,
+        OffsetDateTime.now(),
+        OffsetDateTime.now(),
+        providerCode,
+        sourceDocumentRef,
+        sourceMode);
+  }
 }

@@ -1,11 +1,14 @@
 package kakeibo.contexts.ledger.transaction.application;
 
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.application.AccountBalanceUpdater;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
@@ -179,11 +182,83 @@ public class TransactionCommandService
             command.txnDate(),
             command.note(),
             now);
+
+    Optional<TransactionSource> sourceOpt = sources.find(current.id());
+    if (sourceOpt.isPresent()) {
+      TransactionSource src = sourceOpt.get();
+      if (src.providerCode() != null && src.sourceMode() != null && src.sourceMode() == 1) {
+        boolean fieldsChanged =
+            (command.txnDate() != null && !command.txnDate().equals(current.transactionDate()))
+                || (command.amount() != null
+                    && command.amount().compareTo(current.money().amount()) != 0)
+                || (command.currency() != null
+                    && !command.currency().equals(current.money().currency()))
+                || (command.entryType() != null && command.entryType() != current.type())
+                || (command.accountId() != null
+                    && !command.accountId().equals(current.accountId()));
+        if (fieldsChanged) {
+          if (!command.confirmSourceUnlock()) {
+            throw new IllegalArgumentException(
+                "SOURCE_FIELD_LOCKED: Bank-imported transaction fields are locked in STRICT mode. Confirm unlock to edit.");
+          }
+          sources.upsert(
+              current.id(),
+              new TransactionSource(src.providerCode(), src.sourceDocumentRef(), (short) 2));
+        }
+      }
+    }
+
     Transaction saved = transactions.save(updated);
     balances.apply(current.balanceImpact().reverse(), now);
     balances.apply(saved.balanceImpact(), now);
     emitBudgetImpactOnUpdate(current, saved, now);
     return commandLog.record(command.userId(), "UPDATE_TRANSACTION", commandKey, saved.id(), now);
+  }
+
+  @Transactional
+  public UUID resetTransactionFromSource(
+      UUID userId,
+      UUID transactionId,
+      LocalDate rawDate,
+      BigDecimal rawAmount,
+      String rawCounterparty,
+      String rawDescription) {
+    Transaction current =
+        transactions
+            .findActive(userId, transactionId)
+            .orElseThrow(() -> new NotFoundException("Transaction not found"));
+    WalletAccount account = accounts.requireOwned(userId, current.accountId());
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    Transaction updated =
+        current.update(
+            current.accountId(),
+            current.money().currency(),
+            current.toAccountId(),
+            null,
+            current.categoryId(),
+            current.type() == TransactionType.TRANSFER ? null : CategoryType.EXPENSE,
+            current.type(),
+            rawAmount,
+            account.currency(),
+            rawDate,
+            rawDescription,
+            now);
+    if (rawCounterparty != null) {
+      updated = updated.withCounterparty(rawCounterparty);
+    }
+    Transaction saved = transactions.save(updated);
+    balances.apply(current.balanceImpact().reverse(), now);
+    balances.apply(saved.balanceImpact(), now);
+    emitBudgetImpactOnUpdate(current, saved, now);
+
+    Optional<TransactionSource> sourceOpt = sources.find(saved.id());
+    if (sourceOpt.isPresent()) {
+      TransactionSource src = sourceOpt.get();
+      sources.upsert(
+          saved.id(),
+          new TransactionSource(src.providerCode(), src.sourceDocumentRef(), (short) 1));
+    }
+    return saved.id();
   }
 
   /** {@inheritDoc} */

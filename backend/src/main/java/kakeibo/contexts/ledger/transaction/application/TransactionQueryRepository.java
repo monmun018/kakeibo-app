@@ -39,6 +39,9 @@ public interface TransactionQueryRepository {
   /** Totals visible expenses by category over the inclusive date range. */
   Map<UUID, BigDecimal> expenseTotalsByCategory(UUID userId, LocalDate fromDate, LocalDate toDate);
 
+  /** Finds a single active transaction row by ID. */
+  java.util.Optional<ReadTransactionRow> findById(UUID userId, UUID transactionId);
+
   /** Carries one page of direct transaction projection rows. */
   record ReadPage(List<ReadTransactionRow> items, int page, int size, long total) {}
 

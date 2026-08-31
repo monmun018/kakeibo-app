@@ -8,7 +8,7 @@ import kakeibo.api.contract.imports.BankImportRuleDtos.BankImportRuleResponse;
 import kakeibo.api.contract.imports.BankImportRuleDtos.BankImportRuleTemplateResponse;
 import kakeibo.api.contract.imports.BankImportRuleDtos.CreateRuleRequest;
 import kakeibo.api.contract.imports.BankImportRuleDtos.UpdateRuleRequest;
-import kakeibo.contexts.imports.application.rules.BankImportRuleApplicationService;
+import kakeibo.contexts.imports.application.rules.BankImportRuleService;
 import kakeibo.contexts.imports.application.rules.RuleConditionJsonMapper;
 import kakeibo.contexts.imports.domain.rules.BankImportRule;
 import kakeibo.contexts.imports.domain.rules.BankImportRuleTemplate;
@@ -34,9 +34,9 @@ public class BankImportRuleController {
   private static final short MUFG_PROVIDER_CODE = 101;
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
-  private final BankImportRuleApplicationService ruleService;
+  private final BankImportRuleService ruleService;
 
-  public BankImportRuleController(BankImportRuleApplicationService ruleService) {
+  public BankImportRuleController(BankImportRuleService ruleService) {
     this.ruleService = ruleService;
   }
 

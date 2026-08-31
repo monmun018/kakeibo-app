@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /** Canonicalizes MUFG source rows, normalizes strings, and computes SHA-256 identities. */
-public class MufgSourceCanonicalizer {
+public class MufgSourceNormalizer {
 
   private static final int HASH_VERSION = 1;
 

@@ -41,11 +41,40 @@ public class TransactionController {
 
   private final TransactionCommands transactionCommands;
   private final TransactionQueryService transactionQueries;
+  private final kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository sources;
+  private final kakeibo.contexts.imports.application.mufg.MufgImportService mufgImportService;
 
   public TransactionController(
-      TransactionCommands transactionCommands, TransactionQueryService transactionQueries) {
+      TransactionCommands transactionCommands,
+      TransactionQueryService transactionQueries,
+      kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository sources,
+      kakeibo.contexts.imports.application.mufg.MufgImportService mufgImportService) {
     this.transactionCommands = transactionCommands;
     this.transactionQueries = transactionQueries;
+    this.sources = sources;
+    this.mufgImportService = mufgImportService;
+  }
+
+  @PostMapping("/{transactionId}/reset-from-source")
+  @MutationAction("transactions.reset_from_source")
+  public ResponseEntity<TransactionReadResponse> resetFromSource(
+      @AuthenticationPrincipal UserPrincipal principal,
+      @PathVariable("transactionId") UUID transactionId) {
+    kakeibo.contexts.ledger.transaction.domain.TransactionSource source =
+        sources
+            .find(transactionId)
+            .orElseThrow(
+                () ->
+                    new IllegalArgumentException(
+                        "Transaction is not linked to a bank import source"));
+    if (source.providerCode() == null || source.sourceDocumentRef() == null) {
+      throw new IllegalArgumentException("Transaction does not carry bank source provenance");
+    }
+    TransactionReadItem item = transactionQueries.get(principal.id(), transactionId);
+    mufgImportService.resetFromSource(
+        principal.id(), item.accountId(), transactionId, source.sourceDocumentRef());
+    TransactionReadItem updated = transactionQueries.get(principal.id(), transactionId);
+    return ResponseEntity.ok(toResponse(updated));
   }
 
   @PostMapping

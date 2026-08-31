@@ -46,4 +46,8 @@ public enum BankSourceMode {
         .findFirst()
         .orElseThrow(() -> new IllegalArgumentException("Unknown bank source mode: " + value));
   }
+
+  public static BankSourceMode fromName(String name) {
+    return fromValue(name);
+  }
 }

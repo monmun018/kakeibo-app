@@ -2,6 +2,7 @@ package kakeibo.contexts.ledger.transaction.application;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +36,16 @@ public class TransactionQueryService {
 
     List<TransactionReadItem> items = resultPage.items().stream().map(this::toReadItem).toList();
     return new PageResult<>(items, resultPage.page(), resultPage.size(), resultPage.total());
+  }
+
+  /** Returns single transaction read item or throws NotFoundException. */
+  @Transactional(readOnly = true)
+  public TransactionReadItem get(UUID userId, UUID transactionId) {
+    return transactions
+        .findById(userId, transactionId)
+        .map(this::toReadItem)
+        .orElseThrow(
+            () -> new kakeibo.sharedkernel.application.NotFoundException("Transaction not found"));
   }
 
   /** Maps a storage-shaped row into the application read projection. */

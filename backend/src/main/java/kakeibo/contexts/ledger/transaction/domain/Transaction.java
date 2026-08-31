@@ -313,6 +313,27 @@ public final class Transaction {
         null);
   }
 
+  /** Creates a copy of transaction with updated counterparty name. */
+  public Transaction withCounterparty(String nextCounterparty) {
+    return new Transaction(
+        id,
+        userId,
+        accountId,
+        toAccountId,
+        categoryId,
+        type,
+        money,
+        transactionDate,
+        nextCounterparty,
+        note,
+        postingStatus,
+        userEdited,
+        idempotencyKey,
+        createdAt,
+        updatedAt,
+        deletedAt);
+  }
+
   /** Soft-deletes an active transaction without changing the recorded business facts. */
   public Transaction delete(OffsetDateTime now) {
     if (deletedAt != null) {

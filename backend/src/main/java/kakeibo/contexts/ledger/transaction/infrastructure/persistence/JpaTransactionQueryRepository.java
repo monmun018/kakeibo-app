@@ -35,6 +35,18 @@ public final class JpaTransactionQueryRepository implements TransactionQueryRepo
   }
 
   @Override
+  public java.util.Optional<ReadTransactionRow> findById(UUID userId, UUID transactionId) {
+    return transactions
+        .findByIdAndUserIdAndDeletedAtIsNull(transactionId, userId)
+        .map(
+            tx -> {
+              TransactionSourceMetadataEntity sm =
+                  sources.findByTransactionId(tx.getId()).orElse(null);
+              return toRow(tx, sm);
+            });
+  }
+
+  @Override
   public ReadPage search(
       UUID userId,
       LocalDate fromDate,

@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Set;
 import kakeibo.contexts.imports.domain.mufg.MufgCsvParseResult;
 import kakeibo.contexts.imports.domain.mufg.MufgCsvRow;
-import kakeibo.contexts.imports.domain.mufg.MufgSourceCanonicalizer;
+import kakeibo.contexts.imports.domain.mufg.MufgSourceNormalizer;
 import org.springframework.stereotype.Component;
 
 /** Parses and validates MUFG Direct CSV bank statements in Windows-31J encoding. */
@@ -22,7 +22,7 @@ public class MufgCsvParser {
   private static final Set<String> OUTFLOW_DIRECTIONS = Set.of("支払い", "振替支払い");
   private static final Set<String> INFLOW_DIRECTIONS = Set.of("入金", "振替入金");
 
-  private final MufgSourceCanonicalizer canonicalizer = new MufgSourceCanonicalizer();
+  private final MufgSourceNormalizer canonicalizer = new MufgSourceNormalizer();
 
   /** Parses the raw CSV bytes, validates headers, maps rows, and checks running balances. */
   public MufgCsvParseResult parse(byte[] bytes) {

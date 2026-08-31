@@ -17,12 +17,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class BankImportRuleApplicationService {
+public class BankImportRuleService {
 
   private final BankImportRuleRepository rules;
   private final RuleConditionEvaluator evaluator = new RuleConditionEvaluator();
 
-  public BankImportRuleApplicationService(BankImportRuleRepository rules) {
+  public BankImportRuleService(BankImportRuleRepository rules) {
     this.rules = rules;
   }
 

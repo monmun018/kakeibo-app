@@ -7,9 +7,9 @@ import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-class MufgSourceCanonicalizerTest {
+class MufgSourceNormalizerTest {
 
-  private final MufgSourceCanonicalizer canonicalizer = new MufgSourceCanonicalizer();
+  private final MufgSourceNormalizer canonicalizer = new MufgSourceNormalizer();
 
   @Test
   void normalizesNfkcAndCollapsesWhitespace() {
