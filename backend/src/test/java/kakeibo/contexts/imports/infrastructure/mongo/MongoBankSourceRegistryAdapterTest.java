@@ -278,4 +278,50 @@ class MongoBankSourceRegistryAdapterTest {
     assertThat(document.getString("status")).isEqualTo("RESERVED");
     assertThat(document.getString("reservationOwner")).isEqualTo(newOwner);
   }
+
+  @Test
+  void reservesBatchWithRepeatedItemsWithoutConflict() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    short providerCode = 101;
+    String owner = "cmd-repeated";
+
+    SourceReservationItem item1 =
+        new SourceReservationItem("doc-repeat", "hash-repeat", Map.of("summary", "デビット"));
+    SourceReservationItem item2 =
+        new SourceReservationItem("doc-repeat", "hash-repeat", Map.of("summary", "デビット"));
+
+    BatchReservationResult result =
+        adapter.reserveBatch(userId, accountId, providerCode, owner, List.of(item1, item2));
+
+    assertThat(result.reserved()).contains("doc-repeat");
+    assertThat(result.busyConflicts()).isEmpty();
+    assertThat(result.committedDuplicates()).isEmpty();
+  }
+
+  @Test
+  void remapsAccountIdForUser() {
+    UUID userId = UUID.randomUUID();
+    UUID oldAccountId = UUID.randomUUID();
+    UUID newAccountId = UUID.randomUUID();
+    short providerCode = 101;
+    String owner = "cmd-remap";
+
+    SourceReservationItem item =
+        new SourceReservationItem(
+            "doc-remap", "hash-remap", Map.of("summary", "デビット", "amount", "1000"));
+    adapter.reserveBatch(userId, oldAccountId, providerCode, owner, List.of(item));
+    adapter.finalizeBatch(owner, Map.of("doc-remap", UUID.randomUUID()));
+
+    adapter.remapAccountId(userId, oldAccountId, newAccountId);
+
+    Optional<Map<String, Object>> oldPayload =
+        adapter.loadSourcePayload(userId, oldAccountId, providerCode, "doc-remap");
+    assertThat(oldPayload).isEmpty();
+
+    Optional<Map<String, Object>> newPayload =
+        adapter.loadSourcePayload(userId, newAccountId, providerCode, "doc-remap");
+    assertThat(newPayload).isPresent();
+    assertThat(newPayload.get()).containsEntry("summary", "デビット");
+  }
 }

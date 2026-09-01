@@ -1,6 +1,5 @@
 package kakeibo.api.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -32,7 +31,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class BankImportRuleController {
 
   private static final short MUFG_PROVIDER_CODE = 101;
-  private static final ObjectMapper MAPPER = new ObjectMapper();
 
   private final BankImportRuleService ruleService;
 
@@ -54,7 +52,7 @@ public class BankImportRuleController {
   public ResponseEntity<BankImportRuleResponse> createRule(
       @AuthenticationPrincipal UserPrincipal principal,
       @Valid @RequestBody CreateRuleRequest request) {
-    RuleCondition condition = RuleConditionJsonMapper.fromJson(request.condition().toString());
+    RuleCondition condition = RuleConditionJsonMapper.fromNode(request.condition());
     RuleAction action =
         new RuleAction(
             RuleActionKind.fromValue(request.actionKind()),
@@ -82,9 +80,7 @@ public class BankImportRuleController {
       @PathVariable("ruleId") UUID ruleId,
       @Valid @RequestBody UpdateRuleRequest request) {
     RuleCondition condition =
-        request.condition() != null
-            ? RuleConditionJsonMapper.fromJson(request.condition().toString())
-            : null;
+        request.condition() != null ? RuleConditionJsonMapper.fromNode(request.condition()) : null;
 
     RuleAction action = null;
     if (request.actionKind() != null || request.applicationMode() != null) {
@@ -151,46 +147,36 @@ public class BankImportRuleController {
   }
 
   private BankImportRuleResponse toResponse(BankImportRule rule) {
-    try {
-      String json = RuleConditionJsonMapper.toJson(rule.condition());
-      return new BankImportRuleResponse(
-          rule.id(),
-          rule.userId(),
-          rule.providerCode(),
-          rule.sourceAccountId(),
-          rule.name(),
-          rule.enabled(),
-          rule.priority(),
-          MAPPER.readTree(json),
-          rule.action().kind().value(),
-          rule.action().suggestedCategoryId(),
-          rule.action().suggestedTargetAccountId(),
-          rule.action().suggestedTargetProviderCode(),
-          rule.action().applicationMode().value(),
-          rule.createdAt(),
-          rule.updatedAt());
-    } catch (Exception e) {
-      throw new IllegalStateException("Could not map rule response", e);
-    }
+    return new BankImportRuleResponse(
+        rule.id(),
+        rule.userId(),
+        rule.providerCode(),
+        rule.sourceAccountId(),
+        rule.name(),
+        rule.enabled(),
+        rule.priority(),
+        RuleConditionJsonMapper.toNode(rule.condition()),
+        rule.action().kind().value(),
+        rule.action().suggestedCategoryId(),
+        rule.action().suggestedTargetAccountId(),
+        rule.action().suggestedTargetProviderCode(),
+        rule.action().applicationMode().value(),
+        rule.createdAt(),
+        rule.updatedAt());
   }
 
   private BankImportRuleTemplateResponse toTemplateResponse(BankImportRuleTemplate template) {
-    try {
-      String json = RuleConditionJsonMapper.toJson(template.condition());
-      return new BankImportRuleTemplateResponse(
-          template.key(),
-          template.providerCode(),
-          template.name(),
-          template.description(),
-          MAPPER.readTree(json),
-          template.action().kind().value(),
-          template.action().suggestedCategoryId(),
-          template.action().suggestedTargetAccountId(),
-          template.action().suggestedTargetProviderCode(),
-          template.action().applicationMode().value(),
-          template.priority());
-    } catch (Exception e) {
-      throw new IllegalStateException("Could not map template response", e);
-    }
+    return new BankImportRuleTemplateResponse(
+        template.key(),
+        template.providerCode(),
+        template.name(),
+        template.description(),
+        RuleConditionJsonMapper.toNode(template.condition()),
+        template.action().kind().value(),
+        template.action().suggestedCategoryId(),
+        template.action().suggestedTargetAccountId(),
+        template.action().suggestedTargetProviderCode(),
+        template.action().applicationMode().value(),
+        template.priority());
   }
 }

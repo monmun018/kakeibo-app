@@ -1,13 +1,13 @@
 package kakeibo.contexts.imports.application.rules;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
 import java.util.List;
 import kakeibo.contexts.imports.domain.rules.RuleCondition;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Maps between domain RuleCondition sealed trees and json string. */
 public final class RuleConditionJsonMapper {
@@ -20,7 +20,7 @@ public final class RuleConditionJsonMapper {
     try {
       JsonNode node = toNode(condition);
       return MAPPER.writeValueAsString(node);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalArgumentException("Could not serialize rule condition", e);
     }
   }

@@ -5,6 +5,7 @@ import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Updates;
+import com.mongodb.client.result.UpdateResult;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -184,17 +185,16 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
       committedDuplicates.add(docId);
     } else if (STATUS_RESERVED.equals(status)) {
       if (reservationOwner.equals(currentOwner)) {
-        // Same owner retry: renew lease
-        long modified =
+        // Same owner retry or duplicate row in same batch: renew lease and accept reservation
+        UpdateResult updateResult =
             getCollection()
                 .updateOne(
                     Filters.and(
                         Filters.eq("_id", docId),
                         Filters.eq("status", STATUS_RESERVED),
                         Filters.eq("reservationOwner", reservationOwner)),
-                    Updates.set("leaseUntil", Date.from(leaseUntil)))
-                .getModifiedCount();
-        if (modified > 0) {
+                    Updates.set("leaseUntil", Date.from(leaseUntil)));
+        if (updateResult.getMatchedCount() > 0) {
           reserved.add(docId);
         } else {
           busyConflicts.add(docId);
@@ -322,6 +322,22 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
             Filters.and(
                 Filters.eq("userId", userId.toString()),
                 Filters.eq("accountId", accountId.toString())));
+  }
+
+  @Override
+  public void remapAccountId(UUID userId, UUID oldAccountId, UUID newAccountId) {
+    if (userId == null
+        || oldAccountId == null
+        || newAccountId == null
+        || oldAccountId.equals(newAccountId)) {
+      return;
+    }
+    getCollection()
+        .updateMany(
+            Filters.and(
+                Filters.eq("userId", userId.toString()),
+                Filters.eq("accountId", oldAccountId.toString())),
+            Updates.set("accountId", newAccountId.toString()));
   }
 
   @Override

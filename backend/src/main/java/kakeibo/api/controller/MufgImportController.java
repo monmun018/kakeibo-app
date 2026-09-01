@@ -1,6 +1,5 @@
 package kakeibo.api.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -43,7 +42,6 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/banks/mufg")
 public class MufgImportController {
 
-  private static final ObjectMapper MAPPER = new ObjectMapper();
   private final MufgImportService importService;
 
   public MufgImportController(MufgImportService importService) {
@@ -166,46 +164,36 @@ public class MufgImportController {
   }
 
   private BankImportRuleResponse toRuleResponse(BankImportRule rule) {
-    try {
-      String json = RuleConditionJsonMapper.toJson(rule.condition());
-      return new BankImportRuleResponse(
-          rule.id(),
-          rule.userId(),
-          rule.providerCode(),
-          rule.sourceAccountId(),
-          rule.name(),
-          rule.enabled(),
-          rule.priority(),
-          MAPPER.readTree(json),
-          rule.action().kind().value(),
-          rule.action().suggestedCategoryId(),
-          rule.action().suggestedTargetAccountId(),
-          rule.action().suggestedTargetProviderCode(),
-          rule.action().applicationMode().value(),
-          rule.createdAt(),
-          rule.updatedAt());
-    } catch (Exception e) {
-      throw new IllegalStateException("Could not map rule response", e);
-    }
+    return new BankImportRuleResponse(
+        rule.id(),
+        rule.userId(),
+        rule.providerCode(),
+        rule.sourceAccountId(),
+        rule.name(),
+        rule.enabled(),
+        rule.priority(),
+        RuleConditionJsonMapper.toNode(rule.condition()),
+        rule.action().kind().value(),
+        rule.action().suggestedCategoryId(),
+        rule.action().suggestedTargetAccountId(),
+        rule.action().suggestedTargetProviderCode(),
+        rule.action().applicationMode().value(),
+        rule.createdAt(),
+        rule.updatedAt());
   }
 
   private BankImportRuleTemplateResponse toTemplateResponse(BankImportRuleTemplate template) {
-    try {
-      String json = RuleConditionJsonMapper.toJson(template.condition());
-      return new BankImportRuleTemplateResponse(
-          template.key(),
-          template.providerCode(),
-          template.name(),
-          template.description(),
-          MAPPER.readTree(json),
-          template.action().kind().value(),
-          template.action().suggestedCategoryId(),
-          template.action().suggestedTargetAccountId(),
-          template.action().suggestedTargetProviderCode(),
-          template.action().applicationMode().value(),
-          template.priority());
-    } catch (Exception e) {
-      throw new IllegalStateException("Could not map template response", e);
-    }
+    return new BankImportRuleTemplateResponse(
+        template.key(),
+        template.providerCode(),
+        template.name(),
+        template.description(),
+        RuleConditionJsonMapper.toNode(template.condition()),
+        template.action().kind().value(),
+        template.action().suggestedCategoryId(),
+        template.action().suggestedTargetAccountId(),
+        template.action().suggestedTargetProviderCode(),
+        template.action().applicationMode().value(),
+        template.priority());
   }
 }

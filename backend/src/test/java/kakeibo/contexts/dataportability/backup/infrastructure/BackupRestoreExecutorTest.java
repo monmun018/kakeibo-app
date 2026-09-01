@@ -1,13 +1,10 @@
 package kakeibo.contexts.dataportability.backup.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -253,24 +250,75 @@ class BackupRestoreExecutorTest {
   }
 
   @Test
-  @DisplayName("Should not start clean restore when source registry cannot be purged")
-  void shouldAbortCleanRestoreWhenSourceRegistryIsUnavailable() {
+  @DisplayName("Should remap imported transaction provenance and Mongo accountId during MERGE")
+  void shouldRemapImportedTransactionProvenanceDuringMerge() {
     UUID userId = UUID.randomUUID();
-    doThrow(new IllegalStateException("Mongo unavailable"))
-        .when(sourceRegistry)
-        .purgeByUserIdExcept(userId, List.of());
+    UUID existingAccountId = UUID.randomUUID();
+    UUID backupAccountId = UUID.randomUUID();
+    UUID transactionId = UUID.randomUUID();
+
+    AccountEntity existingAccount = new AccountEntity();
+    existingAccount.setId(existingAccountId);
+    existingAccount.setName("MUFG");
+    existingAccount.setUserId(userId);
+
+    AccountSnapshot backupAccount =
+        new AccountSnapshot(
+            backupAccountId,
+            "MUFG",
+            "bank",
+            "JPY",
+            null,
+            null,
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.ZERO,
+            null,
+            null,
+            AccountProvider.MUFG);
+
+    TransactionSource backupSource =
+        new TransactionSource((short) 101, backupAccountId, "doc-1", (short) 1);
+    TransactionSnapshot backupTxn =
+        new TransactionSnapshot(
+            transactionId,
+            "expense",
+            BigDecimal.valueOf(1000),
+            "JPY",
+            LocalDate.of(2026, 8, 1),
+            backupAccountId,
+            null,
+            null,
+            "Store",
+            "Lunch",
+            "posted",
+            null,
+            null,
+            "mufg:doc-1",
+            backupSource);
+
     ParsedBackupArchive archive =
         new ParsedBackupArchive(
-            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 0, 0, 0, 0, "sha"),
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 1, 0, 1, 0, "sha"),
+            List.of(backupAccount),
             List.of(),
-            List.of(),
-            List.of(),
+            List.of(backupTxn),
             List.of());
 
-    assertThatThrownBy(() -> executor.executeCleanRestore(userId, archive))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("SOURCE_REGISTRY_UNAVAILABLE");
-    verifyNoInteractions(accountRepo, categoryRepo, transactionRepo, budgetRepo);
+    when(accountRepo.findByUserId(userId)).thenReturn(List.of(existingAccount));
+    when(accountRepo.findById(existingAccountId))
+        .thenReturn(java.util.Optional.of(existingAccount));
+    when(transactionRepo.existsDuplicate(any(), any(), any(), any(), any())).thenReturn(false);
+
+    RestoreCommitResult result = executor.executeMergeRestore(userId, archive);
+
+    assertThat(result.transactionsRestored()).isEqualTo(1);
+    org.mockito.ArgumentCaptor<TransactionSource> sourceCaptor =
+        org.mockito.ArgumentCaptor.forClass(TransactionSource.class);
+    verify(transactionSources).upsert(any(UUID.class), sourceCaptor.capture());
+    assertThat(sourceCaptor.getValue().providerAccountRef())
+        .isEqualTo(existingAccountId.toString());
+    verify(sourceRegistry).remapAccountId(userId, backupAccountId, existingAccountId);
   }
 
   @Test

@@ -22,11 +22,14 @@ import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
 import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetJpaRepository;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
 import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Infrastructure component responsible for executing atomic database operations for clean and merge
@@ -66,8 +69,8 @@ public class BackupRestoreExecutor {
   public RestoreCommitResult executeCleanRestore(UUID userId, ParsedBackupArchive archive) {
     OffsetDateTime now = OffsetDateTime.now();
 
-    // Mongo is authoritative for import dedupe. Clear it before PostgreSQL so an unavailable
-    // source registry prevents the destructive clean restore from starting.
+    // Mongo is authoritative for import dedupe. Defer purge until after PostgreSQL commits, so
+    // any SQL rollback leaves existing source documents intact.
     List<String> preservedSourceDocumentRefs =
         archive.transactions().stream()
             .map(TransactionSnapshot::source)
@@ -76,11 +79,16 @@ public class BackupRestoreExecutor {
             .filter(Objects::nonNull)
             .distinct()
             .toList();
-    try {
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              sourceRegistry.purgeByUserIdExcept(userId, preservedSourceDocumentRefs);
+            }
+          });
+    } else {
       sourceRegistry.purgeByUserIdExcept(userId, preservedSourceDocumentRefs);
-    } catch (RuntimeException ex) {
-      throw new IllegalStateException(
-          "SOURCE_REGISTRY_UNAVAILABLE: Could not clear imported source records", ex);
     }
 
     // Step 1: Purge all existing user records in strict FK order
@@ -340,7 +348,34 @@ public class BackupRestoreExecutor {
               || transactionSources
                   .findTransactionIdBySourceDocumentRef(s.source().sourceDocumentRef())
                   .isEmpty())) {
-        transactionSources.upsert(t.getId(), s.source());
+        TransactionSource effectiveSource = s.source();
+        if (effectiveSource.providerAccountRef() != null) {
+          try {
+            UUID oldAccId = UUID.fromString(effectiveSource.providerAccountRef());
+            if (accountIdMap.containsKey(oldAccId)) {
+              UUID remappedAccId = accountIdMap.get(oldAccId);
+              effectiveSource =
+                  new TransactionSource(
+                      effectiveSource.sourceType(),
+                      effectiveSource.provider(),
+                      remappedAccId.toString(),
+                      effectiveSource.providerTransactionId(),
+                      effectiveSource.providerPendingId(),
+                      effectiveSource.importSessionId(),
+                      effectiveSource.sourceFileHash(),
+                      effectiveSource.sourceRowHash(),
+                      effectiveSource.dedupeKey(),
+                      effectiveSource.rawPayloadJson(),
+                      effectiveSource.firstSeenAt(),
+                      effectiveSource.lastSeenAt(),
+                      effectiveSource.providerCode(),
+                      effectiveSource.sourceDocumentRef(),
+                      effectiveSource.sourceMode());
+            }
+          } catch (IllegalArgumentException ignored) {
+          }
+        }
+        transactionSources.upsert(t.getId(), effectiveSource);
       }
       transactionsRestored++;
     }
@@ -370,6 +405,27 @@ public class BackupRestoreExecutor {
       b.setUpdatedAt(now);
       budgetRepo.save(b);
       budgetsRestored++;
+    }
+
+    // Step 5: Remap account ownership in Mongo source registry on commit
+    Runnable mongoRemap =
+        () -> {
+          for (Map.Entry<UUID, UUID> entry : accountIdMap.entrySet()) {
+            if (!entry.getKey().equals(entry.getValue())) {
+              sourceRegistry.remapAccountId(userId, entry.getKey(), entry.getValue());
+            }
+          }
+        };
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              mongoRemap.run();
+            }
+          });
+    } else {
+      mongoRemap.run();
     }
 
     return new RestoreCommitResult(

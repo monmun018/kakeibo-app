@@ -66,6 +66,12 @@ public interface BankSourceRegistryPort {
   /** Purges source documents for a deleted account. */
   void purgeByAccountId(UUID userId, UUID accountId);
 
+  /**
+   * Remaps committed and reserved source documents for a user from an old account ID to a new
+   * account ID during backup merge restore.
+   */
+  void remapAccountId(UUID userId, UUID oldAccountId, UUID newAccountId);
+
   /** Reconciles expired reservations using ledger state lookup. */
   StaleReconciliationResult reconcileStaleReservations(
       Instant cutoff, LedgerTransactionLookup lookup);

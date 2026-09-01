@@ -1,11 +1,11 @@
 package kakeibo.api.contract.imports;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import tools.jackson.databind.JsonNode;
 
 public class BankImportRuleDtos {
 
