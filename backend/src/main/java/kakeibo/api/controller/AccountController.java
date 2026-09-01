@@ -94,7 +94,8 @@ public class AccountController {
                 request.startingBalance(),
                 request.providerCode() != null
                     ? AccountProvider.fromCode(request.providerCode())
-                    : null));
+                    : null,
+                request.providerCodeSpecified()));
     return ResponseEntity.ok(toResponse(account));
   }
 

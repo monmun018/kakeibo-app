@@ -264,6 +264,79 @@ class MufgImportServiceTest {
   }
 
   @Test
+  void previewDoesNotAutoApplySuggestTransferRules() {
+    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+    UUID targetAccountId = UUID.randomUUID();
+    AccountQueryService.AccountResult targetAccount =
+        new AccountQueryService.AccountResult(
+            targetAccountId,
+            userId,
+            "Paidy",
+            AccountType.CARD,
+            Currency.JPY,
+            "wallet",
+            "#0ea5e9",
+            BigDecimal.ZERO,
+            LocalDate.now(),
+            BigDecimal.ZERO,
+            OffsetDateTime.now(),
+            OffsetDateTime.now(),
+            AccountProvider.PAIDY);
+    when(accountQueries.listByUser(any(AccountQueryService.ListAccountsQuery.class)))
+        .thenReturn(List.of(targetAccount));
+
+    MufgCsvRow row =
+        new MufgCsvRow(
+            1,
+            LocalDate.of(2026, 7, 2),
+            "デビット１",
+            "ペイディ",
+            new BigDecimal("1000"),
+            null,
+            new BigDecimal("99418"),
+            "memo1",
+            null,
+            "支払い",
+            new BigDecimal("1000"),
+            "expense",
+            "ペイディ");
+    when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
+    when(sourceRegistry.checkDuplicates(eq(userId), eq(accountId), eq((short) 101), any()))
+        .thenReturn(new DuplicateCheckResult(Map.of()));
+    BankImportRule suggestRule =
+        new BankImportRule(
+            UUID.randomUUID(),
+            userId,
+            (short) 101,
+            null,
+            "Paidy Settlement",
+            true,
+            10,
+            new RuleCondition.Leaf("details", "contains", "ペイディ", null),
+            new RuleAction(
+                RuleActionKind.TRANSFER_TARGET,
+                null,
+                null,
+                AccountProvider.PAIDY.code(),
+                RuleApplicationMode.SUGGEST),
+            null,
+            null);
+    when(ruleService.matchRules(eq(userId), eq((short) 101), eq(accountId), any(), any()))
+        .thenReturn(new RuleMatchResult(List.of(suggestRule), null, suggestRule));
+
+    MufgPreviewResult result =
+        service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv".getBytes());
+
+    assertThat(result.items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.proposal().type()).isEqualTo("expense");
+              assertThat(item.proposal().targetAccountId()).isNull();
+            });
+  }
+
+  @Test
   void commitRejectsTamperedSourceHashAndIgnoresClientBankFields() {
     when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
 

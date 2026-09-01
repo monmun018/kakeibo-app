@@ -37,6 +37,7 @@ import kakeibo.contexts.imports.domain.mufg.MufgCsvRow;
 import kakeibo.contexts.imports.domain.mufg.MufgSourceNormalizer;
 import kakeibo.contexts.imports.domain.rules.BankImportRule;
 import kakeibo.contexts.imports.domain.rules.BankImportRuleTemplate;
+import kakeibo.contexts.imports.domain.rules.RuleApplicationMode;
 import kakeibo.contexts.imports.domain.source.BankSourceMode;
 import kakeibo.contexts.imports.infrastructure.csv.mufg.MufgCsvParser;
 import kakeibo.contexts.ledger.account.application.AccountQueryService;
@@ -175,7 +176,9 @@ public class MufgImportService {
       UUID proposedCategoryId = null;
       UUID proposedTargetAccountId = null;
 
-      if (matchResult.winningTransferRule() != null) {
+      if (matchResult.winningTransferRule() != null
+          && matchResult.winningTransferRule().action().applicationMode()
+              == RuleApplicationMode.AUTO) {
         proposedTargetAccountId =
             resolveTransferTargetAccount(
                 userId,
@@ -185,7 +188,9 @@ public class MufgImportService {
         if (proposedTargetAccountId != null) {
           proposedType = "transfer";
         }
-      } else if (matchResult.winningCategoryRule() != null) {
+      } else if (matchResult.winningCategoryRule() != null
+          && matchResult.winningCategoryRule().action().applicationMode()
+              == RuleApplicationMode.AUTO) {
         proposedCategoryId = matchResult.winningCategoryRule().action().suggestedCategoryId();
       }
 

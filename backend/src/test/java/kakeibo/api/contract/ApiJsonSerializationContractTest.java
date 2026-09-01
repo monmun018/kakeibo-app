@@ -3,6 +3,7 @@ package kakeibo.api.contract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import kakeibo.api.contract.accounts.AccountDtos.UpdateAccountRequest;
 import kakeibo.api.contract.accounts.AccountTypeDto;
 import kakeibo.api.contract.categories.CategoryTypeDto;
 import kakeibo.api.contract.common.CurrencyDto;
@@ -37,6 +38,17 @@ class ApiJsonSerializationContractTest {
   void accountTypeDtoRejectsInvalidValuesWithExactMessage() {
     assertThatThrownBy(() -> objectMapper.readValue("\"crypto\"", AccountTypeDto.class))
         .hasMessageContaining("account type must be one of cash, bank, card, ewallet");
+  }
+
+  @Test
+  void accountPatchTracksAnExplicitNullProviderSeparatelyFromAnOmittedProvider() throws Exception {
+    UpdateAccountRequest explicitNull =
+        objectMapper.readValue("{\"providerCode\":null}", UpdateAccountRequest.class);
+    UpdateAccountRequest omitted = objectMapper.readValue("{}", UpdateAccountRequest.class);
+
+    assertThat(explicitNull.providerCode()).isNull();
+    assertThat(explicitNull.providerCodeSpecified()).isTrue();
+    assertThat(omitted.providerCodeSpecified()).isFalse();
   }
 
   @Test

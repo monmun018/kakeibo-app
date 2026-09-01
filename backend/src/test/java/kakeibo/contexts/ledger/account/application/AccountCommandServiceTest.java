@@ -124,6 +124,31 @@ class AccountCommandServiceTest {
   }
 
   @Test
+  void update_withExplicitNullProvider_clearsExistingProvider() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    WalletAccount current = wallet(accountId, userId, "JPY", BigDecimal.ZERO, AccountProvider.MUFG);
+    when(accounts.requireOwned(userId, accountId)).thenReturn(current);
+    when(accountUsage.hasTransactions(userId, accountId)).thenReturn(false);
+
+    accountCommands.update(
+        new UpdateAccountCommand(
+            userId,
+            accountId,
+            "Bank",
+            AccountType.BANK,
+            Currency.JPY,
+            "wallet",
+            "#0ea5e9",
+            null,
+            null,
+            true));
+
+    verify(accounts)
+        .save(argThat(account -> account.id().equals(accountId) && account.provider() == null));
+  }
+
+  @Test
   void delete_purgesSoftDeletedTransactionsBeforeDeleteOwned() {
     UUID userId = UUID.randomUUID();
     UUID accountId = UUID.randomUUID();

@@ -319,6 +319,72 @@ describe("MUFG Bank Import Feature", () => {
         expect(screen.getByText("インポートが完了しました")).toBeInTheDocument();
       });
     });
+
+    it("renders a mobile card review layout", async () => {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: vi.fn().mockImplementation((query: string) => ({
+          matches: query === "(max-width: 767px)",
+          media: query,
+          onchange: null,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+      });
+      bffRequest.mockResolvedValueOnce({
+        eligibleAccounts: [
+          { id: "acc-1", name: "三菱UFJ普通", currency: "JPY", type: "BANK", active: true },
+        ],
+        availableRules: [],
+        availableTemplates: [],
+        ready: true,
+      });
+
+      render(<MufgImportScreen />);
+      await waitFor(() => expect(screen.getByText(/1. CSVファイルの選択/)).toBeInTheDocument());
+
+      bffRequest.mockResolvedValueOnce({
+        previewId: "prev-mobile",
+        previewToken: "tok-mobile",
+        accountId: "acc-1",
+        sourceMode: "STRICT",
+        totalRows: 1,
+        newRowsCount: 1,
+        duplicateRowsCount: 0,
+        items: [
+          {
+            rowId: "row-mobile",
+            sourceRowHash: "hash-mobile",
+            sourceMode: "STRICT",
+            bankFields: {
+              txnDate: "2026-07-02",
+              summary: "デビット１",
+              details: "コンビニ",
+              amount: 1000,
+              direction: "支払い",
+              runningBalance: 99000,
+            },
+            proposal: { type: "expense" },
+            matchedRules: [],
+            duplicateStatus: "NEW",
+            warnings: [],
+          },
+        ],
+        fileWarnings: [],
+      });
+      fireEvent.change(document.getElementById("csv-upload") as HTMLInputElement, {
+        target: { files: [new File(["dummy"], "mufg.csv", { type: "text/csv" })] },
+      });
+      fireEvent.click(screen.getByText("CSVを解析してプレビュー"));
+
+      await waitFor(() => {
+        expect(screen.getByTestId("mufg-import-mobile-cards")).toBeInTheDocument();
+        expect(screen.getByText("コンビニ")).toBeInTheDocument();
+      });
+    });
   });
 
   describe("MufgRulesScreen", () => {

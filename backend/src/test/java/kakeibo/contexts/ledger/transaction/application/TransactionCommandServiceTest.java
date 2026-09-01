@@ -902,6 +902,64 @@ class TransactionCommandServiceTest {
   }
 
   @Test
+  void updateEntryPreservesSourceAccountProvenanceWhenUnlocking() {
+    Dependencies dependencies = dependencies();
+    UUID movedAccountId = UUID.fromString("00000000-0000-7000-8000-000000000005");
+    UUID sourceAccountId = UUID.fromString("00000000-0000-7000-8000-000000000006");
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "Bank ATM",
+            "Initial note",
+            PostingStatus.POSTED,
+            false,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, movedAccountId))
+        .thenReturn(account(movedAccountId, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(
+            Optional.of(new TransactionSource((short) 101, sourceAccountId, "doc-1", (short) 1)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(dependencies.commandLog.record(any(), any(), any(), any(), any()))
+        .thenReturn(new TransactionCommandResult(TRANSACTION_ID, "cmd-key", NOW));
+
+    dependencies.service.updateEntry(
+        new UpdateEntryCommand(
+            USER_ID,
+            "cmd-key",
+            TRANSACTION_ID,
+            movedAccountId,
+            null,
+            CATEGORY_ID,
+            TransactionType.EXPENSE,
+            new BigDecimal("2000"),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "Updated note",
+            true));
+
+    ArgumentCaptor<TransactionSource> sourceCaptor =
+        ArgumentCaptor.forClass(TransactionSource.class);
+    verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
+    assertThat(sourceCaptor.getValue().providerAccountRef()).isEqualTo(sourceAccountId.toString());
+    assertThat(sourceCaptor.getValue().sourceDocumentRef()).isEqualTo("doc-1");
+    assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 2);
+  }
+
+  @Test
   void resetTransactionFromSourceRestoresOriginalValuesPreservesNoteAndSetsStrict() {
     Dependencies dependencies = dependencies();
     Transaction existing =

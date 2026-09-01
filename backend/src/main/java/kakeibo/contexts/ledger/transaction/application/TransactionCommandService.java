@@ -201,9 +201,7 @@ public class TransactionCommandService
             throw new IllegalArgumentException(
                 "SOURCE_FIELD_LOCKED: Bank-imported transaction fields are locked in STRICT mode. Confirm unlock to edit.");
           }
-          sources.upsert(
-              current.id(),
-              new TransactionSource(src.providerCode(), src.sourceDocumentRef(), (short) 2));
+          sources.upsert(current.id(), src.withSourceMode((short) 2));
         }
       }
     }
@@ -316,9 +314,7 @@ public class TransactionCommandService
     Optional<TransactionSource> sourceOpt = sources.find(saved.id());
     if (sourceOpt.isPresent()) {
       TransactionSource src = sourceOpt.get();
-      sources.upsert(
-          saved.id(),
-          new TransactionSource(src.providerCode(), src.sourceDocumentRef(), (short) 1));
+      sources.upsert(saved.id(), src.withSourceMode((short) 1));
     }
     return saved.id();
   }

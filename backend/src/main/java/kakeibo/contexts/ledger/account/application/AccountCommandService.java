@@ -85,7 +85,7 @@ public class AccountCommandService {
         command.currency() != null ? command.currency() : current.currency();
     AccountType requestedType = command.type() != null ? command.type() : current.type();
     AccountProvider requestedProvider =
-        command.provider() != null ? command.provider() : current.provider();
+        command.providerSpecified() ? command.provider() : current.provider();
     current.assertCurrencyCanChangeTo(
         requestedCurrency, accountUsage.hasTransactions(command.userId(), command.accountId()));
 
@@ -243,7 +243,21 @@ public class AccountCommandService {
       String icon,
       String color,
       BigDecimal startingBalance,
-      AccountProvider provider) {
+      AccountProvider provider,
+      boolean providerSpecified) {
+
+    public UpdateAccountCommand(
+        UUID userId,
+        UUID accountId,
+        String name,
+        AccountType type,
+        Currency currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance,
+        AccountProvider provider) {
+      this(userId, accountId, name, type, currency, icon, color, startingBalance, provider, false);
+    }
 
     public UpdateAccountCommand(
         UUID userId,
@@ -254,7 +268,7 @@ public class AccountCommandService {
         String icon,
         String color,
         BigDecimal startingBalance) {
-      this(userId, accountId, name, type, currency, icon, color, startingBalance, null);
+      this(userId, accountId, name, type, currency, icon, color, startingBalance, null, false);
     }
   }
 

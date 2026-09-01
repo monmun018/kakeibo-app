@@ -91,4 +91,24 @@ public record TransactionSource(
         sourceDocumentRef,
         sourceMode);
   }
+
+  /** Returns the same provenance with only its source-lock mode changed. */
+  public TransactionSource withSourceMode(Short nextSourceMode) {
+    return new TransactionSource(
+        sourceType,
+        provider,
+        providerAccountRef,
+        providerTransactionId,
+        providerPendingId,
+        importSessionId,
+        sourceFileHash,
+        sourceRowHash,
+        dedupeKey,
+        rawPayloadJson,
+        firstSeenAt,
+        lastSeenAt,
+        providerCode,
+        sourceDocumentRef,
+        nextSourceMode);
+  }
 }

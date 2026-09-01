@@ -129,6 +129,6 @@ public record WalletAccount(
         currentBalance,
         createdAt,
         nextUpdatedAt != null ? nextUpdatedAt : updatedAt,
-        nextProvider != null ? nextProvider : provider);
+        nextProvider);
   }
 }

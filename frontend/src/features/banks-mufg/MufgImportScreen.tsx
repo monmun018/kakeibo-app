@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Surface } from "../../components/ui/surface";
 import { Button } from "../../components/ui/button";
+import { useIsPhone } from "../../hooks/use-is-phone";
 import { formatMoney } from "../../lib/money-format";
 import { getMufgSetup, previewMufgImport, commitMufgImport } from "./api";
 import type {
@@ -29,6 +30,7 @@ import type {
 } from "./model";
 
 export function MufgImportScreen() {
+  const isPhone = useIsPhone();
   const [setup, setSetup] = useState<MufgSetupResponse | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
   const [sourceMode, setSourceMode] = useState<BankSourceMode>("STRICT");
@@ -503,7 +505,8 @@ export function MufgImportScreen() {
 
           {/* Preview Table */}
           <Surface padding="none" className="overflow-hidden">
-            <div className="overflow-x-auto">
+            {!isPhone ? (
+              <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 font-bold text-[var(--color-text-muted)]">
@@ -681,7 +684,183 @@ export function MufgImportScreen() {
                   })}
                 </tbody>
               </table>
-            </div>
+              </div>
+            ) : (
+              <div data-testid="mufg-import-mobile-cards" className="grid gap-3 p-3">
+                {preview.items.map((item) => {
+                  const isSelected = selectedRowIds.has(item.rowId);
+                  const isDup =
+                    item.duplicateStatus === "COMMITTED" || item.duplicateStatus === "RESERVED";
+                  const edit = rowEdits[item.rowId] || {
+                    txnDate: item.bankFields.txnDate,
+                    amount: item.bankFields.amount,
+                    counterpartyName:
+                      item.bankFields.counterpartyName ?? item.bankFields.summary,
+                  };
+                  return (
+                    <article
+                      key={item.rowId}
+                      className={`rounded-xl border border-[var(--color-border-subtle)] p-4 space-y-3 ${
+                        isDup ? "bg-amber-50/20 opacity-60" : ""
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <label className="flex min-w-0 items-start gap-3">
+                          <input
+                            type="checkbox"
+                            aria-label={`選択 ${item.rowId}`}
+                            checked={isSelected}
+                            onChange={() => toggleRow(item.rowId)}
+                            className="mt-1 rounded border-gray-300 text-red-600 focus:ring-red-500"
+                          />
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold text-[var(--color-text-strong)]">
+                              {item.bankFields.summary}
+                            </span>
+                            <span className="mt-0.5 block text-[11px] text-[var(--color-text-muted)]">
+                              {item.bankFields.details || "—"}
+                            </span>
+                          </span>
+                        </label>
+                        {isDup ? (
+                          <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                            重複
+                          </span>
+                        ) : (
+                          <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                            新規
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 text-xs">
+                        <div>
+                          <div className="mb-1 font-semibold text-[var(--color-text-muted)]">日付</div>
+                          {sourceMode === "FLEXIBLE" ? (
+                            <input
+                              type="date"
+                              aria-label={`取引日 ${item.rowId}`}
+                              value={edit.txnDate ?? item.bankFields.txnDate}
+                              onChange={(e) =>
+                                setRowEdits((prev) => ({
+                                  ...prev,
+                                  [item.rowId]: { ...prev[item.rowId], txnDate: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1.5 font-mono text-[var(--color-text-strong)]"
+                            />
+                          ) : (
+                            <span className="font-medium text-[var(--color-text-strong)]">
+                              {item.bankFields.txnDate}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-right">
+                          <div className="mb-1 font-semibold text-[var(--color-text-muted)]">金額</div>
+                          {sourceMode === "FLEXIBLE" ? (
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              aria-label={`金額 ${item.rowId}`}
+                              value={edit.amount ?? item.bankFields.amount}
+                              onChange={(e) =>
+                                setRowEdits((prev) => ({
+                                  ...prev,
+                                  [item.rowId]: {
+                                    ...prev[item.rowId],
+                                    amount: e.target.value === "" ? 0 : Number(e.target.value),
+                                  },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1.5 text-right font-bold text-[var(--color-text-strong)]"
+                            />
+                          ) : (
+                            <span
+                              className={
+                                item.bankFields.direction.includes("入金")
+                                  ? "font-bold text-emerald-600"
+                                  : "font-bold text-rose-600"
+                              }
+                            >
+                              {item.bankFields.direction.includes("入金") ? "+" : "-"}
+                              {formatMoney(item.bankFields.amount, "JPY", { locale: "ja-JP" })}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {sourceMode === "FLEXIBLE" ? (
+                        <label className="block text-xs">
+                          <span className="mb-1 block font-semibold text-[var(--color-text-muted)]">
+                            取引先
+                          </span>
+                          <input
+                            type="text"
+                            aria-label={`取引先 ${item.rowId}`}
+                            value={edit.counterpartyName ?? ""}
+                            onChange={(e) =>
+                              setRowEdits((prev) => ({
+                                ...prev,
+                                [item.rowId]: {
+                                  ...prev[item.rowId],
+                                  counterpartyName: e.target.value,
+                                },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1.5 text-[var(--color-text-strong)]"
+                          />
+                        </label>
+                      ) : null}
+
+                      <div className="flex items-center justify-between gap-3 border-t border-[var(--color-border-subtle)] pt-3 text-xs">
+                        <span className="text-[var(--color-text-muted)]">分類 / 振替提案</span>
+                        <span
+                          className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                            item.proposal.type === "transfer"
+                              ? "border border-blue-200 bg-blue-50 text-blue-700"
+                              : item.proposal.type === "income"
+                                ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : "border border-rose-200 bg-rose-50 text-rose-700"
+                          }`}
+                        >
+                          {item.proposal.type === "transfer"
+                            ? "口座振替"
+                            : item.proposal.type === "income"
+                              ? "収入"
+                              : "支出"}
+                        </span>
+                      </div>
+                      <div className="flex items-start justify-between gap-3 text-xs">
+                        <span className="shrink-0 text-[var(--color-text-muted)]">適用ルール</span>
+                        {item.matchedRules && item.matchedRules.length > 0 ? (
+                          <div className="flex flex-wrap justify-end gap-1">
+                            {item.matchedRules.map((rule, index) => (
+                              <span
+                                key={index}
+                                className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
+                              >
+                                {rule}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-[var(--color-text-muted)]">—</span>
+                        )}
+                      </div>
+                      <div className="flex justify-between text-[11px] text-[var(--color-text-muted)]">
+                        <span>差引残高</span>
+                        <span>
+                          {item.bankFields.runningBalance != null
+                            ? formatMoney(item.bankFields.runningBalance, "JPY", { locale: "ja-JP" })
+                            : "—"}
+                        </span>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </Surface>
         </div>
       ) : null}
