@@ -176,9 +176,15 @@ public class MufgImportService {
       UUID proposedTargetAccountId = null;
 
       if (matchResult.winningTransferRule() != null) {
-        proposedType = "transfer";
         proposedTargetAccountId =
-            matchResult.winningTransferRule().action().suggestedTargetAccountId();
+            resolveTransferTargetAccount(
+                userId,
+                account,
+                matchResult.winningTransferRule().action().suggestedTargetAccountId(),
+                matchResult.winningTransferRule().action().suggestedTargetProviderCode());
+        if (proposedTargetAccountId != null) {
+          proposedType = "transfer";
+        }
       } else if (matchResult.winningCategoryRule() != null) {
         proposedCategoryId = matchResult.winningCategoryRule().action().suggestedCategoryId();
       }
@@ -467,7 +473,9 @@ public class MufgImportService {
                         transactionCommandService.recordTransfer(cmd);
                     txId = cmdResult.transactionId();
                     transactionSources.upsert(
-                        txId, new TransactionSource(MUFG_PROVIDER_CODE, docId, sourceMode.code()));
+                        txId,
+                        new TransactionSource(
+                            MUFG_PROVIDER_CODE, accountId, docId, sourceMode.code()));
                   } else {
                     TransactionType txType =
                         "income".equalsIgnoreCase(effectiveType)
@@ -487,7 +495,8 @@ public class MufgImportService {
                             sourceMode == BankSourceMode.FLEXIBLE,
                             "mufg:" + docId,
                             OffsetDateTime.now(),
-                            new TransactionSource(MUFG_PROVIDER_CODE, docId, sourceMode.code()));
+                            new TransactionSource(
+                                MUFG_PROVIDER_CODE, accountId, docId, sourceMode.code()));
                     txId = transactionCommandService.recordImportedTransaction(cmd);
                   }
 
@@ -530,8 +539,6 @@ public class MufgImportService {
 
   public MufgResetResult resetFromSource(
       UUID userId, UUID accountId, UUID transactionId, String sourceDocId) {
-    requireMufgAccount(userId, accountId);
-
     TransactionSource source =
         transactionSources
             .find(transactionId)
@@ -549,8 +556,11 @@ public class MufgImportService {
           "SOURCE_RESET_NOT_ALLOWED: Only FLEXIBLE MUFG transactions can be reset");
     }
 
+    UUID sourceAccountId = resolveSourceAccountId(accountId, source);
+    requireMufgAccount(userId, sourceAccountId);
+
     Optional<Map<String, Object>> payloadOpt =
-        sourceRegistry.loadSourcePayload(userId, accountId, MUFG_PROVIDER_CODE, sourceDocId);
+        sourceRegistry.loadSourcePayload(userId, sourceAccountId, MUFG_PROVIDER_CODE, sourceDocId);
 
     if (payloadOpt.isEmpty()) {
       throw new NotFoundException(
@@ -598,6 +608,7 @@ public class MufgImportService {
                 transactionCommandService.resetTransactionFromSource(
                     userId,
                     transactionId,
+                    sourceAccountId,
                     rawDate,
                     rawAmount,
                     baseType,
@@ -607,6 +618,19 @@ public class MufgImportService {
     return new MufgResetResult(resetId, "Transaction restored from source statement");
   }
 
+  /** Recovers the original import account while keeping compatibility with legacy source rows. */
+  private UUID resolveSourceAccountId(UUID currentAccountId, TransactionSource source) {
+    if (source.providerAccountRef() == null || source.providerAccountRef().isBlank()) {
+      return currentAccountId;
+    }
+    try {
+      return UUID.fromString(source.providerAccountRef());
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException(
+          "SOURCE_INTEGRITY_ERROR: MUFG source account reference is invalid", e);
+    }
+  }
+
   private WalletAccount requireMufgAccount(UUID userId, UUID accountId) {
     WalletAccount account = accounts.requireOwned(userId, accountId);
     if (account.provider() != AccountProvider.MUFG) {
@@ -614,6 +638,27 @@ public class MufgImportService {
           "ACCOUNT_PROVIDER_MISMATCH: Account is not configured with MUFG provider");
     }
     return account;
+  }
+
+  /** Resolves a transfer rule target only when it is compatible with the imported MUFG account. */
+  private UUID resolveTransferTargetAccount(
+      UUID userId,
+      WalletAccount sourceAccount,
+      UUID explicitTargetAccountId,
+      Short targetProviderCode) {
+    if (explicitTargetAccountId != null) {
+      return explicitTargetAccountId;
+    }
+    if (targetProviderCode == null) {
+      return null;
+    }
+    return accountQueries.listByUser(new ListAccountsQuery(userId)).stream()
+        .filter(candidate -> targetProviderCode.equals(candidate.providerCode()))
+        .filter(candidate -> !sourceAccount.id().equals(candidate.id()))
+        .filter(candidate -> candidate.currency() == sourceAccount.currency())
+        .map(AccountResult::id)
+        .findFirst()
+        .orElse(null);
   }
 
   private String generatePreviewToken(

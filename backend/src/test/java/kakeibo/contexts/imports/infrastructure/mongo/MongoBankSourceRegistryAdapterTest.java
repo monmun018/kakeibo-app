@@ -8,6 +8,7 @@ import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -240,5 +241,41 @@ class MongoBankSourceRegistryAdapterTest {
 
     Document doc2 = collection.find(new Document("_id", "doc-stale-failed")).first();
     assertThat(doc2.getString("status")).isEqualTo("FAILED");
+  }
+
+  @Test
+  void doesNotReleaseReservationThatWasTakenOverDuringLedgerLookup() {
+    String docId = "doc-stale-takeover";
+    String originalOwner = "cmd-original";
+    String newOwner = "cmd-new";
+    Instant staleLease = Instant.now().minus(10, ChronoUnit.MINUTES);
+    MongoCollection<Document> collection = database.getCollection("bank_source_documents");
+    collection.insertOne(
+        new Document("_id", docId)
+            .append("status", "RESERVED")
+            .append("reservationOwner", originalOwner)
+            .append("leaseUntil", staleLease)
+            .append("payload", new Document("summary", "test")));
+
+    StaleReconciliationResult result =
+        adapter.reconcileStaleReservations(
+            Instant.now(),
+            ignored -> {
+              collection.updateOne(
+                  new Document("_id", docId),
+                  new Document(
+                      "$set",
+                      new Document("reservationOwner", newOwner)
+                          .append(
+                              "leaseUntil", Date.from(Instant.now().plus(5, ChronoUnit.MINUTES)))));
+              return Optional.empty();
+            });
+
+    assertThat(result.recoveredCount()).isZero();
+    assertThat(result.releasedCount()).isZero();
+    assertThat(result.mismatchCount()).isEqualTo(1);
+    Document document = collection.find(new Document("_id", docId)).first();
+    assertThat(document.getString("status")).isEqualTo("RESERVED");
+    assertThat(document.getString("reservationOwner")).isEqualTo(newOwner);
   }
 }

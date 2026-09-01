@@ -191,6 +191,79 @@ class MufgImportServiceTest {
   }
 
   @Test
+  void previewResolvesProviderTemplateTargetToOwnedCompatibleAccount() {
+    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+    UUID targetAccountId = UUID.randomUUID();
+    AccountQueryService.AccountResult targetAccount =
+        new AccountQueryService.AccountResult(
+            targetAccountId,
+            userId,
+            "Suica",
+            AccountType.EWALLET,
+            Currency.JPY,
+            "wallet",
+            "#0ea5e9",
+            BigDecimal.ZERO,
+            LocalDate.now(),
+            BigDecimal.ZERO,
+            OffsetDateTime.now(),
+            OffsetDateTime.now(),
+            AccountProvider.SUICA);
+    when(accountQueries.listByUser(any(AccountQueryService.ListAccountsQuery.class)))
+        .thenReturn(List.of(targetAccount));
+
+    MufgCsvRow row =
+        new MufgCsvRow(
+            1,
+            LocalDate.of(2026, 7, 2),
+            "デビット１",
+            "スイカ",
+            new BigDecimal("1000"),
+            null,
+            new BigDecimal("99418"),
+            "memo1",
+            null,
+            "振替支払い",
+            new BigDecimal("1000"),
+            "expense",
+            "スイカ");
+    when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
+    when(sourceRegistry.checkDuplicates(eq(userId), eq(accountId), eq((short) 101), any()))
+        .thenReturn(new DuplicateCheckResult(Map.of()));
+    BankImportRule templateRule =
+        new BankImportRule(
+            UUID.randomUUID(),
+            userId,
+            (short) 101,
+            null,
+            "Suica Transfer",
+            true,
+            10,
+            new RuleCondition.Leaf("details", "contains", "スイカ", null),
+            new RuleAction(
+                RuleActionKind.TRANSFER_TARGET,
+                null,
+                null,
+                AccountProvider.SUICA.code(),
+                RuleApplicationMode.AUTO),
+            null,
+            null);
+    when(ruleService.matchRules(eq(userId), eq((short) 101), eq(accountId), any(), any()))
+        .thenReturn(new RuleMatchResult(List.of(templateRule), null, templateRule));
+
+    MufgPreviewResult result =
+        service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv".getBytes());
+
+    assertThat(result.items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.proposal().type()).isEqualTo("transfer");
+              assertThat(item.proposal().targetAccountId()).isEqualTo(targetAccountId);
+            });
+  }
+
+  @Test
   void commitRejectsTamperedSourceHashAndIgnoresClientBankFields() {
     when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
 
@@ -519,6 +592,7 @@ class MufgImportServiceTest {
             argThat(
                 src ->
                     src.providerCode() == (short) 101
+                        && accountId.toString().equals(src.providerAccountRef())
                         && trustedDocId.equals(src.sourceDocumentRef())
                         && src.sourceMode() == (short) 1));
   }
@@ -712,6 +786,73 @@ class MufgImportServiceTest {
         .resetTransactionFromSource(
             eq(userId),
             eq(txId),
+            eq(accountId),
+            eq(LocalDate.of(2026, 7, 2)),
+            eq(new BigDecimal("1000")),
+            eq(TransactionType.EXPENSE),
+            eq("スイカ"),
+            eq("デビット1 / スイカ"));
+  }
+
+  @Test
+  void resetFromSourceUsesPersistedOriginalAccountWhenTransactionWasMoved() {
+    UUID currentAccountId = UUID.randomUUID();
+    UUID sourceAccountId = UUID.randomUUID();
+    UUID txId = UUID.randomUUID();
+    String sourceDocId = "doc-original-account";
+    WalletAccount sourceAccount =
+        new WalletAccount(
+            sourceAccountId,
+            userId,
+            "MUFG Source",
+            AccountType.BANK,
+            Currency.JPY,
+            null,
+            null,
+            BigDecimal.ZERO,
+            LocalDate.now(),
+            BigDecimal.ZERO,
+            OffsetDateTime.now(),
+            OffsetDateTime.now(),
+            AccountProvider.MUFG);
+    Map<String, Object> payload =
+        Map.of(
+            "date", "2026-07-02",
+            "summary", "デビット1",
+            "details", "スイカ",
+            "paymentAmount", "1000",
+            "direction", "振替支払い");
+    TransactionSource source =
+        new TransactionSource(
+            "bank_csv",
+            "mufg",
+            sourceAccountId.toString(),
+            sourceDocId,
+            null,
+            null,
+            null,
+            null,
+            sourceDocId,
+            null,
+            OffsetDateTime.now(),
+            OffsetDateTime.now(),
+            (short) 101,
+            sourceDocId,
+            (short) 2);
+
+    when(transactionSources.find(txId)).thenReturn(Optional.of(source));
+    when(accounts.requireOwned(userId, sourceAccountId)).thenReturn(sourceAccount);
+    when(sourceRegistry.loadSourcePayload(userId, sourceAccountId, (short) 101, sourceDocId))
+        .thenReturn(Optional.of(payload));
+
+    service.resetFromSource(userId, currentAccountId, txId, sourceDocId);
+
+    verify(sourceRegistry).loadSourcePayload(userId, sourceAccountId, (short) 101, sourceDocId);
+    verify(transactionCommandService)
+        .resetTransactionFromSource(
+            eq(userId),
+            eq(txId),
+            eq(sourceAccountId),
             eq(LocalDate.of(2026, 7, 2)),
             eq(new BigDecimal("1000")),
             eq(TransactionType.EXPENSE),
@@ -745,6 +886,7 @@ class MufgImportServiceTest {
         .resetTransactionFromSource(
             eq(userId),
             eq(txId),
+            eq(accountId),
             eq(LocalDate.of(2026, 7, 25)),
             eq(new BigDecimal("300000")),
             eq(TransactionType.INCOME),

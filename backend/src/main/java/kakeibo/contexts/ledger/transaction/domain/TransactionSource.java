@@ -70,4 +70,25 @@ public record TransactionSource(
         sourceDocumentRef,
         sourceMode);
   }
+
+  /** Creates MUFG provenance while retaining the original account used to import the row. */
+  public TransactionSource(
+      Short providerCode, UUID providerAccountId, String sourceDocumentRef, Short sourceMode) {
+    this(
+        "bank_csv",
+        "mufg",
+        providerAccountId != null ? providerAccountId.toString() : null,
+        sourceDocumentRef,
+        null,
+        null,
+        null,
+        null,
+        sourceDocumentRef,
+        null,
+        OffsetDateTime.now(),
+        OffsetDateTime.now(),
+        providerCode,
+        sourceDocumentRef,
+        sourceMode);
+  }
 }

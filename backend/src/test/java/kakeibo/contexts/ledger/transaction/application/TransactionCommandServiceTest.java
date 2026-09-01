@@ -959,6 +959,53 @@ class TransactionCommandServiceTest {
   }
 
   @Test
+  void resetTransactionFromSourceRestoresThePersistedSourceAccount() {
+    Dependencies dependencies = dependencies();
+    UUID sourceAccountId = UUID.fromString("00000000-0000-7000-8000-000000000005");
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("2000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 15),
+            "Custom Counterparty",
+            "User custom note",
+            PostingStatus.POSTED,
+            true,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, sourceAccountId))
+        .thenReturn(account(sourceAccountId, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 2)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.resetTransactionFromSource(
+        USER_ID,
+        TRANSACTION_ID,
+        sourceAccountId,
+        LocalDate.of(2026, 8, 12),
+        new BigDecimal("1000"),
+        TransactionType.EXPENSE,
+        "Bank Counterparty",
+        "Bank Summary / Details");
+
+    ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(txCaptor.capture());
+    assertThat(txCaptor.getValue().accountId()).isEqualTo(sourceAccountId);
+    assertThat(txCaptor.getValue().money().currency()).isEqualTo(Currency.JPY);
+  }
+
+  @Test
   void resetTransactionFromSourceRestoresIncomeDirectionAndClearsIncompatibleExpenseCategory() {
     Dependencies dependencies = dependencies();
     Transaction existing =

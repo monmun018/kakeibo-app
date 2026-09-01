@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -42,6 +42,7 @@ export function MufgRulesScreen() {
   const [operator, setOperator] = useState<"contains" | "equals" | "startsWith">("contains");
   const [value, setValue] = useState("");
   const [actionKind, setActionKind] = useState<"category" | "transfer_target">("category");
+  const [selectedSourceAccountId, setSelectedSourceAccountId] = useState<string>("");
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
   const [selectedTargetAccountId, setSelectedTargetAccountId] = useState<string>("");
   const [creating, setCreating] = useState(false);
@@ -59,6 +60,8 @@ export function MufgRulesScreen() {
       setTemplates(t);
       setCategories(c);
       setAccounts(a);
+      const firstMufgAccount = a.find((account) => account.providerCode === 101);
+      if (firstMufgAccount) setSelectedSourceAccountId(firstMufgAccount.id);
       if (c.length > 0) setSelectedCategoryId(c[0].id);
       if (a.length > 0) setSelectedTargetAccountId(a[0].id);
     } catch (err) {
@@ -71,6 +74,37 @@ export function MufgRulesScreen() {
   useEffect(() => {
     loadData();
   }, []);
+
+  const mufgSourceAccounts = useMemo(
+    () => accounts.filter((account) => account.providerCode === 101),
+    [accounts],
+  );
+  const selectedSourceAccount = mufgSourceAccounts.find(
+    (account) => account.id === selectedSourceAccountId,
+  );
+  const transferTargetAccounts = useMemo(
+    () =>
+      selectedSourceAccount
+        ? accounts.filter(
+            (account) =>
+              account.id !== selectedSourceAccount.id && account.currency === selectedSourceAccount.currency,
+          )
+        : [],
+    [accounts, selectedSourceAccount],
+  );
+
+  useEffect(() => {
+    if (!selectedSourceAccountId && mufgSourceAccounts.length > 0) {
+      setSelectedSourceAccountId(mufgSourceAccounts[0].id);
+      return;
+    }
+    if (
+      selectedTargetAccountId &&
+      !transferTargetAccounts.some((account) => account.id === selectedTargetAccountId)
+    ) {
+      setSelectedTargetAccountId(transferTargetAccounts[0]?.id ?? "");
+    }
+  }, [mufgSourceAccounts, selectedSourceAccountId, selectedTargetAccountId, transferTargetAccounts]);
 
   const handleToggleRule = async (rule: BankImportRule) => {
     try {
@@ -100,11 +134,14 @@ export function MufgRulesScreen() {
   };
 
   const handleOpenModal = () => {
+    if (!selectedSourceAccountId && mufgSourceAccounts.length > 0) {
+      setSelectedSourceAccountId(mufgSourceAccounts[0].id);
+    }
     if (categories.length > 0 && !selectedCategoryId) {
       setSelectedCategoryId(categories[0].id);
     }
-    if (accounts.length > 0 && !selectedTargetAccountId) {
-      setSelectedTargetAccountId(accounts[0].id);
+    if (transferTargetAccounts.length > 0 && !selectedTargetAccountId) {
+      setSelectedTargetAccountId(transferTargetAccounts[0].id);
     }
     setShowModal(true);
   };
@@ -114,6 +151,10 @@ export function MufgRulesScreen() {
     if (!newRuleName.trim() || !value.trim()) return;
     if (actionKind === "category" && !selectedCategoryId) {
       setError("提案カテゴリを選択してください");
+      return;
+    }
+    if (actionKind === "transfer_target" && !selectedSourceAccountId) {
+      setError("対象MUFG口座を選択してください");
       return;
     }
     if (actionKind === "transfer_target" && !selectedTargetAccountId) {
@@ -126,6 +167,7 @@ export function MufgRulesScreen() {
       const created = await createMufgRule({
         name: newRuleName.trim(),
         priority: 100,
+        ...(actionKind === "transfer_target" ? { sourceAccountId: selectedSourceAccountId } : {}),
         condition: {
           field,
           operator,
@@ -414,30 +456,69 @@ export function MufgRulesScreen() {
                   </select>
                 </div>
               ) : (
-                <div className="space-y-1">
-                  <label
-                    htmlFor="mufg-rule-suggested-target-account"
-                    className="font-bold text-[var(--color-text-strong)]"
-                  >
-                    振替先口座
-                  </label>
-                  <select
-                    id="mufg-rule-suggested-target-account"
-                    aria-label="振替先口座"
-                    value={selectedTargetAccountId}
-                    onChange={(e) => setSelectedTargetAccountId(e.target.value)}
-                    required
-                    className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
-                  >
-                    <option value="" disabled>
-                      振替先口座を選択してください
-                    </option>
-                    {accounts.map((acc) => (
-                      <option key={acc.id} value={acc.id}>
-                        {acc.name} ({acc.currency})
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="mufg-rule-source-account"
+                      className="font-bold text-[var(--color-text-strong)]"
+                    >
+                      対象MUFG口座
+                    </label>
+                    <select
+                      id="mufg-rule-source-account"
+                      aria-label="対象MUFG口座"
+                      value={selectedSourceAccountId}
+                      onChange={(e) => {
+                        const sourceId = e.target.value;
+                        setSelectedSourceAccountId(sourceId);
+                        const source = mufgSourceAccounts.find((account) => account.id === sourceId);
+                        const firstTarget = source
+                          ? accounts.find(
+                              (account) =>
+                                account.id !== source.id && account.currency === source.currency,
+                            )
+                          : undefined;
+                        setSelectedTargetAccountId(firstTarget?.id ?? "");
+                      }}
+                      required
+                      className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
+                    >
+                      <option value="" disabled>
+                        MUFG口座を選択してください
                       </option>
-                    ))}
-                  </select>
+                      {mufgSourceAccounts.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.name} ({account.currency})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="mufg-rule-suggested-target-account"
+                      className="font-bold text-[var(--color-text-strong)]"
+                    >
+                      振替先口座
+                    </label>
+                    <select
+                      id="mufg-rule-suggested-target-account"
+                      aria-label="振替先口座"
+                      value={selectedTargetAccountId}
+                      onChange={(e) => setSelectedTargetAccountId(e.target.value)}
+                      required
+                      className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
+                    >
+                      <option value="" disabled>
+                        振替先口座を選択してください
+                      </option>
+                      {transferTargetAccounts.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.name} ({account.currency})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               )}
 

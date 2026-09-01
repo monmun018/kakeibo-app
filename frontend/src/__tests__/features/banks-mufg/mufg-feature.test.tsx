@@ -348,8 +348,10 @@ describe("MUFG Bank Import Feature", () => {
           { id: "cat-food", name: "食費", type: "EXPENSE" },
         ])
         .mockResolvedValueOnce([
-          { id: "acc-suica", name: "Suicaカード", currency: "JPY", type: "EWALLET" },
-          { id: "acc-paypay", name: "PayPay", currency: "JPY", type: "EWALLET" },
+          { id: "acc-mufg", name: "MUFG普通", currency: "JPY", type: "bank", providerCode: 101 },
+          { id: "acc-suica", name: "Suicaカード", currency: "JPY", type: "ewallet", providerCode: 201 },
+          { id: "acc-paypay", name: "PayPay", currency: "JPY", type: "ewallet", providerCode: 202 },
+          { id: "acc-usd", name: "USD wallet", currency: "USD", type: "cash" },
         ]);
 
       render(<MufgRulesScreen />);
@@ -430,7 +432,15 @@ describe("MUFG Bank Import Feature", () => {
       const actionKindSelect = screen.getByLabelText("アクション種別");
       fireEvent.change(actionKindSelect, { target: { value: "transfer_target" } });
 
+      const sourceAccountSelect = screen.getByLabelText("対象MUFG口座");
+      expect(sourceAccountSelect).toHaveValue("acc-mufg");
+
       const targetAccountSelect = screen.getByLabelText("振替先口座");
+      expect(Array.from((targetAccountSelect as HTMLSelectElement).options).map((option) => option.value)).toEqual([
+        "",
+        "acc-suica",
+        "acc-paypay",
+      ]);
       fireEvent.change(targetAccountSelect, { target: { value: "acc-paypay" } });
 
       fireEvent.click(screen.getByText("作成する"));
@@ -449,6 +459,7 @@ describe("MUFG Bank Import Feature", () => {
                 value: "ペイペイ",
               },
               actionKind: "transfer_target",
+              sourceAccountId: "acc-mufg",
               suggestedCategoryId: null,
               suggestedTargetAccountId: "acc-paypay",
               applicationMode: "auto",

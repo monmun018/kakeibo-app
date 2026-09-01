@@ -224,11 +224,29 @@ public class TransactionCommandService
       TransactionType baseType,
       String rawCounterparty,
       String rawDescription) {
+    return resetTransactionFromSource(
+        userId, transactionId, null, rawDate, rawAmount, baseType, rawCounterparty, rawDescription);
+  }
+
+  /**
+   * Restores source-controlled fields and optionally moves the transaction to its source account.
+   */
+  @Transactional
+  public UUID resetTransactionFromSource(
+      UUID userId,
+      UUID transactionId,
+      UUID sourceAccountId,
+      LocalDate rawDate,
+      BigDecimal rawAmount,
+      TransactionType baseType,
+      String rawCounterparty,
+      String rawDescription) {
     Transaction current =
         transactions
             .findActive(userId, transactionId)
             .orElseThrow(() -> new NotFoundException("Transaction not found"));
-    WalletAccount account = accounts.requireOwned(userId, current.accountId());
+    UUID restoredAccountId = sourceAccountId != null ? sourceAccountId : current.accountId();
+    WalletAccount account = accounts.requireOwned(userId, restoredAccountId);
     OffsetDateTime now = OffsetDateTime.now(clock);
 
     TransactionType targetType;
@@ -275,7 +293,7 @@ public class TransactionCommandService
 
     Transaction updated =
         current.update(
-            current.accountId(),
+            restoredAccountId,
             account.currency(),
             targetToAccountId,
             targetToAccountCurrency,

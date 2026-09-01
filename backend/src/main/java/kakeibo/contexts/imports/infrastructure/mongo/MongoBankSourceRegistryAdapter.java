@@ -327,22 +327,40 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
 
     for (Document doc : getCollection().find(filter)) {
       String docId = doc.getString("_id");
+      String reservationOwner = doc.getString("reservationOwner");
+      Date observedLease = doc.getDate("leaseUntil");
+      Bson observedReservation =
+          Filters.and(
+              Filters.eq("_id", docId),
+              Filters.eq("status", STATUS_RESERVED),
+              Filters.eq("reservationOwner", reservationOwner),
+              Filters.eq("leaseUntil", observedLease));
       Optional<UUID> txIdOpt = lookup.findTransactionIdBySourceDocRef(docId);
       if (txIdOpt.isPresent()) {
-        getCollection()
-            .updateOne(
-                Filters.and(Filters.eq("_id", docId), Filters.eq("status", STATUS_RESERVED)),
-                Updates.combine(
-                    Updates.set("status", STATUS_COMMITTED),
-                    Updates.set("transactionId", txIdOpt.get().toString()),
-                    Updates.set("committedAt", Date.from(Instant.now()))));
-        recovered++;
+        long updated =
+            getCollection()
+                .updateOne(
+                    observedReservation,
+                    Updates.combine(
+                        Updates.set("status", STATUS_COMMITTED),
+                        Updates.set("transactionId", txIdOpt.get().toString()),
+                        Updates.set("committedAt", Date.from(Instant.now()))))
+                .getModifiedCount();
+        if (updated > 0) {
+          recovered++;
+        } else {
+          mismatch++;
+        }
       } else {
-        getCollection()
-            .updateOne(
-                Filters.and(Filters.eq("_id", docId), Filters.eq("status", STATUS_RESERVED)),
-                Updates.set("status", STATUS_FAILED));
-        released++;
+        long updated =
+            getCollection()
+                .updateOne(observedReservation, Updates.set("status", STATUS_FAILED))
+                .getModifiedCount();
+        if (updated > 0) {
+          released++;
+        } else {
+          mismatch++;
+        }
       }
     }
 
