@@ -265,7 +265,9 @@ public class TransactionCommandService
         }
       }
     } else {
-      if (current.type() == TransactionType.TRANSFER && current.toAccountId() != null) {
+      if (current.type() == TransactionType.TRANSFER
+          && current.toAccountId() != null
+          && !current.toAccountId().equals(restoredAccountId)) {
         targetType = TransactionType.TRANSFER;
         targetToAccountId = current.toAccountId();
         WalletAccount targetAccount = accounts.requireOwned(userId, targetToAccountId);

@@ -13,6 +13,7 @@ import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import kakeibo.contexts.dataportability.backup.domain.BackupManifest;
+import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepository;
 import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
@@ -149,7 +150,8 @@ public class JsonBackupWriter {
         entity.getStartingBalanceAt(),
         entity.getCurrentBalance(),
         entity.getCreatedAt(),
-        entity.getUpdatedAt());
+        entity.getUpdatedAt(),
+        entity.getProvider());
   }
 
   private CategorySnapshot toCategorySnapshot(CategoryEntity entity) {
@@ -207,7 +209,37 @@ public class JsonBackupWriter {
       LocalDate startingBalanceAt,
       BigDecimal currentBalance,
       OffsetDateTime createdAt,
-      OffsetDateTime updatedAt) {}
+      OffsetDateTime updatedAt,
+      AccountProvider provider) {
+
+    /** Preserves compatibility with backup snapshots written before provider metadata existed. */
+    public AccountSnapshot(
+        UUID id,
+        String name,
+        String type,
+        String currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance,
+        LocalDate startingBalanceAt,
+        BigDecimal currentBalance,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt) {
+      this(
+          id,
+          name,
+          type,
+          currency,
+          icon,
+          color,
+          startingBalance,
+          startingBalanceAt,
+          currentBalance,
+          createdAt,
+          updatedAt,
+          null);
+    }
+  }
 
   /** Category entity snapshot format. */
   public record CategorySnapshot(

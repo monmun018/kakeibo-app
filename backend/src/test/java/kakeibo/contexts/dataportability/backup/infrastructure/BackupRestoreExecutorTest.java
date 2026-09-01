@@ -1,10 +1,13 @@
 package kakeibo.contexts.dataportability.backup.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -19,6 +22,8 @@ import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.A
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.BudgetSnapshot;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.CategorySnapshot;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.TransactionSnapshot;
+import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepository;
 import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
@@ -37,6 +42,7 @@ class BackupRestoreExecutorTest {
   private CategoryJpaRepository categoryRepo;
   private TransactionJpaRepository transactionRepo;
   private BudgetJpaRepository budgetRepo;
+  private BankSourceRegistryPort sourceRegistry;
   private BackupRestoreExecutor executor;
 
   @BeforeEach
@@ -45,11 +51,14 @@ class BackupRestoreExecutorTest {
     categoryRepo = mock(CategoryJpaRepository.class);
     transactionRepo = mock(TransactionJpaRepository.class);
     budgetRepo = mock(BudgetJpaRepository.class);
+    sourceRegistry = mock(BankSourceRegistryPort.class);
     when(accountRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(categoryRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(transactionRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(budgetRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
-    executor = new BackupRestoreExecutor(accountRepo, categoryRepo, transactionRepo, budgetRepo);
+    executor =
+        new BackupRestoreExecutor(
+            accountRepo, categoryRepo, transactionRepo, budgetRepo, sourceRegistry);
   }
 
   @Test
@@ -133,6 +142,7 @@ class BackupRestoreExecutorTest {
     verify(transactionRepo).deleteByUserId(userId);
     verify(categoryRepo).deleteByUserId(userId);
     verify(accountRepo).deleteByUserId(userId);
+    verify(sourceRegistry).purgeByUserId(userId);
 
     verify(accountRepo, atLeastOnce()).save(any(AccountEntity.class));
     verify(categoryRepo, atLeastOnce()).save(any(CategoryEntity.class));
@@ -141,6 +151,62 @@ class BackupRestoreExecutorTest {
     verify(transactionRepo).save(txnCaptor.capture());
     assertThat(txnCaptor.getValue().getUpdatedAt()).isNotNull();
     verify(budgetRepo, atLeastOnce()).save(any(BudgetEntity.class));
+  }
+
+  @Test
+  @DisplayName("Should restore account provider metadata during CLEAN_RESTORE")
+  void shouldRestoreAccountProviderDuringCleanRestore() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    AccountSnapshot account =
+        new AccountSnapshot(
+            accountId,
+            "MUFG",
+            "bank",
+            "JPY",
+            null,
+            null,
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.ZERO,
+            null,
+            null,
+            AccountProvider.MUFG);
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 1, 0, 0, 0, "sha"),
+            List.of(account),
+            List.of(),
+            List.of(),
+            List.of());
+
+    executor.executeCleanRestore(userId, archive);
+
+    org.mockito.ArgumentCaptor<AccountEntity> accountCaptor =
+        org.mockito.ArgumentCaptor.forClass(AccountEntity.class);
+    verify(accountRepo).save(accountCaptor.capture());
+    assertThat(accountCaptor.getValue().getProvider()).isEqualTo(AccountProvider.MUFG);
+  }
+
+  @Test
+  @DisplayName("Should not start clean restore when source registry cannot be purged")
+  void shouldAbortCleanRestoreWhenSourceRegistryIsUnavailable() {
+    UUID userId = UUID.randomUUID();
+    doThrow(new IllegalStateException("Mongo unavailable"))
+        .when(sourceRegistry)
+        .purgeByUserId(userId);
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 0, 0, 0, 0, "sha"),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of());
+
+    assertThatThrownBy(() -> executor.executeCleanRestore(userId, archive))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("SOURCE_REGISTRY_UNAVAILABLE");
+    verifyNoInteractions(accountRepo, categoryRepo, transactionRepo, budgetRepo);
   }
 
   @Test

@@ -13,6 +13,7 @@ import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.A
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.BudgetSnapshot;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.CategorySnapshot;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.TransactionSnapshot;
+import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepository;
 import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
@@ -35,17 +36,20 @@ public class BackupRestoreExecutor {
   private final CategoryJpaRepository categoryRepo;
   private final TransactionJpaRepository transactionRepo;
   private final BudgetJpaRepository budgetRepo;
+  private final BankSourceRegistryPort sourceRegistry;
 
   /** Constructs the restore executor with required JPA repositories. */
   public BackupRestoreExecutor(
       AccountJpaRepository accountRepo,
       CategoryJpaRepository categoryRepo,
       TransactionJpaRepository transactionRepo,
-      BudgetJpaRepository budgetRepo) {
+      BudgetJpaRepository budgetRepo,
+      BankSourceRegistryPort sourceRegistry) {
     this.accountRepo = accountRepo;
     this.categoryRepo = categoryRepo;
     this.transactionRepo = transactionRepo;
     this.budgetRepo = budgetRepo;
+    this.sourceRegistry = sourceRegistry;
   }
 
   /**
@@ -55,6 +59,15 @@ public class BackupRestoreExecutor {
   @Transactional
   public RestoreCommitResult executeCleanRestore(UUID userId, ParsedBackupArchive archive) {
     OffsetDateTime now = OffsetDateTime.now();
+
+    // Mongo is authoritative for import dedupe. Clear it before PostgreSQL so an unavailable
+    // source registry prevents the destructive clean restore from starting.
+    try {
+      sourceRegistry.purgeByUserId(userId);
+    } catch (RuntimeException ex) {
+      throw new IllegalStateException(
+          "SOURCE_REGISTRY_UNAVAILABLE: Could not clear imported source records", ex);
+    }
 
     // Step 1: Purge all existing user records in strict FK order
     budgetRepo.deleteByUserId(userId);
@@ -78,6 +91,7 @@ public class BackupRestoreExecutor {
       a.setCurrentBalance(s.currentBalance() != null ? s.currentBalance() : BigDecimal.ZERO);
       a.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
       a.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
+      a.setProvider(s.provider());
       accountRepo.save(a);
       accountsRestored++;
     }
@@ -201,6 +215,7 @@ public class BackupRestoreExecutor {
         a.setCurrentBalance(s.currentBalance() != null ? s.currentBalance() : BigDecimal.ZERO);
         a.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
         a.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
+        a.setProvider(s.provider());
         AccountEntity saved = accountRepo.save(a);
         existingAccountsByName.put(key, saved);
         accountIdMap.put(s.id(), newId);

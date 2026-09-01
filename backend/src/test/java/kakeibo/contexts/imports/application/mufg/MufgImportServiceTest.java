@@ -40,6 +40,7 @@ import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
 import kakeibo.contexts.ledger.account.domain.AccountType;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
+import kakeibo.contexts.ledger.category.domain.Category;
 import kakeibo.contexts.ledger.category.domain.CategoryRepository;
 import kakeibo.contexts.ledger.transaction.application.RecordImportedTransactionCommand;
 import kakeibo.contexts.ledger.transaction.application.RecordTransferCommand;
@@ -334,6 +335,71 @@ class MufgImportServiceTest {
               assertThat(item.proposal().type()).isEqualTo("expense");
               assertThat(item.proposal().targetAccountId()).isNull();
             });
+  }
+
+  @Test
+  void previewIgnoresAutoCategoryRuleWhenCategoryDirectionDoesNotMatch() {
+    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+    MufgCsvRow row =
+        new MufgCsvRow(
+            1,
+            LocalDate.of(2026, 7, 2),
+            "デビット１",
+            "食料品",
+            new BigDecimal("1000"),
+            null,
+            new BigDecimal("99418"),
+            "memo1",
+            null,
+            "支払い",
+            new BigDecimal("1000"),
+            "expense",
+            "食料品");
+    when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
+    when(sourceRegistry.checkDuplicates(eq(userId), eq(accountId), eq((short) 101), any()))
+        .thenReturn(new DuplicateCheckResult(Map.of()));
+    UUID incomeCategoryId = UUID.randomUUID();
+    BankImportRule rule =
+        new BankImportRule(
+            UUID.randomUUID(),
+            userId,
+            (short) 101,
+            null,
+            "Income category",
+            true,
+            10,
+            new RuleCondition.Leaf("details", "contains", "食料品", null),
+            new RuleAction(
+                RuleActionKind.CATEGORY, incomeCategoryId, null, null, RuleApplicationMode.AUTO),
+            null,
+            null);
+    when(ruleService.matchRules(eq(userId), eq((short) 101), eq(accountId), any(), any()))
+        .thenReturn(new RuleMatchResult(List.of(rule), rule, null));
+    when(categories.findOwned(userId, incomeCategoryId))
+        .thenReturn(
+            Optional.of(
+                category(incomeCategoryId, kakeibo.sharedkernel.domain.CategoryType.INCOME)));
+
+    MufgPreviewResult result =
+        service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv".getBytes());
+
+    assertThat(result.items())
+        .singleElement()
+        .satisfies(item -> assertThat(item.proposal().categoryId()).isNull());
+  }
+
+  private static Category category(UUID id, kakeibo.sharedkernel.domain.CategoryType type) {
+    return new Category(
+        id,
+        UUID.randomUUID(),
+        "Category",
+        type,
+        null,
+        0,
+        null,
+        null,
+        OffsetDateTime.now(),
+        OffsetDateTime.now());
   }
 
   @Test

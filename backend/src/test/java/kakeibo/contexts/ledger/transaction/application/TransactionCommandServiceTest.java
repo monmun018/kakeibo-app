@@ -1170,6 +1170,49 @@ class TransactionCommandServiceTest {
     assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 1);
   }
 
+  @Test
+  void resetTransactionFromSourceDropsTransferWhenRestoredAccountIsItsTarget() {
+    Dependencies dependencies = dependencies();
+    UUID sourceAccountId = UUID.fromString("00000000-0000-7000-8000-000000000005");
+    Transaction existing =
+        Transaction.recordTransfer(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            Currency.JPY,
+            sourceAccountId,
+            Currency.JPY,
+            new Money(new BigDecimal("3000"), Currency.JPY),
+            LocalDate.of(2026, 8, 15),
+            "Transfer note",
+            PostingStatus.POSTED,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, sourceAccountId))
+        .thenReturn(account(sourceAccountId, Currency.JPY));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-4", (short) 2)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.resetTransactionFromSource(
+        USER_ID,
+        TRANSACTION_ID,
+        sourceAccountId,
+        LocalDate.of(2026, 8, 12),
+        new BigDecimal("1500"),
+        TransactionType.EXPENSE,
+        "Merchant",
+        "Original expense");
+
+    ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(txCaptor.capture());
+    assertThat(txCaptor.getValue().type()).isEqualTo(TransactionType.EXPENSE);
+    assertThat(txCaptor.getValue().accountId()).isEqualTo(sourceAccountId);
+    assertThat(txCaptor.getValue().toAccountId()).isNull();
+  }
+
   private static Category category(UUID id, CategoryType type) {
     return new Category(id, USER_ID, "Category", type, null, 0, null, null, NOW, NOW);
   }

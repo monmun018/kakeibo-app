@@ -44,19 +44,6 @@ public record BankImportRuleTemplate(
             new RuleCondition.Leaf("details", "contains", "ペイペイ", null),
             new RuleAction(
                 RuleActionKind.TRANSFER_TARGET, null, null, (short) 202, RuleApplicationMode.AUTO),
-            10),
-        new BankImportRuleTemplate(
-            "paidy",
-            (short) 101,
-            "Paidy Settlement",
-            "Suggests transfer to Paidy account when statement details contain Paidy.",
-            new RuleCondition.Leaf("details", "contains", "ペイディ", null),
-            new RuleAction(
-                RuleActionKind.TRANSFER_TARGET,
-                null,
-                null,
-                (short) 301,
-                RuleApplicationMode.SUGGEST),
             10));
   }
 }

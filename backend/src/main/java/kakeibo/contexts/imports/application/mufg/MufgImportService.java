@@ -58,6 +58,7 @@ import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import kakeibo.sharedkernel.application.NotFoundException;
+import kakeibo.sharedkernel.domain.CategoryType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -191,7 +192,15 @@ public class MufgImportService {
       } else if (matchResult.winningCategoryRule() != null
           && matchResult.winningCategoryRule().action().applicationMode()
               == RuleApplicationMode.AUTO) {
-        proposedCategoryId = matchResult.winningCategoryRule().action().suggestedCategoryId();
+        UUID suggestedCategoryId = matchResult.winningCategoryRule().action().suggestedCategoryId();
+        if (suggestedCategoryId != null) {
+          proposedCategoryId =
+              categories
+                  .findOwned(userId, suggestedCategoryId)
+                  .filter(category -> category.type() == CategoryType.of(row.baseDirection()))
+                  .map(category -> category.id())
+                  .orElse(null);
+        }
       }
 
       MufgCsvPreviewItem.BankFields bankFields =

@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import kakeibo.contexts.dataportability.backup.domain.BackupManifest;
+import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepository;
 import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
@@ -63,6 +64,7 @@ class JsonBackupWriterTest {
     account.setType("cash");
     account.setCurrency("JPY");
     account.setCurrentBalance(BigDecimal.valueOf(10000));
+    account.setProvider(AccountProvider.MUFG);
     when(accountRepo.findByUserId(userId)).thenReturn(List.of(account));
 
     CategoryEntity category = new CategoryEntity();
@@ -126,5 +128,9 @@ class JsonBackupWriterTest {
     String txnsJson =
         new String(entries.get("transactions.json"), java.nio.charset.StandardCharsets.UTF_8);
     assertThat(txnsJson).contains("2026-08-01T12:00:00Z");
+
+    String accountsJson =
+        new String(entries.get("accounts.json"), java.nio.charset.StandardCharsets.UTF_8);
+    assertThat(accountsJson).contains("\"provider\":\"MUFG\"");
   }
 }
