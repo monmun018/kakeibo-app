@@ -20,6 +20,7 @@ import { getMufgSetup, previewMufgImport, commitMufgImport } from "./api";
 import type {
   AccountResponse,
   BankSourceMode,
+  MufgBankFields,
   MufgCommitItemDto,
   MufgCommitResponse,
   MufgCsvPreviewItem,
@@ -41,7 +42,12 @@ export function MufgImportScreen() {
 
   const [preview, setPreview] = useState<MufgPreviewResponse | null>(null);
   const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(new Set());
-  const [itemProposals, setItemProposals] = useState<Record<string, { type: string; categoryId?: string; targetAccountId?: string; notes?: string }>>({});
+  const [itemProposals, setItemProposals] = useState<
+    Record<string, { type: string; categoryId?: string; targetAccountId?: string; notes?: string }>
+  >({});
+  const [rowEdits, setRowEdits] = useState<
+    Record<string, { txnDate?: string; amount?: number; counterpartyName?: string }>
+  >({});
   const [commitResult, setCommitResult] = useState<MufgCommitResponse | null>(null);
 
   useEffect(() => {
@@ -72,7 +78,11 @@ export function MufgImportScreen() {
       setPreview(res);
       // Auto-select non-duplicate items
       const newSelected = new Set<string>();
-      const initialProposals: Record<string, { type: string; categoryId?: string; targetAccountId?: string; notes?: string }> = {};
+      const initialProposals: Record<
+        string,
+        { type: string; categoryId?: string; targetAccountId?: string; notes?: string }
+      > = {};
+      const initialEdits: Record<string, { txnDate: string; amount: number; counterpartyName?: string }> = {};
 
       res.items.forEach((item) => {
         if (item.duplicateStatus === "NEW") {
@@ -83,10 +93,16 @@ export function MufgImportScreen() {
           categoryId: item.proposal.categoryId ?? undefined,
           targetAccountId: item.proposal.targetAccountId ?? undefined,
         };
+        initialEdits[item.rowId] = {
+          txnDate: item.bankFields.txnDate,
+          amount: item.bankFields.amount,
+          counterpartyName: item.bankFields.counterpartyName ?? item.bankFields.summary,
+        };
       });
 
       setSelectedRowIds(newSelected);
       setItemProposals(initialProposals);
+      setRowEdits(initialEdits);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Preview failed");
     } finally {
@@ -115,6 +131,25 @@ export function MufgImportScreen() {
 
   const handleCommit = async () => {
     if (!preview || selectedRowIds.size === 0) return;
+
+    if (sourceMode === "FLEXIBLE") {
+      for (const item of preview.items) {
+        if (!selectedRowIds.has(item.rowId)) continue;
+        const edit = rowEdits[item.rowId] || {};
+        const effectiveDate = edit.txnDate ?? item.bankFields.txnDate;
+        const effectiveAmount = edit.amount != null ? edit.amount : item.bankFields.amount;
+
+        if (!effectiveDate || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate.trim())) {
+          setError(`有効な日付（YYYY-MM-DD）を入力してください。`);
+          return;
+        }
+        if (effectiveAmount == null || isNaN(effectiveAmount) || effectiveAmount <= 0) {
+          setError(`金額は1以上の数値を入力してください。`);
+          return;
+        }
+      }
+    }
+
     setCommitting(true);
     setError(null);
 
@@ -123,6 +158,23 @@ export function MufgImportScreen() {
         .filter((item) => selectedRowIds.has(item.rowId))
         .map((item) => {
           const prop = itemProposals[item.rowId] || {};
+          const edit = rowEdits[item.rowId] || {};
+          const bankFields: MufgBankFields =
+            sourceMode === "FLEXIBLE"
+              ? {
+                  ...item.bankFields,
+                  txnDate: (edit.txnDate ?? item.bankFields.txnDate).trim(),
+                  amount:
+                    edit.amount != null && !isNaN(edit.amount) && edit.amount > 0
+                      ? edit.amount
+                      : item.bankFields.amount,
+                  counterpartyName:
+                    edit.counterpartyName !== undefined
+                      ? edit.counterpartyName.trim() || null
+                      : (item.bankFields.counterpartyName ?? null),
+                }
+              : item.bankFields;
+
           return {
             rowId: item.rowId,
             sourceRowHash: item.sourceRowHash,
@@ -130,7 +182,7 @@ export function MufgImportScreen() {
             categoryId: prop.categoryId || item.proposal.categoryId,
             targetAccountId: prop.targetAccountId || item.proposal.targetAccountId,
             notes: prop.notes,
-            bankFields: item.bankFields,
+            bankFields,
           };
         });
 
@@ -151,7 +203,11 @@ export function MufgImportScreen() {
   };
 
   if (loadingSetup) {
-    return <div className="mx-auto max-w-5xl py-8 text-center text-sm text-[var(--color-text-muted)]">読み込み中...</div>;
+    return (
+      <div className="mx-auto max-w-5xl py-8 text-center text-sm text-[var(--color-text-muted)]">
+        読み込み中...
+      </div>
+    );
   }
 
   if (!setup?.ready || setup.eligibleAccounts.length === 0) {
@@ -198,7 +254,9 @@ export function MufgImportScreen() {
             <h1 className="text-2xl font-bold text-[var(--color-text-strong)]">インポートが完了しました</h1>
             <p className="text-sm text-[var(--color-text-muted)]">
               {commitResult.committedCount} 件の明細を家計簿に登録しました。
-              {commitResult.skippedDuplicateCount > 0 ? ` (${commitResult.skippedDuplicateCount} 件の重複明細をスキップ)` : ""}
+              {commitResult.skippedDuplicateCount > 0
+                ? ` (${commitResult.skippedDuplicateCount} 件の重複明細をスキップ)`
+                : ""}
             </p>
             {commitResult.sourceRecoveryPending ? (
               <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-sm text-amber-800">
@@ -238,7 +296,9 @@ export function MufgImportScreen() {
         </Link>
         <div>
           <h1 className="text-xl font-bold text-[var(--color-text-strong)]">三菱UFJ銀行 CSVインポート</h1>
-          <p className="text-xs text-[var(--color-text-muted)]">MUFG Directの明細CSVを読み込んでプレビューします</p>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            MUFG Directの明細CSVを読み込んでプレビューします
+          </p>
         </div>
       </div>
 
@@ -260,7 +320,10 @@ export function MufgImportScreen() {
                   <UploadCloud className="h-6 w-6" />
                 </div>
                 <div>
-                  <label htmlFor="csv-upload" className="cursor-pointer font-semibold text-red-600 hover:text-red-700">
+                  <label
+                    htmlFor="csv-upload"
+                    className="cursor-pointer font-semibold text-red-600 hover:text-red-700"
+                  >
                     ファイルを選択
                     <input
                       id="csv-upload"
@@ -270,7 +333,10 @@ export function MufgImportScreen() {
                       className="sr-only"
                     />
                   </label>
-                  <span className="text-xs text-[var(--color-text-muted)]"> またはここにドラッグ＆ドロップ</span>
+                  <span className="text-xs text-[var(--color-text-muted)]">
+                    {" "}
+                    またはここにドラッグ＆ドロップ
+                  </span>
                 </div>
                 <p className="text-xs text-[var(--color-text-muted)]">
                   対応文字コード: Shift_JIS / Windows-31J (MUFG Direct 標準出力)
@@ -291,7 +357,10 @@ export function MufgImportScreen() {
 
               {/* Account selection */}
               <div className="space-y-1.5">
-                <label htmlFor="mufg-account-select" className="text-xs font-bold text-[var(--color-text-strong)]">
+                <label
+                  htmlFor="mufg-account-select"
+                  className="text-xs font-bold text-[var(--color-text-strong)]"
+                >
                   取込先 MUFG 口座
                 </label>
                 <select
@@ -310,7 +379,9 @@ export function MufgImportScreen() {
 
               {/* Mode Selection */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-[var(--color-text-strong)]">インポート忠実度モード</label>
+                <label className="text-xs font-bold text-[var(--color-text-strong)]">
+                  インポート忠実度モード
+                </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -345,7 +416,10 @@ export function MufgImportScreen() {
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="mufg-dedupe-strategy" className="text-xs font-bold text-[var(--color-text-strong)]">
+                <label
+                  htmlFor="mufg-dedupe-strategy"
+                  className="text-xs font-bold text-[var(--color-text-strong)]"
+                >
                   重複明細の処理
                 </label>
                 <select
@@ -391,14 +465,19 @@ export function MufgImportScreen() {
           ) : null}
 
           {/* Stats Bar */}
-          <Surface padding="md" className="flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+          <Surface
+            padding="md"
+            className="flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm"
+          >
             <div className="flex items-center gap-4">
               <span>
                 全 <strong className="font-bold">{preview.totalRows}</strong> 件
               </span>
               <span className="text-emerald-600 font-semibold">新規: {preview.newRowsCount} 件</span>
               {preview.duplicateRowsCount > 0 ? (
-                <span className="text-amber-600 font-semibold">重複検出: {preview.duplicateRowsCount} 件</span>
+                <span className="text-amber-600 font-semibold">
+                  重複検出: {preview.duplicateRowsCount} 件
+                </span>
               ) : null}
             </div>
 
@@ -442,6 +521,11 @@ export function MufgImportScreen() {
                   {preview.items.map((item) => {
                     const isSelected = selectedRowIds.has(item.rowId);
                     const isDup = item.duplicateStatus === "COMMITTED" || item.duplicateStatus === "RESERVED";
+                    const edit = rowEdits[item.rowId] || {
+                      txnDate: item.bankFields.txnDate,
+                      amount: item.bankFields.amount,
+                      counterpartyName: item.bankFields.counterpartyName ?? item.bankFields.summary,
+                    };
                     return (
                       <tr
                         key={item.rowId}
@@ -457,22 +541,91 @@ export function MufgImportScreen() {
                             className="rounded border-gray-300 text-red-600 focus:ring-red-500"
                           />
                         </td>
-                        <td className="p-3 font-medium whitespace-nowrap">{item.bankFields.txnDate}</td>
+                        <td className="p-3 font-medium whitespace-nowrap">
+                          {sourceMode === "FLEXIBLE" ? (
+                            <input
+                              type="date"
+                              aria-label={`取引日 ${item.rowId}`}
+                              value={edit.txnDate ?? item.bankFields.txnDate}
+                              onChange={(e) =>
+                                setRowEdits((prev) => ({
+                                  ...prev,
+                                  [item.rowId]: { ...prev[item.rowId], txnDate: e.target.value },
+                                }))
+                              }
+                              className="w-32 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1 text-xs font-mono text-[var(--color-text-strong)]"
+                            />
+                          ) : (
+                            item.bankFields.txnDate
+                          )}
+                        </td>
                         <td className="p-3">
-                          <div className="font-semibold text-[var(--color-text-strong)]">{item.bankFields.summary}</div>
+                          <div className="font-semibold text-[var(--color-text-strong)]">
+                            {item.bankFields.summary}
+                          </div>
+                          {sourceMode === "FLEXIBLE" ? (
+                            <input
+                              type="text"
+                              placeholder="取引相手先 (任意)"
+                              aria-label={`取引先 ${item.rowId}`}
+                              value={edit.counterpartyName ?? ""}
+                              onChange={(e) =>
+                                setRowEdits((prev) => ({
+                                  ...prev,
+                                  [item.rowId]: { ...prev[item.rowId], counterpartyName: e.target.value },
+                                }))
+                              }
+                              className="mt-1 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-0.5 text-xs text-[var(--color-text-strong)]"
+                            />
+                          ) : null}
                           {item.bankFields.details ? (
-                            <div className="text-[11px] text-[var(--color-text-muted)]">{item.bankFields.details}</div>
+                            <div className="text-[11px] text-[var(--color-text-muted)]">
+                              {item.bankFields.details}
+                            </div>
                           ) : null}
                         </td>
                         <td className="p-3 text-right font-bold whitespace-nowrap">
-                          <span
-                            className={
-                              item.bankFields.direction.includes("入金") ? "text-emerald-600" : "text-rose-600"
-                            }
-                          >
-                            {item.bankFields.direction.includes("入金") ? "+" : "-"}
-                            {formatMoney(item.bankFields.amount, "JPY", { locale: "ja-JP" })}
-                          </span>
+                          {sourceMode === "FLEXIBLE" ? (
+                            <div className="flex items-center justify-end gap-1">
+                              <span
+                                className={
+                                  item.bankFields.direction.includes("入金")
+                                    ? "text-emerald-600 font-bold"
+                                    : "text-rose-600 font-bold"
+                                }
+                              >
+                                {item.bankFields.direction.includes("入金") ? "+" : "-"}
+                              </span>
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                aria-label={`金額 ${item.rowId}`}
+                                value={edit.amount ?? item.bankFields.amount}
+                                onChange={(e) =>
+                                  setRowEdits((prev) => ({
+                                    ...prev,
+                                    [item.rowId]: {
+                                      ...prev[item.rowId],
+                                      amount: e.target.value === "" ? 0 : Number(e.target.value),
+                                    },
+                                  }))
+                                }
+                                className="w-24 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1 text-right text-xs font-bold text-[var(--color-text-strong)]"
+                              />
+                            </div>
+                          ) : (
+                            <span
+                              className={
+                                item.bankFields.direction.includes("入金")
+                                  ? "text-emerald-600"
+                                  : "text-rose-600"
+                              }
+                            >
+                              {item.bankFields.direction.includes("入金") ? "+" : "-"}
+                              {formatMoney(item.bankFields.amount, "JPY", { locale: "ja-JP" })}
+                            </span>
+                          )}
                         </td>
                         <td className="p-3 text-right text-[var(--color-text-muted)] whitespace-nowrap">
                           {item.bankFields.runningBalance != null
@@ -485,15 +638,15 @@ export function MufgImportScreen() {
                               item.proposal.type === "transfer"
                                 ? "bg-blue-50 text-blue-700 border border-blue-200"
                                 : item.proposal.type === "income"
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : "bg-rose-50 text-rose-700 border border-rose-200"
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  : "bg-rose-50 text-rose-700 border border-rose-200"
                             }`}
                           >
                             {item.proposal.type === "transfer"
                               ? "口座振替"
                               : item.proposal.type === "income"
-                              ? "収入"
-                              : "支出"}
+                                ? "収入"
+                                : "支出"}
                           </span>
                         </td>
                         <td className="p-3">

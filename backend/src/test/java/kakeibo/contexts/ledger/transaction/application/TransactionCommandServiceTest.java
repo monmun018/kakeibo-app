@@ -1009,6 +1009,62 @@ class TransactionCommandServiceTest {
     assertThat(savedTx.categoryId()).isNull();
   }
 
+  @Test
+  void resetTransactionFromSourcePreservesTransferAndResolvesTargetAccountCurrency() {
+    Dependencies dependencies = dependencies();
+    UUID toAccountId = UUID.fromString("00000000-0000-7000-8000-000000000006");
+    Transaction existing =
+        Transaction.recordTransfer(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            Currency.JPY,
+            toAccountId,
+            Currency.JPY,
+            new Money(new BigDecimal("3000"), Currency.JPY),
+            LocalDate.of(2026, 8, 15),
+            "Transfer note",
+            PostingStatus.POSTED,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.accounts.requireOwned(USER_ID, toAccountId))
+        .thenReturn(account(toAccountId, Currency.JPY));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-3", (short) 2)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    UUID actual =
+        dependencies.service.resetTransactionFromSource(
+            USER_ID,
+            TRANSACTION_ID,
+            LocalDate.of(2026, 8, 12),
+            new BigDecimal("1500"),
+            TransactionType.EXPENSE,
+            "Suica Operator",
+            "MUFG Suica Charge");
+
+    assertThat(actual).isEqualTo(TRANSACTION_ID);
+    ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(txCaptor.capture());
+    Transaction savedTx = txCaptor.getValue();
+    assertThat(savedTx.type()).isEqualTo(TransactionType.TRANSFER);
+    assertThat(savedTx.toAccountId()).isEqualTo(toAccountId);
+    assertThat(savedTx.money().amount()).isEqualByComparingTo("1500");
+    assertThat(savedTx.transactionDate()).isEqualTo(LocalDate.of(2026, 8, 12));
+    assertThat(savedTx.counterpartyName()).isEqualTo("Suica Operator");
+    assertThat(savedTx.note()).isEqualTo("Transfer note");
+    assertThat(savedTx.categoryId()).isNull();
+
+    ArgumentCaptor<TransactionSource> sourceCaptor =
+        ArgumentCaptor.forClass(TransactionSource.class);
+    verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
+    assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 1);
+  }
+
   private static Category category(UUID id, CategoryType type) {
     return new Category(id, USER_ID, "Category", type, null, 0, null, null, NOW, NOW);
   }

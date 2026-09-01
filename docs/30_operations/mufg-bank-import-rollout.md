@@ -21,8 +21,11 @@ This document outlines the operational architecture, dependencies, configuration
 
 | Variable | Description | Default / Example | Required |
 |---|---|---|---|
-| `MONGODB_URI` | MongoDB connection URI | `mongodb://mongo:27017` | Yes |
+| `MONGODB_URI` | MongoDB connection URI (credential-free) | `mongodb://mongo:27017` | Yes |
 | `MONGODB_DATABASE` | MongoDB database name | `kakeibo` | Yes |
+| `MONGODB_USER` | MongoDB username (explicit auth) | `kakeibo` | No |
+| `MONGODB_PASSWORD` | MongoDB password (explicit auth, safely handles reserved characters) | - | No |
+| `MONGODB_AUTH_SOURCE` | MongoDB authentication database source | `admin` | No |
 | `APP_SECURITY_JWT_SECRET` | Secret key for signing preview HMAC tokens and JWTs | 32-byte secret | Yes |
 | `BFF_SHARED_SECRET` | Shared secret for internal BFF proxy authentication | dev secret | Yes |
 

@@ -233,12 +233,14 @@ public class TransactionCommandService
 
     TransactionType targetType;
     UUID targetToAccountId = null;
+    Currency targetToAccountCurrency = null;
     UUID targetCategoryId = null;
     CategoryType targetCategoryType = null;
 
     if (baseType == TransactionType.INCOME) {
       targetType = TransactionType.INCOME;
       targetToAccountId = null;
+      targetToAccountCurrency = null;
       if (current.categoryId() != null) {
         Optional<Category> catOpt = categories.findOwned(userId, current.categoryId());
         if (catOpt.isPresent() && catOpt.get().type() == CategoryType.INCOME) {
@@ -250,11 +252,14 @@ public class TransactionCommandService
       if (current.type() == TransactionType.TRANSFER && current.toAccountId() != null) {
         targetType = TransactionType.TRANSFER;
         targetToAccountId = current.toAccountId();
+        WalletAccount targetAccount = accounts.requireOwned(userId, targetToAccountId);
+        targetToAccountCurrency = targetAccount.currency();
         targetCategoryId = null;
         targetCategoryType = null;
       } else {
         targetType = TransactionType.EXPENSE;
         targetToAccountId = null;
+        targetToAccountCurrency = null;
         if (current.categoryId() != null) {
           Optional<Category> catOpt = categories.findOwned(userId, current.categoryId());
           if (catOpt.isPresent() && catOpt.get().type() == CategoryType.EXPENSE) {
@@ -271,9 +276,9 @@ public class TransactionCommandService
     Transaction updated =
         current.update(
             current.accountId(),
-            current.money().currency(),
+            account.currency(),
             targetToAccountId,
-            null,
+            targetToAccountCurrency,
             targetCategoryId,
             targetCategoryType,
             targetType,

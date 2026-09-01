@@ -33,7 +33,14 @@ describe("MUFG Bank Import Feature", () => {
     it("renders readiness banner and navigation cards when accounts exist", async () => {
       bffRequest.mockResolvedValueOnce({
         eligibleAccounts: [
-          { id: "acc-1", name: "三菱UFJ普通", currency: "JPY", type: "BANK", active: true, currentBalance: 100000 },
+          {
+            id: "acc-1",
+            name: "三菱UFJ普通",
+            currency: "JPY",
+            type: "BANK",
+            active: true,
+            currentBalance: 100000,
+          },
         ],
         availableRules: [],
         availableTemplates: [
@@ -70,7 +77,10 @@ describe("MUFG Bank Import Feature", () => {
       await waitFor(() => {
         expect(screen.getByText(/MUFG 口座の登録が必要です/)).toBeInTheDocument();
         const cta = screen.getByRole("link", { name: "MUFG口座を作成" });
-        expect(cta).toHaveAttribute("href", "/accounts?create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行");
+        expect(cta).toHaveAttribute(
+          "href",
+          "/accounts?create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行",
+        );
       });
     });
   });
@@ -89,14 +99,24 @@ describe("MUFG Bank Import Feature", () => {
       await waitFor(() => {
         expect(screen.getByText(/MUFG 口座が未登録です/)).toBeInTheDocument();
         const cta = screen.getByRole("link", { name: "MUFG口座を作成" });
-        expect(cta).toHaveAttribute("href", "/accounts?create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行");
+        expect(cta).toHaveAttribute(
+          "href",
+          "/accounts?create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行",
+        );
       });
     });
 
     it("allows uploading CSV and viewing preview with duplicates and rule chips", async () => {
       bffRequest.mockResolvedValueOnce({
         eligibleAccounts: [
-          { id: "acc-1", name: "三菱UFJ普通", currency: "JPY", type: "BANK", active: true, currentBalance: 100000 },
+          {
+            id: "acc-1",
+            name: "三菱UFJ普通",
+            currency: "JPY",
+            type: "BANK",
+            active: true,
+            currentBalance: 100000,
+          },
         ],
         availableRules: [],
         availableTemplates: [],
@@ -176,10 +196,133 @@ describe("MUFG Bank Import Feature", () => {
         expect(screen.getByText("重複")).toBeInTheDocument();
       });
     });
+
+    it("allows editing date, amount, and counterparty in FLEXIBLE mode and submits edited bankFields", async () => {
+      bffRequest.mockResolvedValueOnce({
+        eligibleAccounts: [
+          {
+            id: "acc-1",
+            name: "三菱UFJ普通",
+            currency: "JPY",
+            type: "BANK",
+            active: true,
+            currentBalance: 100000,
+          },
+        ],
+        availableRules: [],
+        availableTemplates: [],
+        ready: true,
+      });
+
+      render(<MufgImportScreen />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/1. CSVファイルの選択/)).toBeInTheDocument();
+      });
+
+      // Switch to FLEXIBLE mode
+      const flexibleBtn = screen.getByText(/柔軟モード/);
+      fireEvent.click(flexibleBtn);
+
+      // Mock preview response
+      bffRequest.mockResolvedValueOnce({
+        previewId: "prev-flex",
+        previewToken: "tok-flex-123",
+        accountId: "acc-1",
+        sourceMode: "FLEXIBLE",
+        totalRows: 1,
+        newRowsCount: 1,
+        duplicateRowsCount: 0,
+        items: [
+          {
+            rowId: "row-1",
+            sourceRowHash: "hash-flex-1",
+            sourceMode: "FLEXIBLE",
+            bankFields: {
+              txnDate: "2026-07-02",
+              summary: "デビット１",
+              details: "スイカ",
+              counterpartyName: "スイカ",
+              amount: 1000,
+              direction: "振替支払い",
+              runningBalance: 99000,
+            },
+            proposal: {
+              type: "expense",
+              categoryId: "cat-1",
+            },
+            matchedRules: [],
+            duplicateStatus: "NEW",
+            warnings: [],
+          },
+        ],
+        fileWarnings: [],
+      });
+
+      const fileInput = document.getElementById("csv-upload") as HTMLInputElement;
+      const file = new File(["dummy content"], "mufg_202607.csv", { type: "text/csv" });
+      fireEvent.change(fileInput, { target: { files: [file] } });
+
+      const parseButton = screen.getByText("CSVを解析してプレビュー");
+      fireEvent.click(parseButton);
+
+      await waitFor(() => {
+        expect(screen.getByDisplayValue("2026-07-02")).toBeInTheDocument();
+        expect(screen.getByDisplayValue("1000")).toBeInTheDocument();
+        expect(screen.getByDisplayValue("スイカ")).toBeInTheDocument();
+      });
+
+      // Edit date, amount, and counterparty inputs
+      const dateInput = screen.getByDisplayValue("2026-07-02");
+      fireEvent.change(dateInput, { target: { value: "2026-07-05" } });
+
+      const amountInput = screen.getByDisplayValue("1000");
+      fireEvent.change(amountInput, { target: { value: "1500" } });
+
+      const counterpartyInput = screen.getByDisplayValue("スイカ");
+      fireEvent.change(counterpartyInput, { target: { value: "モバイルSuica" } });
+
+      // Mock commit response
+      bffRequest.mockResolvedValueOnce({
+        committedCount: 1,
+        skippedDuplicateCount: 0,
+        sourceRecoveryPending: false,
+        transactionIds: ["tx-1"],
+      });
+
+      const commitBtn = screen.getByText("1 件を取り込む");
+      fireEvent.click(commitBtn);
+
+      await waitFor(() => {
+        expect(bffRequest).toHaveBeenCalledWith(
+          "/banks/mufg/imports/commit",
+          expect.objectContaining({
+            method: "POST",
+            json: expect.objectContaining({
+              previewToken: "tok-flex-123",
+              accountId: "acc-1",
+              sourceMode: "FLEXIBLE",
+              items: [
+                expect.objectContaining({
+                  rowId: "row-1",
+                  sourceRowHash: "hash-flex-1",
+                  bankFields: expect.objectContaining({
+                    txnDate: "2026-07-05",
+                    amount: 1500,
+                    counterpartyName: "モバイルSuica",
+                  }),
+                }),
+              ],
+            }),
+          }),
+        );
+        expect(screen.getByText("インポートが完了しました")).toBeInTheDocument();
+      });
+    });
   });
 
   describe("MufgRulesScreen", () => {
-    it("lists rules and handles template activation and rule creation with operator and category", async () => {
+    it("lists rules and handles rule creation with required category and transfer target selectors", async () => {
       bffRequest
         .mockResolvedValueOnce([
           {
@@ -189,6 +332,7 @@ describe("MUFG Bank Import Feature", () => {
             priority: 10,
             condition: { field: "details", operator: "contains", value: "スイカ" },
             actionKind: "transfer_target",
+            suggestedTargetAccountId: "acc-suica",
           },
         ])
         .mockResolvedValueOnce([
@@ -198,6 +342,14 @@ describe("MUFG Bank Import Feature", () => {
             description: "給与の自動仕訳",
             actionKind: "category",
           },
+        ])
+        .mockResolvedValueOnce([
+          { id: "cat-salary", name: "給与", type: "INCOME" },
+          { id: "cat-food", name: "食費", type: "EXPENSE" },
+        ])
+        .mockResolvedValueOnce([
+          { id: "acc-suica", name: "Suicaカード", currency: "JPY", type: "EWALLET" },
+          { id: "acc-paypay", name: "PayPay", currency: "JPY", type: "EWALLET" },
         ]);
 
       render(<MufgRulesScreen />);
@@ -208,24 +360,28 @@ describe("MUFG Bank Import Feature", () => {
         expect(screen.getByText("給与振込")).toBeInTheDocument();
       });
 
-      // Test opening rule creation modal and creating rule
+      // 1. Create a category rule
       bffRequest.mockResolvedValueOnce({
-        id: "rule-2",
-        name: "PayPay振替",
+        id: "rule-cat",
+        name: "ランチ食費",
         enabled: true,
         priority: 100,
-        condition: { field: "details", operator: "contains", value: "ペイペイ" },
-        actionKind: "transfer_target",
+        condition: { field: "details", operator: "contains", value: "マクドナルド" },
+        actionKind: "category",
+        suggestedCategoryId: "cat-food",
       });
 
       const addBtn = screen.getByText("ルールを追加");
       fireEvent.click(addBtn);
 
       const nameInput = screen.getByPlaceholderText("例: Suicaチャージ");
-      fireEvent.change(nameInput, { target: { value: "PayPay振替" } });
+      fireEvent.change(nameInput, { target: { value: "ランチ食費" } });
 
       const matchInput = screen.getByPlaceholderText("例: スイカ");
-      fireEvent.change(matchInput, { target: { value: "ペイペイ" } });
+      fireEvent.change(matchInput, { target: { value: "マクドナルド" } });
+
+      const categorySelect = screen.getByLabelText("提案カテゴリ");
+      fireEvent.change(categorySelect, { target: { value: "cat-food" } });
 
       const submitBtn = screen.getByText("作成する");
       fireEvent.click(submitBtn);
@@ -236,14 +392,65 @@ describe("MUFG Bank Import Feature", () => {
           expect.objectContaining({
             method: "POST",
             json: {
-              name: "PayPay振替",
+              name: "ランチ食費",
+              priority: 100,
+              condition: {
+                field: "details",
+                operator: "contains",
+                value: "マクドナルド",
+              },
+              actionKind: "category",
+              suggestedCategoryId: "cat-food",
+              suggestedTargetAccountId: null,
+              applicationMode: "auto",
+            },
+          }),
+        );
+      });
+
+      // 2. Create a transfer target rule
+      bffRequest.mockResolvedValueOnce({
+        id: "rule-transfer",
+        name: "PayPayチャージ",
+        enabled: true,
+        priority: 100,
+        condition: { field: "details", operator: "contains", value: "ペイペイ" },
+        actionKind: "transfer_target",
+        suggestedTargetAccountId: "acc-paypay",
+      });
+
+      fireEvent.click(screen.getByText("ルールを追加"));
+
+      const nameInput2 = screen.getByPlaceholderText("例: Suicaチャージ");
+      fireEvent.change(nameInput2, { target: { value: "PayPayチャージ" } });
+
+      const matchInput2 = screen.getByPlaceholderText("例: スイカ");
+      fireEvent.change(matchInput2, { target: { value: "ペイペイ" } });
+
+      const actionKindSelect = screen.getByLabelText("アクション種別");
+      fireEvent.change(actionKindSelect, { target: { value: "transfer_target" } });
+
+      const targetAccountSelect = screen.getByLabelText("振替先口座");
+      fireEvent.change(targetAccountSelect, { target: { value: "acc-paypay" } });
+
+      fireEvent.click(screen.getByText("作成する"));
+
+      await waitFor(() => {
+        expect(bffRequest).toHaveBeenCalledWith(
+          "/banks/mufg/rules",
+          expect.objectContaining({
+            method: "POST",
+            json: {
+              name: "PayPayチャージ",
               priority: 100,
               condition: {
                 field: "details",
                 operator: "contains",
                 value: "ペイペイ",
               },
-              actionKind: "category",
+              actionKind: "transfer_target",
+              suggestedCategoryId: null,
+              suggestedTargetAccountId: "acc-paypay",
               applicationMode: "auto",
             },
           }),
@@ -271,12 +478,7 @@ describe("MUFG Bank Import Feature", () => {
         },
       };
 
-      render(
-        <TransactionDetailView
-          transaction={transaction}
-          onResetFromSource={mockReset}
-        />
-      );
+      render(<TransactionDetailView transaction={transaction} onResetFromSource={mockReset} />);
 
       expect(screen.getByText(/MUFG/)).toBeInTheDocument();
       const resetButton = screen.getByText("transactions.buttons.resetFromSource");

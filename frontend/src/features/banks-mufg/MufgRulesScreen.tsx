@@ -24,10 +24,14 @@ import {
   enableMufgTemplate,
 } from "./api";
 import type { BankImportRule, BankImportRuleTemplate } from "./model";
+import { listCategories, type Category } from "../categories";
+import { listAccounts, type Account } from "../accounts";
 
 export function MufgRulesScreen() {
   const [rules, setRules] = useState<BankImportRule[]>([]);
   const [templates, setTemplates] = useState<BankImportRuleTemplate[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,14 +42,25 @@ export function MufgRulesScreen() {
   const [operator, setOperator] = useState<"contains" | "equals" | "startsWith">("contains");
   const [value, setValue] = useState("");
   const [actionKind, setActionKind] = useState<"category" | "transfer_target">("category");
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
+  const [selectedTargetAccountId, setSelectedTargetAccountId] = useState<string>("");
   const [creating, setCreating] = useState(false);
 
   const loadData = async () => {
     try {
       setLoading(true);
-      const [r, t] = await Promise.all([listMufgRules(), listMufgTemplates()]);
+      const [r, t, c, a] = await Promise.all([
+        listMufgRules(),
+        listMufgTemplates(),
+        listCategories().catch(() => []),
+        listAccounts().catch(() => []),
+      ]);
       setRules(r);
       setTemplates(t);
+      setCategories(c);
+      setAccounts(a);
+      if (c.length > 0) setSelectedCategoryId(c[0].id);
+      if (a.length > 0) setSelectedTargetAccountId(a[0].id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load rules");
     } finally {
@@ -84,10 +99,29 @@ export function MufgRulesScreen() {
     }
   };
 
+  const handleOpenModal = () => {
+    if (categories.length > 0 && !selectedCategoryId) {
+      setSelectedCategoryId(categories[0].id);
+    }
+    if (accounts.length > 0 && !selectedTargetAccountId) {
+      setSelectedTargetAccountId(accounts[0].id);
+    }
+    setShowModal(true);
+  };
+
   const handleCreateRule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newRuleName.trim() || !value.trim()) return;
+    if (actionKind === "category" && !selectedCategoryId) {
+      setError("提案カテゴリを選択してください");
+      return;
+    }
+    if (actionKind === "transfer_target" && !selectedTargetAccountId) {
+      setError("振替先口座を選択してください");
+      return;
+    }
     setCreating(true);
+    setError(null);
     try {
       const created = await createMufgRule({
         name: newRuleName.trim(),
@@ -98,6 +132,8 @@ export function MufgRulesScreen() {
           value: value.trim(),
         },
         actionKind,
+        suggestedCategoryId: actionKind === "category" ? selectedCategoryId : null,
+        suggestedTargetAccountId: actionKind === "transfer_target" ? selectedTargetAccountId : null,
         applicationMode: "auto",
       });
       setRules([created, ...rules]);
@@ -124,11 +160,13 @@ export function MufgRulesScreen() {
           </Link>
           <div>
             <h1 className="text-xl font-bold text-[var(--color-text-strong)]">MUFG インポートルール管理</h1>
-            <p className="text-xs text-[var(--color-text-muted)]">明細取込時に適用される分類・振替ルールを設定します</p>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              明細取込時に適用される分類・振替ルールを設定します
+            </p>
           </div>
         </div>
 
-        <Button variant="primary" onClick={() => setShowModal(true)} className="flex items-center gap-1.5">
+        <Button variant="primary" onClick={handleOpenModal} className="flex items-center gap-1.5">
           <Plus className="h-4 w-4" /> ルールを追加
         </Button>
       </div>
@@ -161,12 +199,16 @@ export function MufgRulesScreen() {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <h3 className="text-xs font-bold text-[var(--color-text-strong)] truncate">{tmpl.name}</h3>
+                      <h3 className="text-xs font-bold text-[var(--color-text-strong)] truncate">
+                        {tmpl.name}
+                      </h3>
                       <span className="rounded bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--color-text-muted)] border">
                         {tmpl.actionKind === "transfer_target" ? "口座振替" : "カテゴリ"}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-[11px] text-[var(--color-text-muted)] line-clamp-1">{tmpl.description}</p>
+                    <p className="mt-0.5 text-[11px] text-[var(--color-text-muted)] line-clamp-1">
+                      {tmpl.description}
+                    </p>
                   </div>
                   <Button
                     variant={alreadyApplied ? "secondary" : "primary"}
@@ -187,7 +229,9 @@ export function MufgRulesScreen() {
       {/* Rules List */}
       <Surface padding="none" className="overflow-hidden">
         <div className="border-b border-[var(--color-border-subtle)] p-4 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-[var(--color-text-strong)]">設定済みルール ({rules.length})</h2>
+          <h2 className="text-sm font-bold text-[var(--color-text-strong)]">
+            設定済みルール ({rules.length})
+          </h2>
         </div>
 
         {rules.length === 0 ? (
@@ -196,53 +240,65 @@ export function MufgRulesScreen() {
           </div>
         ) : (
           <div className="divide-y divide-[var(--color-border-subtle)]">
-            {rules.map((rule) => (
-              <div key={rule.id} className="p-4 flex items-center justify-between gap-4 transition hover:bg-[var(--color-surface-muted)]/20">
-                <div className="flex items-start gap-3 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleRule(rule)}
-                    className="mt-0.5 text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-                    aria-label="Toggle rule"
-                  >
-                    {rule.enabled ? (
-                      <ToggleRight className="h-6 w-6 text-emerald-600" />
-                    ) : (
-                      <ToggleLeft className="h-6 w-6 text-gray-400" />
-                    )}
-                  </button>
+            {rules.map((rule) => {
+              const targetCategory = categories.find((c) => c.id === rule.suggestedCategoryId);
+              const targetAccount = accounts.find((a) => a.id === rule.suggestedTargetAccountId);
+              return (
+                <div
+                  key={rule.id}
+                  className="p-4 flex items-center justify-between gap-4 transition hover:bg-[var(--color-surface-muted)]/20"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleRule(rule)}
+                      className="mt-0.5 text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+                      aria-label="Toggle rule"
+                    >
+                      {rule.enabled ? (
+                        <ToggleRight className="h-6 w-6 text-emerald-600" />
+                      ) : (
+                        <ToggleLeft className="h-6 w-6 text-gray-400" />
+                      )}
+                    </button>
 
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className={`text-sm font-bold ${rule.enabled ? "text-[var(--color-text-strong)]" : "text-[var(--color-text-muted)] line-through"}`}>
-                        {rule.name}
-                      </span>
-                      <span className="rounded bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-text-muted)]">
-                        優先度: {rule.priority}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
-                      <span className="font-mono bg-[var(--color-surface-muted)] px-1.5 py-0.5 rounded text-[11px]">
-                        {rule.condition?.field ?? "details"} {rule.condition?.operator ?? "contains"} "{rule.condition?.value ?? ""}"
-                      </span>
-                      <span>➔</span>
-                      <span className="font-semibold text-[var(--color-text-strong)]">
-                        {rule.actionKind === "transfer_target" ? "口座振替" : "カテゴリ自動提案"}
-                      </span>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-sm font-bold ${rule.enabled ? "text-[var(--color-text-strong)]" : "text-[var(--color-text-muted)] line-through"}`}
+                        >
+                          {rule.name}
+                        </span>
+                        <span className="rounded bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-text-muted)]">
+                          優先度: {rule.priority}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
+                        <span className="font-mono bg-[var(--color-surface-muted)] px-1.5 py-0.5 rounded text-[11px]">
+                          {rule.condition?.field ?? "details"} {rule.condition?.operator ?? "contains"} "
+                          {rule.condition?.value ?? ""}"
+                        </span>
+                        <span>➔</span>
+                        <span className="font-semibold text-[var(--color-text-strong)]">
+                          {rule.actionKind === "transfer_target"
+                            ? `口座振替 ${targetAccount ? `(${targetAccount.name})` : rule.suggestedTargetAccountId ? `(${rule.suggestedTargetAccountId})` : ""}`
+                            : `カテゴリ自動提案 ${targetCategory ? `(${targetCategory.name})` : rule.suggestedCategoryId ? `(${rule.suggestedCategoryId})` : ""}`}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleDeleteRule(rule.id)}
-                  className="rounded-lg p-2 text-[var(--color-text-muted)] hover:text-red-600 hover:bg-red-50 transition"
-                  aria-label="Delete rule"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteRule(rule.id)}
+                    className="rounded-lg p-2 text-[var(--color-text-muted)] hover:text-red-600 hover:bg-red-50 transition"
+                    aria-label="Delete rule"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
       </Surface>
@@ -254,8 +310,11 @@ export function MufgRulesScreen() {
             <h2 className="text-base font-bold text-[var(--color-text-strong)]">新規インポートルール</h2>
             <form onSubmit={handleCreateRule} className="space-y-4 text-xs">
               <div className="space-y-1">
-                <label className="font-bold text-[var(--color-text-strong)]">ルール名</label>
+                <label htmlFor="mufg-new-rule-name" className="font-bold text-[var(--color-text-strong)]">
+                  ルール名
+                </label>
                 <input
+                  id="mufg-new-rule-name"
                   type="text"
                   placeholder="例: Suicaチャージ"
                   value={newRuleName}
@@ -267,8 +326,11 @@ export function MufgRulesScreen() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="font-bold text-[var(--color-text-strong)]">対象フィールド</label>
+                  <label htmlFor="mufg-rule-field" className="font-bold text-[var(--color-text-strong)]">
+                    対象フィールド
+                  </label>
                   <select
+                    id="mufg-rule-field"
                     value={field}
                     onChange={(e) => setField(e.target.value as any)}
                     className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
@@ -279,8 +341,11 @@ export function MufgRulesScreen() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="font-bold text-[var(--color-text-strong)]">判定条件</label>
+                  <label htmlFor="mufg-rule-operator" className="font-bold text-[var(--color-text-strong)]">
+                    判定条件
+                  </label>
                   <select
+                    id="mufg-rule-operator"
                     value={operator}
                     onChange={(e) => setOperator(e.target.value as any)}
                     className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
@@ -293,8 +358,11 @@ export function MufgRulesScreen() {
               </div>
 
               <div className="space-y-1">
-                <label className="font-bold text-[var(--color-text-strong)]">マッチ文字列</label>
+                <label htmlFor="mufg-rule-value" className="font-bold text-[var(--color-text-strong)]">
+                  マッチ文字列
+                </label>
                 <input
+                  id="mufg-rule-value"
                   type="text"
                   placeholder="例: スイカ"
                   value={value}
@@ -305,8 +373,11 @@ export function MufgRulesScreen() {
               </div>
 
               <div className="space-y-1">
-                <label className="font-bold text-[var(--color-text-strong)]">アクション種別</label>
+                <label htmlFor="mufg-rule-action-kind" className="font-bold text-[var(--color-text-strong)]">
+                  アクション種別
+                </label>
                 <select
+                  id="mufg-rule-action-kind"
                   value={actionKind}
                   onChange={(e) => setActionKind(e.target.value as any)}
                   className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
@@ -315,6 +386,60 @@ export function MufgRulesScreen() {
                   <option value="transfer_target">振替口座の指定</option>
                 </select>
               </div>
+
+              {actionKind === "category" ? (
+                <div className="space-y-1">
+                  <label
+                    htmlFor="mufg-rule-suggested-category"
+                    className="font-bold text-[var(--color-text-strong)]"
+                  >
+                    提案カテゴリ
+                  </label>
+                  <select
+                    id="mufg-rule-suggested-category"
+                    aria-label="提案カテゴリ"
+                    value={selectedCategoryId}
+                    onChange={(e) => setSelectedCategoryId(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
+                  >
+                    <option value="" disabled>
+                      カテゴリを選択してください
+                    </option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name} ({cat.type === "expense" ? "支出" : "収入"})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <label
+                    htmlFor="mufg-rule-suggested-target-account"
+                    className="font-bold text-[var(--color-text-strong)]"
+                  >
+                    振替先口座
+                  </label>
+                  <select
+                    id="mufg-rule-suggested-target-account"
+                    aria-label="振替先口座"
+                    value={selectedTargetAccountId}
+                    onChange={(e) => setSelectedTargetAccountId(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
+                  >
+                    <option value="" disabled>
+                      振替先口座を選択してください
+                    </option>
+                    {accounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name} ({acc.currency})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <Button type="button" variant="secondary" onClick={() => setShowModal(false)}>
