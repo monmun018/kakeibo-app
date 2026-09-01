@@ -13,6 +13,8 @@ public interface TransactionSourceMetadataRepository
 
   Optional<TransactionSourceMetadataEntity> findByTransactionId(UUID transactionId);
 
+  Optional<TransactionSourceMetadataEntity> findFirstBySourceDocumentRef(String sourceDocumentRef);
+
   @Query("select sm from TransactionSourceMetadataEntity sm where sm.transaction.id in :txIds")
   List<TransactionSourceMetadataEntity> findByTransactionIdIn(
       @Param("txIds") Collection<UUID> txIds);

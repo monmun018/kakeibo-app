@@ -20,6 +20,15 @@ public class MongoConfiguration {
   @Value("${app.bank-imports.mongo.database:kakeibo}")
   private String databaseName;
 
+  @Value("${app.bank-imports.mongo.username:}")
+  private String username;
+
+  @Value("${app.bank-imports.mongo.password:}")
+  private String password;
+
+  @Value("${app.bank-imports.mongo.auth-source:admin}")
+  private String authSource;
+
   @Value("${app.bank-imports.mongo.connect-timeout-ms:5000}")
   private int connectTimeoutMs;
 
@@ -29,16 +38,29 @@ public class MongoConfiguration {
   @Bean(destroyMethod = "close")
   @ConditionalOnMissingBean
   public MongoClient mongoClient() {
-    MongoClientSettings settings =
-        MongoClientSettings.builder()
-            .applyConnectionString(new ConnectionString(mongoUri))
-            .applyToSocketSettings(
-                builder ->
-                    builder
-                        .connectTimeout(connectTimeoutMs, TimeUnit.MILLISECONDS)
-                        .readTimeout(socketTimeoutMs, TimeUnit.MILLISECONDS))
-            .build();
-    return MongoClients.create(settings);
+    ConnectionString connectionString = new ConnectionString(mongoUri);
+    MongoClientSettings.Builder settingsBuilder =
+        MongoClientSettings.builder().applyConnectionString(connectionString);
+
+    if (connectionString.getCredential() == null
+        && username != null
+        && !username.isBlank()
+        && password != null
+        && !password.isBlank()) {
+      String authDb = (authSource != null && !authSource.isBlank()) ? authSource : "admin";
+      com.mongodb.MongoCredential credential =
+          com.mongodb.MongoCredential.createCredential(
+              username.trim(), authDb, password.toCharArray());
+      settingsBuilder.credential(credential);
+    }
+
+    settingsBuilder.applyToSocketSettings(
+        builder ->
+            builder
+                .connectTimeout(connectTimeoutMs, TimeUnit.MILLISECONDS)
+                .readTimeout(socketTimeoutMs, TimeUnit.MILLISECONDS));
+
+    return MongoClients.create(settingsBuilder.build());
   }
 
   @Bean

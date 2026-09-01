@@ -47,6 +47,7 @@ import kakeibo.contexts.ledger.transaction.application.TransactionCommandResult;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommandService;
 import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
 import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.Currency;
@@ -574,7 +575,7 @@ class MufgImportServiceTest {
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("Transfer accounts must be different");
 
-    verify(sourceRegistry).releaseBatch(any());
+    verify(sourceRegistry, never()).reserveBatch(any(), any(), anyShort(), any(), any());
   }
 
   @Test
@@ -610,9 +611,6 @@ class MufgImportServiceTest {
     String trustedDocId =
         canonicalizer.computeDocumentId(userId, accountId, (short) 101, trustedRowHash);
 
-    when(sourceRegistry.reserveBatch(eq(userId), eq(accountId), eq((short) 101), any(), any()))
-        .thenReturn(new BatchReservationResult(List.of(trustedDocId), List.of(), List.of()));
-
     UUID unownedCategoryId = UUID.randomUUID();
     when(categories.findOwned(userId, unownedCategoryId)).thenReturn(Optional.empty());
 
@@ -630,7 +628,7 @@ class MufgImportServiceTest {
                     List.of(item)))
         .isInstanceOf(NotFoundException.class);
 
-    verify(sourceRegistry).releaseBatch(any());
+    verify(sourceRegistry, never()).reserveBatch(any(), any(), anyShort(), any(), any());
   }
 
   @Test
@@ -716,7 +714,286 @@ class MufgImportServiceTest {
             eq(txId),
             eq(LocalDate.of(2026, 7, 2)),
             eq(new BigDecimal("1000")),
+            eq(TransactionType.EXPENSE),
             eq("スイカ"),
             eq("デビット1 / スイカ"));
+  }
+
+  @Test
+  void resetFromSourceRestoresIncomeFromDepositAmount() {
+    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+
+    UUID txId = UUID.randomUUID();
+    String sourceDocId = "doc-salary-1";
+    Map<String, Object> payload =
+        Map.of(
+            "date", "2026-07-25",
+            "summary", "振込",
+            "details", "カイシャ",
+            "depositAmount", "300000",
+            "runningBalance", "400000",
+            "direction", "入金");
+
+    when(transactionSources.find(txId))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, sourceDocId, (short) 2)));
+    when(sourceRegistry.loadSourcePayload(userId, accountId, (short) 101, sourceDocId))
+        .thenReturn(Optional.of(payload));
+
+    service.resetFromSource(userId, accountId, txId, sourceDocId);
+
+    verify(transactionCommandService)
+        .resetTransactionFromSource(
+            eq(userId),
+            eq(txId),
+            eq(LocalDate.of(2026, 7, 25)),
+            eq(new BigDecimal("300000")),
+            eq(TransactionType.INCOME),
+            eq("カイシャ"),
+            eq("振込 / カイシャ"));
+  }
+
+  @Test
+  void commitStrictRejectsReversingIncomeToExpenseOrTransfer() {
+    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+
+    MufgCsvRow row =
+        new MufgCsvRow(
+            1,
+            LocalDate.of(2026, 7, 1),
+            "利息",
+            null,
+            null,
+            new BigDecimal("5"),
+            new BigDecimal("100000"),
+            null,
+            null,
+            "入金",
+            new BigDecimal("5"),
+            "income",
+            null);
+
+    when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
+    when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
+        .thenReturn(new DuplicateCheckResult(Map.of()));
+    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+        .thenReturn(new RuleMatchResult(List.of(), null, null));
+
+    MufgPreviewResult previewResult =
+        service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv".getBytes());
+
+    String trustedRowHash = canonicalizer.computeRowHash(row);
+
+    // Attempt to convert income row to expense in STRICT mode
+    MufgCommitItemRequest tamperedItem =
+        new MufgCommitItemRequest("row-1", trustedRowHash, "expense", null, null, null, null);
+
+    assertThatThrownBy(
+            () ->
+                service.commit(
+                    userId,
+                    accountId,
+                    BankSourceMode.STRICT,
+                    previewResult.previewToken(),
+                    List.of(tamperedItem)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("INCOMPATIBLE_TYPE");
+  }
+
+  @Test
+  void commitStrictRejectsReversingExpenseToIncome() {
+    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+
+    MufgCsvRow row =
+        new MufgCsvRow(
+            1,
+            LocalDate.of(2026, 7, 2),
+            "デビット１",
+            "スイカ",
+            new BigDecimal("1000"),
+            null,
+            new BigDecimal("99000"),
+            null,
+            null,
+            "振替支払い",
+            new BigDecimal("1000"),
+            "expense",
+            "スイカ");
+
+    when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
+    when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
+        .thenReturn(new DuplicateCheckResult(Map.of()));
+    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+        .thenReturn(new RuleMatchResult(List.of(), null, null));
+
+    MufgPreviewResult previewResult =
+        service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv".getBytes());
+
+    String trustedRowHash = canonicalizer.computeRowHash(row);
+
+    // Attempt to convert expense row to income in STRICT mode
+    MufgCommitItemRequest tamperedItem =
+        new MufgCommitItemRequest("row-1", trustedRowHash, "income", null, null, null, null);
+
+    assertThatThrownBy(
+            () ->
+                service.commit(
+                    userId,
+                    accountId,
+                    BankSourceMode.STRICT,
+                    previewResult.previewToken(),
+                    List.of(tamperedItem)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("INCOMPATIBLE_TYPE");
+  }
+
+  @Test
+  void commitFlexibleAppliesValidatedBankFieldsOverridesWhileMongoPayloadRemainsCanonical() {
+    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+
+    MufgCsvRow row =
+        new MufgCsvRow(
+            1,
+            LocalDate.of(2026, 7, 2),
+            "デビット１",
+            "スーパー",
+            new BigDecimal("1500"),
+            null,
+            new BigDecimal("98500"),
+            null,
+            null,
+            "振替支払い",
+            new BigDecimal("1500"),
+            "expense",
+            "スーパー");
+
+    when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
+    when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
+        .thenReturn(new DuplicateCheckResult(Map.of()));
+    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+        .thenReturn(new RuleMatchResult(List.of(), null, null));
+
+    MufgPreviewResult previewResult =
+        service.preview(userId, accountId, BankSourceMode.FLEXIBLE, "dummy csv".getBytes());
+
+    String trustedRowHash = canonicalizer.computeRowHash(row);
+    String trustedDocId =
+        canonicalizer.computeDocumentId(userId, accountId, (short) 101, trustedRowHash);
+
+    when(sourceRegistry.reserveBatch(eq(userId), eq(accountId), eq((short) 101), any(), any()))
+        .thenAnswer(
+            invocation -> {
+              List<?> items = invocation.getArgument(4);
+              BankSourceRegistryPort.SourceReservationItem resItem =
+                  (BankSourceRegistryPort.SourceReservationItem) items.get(0);
+              // Immutability check: Mongo reservation MUST have raw CSV values (1500), not override
+              // (1800)
+              assertThat(resItem.payload()).containsEntry("paymentAmount", "1500");
+              assertThat(resItem.payload()).containsEntry("date", "2026-07-02");
+              return new BatchReservationResult(List.of(trustedDocId), List.of(), List.of());
+            });
+
+    UUID txId = UUID.randomUUID();
+    when(transactionCommandService.recordImportedTransaction(
+            any(RecordImportedTransactionCommand.class)))
+        .thenAnswer(
+            invocation -> {
+              RecordImportedTransactionCommand cmd = invocation.getArgument(0);
+              // Effective override values used for Postgres transaction
+              assertThat(cmd.transactionDate()).isEqualTo(LocalDate.of(2026, 7, 3));
+              assertThat(cmd.money().amount()).isEqualByComparingTo("1800");
+              assertThat(cmd.counterpartyName()).isEqualTo("ライフ スーパー");
+              assertThat(cmd.source().sourceMode()).isEqualTo((short) 2);
+              return txId;
+            });
+
+    when(sourceRegistry.finalizeBatch(any(), any())).thenReturn(1);
+
+    MufgCommitItemRequest flexibleItem =
+        new MufgCommitItemRequest(
+            "row-1",
+            trustedRowHash,
+            "expense",
+            null,
+            null,
+            "User note",
+            new MufgCsvPreviewItem.BankFields(
+                LocalDate.of(2026, 7, 3),
+                "デビット１",
+                "スーパー",
+                "ライフ スーパー",
+                new BigDecimal("1800"),
+                "振替支払い",
+                new BigDecimal("98200")));
+
+    MufgCommitResult commitResult =
+        service.commit(
+            userId,
+            accountId,
+            BankSourceMode.FLEXIBLE,
+            previewResult.previewToken(),
+            List.of(flexibleItem));
+
+    assertThat(commitResult.committedCount()).isEqualTo(1);
+    assertThat(commitResult.transactionIds()).containsExactly(txId);
+  }
+
+  @Test
+  void commitFlexibleRejectsInvalidOverrideAmount() {
+    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+
+    MufgCsvRow row =
+        new MufgCsvRow(
+            1,
+            LocalDate.of(2026, 7, 2),
+            "デビット１",
+            "スーパー",
+            new BigDecimal("1500"),
+            null,
+            new BigDecimal("98500"),
+            null,
+            null,
+            "振替支払い",
+            new BigDecimal("1500"),
+            "expense",
+            "スーパー");
+
+    when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
+    when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
+        .thenReturn(new DuplicateCheckResult(Map.of()));
+    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+        .thenReturn(new RuleMatchResult(List.of(), null, null));
+
+    MufgPreviewResult previewResult =
+        service.preview(userId, accountId, BankSourceMode.FLEXIBLE, "dummy csv".getBytes());
+
+    String trustedRowHash = canonicalizer.computeRowHash(row);
+
+    MufgCommitItemRequest invalidItem =
+        new MufgCommitItemRequest(
+            "row-1",
+            trustedRowHash,
+            "expense",
+            null,
+            null,
+            "User note",
+            new MufgCsvPreviewItem.BankFields(
+                LocalDate.of(2026, 7, 3),
+                "デビット１",
+                "スーパー",
+                "ライフ スーパー",
+                new BigDecimal("-500"),
+                "振替支払い",
+                new BigDecimal("98200")));
+
+    assertThatThrownBy(
+            () ->
+                service.commit(
+                    userId,
+                    accountId,
+                    BankSourceMode.FLEXIBLE,
+                    previewResult.previewToken(),
+                    List.of(invalidItem)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("INVALID_AMOUNT");
   }
 }

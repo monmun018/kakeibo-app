@@ -902,7 +902,7 @@ class TransactionCommandServiceTest {
   }
 
   @Test
-  void resetTransactionFromSourceRestoresOriginalValuesAndSetsStrict() {
+  void resetTransactionFromSourceRestoresOriginalValuesPreservesNoteAndSetsStrict() {
     Dependencies dependencies = dependencies();
     Transaction existing =
         Transaction.recordEntry(
@@ -916,7 +916,7 @@ class TransactionCommandServiceTest {
             Currency.JPY,
             LocalDate.of(2026, 8, 15),
             "Custom Counterparty",
-            "Custom note",
+            "User custom note",
             PostingStatus.POSTED,
             true,
             NOW);
@@ -924,6 +924,8 @@ class TransactionCommandServiceTest {
         .thenReturn(Optional.of(existing));
     when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
         .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
     when(dependencies.sources.find(TRANSACTION_ID))
         .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 2)));
     when(dependencies.transactions.save(any(Transaction.class)))
@@ -935,14 +937,76 @@ class TransactionCommandServiceTest {
             TRANSACTION_ID,
             LocalDate.of(2026, 8, 12),
             new BigDecimal("1000"),
+            TransactionType.EXPENSE,
             "Bank Counterparty",
             "Bank Summary / Details");
 
     assertThat(actual).isEqualTo(TRANSACTION_ID);
+    ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(txCaptor.capture());
+    Transaction savedTx = txCaptor.getValue();
+    assertThat(savedTx.type()).isEqualTo(TransactionType.EXPENSE);
+    assertThat(savedTx.money().amount()).isEqualByComparingTo("1000");
+    assertThat(savedTx.transactionDate()).isEqualTo(LocalDate.of(2026, 8, 12));
+    assertThat(savedTx.counterpartyName()).isEqualTo("Bank Counterparty");
+    assertThat(savedTx.note()).isEqualTo("User custom note");
+    assertThat(savedTx.categoryId()).isEqualTo(CATEGORY_ID);
+
     ArgumentCaptor<TransactionSource> sourceCaptor =
         ArgumentCaptor.forClass(TransactionSource.class);
     verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
     assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 1);
+  }
+
+  @Test
+  void resetTransactionFromSourceRestoresIncomeDirectionAndClearsIncompatibleExpenseCategory() {
+    Dependencies dependencies = dependencies();
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("5000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 20),
+            "Custom Counterparty",
+            "User note",
+            PostingStatus.POSTED,
+            true,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-2", (short) 2)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    UUID actual =
+        dependencies.service.resetTransactionFromSource(
+            USER_ID,
+            TRANSACTION_ID,
+            LocalDate.of(2026, 8, 10),
+            new BigDecimal("250000"),
+            TransactionType.INCOME,
+            "Employer Inc",
+            "Salary Deposit");
+
+    assertThat(actual).isEqualTo(TRANSACTION_ID);
+    ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(txCaptor.capture());
+    Transaction savedTx = txCaptor.getValue();
+    assertThat(savedTx.type()).isEqualTo(TransactionType.INCOME);
+    assertThat(savedTx.money().amount()).isEqualByComparingTo("250000");
+    assertThat(savedTx.counterpartyName()).isEqualTo("Employer Inc");
+    assertThat(savedTx.note()).isEqualTo("User note");
+    assertThat(savedTx.categoryId()).isNull();
   }
 
   private static Category category(UUID id, CategoryType type) {

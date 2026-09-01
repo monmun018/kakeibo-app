@@ -1,11 +1,13 @@
 export type BankSourceMode = "STRICT" | "FLEXIBLE";
 
 export type RuleConditionNode = {
-  op: "ALL" | "ANY" | "NOT" | "equals" | "equalsAny" | "contains" | "containsAny" | "startsWith" | "endsWith";
+  operator?: "equals" | "equalsAny" | "contains" | "containsAny" | "startsWith" | "endsWith" | string;
   field?: "details" | "summary" | "amount" | "direction" | "runningBalance";
   value?: string;
   values?: string[];
-  conditions?: RuleConditionNode[];
+  all?: RuleConditionNode[];
+  any?: RuleConditionNode[];
+  not?: RuleConditionNode;
 };
 
 export type BankImportRule = {
@@ -17,7 +19,7 @@ export type BankImportRule = {
   enabled: boolean;
   priority: number;
   condition: RuleConditionNode;
-  actionKind: "suggest_category" | "transfer_target" | "ignore";
+  actionKind: "category" | "transfer_target";
   suggestedCategoryId?: string | null;
   suggestedTargetAccountId?: string | null;
   suggestedTargetProviderCode?: number | null;
@@ -32,7 +34,7 @@ export type BankImportRuleTemplate = {
   name: string;
   description: string;
   condition: RuleConditionNode;
-  actionKind: "suggest_category" | "transfer_target" | "ignore";
+  actionKind: "category" | "transfer_target";
   suggestedCategoryId?: string | null;
   suggestedTargetAccountId?: string | null;
   suggestedTargetProviderCode?: number | null;

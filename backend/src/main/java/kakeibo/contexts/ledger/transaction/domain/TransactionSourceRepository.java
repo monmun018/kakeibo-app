@@ -11,4 +11,7 @@ public interface TransactionSourceRepository {
 
   /** Finds provenance associated with a transaction. */
   Optional<TransactionSource> find(UUID transactionId);
+
+  /** Finds transaction identity by its deterministic source document reference. */
+  Optional<UUID> findTransactionIdBySourceDocumentRef(String sourceDocumentRef);
 }

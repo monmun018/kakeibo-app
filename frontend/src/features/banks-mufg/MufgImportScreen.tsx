@@ -154,6 +154,38 @@ export function MufgImportScreen() {
     return <div className="mx-auto max-w-5xl py-8 text-center text-sm text-[var(--color-text-muted)]">読み込み中...</div>;
   }
 
+  if (!setup?.ready || setup.eligibleAccounts.length === 0) {
+    return (
+      <div className="mx-auto max-w-2xl py-12">
+        <Surface padding="lg" className="text-center space-y-6">
+          <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-100 text-amber-600">
+            <AlertTriangle className="h-8 w-8" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-bold text-[var(--color-text-strong)]">MUFG 口座が未登録です</h1>
+            <p className="text-sm text-[var(--color-text-muted)]">
+              CSV明細をインポートするには、あらかじめ三菱UFJ銀行（MUFG / JPY）口座の登録が必要です。
+            </p>
+          </div>
+          <div className="flex justify-center gap-3 pt-2">
+            <Link
+              href="/accounts?create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行"
+              className="inline-flex h-10 items-center justify-center rounded-xl bg-[var(--color-primary-800)] px-5 text-sm font-semibold text-white transition hover:bg-[var(--color-primary-900)]"
+            >
+              MUFG口座を作成
+            </Link>
+            <Link
+              href="/banks/mufg"
+              className="inline-flex h-10 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-5 text-sm font-semibold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)]"
+            >
+              戻る
+            </Link>
+          </div>
+        </Surface>
+      </div>
+    );
+  }
+
   // Step 3: Success Screen
   if (commitResult) {
     return (

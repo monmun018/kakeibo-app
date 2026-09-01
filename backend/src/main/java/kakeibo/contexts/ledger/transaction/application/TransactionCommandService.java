@@ -221,6 +221,7 @@ public class TransactionCommandService
       UUID transactionId,
       LocalDate rawDate,
       BigDecimal rawAmount,
+      TransactionType baseType,
       String rawCounterparty,
       String rawDescription) {
     Transaction current =
@@ -229,19 +230,57 @@ public class TransactionCommandService
             .orElseThrow(() -> new NotFoundException("Transaction not found"));
     WalletAccount account = accounts.requireOwned(userId, current.accountId());
     OffsetDateTime now = OffsetDateTime.now(clock);
+
+    TransactionType targetType;
+    UUID targetToAccountId = null;
+    UUID targetCategoryId = null;
+    CategoryType targetCategoryType = null;
+
+    if (baseType == TransactionType.INCOME) {
+      targetType = TransactionType.INCOME;
+      targetToAccountId = null;
+      if (current.categoryId() != null) {
+        Optional<Category> catOpt = categories.findOwned(userId, current.categoryId());
+        if (catOpt.isPresent() && catOpt.get().type() == CategoryType.INCOME) {
+          targetCategoryId = current.categoryId();
+          targetCategoryType = CategoryType.INCOME;
+        }
+      }
+    } else {
+      if (current.type() == TransactionType.TRANSFER && current.toAccountId() != null) {
+        targetType = TransactionType.TRANSFER;
+        targetToAccountId = current.toAccountId();
+        targetCategoryId = null;
+        targetCategoryType = null;
+      } else {
+        targetType = TransactionType.EXPENSE;
+        targetToAccountId = null;
+        if (current.categoryId() != null) {
+          Optional<Category> catOpt = categories.findOwned(userId, current.categoryId());
+          if (catOpt.isPresent() && catOpt.get().type() == CategoryType.EXPENSE) {
+            targetCategoryId = current.categoryId();
+            targetCategoryType = CategoryType.EXPENSE;
+          }
+        }
+      }
+    }
+
+    String preservedNote =
+        current.note() != null && !current.note().isBlank() ? current.note() : rawDescription;
+
     Transaction updated =
         current.update(
             current.accountId(),
             current.money().currency(),
-            current.toAccountId(),
+            targetToAccountId,
             null,
-            current.categoryId(),
-            current.type() == TransactionType.TRANSFER ? null : CategoryType.EXPENSE,
-            current.type(),
+            targetCategoryId,
+            targetCategoryType,
+            targetType,
             rawAmount,
             account.currency(),
             rawDate,
-            rawDescription,
+            preservedNote,
             now);
     if (rawCounterparty != null) {
       updated = updated.withCounterparty(rawCounterparty);

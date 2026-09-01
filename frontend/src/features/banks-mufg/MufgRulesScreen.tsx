@@ -37,7 +37,7 @@ export function MufgRulesScreen() {
   const [field, setField] = useState<"details" | "summary">("details");
   const [operator, setOperator] = useState<"contains" | "equals" | "startsWith">("contains");
   const [value, setValue] = useState("");
-  const [actionKind, setActionKind] = useState<"suggest_category" | "transfer_target">("suggest_category");
+  const [actionKind, setActionKind] = useState<"category" | "transfer_target">("category");
   const [creating, setCreating] = useState(false);
 
   const loadData = async () => {
@@ -93,8 +93,8 @@ export function MufgRulesScreen() {
         name: newRuleName.trim(),
         priority: 100,
         condition: {
-          op: operator,
           field,
+          operator,
           value: value.trim(),
         },
         actionKind,
@@ -223,7 +223,7 @@ export function MufgRulesScreen() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
                       <span className="font-mono bg-[var(--color-surface-muted)] px-1.5 py-0.5 rounded text-[11px]">
-                        {rule.condition?.field ?? "details"} {rule.condition?.op ?? "contains"} "{rule.condition?.value ?? ""}"
+                        {rule.condition?.field ?? "details"} {rule.condition?.operator ?? "contains"} "{rule.condition?.value ?? ""}"
                       </span>
                       <span>➔</span>
                       <span className="font-semibold text-[var(--color-text-strong)]">
@@ -311,7 +311,7 @@ export function MufgRulesScreen() {
                   onChange={(e) => setActionKind(e.target.value as any)}
                   className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
                 >
-                  <option value="suggest_category">カテゴリ自動提案</option>
+                  <option value="category">カテゴリ自動提案</option>
                   <option value="transfer_target">振替口座の指定</option>
                 </select>
               </div>

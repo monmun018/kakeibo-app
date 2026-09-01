@@ -12,6 +12,7 @@ export type Account = {
   color?: string;
   createdAt?: string;
   updatedAt?: string;
+  providerCode?: number | null;
 };
 
 export type AccountOption = Pick<Account, "id" | "name" | "currency" | "icon" | "color">;
@@ -23,4 +24,5 @@ export type AccountUpsertInput = {
   startingBalance: number;
   icon: string;
   color: string;
+  providerCode?: number | null;
 };

@@ -14,6 +14,7 @@ type AccountDto = {
   createdAt?: string;
   updatedAt?: string;
   userId?: string;
+  providerCode?: number | null;
 };
 
 function mapAccountDto(dto: AccountDto): Account {
@@ -29,6 +30,7 @@ function mapAccountDto(dto: AccountDto): Account {
     color: dto.color,
     createdAt: dto.createdAt,
     updatedAt: dto.updatedAt,
+    providerCode: dto.providerCode,
   };
 }
 

@@ -78,10 +78,10 @@ export function MufgHubScreen() {
         </div>
         {!setup?.ready ? (
           <Link
-            href="/accounts"
+            href="/accounts?create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行"
             className="inline-flex h-9 items-center justify-center rounded-xl bg-[var(--color-primary-800)] px-4 text-xs sm:text-sm font-semibold text-white transition hover:bg-[var(--color-primary-900)]"
           >
-            口座を管理・追加
+            MUFG口座を作成
           </Link>
         ) : null}
       </Surface>

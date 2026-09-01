@@ -293,6 +293,61 @@ public class MufgImportService {
             "SOURCE_INTEGRITY_ERROR: sourceRowHash does not match the signed preview state");
       }
 
+      String baseDir = trustedRow.baseDirection();
+      String requestedType =
+          item.type() != null && !item.type().isBlank()
+              ? item.type().trim().toLowerCase(java.util.Locale.ROOT)
+              : baseDir;
+
+      if (sourceMode == BankSourceMode.STRICT) {
+        if ("income".equals(baseDir)) {
+          if (!"income".equals(requestedType)) {
+            throw new IllegalArgumentException(
+                "INCOMPATIBLE_TYPE: Income rows cannot be changed to expense or transfer in STRICT mode");
+          }
+        } else if ("expense".equals(baseDir)) {
+          if ("income".equals(requestedType)) {
+            throw new IllegalArgumentException(
+                "INCOMPATIBLE_TYPE: Expense rows cannot be changed to income in STRICT mode");
+          }
+          if (!"expense".equals(requestedType) && !"transfer".equals(requestedType)) {
+            throw new IllegalArgumentException(
+                "INCOMPATIBLE_TYPE: Invalid transaction type for expense row: " + requestedType);
+          }
+        }
+      } else {
+        if (!"income".equals(requestedType)
+            && !"expense".equals(requestedType)
+            && !"transfer".equals(requestedType)) {
+          throw new IllegalArgumentException(
+              "INVALID_TYPE: Invalid transaction type: " + requestedType);
+        }
+        if (item.bankFields() != null && item.bankFields().amount() != null) {
+          if (item.bankFields().amount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("INVALID_AMOUNT: Override amount must be positive");
+          }
+        }
+      }
+
+      if ("transfer".equals(requestedType)) {
+        if (item.targetAccountId() == null) {
+          throw new IllegalArgumentException("targetAccountId is required for transfer");
+        }
+        if (item.targetAccountId().equals(accountId)) {
+          throw new IllegalArgumentException("Transfer accounts must be different");
+        }
+        WalletAccount targetAcc = accounts.requireOwned(userId, item.targetAccountId());
+        if (targetAcc.currency() != account.currency()) {
+          throw new IllegalArgumentException("Transfer currency must match both accounts");
+        }
+      } else {
+        if (item.categoryId() != null) {
+          categories
+              .findOwned(userId, item.categoryId())
+              .orElseThrow(() -> new NotFoundException("Category not found or not owned"));
+        }
+      }
+
       String docId =
           canonicalizer.computeDocumentId(
               userId, accountId, MUFG_PROVIDER_CODE, trustedRow.rowHash());
@@ -358,9 +413,37 @@ public class MufgImportService {
                   TrustedPreviewRow trustedRow = valItem.trustedRow();
                   MufgCommitItemRequest req = valItem.request();
 
-                  LocalDate trustedTxnDate = LocalDate.parse(trustedRow.txnDate());
-                  BigDecimal trustedAmount = new BigDecimal(trustedRow.amount());
-                  affectedDates.add(trustedTxnDate);
+                  LocalDate effectiveTxnDate;
+                  BigDecimal effectiveAmount;
+                  String effectiveCounterparty;
+                  String effectiveType;
+
+                  if (sourceMode == BankSourceMode.FLEXIBLE && req.bankFields() != null) {
+                    effectiveTxnDate =
+                        req.bankFields().txnDate() != null
+                            ? req.bankFields().txnDate()
+                            : LocalDate.parse(trustedRow.txnDate());
+                    effectiveAmount =
+                        req.bankFields().amount() != null
+                            ? req.bankFields().amount()
+                            : new BigDecimal(trustedRow.amount());
+                    effectiveCounterparty =
+                        req.bankFields().counterpartyName() != null
+                                && !req.bankFields().counterpartyName().isBlank()
+                            ? req.bankFields().counterpartyName().trim()
+                            : trustedRow.counterpartyName();
+                  } else {
+                    effectiveTxnDate = LocalDate.parse(trustedRow.txnDate());
+                    effectiveAmount = new BigDecimal(trustedRow.amount());
+                    effectiveCounterparty = trustedRow.counterpartyName();
+                  }
+
+                  effectiveType =
+                      req.type() != null && !req.type().isBlank()
+                          ? req.type().trim().toLowerCase(java.util.Locale.ROOT)
+                          : trustedRow.baseDirection();
+
+                  affectedDates.add(effectiveTxnDate);
 
                   String description =
                       req.notes() != null && !req.notes().isBlank()
@@ -370,27 +453,15 @@ public class MufgImportService {
                               : trustedRow.summary());
 
                   UUID txId;
-                  if ("transfer".equalsIgnoreCase(req.type())) {
-                    if (req.targetAccountId() == null) {
-                      throw new IllegalArgumentException(
-                          "targetAccountId is required for transfer");
-                    }
-                    if (req.targetAccountId().equals(accountId)) {
-                      throw new IllegalArgumentException("Transfer accounts must be different");
-                    }
-                    WalletAccount targetAcc = accounts.requireOwned(userId, req.targetAccountId());
-                    if (targetAcc.currency() != account.currency()) {
-                      throw new IllegalArgumentException(
-                          "Transfer currency must match both accounts");
-                    }
+                  if ("transfer".equalsIgnoreCase(effectiveType)) {
                     RecordTransferCommand cmd =
                         new RecordTransferCommand(
                             userId,
                             "mufg-transfer-" + docId,
                             accountId,
-                            targetAcc.id(),
-                            trustedAmount,
-                            trustedTxnDate,
+                            req.targetAccountId(),
+                            effectiveAmount,
+                            effectiveTxnDate,
                             description);
                     TransactionCommandResult cmdResult =
                         transactionCommandService.recordTransfer(cmd);
@@ -398,29 +469,22 @@ public class MufgImportService {
                     transactionSources.upsert(
                         txId, new TransactionSource(MUFG_PROVIDER_CODE, docId, sourceMode.code()));
                   } else {
-                    UUID catId = req.categoryId();
-                    if (catId != null) {
-                      categories
-                          .findOwned(userId, catId)
-                          .orElseThrow(
-                              () -> new NotFoundException("Category not found or not owned"));
-                    }
                     TransactionType txType =
-                        "income".equalsIgnoreCase(req.type())
+                        "income".equalsIgnoreCase(effectiveType)
                             ? TransactionType.INCOME
                             : TransactionType.EXPENSE;
                     RecordImportedTransactionCommand cmd =
                         new RecordImportedTransactionCommand(
                             userId,
                             accountId,
-                            catId,
+                            req.categoryId(),
                             txType,
-                            new Money(trustedAmount, account.currency()),
-                            trustedTxnDate,
-                            trustedRow.counterpartyName(),
+                            new Money(effectiveAmount, account.currency()),
+                            effectiveTxnDate,
+                            effectiveCounterparty,
                             description,
                             PostingStatus.POSTED,
-                            false,
+                            sourceMode == BankSourceMode.FLEXIBLE,
                             "mufg:" + docId,
                             OffsetDateTime.now(),
                             new TransactionSource(MUFG_PROVIDER_CODE, docId, sourceMode.code()));
@@ -497,11 +561,23 @@ public class MufgImportService {
     String rawDateStr = (String) payload.get("date");
     LocalDate rawDate = LocalDate.parse(rawDateStr);
 
+    String paymentAmountStr = (String) payload.get("paymentAmount");
+    String depositAmountStr = (String) payload.get("depositAmount");
     String rawAmountStr = (String) payload.get("amount");
-    if (rawAmountStr == null) {
-      rawAmountStr = (String) payload.get("paymentAmount");
-      if (rawAmountStr == null) {
-        rawAmountStr = (String) payload.get("depositAmount");
+
+    TransactionType baseType;
+    if (paymentAmountStr != null && !paymentAmountStr.isBlank()) {
+      baseType = TransactionType.EXPENSE;
+      rawAmountStr = paymentAmountStr;
+    } else if (depositAmountStr != null && !depositAmountStr.isBlank()) {
+      baseType = TransactionType.INCOME;
+      rawAmountStr = depositAmountStr;
+    } else {
+      String directionStr = (String) payload.get("direction");
+      if (directionStr != null && directionStr.contains("入金")) {
+        baseType = TransactionType.INCOME;
+      } else {
+        baseType = TransactionType.EXPENSE;
       }
     }
     BigDecimal rawAmount = new BigDecimal(rawAmountStr.replace(",", ""));
@@ -520,7 +596,13 @@ public class MufgImportService {
         transactionTemplate.execute(
             status ->
                 transactionCommandService.resetTransactionFromSource(
-                    userId, transactionId, rawDate, rawAmount, rawCounterparty, rawDescription));
+                    userId,
+                    transactionId,
+                    rawDate,
+                    rawAmount,
+                    baseType,
+                    rawCounterparty,
+                    rawDescription));
 
     return new MufgResetResult(resetId, "Transaction restored from source statement");
   }
