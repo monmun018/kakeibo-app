@@ -343,8 +343,8 @@ function SpendingPace({
                 tickFormatter={(value) => formatCompactMoney(Number(value || 0), currency, { locale })}
               />
               <Tooltip
-                formatter={(value: number | string | undefined) => [
-                  amount(Number(value || 0), currency),
+                formatter={(value) => [
+                  amount(Number(Array.isArray(value) ? value[0] : value || 0), currency),
                   t("dashboardOverview.cumulativeExpense"),
                 ]}
                 labelFormatter={(value) => friendlyDate(String(value), locale)}
