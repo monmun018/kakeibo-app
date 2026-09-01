@@ -15,19 +15,6 @@ public record BankImportRuleTemplate(
   public static List<BankImportRuleTemplate> getMufgTemplates() {
     return List.of(
         new BankImportRuleTemplate(
-            "salary",
-            (short) 101,
-            "Salary Income",
-            "Suggests income category when statement summary or details contains salary keywords.",
-            new RuleCondition.Composite(
-                RuleCondition.CompositeType.ANY,
-                List.of(
-                    new RuleCondition.Leaf("summary", "equalsAny", null, List.of("給料", "賞与")),
-                    new RuleCondition.Leaf("details", "containsAny", null, List.of("給与", "ボーナス"))),
-                null),
-            new RuleAction(RuleActionKind.CATEGORY, null, null, null, RuleApplicationMode.AUTO),
-            10),
-        new BankImportRuleTemplate(
             "suica",
             (short) 101,
             "Suica Transfer",

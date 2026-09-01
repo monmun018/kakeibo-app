@@ -271,9 +271,22 @@ public class TransactionCommandService
         targetType = TransactionType.TRANSFER;
         targetToAccountId = current.toAccountId();
         WalletAccount targetAccount = accounts.requireOwned(userId, targetToAccountId);
-        targetToAccountCurrency = targetAccount.currency();
-        targetCategoryId = null;
-        targetCategoryType = null;
+        if (targetAccount.currency() == account.currency()) {
+          targetToAccountCurrency = targetAccount.currency();
+          targetCategoryId = null;
+          targetCategoryType = null;
+        } else {
+          targetType = TransactionType.EXPENSE;
+          targetToAccountId = null;
+          targetToAccountCurrency = null;
+          if (current.categoryId() != null) {
+            Optional<Category> catOpt = categories.findOwned(userId, current.categoryId());
+            if (catOpt.isPresent() && catOpt.get().type() == CategoryType.EXPENSE) {
+              targetCategoryId = current.categoryId();
+              targetCategoryType = CategoryType.EXPENSE;
+            }
+          }
+        }
       } else {
         targetType = TransactionType.EXPENSE;
         targetToAccountId = null;

@@ -302,7 +302,17 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
 
   @Override
   public void purgeByUserId(UUID userId) {
-    getCollection().deleteMany(Filters.eq("userId", userId.toString()));
+    purgeByUserIdExcept(userId, List.of());
+  }
+
+  @Override
+  public void purgeByUserIdExcept(UUID userId, List<String> preservedSourceDocumentIds) {
+    Bson userFilter = Filters.eq("userId", userId.toString());
+    Bson filter =
+        preservedSourceDocumentIds == null || preservedSourceDocumentIds.isEmpty()
+            ? userFilter
+            : Filters.and(userFilter, Filters.nin("_id", preservedSourceDocumentIds));
+    getCollection().deleteMany(filter);
   }
 
   @Override

@@ -1,7 +1,7 @@
 package kakeibo.contexts.imports.application.rules;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -15,6 +15,7 @@ import kakeibo.contexts.imports.domain.rules.RuleAction;
 import kakeibo.contexts.imports.domain.rules.RuleActionKind;
 import kakeibo.contexts.imports.domain.rules.RuleApplicationMode;
 import kakeibo.contexts.imports.domain.rules.RuleCondition;
+import kakeibo.sharedkernel.application.NotFoundException;
 import org.junit.jupiter.api.Test;
 
 class BankImportRuleServiceTest {
@@ -100,16 +101,12 @@ class BankImportRuleServiceTest {
   }
 
   @Test
-  void templateCopyDoesNotOverwriteExistingCustomizedRule() {
+  void templatesDoNotExposeActionsWithoutRequiredTargets() {
     UUID userId = UUID.randomUUID();
     short mufg = 101;
 
-    when(rules.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-    BankImportRule created = service.enableTemplate(userId, mufg, "salary");
-    assertThat(created.name()).isEqualTo("Salary Income");
-    assertThat(created.enabled()).isTrue();
-    assertThat(created.priority()).isEqualTo(10);
-    assertThat(created.action().kind()).isEqualTo(RuleActionKind.CATEGORY);
+    assertThatThrownBy(() -> service.enableTemplate(userId, mufg, "salary"))
+        .isInstanceOf(NotFoundException.class)
+        .hasMessageContaining("Template not found");
   }
 }

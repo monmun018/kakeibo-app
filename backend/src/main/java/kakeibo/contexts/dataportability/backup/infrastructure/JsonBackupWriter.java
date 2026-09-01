@@ -20,6 +20,8 @@ import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
 import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetJpaRepository;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
 import org.springframework.stereotype.Component;
@@ -35,6 +37,7 @@ public class JsonBackupWriter {
   private final AccountJpaRepository accountRepo;
   private final CategoryJpaRepository categoryRepo;
   private final TransactionJpaRepository transactionRepo;
+  private final TransactionSourceRepository transactionSources;
   private final BudgetJpaRepository budgetRepo;
   private final ObjectMapper objectMapper;
 
@@ -44,11 +47,13 @@ public class JsonBackupWriter {
       CategoryJpaRepository categoryRepo,
       TransactionJpaRepository transactionRepo,
       BudgetJpaRepository budgetRepo,
+      TransactionSourceRepository transactionSources,
       ObjectMapper objectMapper) {
     this.accountRepo = accountRepo;
     this.categoryRepo = categoryRepo;
     this.transactionRepo = transactionRepo;
     this.budgetRepo = budgetRepo;
+    this.transactionSources = transactionSources;
     this.objectMapper = objectMapper;
   }
 
@@ -181,7 +186,9 @@ public class JsonBackupWriter {
         entity.getNote(),
         entity.getPostingStatus(),
         entity.getCreatedAt(),
-        entity.getUpdatedAt());
+        entity.getUpdatedAt(),
+        entity.getIdempotencyKey(),
+        transactionSources.find(entity.getId()).orElse(null));
   }
 
   private BudgetSnapshot toBudgetSnapshot(BudgetEntity entity) {
@@ -267,7 +274,43 @@ public class JsonBackupWriter {
       String note,
       String postingStatus,
       OffsetDateTime createdAt,
-      OffsetDateTime updatedAt) {}
+      OffsetDateTime updatedAt,
+      String idempotencyKey,
+      TransactionSource source) {
+
+    /** Preserves compatibility with snapshots written before import provenance was archived. */
+    public TransactionSnapshot(
+        UUID id,
+        String type,
+        BigDecimal amount,
+        String currency,
+        LocalDate txnDate,
+        UUID accountId,
+        UUID toAccountId,
+        UUID categoryId,
+        String counterpartyName,
+        String note,
+        String postingStatus,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt) {
+      this(
+          id,
+          type,
+          amount,
+          currency,
+          txnDate,
+          accountId,
+          toAccountId,
+          categoryId,
+          counterpartyName,
+          note,
+          postingStatus,
+          createdAt,
+          updatedAt,
+          null,
+          null);
+    }
+  }
 
   /** Budget entity snapshot format. */
   public record BudgetSnapshot(

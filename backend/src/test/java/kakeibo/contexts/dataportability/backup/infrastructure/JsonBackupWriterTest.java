@@ -23,6 +23,8 @@ import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
 import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetJpaRepository;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +37,7 @@ class JsonBackupWriterTest {
   private AccountJpaRepository accountRepo;
   private CategoryJpaRepository categoryRepo;
   private TransactionJpaRepository transactionRepo;
+  private TransactionSourceRepository transactionSources;
   private BudgetJpaRepository budgetRepo;
   private ObjectMapper objectMapper;
   private JsonBackupWriter writer;
@@ -44,10 +47,17 @@ class JsonBackupWriterTest {
     accountRepo = mock(AccountJpaRepository.class);
     categoryRepo = mock(CategoryJpaRepository.class);
     transactionRepo = mock(TransactionJpaRepository.class);
+    transactionSources = mock(TransactionSourceRepository.class);
     budgetRepo = mock(BudgetJpaRepository.class);
     objectMapper = new ObjectMapper();
     writer =
-        new JsonBackupWriter(accountRepo, categoryRepo, transactionRepo, budgetRepo, objectMapper);
+        new JsonBackupWriter(
+            accountRepo,
+            categoryRepo,
+            transactionRepo,
+            budgetRepo,
+            transactionSources,
+            objectMapper);
   }
 
   @Test
@@ -78,6 +88,8 @@ class JsonBackupWriterTest {
     TransactionEntity transaction = new TransactionEntity();
     transaction.setId(UUID.randomUUID());
     transaction.setUserId(userId);
+    TransactionSource source = new TransactionSource((short) 101, accountId, "doc-1", (short) 1);
+    when(transactionSources.find(transaction.getId())).thenReturn(java.util.Optional.of(source));
     transaction.setAccount(account);
     transaction.setCategory(category);
     transaction.setType("expense");
@@ -132,5 +144,8 @@ class JsonBackupWriterTest {
     String accountsJson =
         new String(entries.get("accounts.json"), java.nio.charset.StandardCharsets.UTF_8);
     assertThat(accountsJson).contains("\"provider\":\"MUFG\"");
+    String transactionsJson =
+        new String(entries.get("transactions.json"), java.nio.charset.StandardCharsets.UTF_8);
+    assertThat(transactionsJson).contains("\"sourceDocumentRef\":\"doc-1\"");
   }
 }

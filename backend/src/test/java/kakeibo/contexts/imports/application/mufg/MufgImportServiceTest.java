@@ -155,6 +155,23 @@ class MufgImportServiceTest {
         .thenReturn(new DuplicateCheckResult(Map.of()));
 
     UUID targetAccId = UUID.randomUUID();
+    when(accountQueries.listByUser(any(AccountQueryService.ListAccountsQuery.class)))
+        .thenReturn(
+            List.of(
+                new AccountQueryService.AccountResult(
+                    targetAccId,
+                    userId,
+                    "Suica",
+                    AccountType.EWALLET,
+                    Currency.JPY,
+                    "wallet",
+                    "#0ea5e9",
+                    BigDecimal.ZERO,
+                    LocalDate.now(),
+                    BigDecimal.ZERO,
+                    OffsetDateTime.now(),
+                    OffsetDateTime.now(),
+                    AccountProvider.SUICA)));
     BankImportRule rule =
         new BankImportRule(
             UUID.randomUUID(),
@@ -386,6 +403,150 @@ class MufgImportServiceTest {
     assertThat(result.items())
         .singleElement()
         .satisfies(item -> assertThat(item.proposal().categoryId()).isNull());
+  }
+
+  @Test
+  void previewDoesNotApplyAutoTransferRuleToIncomeRows() {
+    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+    UUID targetAccountId = UUID.randomUUID();
+    AccountQueryService.AccountResult targetAccount =
+        new AccountQueryService.AccountResult(
+            targetAccountId,
+            userId,
+            "Suica",
+            AccountType.EWALLET,
+            Currency.JPY,
+            "wallet",
+            "#0ea5e9",
+            BigDecimal.ZERO,
+            LocalDate.now(),
+            BigDecimal.ZERO,
+            OffsetDateTime.now(),
+            OffsetDateTime.now(),
+            AccountProvider.SUICA);
+    when(accountQueries.listByUser(any(AccountQueryService.ListAccountsQuery.class)))
+        .thenReturn(List.of(targetAccount));
+    MufgCsvRow row =
+        new MufgCsvRow(
+            1,
+            LocalDate.of(2026, 7, 2),
+            "返金",
+            "スイカ",
+            new BigDecimal("1000"),
+            null,
+            new BigDecimal("100418"),
+            "memo1",
+            null,
+            "入金",
+            new BigDecimal("1000"),
+            "income",
+            "スイカ");
+    when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
+    when(sourceRegistry.checkDuplicates(eq(userId), eq(accountId), eq((short) 101), any()))
+        .thenReturn(new DuplicateCheckResult(Map.of()));
+    BankImportRule rule =
+        new BankImportRule(
+            UUID.randomUUID(),
+            userId,
+            (short) 101,
+            null,
+            "Suica transfer",
+            true,
+            10,
+            new RuleCondition.Leaf("details", "contains", "スイカ", null),
+            new RuleAction(
+                RuleActionKind.TRANSFER_TARGET,
+                null,
+                null,
+                AccountProvider.SUICA.code(),
+                RuleApplicationMode.AUTO),
+            null,
+            null);
+    when(ruleService.matchRules(eq(userId), eq((short) 101), eq(accountId), any(), any()))
+        .thenReturn(new RuleMatchResult(List.of(rule), null, rule));
+
+    MufgPreviewResult result =
+        service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv".getBytes());
+
+    assertThat(result.items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.proposal().type()).isEqualTo("income");
+              assertThat(item.proposal().targetAccountId()).isNull();
+            });
+  }
+
+  @Test
+  void previewIgnoresExplicitTransferTargetWhenItIsNotSameCurrency() {
+    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+    UUID targetAccountId = UUID.randomUUID();
+    AccountQueryService.AccountResult targetAccount =
+        new AccountQueryService.AccountResult(
+            targetAccountId,
+            userId,
+            "USD wallet",
+            AccountType.CASH,
+            Currency.USD,
+            "wallet",
+            "#0ea5e9",
+            BigDecimal.ZERO,
+            LocalDate.now(),
+            BigDecimal.ZERO,
+            OffsetDateTime.now(),
+            OffsetDateTime.now(),
+            null);
+    when(accountQueries.listByUser(any(AccountQueryService.ListAccountsQuery.class)))
+        .thenReturn(List.of(targetAccount));
+    MufgCsvRow row =
+        new MufgCsvRow(
+            1,
+            LocalDate.of(2026, 7, 2),
+            "デビット１",
+            "スイカ",
+            new BigDecimal("1000"),
+            null,
+            new BigDecimal("99418"),
+            "memo1",
+            null,
+            "振替支払い",
+            new BigDecimal("1000"),
+            "expense",
+            "スイカ");
+    when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
+    when(sourceRegistry.checkDuplicates(eq(userId), eq(accountId), eq((short) 101), any()))
+        .thenReturn(new DuplicateCheckResult(Map.of()));
+    BankImportRule rule =
+        new BankImportRule(
+            UUID.randomUUID(),
+            userId,
+            (short) 101,
+            null,
+            "Explicit target",
+            true,
+            10,
+            new RuleCondition.Leaf("details", "contains", "スイカ", null),
+            new RuleAction(
+                RuleActionKind.TRANSFER_TARGET,
+                null,
+                targetAccountId,
+                null,
+                RuleApplicationMode.AUTO),
+            null,
+            null);
+    when(ruleService.matchRules(eq(userId), eq((short) 101), eq(accountId), any(), any()))
+        .thenReturn(new RuleMatchResult(List.of(rule), null, rule));
+
+    MufgPreviewResult result =
+        service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv".getBytes());
+
+    assertThat(result.items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.proposal().type()).isEqualTo("expense");
+              assertThat(item.proposal().targetAccountId()).isNull();
+            });
   }
 
   private static Category category(UUID id, kakeibo.sharedkernel.domain.CategoryType type) {
@@ -914,6 +1075,52 @@ class MufgImportServiceTest {
             "runningBalance", "99418",
             "direction", "振替支払い");
 
+    when(transactionSources.find(txId))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, sourceDocId, (short) 2)));
+    when(sourceRegistry.loadSourcePayload(userId, accountId, (short) 101, sourceDocId))
+        .thenReturn(Optional.of(payload));
+
+    service.resetFromSource(userId, accountId, txId, sourceDocId);
+
+    verify(transactionCommandService)
+        .resetTransactionFromSource(
+            eq(userId),
+            eq(txId),
+            eq(accountId),
+            eq(LocalDate.of(2026, 7, 2)),
+            eq(new BigDecimal("1000")),
+            eq(TransactionType.EXPENSE),
+            eq("スイカ"),
+            eq("デビット1 / スイカ"));
+  }
+
+  @Test
+  void resetFromSourceRemainsUsableAfterClearingProvider() {
+    WalletAccount accountWithoutProvider =
+        new WalletAccount(
+            accountId,
+            userId,
+            "MUFG Main",
+            AccountType.BANK,
+            Currency.JPY,
+            null,
+            null,
+            BigDecimal.ZERO,
+            LocalDate.now(),
+            BigDecimal.ZERO,
+            OffsetDateTime.now(),
+            OffsetDateTime.now(),
+            null);
+    when(accounts.requireOwned(userId, accountId)).thenReturn(accountWithoutProvider);
+    UUID txId = UUID.randomUUID();
+    String sourceDocId = "doc-provider-cleared";
+    Map<String, Object> payload =
+        Map.of(
+            "date", "2026-07-02",
+            "summary", "デビット1",
+            "details", "スイカ",
+            "paymentAmount", "1000",
+            "direction", "振替支払い");
     when(transactionSources.find(txId))
         .thenReturn(Optional.of(new TransactionSource((short) 101, sourceDocId, (short) 2)));
     when(sourceRegistry.loadSourcePayload(userId, accountId, (short) 101, sourceDocId))

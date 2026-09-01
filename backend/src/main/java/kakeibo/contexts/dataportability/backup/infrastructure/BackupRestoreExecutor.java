@@ -4,7 +4,9 @@ import com.github.f4b6a3.uuid.UuidCreator;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.dataportability.backup.application.RestoreCommandService.RestoreCommitResult;
@@ -20,6 +22,7 @@ import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
 import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetJpaRepository;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
 import org.springframework.stereotype.Component;
@@ -37,6 +40,7 @@ public class BackupRestoreExecutor {
   private final TransactionJpaRepository transactionRepo;
   private final BudgetJpaRepository budgetRepo;
   private final BankSourceRegistryPort sourceRegistry;
+  private final TransactionSourceRepository transactionSources;
 
   /** Constructs the restore executor with required JPA repositories. */
   public BackupRestoreExecutor(
@@ -44,12 +48,14 @@ public class BackupRestoreExecutor {
       CategoryJpaRepository categoryRepo,
       TransactionJpaRepository transactionRepo,
       BudgetJpaRepository budgetRepo,
-      BankSourceRegistryPort sourceRegistry) {
+      BankSourceRegistryPort sourceRegistry,
+      TransactionSourceRepository transactionSources) {
     this.accountRepo = accountRepo;
     this.categoryRepo = categoryRepo;
     this.transactionRepo = transactionRepo;
     this.budgetRepo = budgetRepo;
     this.sourceRegistry = sourceRegistry;
+    this.transactionSources = transactionSources;
   }
 
   /**
@@ -62,8 +68,16 @@ public class BackupRestoreExecutor {
 
     // Mongo is authoritative for import dedupe. Clear it before PostgreSQL so an unavailable
     // source registry prevents the destructive clean restore from starting.
+    List<String> preservedSourceDocumentRefs =
+        archive.transactions().stream()
+            .map(TransactionSnapshot::source)
+            .filter(Objects::nonNull)
+            .map(source -> source.sourceDocumentRef())
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
     try {
-      sourceRegistry.purgeByUserId(userId);
+      sourceRegistry.purgeByUserIdExcept(userId, preservedSourceDocumentRefs);
     } catch (RuntimeException ex) {
       throw new IllegalStateException(
           "SOURCE_REGISTRY_UNAVAILABLE: Could not clear imported source records", ex);
@@ -150,10 +164,14 @@ public class BackupRestoreExecutor {
       t.setCounterpartyName(s.counterpartyName());
       t.setNote(s.note());
       t.setPostingStatus(s.postingStatus() != null ? s.postingStatus() : "posted");
+      t.setIdempotencyKey(s.idempotencyKey());
       t.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
       t.setUpdatedAt(
           s.updatedAt() != null ? s.updatedAt() : (s.createdAt() != null ? s.createdAt() : now));
       transactionRepo.save(t);
+      if (s.source() != null) {
+        transactionSources.upsert(t.getId(), s.source());
+      }
       transactionsRestored++;
     }
 
@@ -312,10 +330,18 @@ public class BackupRestoreExecutor {
       t.setCounterpartyName(s.counterpartyName());
       t.setNote(s.note());
       t.setPostingStatus(s.postingStatus() != null ? s.postingStatus() : "posted");
+      t.setIdempotencyKey(s.idempotencyKey());
       t.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
       t.setUpdatedAt(
           s.updatedAt() != null ? s.updatedAt() : (s.createdAt() != null ? s.createdAt() : now));
       transactionRepo.save(t);
+      if (s.source() != null
+          && (s.source().sourceDocumentRef() == null
+              || transactionSources
+                  .findTransactionIdBySourceDocumentRef(s.source().sourceDocumentRef())
+                  .isEmpty())) {
+        transactionSources.upsert(t.getId(), s.source());
+      }
       transactionsRestored++;
     }
 

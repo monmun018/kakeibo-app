@@ -60,6 +60,9 @@ public interface BankSourceRegistryPort {
   /** Purges source documents for a deleted user. */
   void purgeByUserId(UUID userId);
 
+  /** Purges source documents for a user except documents retained by a clean restore. */
+  void purgeByUserIdExcept(UUID userId, List<String> preservedSourceDocumentIds);
+
   /** Purges source documents for a deleted account. */
   void purgeByAccountId(UUID userId, UUID accountId);
 

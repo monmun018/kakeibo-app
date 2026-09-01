@@ -178,6 +178,7 @@ public class MufgImportService {
       UUID proposedTargetAccountId = null;
 
       if (matchResult.winningTransferRule() != null
+          && "expense".equals(row.baseDirection())
           && matchResult.winningTransferRule().action().applicationMode()
               == RuleApplicationMode.AUTO) {
         proposedTargetAccountId =
@@ -571,7 +572,9 @@ public class MufgImportService {
     }
 
     UUID sourceAccountId = resolveSourceAccountId(accountId, source);
-    requireMufgAccount(userId, sourceAccountId);
+    // The provider field may be cleared after import. The immutable MUFG source link and Mongo
+    // ownership check below are the authority for reset, not the current account label.
+    accounts.requireOwned(userId, sourceAccountId);
 
     Optional<Map<String, Object>> payloadOpt =
         sourceRegistry.loadSourcePayload(userId, sourceAccountId, MUFG_PROVIDER_CODE, sourceDocId);
@@ -661,7 +664,13 @@ public class MufgImportService {
       UUID explicitTargetAccountId,
       Short targetProviderCode) {
     if (explicitTargetAccountId != null) {
-      return explicitTargetAccountId;
+      return accountQueries.listByUser(new ListAccountsQuery(userId)).stream()
+          .filter(candidate -> explicitTargetAccountId.equals(candidate.id()))
+          .filter(candidate -> !sourceAccount.id().equals(candidate.id()))
+          .filter(candidate -> candidate.currency() == sourceAccount.currency())
+          .map(AccountResult::id)
+          .findFirst()
+          .orElse(null);
     }
     if (targetProviderCode == null) {
       return null;

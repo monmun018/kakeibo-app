@@ -30,6 +30,8 @@ import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
 import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetJpaRepository;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +45,7 @@ class BackupRestoreExecutorTest {
   private TransactionJpaRepository transactionRepo;
   private BudgetJpaRepository budgetRepo;
   private BankSourceRegistryPort sourceRegistry;
+  private TransactionSourceRepository transactionSources;
   private BackupRestoreExecutor executor;
 
   @BeforeEach
@@ -52,13 +55,19 @@ class BackupRestoreExecutorTest {
     transactionRepo = mock(TransactionJpaRepository.class);
     budgetRepo = mock(BudgetJpaRepository.class);
     sourceRegistry = mock(BankSourceRegistryPort.class);
+    transactionSources = mock(TransactionSourceRepository.class);
     when(accountRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(categoryRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(transactionRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(budgetRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     executor =
         new BackupRestoreExecutor(
-            accountRepo, categoryRepo, transactionRepo, budgetRepo, sourceRegistry);
+            accountRepo,
+            categoryRepo,
+            transactionRepo,
+            budgetRepo,
+            sourceRegistry,
+            transactionSources);
   }
 
   @Test
@@ -142,7 +151,7 @@ class BackupRestoreExecutorTest {
     verify(transactionRepo).deleteByUserId(userId);
     verify(categoryRepo).deleteByUserId(userId);
     verify(accountRepo).deleteByUserId(userId);
-    verify(sourceRegistry).purgeByUserId(userId);
+    verify(sourceRegistry).purgeByUserIdExcept(userId, List.of());
 
     verify(accountRepo, atLeastOnce()).save(any(AccountEntity.class));
     verify(categoryRepo, atLeastOnce()).save(any(CategoryEntity.class));
@@ -189,12 +198,67 @@ class BackupRestoreExecutorTest {
   }
 
   @Test
+  @DisplayName("Should preserve imported transaction provenance during CLEAN_RESTORE")
+  void shouldPreserveImportedTransactionProvenanceDuringCleanRestore() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    UUID transactionId = UUID.randomUUID();
+    TransactionSource source = new TransactionSource((short) 101, accountId, "doc-1", (short) 1);
+    TransactionSnapshot transaction =
+        new TransactionSnapshot(
+            transactionId,
+            "expense",
+            BigDecimal.valueOf(1000),
+            "JPY",
+            LocalDate.of(2026, 8, 1),
+            accountId,
+            null,
+            null,
+            "Store",
+            "Lunch",
+            "posted",
+            null,
+            null,
+            "mufg:doc-1",
+            source);
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 1, 0, 1, 0, "sha"),
+            List.of(
+                new AccountSnapshot(
+                    accountId,
+                    "MUFG",
+                    "bank",
+                    "JPY",
+                    null,
+                    null,
+                    BigDecimal.ZERO,
+                    null,
+                    BigDecimal.ZERO,
+                    null,
+                    null,
+                    AccountProvider.MUFG)),
+            List.of(),
+            List.of(transaction),
+            List.of());
+
+    executor.executeCleanRestore(userId, archive);
+
+    verify(sourceRegistry).purgeByUserIdExcept(userId, List.of("doc-1"));
+    org.mockito.ArgumentCaptor<TransactionEntity> transactionCaptor =
+        org.mockito.ArgumentCaptor.forClass(TransactionEntity.class);
+    verify(transactionRepo).save(transactionCaptor.capture());
+    assertThat(transactionCaptor.getValue().getIdempotencyKey()).isEqualTo("mufg:doc-1");
+    verify(transactionSources).upsert(transactionId, source);
+  }
+
+  @Test
   @DisplayName("Should not start clean restore when source registry cannot be purged")
   void shouldAbortCleanRestoreWhenSourceRegistryIsUnavailable() {
     UUID userId = UUID.randomUUID();
     doThrow(new IllegalStateException("Mongo unavailable"))
         .when(sourceRegistry)
-        .purgeByUserId(userId);
+        .purgeByUserIdExcept(userId, List.of());
     ParsedBackupArchive archive =
         new ParsedBackupArchive(
             new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 0, 0, 0, 0, "sha"),
