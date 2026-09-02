@@ -45,6 +45,13 @@ public interface BankSourceRegistryPort {
       List<SourceReservationItem> items);
 
   /**
+   * Renews the lease only when every requested document is still reserved by the specified owner.
+   *
+   * @return {@code true} when the owner retained the complete batch
+   */
+  boolean renewBatch(String reservationOwner, List<String> sourceDocumentIds);
+
+  /**
    * Finalizes documents reserved by the specified owner to COMMITTED state with assigned
    * transaction IDs.
    */
@@ -60,17 +67,17 @@ public interface BankSourceRegistryPort {
   /** Purges source documents for a deleted user. */
   void purgeByUserId(UUID userId);
 
-  /** Purges source documents for a user except documents retained by a clean restore. */
-  void purgeByUserIdExcept(UUID userId, List<String> preservedSourceDocumentIds);
+  /**
+   * Snapshots deletable terminal documents as ID-to-opaque-version tokens. Active reservations are
+   * excluded so clean restore cannot race an in-flight import.
+   */
+  Map<String, String> findSourceDocumentVersionsByUserId(UUID userId);
+
+  /** Purges only documents whose creation version and lifecycle state still match the snapshot. */
+  void purgeSourceDocumentVersions(UUID userId, Map<String, String> sourceDocumentVersions);
 
   /** Purges source documents for a deleted account. */
   void purgeByAccountId(UUID userId, UUID accountId);
-
-  /**
-   * Remaps committed and reserved source documents for a user from an old account ID to a new
-   * account ID during backup merge restore.
-   */
-  void remapAccountId(UUID userId, UUID oldAccountId, UUID newAccountId);
 
   /** Reconciles expired reservations using ledger state lookup. */
   StaleReconciliationResult reconcileStaleReservations(

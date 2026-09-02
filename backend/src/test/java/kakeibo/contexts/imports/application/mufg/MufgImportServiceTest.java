@@ -133,6 +133,7 @@ class MufgImportServiceTest {
         .thenReturn(new RuleMatchResult(List.of(), null, null));
     when(categories.findByUserId(any())).thenReturn(List.of());
     when(accountQueries.listByUser(any())).thenReturn(List.of());
+    when(sourceRegistry.renewBatch(any(), any())).thenReturn(true);
   }
 
   @Test
@@ -806,6 +807,59 @@ class MufgImportServiceTest {
     // Must release Mongo reservation batch
     verify(sourceRegistry).releaseBatch(any());
     // Must NOT finalize Mongo
+    verify(sourceRegistry, never()).finalizeBatch(any(), any());
+  }
+
+  @Test
+  void commitRollsBackAndReleasesBatchWhenFinalReservationFenceIsLost() {
+    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+
+    MufgCsvRow row =
+        new MufgCsvRow(
+            1,
+            LocalDate.of(2026, 7, 2),
+            "デビット１",
+            "スイカ",
+            new BigDecimal("1000"),
+            null,
+            new BigDecimal("99418"),
+            "memo1",
+            null,
+            "振替支払い",
+            new BigDecimal("1000"),
+            "expense",
+            "スイカ");
+
+    when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
+    when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
+        .thenReturn(new DuplicateCheckResult(Map.of()));
+
+    MufgPreviewResult previewResult =
+        service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv content".getBytes());
+    String trustedRowHash = canonicalizer.computeRowHash(row);
+    String trustedDocId =
+        canonicalizer.computeDocumentId(userId, accountId, (short) 101, trustedRowHash);
+
+    when(sourceRegistry.reserveBatch(eq(userId), eq(accountId), eq((short) 101), any(), any()))
+        .thenReturn(new BatchReservationResult(List.of(trustedDocId), List.of(), List.of()));
+    when(transactionCommandService.recordImportedTransaction(any())).thenReturn(UUID.randomUUID());
+    when(sourceRegistry.renewBatch(any(), eq(List.of(trustedDocId)))).thenReturn(false);
+
+    MufgCommitItemRequest item =
+        new MufgCommitItemRequest("row-1", trustedRowHash, "expense", null, null, null, null);
+
+    assertThatThrownBy(
+            () ->
+                service.commit(
+                    userId,
+                    accountId,
+                    BankSourceMode.STRICT,
+                    previewResult.previewToken(),
+                    List.of(item)))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("IMPORT_RESERVATION_LOST");
+
+    verify(sourceRegistry).releaseBatch(any());
     verify(sourceRegistry, never()).finalizeBatch(any(), any());
   }
 

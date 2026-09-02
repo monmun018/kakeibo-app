@@ -11,6 +11,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,6 +26,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+/** MongoDB adapter for immutable bank-source documents and reservation leases. */
 @Component
 public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
 
@@ -31,10 +34,13 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
   private static final String STATUS_RESERVED = "RESERVED";
   private static final String STATUS_COMMITTED = "COMMITTED";
   private static final String STATUS_FAILED = "FAILED";
+  private static final int SOURCE_CLEANUP_DELETE_BATCH_SIZE = 500;
+  private static final String SOURCE_VERSION_SEPARATOR = "|";
 
   private final MongoDatabase database;
   private final long leaseSeconds;
 
+  /** Constructs the registry adapter with the configured reservation lease duration. */
   public MongoBankSourceRegistryAdapter(
       MongoDatabase database,
       @Value("${app.bank-imports.mongo.reservation-lease-seconds:300}") long leaseSeconds) {
@@ -282,6 +288,29 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
   }
 
   @Override
+  public boolean renewBatch(String reservationOwner, List<String> sourceDocumentIds) {
+    if (reservationOwner == null
+        || reservationOwner.isBlank()
+        || sourceDocumentIds == null
+        || sourceDocumentIds.isEmpty()) {
+      return false;
+    }
+
+    List<String> distinctDocumentIds = new ArrayList<>(new LinkedHashSet<>(sourceDocumentIds));
+    Instant leaseUntil = Instant.now().plus(leaseSeconds, ChronoUnit.SECONDS);
+    long matched =
+        getCollection()
+            .updateMany(
+                Filters.and(
+                    Filters.in("_id", distinctDocumentIds),
+                    Filters.eq("reservationOwner", reservationOwner),
+                    Filters.eq("status", STATUS_RESERVED)),
+                Updates.set("leaseUntil", Date.from(leaseUntil)))
+            .getMatchedCount();
+    return matched == distinctDocumentIds.size();
+  }
+
+  @Override
   public void releaseBatch(String reservationOwner) {
     getCollection()
         .updateMany(
@@ -312,17 +341,77 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
 
   @Override
   public void purgeByUserId(UUID userId) {
-    purgeByUserIdExcept(userId, List.of());
+    getCollection().deleteMany(Filters.eq("userId", userId.toString()));
   }
 
   @Override
-  public void purgeByUserIdExcept(UUID userId, List<String> preservedSourceDocumentIds) {
-    Bson userFilter = Filters.eq("userId", userId.toString());
-    Bson filter =
-        preservedSourceDocumentIds == null || preservedSourceDocumentIds.isEmpty()
-            ? userFilter
-            : Filters.and(userFilter, Filters.nin("_id", preservedSourceDocumentIds));
-    getCollection().deleteMany(filter);
+  public Map<String, String> findSourceDocumentVersionsByUserId(UUID userId) {
+    Map<String, String> versions = new LinkedHashMap<>();
+    for (Document document :
+        getCollection()
+            .find(
+                Filters.and(
+                    Filters.eq("userId", userId.toString()),
+                    Filters.in("status", STATUS_COMMITTED, STATUS_FAILED)))
+            .projection(new Document("_id", 1).append("createdAt", 1).append("status", 1))) {
+      Date createdAt = document.getDate("createdAt");
+      String status = document.getString("status");
+      if (createdAt != null && status != null) {
+        versions.put(
+            document.getString("_id"),
+            createdAt.toInstant().toEpochMilli() + SOURCE_VERSION_SEPARATOR + status);
+      }
+    }
+    return versions;
+  }
+
+  @Override
+  public void purgeSourceDocumentVersions(UUID userId, Map<String, String> sourceDocumentVersions) {
+    if (sourceDocumentVersions == null || sourceDocumentVersions.isEmpty()) {
+      return;
+    }
+
+    List<Map.Entry<String, String>> targets = new ArrayList<>(sourceDocumentVersions.entrySet());
+    for (int offset = 0; offset < targets.size(); offset += SOURCE_CLEANUP_DELETE_BATCH_SIZE) {
+      int end = Math.min(offset + SOURCE_CLEANUP_DELETE_BATCH_SIZE, targets.size());
+      List<Bson> versionFilters =
+          targets.subList(offset, end).stream()
+              .map(this::sourceDocumentVersionFilter)
+              .flatMap(Optional::stream)
+              .toList();
+      if (!versionFilters.isEmpty()) {
+        getCollection()
+            .deleteMany(
+                Filters.and(Filters.eq("userId", userId.toString()), Filters.or(versionFilters)));
+      }
+    }
+  }
+
+  /**
+   * Decodes an opaque cleanup token into an exact ID, creation time, and lifecycle-state filter.
+   */
+  private Optional<Bson> sourceDocumentVersionFilter(Map.Entry<String, String> entry) {
+    if (entry.getKey() == null || entry.getValue() == null) {
+      return Optional.empty();
+    }
+    int separatorIndex = entry.getValue().lastIndexOf(SOURCE_VERSION_SEPARATOR);
+    if (separatorIndex <= 0 || separatorIndex == entry.getValue().length() - 1) {
+      return Optional.empty();
+    }
+    try {
+      long createdAtEpochMillis = Long.parseLong(entry.getValue().substring(0, separatorIndex));
+      String status = entry.getValue().substring(separatorIndex + 1);
+      if (!STATUS_COMMITTED.equals(status) && !STATUS_FAILED.equals(status)) {
+        return Optional.empty();
+      }
+      return Optional.of(
+          Filters.and(
+              Filters.eq("_id", entry.getKey()),
+              Filters.eq("createdAt", new Date(createdAtEpochMillis)),
+              Filters.eq("status", status)));
+    } catch (NumberFormatException ignored) {
+      return Optional.empty();
+    }
   }
 
   @Override
@@ -332,22 +421,6 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
             Filters.and(
                 Filters.eq("userId", userId.toString()),
                 Filters.eq("accountId", accountId.toString())));
-  }
-
-  @Override
-  public void remapAccountId(UUID userId, UUID oldAccountId, UUID newAccountId) {
-    if (userId == null
-        || oldAccountId == null
-        || newAccountId == null
-        || oldAccountId.equals(newAccountId)) {
-      return;
-    }
-    getCollection()
-        .updateMany(
-            Filters.and(
-                Filters.eq("userId", userId.toString()),
-                Filters.eq("accountId", oldAccountId.toString())),
-            Updates.set("accountId", newAccountId.toString()));
   }
 
   @Override

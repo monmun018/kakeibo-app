@@ -1,6 +1,7 @@
 package kakeibo.contexts.dataportability.backup.domain;
 
 import java.time.OffsetDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -14,6 +15,7 @@ public record RestoreSession(
     String manifestJson,
     String previewJson,
     String filePath,
+    Map<String, String> cleanupSourceDocumentVersions,
     String errorMessage,
     OffsetDateTime createdAt,
     OffsetDateTime completedAt,
@@ -33,6 +35,38 @@ public record RestoreSession(
     if (manifestJson == null || manifestJson.isBlank()) {
       throw new IllegalArgumentException("Manifest JSON is required");
     }
+    cleanupSourceDocumentVersions =
+        cleanupSourceDocumentVersions == null
+            ? Map.of()
+            : Map.copyOf(cleanupSourceDocumentVersions);
+  }
+
+  /** Constructs a restore session without pending source cleanup metadata. */
+  public RestoreSession(
+      UUID id,
+      UUID userId,
+      RestoreStrategy strategy,
+      RestoreStatus status,
+      String manifestJson,
+      String previewJson,
+      String filePath,
+      String errorMessage,
+      OffsetDateTime createdAt,
+      OffsetDateTime completedAt,
+      OffsetDateTime expiresAt) {
+    this(
+        id,
+        userId,
+        strategy,
+        status,
+        manifestJson,
+        previewJson,
+        filePath,
+        Map.of(),
+        errorMessage,
+        createdAt,
+        completedAt,
+        expiresAt);
   }
 
   /** Marks the restore session as COMMITTED with applied strategy and completion timestamp. */
@@ -45,9 +79,28 @@ public record RestoreSession(
         manifestJson,
         previewJson,
         filePath,
+        cleanupSourceDocumentVersions,
         null,
         createdAt,
         completedAt,
+        expiresAt);
+  }
+
+  /** Marks a committed clean restore as awaiting durable source-registry cleanup. */
+  public RestoreSession markCleanupPending(
+      RestoreStrategy strategy, Map<String, String> sourceDocumentVersions) {
+    return new RestoreSession(
+        id,
+        userId,
+        strategy,
+        RestoreStatus.CLEANUP_PENDING,
+        manifestJson,
+        previewJson,
+        filePath,
+        sourceDocumentVersions,
+        null,
+        createdAt,
+        null,
         expiresAt);
   }
 
@@ -61,6 +114,7 @@ public record RestoreSession(
         manifestJson,
         previewJson,
         filePath,
+        cleanupSourceDocumentVersions,
         errorMessage,
         createdAt,
         completedAt,
@@ -77,6 +131,7 @@ public record RestoreSession(
         manifestJson,
         previewJson,
         null,
+        Map.of(),
         errorMessage,
         createdAt,
         completedAt,

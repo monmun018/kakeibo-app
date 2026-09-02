@@ -4,6 +4,7 @@ package kakeibo.contexts.dataportability.backup.domain;
 public enum RestoreStatus {
   UPLOADED,
   VALIDATED,
+  CLEANUP_PENDING,
   COMMITTED,
   FAILED,
   EXPIRED

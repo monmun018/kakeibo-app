@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
+import java.util.Map;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
@@ -41,6 +42,10 @@ public class RestoreSessionEntity {
 
   @Column(name = "file_path", length = 500)
   private String filePath;
+
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "cleanup_source_documents", nullable = false, columnDefinition = "jsonb")
+  private Map<String, String> cleanupSourceDocumentVersions;
 
   @Column(name = "error_message", length = 500)
   private String errorMessage;

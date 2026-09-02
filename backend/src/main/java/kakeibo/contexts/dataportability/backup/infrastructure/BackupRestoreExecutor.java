@@ -4,10 +4,11 @@ import com.github.f4b6a3.uuid.UuidCreator;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.dataportability.backup.application.RestoreCommandService.RestoreCommitResult;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.ParsedBackupArchive;
@@ -15,7 +16,6 @@ import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.A
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.BudgetSnapshot;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.CategorySnapshot;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.TransactionSnapshot;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepository;
 import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
@@ -28,8 +28,6 @@ import kakeibo.contexts.ledger.transaction.infrastructure.persistence.Transactio
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Infrastructure component responsible for executing atomic database operations for clean and merge
@@ -42,7 +40,6 @@ public class BackupRestoreExecutor {
   private final CategoryJpaRepository categoryRepo;
   private final TransactionJpaRepository transactionRepo;
   private final BudgetJpaRepository budgetRepo;
-  private final BankSourceRegistryPort sourceRegistry;
   private final TransactionSourceRepository transactionSources;
 
   /** Constructs the restore executor with required JPA repositories. */
@@ -51,13 +48,11 @@ public class BackupRestoreExecutor {
       CategoryJpaRepository categoryRepo,
       TransactionJpaRepository transactionRepo,
       BudgetJpaRepository budgetRepo,
-      BankSourceRegistryPort sourceRegistry,
       TransactionSourceRepository transactionSources) {
     this.accountRepo = accountRepo;
     this.categoryRepo = categoryRepo;
     this.transactionRepo = transactionRepo;
     this.budgetRepo = budgetRepo;
-    this.sourceRegistry = sourceRegistry;
     this.transactionSources = transactionSources;
   }
 
@@ -68,28 +63,6 @@ public class BackupRestoreExecutor {
   @Transactional
   public RestoreCommitResult executeCleanRestore(UUID userId, ParsedBackupArchive archive) {
     OffsetDateTime now = OffsetDateTime.now();
-
-    // Mongo is authoritative for import dedupe. Defer purge until after PostgreSQL commits, so
-    // any SQL rollback leaves existing source documents intact.
-    List<String> preservedSourceDocumentRefs =
-        archive.transactions().stream()
-            .map(TransactionSnapshot::source)
-            .filter(Objects::nonNull)
-            .map(source -> source.sourceDocumentRef())
-            .filter(Objects::nonNull)
-            .distinct()
-            .toList();
-    if (TransactionSynchronizationManager.isSynchronizationActive()) {
-      TransactionSynchronizationManager.registerSynchronization(
-          new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-              sourceRegistry.purgeByUserIdExcept(userId, preservedSourceDocumentRefs);
-            }
-          });
-    } else {
-      sourceRegistry.purgeByUserIdExcept(userId, preservedSourceDocumentRefs);
-    }
 
     // Step 1: Purge all existing user records in strict FK order
     budgetRepo.deleteByUserId(userId);
@@ -214,7 +187,12 @@ public class BackupRestoreExecutor {
   public RestoreCommitResult executeMergeRestore(UUID userId, ParsedBackupArchive archive) {
     OffsetDateTime now = OffsetDateTime.now();
 
-    // Step 1: Map and create missing accounts
+    // Step 1: Identify accounts whose immutable source documents depend on the archived UUID.
+    Set<UUID> sourceBackedAccountIds = sourceBackedAccountIds(archive.transactions());
+
+    // Step 2: Map and create missing accounts. Source-backed accounts keep their UUID because the
+    // deterministic Mongo document identity includes it; silently merging them would break reset
+    // and deduplication.
     Map<String, AccountEntity> existingAccountsByName = new HashMap<>();
     for (AccountEntity a : accountRepo.findByUserId(userId)) {
       existingAccountsByName.put(a.getName().trim().toLowerCase(), a);
@@ -225,10 +203,20 @@ public class BackupRestoreExecutor {
     for (AccountSnapshot s : archive.accounts()) {
       String key = s.name().trim().toLowerCase();
       if (existingAccountsByName.containsKey(key)) {
-        accountIdMap.put(s.id(), existingAccountsByName.get(key).getId());
+        UUID existingId = existingAccountsByName.get(key).getId();
+        if (sourceBackedAccountIds.contains(s.id()) && !s.id().equals(existingId)) {
+          throw new IllegalStateException(
+              "SOURCE_ACCOUNT_REMAP_UNSAFE: source-backed account "
+                  + s.id()
+                  + " cannot be merged into "
+                  + existingId
+                  + "; restore it with its original identity");
+        }
+        accountIdMap.put(s.id(), existingId);
       } else {
         AccountEntity a = new AccountEntity();
-        UUID newId = UuidCreator.getTimeOrderedEpoch();
+        UUID newId =
+            sourceBackedAccountIds.contains(s.id()) ? s.id() : UuidCreator.getTimeOrderedEpoch();
         a.setId(newId);
         a.setUserId(userId);
         a.setName(s.name());
@@ -348,34 +336,7 @@ public class BackupRestoreExecutor {
               || transactionSources
                   .findTransactionIdBySourceDocumentRef(s.source().sourceDocumentRef())
                   .isEmpty())) {
-        TransactionSource effectiveSource = s.source();
-        if (effectiveSource.providerAccountRef() != null) {
-          try {
-            UUID oldAccId = UUID.fromString(effectiveSource.providerAccountRef());
-            if (accountIdMap.containsKey(oldAccId)) {
-              UUID remappedAccId = accountIdMap.get(oldAccId);
-              effectiveSource =
-                  new TransactionSource(
-                      effectiveSource.sourceType(),
-                      effectiveSource.provider(),
-                      remappedAccId.toString(),
-                      effectiveSource.providerTransactionId(),
-                      effectiveSource.providerPendingId(),
-                      effectiveSource.importSessionId(),
-                      effectiveSource.sourceFileHash(),
-                      effectiveSource.sourceRowHash(),
-                      effectiveSource.dedupeKey(),
-                      effectiveSource.rawPayloadJson(),
-                      effectiveSource.firstSeenAt(),
-                      effectiveSource.lastSeenAt(),
-                      effectiveSource.providerCode(),
-                      effectiveSource.sourceDocumentRef(),
-                      effectiveSource.sourceMode());
-            }
-          } catch (IllegalArgumentException ignored) {
-          }
-        }
-        transactionSources.upsert(t.getId(), effectiveSource);
+        transactionSources.upsert(t.getId(), s.source());
       }
       transactionsRestored++;
     }
@@ -407,28 +368,48 @@ public class BackupRestoreExecutor {
       budgetsRestored++;
     }
 
-    // Step 5: Remap account ownership in Mongo source registry on commit
-    Runnable mongoRemap =
-        () -> {
-          for (Map.Entry<UUID, UUID> entry : accountIdMap.entrySet()) {
-            if (!entry.getKey().equals(entry.getValue())) {
-              sourceRegistry.remapAccountId(userId, entry.getKey(), entry.getValue());
-            }
-          }
-        };
-    if (TransactionSynchronizationManager.isSynchronizationActive()) {
-      TransactionSynchronizationManager.registerSynchronization(
-          new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-              mongoRemap.run();
-            }
-          });
-    } else {
-      mongoRemap.run();
-    }
-
     return new RestoreCommitResult(
         accountsRestored, categoriesRestored, transactionsRestored, budgetsRestored);
+  }
+
+  /**
+   * Finds archive account IDs referenced by immutable imported provenance.
+   *
+   * <p>Legacy provenance without a provider account reference inherits the transaction account ID.
+   * Explicit references must agree with that account so inconsistent archives cannot silently break
+   * reset and deduplication ownership.
+   */
+  private Set<UUID> sourceBackedAccountIds(List<TransactionSnapshot> transactions) {
+    Set<UUID> accountIds = new HashSet<>();
+    for (TransactionSnapshot transaction : transactions) {
+      TransactionSource source = transaction.source();
+      if (source == null || source.providerCode() == null || source.sourceDocumentRef() == null) {
+        continue;
+      }
+      UUID transactionAccountId = transaction.accountId();
+      if (transactionAccountId == null) {
+        throw new IllegalStateException(
+            "SOURCE_ACCOUNT_ID_MISMATCH: Mongo provenance requires a transaction account");
+      }
+      if (source.providerAccountRef() != null) {
+        try {
+          UUID providerAccountId = UUID.fromString(source.providerAccountRef());
+          if (!providerAccountId.equals(transactionAccountId)) {
+            throw new IllegalStateException(
+                "SOURCE_ACCOUNT_ID_MISMATCH: provider account "
+                    + providerAccountId
+                    + " differs from transaction account "
+                    + transactionAccountId);
+          }
+        } catch (IllegalArgumentException ex) {
+          throw new IllegalStateException(
+              "SOURCE_ACCOUNT_ID_MISMATCH: invalid provider account reference "
+                  + source.providerAccountRef(),
+              ex);
+        }
+      }
+      accountIds.add(transactionAccountId);
+    }
+    return accountIds;
   }
 }

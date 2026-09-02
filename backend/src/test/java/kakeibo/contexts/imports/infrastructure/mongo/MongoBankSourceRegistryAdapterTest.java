@@ -308,28 +308,57 @@ class MongoBankSourceRegistryAdapterTest {
   }
 
   @Test
-  void remapsAccountIdForUser() {
+  void renewBatchRequiresOwnershipOfEveryReservedDocument() {
     UUID userId = UUID.randomUUID();
-    UUID oldAccountId = UUID.randomUUID();
-    UUID newAccountId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
     short providerCode = 101;
-    String owner = "cmd-remap";
+    String owner = "cmd-renew";
+    List<SourceReservationItem> items =
+        List.of(
+            new SourceReservationItem("doc-renew-1", "hash-1", Map.of("amount", "100")),
+            new SourceReservationItem("doc-renew-2", "hash-2", Map.of("amount", "200")));
+    adapter.reserveBatch(userId, accountId, providerCode, owner, items);
 
+    assertThat(adapter.renewBatch(owner, List.of("doc-renew-1", "doc-renew-2"))).isTrue();
+
+    database
+        .getCollection(MongoIndexInitializer.COLLECTION_NAME)
+        .updateOne(
+            new Document("_id", "doc-renew-2"),
+            new Document("$set", new Document("reservationOwner", "another-owner")));
+
+    assertThat(adapter.renewBatch(owner, List.of("doc-renew-1", "doc-renew-2"))).isFalse();
+  }
+
+  @Test
+  void sourceCleanupDeletesOnlyTheSnapshottedDocumentVersion() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    short providerCode = 101;
+    String owner = "cmd-cleanup-version";
     SourceReservationItem item =
-        new SourceReservationItem(
-            "doc-remap", "hash-remap", Map.of("summary", "デビット", "amount", "1000"));
-    adapter.reserveBatch(userId, oldAccountId, providerCode, owner, List.of(item));
-    adapter.finalizeBatch(owner, Map.of("doc-remap", UUID.randomUUID()));
+        new SourceReservationItem("doc-cleanup", "hash-cleanup", Map.of("amount", "100"));
+    adapter.reserveBatch(userId, accountId, providerCode, owner, List.of(item));
+    adapter.releaseBatch(owner);
 
-    adapter.remapAccountId(userId, oldAccountId, newAccountId);
+    Map<String, String> cleanupSnapshot = adapter.findSourceDocumentVersionsByUserId(userId);
+    adapter.reserveBatch(userId, accountId, providerCode, "cmd-reclaimed", List.of(item));
+    adapter.finalizeBatch("cmd-reclaimed", Map.of("doc-cleanup", UUID.randomUUID()));
 
-    Optional<Map<String, Object>> oldPayload =
-        adapter.loadSourcePayload(userId, oldAccountId, providerCode, "doc-remap");
-    assertThat(oldPayload).isEmpty();
+    adapter.purgeSourceDocumentVersions(userId, cleanupSnapshot);
 
-    Optional<Map<String, Object>> newPayload =
-        adapter.loadSourcePayload(userId, newAccountId, providerCode, "doc-remap");
-    assertThat(newPayload).isPresent();
-    assertThat(newPayload.get()).containsEntry("summary", "デビット");
+    assertThat(adapter.loadSourcePayload(userId, accountId, providerCode, "doc-cleanup"))
+        .isPresent();
+  }
+
+  @Test
+  void sourceCleanupSnapshotExcludesActiveReservations() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    SourceReservationItem item =
+        new SourceReservationItem("doc-active", "hash-active", Map.of("amount", "100"));
+    adapter.reserveBatch(userId, accountId, (short) 101, "cmd-active", List.of(item));
+
+    assertThat(adapter.findSourceDocumentVersionsByUserId(userId)).doesNotContainKey("doc-active");
   }
 }

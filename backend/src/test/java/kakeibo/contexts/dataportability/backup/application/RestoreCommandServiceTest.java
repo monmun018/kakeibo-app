@@ -10,10 +10,12 @@ import java.io.ByteArrayInputStream;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.dataportability.backup.application.RestoreCommandService.RestoreCommitResult;
 import kakeibo.contexts.dataportability.backup.application.RestoreCommandService.RestorePreviewResult;
+import kakeibo.contexts.dataportability.backup.application.RestoreCommandService.RestoreSourceCleanupRequested;
 import kakeibo.contexts.dataportability.backup.domain.BackupManifest;
 import kakeibo.contexts.dataportability.backup.domain.RestoreSession;
 import kakeibo.contexts.dataportability.backup.domain.RestoreSessionRepository;
@@ -23,9 +25,12 @@ import kakeibo.contexts.dataportability.backup.infrastructure.BackupRestoreExecu
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.ParsedBackupArchive;
 import kakeibo.contexts.dataportability.shared.infrastructure.ExportFileStorage;
+import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.ObjectMapper;
 
 class RestoreCommandServiceTest {
@@ -36,6 +41,8 @@ class RestoreCommandServiceTest {
   private BackupRestoreExecutor restoreExecutor;
   private ObjectMapper objectMapper;
   private RestoreCommandService commandService;
+  private ApplicationEventPublisher eventPublisher;
+  private BankSourceRegistryPort sourceRegistry;
 
   @BeforeEach
   void setUp() {
@@ -44,10 +51,18 @@ class RestoreCommandServiceTest {
     backupReader = mock(JsonBackupReader.class);
     restoreExecutor = mock(BackupRestoreExecutor.class);
     objectMapper = new ObjectMapper();
+    eventPublisher = mock(ApplicationEventPublisher.class);
+    sourceRegistry = mock(BankSourceRegistryPort.class);
 
     commandService =
         new RestoreCommandService(
-            restoreSessions, fileStorage, backupReader, restoreExecutor, objectMapper);
+            restoreSessions,
+            fileStorage,
+            backupReader,
+            restoreExecutor,
+            objectMapper,
+            eventPublisher,
+            sourceRegistry);
   }
 
   @Test
@@ -107,6 +122,9 @@ class RestoreCommandServiceTest {
     when(backupReader.read(any())).thenReturn(archive);
     when(restoreExecutor.executeCleanRestore(userId, archive))
         .thenReturn(new RestoreCommitResult(1, 1, 1, 1));
+    String staleVersion = "1785542400000|COMMITTED";
+    when(sourceRegistry.findSourceDocumentVersionsByUserId(userId))
+        .thenReturn(Map.of("stale-doc", staleVersion));
 
     RestoreCommitResult result =
         commandService.commitRestore(userId, sessionId, RestoreStrategy.CLEAN_RESTORE);
@@ -117,7 +135,14 @@ class RestoreCommandServiceTest {
     assertThat(result.budgetsRestored()).isEqualTo(1);
 
     verify(restoreExecutor).executeCleanRestore(userId, archive);
-    verify(restoreSessions).save(any());
+    ArgumentCaptor<RestoreSession> sessionCaptor = ArgumentCaptor.forClass(RestoreSession.class);
+    verify(restoreSessions).save(sessionCaptor.capture());
+    assertThat(sessionCaptor.getValue().status()).isEqualTo(RestoreStatus.CLEANUP_PENDING);
+    assertThat(sessionCaptor.getValue().strategy()).isEqualTo(RestoreStrategy.CLEAN_RESTORE);
+    assertThat(sessionCaptor.getValue().completedAt()).isNull();
+    assertThat(sessionCaptor.getValue().cleanupSourceDocumentVersions())
+        .containsExactlyEntriesOf(Map.of("stale-doc", staleVersion));
+    verify(eventPublisher).publishEvent(new RestoreSourceCleanupRequested(sessionId));
   }
 
   @Test

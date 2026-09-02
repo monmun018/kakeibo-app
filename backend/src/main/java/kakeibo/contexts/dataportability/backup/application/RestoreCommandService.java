@@ -7,6 +7,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.dataportability.backup.domain.RestoreSession;
 import kakeibo.contexts.dataportability.backup.domain.RestoreSessionRepository;
@@ -16,6 +20,8 @@ import kakeibo.contexts.dataportability.backup.infrastructure.BackupRestoreExecu
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.ParsedBackupArchive;
 import kakeibo.contexts.dataportability.shared.infrastructure.ExportFileStorage;
+import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -31,6 +37,8 @@ public class RestoreCommandService {
   private final JsonBackupReader backupReader;
   private final BackupRestoreExecutor restoreExecutor;
   private final ObjectMapper objectMapper;
+  private final ApplicationEventPublisher eventPublisher;
+  private final BankSourceRegistryPort sourceRegistry;
 
   /** Constructs the restore command service. */
   public RestoreCommandService(
@@ -38,12 +46,16 @@ public class RestoreCommandService {
       ExportFileStorage fileStorage,
       JsonBackupReader backupReader,
       BackupRestoreExecutor restoreExecutor,
-      ObjectMapper objectMapper) {
+      ObjectMapper objectMapper,
+      ApplicationEventPublisher eventPublisher,
+      BankSourceRegistryPort sourceRegistry) {
     this.restoreSessions = restoreSessions;
     this.fileStorage = fileStorage;
     this.backupReader = backupReader;
     this.restoreExecutor = restoreExecutor;
     this.objectMapper = objectMapper;
+    this.eventPublisher = eventPublisher;
+    this.sourceRegistry = sourceRegistry;
   }
 
   /**
@@ -162,7 +174,29 @@ public class RestoreCommandService {
       throw new IllegalStateException("Failed to read backup archive: " + ex.getMessage(), ex);
     }
 
-    // Step 2: Execute restoration strategy via infrastructure executor
+    // Step 2: Snapshot exact Mongo document versions that predate a clean restore. The bounded
+    // intent prevents a delayed retry from deleting later imports. A database unique index is the
+    // final concurrency guard for simultaneous clean restores by the same user.
+    Map<String, String> cleanupSourceDocumentVersions = Map.of();
+    if (strategy == RestoreStrategy.CLEAN_RESTORE) {
+      if (restoreSessions.existsCleanupPendingByUserId(userId)) {
+        throw new IllegalStateException(
+            "RESTORE_CLEANUP_PENDING: Previous clean restore cleanup is still in progress");
+      }
+      Set<String> preservedSourceDocumentRefs = new HashSet<>();
+      archive.transactions().stream()
+          .map(transaction -> transaction.source())
+          .filter(source -> source != null && source.sourceDocumentRef() != null)
+          .forEach(source -> preservedSourceDocumentRefs.add(source.sourceDocumentRef()));
+      Map<String, String> existingSourceDocumentVersions =
+          sourceRegistry.findSourceDocumentVersionsByUserId(userId);
+      Map<String, String> staleSourceDocumentVersions =
+          new LinkedHashMap<>(existingSourceDocumentVersions);
+      staleSourceDocumentVersions.keySet().removeAll(preservedSourceDocumentRefs);
+      cleanupSourceDocumentVersions = Map.copyOf(staleSourceDocumentVersions);
+    }
+
+    // Step 3: Execute restoration strategy via infrastructure executor
     RestoreCommitResult result;
     if (strategy == RestoreStrategy.CLEAN_RESTORE) {
       result = restoreExecutor.executeCleanRestore(userId, archive);
@@ -170,9 +204,17 @@ public class RestoreCommandService {
       result = restoreExecutor.executeMergeRestore(userId, archive);
     }
 
-    // Step 3: Transition session status to COMMITTED
-    RestoreSession updated = session.markCommitted(strategy, OffsetDateTime.now());
+    // Step 4: Clean restores retain their archive until Mongo cleanup succeeds. Publishing inside
+    // the transaction lets the listener run only after PostgreSQL commits; the persisted pending
+    // state also lets the scheduled retry recover from process or Mongo failures.
+    RestoreSession updated =
+        strategy == RestoreStrategy.CLEAN_RESTORE
+            ? session.markCleanupPending(strategy, cleanupSourceDocumentVersions)
+            : session.markCommitted(strategy, OffsetDateTime.now());
     restoreSessions.save(updated);
+    if (strategy == RestoreStrategy.CLEAN_RESTORE) {
+      eventPublisher.publishEvent(new RestoreSourceCleanupRequested(sessionId));
+    }
 
     return result;
   }
@@ -203,4 +245,7 @@ public class RestoreCommandService {
       int categoriesRestored,
       int transactionsRestored,
       int budgetsRestored) {}
+
+  /** Requests post-commit cleanup of stale immutable source documents for a clean restore. */
+  public record RestoreSourceCleanupRequested(UUID sessionId) {}
 }

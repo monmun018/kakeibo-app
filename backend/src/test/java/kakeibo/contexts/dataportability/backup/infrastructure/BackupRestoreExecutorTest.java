@@ -1,9 +1,11 @@
 package kakeibo.contexts.dataportability.backup.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,7 +21,6 @@ import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.A
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.BudgetSnapshot;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.CategorySnapshot;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.TransactionSnapshot;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepository;
@@ -41,7 +42,6 @@ class BackupRestoreExecutorTest {
   private CategoryJpaRepository categoryRepo;
   private TransactionJpaRepository transactionRepo;
   private BudgetJpaRepository budgetRepo;
-  private BankSourceRegistryPort sourceRegistry;
   private TransactionSourceRepository transactionSources;
   private BackupRestoreExecutor executor;
 
@@ -51,7 +51,6 @@ class BackupRestoreExecutorTest {
     categoryRepo = mock(CategoryJpaRepository.class);
     transactionRepo = mock(TransactionJpaRepository.class);
     budgetRepo = mock(BudgetJpaRepository.class);
-    sourceRegistry = mock(BankSourceRegistryPort.class);
     transactionSources = mock(TransactionSourceRepository.class);
     when(accountRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(categoryRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -59,12 +58,7 @@ class BackupRestoreExecutorTest {
     when(budgetRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     executor =
         new BackupRestoreExecutor(
-            accountRepo,
-            categoryRepo,
-            transactionRepo,
-            budgetRepo,
-            sourceRegistry,
-            transactionSources);
+            accountRepo, categoryRepo, transactionRepo, budgetRepo, transactionSources);
   }
 
   @Test
@@ -148,7 +142,6 @@ class BackupRestoreExecutorTest {
     verify(transactionRepo).deleteByUserId(userId);
     verify(categoryRepo).deleteByUserId(userId);
     verify(accountRepo).deleteByUserId(userId);
-    verify(sourceRegistry).purgeByUserIdExcept(userId, List.of());
 
     verify(accountRepo, atLeastOnce()).save(any(AccountEntity.class));
     verify(categoryRepo, atLeastOnce()).save(any(CategoryEntity.class));
@@ -241,7 +234,6 @@ class BackupRestoreExecutorTest {
 
     executor.executeCleanRestore(userId, archive);
 
-    verify(sourceRegistry).purgeByUserIdExcept(userId, List.of("doc-1"));
     org.mockito.ArgumentCaptor<TransactionEntity> transactionCaptor =
         org.mockito.ArgumentCaptor.forClass(TransactionEntity.class);
     verify(transactionRepo).save(transactionCaptor.capture());
@@ -250,8 +242,8 @@ class BackupRestoreExecutorTest {
   }
 
   @Test
-  @DisplayName("Should remap imported transaction provenance and Mongo accountId during MERGE")
-  void shouldRemapImportedTransactionProvenanceDuringMerge() {
+  @DisplayName("Should reject MERGE when a source-backed account would change identity")
+  void shouldRejectUnsafeSourceBackedAccountRemapDuringMerge() {
     UUID userId = UUID.randomUUID();
     UUID existingAccountId = UUID.randomUUID();
     UUID backupAccountId = UUID.randomUUID();
@@ -306,19 +298,84 @@ class BackupRestoreExecutorTest {
             List.of());
 
     when(accountRepo.findByUserId(userId)).thenReturn(List.of(existingAccount));
-    when(accountRepo.findById(existingAccountId))
-        .thenReturn(java.util.Optional.of(existingAccount));
+    assertThatThrownBy(() -> executor.executeMergeRestore(userId, archive))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("SOURCE_ACCOUNT_REMAP_UNSAFE")
+        .hasMessageContaining(backupAccountId.toString());
+
+    verify(transactionRepo, never()).save(any());
+    verify(transactionSources, never()).upsert(any(), any());
+  }
+
+  @Test
+  @DisplayName("Should preserve the archived ID when creating a source-backed account during MERGE")
+  void shouldPreserveSourceBackedAccountIdentityDuringMerge() {
+    UUID userId = UUID.randomUUID();
+    UUID backupAccountId = UUID.randomUUID();
+    UUID transactionId = UUID.randomUUID();
+
+    AccountSnapshot backupAccount =
+        new AccountSnapshot(
+            backupAccountId,
+            "MUFG",
+            "bank",
+            "JPY",
+            null,
+            null,
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.ZERO,
+            null,
+            null,
+            AccountProvider.MUFG);
+    TransactionSource backupSource =
+        new TransactionSource((short) 101, backupAccountId, "doc-1", (short) 1);
+    TransactionSnapshot backupTxn =
+        new TransactionSnapshot(
+            transactionId,
+            "expense",
+            BigDecimal.valueOf(1000),
+            "JPY",
+            LocalDate.of(2026, 8, 1),
+            backupAccountId,
+            null,
+            null,
+            "Store",
+            "Lunch",
+            "posted",
+            null,
+            null,
+            "mufg:doc-1",
+            backupSource);
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 1, 0, 1, 0, "sha"),
+            List.of(backupAccount),
+            List.of(),
+            List.of(backupTxn),
+            List.of());
+
+    when(accountRepo.findByUserId(userId)).thenReturn(List.of());
+    when(accountRepo.findById(backupAccountId))
+        .thenAnswer(
+            ignored -> {
+              AccountEntity restored = new AccountEntity();
+              restored.setId(backupAccountId);
+              restored.setName("MUFG");
+              restored.setUserId(userId);
+              return java.util.Optional.of(restored);
+            });
     when(transactionRepo.existsDuplicate(any(), any(), any(), any(), any())).thenReturn(false);
 
     RestoreCommitResult result = executor.executeMergeRestore(userId, archive);
 
-    assertThat(result.transactionsRestored()).isEqualTo(1);
-    org.mockito.ArgumentCaptor<TransactionSource> sourceCaptor =
-        org.mockito.ArgumentCaptor.forClass(TransactionSource.class);
-    verify(transactionSources).upsert(any(UUID.class), sourceCaptor.capture());
-    assertThat(sourceCaptor.getValue().providerAccountRef())
-        .isEqualTo(existingAccountId.toString());
-    verify(sourceRegistry).remapAccountId(userId, backupAccountId, existingAccountId);
+    assertThat(result.accountsRestored()).isEqualTo(1);
+    org.mockito.ArgumentCaptor<AccountEntity> accountCaptor =
+        org.mockito.ArgumentCaptor.forClass(AccountEntity.class);
+    verify(accountRepo).save(accountCaptor.capture());
+    assertThat(accountCaptor.getValue().getId()).isEqualTo(backupAccountId);
+    verify(transactionSources)
+        .upsert(any(UUID.class), org.mockito.ArgumentMatchers.eq(backupSource));
   }
 
   @Test
@@ -496,5 +553,101 @@ class BackupRestoreExecutorTest {
     assertThat(savedTxns.get(0).getUpdatedAt()).isEqualTo(customUpdated);
     assertThat(savedTxns.get(1).getCreatedAt()).isEqualTo(customCreated);
     assertThat(savedTxns.get(1).getUpdatedAt()).isEqualTo(customCreated);
+  }
+
+  @Test
+  void shouldPreserveAccountIdentityForLegacyMongoProvenanceWithoutProviderAccountRef() {
+    UUID userId = UUID.randomUUID();
+    UUID backupAccountId = UUID.randomUUID();
+    AccountSnapshot account =
+        new AccountSnapshot(
+            backupAccountId,
+            "MUFG",
+            "bank",
+            "JPY",
+            null,
+            null,
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.ZERO,
+            null,
+            null,
+            AccountProvider.MUFG);
+    TransactionSnapshot transaction =
+        new TransactionSnapshot(
+            UUID.randomUUID(),
+            "expense",
+            BigDecimal.ONE,
+            "JPY",
+            LocalDate.of(2026, 8, 1),
+            backupAccountId,
+            null,
+            null,
+            "Store",
+            null,
+            "posted",
+            null,
+            null,
+            "mufg:legacy-doc",
+            new TransactionSource((short) 101, "legacy-doc", (short) 1));
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 1, 0, 1, 0, "sha"),
+            List.of(account),
+            List.of(),
+            List.of(transaction),
+            List.of());
+
+    when(accountRepo.findByUserId(userId)).thenReturn(List.of());
+    when(accountRepo.findById(backupAccountId))
+        .thenAnswer(
+            ignored -> {
+              AccountEntity restored = new AccountEntity();
+              restored.setId(backupAccountId);
+              restored.setUserId(userId);
+              return java.util.Optional.of(restored);
+            });
+
+    executor.executeMergeRestore(userId, archive);
+
+    org.mockito.ArgumentCaptor<AccountEntity> accountCaptor =
+        org.mockito.ArgumentCaptor.forClass(AccountEntity.class);
+    verify(accountRepo).save(accountCaptor.capture());
+    assertThat(accountCaptor.getValue().getId()).isEqualTo(backupAccountId);
+  }
+
+  @Test
+  void shouldRejectArchiveWhenMongoProvenanceDisagreesWithTransactionAccount() {
+    UUID userId = UUID.randomUUID();
+    UUID backupAccountId = UUID.randomUUID();
+    UUID inconsistentSourceAccountId = UUID.randomUUID();
+    TransactionSnapshot transaction =
+        new TransactionSnapshot(
+            UUID.randomUUID(),
+            "expense",
+            BigDecimal.ONE,
+            "JPY",
+            LocalDate.of(2026, 8, 1),
+            backupAccountId,
+            null,
+            null,
+            "Store",
+            null,
+            "posted",
+            null,
+            null,
+            "mufg:doc",
+            new TransactionSource((short) 101, inconsistentSourceAccountId, "doc", (short) 1));
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 0, 0, 1, 0, "sha"),
+            List.of(),
+            List.of(),
+            List.of(transaction),
+            List.of());
+
+    assertThatThrownBy(() -> executor.executeMergeRestore(userId, archive))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("SOURCE_ACCOUNT_ID_MISMATCH");
   }
 }

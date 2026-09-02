@@ -530,6 +530,14 @@ public class MufgImportService {
 
                 monthlySnapshots.rebuildMonths(userId, affectedDates);
 
+                // Final ownership fence: the SQL transaction may outlive the original Mongo lease.
+                // Renewing the complete batch here prevents committing ledger rows after another
+                // worker or reconciler has taken ownership of any source document.
+                if (!sourceRegistry.renewBatch(reservationOwner, resResult.reserved())) {
+                  throw new IllegalStateException(
+                      "IMPORT_RESERVATION_LOST: Source reservation ownership changed before commit");
+                }
+
                 return new PostgresBatchResult(txIds, docIdToTxId);
               });
     } catch (Exception e) {

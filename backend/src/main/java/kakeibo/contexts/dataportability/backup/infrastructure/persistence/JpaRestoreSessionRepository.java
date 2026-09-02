@@ -40,6 +40,12 @@ public class JpaRestoreSessionRepository implements RestoreSessionRepository {
 
   @Override
   @Transactional(readOnly = true)
+  public Optional<RestoreSession> findById(UUID id) {
+    return jpaRepository.findById(id).map(this::toDomain);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public List<RestoreSession> findByUserId(UUID userId, int limit) {
     return jpaRepository.findByUserIdWithLimit(userId, limit).stream().map(this::toDomain).toList();
   }
@@ -50,6 +56,18 @@ public class JpaRestoreSessionRepository implements RestoreSessionRepository {
     return jpaRepository.findExpiredSessions(now, limit).stream().map(this::toDomain).toList();
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  public List<RestoreSession> findCleanupPendingSessions(int limit) {
+    return jpaRepository.findCleanupPendingSessions(limit).stream().map(this::toDomain).toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public boolean existsCleanupPendingByUserId(UUID userId) {
+    return jpaRepository.existsCleanupPendingByUserId(userId);
+  }
+
   private void copyToEntity(RestoreSession domain, RestoreSessionEntity entity) {
     entity.setId(domain.id());
     entity.setUserId(domain.userId());
@@ -58,6 +76,7 @@ public class JpaRestoreSessionRepository implements RestoreSessionRepository {
     entity.setManifestJson(domain.manifestJson());
     entity.setPreviewJson(domain.previewJson());
     entity.setFilePath(domain.filePath());
+    entity.setCleanupSourceDocumentVersions(domain.cleanupSourceDocumentVersions());
     entity.setErrorMessage(domain.errorMessage());
     entity.setCreatedAt(domain.createdAt());
     entity.setCompletedAt(domain.completedAt());
@@ -73,6 +92,7 @@ public class JpaRestoreSessionRepository implements RestoreSessionRepository {
         entity.getManifestJson(),
         entity.getPreviewJson(),
         entity.getFilePath(),
+        entity.getCleanupSourceDocumentVersions(),
         entity.getErrorMessage(),
         entity.getCreatedAt(),
         entity.getCompletedAt(),
