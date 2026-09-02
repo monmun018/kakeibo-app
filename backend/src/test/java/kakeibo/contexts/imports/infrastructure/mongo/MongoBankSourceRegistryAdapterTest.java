@@ -294,9 +294,17 @@ class MongoBankSourceRegistryAdapterTest {
     BatchReservationResult result =
         adapter.reserveBatch(userId, accountId, providerCode, owner, List.of(item1, item2));
 
-    assertThat(result.reserved()).contains("doc-repeat");
+    assertThat(result.reserved()).containsExactly("doc-repeat");
+    assertThat(result.committedDuplicates()).containsExactly("doc-repeat");
     assertThat(result.busyConflicts()).isEmpty();
-    assertThat(result.committedDuplicates()).isEmpty();
+
+    // Verify idempotent retry of the same batch with repeated items
+    BatchReservationResult retryResult =
+        adapter.reserveBatch(userId, accountId, providerCode, owner, List.of(item1, item2));
+
+    assertThat(retryResult.reserved()).containsExactly("doc-repeat");
+    assertThat(retryResult.committedDuplicates()).containsExactly("doc-repeat");
+    assertThat(retryResult.busyConflicts()).isEmpty();
   }
 
   @Test

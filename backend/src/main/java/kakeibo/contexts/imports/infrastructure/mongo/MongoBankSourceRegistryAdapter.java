@@ -98,6 +98,12 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
     for (SourceReservationItem item : items) {
       String docId = item.sourceDocumentId();
 
+      // Step 1: Prevent duplicate processing if already reserved in this batch invocation
+      if (reserved.contains(docId)) {
+        committedDuplicates.add(docId);
+        continue;
+      }
+
       Document newDoc =
           new Document("_id", docId)
               .append("userId", userId.toString())
@@ -185,7 +191,11 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
       committedDuplicates.add(docId);
     } else if (STATUS_RESERVED.equals(status)) {
       if (reservationOwner.equals(currentOwner)) {
-        // Same owner retry or duplicate row in same batch: renew lease and accept reservation
+        if (reserved.contains(docId)) {
+          committedDuplicates.add(docId);
+          return;
+        }
+        // Same owner retry: renew lease and accept reservation
         UpdateResult updateResult =
             getCollection()
                 .updateOne(
