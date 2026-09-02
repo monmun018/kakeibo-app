@@ -128,6 +128,9 @@ class MufgImportServiceTest {
             monthlySnapshots,
             transactionManager,
             "test-token-secret-with-sufficient-length-32-bytes");
+    when(ruleService.loadApplicableRules(any(), anyShort(), any())).thenReturn(List.of());
+    when(ruleService.matchRules(any(), any(), any()))
+        .thenReturn(new RuleMatchResult(List.of(), null, null));
   }
 
   @Test
@@ -190,7 +193,7 @@ class MufgImportServiceTest {
                 RuleApplicationMode.AUTO),
             null,
             null);
-    when(ruleService.matchRules(eq(userId), eq((short) 101), eq(accountId), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(rule), null, rule));
 
     MufgPreviewResult result =
@@ -266,7 +269,7 @@ class MufgImportServiceTest {
                 RuleApplicationMode.AUTO),
             null,
             null);
-    when(ruleService.matchRules(eq(userId), eq((short) 101), eq(accountId), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(templateRule), null, templateRule));
 
     MufgPreviewResult result =
@@ -339,7 +342,7 @@ class MufgImportServiceTest {
                 RuleApplicationMode.SUGGEST),
             null,
             null);
-    when(ruleService.matchRules(eq(userId), eq((short) 101), eq(accountId), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(suggestRule), null, suggestRule));
 
     MufgPreviewResult result =
@@ -390,7 +393,7 @@ class MufgImportServiceTest {
                 RuleActionKind.CATEGORY, incomeCategoryId, null, null, RuleApplicationMode.AUTO),
             null,
             null);
-    when(ruleService.matchRules(eq(userId), eq((short) 101), eq(accountId), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(rule), rule, null));
     when(categories.findOwned(userId, incomeCategoryId))
         .thenReturn(
@@ -462,7 +465,7 @@ class MufgImportServiceTest {
                 RuleApplicationMode.AUTO),
             null,
             null);
-    when(ruleService.matchRules(eq(userId), eq((short) 101), eq(accountId), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(rule), null, rule));
 
     MufgPreviewResult result =
@@ -534,7 +537,7 @@ class MufgImportServiceTest {
                 RuleApplicationMode.AUTO),
             null,
             null);
-    when(ruleService.matchRules(eq(userId), eq((short) 101), eq(accountId), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(rule), null, rule));
 
     MufgPreviewResult result =
@@ -586,7 +589,7 @@ class MufgImportServiceTest {
     when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
     when(sourceRegistry.checkDuplicates(eq(userId), eq(accountId), eq((short) 101), any()))
         .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(eq(userId), eq((short) 101), eq(accountId), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =
@@ -680,7 +683,7 @@ class MufgImportServiceTest {
     when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
     when(sourceRegistry.checkDuplicates(eq(userId), eq(accountId), eq((short) 101), any()))
         .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =
@@ -724,7 +727,7 @@ class MufgImportServiceTest {
     when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
     when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
         .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =
@@ -768,7 +771,7 @@ class MufgImportServiceTest {
     when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
     when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
         .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =
@@ -846,7 +849,7 @@ class MufgImportServiceTest {
     when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
     when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
         .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =
@@ -920,7 +923,7 @@ class MufgImportServiceTest {
     when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
     when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
         .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =
@@ -975,7 +978,7 @@ class MufgImportServiceTest {
     when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
     when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
         .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =
@@ -1028,7 +1031,7 @@ class MufgImportServiceTest {
     when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
     when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
         .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =
@@ -1263,7 +1266,7 @@ class MufgImportServiceTest {
     when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
     when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
         .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =
@@ -1310,7 +1313,7 @@ class MufgImportServiceTest {
     when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
     when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
         .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =
@@ -1357,7 +1360,7 @@ class MufgImportServiceTest {
     when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
     when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
         .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =
@@ -1448,7 +1451,7 @@ class MufgImportServiceTest {
     when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
     when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
         .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(any(), anyShort(), any(), any(), any()))
+    when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =

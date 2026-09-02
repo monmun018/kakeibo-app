@@ -150,6 +150,9 @@ public class MufgImportService {
     DuplicateCheckResult dupResult =
         sourceRegistry.checkDuplicates(userId, accountId, MUFG_PROVIDER_CODE, docIds);
 
+    List<BankImportRule> applicableRules =
+        ruleService.loadApplicableRules(userId, MUFG_PROVIDER_CODE, accountId);
+
     List<MufgCsvPreviewItem> items = new ArrayList<>();
     List<TrustedPreviewRow> trustedRows = new ArrayList<>();
     int duplicateCount = 0;
@@ -168,8 +171,7 @@ public class MufgImportService {
       }
 
       RuleMatchResult matchResult =
-          ruleService.matchRules(
-              userId, MUFG_PROVIDER_CODE, accountId, row.summary(), row.details());
+          ruleService.matchRules(applicableRules, row.summary(), row.details());
       List<String> matchedRuleNames =
           matchResult.matchedRules().stream().map(BankImportRule::name).toList();
 

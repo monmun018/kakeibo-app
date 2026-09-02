@@ -109,4 +109,40 @@ class BankImportRuleServiceTest {
         .isInstanceOf(NotFoundException.class)
         .hasMessageContaining("Template not found");
   }
+
+  @Test
+  void loadsApplicableRulesOnceAndEvaluatesInMemorySet() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    short mufg = 101;
+    UUID categoryId = UUID.randomUUID();
+
+    BankImportRule rule =
+        new BankImportRule(
+            UUID.randomUUID(),
+            userId,
+            mufg,
+            accountId,
+            "Interest",
+            true,
+            1,
+            new RuleCondition.Leaf("summary", "contains", "利息", null),
+            new RuleAction(
+                RuleActionKind.CATEGORY, categoryId, null, null, RuleApplicationMode.AUTO),
+            OffsetDateTime.now(),
+            OffsetDateTime.now());
+
+    when(rules.findByUserIdAndProviderCode(userId, mufg)).thenReturn(List.of(rule));
+
+    List<BankImportRule> applicable = service.loadApplicableRules(userId, mufg, accountId);
+    assertThat(applicable).containsExactly(rule);
+
+    RuleMatchResult match1 = service.matchRules(applicable, "利息入金", "");
+    assertThat(match1.matchedRules()).hasSize(1);
+    assertThat(match1.winningCategoryRule()).isEqualTo(rule);
+
+    RuleMatchResult match2 = service.matchRules(applicable, "振込", "");
+    assertThat(match2.matchedRules()).isEmpty();
+    assertThat(match2.winningCategoryRule()).isNull();
+  }
 }

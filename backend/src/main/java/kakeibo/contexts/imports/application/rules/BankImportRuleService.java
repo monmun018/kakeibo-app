@@ -131,33 +131,42 @@ public class BankImportRuleService {
   }
 
   /**
-   * Matches candidate rules against the given summary and details, sorting by account-precedence
-   * and priority.
+   * Loads and sorts all enabled rules applicable to the given user, provider, and account.
+   * Account-specific rules are prioritized before provider-wide rules, followed by descending
+   * priority and ascending creation time.
    */
   @Transactional(readOnly = true)
-  public RuleMatchResult matchRules(
-      UUID userId, short providerCode, UUID sourceAccountId, String rawSummary, String rawDetails) {
+  public List<BankImportRule> loadApplicableRules(
+      UUID userId, short providerCode, UUID sourceAccountId) {
     List<BankImportRule> allRules = rules.findByUserIdAndProviderCode(userId, providerCode);
 
-    // Filter enabled rules applicable to this account or all accounts
-    List<BankImportRule> applicable =
-        allRules.stream()
-            .filter(BankImportRule::enabled)
-            .filter(
-                r ->
-                    r.sourceAccountId() == null
-                        || (sourceAccountId != null && r.sourceAccountId().equals(sourceAccountId)))
-            .sorted(
-                Comparator.comparing((BankImportRule r) -> r.sourceAccountId() != null ? 0 : 1)
-                    .thenComparing(Comparator.comparingInt(BankImportRule::priority).reversed())
-                    .thenComparing(BankImportRule::createdAt))
-            .toList();
+    return allRules.stream()
+        .filter(BankImportRule::enabled)
+        .filter(
+            r ->
+                r.sourceAccountId() == null
+                    || (sourceAccountId != null && r.sourceAccountId().equals(sourceAccountId)))
+        .sorted(
+            Comparator.comparing((BankImportRule r) -> r.sourceAccountId() != null ? 0 : 1)
+                .thenComparing(Comparator.comparingInt(BankImportRule::priority).reversed())
+                .thenComparing(BankImportRule::createdAt))
+        .toList();
+  }
+
+  /**
+   * Evaluates an in-memory set of applicable rules against the raw transaction summary and details.
+   */
+  public RuleMatchResult matchRules(
+      List<BankImportRule> applicableRules, String rawSummary, String rawDetails) {
+    if (applicableRules == null || applicableRules.isEmpty()) {
+      return new RuleMatchResult(List.of(), null, null);
+    }
 
     List<BankImportRule> matchedRules = new ArrayList<>();
     BankImportRule winningCategoryRule = null;
     BankImportRule winningTransferRule = null;
 
-    for (BankImportRule rule : applicable) {
+    for (BankImportRule rule : applicableRules) {
       if (evaluator.evaluate(rule.condition(), rawSummary, rawDetails)) {
         matchedRules.add(rule);
         if (rule.action().kind() == RuleActionKind.CATEGORY && winningCategoryRule == null) {
@@ -170,6 +179,17 @@ public class BankImportRuleService {
     }
 
     return new RuleMatchResult(matchedRules, winningCategoryRule, winningTransferRule);
+  }
+
+  /**
+   * Matches candidate rules against the given summary and details, sorting by account-precedence
+   * and priority.
+   */
+  @Transactional(readOnly = true)
+  public RuleMatchResult matchRules(
+      UUID userId, short providerCode, UUID sourceAccountId, String rawSummary, String rawDetails) {
+    List<BankImportRule> applicable = loadApplicableRules(userId, providerCode, sourceAccountId);
+    return matchRules(applicable, rawSummary, rawDetails);
   }
 
   public record RuleMatchResult(
