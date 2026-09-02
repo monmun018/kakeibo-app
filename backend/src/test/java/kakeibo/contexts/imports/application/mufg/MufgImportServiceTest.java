@@ -131,6 +131,8 @@ class MufgImportServiceTest {
     when(ruleService.loadApplicableRules(any(), anyShort(), any())).thenReturn(List.of());
     when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(), null, null));
+    when(categories.findByUserId(any())).thenReturn(List.of());
+    when(accountQueries.listByUser(any())).thenReturn(List.of());
   }
 
   @Test
@@ -395,10 +397,9 @@ class MufgImportServiceTest {
             null);
     when(ruleService.matchRules(any(), any(), any()))
         .thenReturn(new RuleMatchResult(List.of(rule), rule, null));
-    when(categories.findOwned(userId, incomeCategoryId))
+    when(categories.findByUserId(userId))
         .thenReturn(
-            Optional.of(
-                category(incomeCategoryId, kakeibo.sharedkernel.domain.CategoryType.INCOME)));
+            List.of(category(incomeCategoryId, kakeibo.sharedkernel.domain.CategoryType.INCOME)));
 
     MufgPreviewResult result =
         service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv".getBytes());

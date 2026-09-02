@@ -21,6 +21,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import javax.crypto.Mac;
@@ -46,6 +48,7 @@ import kakeibo.contexts.ledger.account.application.AccountQueryService.ListAccou
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
+import kakeibo.contexts.ledger.category.domain.Category;
 import kakeibo.contexts.ledger.category.domain.CategoryRepository;
 import kakeibo.contexts.ledger.transaction.application.RecordImportedTransactionCommand;
 import kakeibo.contexts.ledger.transaction.application.RecordTransferCommand;
@@ -153,6 +156,12 @@ public class MufgImportService {
     List<BankImportRule> applicableRules =
         ruleService.loadApplicableRules(userId, MUFG_PROVIDER_CODE, accountId);
 
+    Map<UUID, Category> categoriesById =
+        categories.findByUserId(userId).stream()
+            .collect(Collectors.toMap(Category::id, Function.identity(), (a, b) -> a));
+
+    List<AccountResult> userAccounts = accountQueries.listByUser(new ListAccountsQuery(userId));
+
     List<MufgCsvPreviewItem> items = new ArrayList<>();
     List<TrustedPreviewRow> trustedRows = new ArrayList<>();
     int duplicateCount = 0;
@@ -185,8 +194,8 @@ public class MufgImportService {
               == RuleApplicationMode.AUTO) {
         proposedTargetAccountId =
             resolveTransferTargetAccount(
-                userId,
                 account,
+                userAccounts,
                 matchResult.winningTransferRule().action().suggestedTargetAccountId(),
                 matchResult.winningTransferRule().action().suggestedTargetProviderCode());
         if (proposedTargetAccountId != null) {
@@ -197,12 +206,10 @@ public class MufgImportService {
               == RuleApplicationMode.AUTO) {
         UUID suggestedCategoryId = matchResult.winningCategoryRule().action().suggestedCategoryId();
         if (suggestedCategoryId != null) {
-          proposedCategoryId =
-              categories
-                  .findOwned(userId, suggestedCategoryId)
-                  .filter(category -> category.type() == CategoryType.of(row.baseDirection()))
-                  .map(category -> category.id())
-                  .orElse(null);
+          Category category = categoriesById.get(suggestedCategoryId);
+          if (category != null && category.type() == CategoryType.of(row.baseDirection())) {
+            proposedCategoryId = category.id();
+          }
         }
       }
 
@@ -661,12 +668,12 @@ public class MufgImportService {
 
   /** Resolves a transfer rule target only when it is compatible with the imported MUFG account. */
   private UUID resolveTransferTargetAccount(
-      UUID userId,
       WalletAccount sourceAccount,
+      List<AccountResult> userAccounts,
       UUID explicitTargetAccountId,
       Short targetProviderCode) {
     if (explicitTargetAccountId != null) {
-      return accountQueries.listByUser(new ListAccountsQuery(userId)).stream()
+      return userAccounts.stream()
           .filter(candidate -> explicitTargetAccountId.equals(candidate.id()))
           .filter(candidate -> !sourceAccount.id().equals(candidate.id()))
           .filter(candidate -> candidate.currency() == sourceAccount.currency())
@@ -677,7 +684,7 @@ public class MufgImportService {
     if (targetProviderCode == null) {
       return null;
     }
-    return accountQueries.listByUser(new ListAccountsQuery(userId)).stream()
+    return userAccounts.stream()
         .filter(candidate -> targetProviderCode.equals(candidate.providerCode()))
         .filter(candidate -> !sourceAccount.id().equals(candidate.id()))
         .filter(candidate -> candidate.currency() == sourceAccount.currency())
