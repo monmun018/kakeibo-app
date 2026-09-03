@@ -57,9 +57,15 @@ describe("MUFG Bank Import Feature", () => {
       render(<MufgHubScreen />);
 
       await waitFor(() => {
-        expect(screen.getByText(/三菱UFJ銀行（MUFG Direct）明細インポート/)).toBeInTheDocument();
-        expect(screen.getByText(/MUFG 口座が設定されています/)).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "MUFG 明細連携" })).toBeInTheDocument();
+        expect(screen.getByText("利用可能")).toBeInTheDocument();
         expect(screen.getByText(/三菱UFJ普通/)).toBeInTheDocument();
+        expect(screen.getByText(/100,000/)).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: /明細を取り込む/ })).toHaveAttribute(
+          "href",
+          "/banks/mufg/import",
+        );
+        expect(screen.getByText("0 件のルールが有効")).toBeInTheDocument();
         expect(screen.getByText("給与振込")).toBeInTheDocument();
       });
     });
