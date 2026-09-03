@@ -320,6 +320,83 @@ describe("MUFG Bank Import Feature", () => {
       });
     });
 
+    it("allows rejecting an automatic transfer proposal and commits the row as an expense", async () => {
+      bffRequest.mockResolvedValueOnce({
+        eligibleAccounts: [
+          { id: "acc-1", name: "三菱UFJ普通", currency: "JPY", type: "BANK", active: true },
+        ],
+        availableRules: [],
+        availableTemplates: [],
+        ready: true,
+      });
+      render(<MufgImportScreen />);
+      await waitFor(() => expect(screen.getByText(/1. CSVファイルの選択/)).toBeInTheDocument());
+
+      bffRequest.mockResolvedValueOnce({
+        previewId: "prev-transfer",
+        previewToken: "tok-transfer",
+        accountId: "acc-1",
+        sourceMode: "STRICT",
+        totalRows: 1,
+        newRowsCount: 1,
+        duplicateRowsCount: 0,
+        items: [
+          {
+            rowId: "row-transfer",
+            sourceRowHash: "hash-transfer",
+            sourceMode: "STRICT",
+            bankFields: {
+              txnDate: "2026-07-02",
+              summary: "モバイルSuica",
+              amount: 1000,
+              direction: "支払い",
+            },
+            proposal: { type: "transfer", targetAccountId: "acc-suica" },
+            matchedRules: ["Suicaチャージ"],
+            duplicateStatus: "NEW",
+            warnings: [],
+          },
+        ],
+        fileWarnings: [],
+      });
+      fireEvent.change(document.getElementById("csv-upload") as HTMLInputElement, {
+        target: { files: [new File(["dummy"], "mufg.csv", { type: "text/csv" })] },
+      });
+      fireEvent.click(screen.getByText("CSVを解析してプレビュー"));
+
+      const toggle = await screen.findByRole("button", {
+        name: "振替提案を切り替え row-transfer",
+      });
+      fireEvent.click(toggle);
+      expect(screen.getByText("振替に戻す")).toBeInTheDocument();
+
+      bffRequest.mockResolvedValueOnce({
+        committedCount: 1,
+        skippedDuplicateCount: 0,
+        sourceRecoveryPending: false,
+        transactionIds: ["tx-1"],
+      });
+      fireEvent.click(screen.getByText("1 件を取り込む"));
+
+      await waitFor(() =>
+        expect(bffRequest).toHaveBeenCalledWith(
+          "/banks/mufg/imports/commit",
+          expect.objectContaining({
+            method: "POST",
+            json: expect.objectContaining({
+              items: [
+                expect.objectContaining({
+                  rowId: "row-transfer",
+                  type: "expense",
+                  targetAccountId: null,
+                }),
+              ],
+            }),
+          }),
+        ),
+      );
+    });
+
     it("renders a mobile card review layout", async () => {
       Object.defineProperty(window, "matchMedia", {
         configurable: true,
@@ -367,7 +444,7 @@ describe("MUFG Bank Import Feature", () => {
               direction: "支払い",
               runningBalance: 99000,
             },
-            proposal: { type: "expense" },
+            proposal: { type: "transfer", targetAccountId: "acc-suica" },
             matchedRules: [],
             duplicateStatus: "NEW",
             warnings: [],
@@ -383,6 +460,9 @@ describe("MUFG Bank Import Feature", () => {
       await waitFor(() => {
         expect(screen.getByTestId("mufg-import-mobile-cards")).toBeInTheDocument();
         expect(screen.getByText("コンビニ")).toBeInTheDocument();
+        expect(
+          screen.getByRole("button", { name: "振替提案を切り替え row-mobile" }),
+        ).toBeInTheDocument();
       });
     });
   });

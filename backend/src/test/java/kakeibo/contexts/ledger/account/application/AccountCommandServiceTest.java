@@ -21,6 +21,8 @@ import kakeibo.contexts.ledger.account.application.AccountCommandService.UpdateA
 import kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException;
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
+import kakeibo.contexts.ledger.account.domain.AccountSourceCleanup;
+import kakeibo.contexts.ledger.account.domain.AccountSourceCleanupRepository;
 import kakeibo.contexts.ledger.account.domain.AccountType;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
 import kakeibo.contexts.ledger.transaction.application.RecordEntryCommand;
@@ -33,6 +35,7 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class AccountCommandServiceTest {
@@ -42,6 +45,8 @@ class AccountCommandServiceTest {
   @Mock private AccountUsage accountUsage;
   @Mock private TransactionCommands transactionCommands;
   @Mock private TransactionQueryRepository transactionQueries;
+  @Mock private AccountSourceCleanupRepository sourceCleanups;
+  @Mock private ApplicationEventPublisher events;
 
   @InjectMocks private AccountCommandService accountCommands;
 
@@ -158,10 +163,14 @@ class AccountCommandServiceTest {
 
     accountCommands.delete(new DeleteAccountCommand(userId, accountId));
 
-    InOrder inOrder = inOrder(accountUsage, accounts);
+    InOrder inOrder = inOrder(accountUsage, sourceCleanups, accounts, events);
     inOrder.verify(accountUsage).purgeSoftDeletedTransactions(userId, accountId);
     inOrder.verify(accountUsage).hasTransactions(userId, accountId);
+    inOrder.verify(sourceCleanups).save(argThat(AccountSourceCleanup::isPending));
     inOrder.verify(accounts).deleteOwned(userId, accountId);
+    inOrder
+        .verify(events)
+        .publishEvent(any(AccountCommandService.AccountSourceCleanupRequested.class));
   }
 
   @Test

@@ -379,6 +379,134 @@ class BackupRestoreExecutorTest {
   }
 
   @Test
+  @DisplayName("Should preserve the original provider account after a flexible transaction move")
+  void shouldPreserveOriginalProviderAccountAfterFlexibleMove() {
+    UUID userId = UUID.randomUUID();
+    UUID sourceAccountId = UUID.randomUUID();
+    UUID currentAccountId = UUID.randomUUID();
+    UUID transactionId = UUID.randomUUID();
+    AccountSnapshot sourceAccount =
+        new AccountSnapshot(
+            sourceAccountId,
+            "MUFG",
+            "bank",
+            "JPY",
+            null,
+            null,
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.ZERO,
+            null,
+            null,
+            AccountProvider.MUFG);
+    AccountSnapshot currentAccount =
+        new AccountSnapshot(
+            currentAccountId,
+            "Cash",
+            "cash",
+            "JPY",
+            null,
+            null,
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.ZERO,
+            null,
+            null);
+    TransactionSource source =
+        new TransactionSource((short) 101, sourceAccountId, "doc-moved", (short) 2);
+    TransactionSnapshot transaction =
+        new TransactionSnapshot(
+            transactionId,
+            "expense",
+            BigDecimal.valueOf(1000),
+            "JPY",
+            LocalDate.of(2026, 8, 1),
+            currentAccountId,
+            null,
+            null,
+            "Store",
+            "Moved import",
+            "posted",
+            null,
+            null,
+            "mufg:doc-moved",
+            source);
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 2, 0, 1, 0, "sha"),
+            List.of(sourceAccount, currentAccount),
+            List.of(),
+            List.of(transaction),
+            List.of());
+
+    when(accountRepo.findByUserId(userId)).thenReturn(List.of());
+    when(accountRepo.findById(any())).thenAnswer(ignored -> java.util.Optional.empty());
+    when(transactionRepo.existsDuplicate(any(), any(), any(), any(), any())).thenReturn(false);
+
+    RestoreCommitResult result = executor.executeMergeRestore(userId, archive);
+
+    assertThat(result.accountsRestored()).isEqualTo(2);
+    org.mockito.ArgumentCaptor<AccountEntity> accountCaptor =
+        org.mockito.ArgumentCaptor.forClass(AccountEntity.class);
+    verify(accountRepo, org.mockito.Mockito.times(2)).save(accountCaptor.capture());
+    assertThat(accountCaptor.getAllValues())
+        .anySatisfy(account -> assertThat(account.getId()).isEqualTo(sourceAccountId));
+    verify(transactionSources).upsert(any(UUID.class), org.mockito.ArgumentMatchers.eq(source));
+  }
+
+  @Test
+  @DisplayName("Should reject provenance whose provider account is absent from the archive")
+  void shouldRejectMissingProviderAccountDuringMerge() {
+    UUID userId = UUID.randomUUID();
+    UUID currentAccountId = UUID.randomUUID();
+    UUID missingSourceAccountId = UUID.randomUUID();
+    AccountSnapshot currentAccount =
+        new AccountSnapshot(
+            currentAccountId,
+            "Cash",
+            "cash",
+            "JPY",
+            null,
+            null,
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.ZERO,
+            null,
+            null);
+    TransactionSource source =
+        new TransactionSource((short) 101, missingSourceAccountId, "doc-missing", (short) 2);
+    TransactionSnapshot transaction =
+        new TransactionSnapshot(
+            UUID.randomUUID(),
+            "expense",
+            BigDecimal.ONE,
+            "JPY",
+            LocalDate.of(2026, 8, 1),
+            currentAccountId,
+            null,
+            null,
+            "Store",
+            "Missing source account",
+            "posted",
+            null,
+            null,
+            "mufg:doc-missing",
+            source);
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 1, 0, 1, 0, "sha"),
+            List.of(currentAccount),
+            List.of(),
+            List.of(transaction),
+            List.of());
+
+    assertThatThrownBy(() -> executor.executeMergeRestore(userId, archive))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("SOURCE_ACCOUNT_MISSING")
+        .hasMessageContaining(missingSourceAccountId.toString());
+  }
+
+  @Test
   @DisplayName("Should deduplicate existing accounts and categories during MERGE")
   void shouldExecuteMergeRestore() {
     UUID userId = UUID.randomUUID();
@@ -620,7 +748,19 @@ class BackupRestoreExecutorTest {
   void shouldRejectArchiveWhenMongoProvenanceDisagreesWithTransactionAccount() {
     UUID userId = UUID.randomUUID();
     UUID backupAccountId = UUID.randomUUID();
-    UUID inconsistentSourceAccountId = UUID.randomUUID();
+    AccountSnapshot account =
+        new AccountSnapshot(
+            backupAccountId,
+            "Cash",
+            "cash",
+            "JPY",
+            null,
+            null,
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.ZERO,
+            null,
+            null);
     TransactionSnapshot transaction =
         new TransactionSnapshot(
             UUID.randomUUID(),
@@ -637,11 +777,26 @@ class BackupRestoreExecutorTest {
             null,
             null,
             "mufg:doc",
-            new TransactionSource((short) 101, inconsistentSourceAccountId, "doc", (short) 1));
+            new TransactionSource(
+                "bank_csv",
+                "mufg",
+                "invalid-uuid-reference",
+                "doc",
+                null,
+                null,
+                null,
+                null,
+                "doc",
+                null,
+                OffsetDateTime.now(),
+                OffsetDateTime.now(),
+                (short) 101,
+                "doc",
+                (short) 1));
     ParsedBackupArchive archive =
         new ParsedBackupArchive(
-            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 0, 0, 1, 0, "sha"),
-            List.of(),
+            new BackupManifest("1.0", "2026.08", OffsetDateTime.now(), userId, 1, 0, 1, 0, "sha"),
+            List.of(account),
             List.of(),
             List.of(transaction),
             List.of());

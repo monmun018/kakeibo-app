@@ -131,6 +131,22 @@ export function MufgImportScreen() {
     setSelectedRowIds(next);
   };
 
+  const toggleTransferProposal = (item: MufgCsvPreviewItem) => {
+    setItemProposals((previous) => {
+      const current = previous[item.rowId] ?? item.proposal;
+      const useTransfer = current.type !== "transfer";
+      return {
+        ...previous,
+        [item.rowId]: {
+          ...current,
+          type: useTransfer ? "transfer" : "expense",
+          categoryId: useTransfer ? undefined : current.categoryId,
+          targetAccountId: useTransfer ? (item.proposal.targetAccountId ?? undefined) : undefined,
+        },
+      };
+    });
+  };
+
   const handleCommit = async () => {
     if (!preview || selectedRowIds.size === 0) return;
 
@@ -181,8 +197,11 @@ export function MufgImportScreen() {
             rowId: item.rowId,
             sourceRowHash: item.sourceRowHash,
             type: prop.type || item.proposal.type,
-            categoryId: prop.categoryId || item.proposal.categoryId,
-            targetAccountId: prop.targetAccountId || item.proposal.targetAccountId,
+            categoryId: prop.categoryId ?? item.proposal.categoryId,
+            targetAccountId:
+              (prop.type || item.proposal.type) === "transfer"
+                ? (prop.targetAccountId ?? item.proposal.targetAccountId)
+                : null,
             notes: prop.notes,
             bankFields,
           };
@@ -524,6 +543,7 @@ export function MufgImportScreen() {
                   {preview.items.map((item) => {
                     const isSelected = selectedRowIds.has(item.rowId);
                     const isDup = item.duplicateStatus === "COMMITTED" || item.duplicateStatus === "RESERVED";
+                    const effectiveProposal = itemProposals[item.rowId] ?? item.proposal;
                     const edit = rowEdits[item.rowId] || {
                       txnDate: item.bankFields.txnDate,
                       amount: item.bankFields.amount,
@@ -636,21 +656,33 @@ export function MufgImportScreen() {
                             : "—"}
                         </td>
                         <td className="p-3">
+                          <div className="flex flex-col items-start gap-1.5">
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold ${
-                              item.proposal.type === "transfer"
+                              effectiveProposal.type === "transfer"
                                 ? "bg-blue-50 text-blue-700 border border-blue-200"
-                                : item.proposal.type === "income"
+                                : effectiveProposal.type === "income"
                                   ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                   : "bg-rose-50 text-rose-700 border border-rose-200"
                             }`}
                           >
-                            {item.proposal.type === "transfer"
+                            {effectiveProposal.type === "transfer"
                               ? "口座振替"
-                              : item.proposal.type === "income"
+                              : effectiveProposal.type === "income"
                                 ? "収入"
                                 : "支出"}
                           </span>
+                          {item.proposal.type === "transfer" ? (
+                            <button
+                              type="button"
+                              aria-label={`振替提案を切り替え ${item.rowId}`}
+                              onClick={() => toggleTransferProposal(item)}
+                              className="text-[10px] font-semibold text-blue-700 underline underline-offset-2"
+                            >
+                              {effectiveProposal.type === "transfer" ? "支出として取り込む" : "振替に戻す"}
+                            </button>
+                          ) : null}
+                          </div>
                         </td>
                         <td className="p-3">
                           {item.matchedRules && item.matchedRules.length > 0 ? (
@@ -691,6 +723,7 @@ export function MufgImportScreen() {
                   const isSelected = selectedRowIds.has(item.rowId);
                   const isDup =
                     item.duplicateStatus === "COMMITTED" || item.duplicateStatus === "RESERVED";
+                  const effectiveProposal = itemProposals[item.rowId] ?? item.proposal;
                   const edit = rowEdits[item.rowId] || {
                     txnDate: item.bankFields.txnDate,
                     amount: item.bankFields.amount,
@@ -815,20 +848,32 @@ export function MufgImportScreen() {
 
                       <div className="flex items-center justify-between gap-3 border-t border-[var(--color-border-subtle)] pt-3 text-xs">
                         <span className="text-[var(--color-text-muted)]">分類 / 振替提案</span>
-                        <span
-                          className={`rounded px-2 py-0.5 text-[10px] font-bold ${
-                            item.proposal.type === "transfer"
-                              ? "border border-blue-200 bg-blue-50 text-blue-700"
-                              : item.proposal.type === "income"
-                                ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                                : "border border-rose-200 bg-rose-50 text-rose-700"
-                          }`}
-                        >
-                          {item.proposal.type === "transfer"
-                            ? "口座振替"
-                            : item.proposal.type === "income"
-                              ? "収入"
-                              : "支出"}
+                        <span className="flex flex-col items-end gap-1.5">
+                          <span
+                            className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                              effectiveProposal.type === "transfer"
+                                ? "border border-blue-200 bg-blue-50 text-blue-700"
+                                : effectiveProposal.type === "income"
+                                  ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
+                                  : "border border-rose-200 bg-rose-50 text-rose-700"
+                            }`}
+                          >
+                            {effectiveProposal.type === "transfer"
+                              ? "口座振替"
+                              : effectiveProposal.type === "income"
+                                ? "収入"
+                                : "支出"}
+                          </span>
+                          {item.proposal.type === "transfer" ? (
+                            <button
+                              type="button"
+                              aria-label={`振替提案を切り替え ${item.rowId}`}
+                              onClick={() => toggleTransferProposal(item)}
+                              className="text-[10px] font-semibold text-blue-700 underline underline-offset-2"
+                            >
+                              {effectiveProposal.type === "transfer" ? "支出として取り込む" : "振替に戻す"}
+                            </button>
+                          ) : null}
                         </span>
                       </div>
                       <div className="flex items-start justify-between gap-3 text-xs">

@@ -116,7 +116,7 @@ public class MufgImportService {
     this.monthlySnapshots = monthlySnapshots;
     this.transactionTemplate = new TransactionTemplate(transactionManager);
     this.tokenSecret = tokenSecret.getBytes(StandardCharsets.UTF_8);
-    this.objectMapper = new ObjectMapper();
+    this.objectMapper = new ObjectMapper().findAndRegisterModules();
   }
 
   public MufgSetupInfo getSetupInfo(UUID userId) {
@@ -396,7 +396,7 @@ public class MufgImportService {
       trustedItemByDocId.put(docId, new ValidatedCommitItem(trustedRow, item));
     }
 
-    String reservationOwner = "mufg-commit-" + UUID.randomUUID();
+    String reservationOwner = reservationOwner(previewToken, dedupeStrategy, items);
 
     // Phase 1: Reserve batch in MongoDB (outside Postgres transaction)
     BatchReservationResult resResult;
@@ -729,6 +729,26 @@ public class MufgImportService {
     return Base64.getUrlEncoder()
         .withoutPadding()
         .encodeToString((payload + ":" + signature).getBytes(StandardCharsets.UTF_8));
+  }
+
+  /**
+   * Derives stable Mongo reservation ownership for an idempotent retry of the same signed command.
+   * Sorting prevents request transport order from changing ownership while the complete command
+   * payload keeps distinct selections or overrides isolated.
+   */
+  private String reservationOwner(
+      String previewToken, DedupeStrategy dedupeStrategy, List<MufgCommitItemRequest> items) {
+    try {
+      List<MufgCommitItemRequest> canonicalItems =
+          items.stream()
+              .sorted(java.util.Comparator.comparing(MufgCommitItemRequest::rowId))
+              .toList();
+      String commandPayload = objectMapper.writeValueAsString(canonicalItems);
+      return "mufg-commit-"
+          + sign(previewToken + ":" + dedupeStrategy.name() + ":" + commandPayload);
+    } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+      throw new IllegalStateException("Failed to derive MUFG commit reservation ownership", ex);
+    }
   }
 
   private Map<String, TrustedPreviewRow> validateAndRestorePreview(

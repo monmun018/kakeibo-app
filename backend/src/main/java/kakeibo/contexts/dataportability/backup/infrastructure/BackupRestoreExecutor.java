@@ -188,7 +188,8 @@ public class BackupRestoreExecutor {
     OffsetDateTime now = OffsetDateTime.now();
 
     // Step 1: Identify accounts whose immutable source documents depend on the archived UUID.
-    Set<UUID> sourceBackedAccountIds = sourceBackedAccountIds(archive.transactions());
+    Set<UUID> sourceBackedAccountIds =
+        sourceBackedAccountIds(archive.accounts(), archive.transactions());
 
     // Step 2: Map and create missing accounts. Source-backed accounts keep their UUID because the
     // deterministic Mongo document identity includes it; silently merging them would break reset
@@ -376,10 +377,17 @@ public class BackupRestoreExecutor {
    * Finds archive account IDs referenced by immutable imported provenance.
    *
    * <p>Legacy provenance without a provider account reference inherits the transaction account ID.
-   * Explicit references must agree with that account so inconsistent archives cannot silently break
-   * reset and deduplication ownership.
+   * An explicit reference identifies the original import account, which can differ from the current
+   * transaction account after a supported flexible-mode move. Both identities must belong to the
+   * archive.
    */
-  private Set<UUID> sourceBackedAccountIds(List<TransactionSnapshot> transactions) {
+  private Set<UUID> sourceBackedAccountIds(
+      List<AccountSnapshot> accounts, List<TransactionSnapshot> transactions) {
+    Set<UUID> archivedAccountIds =
+        accounts.stream()
+            .map(AccountSnapshot::id)
+            .filter(java.util.Objects::nonNull)
+            .collect(java.util.stream.Collectors.toSet());
     Set<UUID> accountIds = new HashSet<>();
     for (TransactionSnapshot transaction : transactions) {
       TransactionSource source = transaction.source();
@@ -391,24 +399,32 @@ public class BackupRestoreExecutor {
         throw new IllegalStateException(
             "SOURCE_ACCOUNT_ID_MISMATCH: Mongo provenance requires a transaction account");
       }
+      if (!archivedAccountIds.contains(transactionAccountId)) {
+        throw new IllegalStateException(
+            "SOURCE_ACCOUNT_MISSING: transaction account "
+                + transactionAccountId
+                + " is absent from the archive");
+      }
       if (source.providerAccountRef() != null) {
+        UUID providerAccountId;
         try {
-          UUID providerAccountId = UUID.fromString(source.providerAccountRef());
-          if (!providerAccountId.equals(transactionAccountId)) {
-            throw new IllegalStateException(
-                "SOURCE_ACCOUNT_ID_MISMATCH: provider account "
-                    + providerAccountId
-                    + " differs from transaction account "
-                    + transactionAccountId);
-          }
+          providerAccountId = UUID.fromString(source.providerAccountRef());
         } catch (IllegalArgumentException ex) {
           throw new IllegalStateException(
               "SOURCE_ACCOUNT_ID_MISMATCH: invalid provider account reference "
                   + source.providerAccountRef(),
               ex);
         }
+        if (!archivedAccountIds.contains(providerAccountId)) {
+          throw new IllegalStateException(
+              "SOURCE_ACCOUNT_MISSING: provider account "
+                  + providerAccountId
+                  + " is absent from the archive");
+        }
+        accountIds.add(providerAccountId);
+      } else {
+        accountIds.add(transactionAccountId);
       }
-      accountIds.add(transactionAccountId);
     }
     return accountIds;
   }

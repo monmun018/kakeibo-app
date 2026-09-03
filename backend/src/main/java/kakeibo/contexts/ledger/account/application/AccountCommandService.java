@@ -8,6 +8,8 @@ import java.util.UUID;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory;
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
+import kakeibo.contexts.ledger.account.domain.AccountSourceCleanup;
+import kakeibo.contexts.ledger.account.domain.AccountSourceCleanupRepository;
 import kakeibo.contexts.ledger.account.domain.AccountType;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
 import kakeibo.contexts.ledger.transaction.application.RecordEntryCommand;
@@ -16,6 +18,7 @@ import kakeibo.contexts.ledger.transaction.application.TransactionQueryRepositor
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.Currency;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,22 +33,28 @@ public class AccountCommandService {
   private final AccountUsage accountUsage;
   private final TransactionCommands transactionCommands;
   private final TransactionQueryRepository transactionQueries;
+  private final AccountSourceCleanupRepository sourceCleanups;
+  private final ApplicationEventPublisher events;
 
   /**
-   * Creates the account mutation boundary with the dependencies needed for ownership and balance
-   * effects.
+   * Creates the account mutation boundary with the dependencies needed for ownership, balance
+   * effects, and durable cleanup coordination.
    */
   public AccountCommandService(
       IdentityUserDirectory users,
       AccountRepository accounts,
       AccountUsage accountUsage,
       TransactionCommands transactionCommands,
-      TransactionQueryRepository transactionQueries) {
+      TransactionQueryRepository transactionQueries,
+      AccountSourceCleanupRepository sourceCleanups,
+      ApplicationEventPublisher events) {
     this.users = users;
     this.accounts = accounts;
     this.accountUsage = accountUsage;
     this.transactionCommands = transactionCommands;
     this.transactionQueries = transactionQueries;
+    this.sourceCleanups = sourceCleanups;
+    this.events = events;
   }
 
   /** Creates an account for an existing user and applies the requested opening balance. */
@@ -155,9 +164,18 @@ public class AccountCommandService {
       throw new AccountHasTransactionsException();
     }
 
-    // Step 3: Delete the account and let database cascade cleanup dependent entities (import
+    // Step 3: Record pending account source document cleanup before account deletion
+    AccountSourceCleanup cleanup =
+        AccountSourceCleanup.pending(command.userId(), command.accountId());
+    sourceCleanups.save(cleanup);
+
+    // Step 4: Delete the account and let database cascade cleanup dependent entities (import
     // sessions)
     accounts.deleteOwned(command.userId(), command.accountId());
+
+    // Step 5: Publish event for durable post-commit cleanup of raw source documents
+    events.publishEvent(
+        new AccountSourceCleanupRequested(cleanup.id(), command.userId(), command.accountId()));
   }
 
   /** Applies balance fields without changing account metadata or identity. */
@@ -281,4 +299,7 @@ public class AccountCommandService {
 
   /** Identifies an owned account to delete. */
   public record DeleteAccountCommand(UUID userId, UUID accountId) {}
+
+  /** Requests post-commit cleanup of raw source documents for a permanently deleted account. */
+  public record AccountSourceCleanupRequested(UUID cleanupId, UUID userId, UUID accountId) {}
 }
