@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   Plus,
   Trash2,
-  Sparkles,
   CheckCircle,
   Sliders,
   AlertCircle,
@@ -20,16 +19,13 @@ import {
   createMufgRule,
   updateMufgRule,
   deleteMufgRule,
-  listMufgTemplates,
-  enableMufgTemplate,
 } from "./api";
-import type { BankImportRule, BankImportRuleTemplate } from "./model";
+import type { BankImportRule } from "./model";
 import { listCategories, type Category } from "../categories";
 import { listAccounts, type Account } from "../accounts";
 
 export function MufgRulesScreen() {
   const [rules, setRules] = useState<BankImportRule[]>([]);
-  const [templates, setTemplates] = useState<BankImportRuleTemplate[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,14 +46,12 @@ export function MufgRulesScreen() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [r, t, c, a] = await Promise.all([
+      const [r, c, a] = await Promise.all([
         listMufgRules(),
-        listMufgTemplates(),
         listCategories().catch(() => []),
         listAccounts().catch(() => []),
       ]);
       setRules(r);
-      setTemplates(t);
       setCategories(c);
       setAccounts(a);
       const firstMufgAccount = a.find((account) => account.providerCode === 101);
@@ -121,15 +115,6 @@ export function MufgRulesScreen() {
       setRules(rules.filter((r) => r.id !== ruleId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete rule");
-    }
-  };
-
-  const handleEnableTemplate = async (templateKey: string) => {
-    try {
-      const created = await enableMufgTemplate(templateKey);
-      setRules([...rules, created]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to apply template");
     }
   };
 
@@ -220,54 +205,6 @@ export function MufgRulesScreen() {
         </div>
       ) : null}
 
-      {/* Built-in Templates Section */}
-      {templates.length > 0 ? (
-        <Surface padding="lg" className="space-y-4 border-l-4 border-l-amber-500">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-amber-500" />
-            <h2 className="text-sm font-bold text-[var(--color-text-strong)]">ビルトイン・テンプレート</h2>
-          </div>
-          <p className="text-xs text-[var(--color-text-muted)]">
-            よく使われる取引パターンのルールをワンクリックで追加できます。
-          </p>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            {templates.map((tmpl) => {
-              const alreadyApplied = rules.some((r) => r.name === tmpl.name);
-              return (
-                <div
-                  key={tmpl.key}
-                  className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-3.5 flex items-center justify-between gap-3 shadow-xs"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-xs font-bold text-[var(--color-text-strong)] truncate">
-                        {tmpl.name}
-                      </h3>
-                      <span className="rounded bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--color-text-muted)] border">
-                        {tmpl.actionKind === "transfer_target" ? "口座振替" : "カテゴリ"}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-[var(--color-text-muted)] line-clamp-1">
-                      {tmpl.description}
-                    </p>
-                  </div>
-                  <Button
-                    variant={alreadyApplied ? "secondary" : "primary"}
-                    size="sm"
-                    disabled={alreadyApplied}
-                    onClick={() => handleEnableTemplate(tmpl.key)}
-                    className="shrink-0 text-xs"
-                  >
-                    {alreadyApplied ? "適用済み" : "追加"}
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        </Surface>
-      ) : null}
-
       {/* Rules List */}
       <Surface padding="none" className="overflow-hidden">
         <div className="border-b border-[var(--color-border-subtle)] p-4 flex items-center justify-between">
@@ -278,7 +215,7 @@ export function MufgRulesScreen() {
 
         {rules.length === 0 ? (
           <div className="p-8 text-center text-xs text-[var(--color-text-muted)]">
-            まだルールが設定されていません。上のテンプレートから追加するか、新規作成してください。
+            まだルールが設定されていません。「ルールを追加」から新規作成してください。
           </div>
         ) : (
           <div className="divide-y divide-[var(--color-border-subtle)]">

@@ -66,7 +66,8 @@ describe("MUFG Bank Import Feature", () => {
           "/banks/mufg/import",
         );
         expect(screen.getByText("0 件のルールが有効")).toBeInTheDocument();
-        expect(screen.getByText("給与振込")).toBeInTheDocument();
+        expect(screen.queryByText("利用できるテンプレート")).not.toBeInTheDocument();
+        expect(screen.queryByText("給与振込")).not.toBeInTheDocument();
       });
     });
 
@@ -485,14 +486,6 @@ describe("MUFG Bank Import Feature", () => {
           },
         ])
         .mockResolvedValueOnce([
-          {
-            key: "salary",
-            name: "給与振込",
-            description: "給与の自動仕訳",
-            actionKind: "category",
-          },
-        ])
-        .mockResolvedValueOnce([
           { id: "cat-salary", name: "給与", type: "INCOME" },
           { id: "cat-food", name: "食費", type: "EXPENSE" },
         ])
@@ -508,7 +501,8 @@ describe("MUFG Bank Import Feature", () => {
       await waitFor(() => {
         expect(screen.getByText("MUFG インポートルール管理")).toBeInTheDocument();
         expect(screen.getByText("Suica振替")).toBeInTheDocument();
-        expect(screen.getByText("給与振込")).toBeInTheDocument();
+        expect(screen.queryByText("ビルトイン・テンプレート")).not.toBeInTheDocument();
+        expect(screen.queryByText("給与振込")).not.toBeInTheDocument();
       });
 
       // 1. Create a category rule
