@@ -921,7 +921,7 @@ class MufgImportServiceTest {
   }
 
   @Test
-  void commitTransferUsesRecordTransferCommandAndSavesSourceMetadata() {
+  void commitEditedTransferUsesRecordTransferCommandAndSavesFlexibleSourceMetadata() {
     when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
 
     UUID targetAccountId = UUID.randomUUID();
@@ -1009,7 +1009,7 @@ class MufgImportServiceTest {
                     src.providerCode() == (short) 101
                         && accountId.toString().equals(src.providerAccountRef())
                         && trustedDocId.equals(src.sourceDocumentRef())
-                        && src.sourceMode() == (short) 1));
+                        && src.sourceMode() == (short) 2));
   }
 
   @Test
@@ -1157,7 +1157,14 @@ class MufgImportServiceTest {
         .thenReturn(new BatchReservationResult(List.of(trustedDocId), List.of(), List.of()));
 
     UUID txId = UUID.randomUUID();
-    when(transactionCommandService.recordImportedTransaction(any())).thenReturn(txId);
+    when(transactionCommandService.recordImportedTransaction(
+            any(RecordImportedTransactionCommand.class)))
+        .thenAnswer(
+            invocation -> {
+              RecordImportedTransactionCommand command = invocation.getArgument(0);
+              assertThat(command.source().sourceMode()).isEqualTo((short) 1);
+              return txId;
+            });
 
     // Mongo finalization fails with network error
     when(sourceRegistry.finalizeBatch(any(), any()))
@@ -1356,7 +1363,7 @@ class MufgImportServiceTest {
   }
 
   @Test
-  void commitStrictRejectsReversingIncomeToExpenseOrTransfer() {
+  void commitRejectsUnsupportedTransactionType() {
     when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
 
     MufgCsvRow row =
@@ -1386,9 +1393,8 @@ class MufgImportServiceTest {
 
     String trustedRowHash = canonicalizer.computeRowHash(row);
 
-    // Attempt to convert income row to expense in STRICT mode
-    MufgCommitItemRequest tamperedItem =
-        new MufgCommitItemRequest("row-1", trustedRowHash, "expense", null, null, null, null);
+    MufgCommitItemRequest invalidItem =
+        new MufgCommitItemRequest("row-1", trustedRowHash, "refund", null, null, null, null);
 
     assertThatThrownBy(
             () ->
@@ -1397,60 +1403,13 @@ class MufgImportServiceTest {
                     accountId,
                     BankSourceMode.STRICT,
                     previewResult.previewToken(),
-                    List.of(tamperedItem)))
+                    List.of(invalidItem)))
         .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("INCOMPATIBLE_TYPE");
+        .hasMessageContaining("INVALID_TYPE");
   }
 
   @Test
-  void commitStrictRejectsReversingExpenseToIncome() {
-    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
-
-    MufgCsvRow row =
-        new MufgCsvRow(
-            1,
-            LocalDate.of(2026, 7, 2),
-            "デビット１",
-            "スイカ",
-            new BigDecimal("1000"),
-            null,
-            new BigDecimal("99000"),
-            null,
-            null,
-            "振替支払い",
-            new BigDecimal("1000"),
-            "expense",
-            "スイカ");
-
-    when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
-    when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
-        .thenReturn(new DuplicateCheckResult(Map.of()));
-    when(ruleService.matchRules(any(), any(), any()))
-        .thenReturn(new RuleMatchResult(List.of(), null, null));
-
-    MufgPreviewResult previewResult =
-        service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv".getBytes());
-
-    String trustedRowHash = canonicalizer.computeRowHash(row);
-
-    // Attempt to convert expense row to income in STRICT mode
-    MufgCommitItemRequest tamperedItem =
-        new MufgCommitItemRequest("row-1", trustedRowHash, "income", null, null, null, null);
-
-    assertThatThrownBy(
-            () ->
-                service.commit(
-                    userId,
-                    accountId,
-                    BankSourceMode.STRICT,
-                    previewResult.previewToken(),
-                    List.of(tamperedItem)))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("INCOMPATIBLE_TYPE");
-  }
-
-  @Test
-  void commitFlexibleAppliesValidatedBankFieldsOverridesWhileMongoPayloadRemainsCanonical() {
+  void commitDerivesFlexibleProvenanceWhenStrictPreviewFieldsAreEdited() {
     when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
 
     MufgCsvRow row =
@@ -1476,7 +1435,7 @@ class MufgImportServiceTest {
         .thenReturn(new RuleMatchResult(List.of(), null, null));
 
     MufgPreviewResult previewResult =
-        service.preview(userId, accountId, BankSourceMode.FLEXIBLE, "dummy csv".getBytes());
+        service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv".getBytes());
 
     String trustedRowHash = canonicalizer.computeRowHash(row);
     String trustedDocId =
@@ -1532,7 +1491,7 @@ class MufgImportServiceTest {
         service.commit(
             userId,
             accountId,
-            BankSourceMode.FLEXIBLE,
+            BankSourceMode.STRICT,
             previewResult.previewToken(),
             List.of(flexibleItem));
 

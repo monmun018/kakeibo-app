@@ -37,6 +37,7 @@ import { createTransactionFormSchema } from "../../lib/form-schemas";
 import { type AccountOption, useAccounts } from "../accounts";
 import { type CategoryOption, useCategories } from "../categories";
 import { updateTransactionWithSourceUnlock } from "./source-unlock";
+import { TransactionSourceBadge } from "./components/TransactionSourceBadge";
 import {
   useCreateTransactionMutation,
   useDeleteTransactionMutation,
@@ -1217,6 +1218,7 @@ export function TransactionsScreen() {
                         tone={txn.type}
                         leading={<TypeIcon className="h-5 w-5" strokeWidth={2.25} />}
                         title={title}
+                        badge={<TransactionSourceBadge source={txn.source} />}
                         subtitle={subtitle}
                         amount={formattedSignedAmount}
                         amountMeta={txn.txnDate ? parseDateKey(txn.txnDate).toLocaleDateString(defaultLocale) : "—"}

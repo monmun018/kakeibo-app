@@ -8,6 +8,7 @@ import { parseDateKey } from "../../../lib/date-utils";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { cn } from "../../../lib/cn";
 import type { Transaction, TransactionType } from "../model";
+import { TransactionSourceBadge } from "./TransactionSourceBadge";
 
 /**
  * Props for {@link TransactionDetailView}.
@@ -271,14 +272,12 @@ export function TransactionDetailView({
           ) : null}
 
           {/* Source provenance (if present) */}
-          {transaction.source?.providerKey || transaction.source?.mode ? (
+          {transaction.source?.providerKey && transaction.source?.mode ? (
             <div className="flex items-center justify-between px-4 py-3.5">
               <span className="font-medium text-[var(--color-text-muted)]">
                 {t("transactions.source") || "Nguồn / 連携元"}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-md bg-[var(--color-primary-50)] px-2 py-0.5 text-xs font-semibold text-[var(--color-primary-800)] border border-[var(--color-primary-200)]">
-                {transaction.source.providerKey?.toUpperCase() || "BANK"} [{transaction.source.mode}]
-              </span>
+              <TransactionSourceBadge source={transaction.source} />
             </div>
           ) : null}
 

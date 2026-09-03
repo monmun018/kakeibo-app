@@ -2,7 +2,6 @@ import { bffRequest } from "../../lib/bff-request";
 import type {
   BankImportRule,
   BankImportRuleTemplate,
-  BankSourceMode,
   MufgCommitRequest,
   MufgCommitResponse,
   MufgPreviewResponse,
@@ -13,15 +12,10 @@ export async function getMufgSetup(): Promise<MufgSetupResponse> {
   return bffRequest<MufgSetupResponse>("/banks/mufg/setup");
 }
 
-export async function previewMufgImport(
-  file: File,
-  accountId: string,
-  sourceMode: BankSourceMode = "STRICT",
-): Promise<MufgPreviewResponse> {
+export async function previewMufgImport(file: File, accountId: string): Promise<MufgPreviewResponse> {
   const formData = new FormData();
   formData.append("file", file);
   formData.append("accountId", accountId);
-  formData.append("sourceMode", sourceMode);
 
   return bffRequest<MufgPreviewResponse>("/banks/mufg/imports/preview", {
     method: "POST",

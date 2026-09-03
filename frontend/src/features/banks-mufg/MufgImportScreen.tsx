@@ -8,8 +8,6 @@ import {
   AlertTriangle,
   CheckCircle,
   ArrowLeft,
-  Lock,
-  Unlock,
   ShieldCheck,
   Sliders,
 } from "lucide-react";
@@ -20,7 +18,6 @@ import { formatMoney } from "../../lib/money-format";
 import { getMufgSetup, previewMufgImport, commitMufgImport } from "./api";
 import type {
   AccountResponse,
-  BankSourceMode,
   MufgBankFields,
   MufgCommitItemDto,
   MufgCommitResponse,
@@ -31,9 +28,9 @@ import type {
 
 export function MufgImportScreen() {
   const isPhone = useIsPhone();
+  const previewEditingEnabled = true;
   const [setup, setSetup] = useState<MufgSetupResponse | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
-  const [sourceMode, setSourceMode] = useState<BankSourceMode>("STRICT");
   const [dedupeStrategy, setDedupeStrategy] = useState<"SKIP" | "ABORT">("SKIP");
   const [file, setFile] = useState<File | null>(null);
 
@@ -76,7 +73,7 @@ export function MufgImportScreen() {
     setPreviewing(true);
     setError(null);
     try {
-      const res = await previewMufgImport(file, selectedAccountId, sourceMode);
+      const res = await previewMufgImport(file, selectedAccountId);
       setPreview(res);
       // Auto-select non-duplicate items
       const newSelected = new Set<string>();
@@ -98,7 +95,7 @@ export function MufgImportScreen() {
         initialEdits[item.rowId] = {
           txnDate: item.bankFields.txnDate,
           amount: item.bankFields.amount,
-          counterpartyName: item.bankFields.counterpartyName ?? item.bankFields.summary,
+          counterpartyName: item.bankFields.counterpartyName ?? "",
         };
       });
 
@@ -150,21 +147,19 @@ export function MufgImportScreen() {
   const handleCommit = async () => {
     if (!preview || selectedRowIds.size === 0) return;
 
-    if (sourceMode === "FLEXIBLE") {
-      for (const item of preview.items) {
-        if (!selectedRowIds.has(item.rowId)) continue;
-        const edit = rowEdits[item.rowId] || {};
-        const effectiveDate = edit.txnDate ?? item.bankFields.txnDate;
-        const effectiveAmount = edit.amount != null ? edit.amount : item.bankFields.amount;
+    for (const item of preview.items) {
+      if (!selectedRowIds.has(item.rowId)) continue;
+      const edit = rowEdits[item.rowId] || {};
+      const effectiveDate = edit.txnDate ?? item.bankFields.txnDate;
+      const effectiveAmount = edit.amount != null ? edit.amount : item.bankFields.amount;
 
-        if (!effectiveDate || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate.trim())) {
-          setError(`有効な日付（YYYY-MM-DD）を入力してください。`);
-          return;
-        }
-        if (effectiveAmount == null || isNaN(effectiveAmount) || effectiveAmount <= 0) {
-          setError(`金額は1以上の数値を入力してください。`);
-          return;
-        }
+      if (!effectiveDate || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate.trim())) {
+        setError(`有効な日付（YYYY-MM-DD）を入力してください。`);
+        return;
+      }
+      if (effectiveAmount == null || isNaN(effectiveAmount) || effectiveAmount <= 0) {
+        setError(`金額は1以上の数値を入力してください。`);
+        return;
       }
     }
 
@@ -177,21 +172,18 @@ export function MufgImportScreen() {
         .map((item) => {
           const prop = itemProposals[item.rowId] || {};
           const edit = rowEdits[item.rowId] || {};
-          const bankFields: MufgBankFields =
-            sourceMode === "FLEXIBLE"
-              ? {
-                  ...item.bankFields,
-                  txnDate: (edit.txnDate ?? item.bankFields.txnDate).trim(),
-                  amount:
-                    edit.amount != null && !isNaN(edit.amount) && edit.amount > 0
-                      ? edit.amount
-                      : item.bankFields.amount,
-                  counterpartyName:
-                    edit.counterpartyName !== undefined
-                      ? edit.counterpartyName.trim() || null
-                      : (item.bankFields.counterpartyName ?? null),
-                }
-              : item.bankFields;
+          const bankFields: MufgBankFields = {
+            ...item.bankFields,
+            txnDate: (edit.txnDate ?? item.bankFields.txnDate).trim(),
+            amount:
+              edit.amount != null && !isNaN(edit.amount) && edit.amount > 0
+                ? edit.amount
+                : item.bankFields.amount,
+            counterpartyName:
+              edit.counterpartyName !== undefined
+                ? edit.counterpartyName.trim() || null
+                : (item.bankFields.counterpartyName ?? null),
+          };
 
           return {
             rowId: item.rowId,
@@ -210,7 +202,7 @@ export function MufgImportScreen() {
       const res = await commitMufgImport({
         previewToken: preview.previewToken,
         accountId: selectedAccountId,
-        sourceMode,
+        sourceMode: "STRICT",
         items: itemsToCommit,
         dedupeStrategy,
       });
@@ -398,44 +390,6 @@ export function MufgImportScreen() {
                 </select>
               </div>
 
-              {/* Mode Selection */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-[var(--color-text-strong)]">
-                  インポート忠実度モード
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSourceMode("STRICT")}
-                    className={`rounded-xl p-3 text-left border transition flex flex-col gap-1 ${
-                      sourceMode === "STRICT"
-                        ? "border-red-600 bg-red-50/50 text-red-900"
-                        : "border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-muted)]"
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 font-bold text-xs">
-                      <Lock className="h-3.5 w-3.5" /> 厳格モード
-                    </div>
-                    <span className="text-[11px] leading-tight">日付・金額をロックし完全整合性を担保</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSourceMode("FLEXIBLE")}
-                    className={`rounded-xl p-3 text-left border transition flex flex-col gap-1 ${
-                      sourceMode === "FLEXIBLE"
-                        ? "border-red-600 bg-red-50/50 text-red-900"
-                        : "border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-muted)]"
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 font-bold text-xs">
-                      <Unlock className="h-3.5 w-3.5" /> 柔軟モード
-                    </div>
-                    <span className="text-[11px] leading-tight">確認ダイアログなしで自由編集が可能</span>
-                  </button>
-                </div>
-              </div>
-
               <div className="space-y-1.5">
                 <label
                   htmlFor="mufg-dedupe-strategy"
@@ -547,7 +501,7 @@ export function MufgImportScreen() {
                     const edit = rowEdits[item.rowId] || {
                       txnDate: item.bankFields.txnDate,
                       amount: item.bankFields.amount,
-                      counterpartyName: item.bankFields.counterpartyName ?? item.bankFields.summary,
+                      counterpartyName: item.bankFields.counterpartyName ?? "",
                     };
                     return (
                       <tr
@@ -565,7 +519,7 @@ export function MufgImportScreen() {
                           />
                         </td>
                         <td className="p-3 font-medium whitespace-nowrap">
-                          {sourceMode === "FLEXIBLE" ? (
+                          {previewEditingEnabled ? (
                             <input
                               type="date"
                               aria-label={`取引日 ${item.rowId}`}
@@ -586,7 +540,7 @@ export function MufgImportScreen() {
                           <div className="font-semibold text-[var(--color-text-strong)]">
                             {item.bankFields.summary}
                           </div>
-                          {sourceMode === "FLEXIBLE" ? (
+                          {previewEditingEnabled ? (
                             <input
                               type="text"
                               placeholder="取引相手先 (任意)"
@@ -608,7 +562,7 @@ export function MufgImportScreen() {
                           ) : null}
                         </td>
                         <td className="p-3 text-right font-bold whitespace-nowrap">
-                          {sourceMode === "FLEXIBLE" ? (
+                          {previewEditingEnabled ? (
                             <div className="flex items-center justify-end gap-1">
                               <span
                                 className={
@@ -727,8 +681,7 @@ export function MufgImportScreen() {
                   const edit = rowEdits[item.rowId] || {
                     txnDate: item.bankFields.txnDate,
                     amount: item.bankFields.amount,
-                    counterpartyName:
-                      item.bankFields.counterpartyName ?? item.bankFields.summary,
+                    counterpartyName: item.bankFields.counterpartyName ?? "",
                   };
                   return (
                     <article
@@ -769,7 +722,7 @@ export function MufgImportScreen() {
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         <div>
                           <div className="mb-1 font-semibold text-[var(--color-text-muted)]">日付</div>
-                          {sourceMode === "FLEXIBLE" ? (
+                          {previewEditingEnabled ? (
                             <input
                               type="date"
                               aria-label={`取引日 ${item.rowId}`}
@@ -790,7 +743,7 @@ export function MufgImportScreen() {
                         </div>
                         <div className="text-right">
                           <div className="mb-1 font-semibold text-[var(--color-text-muted)]">金額</div>
-                          {sourceMode === "FLEXIBLE" ? (
+                          {previewEditingEnabled ? (
                             <input
                               type="number"
                               min="1"
@@ -823,7 +776,7 @@ export function MufgImportScreen() {
                         </div>
                       </div>
 
-                      {sourceMode === "FLEXIBLE" ? (
+                      {previewEditingEnabled ? (
                         <label className="block text-xs">
                           <span className="mb-1 block font-semibold text-[var(--color-text-muted)]">
                             取引先

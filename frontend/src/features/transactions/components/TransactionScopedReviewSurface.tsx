@@ -10,6 +10,7 @@ import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { TransactionRow } from "../../../components/ui/transaction-row";
 import { EmptyState, ErrorState, LoadingState } from "../../../components/ui/empty-state";
 import { TransactionDetailView } from "./TransactionDetailView";
+import { TransactionSourceBadge } from "./TransactionSourceBadge";
 import type { Transaction } from "../model";
 
 /**
@@ -403,6 +404,7 @@ export function TransactionScopedReviewSurface({
                                 tone={txn.type}
                                 leading={<TypeIcon className="h-4 w-4" strokeWidth={2.25} />}
                                 title={itemTitle}
+                                badge={<TransactionSourceBadge source={txn.source} />}
                                 subtitle={itemSubtitle}
                                 amount={formattedSignedAmount}
                                 amountMeta={txn.txnDate || "—"}

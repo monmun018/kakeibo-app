@@ -133,7 +133,8 @@ describe("MUFG Bank Import Feature", () => {
 
       await waitFor(() => {
         expect(screen.getByText(/1. CSVファイルの選択/)).toBeInTheDocument();
-        expect(screen.getByText(/厳格モード/)).toBeInTheDocument();
+        expect(screen.queryByText(/厳格モード/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/柔軟モード/)).not.toBeInTheDocument();
       });
 
       // Mock preview response
@@ -203,7 +204,7 @@ describe("MUFG Bank Import Feature", () => {
       });
     });
 
-    it("allows editing date, amount, and counterparty in FLEXIBLE mode and submits edited bankFields", async () => {
+    it("allows editing preview fields without selecting a source mode", async () => {
       bffRequest.mockResolvedValueOnce({
         eligibleAccounts: [
           {
@@ -226,16 +227,12 @@ describe("MUFG Bank Import Feature", () => {
         expect(screen.getByText(/1. CSVファイルの選択/)).toBeInTheDocument();
       });
 
-      // Switch to FLEXIBLE mode
-      const flexibleBtn = screen.getByText(/柔軟モード/);
-      fireEvent.click(flexibleBtn);
-
       // Mock preview response
       bffRequest.mockResolvedValueOnce({
         previewId: "prev-flex",
         previewToken: "tok-flex-123",
         accountId: "acc-1",
-        sourceMode: "FLEXIBLE",
+        sourceMode: "STRICT",
         totalRows: 1,
         newRowsCount: 1,
         duplicateRowsCount: 0,
@@ -243,7 +240,7 @@ describe("MUFG Bank Import Feature", () => {
           {
             rowId: "row-1",
             sourceRowHash: "hash-flex-1",
-            sourceMode: "FLEXIBLE",
+            sourceMode: "STRICT",
             bankFields: {
               txnDate: "2026-07-02",
               summary: "デビット１",
@@ -307,7 +304,7 @@ describe("MUFG Bank Import Feature", () => {
             json: expect.objectContaining({
               previewToken: "tok-flex-123",
               accountId: "acc-1",
-              sourceMode: "FLEXIBLE",
+              sourceMode: "STRICT",
               items: [
                 expect.objectContaining({
                   rowId: "row-1",
@@ -643,12 +640,34 @@ describe("MUFG Bank Import Feature", () => {
 
       render(<TransactionDetailView transaction={transaction} onResetFromSource={mockReset} />);
 
-      expect(screen.getByText(/MUFG/)).toBeInTheDocument();
+      expect(screen.getByText("MUFG · 原本")).toBeInTheDocument();
       const resetButton = screen.getByText("transactions.buttons.resetFromSource");
       expect(resetButton).toBeInTheDocument();
 
       fireEvent.click(resetButton);
       expect(mockReset).toHaveBeenCalledWith(transaction);
+    });
+
+    it("labels an edited MUFG transaction without exposing the transport mode", () => {
+      const transaction: Transaction = {
+        transactionId: "tx-edited",
+        type: "expense",
+        amount: 1200,
+        currency: "JPY",
+        txnDate: "2026-07-16",
+        accountId: "acc-1",
+        source: {
+          providerCode: 101,
+          providerKey: "mufg",
+          mode: "FLEXIBLE",
+          resetAvailable: true,
+        },
+      };
+
+      render(<TransactionDetailView transaction={transaction} />);
+
+      expect(screen.getByText("MUFG · 編集")).toBeInTheDocument();
+      expect(screen.queryByText(/FLEXIBLE/)).not.toBeInTheDocument();
     });
   });
 });

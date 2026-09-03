@@ -329,33 +329,15 @@ public class MufgImportService {
               ? item.type().trim().toLowerCase(java.util.Locale.ROOT)
               : baseDir;
 
-      if (sourceMode == BankSourceMode.STRICT) {
-        if ("income".equals(baseDir)) {
-          if (!"income".equals(requestedType)) {
-            throw new IllegalArgumentException(
-                "INCOMPATIBLE_TYPE: Income rows cannot be changed to expense or transfer in STRICT mode");
-          }
-        } else if ("expense".equals(baseDir)) {
-          if ("income".equals(requestedType)) {
-            throw new IllegalArgumentException(
-                "INCOMPATIBLE_TYPE: Expense rows cannot be changed to income in STRICT mode");
-          }
-          if (!"expense".equals(requestedType) && !"transfer".equals(requestedType)) {
-            throw new IllegalArgumentException(
-                "INCOMPATIBLE_TYPE: Invalid transaction type for expense row: " + requestedType);
-          }
-        }
-      } else {
-        if (!"income".equals(requestedType)
-            && !"expense".equals(requestedType)
-            && !"transfer".equals(requestedType)) {
-          throw new IllegalArgumentException(
-              "INVALID_TYPE: Invalid transaction type: " + requestedType);
-        }
-        if (item.bankFields() != null && item.bankFields().amount() != null) {
-          if (item.bankFields().amount().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("INVALID_AMOUNT: Override amount must be positive");
-          }
+      if (!"income".equals(requestedType)
+          && !"expense".equals(requestedType)
+          && !"transfer".equals(requestedType)) {
+        throw new IllegalArgumentException(
+            "INVALID_TYPE: Invalid transaction type: " + requestedType);
+      }
+      if (item.bankFields() != null && item.bankFields().amount() != null) {
+        if (item.bankFields().amount().compareTo(BigDecimal.ZERO) <= 0) {
+          throw new IllegalArgumentException("INVALID_AMOUNT: Override amount must be positive");
         }
       }
 
@@ -447,8 +429,10 @@ public class MufgImportService {
                   BigDecimal effectiveAmount;
                   String effectiveCounterparty;
                   String effectiveType;
+                  BankSourceMode transactionSourceMode =
+                      deriveTransactionSourceMode(trustedRow, req);
 
-                  if (sourceMode == BankSourceMode.FLEXIBLE && req.bankFields() != null) {
+                  if (req.bankFields() != null) {
                     effectiveTxnDate =
                         req.bankFields().txnDate() != null
                             ? req.bankFields().txnDate()
@@ -499,7 +483,7 @@ public class MufgImportService {
                     transactionSources.upsert(
                         txId,
                         new TransactionSource(
-                            MUFG_PROVIDER_CODE, accountId, docId, sourceMode.code()));
+                            MUFG_PROVIDER_CODE, accountId, docId, transactionSourceMode.code()));
                   } else {
                     TransactionType txType =
                         "income".equalsIgnoreCase(effectiveType)
@@ -516,11 +500,14 @@ public class MufgImportService {
                             effectiveCounterparty,
                             description,
                             PostingStatus.POSTED,
-                            sourceMode == BankSourceMode.FLEXIBLE,
+                            transactionSourceMode == BankSourceMode.FLEXIBLE,
                             "mufg:" + docId,
                             OffsetDateTime.now(),
                             new TransactionSource(
-                                MUFG_PROVIDER_CODE, accountId, docId, sourceMode.code()));
+                                MUFG_PROVIDER_CODE,
+                                accountId,
+                                docId,
+                                transactionSourceMode.code()));
                     txId = transactionCommandService.recordImportedTransaction(cmd);
                   }
 
@@ -650,6 +637,50 @@ public class MufgImportService {
                     rawDescription));
 
     return new MufgResetResult(resetId, "Transaction restored from source statement");
+  }
+
+  /**
+   * Marks a row as original only while every persisted value still matches the signed preview. The
+   * request-wide mode is a transport compatibility field; provenance belongs to each transaction
+   * and is derived from the actual user edits.
+   */
+  private BankSourceMode deriveTransactionSourceMode(
+      TrustedPreviewRow trustedRow, MufgCommitItemRequest request) {
+    MufgCsvPreviewItem.BankFields fields = request.bankFields();
+    LocalDate effectiveDate =
+        fields != null && fields.txnDate() != null
+            ? fields.txnDate()
+            : LocalDate.parse(trustedRow.txnDate());
+    BigDecimal effectiveAmount =
+        fields != null && fields.amount() != null
+            ? fields.amount()
+            : new BigDecimal(trustedRow.amount());
+    String effectiveCounterparty =
+        fields != null && fields.counterpartyName() != null && !fields.counterpartyName().isBlank()
+            ? fields.counterpartyName().trim()
+            : trustedRow.counterpartyName();
+    String effectiveType =
+        request.type() != null && !request.type().isBlank()
+            ? request.type().trim().toLowerCase(java.util.Locale.ROOT)
+            : trustedRow.baseDirection();
+    String originalDescription =
+        trustedRow.details() != null && !trustedRow.details().isBlank()
+            ? trustedRow.details()
+            : trustedRow.summary();
+    String effectiveDescription =
+        request.notes() != null && !request.notes().isBlank()
+            ? request.notes()
+            : originalDescription;
+
+    boolean unchanged =
+        effectiveDate.equals(LocalDate.parse(trustedRow.txnDate()))
+            && effectiveAmount.compareTo(new BigDecimal(trustedRow.amount())) == 0
+            && Objects.equals(effectiveCounterparty, trustedRow.counterpartyName())
+            && Objects.equals(effectiveType, trustedRow.defaultType())
+            && Objects.equals(request.categoryId(), trustedRow.defaultCategoryId())
+            && Objects.equals(request.targetAccountId(), trustedRow.defaultTargetAccountId())
+            && Objects.equals(effectiveDescription, originalDescription);
+    return unchanged ? BankSourceMode.STRICT : BankSourceMode.FLEXIBLE;
   }
 
   /** Recovers the original import account while keeping compatibility with legacy source rows. */
