@@ -215,6 +215,63 @@ class MufgImportServiceTest {
   }
 
   @Test
+  void identicalCommitRetriesReuseReservationOwnerButChangedCommandsDoNot() {
+    when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+    MufgCsvRow row =
+        new MufgCsvRow(
+            1,
+            LocalDate.of(2026, 7, 2),
+            "デビット１",
+            "スイカ",
+            new BigDecimal("1000"),
+            null,
+            new BigDecimal("99418"),
+            "memo1",
+            null,
+            "振替支払い",
+            new BigDecimal("1000"),
+            "expense",
+            "スイカ");
+    when(parser.parse(any())).thenReturn(new MufgCsvParseResult(List.of(row), List.of()));
+    when(sourceRegistry.checkDuplicates(any(), any(), anyShort(), any()))
+        .thenReturn(new DuplicateCheckResult(Map.of()));
+    MufgPreviewResult preview =
+        service.preview(userId, accountId, BankSourceMode.STRICT, "csv".getBytes());
+    String rowHash = canonicalizer.computeRowHash(row);
+    when(sourceRegistry.reserveBatch(any(), any(), anyShort(), any(), any()))
+        .thenReturn(new BatchReservationResult(List.of(), List.of(), List.of()));
+
+    MufgCommitItemRequest original =
+        new MufgCommitItemRequest("row-1", rowHash, "expense", null, null, "first", null);
+    MufgCommitItemRequest changed =
+        new MufgCommitItemRequest("row-1", rowHash, "expense", null, null, "changed", null);
+
+    service.commit(
+        userId,
+        accountId,
+        BankSourceMode.STRICT,
+        preview.previewToken(),
+        List.of(original),
+        "SKIP");
+    service.commit(
+        userId,
+        accountId,
+        BankSourceMode.STRICT,
+        preview.previewToken(),
+        List.of(original),
+        "SKIP");
+    service.commit(
+        userId, accountId, BankSourceMode.STRICT, preview.previewToken(), List.of(changed), "SKIP");
+
+    org.mockito.ArgumentCaptor<String> ownerCaptor =
+        org.mockito.ArgumentCaptor.forClass(String.class);
+    verify(sourceRegistry, org.mockito.Mockito.times(3))
+        .reserveBatch(eq(userId), eq(accountId), eq((short) 101), ownerCaptor.capture(), any());
+    assertThat(ownerCaptor.getAllValues().get(0)).isEqualTo(ownerCaptor.getAllValues().get(1));
+    assertThat(ownerCaptor.getAllValues().get(2)).isNotEqualTo(ownerCaptor.getAllValues().get(0));
+  }
+
+  @Test
   void previewResolvesProviderTemplateTargetToOwnedCompatibleAccount() {
     when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
     UUID targetAccountId = UUID.randomUUID();
