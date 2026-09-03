@@ -9,7 +9,9 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.type.SqlTypes;
 
 @Getter
 @Setter
@@ -40,6 +42,7 @@ public class BankImportRuleEntity {
   @Column(name = "priority", nullable = false)
   private int priority = 0;
 
+  @JdbcTypeCode(SqlTypes.JSON)
   @Column(name = "condition_json", nullable = false, columnDefinition = "jsonb")
   private String conditionJson;
 
