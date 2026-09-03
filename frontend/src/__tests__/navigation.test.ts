@@ -17,7 +17,7 @@ describe("navigation information architecture", () => {
       "budgets",
       "accounts",
     ]);
-    expect(secondaryDesktopNavItems.map(({ id }) => id)).toEqual(["tools"]);
+    expect(secondaryDesktopNavItems.map(({ id }) => id)).toEqual(["tools", "bank-integration"]);
     expect(utilityDesktopNavItems.map(({ id }) => id)).toEqual(["settings"]);
   });
 
@@ -28,6 +28,20 @@ describe("navigation information architecture", () => {
       "/tools/receipt-ocr",
       "/transactions?import=1",
     ]);
-    expect(moreMobileNavItems.map(({ id }) => id)).toEqual(["accounts", "budgets", "tools", "settings"]);
+    expect(moreMobileNavItems.map(({ id }) => id)).toEqual([
+      "accounts",
+      "budgets",
+      "tools",
+      "bank-integration",
+      "settings",
+    ]);
+  });
+
+  it("defines bank integration navigation with MUFG child item", () => {
+    const bankNav = secondaryDesktopNavItems.find(({ id }) => id === "bank-integration");
+    expect(bankNav).toBeDefined();
+    expect(bankNav?.href).toBe("/banks/mufg");
+    expect(bankNav?.children?.map(({ id }) => id)).toEqual(["mufg"]);
+    expect(bankNav?.children?.[0].href).toBe("/banks/mufg");
   });
 });

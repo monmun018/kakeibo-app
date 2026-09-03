@@ -17,9 +17,20 @@ export type NavItem = {
     | "settings"
     | "profile"
     | "importPdf"
-    | "receiptOcr";
+    | "receiptOcr"
+    | "bank";
   desktopGroup?: "primary" | "secondary" | "utility" | "hidden";
   mobileSlot?: "primary" | "more" | "hidden";
+  children?: NavChildItem[];
+};
+
+export type NavChildItem = {
+  id: string;
+  href: string;
+  labelKey: string;
+  headerTitleKey?: string;
+  matchPaths?: string[];
+  startsWith?: string;
 };
 
 export type ActionNavItem = Pick<NavItem, "id" | "href" | "labelKey" | "icon">;
@@ -134,6 +145,27 @@ export const navigationGroups: NavGroup[] = [
         mobileSlot: "more",
       },
       {
+        id: "bank-integration",
+        href: "/banks/mufg",
+        labelKey: "nav.bankIntegration",
+        headerTitleKey: "nav.bankIntegration",
+        startsWith: "/banks",
+        matchPaths: ["/banks"],
+        icon: "bank",
+        desktopGroup: "secondary",
+        mobileSlot: "more",
+        children: [
+          {
+            id: "mufg",
+            href: "/banks/mufg",
+            labelKey: "nav.mufg",
+            headerTitleKey: "nav.mufg",
+            startsWith: "/banks/mufg",
+            matchPaths: ["/banks/mufg"],
+          },
+        ],
+      },
+      {
         id: "import-pdf",
         href: "/tools/import-pdf",
         labelKey: "nav.importPdf",
@@ -204,7 +236,7 @@ export const primaryMobileNavItems = navigationGroups.flatMap((group) =>
 const allNavigationItems = navigationGroups.flatMap((group) => group.items);
 const navigationItemsById = new Map(allNavigationItems.map((item) => [item.id, item]));
 
-export const moreMobileNavItems = ["accounts", "budgets", "tools", "settings"]
+export const moreMobileNavItems = ["accounts", "budgets", "tools", "bank-integration", "settings"]
   .map((id) => navigationItemsById.get(id))
   .filter((item): item is NavItem => Boolean(item));
 
@@ -239,6 +271,14 @@ export function isNavItemActive(pathname: string, item: NavItem) {
   if (item.matchPaths) return item.matchPaths.some((path) => matchesPathname(pathname, path));
   if (matchesPathname(pathname, item.href)) return true;
   if (item.startsWith && matchesPathname(pathname, item.startsWith)) return true;
+  if (item.children) {
+    return item.children.some(
+      (child) =>
+        matchesPathname(pathname, child.href) ||
+        (child.startsWith && matchesPathname(pathname, child.startsWith)) ||
+        (child.matchPaths && child.matchPaths.some((path) => matchesPathname(pathname, path))),
+    );
+  }
   return false;
 }
 
