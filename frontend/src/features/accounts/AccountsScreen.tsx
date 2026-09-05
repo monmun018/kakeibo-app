@@ -14,6 +14,7 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { SegmentedTabs } from "../../components/ui/segmented-tabs";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { AccountCard, AddAccountCard } from "./components/AccountCard";
+import { MoneyText } from "../../components/ui/money-text";
 import {
   type Account,
   type AccountType,
@@ -25,6 +26,8 @@ import {
   useCreateAccountMutation,
   useUpdateAccountMutation,
   useDeleteAccountMutation,
+  useArchiveAccountMutation,
+  useUnarchiveAccountMutation,
 } from "./queries";
 
 const CURRENCY_OPTIONS = ["VND", "JPY", "USD"] as const;
@@ -56,17 +59,20 @@ export function AccountsScreen() {
   const { t } = useI18n();
   const notification = useNotification();
 
-  const { data: accounts = [], isLoading: loading, error: queryError } = useAccounts();
-  const createAccountMutation = useCreateAccountMutation();
-  const updateAccountMutation = useUpdateAccountMutation();
-  const deleteAccountMutation = useDeleteAccountMutation();
-
-  const searchParams = useSearchParams();
-
+  const [statusFilter, setStatusFilter] = useState<"active" | "archived" | "all">("active");
   const [activeFilter, setActiveFilter] = useState<"all" | "cash" | "bank" | "card" | "ewallet">("all");
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
+
+  const { data: accounts = [], isLoading: loading, error: queryError } = useAccounts("all");
+  const createAccountMutation = useCreateAccountMutation();
+  const updateAccountMutation = useUpdateAccountMutation();
+  const deleteAccountMutation = useDeleteAccountMutation();
+  const archiveAccountMutation = useArchiveAccountMutation();
+  const unarchiveAccountMutation = useUnarchiveAccountMutation();
+
+  const searchParams = useSearchParams();
   const [form, setForm] = useState<{
     name: string;
     type: AccountType;
@@ -194,21 +200,70 @@ export function AccountsScreen() {
     }
   };
 
+  const handleArchive = async (account: Account) => {
+    if (!confirm(t("accountsPage.confirmArchive").replace("%s", account.name))) return;
+    setError(null);
+    try {
+      await archiveAccountMutation.mutateAsync(account.id);
+      notification.success(t("accountsPage.status.archived"));
+    } catch (err: any) {
+      setError(extractErrorMessage(err, t) || t("accountsPage.errors.save"));
+    }
+  };
+
+  const handleUnarchive = async (account: Account) => {
+    if (!confirm(t("accountsPage.confirmUnarchive").replace("%s", account.name))) return;
+    setError(null);
+    try {
+      await unarchiveAccountMutation.mutateAsync(account.id);
+      notification.success(t("accountsPage.status.unarchived"));
+    } catch (err: any) {
+      setError(extractErrorMessage(err, t) || t("accountsPage.errors.save"));
+    }
+  };
+
   const handleDelete = async (account: Account) => {
     if (!confirm(t("accountsPage.confirmDelete").replace("%s", account.name))) return;
     setError(null);
     try {
-      await deleteAccountMutation.mutateAsync(account.id);
+      await deleteAccountMutation.mutateAsync({ id: account.id });
       notification.success(t("accountsPage.status.deleted"));
     } catch (err: any) {
       setError(extractErrorMessage(err, t) || t("accountsPage.errors.delete"));
     }
   };
 
+  const balancesByCurrency = useMemo(() => {
+    const active: Record<string, number> = {};
+    const archived: Record<string, number> = {};
+    for (const acc of accounts) {
+      const bal = acc.currentBalance ?? acc.startingBalance ?? 0;
+      const curr = acc.currency || "VND";
+      if (acc.archivedAt) {
+        archived[curr] = (archived[curr] || 0) + bal;
+      } else {
+        active[curr] = (active[curr] || 0) + bal;
+      }
+    }
+    return { active, archived };
+  }, [accounts]);
+
   const filteredAccounts = useMemo(() => {
-    if (activeFilter === "all") return accounts;
-    return accounts.filter((account) => account.type === activeFilter);
-  }, [accounts, activeFilter]);
+    return accounts.filter((account) => {
+      // Step 1: Filter by status
+      if (statusFilter === "active" && account.archivedAt) return false;
+      if (statusFilter === "archived" && !account.archivedAt) return false;
+      // Step 2: Filter by type
+      if (activeFilter !== "all" && account.type !== activeFilter) return false;
+      return true;
+    });
+  }, [accounts, statusFilter, activeFilter]);
+
+  const statusFilterOptions = [
+    { value: "active" as const, label: t("accountsPage.statusTabs.active") },
+    { value: "archived" as const, label: t("accountsPage.statusTabs.archived") },
+    { value: "all" as const, label: t("accountsPage.statusTabs.all") },
+  ];
 
   const filterOptions = [
     { value: "all" as const, label: t("accountsPage.filters.all") },
@@ -240,12 +295,47 @@ export function AccountsScreen() {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <SegmentedTabs
+          value={statusFilter}
+          onChange={(val) => setStatusFilter(val as typeof statusFilter)}
+          options={statusFilterOptions}
+        />
         <SegmentedTabs
           value={activeFilter}
           onChange={(val) => setActiveFilter(val as typeof activeFilter)}
           options={filterOptions}
         />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-6 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-5 py-3 shadow-[var(--shadow-soft)]">
+        <div>
+          <span className="text-xs font-medium text-[var(--color-text-muted)]">
+            {t("accountsPage.balanceSummary.activeTotal")}
+          </span>
+          <div className="flex flex-wrap gap-3 font-semibold text-[var(--color-text-strong)]">
+            {Object.keys(balancesByCurrency.active).length === 0 ? (
+              <span>0</span>
+            ) : (
+              Object.entries(balancesByCurrency.active).map(([curr, amt]) => (
+                <MoneyText key={curr} value={amt} currency={curr} />
+              ))
+            )}
+          </div>
+        </div>
+        {(statusFilter === "archived" || statusFilter === "all") &&
+        Object.keys(balancesByCurrency.archived).length > 0 ? (
+          <div className="border-l border-[var(--color-border-subtle)] pl-6">
+            <span className="text-xs font-medium text-[var(--color-text-muted)]">
+              {t("accountsPage.balanceSummary.archivedTotal")}
+            </span>
+            <div className="flex flex-wrap gap-3 font-medium text-[var(--color-text-muted)]">
+              {Object.entries(balancesByCurrency.archived).map(([curr, amt]) => (
+                <MoneyText key={curr} value={amt} currency={curr} />
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {displayError ? (
@@ -282,9 +372,11 @@ export function AccountsScreen() {
             title={t("transactions.noData")}
             description={t("accountsPage.description")}
             action={
-              <Button variant="primary" onClick={openCreate}>
-                {t("accountsPage.newAccount")}
-              </Button>
+              statusFilter !== "archived" ? (
+                <Button variant="primary" onClick={openCreate}>
+                  {t("accountsPage.newAccount")}
+                </Button>
+              ) : undefined
             }
           />
         </div>
@@ -293,9 +385,16 @@ export function AccountsScreen() {
       {filteredAccounts.length > 0 ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filteredAccounts.map((account) => (
-            <AccountCard key={account.id} account={account} onEdit={openEdit} onDelete={handleDelete} />
+            <AccountCard
+              key={account.id}
+              account={account}
+              onEdit={openEdit}
+              onDelete={handleDelete}
+              onArchive={handleArchive}
+              onUnarchive={handleUnarchive}
+            />
           ))}
-          <AddAccountCard onClick={openCreate} />
+          {statusFilter !== "archived" ? <AddAccountCard onClick={openCreate} /> : null}
         </div>
       ) : null}
 

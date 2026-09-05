@@ -1559,11 +1559,13 @@ export function TransactionsScreen() {
                         required
                       >
                         <option value="">Select account</option>
-                        {accounts.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
-                          </option>
-                        ))}
+                        {accounts
+                          .filter((a) => !a.archivedAt || a.id === form.accountId)
+                          .map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name}
+                            </option>
+                          ))}
                       </select>
                     </label>
 
@@ -1579,7 +1581,7 @@ export function TransactionsScreen() {
                         >
                           <option value="">{t("transactions.modal.toAccountPlaceholder")}</option>
                           {accounts
-                            .filter((a) => a.id !== form.accountId)
+                            .filter((a) => a.id !== form.accountId && (!a.archivedAt || a.id === form.toAccountId))
                             .map((a) => (
                               <option key={a.id} value={a.id}>
                                 {a.name}

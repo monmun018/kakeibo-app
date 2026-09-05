@@ -1066,6 +1066,18 @@ export const translations: Record<Locale, Record<string, any>> = {
         card: "Card",
         ewallet: "E-wallet",
       },
+      statusTabs: {
+        active: "Active",
+        archived: "Archived",
+        all: "All",
+      },
+      badges: {
+        archived: "Archived",
+      },
+      balanceSummary: {
+        activeTotal: "Active balance",
+        archivedTotal: "Archived balance",
+      },
       table: {
         name: "Name",
         type: "Type",
@@ -1096,12 +1108,19 @@ export const translations: Record<Locale, Record<string, any>> = {
         updated: "Account updated.",
         created: "Account created.",
         deleted: "Account deleted.",
+        archived: "Account archived.",
+        unarchived: "Account unarchived.",
       },
       actions: {
         create: "Add new account",
         newAccount: "New account",
+        archive: "Archive account",
+        unarchive: "Unarchive account",
+        safeDelete: "Safe delete...",
       },
       confirmDelete: 'Delete account "%s"? This cannot be undone.',
+      confirmArchive: 'Archive account "%s"? It will be hidden from daily transaction inputs.',
+      confirmUnarchive: 'Unarchive account "%s"? It will become active for daily transactions.',
     },
     categoriesPage: {
       title: "Categories",
@@ -2426,6 +2445,18 @@ export const translations: Record<Locale, Record<string, any>> = {
         card: "カード",
         ewallet: "電子財布",
       },
+      statusTabs: {
+        active: "利用中",
+        archived: "アーカイブ済み",
+        all: "すべて",
+      },
+      badges: {
+        archived: "アーカイブ",
+      },
+      balanceSummary: {
+        activeTotal: "利用中の残高",
+        archivedTotal: "アーカイブ残高",
+      },
       table: {
         name: "名前",
         type: "種別",
@@ -2456,12 +2487,19 @@ export const translations: Record<Locale, Record<string, any>> = {
         updated: "口座を更新しました。",
         created: "口座を作成しました。",
         deleted: "口座を削除しました。",
+        archived: "口座をアーカイブしました。",
+        unarchived: "口座のアーカイブを解除しました。",
       },
       actions: {
         create: "新規口座を作成",
         newAccount: "新規口座",
+        archive: "口座をアーカイブ",
+        unarchive: "アーカイブを解除",
+        safeDelete: "安全な削除...",
       },
       confirmDelete: "口座「%s」を削除しますか？この操作は元に戻せません。",
+      confirmArchive: "口座「%s」をアーカイブしますか？日々の取引入力から非表示になります。",
+      confirmUnarchive: "口座「%s」のアーカイブを解除しますか？日々の取引入力で再び利用可能になります。",
     },
     categoriesPage: {
       title: "カテゴリ",
@@ -3782,6 +3820,18 @@ export const translations: Record<Locale, Record<string, any>> = {
         card: "Thẻ",
         ewallet: "Ví điện tử",
       },
+      statusTabs: {
+        active: "Hoạt động",
+        archived: "Đã lưu trữ",
+        all: "Tất cả",
+      },
+      badges: {
+        archived: "Đã lưu trữ",
+      },
+      balanceSummary: {
+        activeTotal: "Số dư khả dụng",
+        archivedTotal: "Số dư đã lưu trữ",
+      },
       table: {
         name: "Tên",
         type: "Loại",
@@ -3812,12 +3862,19 @@ export const translations: Record<Locale, Record<string, any>> = {
         updated: "Đã cập nhật tài khoản.",
         created: "Đã tạo tài khoản.",
         deleted: "Đã xóa tài khoản.",
+        archived: "Đã lưu trữ tài khoản.",
+        unarchived: "Đã khôi phục tài khoản.",
       },
       actions: {
         create: "Tạo tài khoản mới",
         newAccount: "Tài khoản mới",
+        archive: "Lưu trữ ví",
+        unarchive: "Khôi phục lưu trữ",
+        safeDelete: "Xóa an toàn...",
       },
       confirmDelete: 'Xóa tài khoản "%s"? Không thể hoàn tác.',
+      confirmArchive: 'Lưu trữ tài khoản "%s"? Tài khoản sẽ bị ẩn khỏi danh sách khi ghi giao dịch hàng ngày.',
+      confirmUnarchive: 'Khôi phục lưu trữ tài khoản "%s"?',
     },
     categoriesPage: {
       title: "Danh mục",
