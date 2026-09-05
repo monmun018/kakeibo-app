@@ -14,6 +14,7 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { SegmentedTabs } from "../../components/ui/segmented-tabs";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { AccountCard, AddAccountCard } from "./components/AccountCard";
+import { AccountDeletionModal } from "./components/AccountDeletionModal";
 import { MoneyText } from "../../components/ui/money-text";
 import {
   type Account,
@@ -64,6 +65,7 @@ export function AccountsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState<Account | null>(null);
 
   const { data: accounts = [], isLoading: loading, error: queryError } = useAccounts("all");
   const createAccountMutation = useCreateAccountMutation();
@@ -222,15 +224,9 @@ export function AccountsScreen() {
     }
   };
 
-  const handleDelete = async (account: Account) => {
-    if (!confirm(t("accountsPage.confirmDelete").replace("%s", account.name))) return;
+  const handleDelete = (account: Account) => {
     setError(null);
-    try {
-      await deleteAccountMutation.mutateAsync({ id: account.id });
-      notification.success(t("accountsPage.status.deleted"));
-    } catch (err: any) {
-      setError(extractErrorMessage(err, t) || t("accountsPage.errors.delete"));
-    }
+    setDeletingAccount(account);
   };
 
   const balancesByCurrency = useMemo(() => {
@@ -615,6 +611,17 @@ export function AccountsScreen() {
           </div>
         </Dialog>
       </Transition>
+
+      {deletingAccount ? (
+        <AccountDeletionModal
+          account={deletingAccount}
+          onClose={() => setDeletingAccount(null)}
+          onArchive={handleArchive}
+          onDeleted={() => {
+            setDeletingAccount(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
