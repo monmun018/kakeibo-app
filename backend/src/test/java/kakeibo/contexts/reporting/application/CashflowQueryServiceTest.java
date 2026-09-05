@@ -72,4 +72,48 @@ class CashflowQueryServiceTest {
     assertThat(result.days().get(1).income()).isEqualByComparingTo("0");
     assertThat(result.days().get(2).income()).isEqualByComparingTo("0");
   }
+
+  @Test
+  void cashflowRange_excludesConvertedDeletionTransfers() {
+    UUID userId = UUID.randomUUID();
+    LocalDate date = LocalDate.of(2026, 8, 1);
+    OffsetDateTime now = OffsetDateTime.parse("2026-08-01T09:00:00Z");
+
+    ReadTransactionRow convertedRow =
+        new ReadTransactionRow(
+            UUID.randomUUID(),
+            userId,
+            UUID.randomUUID(),
+            null,
+            null,
+            TransactionType.INCOME,
+            new BigDecimal("500000"),
+            Currency.JPY,
+            date,
+            null,
+            null,
+            "posted",
+            now,
+            now,
+            null,
+            "account_deletion_transfer",
+            UUID.randomUUID(),
+            "Deleted Account",
+            "in",
+            UUID.randomUUID(),
+            now);
+
+    IdentityUserDirectory.IdentityUserView userView =
+        new IdentityUserDirectory.IdentityUserView(userId, "JPY");
+
+    when(identityUserDirectory.findUserById(userId)).thenReturn(Optional.of(userView));
+    when(transactionReadPort.findForCalendar(userId, date, date, null, null, null))
+        .thenReturn(List.of(convertedRow));
+
+    CashflowRangeResult result = cashflowQueryService.cashflowRange(userId, date, date);
+
+    assertThat(result.days()).hasSize(1);
+    assertThat(result.days().getFirst().income()).isEqualByComparingTo("0");
+    assertThat(result.days().getFirst().expense()).isEqualByComparingTo("0");
+  }
 }
