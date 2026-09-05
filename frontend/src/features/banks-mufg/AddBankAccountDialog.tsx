@@ -14,6 +14,7 @@ export interface BankProviderOption {
   defaultName: string;
   supported: boolean;
   badge: string;
+  color: string;
 }
 
 export const BANK_PROVIDERS: BankProviderOption[] = [
@@ -24,6 +25,7 @@ export const BANK_PROVIDERS: BankProviderOption[] = [
     defaultName: "三菱UFJ銀行 普通預金",
     supported: true,
     badge: "CSV取込対応",
+    color: "#ef4444",
   },
   {
     code: 102,
@@ -32,6 +34,7 @@ export const BANK_PROVIDERS: BankProviderOption[] = [
     defaultName: "三井住友銀行 普通預金",
     supported: false,
     badge: "順次対応予定",
+    color: "#10b981",
   },
   {
     code: 103,
@@ -40,6 +43,7 @@ export const BANK_PROVIDERS: BankProviderOption[] = [
     defaultName: "みずほ銀行 普通預金",
     supported: false,
     badge: "順次対応予定",
+    color: "#3b82f6",
   },
 ];
 
@@ -114,7 +118,7 @@ export function AddBankAccountDialog({ open, onClose, onCreated }: AddBankAccoun
         currency: "JPY",
         startingBalance: Number(startingBalance) || 0,
         icon: "landmark",
-        color: "var(--color-primary-800)",
+        color: selectedProvider.color || "#ef4444",
         providerCode: selectedProvider.code,
       });
 

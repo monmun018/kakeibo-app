@@ -14,7 +14,12 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { SegmentedTabs } from "../../components/ui/segmented-tabs";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { AccountCard, AddAccountCard } from "./components/AccountCard";
-import type { Account, AccountType } from "./model";
+import {
+  type Account,
+  type AccountType,
+  DEFAULT_ACCOUNT_COLOR,
+  sanitizeAccountColor,
+} from "./model";
 import {
   useAccounts,
   useCreateAccountMutation,
@@ -76,7 +81,7 @@ export function AccountsScreen() {
     currency: "VND",
     startingBalance: "0",
     icon: "wallet",
-    color: `var(--color-primary-500)`,
+    color: DEFAULT_ACCOUNT_COLOR,
     providerCode: null,
   });
 
@@ -110,7 +115,7 @@ export function AccountsScreen() {
         currency: defaultCurrency,
         startingBalance: "0",
         icon: providerCode === 101 ? "landmark" : "wallet",
-        color: providerCode === 101 ? "#ef4444" : `var(--color-primary-500)`,
+        color: providerCode === 101 ? "#ef4444" : DEFAULT_ACCOUNT_COLOR,
         providerCode,
       });
       setError(null);
@@ -128,7 +133,7 @@ export function AccountsScreen() {
       currency: "VND",
       startingBalance: "0",
       icon: "wallet",
-      color: `var(--color-primary-500)`,
+      color: DEFAULT_ACCOUNT_COLOR,
       providerCode: null,
     });
     setError(null);
@@ -143,7 +148,7 @@ export function AccountsScreen() {
       currency: account.currency || "VND",
       startingBalance: account.startingBalance !== undefined ? String(account.startingBalance) : "0",
       icon: account.icon || "wallet",
-      color: account.color || `var(--color-primary-500)`,
+      color: sanitizeAccountColor(account.color),
       providerCode: account.providerCode ?? null,
     });
     setError(null);
@@ -165,7 +170,7 @@ export function AccountsScreen() {
       currency: form.currency.trim().toUpperCase(),
       startingBalance: Number(form.startingBalance || 0),
       icon: form.icon.trim() || "wallet",
-      color: form.color.trim() || `var(--color-primary-500)`,
+      color: sanitizeAccountColor(form.color),
       providerCode: form.providerCode ? Number(form.providerCode) : null,
     };
     if (!body.name) {

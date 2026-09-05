@@ -128,6 +128,34 @@ describe("ledger feature API boundaries & mapping", () => {
       expect((result as { userId?: string }).userId).toBeUndefined();
     });
 
+    it("createAccount sanitizes invalid CSS variable color to default hex color", async () => {
+      const input = {
+        name: "Bank Account",
+        type: "bank" as const,
+        currency: "JPY",
+        startingBalance: 0,
+        icon: "landmark",
+        color: "var(--color-primary-800)",
+      };
+
+      mockBffRequest.mockResolvedValueOnce({
+        id: "acc-bank",
+        ...input,
+        color: "#3b82f6",
+        currentBalance: 0,
+      });
+
+      await createAccount(input);
+
+      expect(mockBffRequest).toHaveBeenCalledWith("/accounts", {
+        method: "POST",
+        json: {
+          ...input,
+          color: "#3b82f6",
+        },
+      });
+    });
+
     it("updateAccount encodes id safely with space and sends PATCH with json payload", async () => {
       const input = {
         name: "Updated Wallet",
