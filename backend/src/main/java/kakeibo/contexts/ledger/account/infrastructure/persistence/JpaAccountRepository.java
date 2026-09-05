@@ -83,6 +83,21 @@ public class JpaAccountRepository implements AccountRepository {
 
   @Override
   @Transactional
+  public void lockAccountsForUpdate(UUID userId, List<UUID> accountIds) {
+    if (accountIds == null || accountIds.isEmpty()) {
+      return;
+    }
+    List<UUID> sortedIds = accountIds.stream().sorted().distinct().toList();
+    entityManager
+        .createNativeQuery(
+            "SELECT id FROM accounts WHERE user_id = :userId AND id IN (:ids) ORDER BY id FOR UPDATE")
+        .setParameter("userId", userId)
+        .setParameter("ids", sortedIds)
+        .getResultList();
+  }
+
+  @Override
+  @Transactional
   public void deleteOwned(UUID userId, UUID accountId) {
     AccountEntity entity = requireEntity(accountId);
     if (!entity.getUserId().equals(userId)) {

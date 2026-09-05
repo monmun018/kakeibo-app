@@ -3,11 +3,13 @@ package kakeibo.api.controller;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
+import kakeibo.api.contract.accounts.AccountDtos.AccountDeletionOperationResponse;
 import kakeibo.api.contract.accounts.AccountDtos.AccountDeletionPreviewResponse;
 import kakeibo.api.contract.accounts.AccountDtos.AccountResponse;
 import kakeibo.api.contract.accounts.AccountDtos.AdjustBalanceRequest;
 import kakeibo.api.contract.accounts.AccountDtos.AffectedWalletResponse;
 import kakeibo.api.contract.accounts.AccountDtos.CreateAccountRequest;
+import kakeibo.api.contract.accounts.AccountDtos.DeleteAccountRequest;
 import kakeibo.api.contract.accounts.AccountDtos.UpdateAccountRequest;
 import kakeibo.api.mapper.AccountTypeMapper;
 import kakeibo.api.mapper.CurrencyMapper;
@@ -16,10 +18,12 @@ import kakeibo.contexts.ledger.account.application.AccountCommandService.AdjustB
 import kakeibo.contexts.ledger.account.application.AccountCommandService.CreateAccountCommand;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.DeleteAccountCommand;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.UpdateAccountCommand;
+import kakeibo.contexts.ledger.account.application.AccountDeletionOperationResult;
 import kakeibo.contexts.ledger.account.application.AccountDeletionPreview;
 import kakeibo.contexts.ledger.account.application.AccountQueryService;
 import kakeibo.contexts.ledger.account.application.AccountQueryService.AccountResult;
 import kakeibo.contexts.ledger.account.application.AccountQueryService.ListAccountsQuery;
+import kakeibo.contexts.ledger.account.application.DeleteAccountWithPolicyCommand;
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
 import kakeibo.platform.observability.MutationAction;
@@ -143,15 +147,55 @@ public class AccountController {
     return ResponseEntity.ok(toPreviewResponse(preview));
   }
 
+  @GetMapping("/deletion-operations/{operationId}")
+  public ResponseEntity<AccountDeletionOperationResponse> getDeletionOperation(
+      @AuthenticationPrincipal UserPrincipal principal,
+      @PathVariable("operationId") UUID operationId) {
+    AccountDeletionOperationResult result =
+        accountQueries.getDeletionOperation(principal.id(), operationId);
+    return ResponseEntity.ok(toOperationResponse(result));
+  }
+
   @PostMapping("/{id}/delete")
   @MutationAction("accounts.delete")
-  public ResponseEntity<Void> delete(
-      @AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
+  public ResponseEntity<?> delete(
+      @AuthenticationPrincipal UserPrincipal principal,
+      @PathVariable("id") UUID id,
+      @RequestBody(required = false) DeleteAccountRequest request) {
+    if (request != null && request.transferPolicy() != null) {
+      AccountDeletionOperationResult result =
+          accountCommands.deleteAccountWithPolicy(
+              new DeleteAccountWithPolicyCommand(
+                  principal.id(),
+                  id,
+                  request.idempotencyKey(),
+                  request.transferPolicy(),
+                  request.previewRevision(),
+                  request.confirmationAccountName(),
+                  request.backupJobId(),
+                  request.backupAcknowledged(),
+                  request.backupSkipped()));
+      return ResponseEntity.ok(toOperationResponse(result));
+    }
     accountCommands.delete(new DeleteAccountCommand(principal.id(), id));
     return ResponseEntity.noContent().build();
   }
 
+  private AccountDeletionOperationResponse toOperationResponse(
+      AccountDeletionOperationResult result) {
+    return new AccountDeletionOperationResponse(
+        result.operationId(),
+        result.accountId(),
+        result.transferPolicy(),
+        result.convertedTransfersCount(),
+        result.deletedTransfersCount(),
+        result.purgedTransactionsCount(),
+        result.affectedCounterpartAccountIds(),
+        result.completedAt());
+  }
+
   private AccountDeletionPreviewResponse toPreviewResponse(AccountDeletionPreview preview) {
+
     List<AffectedWalletResponse> affected =
         preview.affectedWallets().stream()
             .map(

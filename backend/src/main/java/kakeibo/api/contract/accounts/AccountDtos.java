@@ -226,4 +226,25 @@ public class AccountDtos {
       BigDecimal preserveCounterpartSimulatedBalance,
       BigDecimal deleteRelatedSimulatedBalance,
       boolean isArchived) {}
+
+  /** Request payload for safe account deletion with policy and concurrency tokens. */
+  public record DeleteAccountRequest(
+      String transferPolicy,
+      String previewRevision,
+      String confirmationAccountName,
+      String idempotencyKey,
+      UUID backupJobId,
+      Boolean backupAcknowledged,
+      Boolean backupSkipped) {}
+
+  /** Response receipt representing the completed safe account deletion operation. */
+  public record AccountDeletionOperationResponse(
+      UUID operationId,
+      UUID accountId,
+      String transferPolicy,
+      long convertedTransfersCount,
+      long deletedTransfersCount,
+      long purgedTransactionsCount,
+      java.util.List<UUID> affectedCounterpartAccountIds,
+      OffsetDateTime completedAt) {}
 }

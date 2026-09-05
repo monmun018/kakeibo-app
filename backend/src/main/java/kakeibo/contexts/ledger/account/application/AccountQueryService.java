@@ -24,17 +24,47 @@ public class AccountQueryService {
 
   private final AccountRepository accounts;
   private final AccountDeletionFactsProvider deletionFacts;
+  private final AccountDeletionOperationRepository deletionOperations;
 
   /** Creates the account query boundary with default facts provider. */
   public AccountQueryService(AccountRepository accounts) {
-    this(accounts, null);
+    this(accounts, null, null);
   }
 
   /** Creates the account query boundary with repository and deletion facts provider. */
   public AccountQueryService(
       AccountRepository accounts, AccountDeletionFactsProvider deletionFacts) {
+    this(accounts, deletionFacts, null);
+  }
+
+  /** Creates the account query boundary with all query ports. */
+  public AccountQueryService(
+      AccountRepository accounts,
+      AccountDeletionFactsProvider deletionFacts,
+      AccountDeletionOperationRepository deletionOperations) {
     this.accounts = accounts;
     this.deletionFacts = deletionFacts;
+    this.deletionOperations = deletionOperations;
+  }
+
+  /**
+   * Retrieves an executed deletion operation receipt by operation ID and user ownership.
+   *
+   * @param userId user identifier owning the account
+   * @param operationId operation identifier to look up
+   * @return the deletion operation receipt
+   */
+  @Transactional(readOnly = true)
+  public AccountDeletionOperationResult getDeletionOperation(UUID userId, UUID operationId) {
+    if (deletionOperations == null) {
+      throw new kakeibo.sharedkernel.application.NotFoundException("Deletion operation not found");
+    }
+    return deletionOperations
+        .findByIdAndUserId(operationId, userId)
+        .orElseThrow(
+            () ->
+                new kakeibo.sharedkernel.application.NotFoundException(
+                    "Deletion operation not found"));
   }
 
   /** Returns account projections belonging to the queried user filtered by status. */

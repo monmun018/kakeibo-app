@@ -142,6 +142,36 @@ public interface TransactionJpaRepository extends JpaRepository<TransactionEntit
   long deleteSoftDeletedByUserIdAndCategoryId(
       @Param("userId") UUID userId, @Param("categoryId") UUID categoryId);
 
+  @Query(
+      """
+      select t from TransactionEntity t
+      where t.userId = :userId
+        and t.deletedAt is null
+        and t.type = 'transfer'
+        and (t.account.id = :accountId or t.toAccount.id = :accountId)
+      """)
+  List<TransactionEntity> findActiveTransfersByAccountId(
+      @Param("userId") UUID userId, @Param("accountId") UUID accountId);
+
+  @Query(
+      """
+      select t from TransactionEntity t
+      where t.userId = :userId
+        and (t.account.id = :accountId or t.toAccount.id = :accountId)
+      """)
+  List<TransactionEntity> findByUserIdAndAccountId(
+      @Param("userId") UUID userId, @Param("accountId") UUID accountId);
+
+  @Modifying
+  @Query(
+      """
+      delete from TransactionEntity t
+      where t.userId = :userId
+        and (t.account.id = :accountId or t.toAccount.id = :accountId)
+      """)
+  long deleteAllByUserIdAndAccountId(
+      @Param("userId") UUID userId, @Param("accountId") UUID accountId);
+
   /** Removes all transactions belonging to a user. */
   long deleteByUserId(UUID userId);
 }

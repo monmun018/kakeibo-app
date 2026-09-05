@@ -26,6 +26,12 @@ public interface AccountRepository {
   /** Persists the current state of an existing account aggregate. */
   WalletAccount save(WalletAccount account);
 
+  /**
+   * Locks account rows for update in deterministic sorted order to prevent concurrent mutations and
+   * deadlocks.
+   */
+  void lockAccountsForUpdate(UUID userId, List<UUID> accountIds);
+
   /** Deletes an account only when it belongs to the supplied user. */
   void deleteOwned(UUID userId, UUID accountId);
 }

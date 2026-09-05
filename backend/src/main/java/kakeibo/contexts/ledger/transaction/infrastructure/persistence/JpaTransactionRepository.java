@@ -87,6 +87,12 @@ public class JpaTransactionRepository implements TransactionRepository {
     target.setCreatedAt(source.createdAt());
     target.setUpdatedAt(source.updatedAt());
     target.setDeletedAt(source.deletedAt());
+    target.setOriginKind(source.originKind());
+    target.setOriginAccountId(source.originAccountId());
+    target.setOriginAccountName(source.originAccountName());
+    target.setOriginTransferDirection(source.originTransferDirection());
+    target.setOriginOperationId(source.originOperationId());
+    target.setOriginConvertedAt(source.originConvertedAt());
   }
 
   /**
@@ -115,7 +121,13 @@ public class JpaTransactionRepository implements TransactionRepository {
         entity.getIdempotencyKey(),
         entity.getCreatedAt(),
         entity.getUpdatedAt(),
-        entity.getDeletedAt());
+        entity.getDeletedAt(),
+        entity.getOriginKind(),
+        entity.getOriginAccountId(),
+        entity.getOriginAccountName(),
+        entity.getOriginTransferDirection(),
+        entity.getOriginOperationId(),
+        entity.getOriginConvertedAt());
   }
 
   /** Resolves the required primary or counter account relationship. */

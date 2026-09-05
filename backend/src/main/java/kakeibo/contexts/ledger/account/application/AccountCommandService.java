@@ -2,8 +2,15 @@ package kakeibo.contexts.ledger.account.application;
 
 import com.github.f4b6a3.uuid.UuidCreator;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory;
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
@@ -16,6 +23,7 @@ import kakeibo.contexts.ledger.transaction.application.RecordEntryCommand;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
 import kakeibo.contexts.ledger.transaction.application.TransactionQueryRepository;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
+import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.Currency;
 import org.springframework.context.ApplicationEventPublisher;
@@ -35,11 +43,10 @@ public class AccountCommandService {
   private final TransactionQueryRepository transactionQueries;
   private final AccountSourceCleanupRepository sourceCleanups;
   private final ApplicationEventPublisher events;
+  private final AccountDeletionFactsProvider deletionFacts;
+  private final AccountDeletionOperationRepository deletionOperations;
 
-  /**
-   * Creates the account mutation boundary with the dependencies needed for ownership, balance
-   * effects, and durable cleanup coordination.
-   */
+  /** Creates the account mutation boundary with default cleanup coordination. */
   public AccountCommandService(
       IdentityUserDirectory users,
       AccountRepository accounts,
@@ -48,6 +55,32 @@ public class AccountCommandService {
       TransactionQueryRepository transactionQueries,
       AccountSourceCleanupRepository sourceCleanups,
       ApplicationEventPublisher events) {
+    this(
+        users,
+        accounts,
+        accountUsage,
+        transactionCommands,
+        transactionQueries,
+        sourceCleanups,
+        events,
+        null,
+        null);
+  }
+
+  /**
+   * Creates the account mutation boundary with the full dependencies needed for ownership, balance
+   * effects, durable cleanup coordination, and safe account deletion.
+   */
+  public AccountCommandService(
+      IdentityUserDirectory users,
+      AccountRepository accounts,
+      AccountUsage accountUsage,
+      TransactionCommands transactionCommands,
+      TransactionQueryRepository transactionQueries,
+      AccountSourceCleanupRepository sourceCleanups,
+      ApplicationEventPublisher events,
+      AccountDeletionFactsProvider deletionFacts,
+      AccountDeletionOperationRepository deletionOperations) {
     this.users = users;
     this.accounts = accounts;
     this.accountUsage = accountUsage;
@@ -55,6 +88,8 @@ public class AccountCommandService {
     this.transactionQueries = transactionQueries;
     this.sourceCleanups = sourceCleanups;
     this.events = events;
+    this.deletionFacts = deletionFacts;
+    this.deletionOperations = deletionOperations;
   }
 
   /** Creates an account for an existing user and applies the requested opening balance. */
@@ -212,6 +247,168 @@ public class AccountCommandService {
     // Step 5: Publish event for durable post-commit cleanup of raw source documents
     events.publishEvent(
         new AccountSourceCleanupRequested(cleanup.id(), command.userId(), command.accountId()));
+  }
+
+  /**
+   * Safely deletes a user-owned account under the requested transfer policy, locking all affected
+   * accounts to prevent concurrent balance or transaction drift, recording an idempotent operation
+   * receipt, and dispatching report rebuild events for all affected historical calendar months.
+   *
+   * @param command the safe deletion parameters including policy, revision, and confirmation
+   * @return the executed deletion operation receipt
+   */
+  @Transactional
+  public AccountDeletionOperationResult deleteAccountWithPolicy(
+      DeleteAccountWithPolicyCommand command) {
+    // Step 1: Compute request hash and check idempotency before requiring account existence
+    String requestHash = computeRequestHash(command);
+    if (command.idempotencyKey() != null && !command.idempotencyKey().isBlank()) {
+      var existingReceipt =
+          deletionOperations.findByUserIdAndIdempotencyKey(
+              command.userId(), command.idempotencyKey().trim());
+      if (existingReceipt.isPresent()) {
+        var receipt = existingReceipt.get();
+        if (receipt.requestHash().equals(requestHash)) {
+          return receipt.result();
+        }
+        throw new ConflictException(
+            "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD: Idempotency key '"
+                + command.idempotencyKey()
+                + "' has already been used with different parameters");
+      }
+    }
+
+    // Step 2: Lock affected accounts (target + counterparts) in deterministic UUID order
+    Set<UUID> counterpartIds =
+        accountUsage.findCounterpartAccountIds(command.userId(), command.accountId());
+    Set<UUID> accountIdsToLock = new HashSet<>();
+    accountIdsToLock.add(command.accountId());
+    accountIdsToLock.addAll(counterpartIds);
+    accounts.lockAccountsForUpdate(command.userId(), new ArrayList<>(accountIdsToLock));
+
+    // Step 3: Require owned account and verify confirmation name
+    WalletAccount target = accounts.requireOwned(command.userId(), command.accountId());
+    if (command.confirmationAccountName() == null
+        || !command.confirmationAccountName().trim().equalsIgnoreCase(target.name().trim())) {
+      throw new IllegalArgumentException(
+          "Confirmation account name does not match target account name");
+    }
+
+    // Step 4: Recalculate deletion facts and verify concurrency preview revision
+    AccountDeletionFacts freshFacts = deletionFacts.getFacts(command.userId(), command.accountId());
+    String freshRevision =
+        AccountDeletionPreview.calculateRevision(
+            target.id(),
+            target.currentBalance(),
+            freshFacts.activeTransactionsCount(),
+            freshFacts.softDeletedTransactionsCount(),
+            target.updatedAt(),
+            freshFacts.latestTransactionUpdatedAt());
+    if (command.previewRevision() == null || !command.previewRevision().equals(freshRevision)) {
+      throw new ConflictException(
+          "PREVIEW_REVISION_MISMATCH: Account data changed since preview was generated. Please refresh preview.");
+    }
+
+    // Step 5: Validate policy against active transfers presence
+    String policy =
+        command.transferPolicy() != null ? command.transferPolicy().toUpperCase().trim() : "NONE";
+    if (freshFacts.transfersCount() > 0) {
+      if (!"PRESERVE_COUNTERPART".equals(policy) && !"DELETE_RELATED".equals(policy)) {
+        throw new IllegalArgumentException(
+            "Invalid transfer policy for account with active transfers: "
+                + command.transferPolicy());
+      }
+    } else {
+      policy = "NONE";
+    }
+
+    // Step 6: Purge soft-deleted transactions of the target account (without balance reversal)
+    long purgedSoftDeletedCount =
+        accountUsage.purgeSoftDeletedTransactions(command.userId(), target.id());
+
+    // Step 7: Process active transfers under chosen policy and purge direct transactions
+    UUID operationId = UuidCreator.getTimeOrderedEpoch();
+    OffsetDateTime now = OffsetDateTime.now();
+    var outcome =
+        accountUsage.processSafeDeletionTransactions(
+            command.userId(), target.id(), target.name(), policy, operationId, now);
+    long totalPurgedCount = purgedSoftDeletedCount + outcome.purgedDirectTransactionsCount();
+
+    // Step 8: Record pending account source document cleanup before account deletion
+    AccountSourceCleanup cleanup = AccountSourceCleanup.pending(command.userId(), target.id());
+    sourceCleanups.save(cleanup);
+
+    // Step 9: Delete target account (triggers ON DELETE SET NULL / CASCADE)
+    accounts.deleteOwned(command.userId(), target.id());
+
+    // Step 10: Persist executed operation receipt for idempotency and status recovery
+    AccountDeletionOperationResult result =
+        new AccountDeletionOperationResult(
+            operationId,
+            target.id(),
+            policy,
+            outcome.convertedTransfersCount(),
+            outcome.deletedTransfersCount(),
+            totalPurgedCount,
+            outcome.affectedCounterpartAccountIds(),
+            now);
+    OffsetDateTime backupAckAt = Boolean.TRUE.equals(command.backupAcknowledged()) ? now : null;
+    OffsetDateTime backupSkipAt = Boolean.TRUE.equals(command.backupSkipped()) ? now : null;
+    String finalIdempotencyKey =
+        (command.idempotencyKey() != null && !command.idempotencyKey().isBlank())
+            ? command.idempotencyKey().trim()
+            : "del-" + operationId;
+    deletionOperations.save(
+        operationId,
+        command.userId(),
+        target.id(),
+        finalIdempotencyKey,
+        requestHash,
+        command.previewRevision(),
+        policy,
+        command.backupJobId(),
+        backupAckAt,
+        backupSkipAt,
+        result);
+
+    // Step 11: Publish async cleanup and report rebuild events
+    events.publishEvent(
+        new AccountSourceCleanupRequested(cleanup.id(), command.userId(), target.id()));
+    events.publishEvent(
+        new AccountDeletedReportRebuildEvent(
+            command.userId(), target.id(), outcome.affectedMonths()));
+
+    return result;
+  }
+
+  /**
+   * Computes a SHA-256 digest of the deletion request parameters to detect payload drift on
+   * idempotent replays.
+   */
+  private static String computeRequestHash(DeleteAccountWithPolicyCommand command) {
+    String raw =
+        command.accountId()
+            + "|"
+            + command.transferPolicy()
+            + "|"
+            + command.previewRevision()
+            + "|"
+            + (command.confirmationAccountName() != null
+                ? command.confirmationAccountName().trim()
+                : "")
+            + "|"
+            + command.backupJobId()
+            + "|"
+            + command.backupAcknowledged()
+            + "|"
+            + command.backupSkipped();
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      byte[] hash = digest.digest(raw.getBytes(StandardCharsets.UTF_8));
+      return HexFormat.of().formatHex(hash);
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 algorithm not available", e);
+    }
   }
 
   /** Applies balance fields without changing account metadata or identity. */

@@ -33,6 +33,7 @@ class ApiEndpointContractTest {
       Set.of(
           "GET /account-providers",
           "GET /accounts",
+          "GET /accounts/deletion-operations/{operationId}",
           "GET /accounts/{id}/deletion-preview",
           "GET /auth/me",
           "GET /banks/mufg/rule-templates",

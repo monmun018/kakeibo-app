@@ -37,6 +37,12 @@ public final class Transaction {
   private final OffsetDateTime createdAt;
   private final OffsetDateTime updatedAt;
   private final OffsetDateTime deletedAt;
+  private final String originKind;
+  private final UUID originAccountId;
+  private final String originAccountName;
+  private final String originTransferDirection;
+  private final UUID originOperationId;
+  private final OffsetDateTime originConvertedAt;
 
   /**
    * Creates normalized aggregate state after a factory or reconstitution operation has validated
@@ -59,6 +65,55 @@ public final class Transaction {
       OffsetDateTime createdAt,
       OffsetDateTime updatedAt,
       OffsetDateTime deletedAt) {
+    this(
+        id,
+        userId,
+        accountId,
+        toAccountId,
+        categoryId,
+        type,
+        money,
+        transactionDate,
+        counterpartyName,
+        note,
+        postingStatus,
+        userEdited,
+        idempotencyKey,
+        createdAt,
+        updatedAt,
+        deletedAt,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null);
+  }
+
+  /** Creates normalized aggregate state with origin metadata for converted deletion transfers. */
+  private Transaction(
+      UUID id,
+      UUID userId,
+      UUID accountId,
+      UUID toAccountId,
+      UUID categoryId,
+      TransactionType type,
+      Money money,
+      LocalDate transactionDate,
+      String counterpartyName,
+      String note,
+      PostingStatus postingStatus,
+      boolean userEdited,
+      String idempotencyKey,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt,
+      OffsetDateTime deletedAt,
+      String originKind,
+      UUID originAccountId,
+      String originAccountName,
+      String originTransferDirection,
+      UUID originOperationId,
+      OffsetDateTime originConvertedAt) {
     if (id == null || userId == null) {
       throw new IllegalArgumentException("transaction identity is required");
     }
@@ -100,6 +155,12 @@ public final class Transaction {
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
     this.deletedAt = deletedAt;
+    this.originKind = originKind;
+    this.originAccountId = originAccountId;
+    this.originAccountName = originAccountName;
+    this.originTransferDirection = originTransferDirection;
+    this.originOperationId = originOperationId;
+    this.originConvertedAt = originConvertedAt;
   }
 
   /**
@@ -239,6 +300,74 @@ public final class Transaction {
         categoryType,
         type,
         positiveMoney);
+    return reconstitute(
+        id,
+        userId,
+        accountId,
+        accountCurrency,
+        toAccountId,
+        toAccountCurrency,
+        categoryId,
+        categoryType,
+        type,
+        money,
+        transactionDate,
+        counterpartyName,
+        note,
+        postingStatus,
+        userEdited,
+        idempotencyKey,
+        createdAt,
+        updatedAt,
+        deletedAt,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null);
+  }
+
+  /**
+   * Reconstructs persisted state including origin provenance metadata for converted deletion
+   * transfers.
+   */
+  public static Transaction reconstitute(
+      UUID id,
+      UUID userId,
+      UUID accountId,
+      Currency accountCurrency,
+      UUID toAccountId,
+      Currency toAccountCurrency,
+      UUID categoryId,
+      CategoryType categoryType,
+      TransactionType type,
+      Money money,
+      LocalDate transactionDate,
+      String counterpartyName,
+      String note,
+      PostingStatus postingStatus,
+      boolean userEdited,
+      String idempotencyKey,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt,
+      OffsetDateTime deletedAt,
+      String originKind,
+      UUID originAccountId,
+      String originAccountName,
+      String originTransferDirection,
+      UUID originOperationId,
+      OffsetDateTime originConvertedAt) {
+    Money positiveMoney = requirePositive(money);
+    validateResolvedFacts(
+        accountId,
+        accountCurrency,
+        toAccountId,
+        toAccountCurrency,
+        categoryId,
+        categoryType,
+        type,
+        positiveMoney);
     return new Transaction(
         id,
         userId,
@@ -255,7 +384,55 @@ public final class Transaction {
         idempotencyKey,
         createdAt,
         updatedAt,
-        deletedAt);
+        deletedAt,
+        originKind,
+        originAccountId,
+        originAccountName,
+        originTransferDirection,
+        originOperationId,
+        originConvertedAt);
+  }
+
+  /**
+   * Converts a transfer involving a deleted account into a one-sided regular entry on the
+   * counterpart wallet, retaining provenance metadata and leaving the surviving account's net
+   * balance impact identical.
+   */
+  public Transaction convertToDeletionTransfer(
+      UUID survivingAccountId,
+      Currency survivingAccountCurrency,
+      TransactionType convertedType,
+      String deletedAccountName,
+      String transferDirection,
+      UUID operationId,
+      OffsetDateTime now) {
+    if (this.type != TransactionType.TRANSFER) {
+      throw new IllegalStateException(
+          "Only transfer transactions can be converted to deletion transfers");
+    }
+    return new Transaction(
+        this.id,
+        this.userId,
+        survivingAccountId,
+        null,
+        null,
+        convertedType,
+        this.money,
+        this.transactionDate,
+        this.counterpartyName,
+        this.note,
+        this.postingStatus,
+        this.userEdited,
+        this.idempotencyKey,
+        this.createdAt,
+        now,
+        null,
+        "account_deletion_transfer",
+        this.accountId.equals(survivingAccountId) ? this.toAccountId : this.accountId,
+        deletedAccountName,
+        transferDirection,
+        operationId,
+        now);
   }
 
   /**
@@ -432,6 +609,30 @@ public final class Transaction {
 
   public OffsetDateTime deletedAt() {
     return deletedAt;
+  }
+
+  public String originKind() {
+    return originKind;
+  }
+
+  public UUID originAccountId() {
+    return originAccountId;
+  }
+
+  public String originAccountName() {
+    return originAccountName;
+  }
+
+  public String originTransferDirection() {
+    return originTransferDirection;
+  }
+
+  public UUID originOperationId() {
+    return originOperationId;
+  }
+
+  public OffsetDateTime originConvertedAt() {
+    return originConvertedAt;
   }
 
   @Override
