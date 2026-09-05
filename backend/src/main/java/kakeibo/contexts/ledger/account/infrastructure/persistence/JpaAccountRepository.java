@@ -43,6 +43,12 @@ public class JpaAccountRepository implements AccountRepository {
 
   @Override
   @Transactional(readOnly = true)
+  public java.util.Optional<WalletAccount> findOwned(UUID userId, UUID accountId) {
+    return accounts.findByIdAndUserId(accountId, userId).map(WalletAccountMapper::toDomain);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public WalletAccount requireById(UUID accountId) {
     return WalletAccountMapper.toDomain(requireEntity(accountId));
   }

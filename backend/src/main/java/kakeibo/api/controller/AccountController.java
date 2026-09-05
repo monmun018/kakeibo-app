@@ -3,8 +3,10 @@ package kakeibo.api.controller;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
+import kakeibo.api.contract.accounts.AccountDtos.AccountDeletionPreviewResponse;
 import kakeibo.api.contract.accounts.AccountDtos.AccountResponse;
 import kakeibo.api.contract.accounts.AccountDtos.AdjustBalanceRequest;
+import kakeibo.api.contract.accounts.AccountDtos.AffectedWalletResponse;
 import kakeibo.api.contract.accounts.AccountDtos.CreateAccountRequest;
 import kakeibo.api.contract.accounts.AccountDtos.UpdateAccountRequest;
 import kakeibo.api.mapper.AccountTypeMapper;
@@ -14,6 +16,7 @@ import kakeibo.contexts.ledger.account.application.AccountCommandService.AdjustB
 import kakeibo.contexts.ledger.account.application.AccountCommandService.CreateAccountCommand;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.DeleteAccountCommand;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.UpdateAccountCommand;
+import kakeibo.contexts.ledger.account.application.AccountDeletionPreview;
 import kakeibo.contexts.ledger.account.application.AccountQueryService;
 import kakeibo.contexts.ledger.account.application.AccountQueryService.AccountResult;
 import kakeibo.contexts.ledger.account.application.AccountQueryService.ListAccountsQuery;
@@ -133,12 +136,53 @@ public class AccountController {
     return ResponseEntity.ok(toResponse(account));
   }
 
+  @GetMapping("/{id}/deletion-preview")
+  public ResponseEntity<AccountDeletionPreviewResponse> getDeletionPreview(
+      @AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
+    AccountDeletionPreview preview = accountQueries.getDeletionPreview(principal.id(), id);
+    return ResponseEntity.ok(toPreviewResponse(preview));
+  }
+
   @PostMapping("/{id}/delete")
   @MutationAction("accounts.delete")
   public ResponseEntity<Void> delete(
       @AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
     accountCommands.delete(new DeleteAccountCommand(principal.id(), id));
     return ResponseEntity.noContent().build();
+  }
+
+  private AccountDeletionPreviewResponse toPreviewResponse(AccountDeletionPreview preview) {
+    List<AffectedWalletResponse> affected =
+        preview.affectedWallets().stream()
+            .map(
+                w ->
+                    new AffectedWalletResponse(
+                        w.counterpartAccountId(),
+                        w.counterpartAccountName(),
+                        CurrencyMapper.toDto(w.currency()),
+                        w.currentBalance(),
+                        w.outgoingTransfersCount(),
+                        w.incomingTransfersCount(),
+                        w.preserveCounterpartSimulatedBalance(),
+                        w.deleteRelatedSimulatedBalance(),
+                        w.isArchived()))
+            .toList();
+
+    return new AccountDeletionPreviewResponse(
+        preview.accountId(),
+        preview.accountName(),
+        CurrencyMapper.toDto(preview.currency()),
+        preview.currentBalance(),
+        preview.activeTransactionsCount(),
+        preview.softDeletedTransactionsCount(),
+        preview.directTransactionsCount(),
+        preview.transfersCount(),
+        preview.bankImportRulesCount(),
+        preview.csvImportSessionsCount(),
+        affected,
+        preview.previewRevision(),
+        preview.eligiblePolicies(),
+        preview.blockers());
   }
 
   private AccountResponse toResponse(AccountResult account) {

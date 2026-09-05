@@ -3,7 +3,9 @@ package kakeibo.contexts.ledger.account.application;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
@@ -21,10 +23,18 @@ public class AccountQueryService {
   private static final String DEFAULT_COLOR = "#0ea5e9";
 
   private final AccountRepository accounts;
+  private final AccountDeletionFactsProvider deletionFacts;
 
-  /** Creates the account query boundary. */
+  /** Creates the account query boundary with default facts provider. */
   public AccountQueryService(AccountRepository accounts) {
+    this(accounts, null);
+  }
+
+  /** Creates the account query boundary with repository and deletion facts provider. */
+  public AccountQueryService(
+      AccountRepository accounts, AccountDeletionFactsProvider deletionFacts) {
     this.accounts = accounts;
+    this.deletionFacts = deletionFacts;
   }
 
   /** Returns account projections belonging to the queried user filtered by status. */
@@ -36,6 +46,91 @@ public class AccountQueryService {
             ? accounts.findByUserId(query.userId())
             : accounts.findByUserIdAndStatus(query.userId(), status);
     return walletAccounts.stream().map(AccountQueryService::toResult).toList();
+  }
+
+  /**
+   * Computes a safe deletion preview for an account, analyzing counterpart transfer impacts,
+   * dependent rule/session counts, and generating a concurrent mutation revision.
+   *
+   * @param userId user identifier owning the account
+   * @param accountId account identifier targeted for deletion
+   * @return detailed deletion preview analysis
+   */
+  @Transactional(readOnly = true)
+  public AccountDeletionPreview getDeletionPreview(UUID userId, UUID accountId) {
+    // Step 1: Require owned account aggregate
+    WalletAccount target = accounts.requireOwned(userId, accountId);
+
+    // Step 2: Retrieve aggregated transaction, rule, and session deletion facts
+    AccountDeletionFacts facts = deletionFacts.getFacts(userId, accountId);
+
+    // Step 3: Analyze affected counterpart wallets and simulate counterpart balance deltas
+    List<AccountDeletionPreview.AffectedWalletSummary> affectedWallets = new ArrayList<>();
+    if (facts.counterpartTransfers() != null) {
+      for (AccountDeletionFacts.CounterpartTransferFact tf : facts.counterpartTransfers()) {
+        Optional<WalletAccount> counterpartOpt =
+            accounts.findOwned(userId, tf.counterpartAccountId());
+        if (counterpartOpt.isPresent()) {
+          WalletAccount counterpart = counterpartOpt.get();
+          BigDecimal currentBalance = counterpart.currentBalance();
+          // Under PRESERVE_COUNTERPART: transfer delta is preserved as income/expense, so balance
+          // remains identical
+          BigDecimal preserveSimulated = currentBalance;
+          // Under DELETE_RELATED: outgoing transfers (A->B) were additions to B (reversed by
+          // subtraction),
+          // incoming transfers (B->A) were subtractions from B (reversed by addition)
+          BigDecimal deleteRelatedSimulated =
+              currentBalance.subtract(tf.outgoingAmount()).add(tf.incomingAmount());
+
+          affectedWallets.add(
+              new AccountDeletionPreview.AffectedWalletSummary(
+                  counterpart.id(),
+                  counterpart.name(),
+                  counterpart.currency(),
+                  currentBalance,
+                  tf.outgoingCount(),
+                  tf.incomingCount(),
+                  preserveSimulated,
+                  deleteRelatedSimulated,
+                  counterpart.isArchived()));
+        }
+      }
+    }
+
+    // Step 4: Determine eligible deletion policies based on transfer presence
+    List<String> eligiblePolicies =
+        facts.transfersCount() > 0
+            ? List.of("PRESERVE_COUNTERPART", "DELETE_RELATED")
+            : List.of("NONE");
+
+    // Step 5: Generate deterministic SHA-256 preview revision to guard against concurrent mutations
+    String previewRevision =
+        AccountDeletionPreview.calculateRevision(
+            target.id(),
+            target.currentBalance(),
+            facts.activeTransactionsCount(),
+            facts.softDeletedTransactionsCount(),
+            target.updatedAt(),
+            facts.latestTransactionUpdatedAt());
+
+    // Step 6: Assemble preview projection (blockers list is empty if account exists and is owned)
+    List<String> blockers = List.of();
+
+    return new AccountDeletionPreview(
+        target.id(),
+        target.name(),
+        target.currency(),
+        target.currentBalance(),
+        facts.activeTransactionsCount(),
+        facts.softDeletedTransactionsCount(),
+        facts.directTransactionsCount(),
+        facts.transfersCount(),
+        facts.bankImportRulesCount(),
+        facts.csvImportSessionsCount(),
+        affectedWallets,
+        previewRevision,
+        eligiblePolicies,
+        blockers);
   }
 
   /**

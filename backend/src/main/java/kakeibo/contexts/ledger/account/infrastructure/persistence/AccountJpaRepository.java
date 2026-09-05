@@ -6,6 +6,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 /** Provides Spring Data access to persisted account rows. */
 public interface AccountJpaRepository extends JpaRepository<AccountEntity, UUID> {
+  /** Returns account row by ID and user ID if present. */
+  java.util.Optional<AccountEntity> findByIdAndUserId(UUID id, UUID userId);
+
   /** Returns account rows owned by a user. */
   List<AccountEntity> findByUserId(UUID userId);
 

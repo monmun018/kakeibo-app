@@ -11,6 +11,9 @@ public interface AccountRepository {
   /** Loads an account only when it belongs to the supplied user. */
   WalletAccount requireOwned(UUID userId, UUID accountId);
 
+  /** Loads an account only when it belongs to the supplied user, returning empty if missing. */
+  java.util.Optional<WalletAccount> findOwned(UUID userId, UUID accountId);
+
   /** Loads an account by identity for trusted internal balance reconciliation. */
   WalletAccount requireById(UUID accountId);
 

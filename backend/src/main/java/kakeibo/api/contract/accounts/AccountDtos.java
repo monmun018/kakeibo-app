@@ -197,4 +197,33 @@ public class AccountDtos {
           null);
     }
   }
+
+  /** Response containing safe deletion preview, counterpart wallet impacts, and revision token. */
+  public record AccountDeletionPreviewResponse(
+      UUID accountId,
+      String accountName,
+      CurrencyDto currency,
+      BigDecimal currentBalance,
+      long activeTransactionsCount,
+      long softDeletedTransactionsCount,
+      long directTransactionsCount,
+      long transfersCount,
+      long bankImportRulesCount,
+      long csvImportSessionsCount,
+      java.util.List<AffectedWalletResponse> affectedWallets,
+      String previewRevision,
+      java.util.List<String> eligiblePolicies,
+      java.util.List<String> blockers) {}
+
+  /** Response detail of an affected counterpart wallet with simulated policy balances. */
+  public record AffectedWalletResponse(
+      UUID counterpartAccountId,
+      String counterpartAccountName,
+      CurrencyDto currency,
+      BigDecimal currentBalance,
+      int outgoingTransfersCount,
+      int incomingTransfersCount,
+      BigDecimal preserveCounterpartSimulatedBalance,
+      BigDecimal deleteRelatedSimulatedBalance,
+      boolean isArchived) {}
 }
