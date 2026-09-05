@@ -142,4 +142,14 @@ describe("production HTTPS deployment", () => {
     expect(observabilityEnvExample).toContain("GRAFANA_IMAGE=grafana/grafana:13.1.0");
     expect(grafanaService).toContain("127.0.0.1}:${GRAFANA_PORT:-3001}:3000");
   });
+
+  it("configures Mongo with safe credential-free default URI and explicit authentication parameters", () => {
+    const backendService = serviceBlock(compose, "backend");
+
+    expect(backendService).toContain("MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}");
+    expect(backendService).not.toMatch(/MONGODB_URI:.*\$\{MONGO_INITDB_ROOT_PASSWORD/);
+    expect(backendService).toContain("MONGODB_USER: ${MONGODB_USER:-${MONGO_INITDB_ROOT_USERNAME:-kakeibo}}");
+    expect(backendService).toContain("MONGODB_PASSWORD: ${MONGODB_PASSWORD:-${MONGO_INITDB_ROOT_PASSWORD}}");
+    expect(backendService).toContain("MONGODB_AUTH_SOURCE: ${MONGODB_AUTH_SOURCE:-admin}");
+  });
 });

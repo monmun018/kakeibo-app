@@ -10,6 +10,7 @@ export type RestoreSessionDtoStatus = (typeof RestoreSessionDtoStatus)[keyof typ
 export const RestoreSessionDtoStatus = {
   UPLOADED: "UPLOADED",
   VALIDATED: "VALIDATED",
+  CLEANUP_PENDING: "CLEANUP_PENDING",
   COMMITTED: "COMMITTED",
   FAILED: "FAILED",
   EXPIRED: "EXPIRED",

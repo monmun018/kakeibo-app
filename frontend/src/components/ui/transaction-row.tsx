@@ -9,6 +9,7 @@ type Props = {
   tone: TransactionTone;
   leading?: ReactNode;
   title: ReactNode;
+  badge?: ReactNode;
   subtitle?: ReactNode;
   amount: ReactNode;
   amountMeta?: ReactNode;
@@ -41,6 +42,7 @@ export function TransactionRow({
   tone,
   leading,
   title,
+  badge,
   subtitle,
   amount,
   amountMeta,
@@ -99,7 +101,10 @@ export function TransactionRow({
         </span>
       ) : null}
       <div className="min-w-0 flex-1">
-        <p className="title-sm truncate text-[var(--color-text-strong)]">{title}</p>
+        <div className="flex min-w-0 items-center gap-2">
+          <p className="title-sm min-w-0 truncate text-[var(--color-text-strong)]">{title}</p>
+          {badge}
+        </div>
         {subtitle ? (
           <p className="supporting-text mt-0.5 truncate text-[var(--color-text-muted)]">{subtitle}</p>
         ) : null}

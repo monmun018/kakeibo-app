@@ -1,11 +1,14 @@
 package kakeibo.contexts.ledger.transaction.application;
 
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.application.AccountBalanceUpdater;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
@@ -179,11 +182,156 @@ public class TransactionCommandService
             command.txnDate(),
             command.note(),
             now);
+
+    Optional<TransactionSource> sourceOpt = sources.find(current.id());
+    if (sourceOpt.isPresent()) {
+      TransactionSource src = sourceOpt.get();
+      if (src.providerCode() != null && src.sourceMode() != null && src.sourceMode() == 1) {
+        boolean fieldsChanged =
+            (command.txnDate() != null && !command.txnDate().equals(current.transactionDate()))
+                || (command.amount() != null
+                    && command.amount().compareTo(current.money().amount()) != 0)
+                || (command.currency() != null
+                    && !command.currency().equals(current.money().currency()))
+                || (command.entryType() != null && command.entryType() != current.type())
+                || (command.accountId() != null
+                    && !command.accountId().equals(current.accountId()));
+        if (fieldsChanged) {
+          if (!command.confirmSourceUnlock()) {
+            throw new IllegalArgumentException(
+                "SOURCE_FIELD_LOCKED: Bank-imported transaction fields are locked in STRICT mode. Confirm unlock to edit.");
+          }
+          sources.upsert(current.id(), src.withSourceMode((short) 2));
+        }
+      }
+    }
+
     Transaction saved = transactions.save(updated);
     balances.apply(current.balanceImpact().reverse(), now);
     balances.apply(saved.balanceImpact(), now);
     emitBudgetImpactOnUpdate(current, saved, now);
     return commandLog.record(command.userId(), "UPDATE_TRANSACTION", commandKey, saved.id(), now);
+  }
+
+  @Transactional
+  public UUID resetTransactionFromSource(
+      UUID userId,
+      UUID transactionId,
+      LocalDate rawDate,
+      BigDecimal rawAmount,
+      TransactionType baseType,
+      String rawCounterparty,
+      String rawDescription) {
+    return resetTransactionFromSource(
+        userId, transactionId, null, rawDate, rawAmount, baseType, rawCounterparty, rawDescription);
+  }
+
+  /**
+   * Restores source-controlled fields and optionally moves the transaction to its source account.
+   */
+  @Transactional
+  public UUID resetTransactionFromSource(
+      UUID userId,
+      UUID transactionId,
+      UUID sourceAccountId,
+      LocalDate rawDate,
+      BigDecimal rawAmount,
+      TransactionType baseType,
+      String rawCounterparty,
+      String rawDescription) {
+    Transaction current =
+        transactions
+            .findActive(userId, transactionId)
+            .orElseThrow(() -> new NotFoundException("Transaction not found"));
+    UUID restoredAccountId = sourceAccountId != null ? sourceAccountId : current.accountId();
+    WalletAccount account = accounts.requireOwned(userId, restoredAccountId);
+    OffsetDateTime now = OffsetDateTime.now(clock);
+
+    TransactionType targetType;
+    UUID targetToAccountId = null;
+    Currency targetToAccountCurrency = null;
+    UUID targetCategoryId = null;
+    CategoryType targetCategoryType = null;
+
+    if (baseType == TransactionType.INCOME) {
+      targetType = TransactionType.INCOME;
+      targetToAccountId = null;
+      targetToAccountCurrency = null;
+      if (current.categoryId() != null) {
+        Optional<Category> catOpt = categories.findOwned(userId, current.categoryId());
+        if (catOpt.isPresent() && catOpt.get().type() == CategoryType.INCOME) {
+          targetCategoryId = current.categoryId();
+          targetCategoryType = CategoryType.INCOME;
+        }
+      }
+    } else {
+      if (current.type() == TransactionType.TRANSFER
+          && current.toAccountId() != null
+          && !current.toAccountId().equals(restoredAccountId)) {
+        targetType = TransactionType.TRANSFER;
+        targetToAccountId = current.toAccountId();
+        WalletAccount targetAccount = accounts.requireOwned(userId, targetToAccountId);
+        if (targetAccount.currency() == account.currency()) {
+          targetToAccountCurrency = targetAccount.currency();
+          targetCategoryId = null;
+          targetCategoryType = null;
+        } else {
+          targetType = TransactionType.EXPENSE;
+          targetToAccountId = null;
+          targetToAccountCurrency = null;
+          if (current.categoryId() != null) {
+            Optional<Category> catOpt = categories.findOwned(userId, current.categoryId());
+            if (catOpt.isPresent() && catOpt.get().type() == CategoryType.EXPENSE) {
+              targetCategoryId = current.categoryId();
+              targetCategoryType = CategoryType.EXPENSE;
+            }
+          }
+        }
+      } else {
+        targetType = TransactionType.EXPENSE;
+        targetToAccountId = null;
+        targetToAccountCurrency = null;
+        if (current.categoryId() != null) {
+          Optional<Category> catOpt = categories.findOwned(userId, current.categoryId());
+          if (catOpt.isPresent() && catOpt.get().type() == CategoryType.EXPENSE) {
+            targetCategoryId = current.categoryId();
+            targetCategoryType = CategoryType.EXPENSE;
+          }
+        }
+      }
+    }
+
+    String preservedNote =
+        current.note() != null && !current.note().isBlank() ? current.note() : rawDescription;
+
+    Transaction updated =
+        current.update(
+            restoredAccountId,
+            account.currency(),
+            targetToAccountId,
+            targetToAccountCurrency,
+            targetCategoryId,
+            targetCategoryType,
+            targetType,
+            rawAmount,
+            account.currency(),
+            rawDate,
+            preservedNote,
+            now);
+    if (rawCounterparty != null) {
+      updated = updated.withCounterparty(rawCounterparty);
+    }
+    Transaction saved = transactions.save(updated);
+    balances.apply(current.balanceImpact().reverse(), now);
+    balances.apply(saved.balanceImpact(), now);
+    emitBudgetImpactOnUpdate(current, saved, now);
+
+    Optional<TransactionSource> sourceOpt = sources.find(saved.id());
+    if (sourceOpt.isPresent()) {
+      TransactionSource src = sourceOpt.get();
+      sources.upsert(saved.id(), src.withSourceMode((short) 1));
+    }
+    return saved.id();
   }
 
   /** {@inheritDoc} */

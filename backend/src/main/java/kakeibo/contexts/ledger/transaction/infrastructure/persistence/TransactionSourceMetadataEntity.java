@@ -64,4 +64,13 @@ public class TransactionSourceMetadataEntity {
 
   @Column(name = "last_seen_at", nullable = false)
   private OffsetDateTime lastSeenAt;
+
+  @Column(name = "provider_code")
+  private Short providerCode;
+
+  @Column(name = "source_document_ref", length = 64)
+  private String sourceDocumentRef;
+
+  @Column(name = "source_mode")
+  private Short sourceMode;
 }

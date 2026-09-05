@@ -6,8 +6,10 @@ import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "
 import {
   CalendarDays,
   ChartPie,
+  ChevronDown,
   CreditCard,
   FileStack,
+  Landmark,
   LayoutGrid,
   List,
   LogOut,
@@ -183,6 +185,7 @@ function NavIcon({
   if (icon === "profile") return <UserRound className={cls} aria-hidden="true" strokeWidth={1.9} />;
   if (icon === "importPdf") return <FileStack className={cls} aria-hidden="true" strokeWidth={1.9} />;
   if (icon === "receiptOcr") return <ScanSearch className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  if (icon === "bank") return <Landmark className={cls} aria-hidden="true" strokeWidth={1.9} />;
   return <Wrench className={cls} aria-hidden="true" strokeWidth={1.9} />;
 }
 
@@ -197,7 +200,84 @@ function SidebarNavItem({
   collapsed: boolean;
   label: string;
 }) {
+  const { t } = useI18n();
   const active = isNavItemActive(pathname, item);
+  const hasChildren = Boolean(item.children && item.children.length > 0);
+  const [open, setOpen] = useState(() => active);
+
+  useEffect(() => {
+    if (active) {
+      setOpen(true);
+    }
+  }, [active]);
+
+  if (hasChildren && !collapsed) {
+    return (
+      <div className="flex flex-col">
+        <div className="flex items-center">
+          <Link
+            href={item.href}
+            onClick={() => setOpen(true)}
+            className={`app-sidebar-link relative z-10 flex-1 ${active ? "app-sidebar-link-active" : ""}`}
+            aria-current={active ? "page" : undefined}
+            title={label}
+          >
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center">
+              <NavIcon icon={item.icon} active={active} className="h-[18px] w-[18px]" />
+            </span>
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setOpen((prev) => !prev);
+              }}
+              className="ml-auto inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[rgba(0,0,0,0.05)] hover:text-[var(--color-text-strong)] dark:hover:bg-[rgba(255,255,255,0.08)]"
+              aria-label={open ? "Collapse submenu" : "Expand submenu"}
+            >
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? "rotate-0" : "-rotate-90"}`}
+              />
+            </button>
+          </Link>
+        </div>
+
+        {open && item.children ? (
+          <div className="mt-1 space-y-1 pl-7">
+            {item.children.map((child) => {
+              const childActive =
+                pathname === child.href ||
+                (child.startsWith ? pathname.startsWith(child.startsWith) : false) ||
+                (child.matchPaths ? child.matchPaths.some((p) => pathname === p || pathname.startsWith(`${p}/`)) : false);
+              const childLabel = t(child.labelKey);
+
+              return (
+                <Link
+                  key={child.id}
+                  href={child.href}
+                  className={`flex items-center gap-2.5 rounded-[12px] px-3 py-2 text-[13.5px] font-medium transition-[background-color,color] ${
+                    childActive
+                      ? "bg-[rgba(218,244,235,0.78)] text-[var(--brand-strong)] font-semibold dark:bg-[rgba(44,184,150,0.18)] dark:text-[var(--color-primary-700)]"
+                      : "text-[var(--color-text-muted)] hover:bg-[rgba(218,244,235,0.4)] hover:text-[var(--color-text-strong)] dark:hover:bg-[rgba(255,255,255,0.05)]"
+                  }`}
+                  aria-current={childActive ? "page" : undefined}
+                  title={childLabel}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${
+                      childActive ? "bg-[var(--brand-strong)]" : "bg-[var(--color-text-muted)] opacity-50"
+                    }`}
+                  />
+                  <span className="truncate">{childLabel}</span>
+                </Link>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <Link

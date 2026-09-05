@@ -43,6 +43,15 @@ public class JpaTransactionSourceRepository implements TransactionSourceReposito
     return sources.findByTransactionId(transactionId).map(this::toDomain);
   }
 
+  /** {@inheritDoc} */
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<UUID> findTransactionIdBySourceDocumentRef(String sourceDocumentRef) {
+    return sources
+        .findFirstBySourceDocumentRef(sourceDocumentRef)
+        .map(entity -> entity.getTransaction().getId());
+  }
+
   /** Copies source-only facts without modifying transaction aggregate persistence. */
   private void copy(TransactionSource source, TransactionSourceMetadataEntity entity) {
     entity.setSourceType(source.sourceType());
@@ -57,6 +66,9 @@ public class JpaTransactionSourceRepository implements TransactionSourceReposito
     entity.setRawPayloadJson(source.rawPayloadJson());
     entity.setFirstSeenAt(source.firstSeenAt());
     entity.setLastSeenAt(source.lastSeenAt());
+    entity.setProviderCode(source.providerCode());
+    entity.setSourceDocumentRef(source.sourceDocumentRef());
+    entity.setSourceMode(source.sourceMode());
   }
 
   /** Maps one source row without leaking its JPA relationship into the domain value. */
@@ -73,6 +85,9 @@ public class JpaTransactionSourceRepository implements TransactionSourceReposito
         entity.getDedupeKey(),
         entity.getRawPayloadJson(),
         entity.getFirstSeenAt(),
-        entity.getLastSeenAt());
+        entity.getLastSeenAt(),
+        entity.getProviderCode(),
+        entity.getSourceDocumentRef(),
+        entity.getSourceMode());
   }
 }

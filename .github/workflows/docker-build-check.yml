@@ -273,6 +273,7 @@ jobs:
           GRAFANA_ADMIN_PASSWORD: dummy
           GRAFANA_ROOT_URL: http://192.168.1.9:3001/
           JWT_SECRET: dummy
+          MONGO_INITDB_ROOT_PASSWORD: dummy
           PUBLIC_HOST: 192.0.2.10
           RECEIPT_OCR_IMAGE_ADAPTER_URL: http://example.invalid
         run: |

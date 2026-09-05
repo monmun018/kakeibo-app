@@ -39,6 +39,14 @@ export function AccountCard({ account, onEdit, onDelete }: Props) {
                 <span className="capitalize">{account.type}</span>
                 <span>·</span>
                 <span>{account.currency}</span>
+                {account.providerCode === 101 ? (
+                  <>
+                    <span>·</span>
+                    <span className="inline-flex items-center rounded bg-red-100 px-1.5 py-0.2 text-[10px] font-bold text-red-700">
+                      MUFG
+                    </span>
+                  </>
+                ) : null}
               </span>
             </div>
           </div>

@@ -19,7 +19,37 @@ public record WalletAccount(
     LocalDate startingBalanceAt,
     BigDecimal currentBalance,
     OffsetDateTime createdAt,
-    OffsetDateTime updatedAt) {
+    OffsetDateTime updatedAt,
+    AccountProvider provider) {
+
+  public WalletAccount(
+      UUID id,
+      UUID userId,
+      String name,
+      AccountType type,
+      Currency currency,
+      String icon,
+      String color,
+      BigDecimal startingBalance,
+      LocalDate startingBalanceAt,
+      BigDecimal currentBalance,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt) {
+    this(
+        id,
+        userId,
+        name,
+        type,
+        currency,
+        icon,
+        color,
+        startingBalance,
+        startingBalanceAt,
+        currentBalance,
+        createdAt,
+        updatedAt,
+        null);
+  }
 
   public WalletAccount {
     if (userId == null) {
@@ -33,6 +63,15 @@ public record WalletAccount(
     }
     if (currency == null) {
       throw new IllegalArgumentException("wallet currency is required");
+    }
+    if (provider != null && !provider.supports(type, currency)) {
+      throw new IllegalArgumentException(
+          "Provider "
+              + provider.name()
+              + " does not support account type "
+              + type.value()
+              + " and currency "
+              + currency.code());
     }
   }
 
@@ -65,6 +104,18 @@ public record WalletAccount(
       String nextIcon,
       String nextColor,
       OffsetDateTime nextUpdatedAt) {
+    return withMetadata(
+        nextName, nextType, nextCurrency, nextIcon, nextColor, nextUpdatedAt, this.provider);
+  }
+
+  public WalletAccount withMetadata(
+      String nextName,
+      AccountType nextType,
+      Currency nextCurrency,
+      String nextIcon,
+      String nextColor,
+      OffsetDateTime nextUpdatedAt,
+      AccountProvider nextProvider) {
     return new WalletAccount(
         id,
         userId,
@@ -77,6 +128,7 @@ public record WalletAccount(
         startingBalanceAt,
         currentBalance,
         createdAt,
-        nextUpdatedAt != null ? nextUpdatedAt : updatedAt);
+        nextUpdatedAt != null ? nextUpdatedAt : updatedAt,
+        nextProvider);
   }
 }

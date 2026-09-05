@@ -1,7 +1,8 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import { Fragment, FormEvent, useMemo, useState } from "react";
+import { Fragment, FormEvent, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Plus, Check } from "lucide-react";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -22,6 +23,16 @@ import {
 } from "./queries";
 
 const CURRENCY_OPTIONS = ["VND", "JPY", "USD"] as const;
+
+const PROVIDER_OPTIONS = [
+  { value: "", label: "なし (標準)" },
+  { value: "101", label: "三菱UFJ銀行 (MUFG)" },
+  { value: "102", label: "三井住友銀行 (SMBC)" },
+  { value: "103", label: "みずほ銀行 (Mizuho)" },
+  { value: "201", label: "Suica" },
+  { value: "202", label: "PayPay" },
+  { value: "301", label: "Paidy" },
+] as const;
 
 const ACCOUNT_COLORS = [
   "#ef4444",
@@ -45,6 +56,8 @@ export function AccountsScreen() {
   const updateAccountMutation = useUpdateAccountMutation();
   const deleteAccountMutation = useDeleteAccountMutation();
 
+  const searchParams = useSearchParams();
+
   const [activeFilter, setActiveFilter] = useState<"all" | "cash" | "bank" | "card" | "ewallet">("all");
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
@@ -56,6 +69,7 @@ export function AccountsScreen() {
     startingBalance: string;
     icon: string;
     color: string;
+    providerCode?: number | null;
   }>({
     name: "",
     type: "cash",
@@ -63,7 +77,46 @@ export function AccountsScreen() {
     startingBalance: "0",
     icon: "wallet",
     color: `var(--color-primary-500)`,
+    providerCode: null,
   });
+
+  useEffect(() => {
+    if (!searchParams) return;
+    const shouldCreate =
+      searchParams.get("create") === "1" ||
+      searchParams.get("create") === "true" ||
+      Boolean(searchParams.get("providerCode")) ||
+      Boolean(searchParams.get("provider"));
+
+    if (shouldCreate) {
+      const rawProvider = searchParams.get("providerCode") || searchParams.get("provider");
+      let providerCode: number | null = null;
+      if (rawProvider) {
+        if (rawProvider.toLowerCase() === "mufg" || rawProvider === "101") {
+          providerCode = 101;
+        } else if (!Number.isNaN(Number(rawProvider))) {
+          providerCode = Number(rawProvider);
+        }
+      }
+
+      const defaultName = searchParams.get("name") || (providerCode === 101 ? "三菱UFJ銀行" : "");
+      const defaultType = (searchParams.get("type") as AccountType) || (providerCode === 101 ? "bank" : "cash");
+      const defaultCurrency = searchParams.get("currency") || (providerCode === 101 ? "JPY" : "VND");
+
+      setEditing(null);
+      setForm({
+        name: defaultName,
+        type: defaultType,
+        currency: defaultCurrency,
+        startingBalance: "0",
+        icon: providerCode === 101 ? "landmark" : "wallet",
+        color: providerCode === 101 ? "#ef4444" : `var(--color-primary-500)`,
+        providerCode,
+      });
+      setError(null);
+      setShowModal(true);
+    }
+  }, [searchParams]);
 
   const submitting = createAccountMutation.isPending || updateAccountMutation.isPending;
 
@@ -76,6 +129,7 @@ export function AccountsScreen() {
       startingBalance: "0",
       icon: "wallet",
       color: `var(--color-primary-500)`,
+      providerCode: null,
     });
     setError(null);
     setShowModal(true);
@@ -90,6 +144,7 @@ export function AccountsScreen() {
       startingBalance: account.startingBalance !== undefined ? String(account.startingBalance) : "0",
       icon: account.icon || "wallet",
       color: account.color || `var(--color-primary-500)`,
+      providerCode: account.providerCode ?? null,
     });
     setError(null);
     setShowModal(true);
@@ -111,6 +166,7 @@ export function AccountsScreen() {
       startingBalance: Number(form.startingBalance || 0),
       icon: form.icon.trim() || "wallet",
       color: form.color.trim() || `var(--color-primary-500)`,
+      providerCode: form.providerCode ? Number(form.providerCode) : null,
     };
     if (!body.name) {
       setError(t("accountsPage.errors.nameRequired"));
@@ -302,6 +358,33 @@ export function AccountsScreen() {
                         <option value="bank">{t("accountsPage.filters.bank")}</option>
                         <option value="card">{t("accountsPage.filters.card")}</option>
                         <option value="ewallet">{t("accountsPage.filters.ewallet")}</option>
+                      </select>
+                    </label>
+
+                    <label className="block space-y-2">
+                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                        連携プロバイダー
+                      </span>
+                      <select
+                        aria-label="連携プロバイダー"
+                        value={form.providerCode ? String(form.providerCode) : ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const code = val ? Number(val) : null;
+                          setForm((f) => ({
+                            ...f,
+                            providerCode: code,
+                            ...(code === 101 && !f.name ? { name: "三菱UFJ銀行" } : {}),
+                            ...(code === 101 ? { type: "bank", currency: "JPY" } : {}),
+                          }));
+                        }}
+                        className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+                      >
+                        {PROVIDER_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
                       </select>
                     </label>
 

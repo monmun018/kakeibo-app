@@ -103,6 +103,14 @@ export default function ToolsLandingPage() {
           icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
         />
         <EntryCard
+          title="三菱UFJ銀行（MUFG）明細インポート"
+          description="MUFG DirectのCSV明細を直接読み込み、二重取込防止と自動ルール判定（給与、Suica、PayPay等）でスマートに反映します。"
+          href="/banks"
+          label="MUFGインポート"
+          secondary={{ href: "/banks/mufg/rules", label: "ルール設定" }}
+          icon={<FileStack className="h-5 w-5 text-[var(--color-primary-700)]" aria-hidden="true" />}
+        />
+        <EntryCard
           title="Sao lưu & Phục hồi"
           description="Đóng gói toàn bộ tài khoản, danh mục, giao dịch và ngân sách thành file JSON ZIP, hoặc khôi phục dữ liệu."
           href="/tools/backup"

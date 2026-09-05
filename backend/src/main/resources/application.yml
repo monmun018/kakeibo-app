@@ -60,6 +60,18 @@ app:
     oauth-client-secret: ${MAIL_IMPORT_OAUTH_CLIENT_SECRET:}
     oauth-refresh-token: ${MAIL_IMPORT_OAUTH_REFRESH_TOKEN:}
     verification-allowed-hosts: ${MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS:mail.google.com,mail-settings.google.com,accounts.google.com}
+  bank-imports:
+    mongo:
+      uri: ${MONGODB_URI:mongodb://localhost:27017}
+      database: ${MONGODB_DATABASE:kakeibo}
+      username: ${MONGODB_USER:}
+      password: ${MONGODB_PASSWORD:}
+      auth-source: ${MONGODB_AUTH_SOURCE:admin}
+      connect-timeout-ms: ${MONGODB_CONNECT_TIMEOUT:5000}
+      socket-timeout-ms: ${MONGODB_SOCKET_TIMEOUT:10000}
+      reservation-lease-seconds: ${BANK_SOURCE_RESERVATION_LEASE_SECONDS:300}
+      reconciliation-batch-size: ${BANK_SOURCE_RECONCILIATION_BATCH_SIZE:100}
+      reconciliation-delay-ms: ${BANK_SOURCE_RECONCILIATION_DELAY_MS:60000}
   notifications:
     retention-days: ${NOTIFICATION_RETENTION_DAYS:90}
     cleanup-cron: ${NOTIFICATION_CLEANUP_CRON:0 15 3 * * *}

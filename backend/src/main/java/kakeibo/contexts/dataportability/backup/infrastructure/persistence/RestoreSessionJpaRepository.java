@@ -15,6 +15,20 @@ public interface RestoreSessionJpaRepository extends JpaRepository<RestoreSessio
 
   @Query(
       value =
+          "SELECT * FROM restore_sessions WHERE status = 'CLEANUP_PENDING' ORDER BY created_at ASC"
+              + " LIMIT :limit",
+      nativeQuery = true)
+  List<RestoreSessionEntity> findCleanupPendingSessions(@Param("limit") int limit);
+
+  @Query(
+      value =
+          "SELECT EXISTS(SELECT 1 FROM restore_sessions WHERE user_id = :userId"
+              + " AND status = 'CLEANUP_PENDING')",
+      nativeQuery = true)
+  boolean existsCleanupPendingByUserId(@Param("userId") UUID userId);
+
+  @Query(
+      value =
           "SELECT * FROM restore_sessions WHERE user_id = :userId ORDER BY created_at DESC"
               + " LIMIT :limit",
       nativeQuery = true)
@@ -23,8 +37,9 @@ public interface RestoreSessionJpaRepository extends JpaRepository<RestoreSessio
 
   @Query(
       value =
-          "SELECT * FROM restore_sessions WHERE (status != 'EXPIRED' OR file_path IS NOT NULL) AND"
-              + " expires_at <= :now ORDER BY expires_at ASC LIMIT :limit",
+          "SELECT * FROM restore_sessions WHERE status != 'CLEANUP_PENDING' AND"
+              + " (status != 'EXPIRED' OR file_path IS NOT NULL) AND expires_at <= :now"
+              + " ORDER BY expires_at ASC LIMIT :limit",
       nativeQuery = true)
   List<RestoreSessionEntity> findExpiredSessions(
       @Param("now") OffsetDateTime now, @Param("limit") int limit);

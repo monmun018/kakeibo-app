@@ -174,6 +174,53 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
   if (path[0] === "notifications" && path.length === 3 && isId(path[1]) && path[2] === "dismiss")
     return normalizedMethod === "POST";
 
+  if (exact(path, "account-providers")) return normalizedMethod === "GET";
+
+  if (
+    path[0] === "transactions" &&
+    path.length === 3 &&
+    isId(path[1]) &&
+    path[2] === "reset-from-source"
+  )
+    return normalizedMethod === "POST";
+
+  if (exact(path, "banks", "mufg", "setup")) return normalizedMethod === "GET";
+  if (
+    exact(path, "banks", "mufg", "imports", "preview") ||
+    exact(path, "banks", "mufg", "imports", "commit") ||
+    exact(path, "banks", "mufg", "imports", "reset")
+  )
+    return normalizedMethod === "POST";
+  if (exact(path, "banks", "mufg", "rules"))
+    return normalizedMethod === "GET" || normalizedMethod === "POST";
+  if (
+    path[0] === "banks" &&
+    path[1] === "mufg" &&
+    path[2] === "rules" &&
+    path.length === 4 &&
+    isId(path[3])
+  )
+    return normalizedMethod === "PATCH";
+  if (
+    path[0] === "banks" &&
+    path[1] === "mufg" &&
+    path[2] === "rules" &&
+    path.length === 5 &&
+    isId(path[3]) &&
+    path[4] === "delete"
+  )
+    return normalizedMethod === "POST";
+  if (exact(path, "banks", "mufg", "rule-templates")) return normalizedMethod === "GET";
+  if (
+    path[0] === "banks" &&
+    path[1] === "mufg" &&
+    path[2] === "rule-templates" &&
+    path.length === 5 &&
+    isId(path[3]) &&
+    path[4] === "enable"
+  )
+    return normalizedMethod === "POST";
+
   return false;
 }
 
@@ -181,6 +228,7 @@ export type MutationContentType = "json" | "multipart";
 
 export function mutationContentType(path: readonly string[]): MutationContentType {
   if (exact(path, "transactions", "import", "pdf", "preview")) return "multipart";
+  if (exact(path, "banks", "mufg", "imports", "preview")) return "multipart";
   if (exact(path, "import", "csv", "upload")) return "multipart";
   if (exact(path, "restore", "upload")) return "multipart";
   if (path[0] === "receipts" && path.length === 3 && isId(path[1]) && path[2] === "binary")

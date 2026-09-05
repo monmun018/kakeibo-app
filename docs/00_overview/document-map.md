@@ -21,6 +21,7 @@
 - [Receipt OCR](../10_product/workflows/receipt-ocr.md)
 - [Roadmap và phạm vi tương lai](../10_product/roadmap/roadmap-and-future-scope.md)
 - [Đề xuất redesign Receipt OCR](../10_product/roadmap/receipt-ocr-redesign-proposal.md)
+- [Thiết kế UI/UX ngân hàng liên kết](../10_product/proposals/bank-integration-ui-ux-design.md)
 
 ### Kỹ thuật và kiến trúc
 

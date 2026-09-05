@@ -6,7 +6,10 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory;
+import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
+import kakeibo.contexts.ledger.account.domain.AccountSourceCleanup;
+import kakeibo.contexts.ledger.account.domain.AccountSourceCleanupRepository;
 import kakeibo.contexts.ledger.account.domain.AccountType;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
 import kakeibo.contexts.ledger.transaction.application.RecordEntryCommand;
@@ -15,6 +18,7 @@ import kakeibo.contexts.ledger.transaction.application.TransactionQueryRepositor
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.Currency;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,22 +33,28 @@ public class AccountCommandService {
   private final AccountUsage accountUsage;
   private final TransactionCommands transactionCommands;
   private final TransactionQueryRepository transactionQueries;
+  private final AccountSourceCleanupRepository sourceCleanups;
+  private final ApplicationEventPublisher events;
 
   /**
-   * Creates the account mutation boundary with the dependencies needed for ownership and balance
-   * effects.
+   * Creates the account mutation boundary with the dependencies needed for ownership, balance
+   * effects, and durable cleanup coordination.
    */
   public AccountCommandService(
       IdentityUserDirectory users,
       AccountRepository accounts,
       AccountUsage accountUsage,
       TransactionCommands transactionCommands,
-      TransactionQueryRepository transactionQueries) {
+      TransactionQueryRepository transactionQueries,
+      AccountSourceCleanupRepository sourceCleanups,
+      ApplicationEventPublisher events) {
     this.users = users;
     this.accounts = accounts;
     this.accountUsage = accountUsage;
     this.transactionCommands = transactionCommands;
     this.transactionQueries = transactionQueries;
+    this.sourceCleanups = sourceCleanups;
+    this.events = events;
   }
 
   /** Creates an account for an existing user and applies the requested opening balance. */
@@ -68,7 +78,8 @@ public class AccountCommandService {
                 LocalDate.now(),
                 BigDecimal.ZERO,
                 now,
-                now));
+                now,
+                command.provider()));
     if (openingBalance.signum() != 0) {
       accounts.save(withBalance(account, openingBalance, openingBalance, now));
     }
@@ -82,6 +93,8 @@ public class AccountCommandService {
     Currency requestedCurrency =
         command.currency() != null ? command.currency() : current.currency();
     AccountType requestedType = command.type() != null ? command.type() : current.type();
+    AccountProvider requestedProvider =
+        command.providerSpecified() ? command.provider() : current.provider();
     current.assertCurrencyCanChangeTo(
         requestedCurrency, accountUsage.hasTransactions(command.userId(), command.accountId()));
 
@@ -94,7 +107,8 @@ public class AccountCommandService {
             command.color() != null
                 ? defaultIfBlank(command.color(), DEFAULT_COLOR)
                 : current.color(),
-            OffsetDateTime.now());
+            OffsetDateTime.now(),
+            requestedProvider);
     accounts.save(updated);
 
     if (command.startingBalance() != null) {
@@ -150,9 +164,18 @@ public class AccountCommandService {
       throw new AccountHasTransactionsException();
     }
 
-    // Step 3: Delete the account and let database cascade cleanup dependent entities (import
+    // Step 3: Record pending account source document cleanup before account deletion
+    AccountSourceCleanup cleanup =
+        AccountSourceCleanup.pending(command.userId(), command.accountId());
+    sourceCleanups.save(cleanup);
+
+    // Step 4: Delete the account and let database cascade cleanup dependent entities (import
     // sessions)
     accounts.deleteOwned(command.userId(), command.accountId());
+
+    // Step 5: Publish event for durable post-commit cleanup of raw source documents
+    events.publishEvent(
+        new AccountSourceCleanupRequested(cleanup.id(), command.userId(), command.accountId()));
   }
 
   /** Applies balance fields without changing account metadata or identity. */
@@ -173,7 +196,8 @@ public class AccountCommandService {
         account.startingBalanceAt() != null ? account.startingBalanceAt() : LocalDate.now(),
         currentBalance,
         account.createdAt(),
-        updatedAt);
+        updatedAt,
+        account.provider());
   }
 
   /** Records the delta required to reach a target balance, unless no adjustment is needed. */
@@ -212,7 +236,20 @@ public class AccountCommandService {
       Currency currency,
       String icon,
       String color,
-      BigDecimal startingBalance) {}
+      BigDecimal startingBalance,
+      AccountProvider provider) {
+
+    public CreateAccountCommand(
+        UUID userId,
+        String name,
+        AccountType type,
+        Currency currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance) {
+      this(userId, name, type, currency, icon, color, startingBalance, null);
+    }
+  }
 
   /** Describes mutable account fields and an optional starting-balance target. */
   public record UpdateAccountCommand(
@@ -223,7 +260,35 @@ public class AccountCommandService {
       Currency currency,
       String icon,
       String color,
-      BigDecimal startingBalance) {}
+      BigDecimal startingBalance,
+      AccountProvider provider,
+      boolean providerSpecified) {
+
+    public UpdateAccountCommand(
+        UUID userId,
+        UUID accountId,
+        String name,
+        AccountType type,
+        Currency currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance,
+        AccountProvider provider) {
+      this(userId, accountId, name, type, currency, icon, color, startingBalance, provider, false);
+    }
+
+    public UpdateAccountCommand(
+        UUID userId,
+        UUID accountId,
+        String name,
+        AccountType type,
+        Currency currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance) {
+      this(userId, accountId, name, type, currency, icon, color, startingBalance, null, false);
+    }
+  }
 
   /** Describes a request to reconcile one account to a target balance. */
   public record AdjustBalanceCommand(
@@ -234,4 +299,7 @@ public class AccountCommandService {
 
   /** Identifies an owned account to delete. */
   public record DeleteAccountCommand(UUID userId, UUID accountId) {}
+
+  /** Requests post-commit cleanup of raw source documents for a permanently deleted account. */
+  public record AccountSourceCleanupRequested(UUID cleanupId, UUID userId, UUID accountId) {}
 }

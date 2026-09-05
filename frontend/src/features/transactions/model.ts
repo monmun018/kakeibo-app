@@ -1,5 +1,12 @@
 export type TransactionType = "income" | "expense" | "transfer";
 
+export type TransactionSourceSummary = {
+  providerCode?: number | null;
+  providerKey?: string | null;
+  mode?: "STRICT" | "FLEXIBLE" | null;
+  resetAvailable?: boolean | null;
+};
+
 export type Transaction = {
   transactionId: string;
   type: TransactionType;
@@ -12,6 +19,7 @@ export type Transaction = {
   counterpartyName?: string;
   note?: string;
   postingStatus?: string;
+  source?: TransactionSourceSummary | null;
 };
 
 export type TransactionPage = {
@@ -42,6 +50,7 @@ export type TransactionMutationInput = {
   currency?: string | null;
   txnDate?: string | null;
   note?: string | null;
+  confirmSourceUnlock?: boolean;
 };
 
 export type TransactionMutationResult = {

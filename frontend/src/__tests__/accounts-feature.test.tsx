@@ -20,8 +20,11 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+let mockSearchParams = new URLSearchParams();
+
 vi.mock("next/navigation", () => ({
   usePathname: () => "/accounts",
+  useSearchParams: () => mockSearchParams,
   useRouter: () => ({
     replace: vi.fn(),
     refresh: vi.fn(),
@@ -330,5 +333,60 @@ describe("AccountsScreen with React Query & Top Header Slot", () => {
     await waitFor(() => {
       expect(screen.getByText(/Unable to complete the request|Failed to load accounts/i)).toBeInTheDocument();
     });
+  });
+
+  it("supports prefilled account provisioning flow from query params and submits providerCode", async () => {
+    mockSearchParams = new URLSearchParams("create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行");
+    let createdPayload: any = null;
+
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+
+      if (url.includes("/api/bff/accounts") && method === "POST") {
+        createdPayload = JSON.parse(String(init?.body || "{}"));
+        const created = {
+          id: "acc-mufg-1",
+          ...createdPayload,
+          startingBalance: createdPayload.startingBalance,
+          currentBalance: createdPayload.startingBalance,
+        };
+        return new Response(JSON.stringify(created), { status: 200 });
+      }
+
+      if (url.includes("/api/bff/accounts") && method === "GET") {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAccountsScreen();
+
+    // Modal should automatically open with prefilled fields
+    await screen.findByRole("heading", { name: /new account/i });
+
+    const nameInput = screen.getByLabelText(/^name$/i) as HTMLInputElement;
+    expect(nameInput.value).toBe("三菱UFJ銀行");
+
+    const providerSelect = screen.getByLabelText("連携プロバイダー") as HTMLSelectElement;
+    expect(providerSelect.value).toBe("101");
+
+    const submitBtn = screen.getByRole("button", { name: /create account/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(createdPayload).toEqual(
+        expect.objectContaining({
+          name: "三菱UFJ銀行",
+          type: "bank",
+          currency: "JPY",
+          providerCode: 101,
+        }),
+      );
+    });
+
+    mockSearchParams = new URLSearchParams();
   });
 });

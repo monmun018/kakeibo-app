@@ -36,13 +36,15 @@ import { parseDateKey, shiftDateKey, toDateInputValue } from "../../lib/date-uti
 import { createTransactionFormSchema } from "../../lib/form-schemas";
 import { type AccountOption, useAccounts } from "../accounts";
 import { type CategoryOption, useCategories } from "../categories";
+import { updateTransactionWithSourceUnlock } from "./source-unlock";
+import { TransactionSourceBadge } from "./components/TransactionSourceBadge";
 import {
   useCreateTransactionMutation,
   useDeleteTransactionMutation,
   useTransactions,
   useUpdateTransactionMutation,
 } from "./queries";
-import type { Transaction, TransactionListQuery, TransactionType } from "./model";
+import type { Transaction, TransactionListQuery, TransactionMutationInput, TransactionType } from "./model";
 
 const EMPTY_ACCOUNTS: AccountOption[] = [];
 const EMPTY_CATEGORIES: CategoryOption[] = [];
@@ -308,6 +310,16 @@ export function TransactionsScreen() {
 
   const submitting = createMutation.isPending || updateMutation.isPending;
 
+  const updateWithSourceUnlock = (
+    transactionId: string,
+    data: TransactionMutationInput,
+  ): Promise<unknown> =>
+    updateTransactionWithSourceUnlock(
+      (nextData) => updateMutation.mutateAsync({ transactionId, data: nextData }),
+      data,
+      (message) => window.confirm(message),
+    );
+
   const dateRange = useMemo(() => {
     if (activeFilterChoice === "1m") {
       return { from: shiftDateKey(currentDateInput(), -30), to: currentDateInput() };
@@ -521,9 +533,7 @@ export function TransactionsScreen() {
       if (!account) throw new Error(t("transactions.errors.accountCurrencyMissing"));
 
       // Step 3: Update through the shared mutation, which invalidates every transaction consumer.
-      await updateMutation.mutateAsync({
-        transactionId: editing.transactionId,
-        data: {
+      await updateWithSourceUnlock(editing.transactionId, {
           commandKey: generateCommandKey("update"),
           type: editForm.type,
           accountId: editForm.accountId,
@@ -533,7 +543,6 @@ export function TransactionsScreen() {
           amount: Number(editForm.amount),
           txnDate: editForm.txnDate,
           note: editForm.note || null,
-        },
       });
 
       // Step 4: Keep the panel open and return to the current filtered collection.
@@ -596,10 +605,7 @@ export function TransactionsScreen() {
           note: form.note || null,
         };
         if (editing) {
-          await updateMutation.mutateAsync({
-            transactionId: editing.transactionId,
-            data: payload,
-          });
+          await updateWithSourceUnlock(editing.transactionId, payload);
         } else {
           await createMutation.mutateAsync(payload);
         }
@@ -616,10 +622,7 @@ export function TransactionsScreen() {
           note: form.note || null,
         };
         if (editing) {
-          await updateMutation.mutateAsync({
-            transactionId: editing.transactionId,
-            data: payload,
-          });
+          await updateWithSourceUnlock(editing.transactionId, payload);
         } else {
           await createMutation.mutateAsync(payload);
         }
@@ -1215,6 +1218,7 @@ export function TransactionsScreen() {
                         tone={txn.type}
                         leading={<TypeIcon className="h-5 w-5" strokeWidth={2.25} />}
                         title={title}
+                        badge={<TransactionSourceBadge source={txn.source} />}
                         subtitle={subtitle}
                         amount={formattedSignedAmount}
                         amountMeta={txn.txnDate ? parseDateKey(txn.txnDate).toLocaleDateString(defaultLocale) : "—"}

@@ -17,4 +17,33 @@ public record UpdateEntryCommand(
     BigDecimal amount,
     Currency currency,
     LocalDate txnDate,
-    String note) {}
+    String note,
+    boolean confirmSourceUnlock) {
+
+  public UpdateEntryCommand(
+      UUID userId,
+      String commandKey,
+      UUID transactionId,
+      UUID accountId,
+      UUID toAccountId,
+      UUID categoryId,
+      TransactionType entryType,
+      BigDecimal amount,
+      Currency currency,
+      LocalDate txnDate,
+      String note) {
+    this(
+        userId,
+        commandKey,
+        transactionId,
+        accountId,
+        toAccountId,
+        categoryId,
+        entryType,
+        amount,
+        currency,
+        txnDate,
+        note,
+        false);
+  }
+}

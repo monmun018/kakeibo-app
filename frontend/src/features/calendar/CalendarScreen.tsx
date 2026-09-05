@@ -34,6 +34,7 @@ import { navigationState } from "../../lib/navigation-state";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { parseDateKey, shiftDateKey, toDateKey } from "../../lib/date-utils";
+import { updateTransactionWithSourceUnlock } from "../transactions";
 
 type ViewMode = "month" | "week" | "day";
 type TypeFilter = "" | "income" | "expense" | "transfer";
@@ -532,17 +533,21 @@ export function CalendarScreen() {
       const amount = Number(editForm.amount);
       const account = accounts.find((item) => item.id === editForm.accountId);
       if (!account) throw new Error(t("transactions.errors.accountCurrencyMissing"));
-      await updateTransaction(editing.id, {
-        commandKey: generateCommandKey("update"),
-        type: editForm.type,
-        accountId: editForm.accountId,
-        toAccountId: editForm.type === "transfer" ? editForm.toAccountId : null,
-        categoryId: editForm.type === "transfer" ? null : editForm.categoryId || null,
-        currency: account.currency,
-        amount,
-        txnDate: editForm.txnDate,
-        note: editForm.note || null,
-      });
+      await updateTransactionWithSourceUnlock(
+        (data) => updateTransaction(editing.id, data),
+        {
+          commandKey: generateCommandKey("update"),
+          type: editForm.type,
+          accountId: editForm.accountId,
+          toAccountId: editForm.type === "transfer" ? editForm.toAccountId : null,
+          categoryId: editForm.type === "transfer" ? null : editForm.categoryId || null,
+          currency: account.currency,
+          amount,
+          txnDate: editForm.txnDate,
+          note: editForm.note || null,
+        },
+        (message) => window.confirm(message),
+      );
       closeEdit();
       setSelectedReviewTxn(null);
       await queryClient.invalidateQueries({ queryKey: calendarKeys.all });
@@ -581,17 +586,21 @@ export function CalendarScreen() {
     try {
       const sourceItem = dayResponse?.items?.find((item) => item.id === txnId);
       if (!sourceItem) throw new Error("Transaction not found in current day snapshot");
-      await updateTransaction(txnId, {
-        commandKey: generateCommandKey("update"),
-        accountId: sourceItem.accountId,
-        toAccountId: sourceItem.type === "transfer" ? sourceItem.toAccountId || null : null,
-        categoryId: sourceItem.categoryId || null,
-        type: sourceItem.type,
-        currency: sourceItem.currency,
-        amount: Math.abs(sourceItem.amount),
-        txnDate: toDate,
-        note: sourceItem.note || null,
-      });
+      await updateTransactionWithSourceUnlock(
+        (data) => updateTransaction(txnId, data),
+        {
+          commandKey: generateCommandKey("update"),
+          accountId: sourceItem.accountId,
+          toAccountId: sourceItem.type === "transfer" ? sourceItem.toAccountId || null : null,
+          categoryId: sourceItem.categoryId || null,
+          type: sourceItem.type,
+          currency: sourceItem.currency,
+          amount: Math.abs(sourceItem.amount),
+          txnDate: toDate,
+          note: sourceItem.note || null,
+        },
+        (message) => window.confirm(message),
+      );
       notification.success(`${t("calendar.status.movedTo")} ${toDate}.`);
       await queryClient.invalidateQueries({ queryKey: calendarKeys.all });
       await queryClient.invalidateQueries({ queryKey: ["analytics"] });

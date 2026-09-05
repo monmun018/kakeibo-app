@@ -3,6 +3,7 @@ package kakeibo.contexts.ledger.transaction.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -794,6 +795,468 @@ class TransactionCommandServiceTest {
         BigDecimal.ZERO,
         NOW,
         NOW);
+  }
+
+  @Test
+  void updateEntryThrowsWhenModifyingStrictBankImportFieldsWithoutConfirmUnlock() {
+    Dependencies dependencies = dependencies();
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "Bank ATM",
+            "Initial note",
+            PostingStatus.POSTED,
+            false,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 1)));
+
+    UpdateEntryCommand command =
+        new UpdateEntryCommand(
+            USER_ID,
+            "cmd-key",
+            TRANSACTION_ID,
+            ACCOUNT_ID,
+            null,
+            CATEGORY_ID,
+            TransactionType.EXPENSE,
+            new BigDecimal("2000"), // changed amount
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "Updated note",
+            false); // unlock not confirmed
+
+    assertThatThrownBy(() -> dependencies.service.updateEntry(command))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("SOURCE_FIELD_LOCKED");
+  }
+
+  @Test
+  void updateEntryDowngradesToFlexibleWhenModifyingStrictBankImportFieldsWithConfirmUnlock() {
+    Dependencies dependencies = dependencies();
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "Bank ATM",
+            "Initial note",
+            PostingStatus.POSTED,
+            false,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 1)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(dependencies.commandLog.record(any(), any(), any(), any(), any()))
+        .thenReturn(new TransactionCommandResult(TRANSACTION_ID, "cmd-key", NOW));
+
+    UpdateEntryCommand command =
+        new UpdateEntryCommand(
+            USER_ID,
+            "cmd-key",
+            TRANSACTION_ID,
+            ACCOUNT_ID,
+            null,
+            CATEGORY_ID,
+            TransactionType.EXPENSE,
+            new BigDecimal("2000"), // changed amount
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "Updated note",
+            true); // unlock confirmed!
+
+    TransactionCommandResult result = dependencies.service.updateEntry(command);
+    assertThat(result.transactionId()).isEqualTo(TRANSACTION_ID);
+
+    ArgumentCaptor<TransactionSource> sourceCaptor =
+        ArgumentCaptor.forClass(TransactionSource.class);
+    verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
+    assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 2);
+  }
+
+  @Test
+  void updateEntryPreservesSourceAccountProvenanceWhenUnlocking() {
+    Dependencies dependencies = dependencies();
+    UUID movedAccountId = UUID.fromString("00000000-0000-7000-8000-000000000005");
+    UUID sourceAccountId = UUID.fromString("00000000-0000-7000-8000-000000000006");
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "Bank ATM",
+            "Initial note",
+            PostingStatus.POSTED,
+            false,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, movedAccountId))
+        .thenReturn(account(movedAccountId, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(
+            Optional.of(new TransactionSource((short) 101, sourceAccountId, "doc-1", (short) 1)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(dependencies.commandLog.record(any(), any(), any(), any(), any()))
+        .thenReturn(new TransactionCommandResult(TRANSACTION_ID, "cmd-key", NOW));
+
+    dependencies.service.updateEntry(
+        new UpdateEntryCommand(
+            USER_ID,
+            "cmd-key",
+            TRANSACTION_ID,
+            movedAccountId,
+            null,
+            CATEGORY_ID,
+            TransactionType.EXPENSE,
+            new BigDecimal("2000"),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "Updated note",
+            true));
+
+    ArgumentCaptor<TransactionSource> sourceCaptor =
+        ArgumentCaptor.forClass(TransactionSource.class);
+    verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
+    assertThat(sourceCaptor.getValue().providerAccountRef()).isEqualTo(sourceAccountId.toString());
+    assertThat(sourceCaptor.getValue().sourceDocumentRef()).isEqualTo("doc-1");
+    assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 2);
+  }
+
+  @Test
+  void resetTransactionFromSourceRestoresOriginalValuesPreservesNoteAndSetsStrict() {
+    Dependencies dependencies = dependencies();
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("2000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 15),
+            "Custom Counterparty",
+            "User custom note",
+            PostingStatus.POSTED,
+            true,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 2)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    UUID actual =
+        dependencies.service.resetTransactionFromSource(
+            USER_ID,
+            TRANSACTION_ID,
+            LocalDate.of(2026, 8, 12),
+            new BigDecimal("1000"),
+            TransactionType.EXPENSE,
+            "Bank Counterparty",
+            "Bank Summary / Details");
+
+    assertThat(actual).isEqualTo(TRANSACTION_ID);
+    ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(txCaptor.capture());
+    Transaction savedTx = txCaptor.getValue();
+    assertThat(savedTx.type()).isEqualTo(TransactionType.EXPENSE);
+    assertThat(savedTx.money().amount()).isEqualByComparingTo("1000");
+    assertThat(savedTx.transactionDate()).isEqualTo(LocalDate.of(2026, 8, 12));
+    assertThat(savedTx.counterpartyName()).isEqualTo("Bank Counterparty");
+    assertThat(savedTx.note()).isEqualTo("User custom note");
+    assertThat(savedTx.categoryId()).isEqualTo(CATEGORY_ID);
+
+    ArgumentCaptor<TransactionSource> sourceCaptor =
+        ArgumentCaptor.forClass(TransactionSource.class);
+    verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
+    assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 1);
+  }
+
+  @Test
+  void resetTransactionFromSourceRestoresThePersistedSourceAccount() {
+    Dependencies dependencies = dependencies();
+    UUID sourceAccountId = UUID.fromString("00000000-0000-7000-8000-000000000005");
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("2000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 15),
+            "Custom Counterparty",
+            "User custom note",
+            PostingStatus.POSTED,
+            true,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, sourceAccountId))
+        .thenReturn(account(sourceAccountId, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 2)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.resetTransactionFromSource(
+        USER_ID,
+        TRANSACTION_ID,
+        sourceAccountId,
+        LocalDate.of(2026, 8, 12),
+        new BigDecimal("1000"),
+        TransactionType.EXPENSE,
+        "Bank Counterparty",
+        "Bank Summary / Details");
+
+    ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(txCaptor.capture());
+    assertThat(txCaptor.getValue().accountId()).isEqualTo(sourceAccountId);
+    assertThat(txCaptor.getValue().money().currency()).isEqualTo(Currency.JPY);
+  }
+
+  @Test
+  void resetTransactionFromSourceRestoresIncomeDirectionAndClearsIncompatibleExpenseCategory() {
+    Dependencies dependencies = dependencies();
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("5000"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 20),
+            "Custom Counterparty",
+            "User note",
+            PostingStatus.POSTED,
+            true,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-2", (short) 2)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    UUID actual =
+        dependencies.service.resetTransactionFromSource(
+            USER_ID,
+            TRANSACTION_ID,
+            LocalDate.of(2026, 8, 10),
+            new BigDecimal("250000"),
+            TransactionType.INCOME,
+            "Employer Inc",
+            "Salary Deposit");
+
+    assertThat(actual).isEqualTo(TRANSACTION_ID);
+    ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(txCaptor.capture());
+    Transaction savedTx = txCaptor.getValue();
+    assertThat(savedTx.type()).isEqualTo(TransactionType.INCOME);
+    assertThat(savedTx.money().amount()).isEqualByComparingTo("250000");
+    assertThat(savedTx.counterpartyName()).isEqualTo("Employer Inc");
+    assertThat(savedTx.note()).isEqualTo("User note");
+    assertThat(savedTx.categoryId()).isNull();
+  }
+
+  @Test
+  void resetTransactionFromSourcePreservesTransferAndResolvesTargetAccountCurrency() {
+    Dependencies dependencies = dependencies();
+    UUID toAccountId = UUID.fromString("00000000-0000-7000-8000-000000000006");
+    Transaction existing =
+        Transaction.recordTransfer(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            Currency.JPY,
+            toAccountId,
+            Currency.JPY,
+            new Money(new BigDecimal("3000"), Currency.JPY),
+            LocalDate.of(2026, 8, 15),
+            "Transfer note",
+            PostingStatus.POSTED,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.accounts.requireOwned(USER_ID, toAccountId))
+        .thenReturn(account(toAccountId, Currency.JPY));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-3", (short) 2)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    UUID actual =
+        dependencies.service.resetTransactionFromSource(
+            USER_ID,
+            TRANSACTION_ID,
+            LocalDate.of(2026, 8, 12),
+            new BigDecimal("1500"),
+            TransactionType.EXPENSE,
+            "Suica Operator",
+            "MUFG Suica Charge");
+
+    assertThat(actual).isEqualTo(TRANSACTION_ID);
+    ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(txCaptor.capture());
+    Transaction savedTx = txCaptor.getValue();
+    assertThat(savedTx.type()).isEqualTo(TransactionType.TRANSFER);
+    assertThat(savedTx.toAccountId()).isEqualTo(toAccountId);
+    assertThat(savedTx.money().amount()).isEqualByComparingTo("1500");
+    assertThat(savedTx.transactionDate()).isEqualTo(LocalDate.of(2026, 8, 12));
+    assertThat(savedTx.counterpartyName()).isEqualTo("Suica Operator");
+    assertThat(savedTx.note()).isEqualTo("Transfer note");
+    assertThat(savedTx.categoryId()).isNull();
+
+    ArgumentCaptor<TransactionSource> sourceCaptor =
+        ArgumentCaptor.forClass(TransactionSource.class);
+    verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
+    assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 1);
+  }
+
+  @Test
+  void resetTransactionFromSourceDropsTransferWhenRestoredAccountIsItsTarget() {
+    Dependencies dependencies = dependencies();
+    UUID sourceAccountId = UUID.fromString("00000000-0000-7000-8000-000000000005");
+    Transaction existing =
+        Transaction.recordTransfer(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            Currency.JPY,
+            sourceAccountId,
+            Currency.JPY,
+            new Money(new BigDecimal("3000"), Currency.JPY),
+            LocalDate.of(2026, 8, 15),
+            "Transfer note",
+            PostingStatus.POSTED,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, sourceAccountId))
+        .thenReturn(account(sourceAccountId, Currency.JPY));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-4", (short) 2)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.resetTransactionFromSource(
+        USER_ID,
+        TRANSACTION_ID,
+        sourceAccountId,
+        LocalDate.of(2026, 8, 12),
+        new BigDecimal("1500"),
+        TransactionType.EXPENSE,
+        "Merchant",
+        "Original expense");
+
+    ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(txCaptor.capture());
+    assertThat(txCaptor.getValue().type()).isEqualTo(TransactionType.EXPENSE);
+    assertThat(txCaptor.getValue().accountId()).isEqualTo(sourceAccountId);
+    assertThat(txCaptor.getValue().toAccountId()).isNull();
+  }
+
+  @Test
+  void resetTransactionFromSourceDropsTransferWhenRestoredCurrencyDiffersFromTarget() {
+    Dependencies dependencies = dependencies();
+    UUID sourceAccountId = UUID.fromString("00000000-0000-7000-8000-000000000005");
+    UUID targetAccountId = UUID.fromString("00000000-0000-7000-8000-000000000006");
+    Transaction existing =
+        Transaction.recordTransfer(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            Currency.USD,
+            targetAccountId,
+            Currency.USD,
+            new Money(new BigDecimal("30"), Currency.USD),
+            LocalDate.of(2026, 8, 15),
+            "Transfer note",
+            PostingStatus.POSTED,
+            NOW);
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, sourceAccountId))
+        .thenReturn(account(sourceAccountId, Currency.JPY));
+    when(dependencies.accounts.requireOwned(USER_ID, targetAccountId))
+        .thenReturn(account(targetAccountId, Currency.USD));
+    when(dependencies.sources.find(TRANSACTION_ID))
+        .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-5", (short) 2)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.resetTransactionFromSource(
+        USER_ID,
+        TRANSACTION_ID,
+        sourceAccountId,
+        LocalDate.of(2026, 8, 12),
+        new BigDecimal("1500"),
+        TransactionType.EXPENSE,
+        "Merchant",
+        "Original expense");
+
+    ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+    verify(dependencies.transactions).save(txCaptor.capture());
+    assertThat(txCaptor.getValue().type()).isEqualTo(TransactionType.EXPENSE);
+    assertThat(txCaptor.getValue().toAccountId()).isNull();
+    assertThat(txCaptor.getValue().money().currency()).isEqualTo(Currency.JPY);
   }
 
   private static Category category(UUID id, CategoryType type) {

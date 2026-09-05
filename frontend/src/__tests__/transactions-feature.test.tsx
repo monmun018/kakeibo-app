@@ -58,6 +58,12 @@ const mockTransactions = [
     accountId: "acc-1",
     categoryId: "cat-1",
     note: "Cà phê sáng",
+    source: {
+      providerCode: 101,
+      providerKey: "mufg",
+      mode: "STRICT" as const,
+      resetAvailable: false,
+    },
   },
   {
     transactionId: "txn-2",
@@ -161,6 +167,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
 
     // Items rendered
     await screen.findByText("Cà phê sáng");
+    expect(screen.getByText("MUFG · 原本")).toBeInTheDocument();
     expect(screen.getByText("Tiền lương tháng 8")).toBeInTheDocument();
     expect(screen.getByText("Rút tiền ATM")).toBeInTheDocument();
   });

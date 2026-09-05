@@ -9,6 +9,7 @@ import {
   Ellipsis,
   FileStack,
   House,
+  Landmark,
   List,
   Plus,
   ScanSearch,
@@ -45,6 +46,7 @@ function NavigationIcon({ icon, className = "h-5 w-5" }: { icon: NavItem["icon"]
   if (icon === "importPdf") return <FileStack className={className} aria-hidden="true" />;
   if (icon === "receiptOcr") return <ScanSearch className={className} aria-hidden="true" />;
   if (icon === "newTransaction") return <Plus className={className} aria-hidden="true" />;
+  if (icon === "bank") return <Landmark className={className} aria-hidden="true" />;
   return <Wrench className={className} aria-hidden="true" />;
 }
 

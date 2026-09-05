@@ -20,6 +20,12 @@ type TransactionDto = {
   note?: string | null;
   postingStatus?: string | null;
   userId?: string;
+  source?: {
+    providerCode?: number | null;
+    providerKey?: string | null;
+    mode?: "STRICT" | "FLEXIBLE" | null;
+    resetAvailable?: boolean | null;
+  } | null;
 };
 
 type TransactionPageDto = {
@@ -48,6 +54,7 @@ function mapTransactionDto(dto: TransactionDto): Transaction {
     counterpartyName: dto.counterpartyName ?? undefined,
     note: dto.note ?? undefined,
     postingStatus: dto.postingStatus ?? undefined,
+    source: dto.source ?? undefined,
   };
 }
 
@@ -107,4 +114,11 @@ export async function deleteTransaction(transactionId: string, commandKey: strin
     method: "POST",
     json: { commandKey },
   });
+}
+
+export async function resetTransactionFromSource(transactionId: string): Promise<Transaction> {
+  const dto = await bffRequest<TransactionDto>(`/transactions/${encodeURIComponent(transactionId)}/reset-from-source`, {
+    method: "POST",
+  });
+  return mapTransactionDto(dto);
 }

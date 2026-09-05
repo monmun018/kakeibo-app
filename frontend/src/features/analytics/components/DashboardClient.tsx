@@ -46,6 +46,7 @@ import type { BudgetResponse, DashboardData, TransactionResponse } from "../mode
 import type { Transaction } from "../../transactions";
 import type { AccountOption } from "../../accounts";
 import type { CategoryOption } from "../../categories";
+import { updateTransactionWithSourceUnlock } from "../../transactions";
 
 function toMonthKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
@@ -343,8 +344,8 @@ function SpendingPace({
                 tickFormatter={(value) => formatCompactMoney(Number(value || 0), currency, { locale })}
               />
               <Tooltip
-                formatter={(value: number | string | undefined) => [
-                  amount(Number(value || 0), currency),
+                formatter={(value) => [
+                  amount(Number(Array.isArray(value) ? value[0] : value || 0), currency),
                   t("dashboardOverview.cumulativeExpense"),
                 ]}
                 labelFormatter={(value) => friendlyDate(String(value), locale)}
@@ -677,9 +678,9 @@ export function DashboardClient() {
       if (!account) throw new Error(t("transactions.errors.accountCurrencyMissing"));
 
       // Step 3: Submit through the shared mutation so dashboard, list, calendar, and budget caches refresh.
-      await updateMutation.mutateAsync({
-        transactionId: editingTxn.transactionId,
-        data: {
+      await updateTransactionWithSourceUnlock(
+        (data) => updateMutation.mutateAsync({ transactionId: editingTxn.transactionId, data }),
+        {
           commandKey: generateCommandKey("update"),
           type: editForm.type,
           accountId: editForm.accountId,
@@ -690,7 +691,8 @@ export function DashboardClient() {
           txnDate: editForm.txnDate,
           note: editForm.note || null,
         },
-      });
+        (message) => window.confirm(message),
+      );
 
       // Step 4: Keep the review scope open, but return from edit mode to its collection.
       clearEditState();

@@ -39,8 +39,15 @@ public interface TransactionQueryRepository {
   /** Totals visible expenses by category over the inclusive date range. */
   Map<UUID, BigDecimal> expenseTotalsByCategory(UUID userId, LocalDate fromDate, LocalDate toDate);
 
+  /** Finds a single active transaction row by ID. */
+  java.util.Optional<ReadTransactionRow> findById(UUID userId, UUID transactionId);
+
   /** Carries one page of direct transaction projection rows. */
   record ReadPage(List<ReadTransactionRow> items, int page, int size, long total) {}
+
+  /** Summary of transaction source provenance. */
+  record TransactionSourceSummary(
+      Short providerCode, String providerKey, String mode, boolean resetAvailable) {}
 
   /** Carries read-only transaction fields without reconstructing the write aggregate. */
   record ReadTransactionRow(
@@ -57,5 +64,40 @@ public interface TransactionQueryRepository {
       String note,
       String postingStatus,
       OffsetDateTime createdAt,
-      OffsetDateTime updatedAt) {}
+      OffsetDateTime updatedAt,
+      TransactionSourceSummary source) {
+
+    public ReadTransactionRow(
+        UUID transactionId,
+        UUID userId,
+        UUID accountId,
+        UUID toAccountId,
+        UUID categoryId,
+        TransactionType type,
+        BigDecimal amount,
+        Currency currency,
+        LocalDate txnDate,
+        String counterpartyName,
+        String note,
+        String postingStatus,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt) {
+      this(
+          transactionId,
+          userId,
+          accountId,
+          toAccountId,
+          categoryId,
+          type,
+          amount,
+          currency,
+          txnDate,
+          counterpartyName,
+          note,
+          postingStatus,
+          createdAt,
+          updatedAt,
+          null);
+    }
+  }
 }

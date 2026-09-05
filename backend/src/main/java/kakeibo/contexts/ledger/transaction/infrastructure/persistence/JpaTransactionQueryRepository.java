@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.transaction.application.TransactionQueryRepository;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.sharedkernel.domain.Currency;
@@ -18,16 +19,31 @@ import org.springframework.stereotype.Component;
 public final class JpaTransactionQueryRepository implements TransactionQueryRepository {
 
   private final TransactionJpaRepository transactions;
+  private final TransactionSourceMetadataRepository sources;
 
   /** Creates the projection repository over transaction JPA rows. */
-  public JpaTransactionQueryRepository(TransactionJpaRepository transactions) {
+  public JpaTransactionQueryRepository(
+      TransactionJpaRepository transactions, TransactionSourceMetadataRepository sources) {
     this.transactions = transactions;
+    this.sources = sources;
   }
 
   @Override
   public BigDecimal currentNetEffect(UUID accountId) {
     BigDecimal effect = transactions.sumNetEffectByAccountId(accountId);
     return effect != null ? effect : BigDecimal.ZERO;
+  }
+
+  @Override
+  public java.util.Optional<ReadTransactionRow> findById(UUID userId, UUID transactionId) {
+    return transactions
+        .findByIdAndUserIdAndDeletedAtIsNull(transactionId, userId)
+        .map(
+            tx -> {
+              TransactionSourceMetadataEntity sm =
+                  sources.findByTransactionId(tx.getId()).orElse(null);
+              return toRow(tx, sm);
+            });
   }
 
   @Override
@@ -55,8 +71,18 @@ public final class JpaTransactionQueryRepository implements TransactionQueryRepo
                 Math.max(size, 1),
                 Sort.by(Sort.Direction.DESC, "txnDate")
                     .and(Sort.by(Sort.Direction.DESC, "createdAt"))));
+
+    List<TransactionEntity> content = resultPage.getContent();
+    List<UUID> ids = content.stream().map(TransactionEntity::getId).toList();
+    Map<UUID, TransactionSourceMetadataEntity> sourceMap =
+        ids.isEmpty()
+            ? Map.of()
+            : sources.findByTransactionIdIn(ids).stream()
+                .collect(
+                    Collectors.toMap(sm -> sm.getTransaction().getId(), sm -> sm, (a, b) -> a));
+
     return new ReadPage(
-        resultPage.getContent().stream().map(this::toRow).toList(),
+        content.stream().map(entity -> toRow(entity, sourceMap.get(entity.getId()))).toList(),
         resultPage.getNumber(),
         resultPage.getSize(),
         resultPage.getTotalElements());
@@ -70,17 +96,23 @@ public final class JpaTransactionQueryRepository implements TransactionQueryRepo
       UUID accountId,
       UUID categoryId,
       TransactionType type) {
-    return transactions
-        .findVisibleByFilters(
+    List<TransactionEntity> list =
+        transactions.findVisibleByFilters(
             userId,
             fromDate,
             toDate,
             accountId,
             categoryId,
-            type == null ? null : TransactionTypeMapper.toStorage(type))
-        .stream()
-        .map(this::toRow)
-        .toList();
+            type == null ? null : TransactionTypeMapper.toStorage(type));
+    List<UUID> ids = list.stream().map(TransactionEntity::getId).toList();
+    Map<UUID, TransactionSourceMetadataEntity> sourceMap =
+        ids.isEmpty()
+            ? Map.of()
+            : sources.findByTransactionIdIn(ids).stream()
+                .collect(
+                    Collectors.toMap(sm -> sm.getTransaction().getId(), sm -> sm, (a, b) -> a));
+
+    return list.stream().map(entity -> toRow(entity, sourceMap.get(entity.getId()))).toList();
   }
 
   @Override
@@ -99,7 +131,33 @@ public final class JpaTransactionQueryRepository implements TransactionQueryRepo
   }
 
   /** Maps a transaction row directly to the application projection vocabulary. */
-  private ReadTransactionRow toRow(TransactionEntity entity) {
+  private ReadTransactionRow toRow(TransactionEntity entity, TransactionSourceMetadataEntity sm) {
+    Short providerCode = sm != null ? sm.getProviderCode() : null;
+    String providerKey = null;
+    if (providerCode != null) {
+      try {
+        AccountProvider provider = AccountProvider.fromCode(providerCode);
+        providerKey = provider != null ? provider.key() : null;
+      } catch (Exception ignored) {
+        // Fallback for non-enum or legacy codes
+      }
+    }
+    Short rawMode = sm != null ? sm.getSourceMode() : null;
+    String sourceMode =
+        rawMode != null ? (rawMode == 1 ? "STRICT" : rawMode == 2 ? "FLEXIBLE" : null) : null;
+    String sourceDocRef = sm != null ? sm.getSourceDocumentRef() : null;
+    boolean resetAvailable =
+        providerCode != null
+            && providerCode == (short) 101
+            && rawMode != null
+            && rawMode == (short) 2
+            && sourceDocRef != null;
+
+    TransactionSourceSummary sourceSummary =
+        providerCode != null || sourceMode != null
+            ? new TransactionSourceSummary(providerCode, providerKey, sourceMode, resetAvailable)
+            : null;
+
     return new ReadTransactionRow(
         entity.getId(),
         entity.getUserId(),
@@ -114,6 +172,7 @@ public final class JpaTransactionQueryRepository implements TransactionQueryRepo
         entity.getNote(),
         entity.getPostingStatus(),
         entity.getCreatedAt(),
-        entity.getUpdatedAt());
+        entity.getUpdatedAt(),
+        sourceSummary);
   }
 }
