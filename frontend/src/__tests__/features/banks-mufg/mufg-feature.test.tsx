@@ -57,18 +57,19 @@ describe("MUFG Bank Import Feature", () => {
       render(<MufgHubScreen />);
 
       await waitFor(() => {
-        expect(screen.getByRole("heading", { name: "MUFG 明細連携" })).toBeInTheDocument();
-        expect(screen.getByText("利用可能")).toBeInTheDocument();
-        expect(screen.getByText(/三菱UFJ普通/)).toBeInTheDocument();
-        expect(screen.getByText(/100,000/)).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: /明細を取り込む/ })).toHaveAttribute(
-          "href",
-          "/banks/mufg/import",
-        );
-        expect(screen.getByText("0 件のルールが有効")).toBeInTheDocument();
-        expect(screen.queryByText("利用できるテンプレート")).not.toBeInTheDocument();
-        expect(screen.queryByText("給与振込")).not.toBeInTheDocument();
+        expect(screen.getByText("連携口座一覧")).toBeInTheDocument();
       });
+      expect(screen.getByText("利用可能")).toBeInTheDocument();
+      expect(screen.getByText(/三菱UFJ普通/)).toBeInTheDocument();
+      expect(screen.getAllByText(/100,000/).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByRole("link", { name: /明細を取り込む/ })).toHaveAttribute(
+        "href",
+        "/banks/mufg/import?accountId=acc-1",
+      );
+      expect(screen.getByRole("link", { name: /取引履歴/ })).toHaveAttribute(
+        "href",
+        "/transactions?accountId=acc-1",
+      );
     });
 
     it("renders empty state with prefilled account creation CTA when not ready", async () => {
@@ -82,8 +83,8 @@ describe("MUFG Bank Import Feature", () => {
       render(<MufgHubScreen />);
 
       await waitFor(() => {
-        expect(screen.getByText(/MUFG 口座の登録が必要です/)).toBeInTheDocument();
-        const cta = screen.getByRole("link", { name: "MUFG口座を作成" });
+        expect(screen.getByText(/銀行口座の登録が必要です/)).toBeInTheDocument();
+        const cta = screen.getByRole("link", { name: /MUFG口座を作成/ });
         expect(cta).toHaveAttribute(
           "href",
           "/accounts?create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行",
@@ -191,8 +192,11 @@ describe("MUFG Bank Import Feature", () => {
       });
 
       const fileInput = document.getElementById("csv-upload") as HTMLInputElement;
+      expect(screen.getByRole("button", { name: /ファイルを選択/ })).toBeInTheDocument();
       const file = new File(["dummy content"], "mufg_202607.csv", { type: "text/csv" });
       fireEvent.change(fileInput, { target: { files: [file] } });
+      expect(screen.getByText(/mufg_202607.csv/)).toBeInTheDocument();
+      expect(screen.getByLabelText("ファイルをクリア")).toBeInTheDocument();
 
       const parseButton = screen.getByText("CSVを解析してプレビュー");
       fireEvent.click(parseButton);
@@ -326,9 +330,7 @@ describe("MUFG Bank Import Feature", () => {
 
     it("allows rejecting an automatic transfer proposal and commits the row as an expense", async () => {
       bffRequest.mockResolvedValueOnce({
-        eligibleAccounts: [
-          { id: "acc-1", name: "三菱UFJ普通", currency: "JPY", type: "BANK", active: true },
-        ],
+        eligibleAccounts: [{ id: "acc-1", name: "三菱UFJ普通", currency: "JPY", type: "BANK", active: true }],
         availableRules: [],
         availableTemplates: [],
         ready: true,
@@ -416,9 +418,7 @@ describe("MUFG Bank Import Feature", () => {
         })),
       });
       bffRequest.mockResolvedValueOnce({
-        eligibleAccounts: [
-          { id: "acc-1", name: "三菱UFJ普通", currency: "JPY", type: "BANK", active: true },
-        ],
+        eligibleAccounts: [{ id: "acc-1", name: "三菱UFJ普通", currency: "JPY", type: "BANK", active: true }],
         availableRules: [],
         availableTemplates: [],
         ready: true,
@@ -464,9 +464,7 @@ describe("MUFG Bank Import Feature", () => {
       await waitFor(() => {
         expect(screen.getByTestId("mufg-import-mobile-cards")).toBeInTheDocument();
         expect(screen.getByText("コンビニ")).toBeInTheDocument();
-        expect(
-          screen.getByRole("button", { name: "振替提案を切り替え row-mobile" }),
-        ).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "振替提案を切り替え row-mobile" })).toBeInTheDocument();
       });
     });
   });
@@ -579,11 +577,9 @@ describe("MUFG Bank Import Feature", () => {
       expect(sourceAccountSelect).toHaveValue("acc-mufg");
 
       const targetAccountSelect = screen.getByLabelText("振替先口座");
-      expect(Array.from((targetAccountSelect as HTMLSelectElement).options).map((option) => option.value)).toEqual([
-        "",
-        "acc-suica",
-        "acc-paypay",
-      ]);
+      expect(
+        Array.from((targetAccountSelect as HTMLSelectElement).options).map((option) => option.value),
+      ).toEqual(["", "acc-suica", "acc-paypay"]);
       fireEvent.change(targetAccountSelect, { target: { value: "acc-paypay" } });
 
       fireEvent.click(screen.getByText("作成する"));

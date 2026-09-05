@@ -14,12 +14,8 @@ import {
 } from "lucide-react";
 import { Surface } from "../../components/ui/surface";
 import { Button } from "../../components/ui/button";
-import {
-  listMufgRules,
-  createMufgRule,
-  updateMufgRule,
-  deleteMufgRule,
-} from "./api";
+import { usePageHeader } from "../../hooks/use-page-header";
+import { listMufgRules, createMufgRule, updateMufgRule, deleteMufgRule } from "./api";
 import type { BankImportRule } from "./model";
 import { listCategories, type Category } from "../categories";
 import { listAccounts, type Account } from "../accounts";
@@ -30,6 +26,19 @@ export function MufgRulesScreen() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  usePageHeader({
+    title: "MUFG インポートルール管理",
+    controls: (
+      <Link
+        href="/banks"
+        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        <span>銀行連携</span>
+      </Link>
+    ),
+  });
 
   // New Rule Modal
   const [showModal, setShowModal] = useState(false);
@@ -73,9 +82,7 @@ export function MufgRulesScreen() {
     () => accounts.filter((account) => account.providerCode === 101),
     [accounts],
   );
-  const selectedSourceAccount = mufgSourceAccounts.find(
-    (account) => account.id === selectedSourceAccountId,
-  );
+  const selectedSourceAccount = mufgSourceAccounts.find((account) => account.id === selectedSourceAccountId);
   const transferTargetAccounts = useMemo(
     () =>
       selectedSourceAccount
@@ -180,7 +187,7 @@ export function MufgRulesScreen() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Link
-            href="/banks/mufg"
+            href="/banks"
             className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -411,8 +418,7 @@ export function MufgRulesScreen() {
                         const source = mufgSourceAccounts.find((account) => account.id === sourceId);
                         const firstTarget = source
                           ? accounts.find(
-                              (account) =>
-                                account.id !== source.id && account.currency === source.currency,
+                              (account) => account.id !== source.id && account.currency === source.currency,
                             )
                           : undefined;
                         setSelectedTargetAccountId(firstTarget?.id ?? "");

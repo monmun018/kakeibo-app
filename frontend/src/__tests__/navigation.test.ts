@@ -37,11 +37,10 @@ describe("navigation information architecture", () => {
     ]);
   });
 
-  it("defines bank integration navigation with MUFG child item", () => {
+  it("defines bank integration navigation linking to /banks", () => {
     const bankNav = secondaryDesktopNavItems.find(({ id }) => id === "bank-integration");
     expect(bankNav).toBeDefined();
-    expect(bankNav?.href).toBe("/banks/mufg");
-    expect(bankNav?.children?.map(({ id }) => id)).toEqual(["mufg"]);
-    expect(bankNav?.children?.[0].href).toBe("/banks/mufg");
+    expect(bankNav?.href).toBe("/banks");
+    expect(bankNav?.children).toBeUndefined();
   });
 });

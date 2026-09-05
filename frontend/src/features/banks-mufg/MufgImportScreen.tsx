@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   UploadCloud,
   FileCheck,
@@ -10,10 +11,13 @@ import {
   ArrowLeft,
   ShieldCheck,
   Sliders,
+  X,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Surface } from "../../components/ui/surface";
 import { Button } from "../../components/ui/button";
 import { useIsPhone } from "../../hooks/use-is-phone";
+import { usePageHeader } from "../../hooks/use-page-header";
 import { formatMoney } from "../../lib/money-format";
 import { getMufgSetup, previewMufgImport, commitMufgImport } from "./api";
 import type {
@@ -28,6 +32,8 @@ import type {
 
 export function MufgImportScreen() {
   const isPhone = useIsPhone();
+  const searchParams = useSearchParams();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const previewEditingEnabled = true;
   const [setup, setSetup] = useState<MufgSetupResponse | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
@@ -49,17 +55,33 @@ export function MufgImportScreen() {
   >({});
   const [commitResult, setCommitResult] = useState<MufgCommitResponse | null>(null);
 
+  usePageHeader({
+    title: "三菱UFJ銀行 CSVインポート",
+    controls: (
+      <Link
+        href="/banks"
+        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        <span>銀行連携</span>
+      </Link>
+    ),
+  });
+
   useEffect(() => {
     getMufgSetup()
       .then((data) => {
         setSetup(data);
-        if (data.eligibleAccounts.length > 0) {
+        const queryAccountId = searchParams?.get("accountId");
+        if (queryAccountId && data.eligibleAccounts.some((a) => a.id === queryAccountId)) {
+          setSelectedAccountId(queryAccountId);
+        } else if (data.eligibleAccounts.length > 0) {
           setSelectedAccountId(data.eligibleAccounts[0].id);
         }
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load setup"))
       .finally(() => setLoadingSetup(false));
-  }, []);
+  }, [searchParams]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -244,7 +266,7 @@ export function MufgImportScreen() {
               MUFG口座を作成
             </Link>
             <Link
-              href="/banks/mufg"
+              href="/banks"
               className="inline-flex h-10 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-5 text-sm font-semibold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)]"
             >
               戻る
@@ -260,7 +282,7 @@ export function MufgImportScreen() {
     return (
       <div className="mx-auto max-w-2xl py-12">
         <Surface padding="lg" className="text-center space-y-6">
-          <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
+          <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300">
             <CheckCircle className="h-8 w-8" />
           </div>
           <div className="space-y-2">
@@ -281,15 +303,15 @@ export function MufgImportScreen() {
           <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
             <Link
               href="/transactions"
-              className="inline-flex h-10 items-center justify-center rounded-xl bg-[var(--color-primary-800)] px-5 text-sm font-semibold text-white transition hover:bg-[var(--color-primary-900)]"
+              className="inline-flex h-10 items-center justify-center rounded-xl bg-[var(--color-primary-800)] px-5 text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)]"
             >
               取引一覧を見る
             </Link>
             <Link
-              href="/banks/mufg"
+              href="/banks"
               className="inline-flex h-10 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-5 text-sm font-semibold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)]"
             >
-              MUFGトップへ戻る
+              銀行連携へ戻る
             </Link>
           </div>
         </Surface>
@@ -302,7 +324,7 @@ export function MufgImportScreen() {
       {/* Header */}
       <div className="flex items-center gap-3">
         <Link
-          href="/banks/mufg"
+          href="/banks"
           className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -316,7 +338,7 @@ export function MufgImportScreen() {
       </div>
 
       {error ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 flex items-start gap-2">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-400 flex items-start gap-2">
           <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
@@ -328,36 +350,77 @@ export function MufgImportScreen() {
           <div className="lg:col-span-2 space-y-4">
             <Surface padding="lg" className="space-y-5">
               <h2 className="text-base font-bold text-[var(--color-text-strong)]">1. CSVファイルの選択</h2>
-              <div className="border-2 border-dashed border-[var(--color-border-default)] hover:border-red-500 rounded-2xl p-8 text-center transition flex flex-col items-center justify-center gap-3 bg-[var(--color-surface-muted)]/20">
-                <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                    setFile(e.dataTransfer.files[0]);
+                    setError(null);
+                  }
+                }}
+                className="flex flex-col items-center justify-center gap-3.5 rounded-2xl border-2 border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-muted)]/30 p-8 text-center transition hover:border-[var(--color-primary-400)] hover:bg-[var(--color-surface-muted)]/50"
+              >
+                <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--color-primary-100)] text-[var(--color-primary-800)] dark:bg-[rgba(44,184,150,0.18)] dark:text-[var(--color-primary-500)]">
                   <UploadCloud className="h-6 w-6" />
                 </div>
-                <div>
-                  <label
-                    htmlFor="csv-upload"
-                    className="cursor-pointer font-semibold text-red-600 hover:text-red-700"
+
+                <div className="flex flex-col items-center gap-2">
+                  <input
+                    id="csv-upload"
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={handleFileChange}
+                    className="sr-only"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[var(--color-primary-800)] px-5 text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                   >
-                    ファイルを選択
-                    <input
-                      id="csv-upload"
-                      type="file"
-                      accept=".csv,text/csv"
-                      onChange={handleFileChange}
-                      className="sr-only"
-                    />
-                  </label>
+                    <FileSpreadsheet className="h-4 w-4" />
+                    <span>ファイルを選択</span>
+                  </button>
                   <span className="text-xs text-[var(--color-text-muted)]">
-                    {" "}
-                    またはここにドラッグ＆ドロップ
+                    またはファイルをここにドラッグ＆ドロップ
                   </span>
                 </div>
+
                 <p className="text-xs text-[var(--color-text-muted)]">
-                  対応文字コード: Shift_JIS / Windows-31J (MUFG Direct 標準出力)
+                  対応形式: MUFG Direct CSV明細 (.csv) · Shift_JIS / Windows-31J
                 </p>
+
                 {file ? (
-                  <div className="inline-flex items-center gap-2 rounded-xl bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 border border-red-200">
-                    <FileCheck className="h-4 w-4" />
-                    {file.name} ({Math.round(file.size / 1024)} KB)
+                  <div className="flex items-center justify-between gap-3 w-full max-w-sm rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-2.5 shadow-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        <FileCheck className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 text-left">
+                        <p className="truncate text-xs font-semibold text-[var(--color-text-strong)]">
+                          {file.name}
+                        </p>
+                        <p className="text-[11px] text-[var(--color-text-muted)]">
+                          {Math.round(file.size / 1024)} KB · 準備完了
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFile(null);
+                        if (fileInputRef.current) fileInputRef.current.value = "";
+                      }}
+                      className="rounded-lg p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
+                      aria-label="ファイルをクリア"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 ) : null}
               </div>
@@ -480,203 +543,205 @@ export function MufgImportScreen() {
           <Surface padding="none" className="overflow-hidden">
             {!isPhone ? (
               <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 font-bold text-[var(--color-text-muted)]">
-                    <th className="p-3 w-10 text-center">選択</th>
-                    <th className="p-3 w-24">日付</th>
-                    <th className="p-3">摘要 / 摘要内容</th>
-                    <th className="p-3 text-right">金額</th>
-                    <th className="p-3 text-right">差引残高</th>
-                    <th className="p-3">分類 / 振替提案</th>
-                    <th className="p-3">適用ルール</th>
-                    <th className="p-3 w-20 text-center">状態</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--color-border-subtle)]">
-                  {preview.items.map((item) => {
-                    const isSelected = selectedRowIds.has(item.rowId);
-                    const isDup = item.duplicateStatus === "COMMITTED" || item.duplicateStatus === "RESERVED";
-                    const effectiveProposal = itemProposals[item.rowId] ?? item.proposal;
-                    const edit = rowEdits[item.rowId] || {
-                      txnDate: item.bankFields.txnDate,
-                      amount: item.bankFields.amount,
-                      counterpartyName: item.bankFields.counterpartyName ?? "",
-                    };
-                    return (
-                      <tr
-                        key={item.rowId}
-                        className={`transition hover:bg-[var(--color-surface-muted)]/30 ${
-                          isDup ? "opacity-60 bg-amber-50/20" : ""
-                        }`}
-                      >
-                        <td className="p-3 text-center">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => toggleRow(item.rowId)}
-                            className="rounded border-gray-300 text-red-600 focus:ring-red-500"
-                          />
-                        </td>
-                        <td className="p-3 font-medium whitespace-nowrap">
-                          {previewEditingEnabled ? (
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 font-bold text-[var(--color-text-muted)]">
+                      <th className="p-3 w-10 text-center">選択</th>
+                      <th className="p-3 w-24">日付</th>
+                      <th className="p-3">摘要 / 摘要内容</th>
+                      <th className="p-3 text-right">金額</th>
+                      <th className="p-3 text-right">差引残高</th>
+                      <th className="p-3">分類 / 振替提案</th>
+                      <th className="p-3">適用ルール</th>
+                      <th className="p-3 w-20 text-center">状態</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--color-border-subtle)]">
+                    {preview.items.map((item) => {
+                      const isSelected = selectedRowIds.has(item.rowId);
+                      const isDup =
+                        item.duplicateStatus === "COMMITTED" || item.duplicateStatus === "RESERVED";
+                      const effectiveProposal = itemProposals[item.rowId] ?? item.proposal;
+                      const edit = rowEdits[item.rowId] || {
+                        txnDate: item.bankFields.txnDate,
+                        amount: item.bankFields.amount,
+                        counterpartyName: item.bankFields.counterpartyName ?? "",
+                      };
+                      return (
+                        <tr
+                          key={item.rowId}
+                          className={`transition hover:bg-[var(--color-surface-muted)]/30 ${
+                            isDup ? "opacity-60 bg-amber-50/20" : ""
+                          }`}
+                        >
+                          <td className="p-3 text-center">
                             <input
-                              type="date"
-                              aria-label={`取引日 ${item.rowId}`}
-                              value={edit.txnDate ?? item.bankFields.txnDate}
-                              onChange={(e) =>
-                                setRowEdits((prev) => ({
-                                  ...prev,
-                                  [item.rowId]: { ...prev[item.rowId], txnDate: e.target.value },
-                                }))
-                              }
-                              className="w-32 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1 text-xs font-mono text-[var(--color-text-strong)]"
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleRow(item.rowId)}
+                              className="rounded border-[var(--color-border-default)] text-[var(--color-primary-800)] focus:ring-[var(--focus-ring)]"
                             />
-                          ) : (
-                            item.bankFields.txnDate
-                          )}
-                        </td>
-                        <td className="p-3">
-                          <div className="font-semibold text-[var(--color-text-strong)]">
-                            {item.bankFields.summary}
-                          </div>
-                          {previewEditingEnabled ? (
-                            <input
-                              type="text"
-                              placeholder="取引相手先 (任意)"
-                              aria-label={`取引先 ${item.rowId}`}
-                              value={edit.counterpartyName ?? ""}
-                              onChange={(e) =>
-                                setRowEdits((prev) => ({
-                                  ...prev,
-                                  [item.rowId]: { ...prev[item.rowId], counterpartyName: e.target.value },
-                                }))
-                              }
-                              className="mt-1 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-0.5 text-xs text-[var(--color-text-strong)]"
-                            />
-                          ) : null}
-                          {item.bankFields.details ? (
-                            <div className="text-[11px] text-[var(--color-text-muted)]">
-                              {item.bankFields.details}
-                            </div>
-                          ) : null}
-                        </td>
-                        <td className="p-3 text-right font-bold whitespace-nowrap">
-                          {previewEditingEnabled ? (
-                            <div className="flex items-center justify-end gap-1">
-                              <span
-                                className={
-                                  item.bankFields.direction.includes("入金")
-                                    ? "text-emerald-600 font-bold"
-                                    : "text-rose-600 font-bold"
-                                }
-                              >
-                                {item.bankFields.direction.includes("入金") ? "+" : "-"}
-                              </span>
+                          </td>
+                          <td className="p-3 font-medium whitespace-nowrap">
+                            {previewEditingEnabled ? (
                               <input
-                                type="number"
-                                min="1"
-                                step="1"
-                                aria-label={`金額 ${item.rowId}`}
-                                value={edit.amount ?? item.bankFields.amount}
+                                type="date"
+                                aria-label={`取引日 ${item.rowId}`}
+                                value={edit.txnDate ?? item.bankFields.txnDate}
                                 onChange={(e) =>
                                   setRowEdits((prev) => ({
                                     ...prev,
-                                    [item.rowId]: {
-                                      ...prev[item.rowId],
-                                      amount: e.target.value === "" ? 0 : Number(e.target.value),
-                                    },
+                                    [item.rowId]: { ...prev[item.rowId], txnDate: e.target.value },
                                   }))
                                 }
-                                className="w-24 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1 text-right text-xs font-bold text-[var(--color-text-strong)]"
+                                className="w-32 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1 text-xs font-mono text-[var(--color-text-strong)]"
                               />
+                            ) : (
+                              item.bankFields.txnDate
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <div className="font-semibold text-[var(--color-text-strong)]">
+                              {item.bankFields.summary}
                             </div>
-                          ) : (
-                            <span
-                              className={
-                                item.bankFields.direction.includes("入金")
-                                  ? "text-emerald-600"
-                                  : "text-rose-600"
-                              }
-                            >
-                              {item.bankFields.direction.includes("入金") ? "+" : "-"}
-                              {formatMoney(item.bankFields.amount, "JPY", { locale: "ja-JP" })}
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-3 text-right text-[var(--color-text-muted)] whitespace-nowrap">
-                          {item.bankFields.runningBalance != null
-                            ? formatMoney(item.bankFields.runningBalance, "JPY", { locale: "ja-JP" })
-                            : "—"}
-                        </td>
-                        <td className="p-3">
-                          <div className="flex flex-col items-start gap-1.5">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold ${
-                              effectiveProposal.type === "transfer"
-                                ? "bg-blue-50 text-blue-700 border border-blue-200"
-                                : effectiveProposal.type === "income"
-                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                  : "bg-rose-50 text-rose-700 border border-rose-200"
-                            }`}
-                          >
-                            {effectiveProposal.type === "transfer"
-                              ? "口座振替"
-                              : effectiveProposal.type === "income"
-                                ? "収入"
-                                : "支出"}
-                          </span>
-                          {item.proposal.type === "transfer" ? (
-                            <button
-                              type="button"
-                              aria-label={`振替提案を切り替え ${item.rowId}`}
-                              onClick={() => toggleTransferProposal(item)}
-                              className="text-[10px] font-semibold text-blue-700 underline underline-offset-2"
-                            >
-                              {effectiveProposal.type === "transfer" ? "支出として取り込む" : "振替に戻す"}
-                            </button>
-                          ) : null}
-                          </div>
-                        </td>
-                        <td className="p-3">
-                          {item.matchedRules && item.matchedRules.length > 0 ? (
-                            <div className="flex flex-wrap gap-1">
-                              {item.matchedRules.map((r, i) => (
+                            {previewEditingEnabled ? (
+                              <input
+                                type="text"
+                                placeholder="取引相手先 (任意)"
+                                aria-label={`取引先 ${item.rowId}`}
+                                value={edit.counterpartyName ?? ""}
+                                onChange={(e) =>
+                                  setRowEdits((prev) => ({
+                                    ...prev,
+                                    [item.rowId]: { ...prev[item.rowId], counterpartyName: e.target.value },
+                                  }))
+                                }
+                                className="mt-1 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-0.5 text-xs text-[var(--color-text-strong)]"
+                              />
+                            ) : null}
+                            {item.bankFields.details ? (
+                              <div className="text-[11px] text-[var(--color-text-muted)]">
+                                {item.bankFields.details}
+                              </div>
+                            ) : null}
+                          </td>
+                          <td className="p-3 text-right font-bold whitespace-nowrap">
+                            {previewEditingEnabled ? (
+                              <div className="flex items-center justify-end gap-1">
                                 <span
-                                  key={i}
-                                  className="inline-flex items-center rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200"
+                                  className={
+                                    item.bankFields.direction.includes("入金")
+                                      ? "text-emerald-600 font-bold"
+                                      : "text-rose-600 font-bold"
+                                  }
                                 >
-                                  {r}
+                                  {item.bankFields.direction.includes("入金") ? "+" : "-"}
                                 </span>
-                              ))}
+                                <input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  aria-label={`金額 ${item.rowId}`}
+                                  value={edit.amount ?? item.bankFields.amount}
+                                  onChange={(e) =>
+                                    setRowEdits((prev) => ({
+                                      ...prev,
+                                      [item.rowId]: {
+                                        ...prev[item.rowId],
+                                        amount: e.target.value === "" ? 0 : Number(e.target.value),
+                                      },
+                                    }))
+                                  }
+                                  className="w-24 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1 text-right text-xs font-bold text-[var(--color-text-strong)]"
+                                />
+                              </div>
+                            ) : (
+                              <span
+                                className={
+                                  item.bankFields.direction.includes("入金")
+                                    ? "text-emerald-600"
+                                    : "text-rose-600"
+                                }
+                              >
+                                {item.bankFields.direction.includes("入金") ? "+" : "-"}
+                                {formatMoney(item.bankFields.amount, "JPY", { locale: "ja-JP" })}
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-3 text-right text-[var(--color-text-muted)] whitespace-nowrap">
+                            {item.bankFields.runningBalance != null
+                              ? formatMoney(item.bankFields.runningBalance, "JPY", { locale: "ja-JP" })
+                              : "—"}
+                          </td>
+                          <td className="p-3">
+                            <div className="flex flex-col items-start gap-1.5">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  effectiveProposal.type === "transfer"
+                                    ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                    : effectiveProposal.type === "income"
+                                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                      : "bg-rose-50 text-rose-700 border border-rose-200"
+                                }`}
+                              >
+                                {effectiveProposal.type === "transfer"
+                                  ? "口座振替"
+                                  : effectiveProposal.type === "income"
+                                    ? "収入"
+                                    : "支出"}
+                              </span>
+                              {item.proposal.type === "transfer" ? (
+                                <button
+                                  type="button"
+                                  aria-label={`振替提案を切り替え ${item.rowId}`}
+                                  onClick={() => toggleTransferProposal(item)}
+                                  className="text-[10px] font-semibold text-blue-700 underline underline-offset-2"
+                                >
+                                  {effectiveProposal.type === "transfer"
+                                    ? "支出として取り込む"
+                                    : "振替に戻す"}
+                                </button>
+                              ) : null}
                             </div>
-                          ) : (
-                            <span className="text-[11px] text-[var(--color-text-muted)]">—</span>
-                          )}
-                        </td>
-                        <td className="p-3 text-center">
-                          {isDup ? (
-                            <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                              重複
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                              新規
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          </td>
+                          <td className="p-3">
+                            {item.matchedRules && item.matchedRules.length > 0 ? (
+                              <div className="flex flex-wrap gap-1">
+                                {item.matchedRules.map((r, i) => (
+                                  <span
+                                    key={i}
+                                    className="inline-flex items-center rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200"
+                                  >
+                                    {r}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-[var(--color-text-muted)]">—</span>
+                            )}
+                          </td>
+                          <td className="p-3 text-center">
+                            {isDup ? (
+                              <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                重複
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                新規
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             ) : (
               <div data-testid="mufg-import-mobile-cards" className="grid gap-3 p-3">
                 {preview.items.map((item) => {
                   const isSelected = selectedRowIds.has(item.rowId);
-                  const isDup =
-                    item.duplicateStatus === "COMMITTED" || item.duplicateStatus === "RESERVED";
+                  const isDup = item.duplicateStatus === "COMMITTED" || item.duplicateStatus === "RESERVED";
                   const effectiveProposal = itemProposals[item.rowId] ?? item.proposal;
                   const edit = rowEdits[item.rowId] || {
                     txnDate: item.bankFields.txnDate,
@@ -697,7 +762,7 @@ export function MufgImportScreen() {
                             aria-label={`選択 ${item.rowId}`}
                             checked={isSelected}
                             onChange={() => toggleRow(item.rowId)}
-                            className="mt-1 rounded border-gray-300 text-red-600 focus:ring-red-500"
+                            className="mt-1 rounded border-[var(--color-border-default)] text-[var(--color-primary-800)] focus:ring-[var(--focus-ring)]"
                           />
                           <span className="min-w-0">
                             <span className="block truncate font-semibold text-[var(--color-text-strong)]">

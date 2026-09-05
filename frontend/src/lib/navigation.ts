@@ -146,7 +146,7 @@ export const navigationGroups: NavGroup[] = [
       },
       {
         id: "bank-integration",
-        href: "/banks/mufg",
+        href: "/banks",
         labelKey: "nav.bankIntegration",
         headerTitleKey: "nav.bankIntegration",
         startsWith: "/banks",
@@ -154,16 +154,6 @@ export const navigationGroups: NavGroup[] = [
         icon: "bank",
         desktopGroup: "secondary",
         mobileSlot: "more",
-        children: [
-          {
-            id: "mufg",
-            href: "/banks/mufg",
-            labelKey: "nav.mufg",
-            headerTitleKey: "nav.mufg",
-            startsWith: "/banks/mufg",
-            matchPaths: ["/banks/mufg"],
-          },
-        ],
       },
       {
         id: "import-pdf",
