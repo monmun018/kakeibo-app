@@ -26,6 +26,11 @@ type TransactionDto = {
     mode?: "STRICT" | "FLEXIBLE" | null;
     resetAvailable?: boolean | null;
   } | null;
+  originKind?: string | null;
+  originAccountId?: string | null;
+  originAccountName?: string | null;
+  originTransferDirection?: string | null;
+  originConvertedAt?: string | null;
 };
 
 type TransactionPageDto = {
@@ -42,7 +47,7 @@ type TransactionMutationDto = {
 };
 
 function mapTransactionDto(dto: TransactionDto): Transaction {
-  return {
+  const transaction: Transaction = {
     transactionId: dto.transactionId,
     type: dto.type,
     amount: dto.amount,
@@ -56,6 +61,22 @@ function mapTransactionDto(dto: TransactionDto): Transaction {
     postingStatus: dto.postingStatus ?? undefined,
     source: dto.source ?? undefined,
   };
+  if (dto.originKind !== undefined && dto.originKind !== null) {
+    transaction.originKind = dto.originKind;
+  }
+  if (dto.originAccountId !== undefined && dto.originAccountId !== null) {
+    transaction.originAccountId = dto.originAccountId;
+  }
+  if (dto.originAccountName !== undefined && dto.originAccountName !== null) {
+    transaction.originAccountName = dto.originAccountName;
+  }
+  if (dto.originTransferDirection !== undefined && dto.originTransferDirection !== null) {
+    transaction.originTransferDirection = dto.originTransferDirection;
+  }
+  if (dto.originConvertedAt !== undefined && dto.originConvertedAt !== null) {
+    transaction.originConvertedAt = dto.originConvertedAt;
+  }
+  return transaction;
 }
 
 function mapTransactionPageDto(dto: TransactionPageDto): TransactionPage {

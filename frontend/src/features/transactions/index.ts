@@ -9,3 +9,4 @@ export * from "./components/TransactionScopedReviewSurface";
 export * from "./TransactionsScreen";
 export * from "./NewTransactionScreen";
 export * from "./components/TransactionsSkeleton";
+export * from "./components/ConvertedTransferBadge";

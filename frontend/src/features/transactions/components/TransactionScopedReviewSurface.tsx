@@ -11,6 +11,7 @@ import { TransactionRow } from "../../../components/ui/transaction-row";
 import { EmptyState, ErrorState, LoadingState } from "../../../components/ui/empty-state";
 import { TransactionDetailView } from "./TransactionDetailView";
 import { TransactionSourceBadge } from "./TransactionSourceBadge";
+import { ConvertedTransferBadge } from "./ConvertedTransferBadge";
 import type { Transaction } from "../model";
 
 /**
@@ -376,14 +377,27 @@ export function TransactionScopedReviewSurface({
                                 : categoryName
                                   ? categoryName(txn.categoryId)
                                   : "—");
+                            const isConvertedTransfer = txn.originKind === "account_deletion_transfer";
+                            const originDirectionText = isConvertedTransfer
+                              ? txn.originTransferDirection === "in"
+                                ? t("transactions.convertedTransfer.fromDeletedWallet", {
+                                    name: txn.originAccountName || "—",
+                                  })
+                                : t("transactions.convertedTransfer.toDeletedWallet", {
+                                    name: txn.originAccountName || "—",
+                                  })
+                              : null;
+
                             const itemSubtitle =
                               txn.type === "transfer"
                                 ? `${t("transactions.types.transfer")} · ${
                                     accountName ? accountName(txn.accountId) : "—"
                                   }`
-                                : `${categoryName ? categoryName(txn.categoryId) : "—"} · ${
-                                    accountName ? accountName(txn.accountId) : "—"
-                                  }`;
+                                : isConvertedTransfer
+                                  ? `${originDirectionText} · ${accountName ? accountName(txn.accountId) : "—"}`
+                                  : `${categoryName ? categoryName(txn.categoryId) : "—"} · ${
+                                      accountName ? accountName(txn.accountId) : "—"
+                                    }`;
                             const amountPrefix =
                               txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
                             const TypeIcon = getTransactionTypeIcon(txn.type);
@@ -404,7 +418,16 @@ export function TransactionScopedReviewSurface({
                                 tone={txn.type}
                                 leading={<TypeIcon className="h-4 w-4" strokeWidth={2.25} />}
                                 title={itemTitle}
-                                badge={<TransactionSourceBadge source={txn.source} />}
+                                badge={
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <TransactionSourceBadge source={txn.source} />
+                                    <ConvertedTransferBadge
+                                      originKind={txn.originKind}
+                                      originTransferDirection={txn.originTransferDirection}
+                                      originAccountName={txn.originAccountName}
+                                    />
+                                  </div>
+                                }
                                 subtitle={itemSubtitle}
                                 amount={formattedSignedAmount}
                                 amountMeta={txn.txnDate || "—"}
