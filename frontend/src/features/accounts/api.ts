@@ -1,5 +1,10 @@
 import { bffRequest } from "../../lib/bff-request";
-import type { Account, AccountOption, AccountUpsertInput } from "./model";
+import {
+  type Account,
+  type AccountOption,
+  type AccountUpsertInput,
+  sanitizeAccountColor,
+} from "./model";
 
 type AccountDto = {
   id: string;
@@ -51,17 +56,25 @@ export async function listAccountOptions(): Promise<AccountOption[]> {
 }
 
 export async function createAccount(input: AccountUpsertInput): Promise<Account> {
+  const payload: AccountUpsertInput = {
+    ...input,
+    color: sanitizeAccountColor(input.color),
+  };
   const dto = await bffRequest<AccountDto>("/accounts", {
     method: "POST",
-    json: input,
+    json: payload,
   });
   return mapAccountDto(dto);
 }
 
 export async function updateAccount(id: string, input: AccountUpsertInput): Promise<Account> {
+  const payload: AccountUpsertInput = {
+    ...input,
+    color: sanitizeAccountColor(input.color),
+  };
   const dto = await bffRequest<AccountDto>(`/accounts/${encodeURIComponent(id)}`, {
     method: "PATCH",
-    json: input,
+    json: payload,
   });
   return mapAccountDto(dto);
 }

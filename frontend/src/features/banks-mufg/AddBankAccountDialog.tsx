@@ -14,6 +14,7 @@ export interface BankProviderOption {
   defaultName: string;
   supported: boolean;
   badge: string;
+  color: string;
 }
 
 export const BANK_PROVIDERS: BankProviderOption[] = [
@@ -24,6 +25,7 @@ export const BANK_PROVIDERS: BankProviderOption[] = [
     defaultName: "三菱UFJ銀行 普通預金",
     supported: true,
     badge: "CSV取込対応",
+    color: "#ef4444",
   },
   {
     code: 102,
@@ -32,6 +34,7 @@ export const BANK_PROVIDERS: BankProviderOption[] = [
     defaultName: "三井住友銀行 普通預金",
     supported: false,
     badge: "順次対応予定",
+    color: "#10b981",
   },
   {
     code: 103,
@@ -40,10 +43,9 @@ export const BANK_PROVIDERS: BankProviderOption[] = [
     defaultName: "みずほ銀行 普通預金",
     supported: false,
     badge: "順次対応予定",
+    color: "#3b82f6",
   },
 ];
-
-const NAME_PRESETS = ["普通預金", "給与口座", "生活費口座", "貯蓄口座"] as const;
 
 export interface AddBankAccountDialogProps {
   open: boolean;
@@ -92,10 +94,6 @@ export function AddBankAccountDialog({ open, onClose, onCreated }: AddBankAccoun
     }
   };
 
-  const handlePresetClick = (preset: (typeof NAME_PRESETS)[number]) => {
-    setAccountName(`${selectedProvider.label} ${preset}`);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!accountName.trim()) {
@@ -114,7 +112,7 @@ export function AddBankAccountDialog({ open, onClose, onCreated }: AddBankAccoun
         currency: "JPY",
         startingBalance: Number(startingBalance) || 0,
         icon: "landmark",
-        color: "var(--color-primary-800)",
+        color: selectedProvider.color || "#ef4444",
         providerCode: selectedProvider.code,
       });
 
@@ -249,16 +247,11 @@ export function AddBankAccountDialog({ open, onClose, onCreated }: AddBankAccoun
                     )}
                   </div>
 
-                  {/* Account Name & Smart Presets */}
+                  {/* Account Name */}
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label htmlFor="bank-account-name" className="text-xs font-semibold text-[var(--color-text-muted)]">
-                        口座名 <span className="text-[var(--color-error-700)]">*</span>
-                      </label>
-                      <span className="text-[11px] text-[var(--color-text-muted)]">
-                        ワンタップで名称変更
-                      </span>
-                    </div>
+                    <label htmlFor="bank-account-name" className="block text-xs font-semibold text-[var(--color-text-muted)]">
+                      口座名 <span className="text-[var(--color-error-700)]">*</span>
+                    </label>
                     <input
                       id="bank-account-name"
                       type="text"
@@ -268,19 +261,6 @@ export function AddBankAccountDialog({ open, onClose, onCreated }: AddBankAccoun
                       required
                       className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3.5 py-2.5 text-sm text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
                     />
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      <span className="text-[11px] text-[var(--color-text-muted)] mr-1">候補:</span>
-                      {NAME_PRESETS.map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => handlePresetClick(preset)}
-                          className="inline-flex items-center rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-2 py-1 text-xs text-[var(--color-text-base)] transition hover:border-[var(--color-border-default)] hover:bg-[var(--color-surface-default)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                        >
-                          {preset}
-                        </button>
-                      ))}
-                    </div>
                   </div>
 
                   {/* Currency & Initial Balance */}

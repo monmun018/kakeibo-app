@@ -33,14 +33,6 @@ describe("AddBankAccountDialog", () => {
     expect(screen.getByDisplayValue("0")).toBeInTheDocument();
   });
 
-  it("updates suggested name when clicking a preset chip", () => {
-    render(<AddBankAccountDialog open={true} onClose={vi.fn()} onCreated={vi.fn()} />);
-
-    const salaryPreset = screen.getByRole("button", { name: "給与口座" });
-    fireEvent.click(salaryPreset);
-
-    expect(screen.getByDisplayValue("三菱UFJ銀行 給与口座")).toBeInTheDocument();
-  });
 
   it("switches provider and updates name suggestion", () => {
     render(<AddBankAccountDialog open={true} onClose={vi.fn()} onCreated={vi.fn()} />);
@@ -101,13 +93,50 @@ describe("AddBankAccountDialog", () => {
             currency: "JPY",
             startingBalance: 50000,
             icon: "landmark",
-            color: "var(--color-primary-800)",
+            color: "#ef4444",
             providerCode: 101,
           },
         }),
       );
       expect(handleCreated).toHaveBeenCalledWith("三菱UFJ銀行 生活費口座");
       expect(handleClose).toHaveBeenCalled();
+    });
+  });
+
+  it("submits SMBC account with valid SMBC hex color", async () => {
+    const handleClose = vi.fn();
+    const handleCreated = vi.fn();
+
+    bffRequest.mockResolvedValueOnce({
+      id: "acc-102",
+      name: "三井住友銀行 普通預金",
+      type: "bank",
+      currency: "JPY",
+      providerCode: 102,
+    });
+
+    render(<AddBankAccountDialog open={true} onClose={handleClose} onCreated={handleCreated} />);
+
+    const smbcButton = screen.getByRole("button", { name: /三井住友銀行/ });
+    fireEvent.click(smbcButton);
+
+    const submitBtn = screen.getByRole("button", { name: "口座を登録" });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(bffRequest).toHaveBeenCalledWith(
+        "/accounts",
+        expect.objectContaining({
+          method: "POST",
+          json: expect.objectContaining({
+            name: "三井住友銀行 普通預金",
+            type: "bank",
+            currency: "JPY",
+            color: "#10b981",
+            providerCode: 102,
+          }),
+        }),
+      );
     });
   });
 
