@@ -33,14 +33,6 @@ describe("AddBankAccountDialog", () => {
     expect(screen.getByDisplayValue("0")).toBeInTheDocument();
   });
 
-  it("updates suggested name when clicking a preset chip", () => {
-    render(<AddBankAccountDialog open={true} onClose={vi.fn()} onCreated={vi.fn()} />);
-
-    const salaryPreset = screen.getByRole("button", { name: "給与口座" });
-    fireEvent.click(salaryPreset);
-
-    expect(screen.getByDisplayValue("三菱UFJ銀行 給与口座")).toBeInTheDocument();
-  });
 
   it("switches provider and updates name suggestion", () => {
     render(<AddBankAccountDialog open={true} onClose={vi.fn()} onCreated={vi.fn()} />);
