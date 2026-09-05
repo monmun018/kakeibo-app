@@ -153,6 +153,42 @@ public class AccountCommandService {
         withBalance(account, account.startingBalance(), recalculated, OffsetDateTime.now()));
   }
 
+  /** Archives an owned account so it can no longer receive transactions. */
+  @Transactional
+  public WalletAccount archive(ArchiveAccountCommand command) {
+    // Step 1: Load owned account aggregate
+    WalletAccount current = accounts.requireOwned(command.userId(), command.accountId());
+
+    // Step 2: Return idempotently if already archived
+    if (current.isArchived()) {
+      return current;
+    }
+
+    // Step 3: Archive with current timestamp and save
+    OffsetDateTime now = OffsetDateTime.now();
+    WalletAccount archived = current.archive(now);
+    accounts.save(archived);
+    return accounts.requireOwned(command.userId(), command.accountId());
+  }
+
+  /** Restores an archived owned account back to active status. */
+  @Transactional
+  public WalletAccount unarchive(UnarchiveAccountCommand command) {
+    // Step 1: Load owned account aggregate
+    WalletAccount current = accounts.requireOwned(command.userId(), command.accountId());
+
+    // Step 2: Return idempotently if already active
+    if (!current.isArchived()) {
+      return current;
+    }
+
+    // Step 3: Unarchive and save
+    OffsetDateTime now = OffsetDateTime.now();
+    WalletAccount unarchived = current.unarchive(now);
+    accounts.save(unarchived);
+    return accounts.requireOwned(command.userId(), command.accountId());
+  }
+
   /** Deletes an owned account only when no active transactions remain. */
   @Transactional
   public void delete(DeleteAccountCommand command) {
@@ -197,7 +233,8 @@ public class AccountCommandService {
         currentBalance,
         account.createdAt(),
         updatedAt,
-        account.provider());
+        account.provider(),
+        account.archivedAt());
   }
 
   /** Records the delta required to reach a target balance, unless no adjustment is needed. */
@@ -296,6 +333,12 @@ public class AccountCommandService {
 
   /** Identifies the account whose derived balance snapshot must be rebuilt. */
   public record RecalculateBalanceCommand(UUID accountId) {}
+
+  /** Identifies an owned account to archive. */
+  public record ArchiveAccountCommand(UUID userId, UUID accountId) {}
+
+  /** Identifies an owned account to unarchive. */
+  public record UnarchiveAccountCommand(UUID userId, UUID accountId) {}
 
   /** Identifies an owned account to delete. */
   public record DeleteAccountCommand(UUID userId, UUID accountId) {}

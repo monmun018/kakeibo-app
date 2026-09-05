@@ -67,9 +67,11 @@ public class AccountController {
 
   @GetMapping
   public ResponseEntity<List<AccountResponse>> list(
-      @AuthenticationPrincipal UserPrincipal principal) {
+      @AuthenticationPrincipal UserPrincipal principal,
+      @org.springframework.web.bind.annotation.RequestParam(value = "status", defaultValue = "all")
+          String status) {
     List<AccountResponse> accounts =
-        accountQueries.listByUser(new ListAccountsQuery(principal.id())).stream()
+        accountQueries.listByUser(new ListAccountsQuery(principal.id(), status)).stream()
             .map(this::toResponse)
             .toList();
     return ResponseEntity.ok(accounts);
@@ -111,6 +113,26 @@ public class AccountController {
     return ResponseEntity.ok(toResponse(account));
   }
 
+  @PostMapping("/{id}/archive")
+  @MutationAction("accounts.archive")
+  public ResponseEntity<AccountResponse> archive(
+      @AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
+    WalletAccount account =
+        accountCommands.archive(
+            new AccountCommandService.ArchiveAccountCommand(principal.id(), id));
+    return ResponseEntity.ok(toResponse(account));
+  }
+
+  @PostMapping("/{id}/unarchive")
+  @MutationAction("accounts.unarchive")
+  public ResponseEntity<AccountResponse> unarchive(
+      @AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
+    WalletAccount account =
+        accountCommands.unarchive(
+            new AccountCommandService.UnarchiveAccountCommand(principal.id(), id));
+    return ResponseEntity.ok(toResponse(account));
+  }
+
   @PostMapping("/{id}/delete")
   @MutationAction("accounts.delete")
   public ResponseEntity<Void> delete(
@@ -133,7 +155,8 @@ public class AccountController {
         account.currentBalance(),
         account.createdAt(),
         account.updatedAt(),
-        account.providerCode());
+        account.providerCode(),
+        account.archivedAt());
   }
 
   private AccountResponse toResponse(WalletAccount walletAccount) {
@@ -158,6 +181,7 @@ public class AccountController {
         walletAccount.currentBalance(),
         walletAccount.createdAt(),
         walletAccount.updatedAt(),
-        walletAccount.provider() != null ? walletAccount.provider().code() : null);
+        walletAccount.provider() != null ? walletAccount.provider().code() : null,
+        walletAccount.archivedAt());
   }
 }

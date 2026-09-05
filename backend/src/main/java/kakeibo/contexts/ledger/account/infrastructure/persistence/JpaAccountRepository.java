@@ -54,6 +54,20 @@ public class JpaAccountRepository implements AccountRepository {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public List<WalletAccount> findByUserIdAndStatus(UUID userId, String status) {
+    List<AccountEntity> entities;
+    if ("active".equalsIgnoreCase(status)) {
+      entities = accounts.findByUserIdAndArchivedAtIsNull(userId);
+    } else if ("archived".equalsIgnoreCase(status)) {
+      entities = accounts.findByUserIdAndArchivedAtIsNotNull(userId);
+    } else {
+      entities = accounts.findByUserId(userId);
+    }
+    return entities.stream().map(WalletAccountMapper::toDomain).toList();
+  }
+
+  @Override
   @Transactional
   public WalletAccount save(WalletAccount account) {
     AccountEntity entity = requireEntity(account.id());

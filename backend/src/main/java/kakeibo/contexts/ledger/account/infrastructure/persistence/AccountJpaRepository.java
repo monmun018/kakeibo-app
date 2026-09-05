@@ -9,6 +9,12 @@ public interface AccountJpaRepository extends JpaRepository<AccountEntity, UUID>
   /** Returns account rows owned by a user. */
   List<AccountEntity> findByUserId(UUID userId);
 
+  /** Returns active (unarchived) account rows owned by a user. */
+  List<AccountEntity> findByUserIdAndArchivedAtIsNull(UUID userId);
+
+  /** Returns archived account rows owned by a user. */
+  List<AccountEntity> findByUserIdAndArchivedAtIsNotNull(UUID userId);
+
   /** Removes all accounts belonging to a user. */
   long deleteByUserId(UUID userId);
 }

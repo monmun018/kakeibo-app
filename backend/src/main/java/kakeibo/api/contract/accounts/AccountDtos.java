@@ -133,7 +133,39 @@ public class AccountDtos {
       BigDecimal currentBalance,
       OffsetDateTime createdAt,
       OffsetDateTime updatedAt,
-      Short providerCode) {
+      Short providerCode,
+      OffsetDateTime archivedAt) {
+
+    public AccountResponse(
+        UUID id,
+        UUID userId,
+        String name,
+        AccountTypeDto type,
+        CurrencyDto currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance,
+        LocalDate startingBalanceAt,
+        BigDecimal currentBalance,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt,
+        Short providerCode) {
+      this(
+          id,
+          userId,
+          name,
+          type,
+          currency,
+          icon,
+          color,
+          startingBalance,
+          startingBalanceAt,
+          currentBalance,
+          createdAt,
+          updatedAt,
+          providerCode,
+          null);
+    }
 
     public AccountResponse(
         UUID id,
@@ -161,6 +193,7 @@ public class AccountDtos {
           currentBalance,
           createdAt,
           updatedAt,
+          null,
           null);
     }
   }

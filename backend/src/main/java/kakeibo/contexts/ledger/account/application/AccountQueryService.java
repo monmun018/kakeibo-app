@@ -27,12 +27,15 @@ public class AccountQueryService {
     this.accounts = accounts;
   }
 
-  /** Returns all account projections belonging to the queried user. */
+  /** Returns account projections belonging to the queried user filtered by status. */
   @Transactional(readOnly = true)
   public List<AccountResult> listByUser(ListAccountsQuery query) {
-    return accounts.findByUserId(query.userId()).stream()
-        .map(AccountQueryService::toResult)
-        .toList();
+    String status = query.status();
+    List<WalletAccount> walletAccounts =
+        (status == null || "all".equalsIgnoreCase(status))
+            ? accounts.findByUserId(query.userId())
+            : accounts.findByUserIdAndStatus(query.userId(), status);
+    return walletAccounts.stream().map(AccountQueryService::toResult).toList();
   }
 
   /**
@@ -61,11 +64,16 @@ public class AccountQueryService {
         walletAccount.currentBalance(),
         walletAccount.createdAt(),
         walletAccount.updatedAt(),
-        walletAccount.provider());
+        walletAccount.provider(),
+        walletAccount.archivedAt());
   }
 
-  /** Identifies the user whose accounts are requested. */
-  public record ListAccountsQuery(UUID userId) {}
+  /** Identifies the user whose accounts are requested, with optional status filter. */
+  public record ListAccountsQuery(UUID userId, String status) {
+    public ListAccountsQuery(UUID userId) {
+      this(userId, "all");
+    }
+  }
 
   /** Carries the immutable account read view shape exposed to API and reporting callers. */
   public record AccountResult(
@@ -81,7 +89,39 @@ public class AccountQueryService {
       BigDecimal currentBalance,
       OffsetDateTime createdAt,
       OffsetDateTime updatedAt,
-      AccountProvider provider) {
+      AccountProvider provider,
+      OffsetDateTime archivedAt) {
+
+    public AccountResult(
+        UUID id,
+        UUID userId,
+        String name,
+        AccountType type,
+        Currency currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance,
+        LocalDate startingBalanceAt,
+        BigDecimal currentBalance,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt,
+        AccountProvider provider) {
+      this(
+          id,
+          userId,
+          name,
+          type,
+          currency,
+          icon,
+          color,
+          startingBalance,
+          startingBalanceAt,
+          currentBalance,
+          createdAt,
+          updatedAt,
+          provider,
+          null);
+    }
 
     public AccountResult(
         UUID id,
@@ -109,6 +149,7 @@ public class AccountQueryService {
           currentBalance,
           createdAt,
           updatedAt,
+          null,
           null);
     }
 

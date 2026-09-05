@@ -17,6 +17,9 @@ public interface AccountRepository {
   /** Returns all account aggregates owned by a user. */
   List<WalletAccount> findByUserId(UUID userId);
 
+  /** Returns account aggregates owned by a user filtered by status (active, archived, all). */
+  List<WalletAccount> findByUserIdAndStatus(UUID userId, String status);
+
   /** Persists the current state of an existing account aggregate. */
   WalletAccount save(WalletAccount account);
 

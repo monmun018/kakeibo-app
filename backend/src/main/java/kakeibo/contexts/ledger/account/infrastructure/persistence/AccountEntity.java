@@ -63,4 +63,7 @@ public class AccountEntity {
   @Column(name = "provider_code")
   @Convert(converter = AccountProviderConverter.class)
   private AccountProvider provider;
+
+  @Column(name = "archived_at")
+  private OffsetDateTime archivedAt;
 }
