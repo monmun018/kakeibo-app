@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import kakeibo.contexts.ledger.account.application.AccountArchivedException;
 import kakeibo.contexts.ledger.account.application.AccountBalanceUpdater;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
 import kakeibo.contexts.ledger.account.domain.WalletAccount;
@@ -84,6 +85,9 @@ public class TransactionCommandService
     }
 
     WalletAccount account = accounts.requireOwned(command.userId(), command.accountId());
+    if (account.isArchived()) {
+      throw new AccountArchivedException(account.id());
+    }
     Category category = requireCategory(command.userId(), command.categoryId());
     OffsetDateTime now = OffsetDateTime.now(clock);
     Transaction transaction =
@@ -120,6 +124,12 @@ public class TransactionCommandService
 
     WalletAccount fromAccount = accounts.requireOwned(command.userId(), command.fromAccountId());
     WalletAccount toAccount = accounts.requireOwned(command.userId(), command.toAccountId());
+    if (fromAccount.isArchived()) {
+      throw new AccountArchivedException(fromAccount.id());
+    }
+    if (toAccount.isArchived()) {
+      throw new AccountArchivedException(toAccount.id());
+    }
     OffsetDateTime now = OffsetDateTime.now(clock);
     Transaction transaction =
         Transaction.recordTransfer(
@@ -153,15 +163,37 @@ public class TransactionCommandService
         transactions
             .findActive(command.userId(), command.transactionId())
             .orElseThrow(() -> new NotFoundException("Transaction not found"));
+
+    WalletAccount currentAccount = accounts.requireOwned(command.userId(), current.accountId());
+    if (currentAccount.isArchived()) {
+      throw new AccountArchivedException(currentAccount.id());
+    }
+    if (current.toAccountId() != null) {
+      WalletAccount currentToAccount =
+          accounts.requireOwned(command.userId(), current.toAccountId());
+      if (currentToAccount.isArchived()) {
+        throw new AccountArchivedException(currentToAccount.id());
+      }
+    }
+
     TransactionType nextType = command.entryType() == null ? current.type() : command.entryType();
     UUID accountId = command.accountId() == null ? current.accountId() : command.accountId();
-    WalletAccount account = accounts.requireOwned(command.userId(), accountId);
+    WalletAccount account =
+        accountId.equals(currentAccount.id())
+            ? currentAccount
+            : accounts.requireOwned(command.userId(), accountId);
+    if (account.isArchived()) {
+      throw new AccountArchivedException(account.id());
+    }
     UUID toAccountId =
         nextType == TransactionType.TRANSFER
             ? (command.toAccountId() == null ? current.toAccountId() : command.toAccountId())
             : null;
     WalletAccount toAccount =
         toAccountId == null ? null : accounts.requireOwned(command.userId(), toAccountId);
+    if (toAccount != null && toAccount.isArchived()) {
+      throw new AccountArchivedException(toAccount.id());
+    }
     UUID categoryId =
         nextType == TransactionType.TRANSFER
             ? null
@@ -243,8 +275,24 @@ public class TransactionCommandService
         transactions
             .findActive(userId, transactionId)
             .orElseThrow(() -> new NotFoundException("Transaction not found"));
+    WalletAccount currentAccount = accounts.requireOwned(userId, current.accountId());
+    if (currentAccount.isArchived()) {
+      throw new AccountArchivedException(currentAccount.id());
+    }
+    if (current.toAccountId() != null) {
+      WalletAccount currentToAccount = accounts.requireOwned(userId, current.toAccountId());
+      if (currentToAccount.isArchived()) {
+        throw new AccountArchivedException(currentToAccount.id());
+      }
+    }
     UUID restoredAccountId = sourceAccountId != null ? sourceAccountId : current.accountId();
-    WalletAccount account = accounts.requireOwned(userId, restoredAccountId);
+    WalletAccount account =
+        restoredAccountId.equals(currentAccount.id())
+            ? currentAccount
+            : accounts.requireOwned(userId, restoredAccountId);
+    if (account.isArchived()) {
+      throw new AccountArchivedException(account.id());
+    }
     OffsetDateTime now = OffsetDateTime.now(clock);
 
     TransactionType targetType;
@@ -271,6 +319,9 @@ public class TransactionCommandService
         targetType = TransactionType.TRANSFER;
         targetToAccountId = current.toAccountId();
         WalletAccount targetAccount = accounts.requireOwned(userId, targetToAccountId);
+        if (targetAccount.isArchived()) {
+          throw new AccountArchivedException(targetAccount.id());
+        }
         if (targetAccount.currency() == account.currency()) {
           targetToAccountCurrency = targetAccount.currency();
           targetCategoryId = null;
@@ -347,6 +398,17 @@ public class TransactionCommandService
         transactions
             .findActive(command.userId(), command.transactionId())
             .orElseThrow(() -> new NotFoundException("Transaction not found"));
+    WalletAccount currentAccount = accounts.requireOwned(command.userId(), current.accountId());
+    if (currentAccount.isArchived()) {
+      throw new AccountArchivedException(currentAccount.id());
+    }
+    if (current.toAccountId() != null) {
+      WalletAccount currentToAccount =
+          accounts.requireOwned(command.userId(), current.toAccountId());
+      if (currentToAccount.isArchived()) {
+        throw new AccountArchivedException(currentToAccount.id());
+      }
+    }
     OffsetDateTime now = OffsetDateTime.now(clock);
     Transaction deleted = transactions.save(current.delete(now));
     balances.apply(current.balanceImpact().reverse(), now);

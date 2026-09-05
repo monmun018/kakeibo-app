@@ -241,6 +241,9 @@ public class AccountCommandService {
   private void applyBalanceAdjustment(
       UUID userId, UUID accountId, BigDecimal targetBalance, String note) {
     WalletAccount account = accounts.requireOwned(userId, accountId);
+    if (account.isArchived()) {
+      throw new AccountArchivedException();
+    }
     BigDecimal current =
         account.currentBalance() != null ? account.currentBalance() : BigDecimal.ZERO;
     BigDecimal delta = targetBalance.subtract(current);

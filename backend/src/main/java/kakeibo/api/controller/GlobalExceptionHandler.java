@@ -22,6 +22,7 @@ import kakeibo.contexts.imports.statement.application.ImportConflictException;
 import kakeibo.contexts.imports.statement.domain.EncryptedPdfException;
 import kakeibo.contexts.imports.statement.domain.ParseFailureException;
 import kakeibo.contexts.imports.statement.domain.UnsupportedFormatException;
+import kakeibo.contexts.ledger.account.application.AccountArchivedException;
 import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
 import kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException;
 import kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException;
@@ -121,6 +122,21 @@ public class GlobalExceptionHandler {
     logWarn(request, HttpStatus.CONFLICT, "ACCOUNT_HAS_TRANSACTIONS", ex);
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(ApiErrorResponse.of("ACCOUNT_HAS_TRANSACTIONS", ex.getMessage()));
+  }
+
+  /**
+   * Maps an archived account mutation failure to a stable client-facing conflict contract.
+   *
+   * @param ex domain failure raised when write operations target an archived account
+   * @param request current request used for correlation-aware logging
+   * @return a conflict response identified by {@code ACCOUNT_ARCHIVED}
+   */
+  @ExceptionHandler(AccountArchivedException.class)
+  public ResponseEntity<ApiErrorResponse> handleAccountArchived(
+      AccountArchivedException ex, HttpServletRequest request) {
+    logWarn(request, HttpStatus.CONFLICT, "ACCOUNT_ARCHIVED", ex);
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiErrorResponse.of("ACCOUNT_ARCHIVED", ex.getMessage()));
   }
 
   /**

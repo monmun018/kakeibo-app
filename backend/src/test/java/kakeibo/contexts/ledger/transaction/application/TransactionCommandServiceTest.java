@@ -1283,6 +1283,8 @@ class TransactionCommandServiceTest {
 
     private Dependencies() {
       when(ids.generate()).thenReturn(TRANSACTION_ID);
+      when(accounts.requireOwned(eq(USER_ID), any()))
+          .thenAnswer(invocation -> account(invocation.getArgument(1), Currency.JPY));
       rebuildService();
     }
 
