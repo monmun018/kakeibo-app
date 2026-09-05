@@ -59,9 +59,7 @@ describe("MUFG Bank Import Feature", () => {
       await waitFor(() => {
         expect(screen.getByText("登録済みのMUFG口座")).toBeInTheDocument();
       });
-      expect(
-        screen.getByText("銀行との自動同期は行いません。残高は家計簿に登録された取引をもとに表示します。"),
-      ).toBeInTheDocument();
+      expect(screen.queryByText("銀行との自動同期は行いません。")).not.toBeInTheDocument();
       expect(screen.queryByText("連携中")).not.toBeInTheDocument();
       expect(screen.getByText(/三菱UFJ普通/)).toBeInTheDocument();
       expect(screen.getAllByText(/100,000/).length).toBeGreaterThanOrEqual(1);
@@ -75,7 +73,7 @@ describe("MUFG Bank Import Feature", () => {
       );
     });
 
-    it("renders empty state with prefilled account creation CTA when not ready", async () => {
+    it("renders empty state and opens in-place dialog to create account with provider preset", async () => {
       bffRequest.mockResolvedValueOnce({
         eligibleAccounts: [],
         availableRules: [],
@@ -87,10 +85,58 @@ describe("MUFG Bank Import Feature", () => {
 
       await waitFor(() => {
         expect(screen.getByText(/銀行口座の登録が必要です/)).toBeInTheDocument();
-        const cta = screen.getByRole("link", { name: /MUFG口座を作成/ });
-        expect(cta).toHaveAttribute(
-          "href",
-          "/accounts?create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行",
+      });
+
+      const cta = screen.getByRole("button", { name: /MUFG口座を作成/ });
+      expect(cta).toBeInTheDocument();
+
+      // Open in-place dialog
+      fireEvent.click(cta);
+
+      await waitFor(() => {
+        expect(screen.getByText("銀行口座を連携・追加")).toBeInTheDocument();
+        expect(screen.getByDisplayValue("三菱UFJ銀行 普通預金")).toBeInTheDocument();
+      });
+
+      // Mock createAccount response and subsequent setup refresh
+      bffRequest.mockResolvedValueOnce({
+        id: "acc-new",
+        name: "三菱UFJ銀行 普通預金",
+        type: "bank",
+        currency: "JPY",
+        providerCode: 101,
+      });
+      bffRequest.mockResolvedValueOnce({
+        eligibleAccounts: [
+          {
+            id: "acc-new",
+            name: "三菱UFJ銀行 普通預金",
+            currency: "JPY",
+            type: "BANK",
+            active: true,
+            currentBalance: 0,
+          },
+        ],
+        availableRules: [],
+        availableTemplates: [],
+        ready: true,
+      });
+
+      const submitBtn = screen.getByRole("button", { name: "口座を登録" });
+      fireEvent.click(submitBtn);
+
+      await waitFor(() => {
+        expect(bffRequest).toHaveBeenCalledWith(
+          "/accounts",
+          expect.objectContaining({
+            method: "POST",
+            json: expect.objectContaining({
+              name: "三菱UFJ銀行 普通預金",
+              type: "bank",
+              currency: "JPY",
+              providerCode: 101,
+            }),
+          }),
         );
       });
     });

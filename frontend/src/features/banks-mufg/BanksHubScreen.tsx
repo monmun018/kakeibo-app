@@ -19,8 +19,8 @@ import { usePageHeader } from "../../hooks/use-page-header";
 import { formatMoney } from "../../lib/money-format";
 import { getMufgSetup } from "./api";
 import type { MufgSetupResponse } from "./model";
+import { AddBankAccountDialog } from "./AddBankAccountDialog";
 
-const createAccountHref = "/accounts?create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行";
 const actionClass =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm sm:px-4 font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]";
 const secondaryClass = `${actionClass} border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-strong)] hover:bg-[var(--color-surface-muted)]`;
@@ -32,6 +32,7 @@ export function BanksHubScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const ready = Boolean(setup?.ready && setup.eligibleAccounts.length);
 
   usePageHeader(
@@ -82,15 +83,6 @@ export function BanksHubScreen() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-8 pt-2 sm:pt-4">
-      <div className="space-y-1">
-        <p className="text-sm leading-relaxed text-[var(--color-text-base)]">
-          三菱UFJ銀行のCSV明細を取り込み、家計簿の取引をまとめて登録できます。
-        </p>
-        <p className="text-sm leading-relaxed text-[var(--color-text-muted)]">
-          銀行との自動同期は行いません。残高は家計簿に登録された取引をもとに表示します。
-        </p>
-      </div>
-
       {error ? (
         <Surface className="space-y-4">
           <p role="alert" className="flex items-start gap-2 text-sm text-[var(--color-text-strong)]">
@@ -113,10 +105,14 @@ export function BanksHubScreen() {
                   {setup.eligibleAccounts.length} 口座
                 </span>
               </div>
-              <Link href={createAccountHref} className={secondaryClass}>
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(true)}
+                className={secondaryClass}
+              >
                 <Plus aria-hidden="true" className="h-4 w-4" />
                 口座を追加
-              </Link>
+              </button>
             </div>
             <Surface
               padding="none"
@@ -195,12 +191,22 @@ export function BanksHubScreen() {
           <p className="mt-2 max-w-md text-sm leading-relaxed text-[var(--color-text-muted)]">
             まず三菱UFJ銀行の円口座を登録してください。登録後にCSV明細の取り込みと自動分類を利用できます。
           </p>
-          <Link href={createAccountHref} className={`${primaryClass} mt-6`}>
+          <button
+            type="button"
+            onClick={() => setIsAddModalOpen(true)}
+            className={`${primaryClass} mt-6`}
+          >
             <Plus aria-hidden="true" className="h-4 w-4" />
             MUFG口座を作成
-          </Link>
+          </button>
         </Surface>
       ) : null}
+
+      <AddBankAccountDialog
+        open={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        onCreated={() => setReloadKey((key) => key + 1)}
+      />
     </div>
   );
 }
