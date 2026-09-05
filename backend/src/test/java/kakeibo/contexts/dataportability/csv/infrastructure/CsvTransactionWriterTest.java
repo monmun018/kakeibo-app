@@ -71,10 +71,63 @@ class CsvTransactionWriterTest {
     String content = new String(bytes, StandardCharsets.UTF_8);
     assertThat(content)
         .contains(
-            "txn_date,type,amount,currency,account_name,to_account_name,category_name,counterparty,note,posting_status");
+            "txn_date,type,amount,currency,account_name,to_account_name,category_name,counterparty,note,posting_status,origin_kind,origin_account_name,origin_transfer_direction,excluded_from_reporting");
     assertThat(content)
         .contains(
-            "2026-08-01,expense,1500,JPY,Wallet (Cash),,Food & Dining,7-Eleven,\"Lunch, bento\",posted");
+            "2026-08-01,expense,1500,JPY,Wallet (Cash),,Food & Dining,7-Eleven,\"Lunch, bento\",posted,,,,false");
+  }
+
+  @Test
+  @DisplayName(
+      "Should write converted deletion transfer with origin metadata and excluded from reporting true")
+  void shouldWriteConvertedTransferWithOriginMetadata() throws Exception {
+    TransactionQueryService queryService = mock(TransactionQueryService.class);
+
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    UUID originAccountId = UUID.randomUUID();
+
+    TransactionReadItem convertedItem =
+        new TransactionReadItem(
+            UUID.randomUUID(),
+            TransactionType.INCOME,
+            BigDecimal.valueOf(10000),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 15),
+            accountId,
+            null,
+            null,
+            null,
+            "Transfer preservation",
+            "posted",
+            null,
+            "account_deletion_transfer",
+            originAccountId,
+            "Deleted Bank",
+            "INCOMING",
+            UUID.randomUUID(),
+            java.time.OffsetDateTime.now());
+
+    when(queryService.list(any()))
+        .thenReturn(new PageResult<>(List.of(convertedItem), 0, 500, 1))
+        .thenReturn(new PageResult<>(List.of(), 1, 500, 1));
+
+    Map<UUID, String> accounts = Map.of(accountId, "Surviving Wallet");
+    Map<UUID, String> categories = Map.of();
+
+    CsvTransactionWriter writer = new CsvTransactionWriter();
+    ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+
+    ListTransactionsQuery query =
+        new ListTransactionsQuery(userId, null, null, null, null, null, null, 0, 500);
+    int written = writer.write(query, accounts, categories, queryService, outputStream);
+
+    assertThat(written).isEqualTo(1);
+
+    String content = new String(outputStream.toByteArray(), StandardCharsets.UTF_8);
+    assertThat(content)
+        .contains(
+            "2026-08-15,income,10000,JPY,Surviving Wallet,,,,Transfer preservation,posted,account_deletion_transfer,Deleted Bank,INCOMING,true");
   }
 
   @Test

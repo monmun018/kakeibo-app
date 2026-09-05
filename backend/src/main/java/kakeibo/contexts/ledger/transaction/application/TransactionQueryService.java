@@ -62,6 +62,12 @@ public class TransactionQueryService {
         entity.counterpartyName(),
         entity.note(),
         entity.postingStatus(),
-        entity.source());
+        entity.source(),
+        entity.originKind(),
+        entity.originAccountId(),
+        entity.originAccountName(),
+        entity.originTransferDirection(),
+        entity.originOperationId(),
+        entity.originConvertedAt());
   }
 }
