@@ -30,7 +30,7 @@ describe("MUFG Bank Import Feature", () => {
   });
 
   describe("MufgHubScreen", () => {
-    it("renders readiness banner and navigation cards when accounts exist", async () => {
+    it("shows CSV import availability without implying a live bank connection", async () => {
       bffRequest.mockResolvedValueOnce({
         eligibleAccounts: [
           {
@@ -57,9 +57,12 @@ describe("MUFG Bank Import Feature", () => {
       render(<MufgHubScreen />);
 
       await waitFor(() => {
-        expect(screen.getByText("連携口座一覧")).toBeInTheDocument();
+        expect(screen.getByText("登録済みのMUFG口座")).toBeInTheDocument();
       });
-      expect(screen.getByText("利用可能")).toBeInTheDocument();
+      expect(
+        screen.getByText("銀行との自動同期は行いません。残高は家計簿に登録された取引をもとに表示します。"),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("連携中")).not.toBeInTheDocument();
       expect(screen.getByText(/三菱UFJ普通/)).toBeInTheDocument();
       expect(screen.getAllByText(/100,000/).length).toBeGreaterThanOrEqual(1);
       expect(screen.getByRole("link", { name: /明細を取り込む/ })).toHaveAttribute(
@@ -112,6 +115,13 @@ describe("MUFG Bank Import Feature", () => {
           "/accounts?create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行",
         );
       });
+    });
+
+    it("shows a setup failure instead of asking the user to create another account", async () => {
+      bffRequest.mockRejectedValueOnce(new Error("NETWORK_ERROR"));
+      render(<MufgImportScreen />);
+      expect(await screen.findByRole("alert")).toHaveTextContent("口座情報を読み込めませんでした");
+      expect(screen.queryByText("MUFG 口座が未登録です")).not.toBeInTheDocument();
     });
 
     it("allows uploading CSV and viewing preview with duplicates and rule chips", async () => {
@@ -207,6 +217,10 @@ describe("MUFG Bank Import Feature", () => {
         expect(screen.getByText("新規")).toBeInTheDocument();
         expect(screen.getByText("重複")).toBeInTheDocument();
       });
+      fireEvent.click(screen.getByRole("button", { name: "ファイル・口座を変更" }));
+      expect(screen.getByText("mufg_202607.csv")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "CSVを解析してプレビュー" })).toBeEnabled();
+      expect(screen.queryByText("Suicaチャージ")).not.toBeInTheDocument();
     });
 
     it("allows editing preview fields without selecting a source mode", async () => {
@@ -497,7 +511,7 @@ describe("MUFG Bank Import Feature", () => {
       render(<MufgRulesScreen />);
 
       await waitFor(() => {
-        expect(screen.getByText("MUFG インポートルール管理")).toBeInTheDocument();
+        expect(screen.getByText("明細取込時に適用される分類・振替ルールを設定します")).toBeInTheDocument();
         expect(screen.getByText("Suica振替")).toBeInTheDocument();
         expect(screen.queryByText("ビルトイン・テンプレート")).not.toBeInTheDocument();
         expect(screen.queryByText("給与振込")).not.toBeInTheDocument();

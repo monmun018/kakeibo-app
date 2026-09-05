@@ -32,7 +32,7 @@ export function MufgRulesScreen() {
     controls: (
       <Link
         href="/banks"
-        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+        className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         <span>銀行連携</span>
@@ -183,22 +183,10 @@ export function MufgRulesScreen() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 py-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/banks"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div>
-            <h1 className="text-xl font-bold text-[var(--color-text-strong)]">MUFG インポートルール管理</h1>
-            <p className="text-xs text-[var(--color-text-muted)]">
-              明細取込時に適用される分類・振替ルールを設定します
-            </p>
-          </div>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm leading-relaxed text-[var(--color-text-muted)]">
+          明細取込時に適用される分類・振替ルールを設定します
+        </p>
 
         <Button variant="primary" onClick={handleOpenModal} className="flex items-center gap-1.5">
           <Plus className="h-4 w-4" /> ルールを追加

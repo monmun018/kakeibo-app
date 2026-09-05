@@ -1,154 +1,62 @@
-# Thiết Kế UI/UX: Liên Kết Ngân Hàng (Bank Integration)
+# Thiết kế UI/UX: nhập sao kê ngân hàng
 
-> **Trạng thái:** Đã triển khai trên nhánh `feat/frontend-bank-redesign`  
-> **Phạm vi:** Navigation, AppShell Header, Hub `/banks`, Import `/banks/mufg/import`, Rules `/banks/mufg/rules`
+> **Trạng thái:** Đã triển khai trên nhánh `feat/frontend-bank-redesign`, PR #127.
+> **Phạm vi:** Hub `/banks`, import `/banks/mufg/import`, rules `/banks/mufg/rules`.
 
----
+## Phạm vi sản phẩm
 
-## 1. Bối Cảnh & Vấn Đề Trước Thay Đổi
+Hiện chỉ hỗ trợ nhập CSV MUFG Direct vào tài khoản MUFG / JPY. Việc đăng ký tài khoản không tạo kết nối trực tiếp tới ngân hàng. Số dư hiển thị là số dư trong sổ chi tiêu, không phải số dư được đồng bộ thời gian thực.
 
-Trong giai đoạn đầu phát triển tính năng tích hợp dữ liệu ngân hàng Mitsubishi UFJ (MUFG), giao diện gặp một số hạn chế về mặt cấu trúc thông tin (Information Architecture) và ngôn ngữ thị giác (Visual Design):
+Điều hướng giữ mục `銀行連携` trỏ tới `/banks`; `/banks/mufg` dùng lại cùng màn hình để giữ tương thích. Tiêu đề và điều hướng quay lại nằm trong header AppShell.
 
-1. **Sidebar Navigation bị phân cấp thừa:** Xuất hiện menu con xổ xuống chứa riêng mục `MUFG` dưới `銀行連携`, gây rườm rà và không mở rộng tự nhiên khi bổ sung thêm các ngân hàng khác như SMBC hay Mizuho.
-2. **Thiếu tính nhất quán với Header của AppShell:** Trang tự render một hero banner to màu đỏ trong nội dung; không khai thác sticky header chuẩn (`app-shell-top-header`), gây giật layout và lệch nhịp cuộn so với các màn hình giao dịch, ngân sách, tài khoản.
-3. **Chưa có màn hình Hub tổng quan `/banks`:** Người dùng bị dẫn thẳng vào `/banks/mufg`, thiếu một trung tâm quản lý danh sách các tài khoản ngân hàng và tổng quan số dư.
-4. **Lúng túng trong luồng dữ liệu giao dịch:** Nguy cơ trùng lặp giao diện khi cân nhắc có nên xây dựng thêm bảng lịch sử giao dịch riêng cho ngân hàng trong khi màn hình `/transactions` vốn đã hỗ trợ lọc theo tài khoản rất mạnh mẽ.
-5. **Trải nghiệm chọn file CSV bất tiện:** Vùng upload sử dụng thẻ nét đứt lớn với dòng chữ dạng `<label>` nhỏ khó thao tác; thiếu card hiển thị thông tin tệp đã chọn.
-6. **Xung đột bảng màu (Branding Clash):** Việc đưa toàn bộ màu đỏ nhận diện của MUFG (`bg-red-600`, viền đỏ, checkbox focus đỏ) vào giao diện gây cảm giác chói gắt, xung đột với hệ thống Design Tokens chủ đạo (xanh forest và neutral) của Kakeibo.
+## Các vấn đề phát hiện khi review PR #127
 
----
+| Vấn đề | Ảnh hưởng | Cách sửa |
+| --- | --- | --- |
+| Badge `連携中` và thẻ trạng thái kết nối khi API chỉ trả readiness cho CSV | Gây hiểu nhầm tài khoản đang đồng bộ trực tiếp | Bỏ trạng thái kết nối, giải thích rõ nhập CSV thủ công |
+| Ba thẻ thống kê lặp thông tin tài khoản; tổng số dư gắn đơn vị của tài khoản đầu | Chiếm diện tích trước nội dung chính và tạo giả định cộng tiền tệ | Bỏ hàng KPI; số tài khoản nằm cạnh tiêu đề, số dư nằm tại từng tài khoản |
+| Nhiều nút xanh primary trên cùng màn hình | Hành động chính cạnh tranh nhau | Primary import ở AppShell; thao tác từng tài khoản dùng secondary/ghost |
+| Card lồng vùng số dư, lặp tên ngân hàng và badge MUFG | Tăng nhiễu thị giác | Danh sách tài khoản chia bằng đường phân cách, số dư căn phải trên desktop |
+| Tên tài khoản dài, heading/action không wrap; nhiều chữ 10–12px | Khó đọc và dễ tràn trên điện thoại | Cho phép xuống dòng, metadata 14px, thao tác hub tối thiểu cao 44px |
+| Import và rules lặp tiêu đề với AppShell | Mất diện tích và tạo hai cấp tiêu đề giống nhau | Chỉ giữ mô tả tác vụ trong nội dung |
+| Tải setup thất bại nhưng import báo chưa có tài khoản | Hướng người dùng tạo tài khoản không cần thiết | Tách lỗi tải khỏi empty state và cung cấp nút thử lại |
+| Chọn file xong vẫn ghi “chọn file”; file nhỏ hiển thị 0 KB | Phản hồi thiếu rõ ràng | Đổi nhãn thành “đổi file”, hiển thị ít nhất 1 KB và trạng thái “đã chọn” |
+| Preview thiếu đường quay lại chỉnh file/tài khoản | Phải rời trang hoặc tải lại | Thêm nút quay lại, giữ file và tài khoản, xóa preview cùng chỉnh sửa cũ |
+| Trang thành công dẫn tới toàn bộ giao dịch | Mất ngữ cảnh tài khoản vừa nhập | Giữ `accountId` trên liên kết tới lịch sử |
+| Dòng trùng bị giảm opacity cả nội dung | Giảm khả năng đọc khi đối chiếu | Giữ badge trùng và nền phân biệt, bỏ giảm opacity |
 
-## 2. Các Quyết Định Thiết Kế & Nguyên Lý UI/UX
+## Bố cục sau sửa
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                             KAKEIBO APP SHELL                               │
-├──────────────┬──────────────────────────────────────────────────────────────┤
-│ SIDEBAR      │ TOP HEADER: [ Landmark ] 銀行連携               [ インポート ] │
-│              ├──────────────────────────────────────────────────────────────┤
-│ • Tổng quan  │ HUB /banks/                                                  │
-│ • Giao dịch  │ ┌──────────────────┐ ┌──────────────────┐ ┌────────────────┐ │
-│ • Lịch       │ │ Tổng số dư: ¥100k│ │ Số tài khoản: 1  │ │ Status: 利用可能│ │
-│ • Ngân sách  │ └──────────────────┘ └──────────────────┘ └────────────────┘ │
-│ • Tài khoản  │                                                              │
-│              │ DANH SÁCH TÀI KHOẢN NGÂN HÀNG                                │
-│ ───────────  │ ┌──────────────────────────────────────────────────────────┐ │
-│ • Công cụ    │ │ [ Landmark ] 三菱UFJ銀行 普通預金 · JPY [MUFG]  [ 連携中 ] │ │
-│ • 銀行連携    │ │ Số dư: ￥100,000                                          │ │
-│              │ │ [ 明細を取り込む (Import) ]    [ 取引履歴 (Xem tsx) ]     │ │
-│ • Cài đặt    │ └──────────────────────────────────────────────────────────┘ │
-│              │                                                              │
-│              │ CÀI ĐẶT TỰ ĐỘNG HOÁ                                          │
-│              │ ┌──────────────────────────────────────────────────────────┐ │
-│              │ │ [ Sliders ] インポートルール・自動仕訳 (0 件設定中)   [ → ]│ │
-│              │ └──────────────────────────────────────────────────────────┘ │
-└──────────────┴──────────────────────────────────────────────────────────────┘
-```
+- Hub: giải thích nhập thủ công → danh sách tài khoản → liên kết tự động phân loại.
+- Mỗi tài khoản: tên và ngân hàng/tiền tệ → số dư sổ chi tiêu → nhập sao kê / lịch sử giao dịch.
+- Empty state: một CTA tạo tài khoản MUFG có sẵn provider, loại tài khoản và JPY.
+- Import: chỉ báo hai bước → chọn CSV và cấu hình → preview có tên file/tài khoản → đăng ký → kết quả.
+- Preview giữ bảng trên desktop vì cần đối chiếu, sửa và chọn hàng loạt; điện thoại dùng card theo data-table-policy.
+- Rules: một mô tả tác vụ cùng nút thêm rule; giữ logic phân loại/vận chuyển dữ liệu hiện có.
 
-### 2.1. Đơn cấp hoá Sidebar Navigation (Flat & Scalable Nav)
-- **Thiết kế:** Bỏ dropdown con `MUFG` (`children`), chuyển mục `銀行連携` thành liên kết đơn trỏ trực tiếp đến route `/banks`.
-- **Lý do:**
-  - Giảm số lượt click và giảm tải nhận thức cho người dùng.
-  - Định vị `銀行連携` là **Hub tích hợp đa ngân hàng**, sẵn sàng cho các nhà cung cấp tương lai (SMBC, Mizuho, ví điện tử) mà không làm vỡ cấu trúc menu bên.
-  - Kích thước chữ nhãn tuân thủ nghiêm ngặt quy định chuẩn `14px` của Kakeibo.
+## Nguyên tắc thị giác và accessibility
 
-### 2.2. Header Đồng Bộ Với AppShell
-- **Thiết kế:**
-  - Tích hợp hook `usePageHeader({ title: t("nav.bankIntegration") })`.
-  - Tiêu đề `銀行連携` hiển thị trên sticky top header (`72px`, hỗ trợ backdrop-blur).
-  - Tích hợp nút tắt tác vụ nhanh `[ 明細インポート ]` ngay trên header.
-  - Loại bỏ hoàn toàn hero banner đỏ trong nội dung để trang bắt đầu ngay bằng số liệu trực quan.
-- **Lý do:** Giữ nhịp cuộn đồng nhất với các trang lõi (`/transactions`, `/accounts`, `/budgets`), tránh tình trạng nhảy khung nhìn khi chuyển tab.
+Dùng UI/UX Pro Max để kiểm tra phân cấp, trạng thái, focus, kích thước vùng bấm và responsive. Giữ bộ màu forest/neutral, font và token hiện có của Kakeibo; không áp bảng màu hoặc font mới từ kết quả gợi ý tự động.
 
-### 2.3. Cấu trúc Màn hình Hub `/banks/`
-Giao diện Hub được tổ chức thành 3 khối mạch lạc:
+Nhãn điều hướng desktop giữ 14px. Hub không dùng trạng thái xanh nếu không có dữ liệu kết nối thật. Link thao tác từng tài khoản có accessible name chứa tên tài khoản. Loading có thông báo cho screen reader và tôn trọng reduced motion. Vùng nhập file có tên truy cập; nút xóa file có vùng bấm 44px.
 
-1. **Thanh Thống kê Tổng quan (Metric Cards):**
-   - *Tổng số dư ngân hàng liên kết:* Định dạng tiền tệ nổi bật (`font-mono text-2xl font-bold tabular-nums`).
-   - *Số lượng tài khoản đã kết nối:* Đếm nhanh số tài khoản hoạt động.
-   - *Trạng thái liên kết:* Badge xanh `利用可能` kèm icon `CheckCircle2` tạo sự tin cậy.
-2. **Danh sách Thẻ Tài khoản Ngân hàng (Bank Account Cards):**
-   - Mỗi tài khoản hiển thị dưới dạng thẻ tương tác cao (Interactive Surface):
-     - Icon ngân hàng `Landmark` đặt trên nền dịu `var(--color-primary-100)`.
-     - Tên tài khoản, loại tiền tệ và badge nhà cung cấp (`MUFG · JPY`).
-     - Số dư hiện tại hiển thị rõ ràng.
-     - **Nút [ 明細を取り込む ] (Primary):** Điều hướng tới màn hình Import với tài khoản đã được chọn sẵn (`/banks/mufg/import?accountId=<id>`).
-     - **Nút [ 取引履歴 ] (Secondary):** Điều hướng tới `/transactions?accountId=<id>`.
-3. **Phần Cài đặt Tự Động Hoá (Automation Section):**
-   - Thẻ liên kết nhanh tới màn hình quản lý quy tắc (`/banks/mufg/rules`), hiển thị số lượng quy tắc đang hoạt động.
-4. **Trạng thái Chưa có Tài khoản (Empty State):**
-   - Nếu chưa có tài khoản ngân hàng, hiển thị Empty State trang nhã kèm nút CTA "MUFG口座を作成" dẫn tới modal tạo tài khoản.
+## Kiểm chứng và giới hạn
 
----
+- Vitest: điều hướng theo tài khoản, readiness không giả lập trạng thái kết nối, empty state, lỗi setup, chọn file, preview, quay lại sửa file và các hành vi import/rules đã có.
+- Type-check và production build theo script frontend.
+- Kiểm tra thị giác bằng component thật với API giả lập; không thay thế kiểm thử kết nối backend/ngân hàng thật.
+- Hỗ trợ ngân hàng khác và đồng bộ qua API là phạm vi tương lai, chưa có trong thay đổi này.
 
-### 2.4. Phân Định Rõ Ràng Giữa Hub, Import và Giao Dịch
+### Ảnh review
 
-| Nhiệm vụ | Màn hình đảm nhiệm | Lý do thiết kế |
-| :--- | :--- | :--- |
-| **Quản lý danh sách & số dư** | Hub `/banks/` | Đóng vai trò Dashboard điều phối, giúp người dùng nắm nhanh tổng tài sản ngân hàng và trạng thái kết nối. |
-| **Xem & tra cứu lịch sử giao dịch** | `/transactions?accountId=<id>` | **Không dựng bảng giao dịch trùng lặp trong `/banks`**. Tận dụng 100% sức mạnh sẵn có của màn hình giao dịch chung: lọc theo khoảng ngày, lọc danh mục, tìm kiếm từ khoá, phân trang và chỉnh sửa inline. |
-| **Nhập sao kê CSV & phân loại** | Màn hình riêng `/banks/mufg/import` | Import là tác vụ chuyên sâu với tải nhận thức cao: tải file, xem trước dữ liệu, phát hiện trùng lặp, điều chỉnh danh mục/tài khoản đích đề xuất và commit giao dịch. Cần không gian toàn màn hình để người dùng tập trung đối soát. |
+Ảnh chụp component thật trong harness độc lập, dùng dữ liệu giả lập và header tối giản; không phải ảnh toàn bộ AppShell đang kết nối backend. Đã kiểm tra hub/import/rules tại 375×812, 812×375 và 1440×1000; dark mode tại 375×812, không tràn ngang.
 
----
+| Hub trước | Hub sau |
+| --- | --- |
+| ![Hub trước review](assets/bank-integration-review/hub-before.png) | ![Hub sau review](assets/bank-integration-review/hub-after.png) |
 
-### 2.5. Tối Ưu Nút Chọn File CSV & Card Trạng Thái Upload
-- **Trước:** Ô nét đứt lớn chứa text link `<label>` nhỏ màu đỏ khó bấm, không có phản hồi trực quan về file.
-- **Sau:**
-  - Trang bị nút bấm rõ ràng: `<button type="button">` kèm icon `FileSpreadsheet` với nhãn **「ファイルを選択」**.
-  - Hỗ trợ cả 2 hình thức: Click nút mở trình duyệt file hoặc kéo thả (drag & drop) trực tiếp vào vùng nét đứt.
-  - **Card Trạng Thái Tệp:** Khi chọn xong file, hiển thị card thông tin gồm:
-    - Icon file `FileCheck`.
-    - Tên tệp và kích thước (ví dụ: `mufg_202607.csv (12 KB)`).
-    - Badge xanh lá `準備完了` (Sẵn sàng).
-    - Nút đổi file và nút xoá file `[ ✕ ]` tiện lợi.
+| Hub trên điện thoại, dark mode | Import trên điện thoại |
+| --- | --- |
+| ![Hub dark mode](assets/bank-integration-review/hub-mobile-dark.png) | ![Import mobile](assets/bank-integration-review/import-mobile.png) |
 
----
-
-### 2.6. Chuẩn Hoá 100% Theme Màu Hệ Thống (Design Tokens)
-
-Loại bỏ toàn bộ các class màu đỏ hardcoded của thương hiệu MUFG, đưa về hệ thống Design Tokens thống nhất của Kakeibo:
-
-| Thành phần UI | Mã màu cũ (Hardcoded MUFG) | Token chuẩn Kakeibo mới |
-| :--- | :--- | :--- |
-| **Nút hành động chính (CTA)** | `bg-red-600 hover:bg-red-700` | `bg-[var(--color-primary-800)] hover:bg-[var(--color-primary-900)] text-white shadow-[var(--shadow-button-primary)]` |
-| **Icon Container** | `bg-red-50 text-red-600` | `bg-[var(--color-primary-100)] text-[var(--color-primary-800)] dark:bg-[rgba(44,184,150,0.18)]` |
-| **Viền vùng Dropzone** | `border-dashed hover:border-red-500` | `border-dashed hover:border-[var(--color-primary-400)]` |
-| **Checkbox bảng xem trước** | `text-red-600 focus:ring-red-500` | `text-[var(--color-primary-800)] focus:ring-[var(--focus-ring)]` |
-| **Nút phụ / Nút xem lịch sử** | N/A | `border-[var(--color-border-default)] bg-[var(--color-surface-default)] hover:bg-[var(--color-surface-muted)]` |
-| **Màu đỏ (`--color-error-*`)** | Dùng tràn lan cho thương hiệu | **Bảo lưu nghiêm ngặt:** Chỉ sử dụng cho thông báo lỗi kỹ thuật và thao tác xoá dữ liệu nguy hiểm. |
-
----
-
-## 3. Bản Đồ Tệp & Trách Nhiệm Kỹ Thuật
-
-```
-frontend/src/
-├── lib/
-│   └── navigation.ts                  # Cấu hình menu đơn cấp /banks
-├── app/(protected)/
-│   ├── banks/
-│   │   ├── page.tsx                   # Route chính thức /banks -> mount BanksHubScreen
-│   │   └── mufg/
-│   │       ├── page.tsx               # Route backward-compatible -> mount BanksHubScreen
-│   │       ├── import/page.tsx        # Route màn hình Import CSV
-│   │       └── rules/page.tsx         # Route màn hình quản lý Rules
-│   └── tools/page.tsx                 # Cập nhật EntryCard trỏ tới /banks
-├── features/banks-mufg/
-│   ├── BanksHubScreen.tsx             # Màn hình Hub quản lý tài khoản ngân hàng mới
-│   ├── MufgHubScreen.tsx              # Re-export BanksHubScreen cho compatibility
-│   ├── MufgImportScreen.tsx           # Tối ưu nút chọn file & chuẩn hoá màu hệ thống
-│   ├── MufgRulesScreen.tsx            # Chuẩn hoá header & link điều hướng
-│   └── index.ts                       # Export công khai BanksHubScreen
-└── __tests__/
-    ├── navigation.test.ts             # Unit test cho route /banks phẳng
-    └── features/banks-mufg/
-        └── mufg-feature.test.tsx      # Test suite cho Hub, nút chọn file và quy trình Import
-```
-
----
-
-## 4. Hướng Mở Rộng Tiếp Theo (Future Scope)
-
-1. **Hỗ trợ thêm ngân hàng (Multi-provider Support):** Kiến trúc Hub `/banks` hiện tại đã sẵn sàng để thêm Sumitomo Mitsui Banking Corporation (SMBC - providerCode: 102) và Mizuho Bank (providerCode: 103) mà không cần thay đổi layout.
-2. **Đồng bộ tự động qua API:** Cho phép cấu hình webhook hoặc API sync định kỳ bên cạnh luồng import CSV thủ công.
-3. **Smart Rule Suggestions:** Đề xuất tạo quy tắc tự động trực tiếp ngay trên bảng xem trước khi phát hiện các giao dịch lặp lại thường xuyên.
+Lần kiểm tra 2026-09-05: 910 test pass, 7 skipped; `npm run lint` pass; `npm run build -- --webpack` pass. Dùng Webpack do Turbopack không chấp nhận symlink `node_modules` trỏ ra ngoài worktree. Môi trường kiểm tra dùng Node 22.23.2, khác Node 24 khai báo trong project; CI vẫn cần xác nhận trên runtime chuẩn.

@@ -40,6 +40,7 @@ export function MufgImportScreen() {
   const [dedupeStrategy, setDedupeStrategy] = useState<"SKIP" | "ABORT">("SKIP");
   const [file, setFile] = useState<File | null>(null);
 
+  const [reloadKey, setReloadKey] = useState(0);
   const [loadingSetup, setLoadingSetup] = useState(true);
   const [previewing, setPreviewing] = useState(false);
   const [committing, setCommitting] = useState(false);
@@ -60,7 +61,7 @@ export function MufgImportScreen() {
     controls: (
       <Link
         href="/banks"
-        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+        className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         <span>銀行連携</span>
@@ -69,6 +70,8 @@ export function MufgImportScreen() {
   });
 
   useEffect(() => {
+    setLoadingSetup(true);
+    setError(null);
     getMufgSetup()
       .then((data) => {
         setSetup(data);
@@ -81,7 +84,7 @@ export function MufgImportScreen() {
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load setup"))
       .finally(() => setLoadingSetup(false));
-  }, [searchParams]);
+  }, [searchParams, reloadKey]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -245,6 +248,19 @@ export function MufgImportScreen() {
     );
   }
 
+  if (!setup && error) {
+    return (
+      <Surface className="mx-auto max-w-2xl space-y-4">
+        <p role="alert" className="text-sm text-[var(--color-text-strong)]">
+          口座情報を読み込めませんでした。接続を確認して、もう一度お試しください。
+        </p>
+        <Button variant="secondary" size="lg" onClick={() => setReloadKey((key) => key + 1)}>
+          再読み込み
+        </Button>
+      </Surface>
+    );
+  }
+
   if (!setup?.ready || setup.eligibleAccounts.length === 0) {
     return (
       <div className="mx-auto max-w-2xl py-12">
@@ -253,7 +269,7 @@ export function MufgImportScreen() {
             <AlertTriangle className="h-8 w-8" />
           </div>
           <div className="space-y-2">
-            <h1 className="text-2xl font-bold text-[var(--color-text-strong)]">MUFG 口座が未登録です</h1>
+            <h2 className="text-2xl font-bold text-[var(--color-text-strong)]">MUFG 口座が未登録です</h2>
             <p className="text-sm text-[var(--color-text-muted)]">
               CSV明細をインポートするには、あらかじめ三菱UFJ銀行（MUFG / JPY）口座の登録が必要です。
             </p>
@@ -261,13 +277,13 @@ export function MufgImportScreen() {
           <div className="flex justify-center gap-3 pt-2">
             <Link
               href="/accounts?create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行"
-              className="inline-flex h-10 items-center justify-center rounded-xl bg-[var(--color-primary-800)] px-5 text-sm font-semibold text-white transition hover:bg-[var(--color-primary-900)]"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--color-primary-800)] px-5 text-sm font-semibold text-[var(--color-text-inverse)] transition hover:bg-[var(--color-primary-900)]"
             >
               MUFG口座を作成
             </Link>
             <Link
               href="/banks"
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-5 text-sm font-semibold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)]"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-5 text-sm font-semibold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)]"
             >
               戻る
             </Link>
@@ -286,7 +302,7 @@ export function MufgImportScreen() {
             <CheckCircle className="h-8 w-8" />
           </div>
           <div className="space-y-2">
-            <h1 className="text-2xl font-bold text-[var(--color-text-strong)]">インポートが完了しました</h1>
+            <h2 className="text-2xl font-bold text-[var(--color-text-strong)]">インポートが完了しました</h2>
             <p className="text-sm text-[var(--color-text-muted)]">
               {commitResult.committedCount} 件の明細を家計簿に登録しました。
               {commitResult.skippedDuplicateCount > 0
@@ -302,14 +318,14 @@ export function MufgImportScreen() {
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
             <Link
-              href="/transactions"
-              className="inline-flex h-10 items-center justify-center rounded-xl bg-[var(--color-primary-800)] px-5 text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)]"
+              href={`/transactions?accountId=${encodeURIComponent(selectedAccountId)}`}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--color-primary-800)] px-5 text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)]"
             >
               取引一覧を見る
             </Link>
             <Link
               href="/banks"
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-5 text-sm font-semibold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)]"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-5 text-sm font-semibold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)]"
             >
               銀行連携へ戻る
             </Link>
@@ -321,24 +337,35 @@ export function MufgImportScreen() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 py-4">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <Link
-          href="/banks"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Link>
-        <div>
-          <h1 className="text-xl font-bold text-[var(--color-text-strong)]">三菱UFJ銀行 CSVインポート</h1>
-          <p className="text-xs text-[var(--color-text-muted)]">
-            MUFG Directの明細CSVを読み込んでプレビューします
-          </p>
-        </div>
+      <div className="space-y-2">
+        <p className="text-sm leading-relaxed text-[var(--color-text-muted)]">
+          MUFG DirectのCSV明細を選択し、内容を確認してから家計簿に登録します。
+        </p>
+        <ol aria-label="インポートの手順" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          <li
+            aria-current={!preview ? "step" : undefined}
+            className={
+              !preview ? "font-semibold text-[var(--color-text-strong)]" : "text-[var(--color-text-muted)]"
+            }
+          >
+            1. ファイルと口座を選択
+          </li>
+          <li
+            aria-current={preview ? "step" : undefined}
+            className={
+              preview ? "font-semibold text-[var(--color-text-strong)]" : "text-[var(--color-text-muted)]"
+            }
+          >
+            2. 明細を確認・登録
+          </li>
+        </ol>
       </div>
 
       {error ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-400 flex items-start gap-2">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-400 flex items-start gap-2"
+        >
           <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
@@ -363,7 +390,7 @@ export function MufgImportScreen() {
                     setError(null);
                   }
                 }}
-                className="flex flex-col items-center justify-center gap-3.5 rounded-2xl border-2 border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-muted)]/30 p-8 text-center transition hover:border-[var(--color-primary-400)] hover:bg-[var(--color-surface-muted)]/50"
+                className="flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-muted)]/30 p-4 sm:p-8 text-center transition hover:border-[var(--color-primary-400)] hover:bg-[var(--color-surface-muted)]/50"
               >
                 <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--color-primary-100)] text-[var(--color-primary-800)] dark:bg-[rgba(44,184,150,0.18)] dark:text-[var(--color-primary-500)]">
                   <UploadCloud className="h-6 w-6" />
@@ -376,15 +403,16 @@ export function MufgImportScreen() {
                     type="file"
                     accept=".csv,text/csv"
                     onChange={handleFileChange}
-                    className="sr-only"
+                    aria-label="MUFG CSVファイル"
+                    className="hidden"
                   />
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[var(--color-primary-800)] px-5 text-sm font-semibold text-white shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-5 text-sm font-semibold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                   >
                     <FileSpreadsheet className="h-4 w-4" />
-                    <span>ファイルを選択</span>
+                    <span>{file ? "ファイルを変更" : "ファイルを選択"}</span>
                   </button>
                   <span className="text-xs text-[var(--color-text-muted)]">
                     またはファイルをここにドラッグ＆ドロップ
@@ -402,11 +430,11 @@ export function MufgImportScreen() {
                         <FileCheck className="h-4 w-4" />
                       </span>
                       <div className="min-w-0 text-left">
-                        <p className="truncate text-xs font-semibold text-[var(--color-text-strong)]">
+                        <p className="break-all text-sm font-semibold text-[var(--color-text-strong)]">
                           {file.name}
                         </p>
                         <p className="text-[11px] text-[var(--color-text-muted)]">
-                          {Math.round(file.size / 1024)} KB · 準備完了
+                          {Math.max(1, Math.ceil(file.size / 1024))} KB · 選択済み
                         </p>
                       </div>
                     </div>
@@ -416,7 +444,7 @@ export function MufgImportScreen() {
                         setFile(null);
                         if (fileInputRef.current) fileInputRef.current.value = "";
                       }}
-                      className="rounded-lg p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
                       aria-label="ファイルをクリア"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -429,7 +457,7 @@ export function MufgImportScreen() {
 
           <div className="space-y-4">
             <Surface padding="lg" className="space-y-5">
-              <h2 className="text-base font-bold text-[var(--color-text-strong)]">2. 設定</h2>
+              <h2 className="text-base font-bold text-[var(--color-text-strong)]">取込先と重複の設定</h2>
 
               {/* Account selection */}
               <div className="space-y-1.5">
@@ -443,7 +471,7 @@ export function MufgImportScreen() {
                   id="mufg-account-select"
                   value={selectedAccountId}
                   onChange={(e) => setSelectedAccountId(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
+                  className="min-h-11 w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-base sm:text-sm text-[var(--color-text-strong)]"
                 >
                   {setup?.eligibleAccounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
@@ -464,7 +492,7 @@ export function MufgImportScreen() {
                   id="mufg-dedupe-strategy"
                   value={dedupeStrategy}
                   onChange={(e) => setDedupeStrategy(e.target.value as "SKIP" | "ABORT")}
-                  className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
+                  className="min-h-11 w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-base sm:text-sm text-[var(--color-text-strong)]"
                 >
                   <option value="SKIP">重複をスキップして続行</option>
                   <option value="ABORT">重複があれば全体を中止</option>
@@ -477,7 +505,7 @@ export function MufgImportScreen() {
                 disabled={!file || !selectedAccountId || previewing}
                 loading={previewing}
                 loadingLabel="解析中..."
-                className="w-full"
+                className="min-h-11 w-full"
               >
                 CSVを解析してプレビュー
               </Button>
@@ -489,6 +517,26 @@ export function MufgImportScreen() {
       {/* Step 2: Interactive Preview Grid */}
       {preview ? (
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 break-all text-sm text-[var(--color-text-muted)]">
+              {setup.eligibleAccounts.find((account) => account.id === selectedAccountId)?.name} ·{" "}
+              {file?.name}
+            </p>
+            <Button
+              variant="secondary"
+              size="lg"
+              disabled={committing}
+              onClick={() => {
+                setPreview(null);
+                setSelectedRowIds(new Set());
+                setItemProposals({});
+                setRowEdits({});
+                setError(null);
+              }}
+            >
+              ファイル・口座を変更
+            </Button>
+          </div>
           {preview.fileWarnings && preview.fileWarnings.length > 0 ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800 space-y-1">
               <div className="font-bold flex items-center gap-1.5">
@@ -507,23 +555,25 @@ export function MufgImportScreen() {
             padding="md"
             className="flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm"
           >
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <span>
                 全 <strong className="font-bold">{preview.totalRows}</strong> 件
               </span>
-              <span className="text-emerald-600 font-semibold">新規: {preview.newRowsCount} 件</span>
+              <span className="text-[var(--color-success-700)] font-semibold">
+                新規: {preview.newRowsCount} 件
+              </span>
               {preview.duplicateRowsCount > 0 ? (
-                <span className="text-amber-600 font-semibold">
+                <span className="text-amber-700 dark:text-amber-300 font-semibold">
                   重複検出: {preview.duplicateRowsCount} 件
                 </span>
               ) : null}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={toggleSelectAll}
-                className="rounded-lg border border-[var(--color-border-default)] px-3 py-1 text-xs font-semibold hover:bg-[var(--color-surface-muted)]"
+                className="min-h-11 rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-sm font-semibold hover:bg-[var(--color-surface-muted)]"
               >
                 {selectedRowIds.size === preview.items.length ? "すべて解除" : "全選択"}
               </button>
@@ -752,7 +802,7 @@ export function MufgImportScreen() {
                     <article
                       key={item.rowId}
                       className={`rounded-xl border border-[var(--color-border-subtle)] p-4 space-y-3 ${
-                        isDup ? "bg-amber-50/20 opacity-60" : ""
+                        isDup ? "bg-amber-50/20 dark:bg-amber-950/20" : ""
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -765,7 +815,7 @@ export function MufgImportScreen() {
                             className="mt-1 rounded border-[var(--color-border-default)] text-[var(--color-primary-800)] focus:ring-[var(--focus-ring)]"
                           />
                           <span className="min-w-0">
-                            <span className="block truncate font-semibold text-[var(--color-text-strong)]">
+                            <span className="block break-words font-semibold text-[var(--color-text-strong)]">
                               {item.bankFields.summary}
                             </span>
                             <span className="mt-0.5 block text-[11px] text-[var(--color-text-muted)]">
@@ -798,7 +848,7 @@ export function MufgImportScreen() {
                                   [item.rowId]: { ...prev[item.rowId], txnDate: e.target.value },
                                 }))
                               }
-                              className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1.5 font-mono text-[var(--color-text-strong)]"
+                              className="min-h-11 w-full rounded-lg text-base border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1.5 font-mono text-[var(--color-text-strong)]"
                             />
                           ) : (
                             <span className="font-medium text-[var(--color-text-strong)]">
@@ -824,7 +874,7 @@ export function MufgImportScreen() {
                                   },
                                 }))
                               }
-                              className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1.5 text-right font-bold text-[var(--color-text-strong)]"
+                              className="min-h-11 w-full rounded-lg text-base border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1.5 text-right font-bold text-[var(--color-text-strong)]"
                             />
                           ) : (
                             <span
@@ -859,7 +909,7 @@ export function MufgImportScreen() {
                                 },
                               }))
                             }
-                            className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1.5 text-[var(--color-text-strong)]"
+                            className="min-h-11 w-full rounded-lg text-base border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1.5 text-[var(--color-text-strong)]"
                           />
                         </label>
                       ) : null}
