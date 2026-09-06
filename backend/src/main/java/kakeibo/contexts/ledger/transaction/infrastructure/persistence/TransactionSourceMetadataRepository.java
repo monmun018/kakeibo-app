@@ -11,6 +11,11 @@ import org.springframework.data.repository.query.Param;
 public interface TransactionSourceMetadataRepository
     extends JpaRepository<TransactionSourceMetadataEntity, UUID> {
 
+  /** Protects source documents still used by surviving counterpart transactions. */
+  @Query(
+      "select distinct sm.sourceDocumentRef from TransactionSourceMetadataEntity sm where sm.transaction.userId = :userId and sm.transaction.deletedAt is null and sm.sourceDocumentRef is not null")
+  java.util.Set<String> findReferencedSourceDocumentRefs(@Param("userId") UUID userId);
+
   Optional<TransactionSourceMetadataEntity> findByTransactionId(UUID transactionId);
 
   Optional<TransactionSourceMetadataEntity> findFirstBySourceDocumentRef(String sourceDocumentRef);

@@ -23,7 +23,8 @@ public final class WalletAccountMapper {
         entity.getCurrentBalance(),
         entity.getCreatedAt(),
         entity.getUpdatedAt(),
-        entity.getProvider());
+        entity.getProvider(),
+        entity.getArchivedAt());
   }
 
   public static void copyToEntity(WalletAccount walletAccount, AccountEntity entity) {
@@ -37,5 +38,6 @@ public final class WalletAccountMapper {
     entity.setCurrentBalance(walletAccount.currentBalance());
     entity.setUpdatedAt(walletAccount.updatedAt());
     entity.setProvider(walletAccount.provider());
+    entity.setArchivedAt(walletAccount.archivedAt());
   }
 }

@@ -77,6 +77,10 @@ class XlsxTransactionWriterTest {
       assertThat(headerRow.getCell(0).getStringCellValue()).isEqualTo("Date");
       assertThat(headerRow.getCell(1).getStringCellValue()).isEqualTo("Type");
       assertThat(headerRow.getCell(2).getStringCellValue()).isEqualTo("Amount");
+      assertThat(headerRow.getCell(10).getStringCellValue()).isEqualTo("Origin Kind");
+      assertThat(headerRow.getCell(11).getStringCellValue()).isEqualTo("Origin Account");
+      assertThat(headerRow.getCell(12).getStringCellValue()).isEqualTo("Origin Direction");
+      assertThat(headerRow.getCell(13).getStringCellValue()).isEqualTo("Excluded From Reports");
 
       XSSFRow dataRow = txSheet.getRow(1);
       assertThat(dataRow.getCell(0).getStringCellValue()).isEqualTo("2026-08-02");
@@ -84,10 +88,68 @@ class XlsxTransactionWriterTest {
       assertThat(dataRow.getCell(2).getNumericCellValue()).isEqualTo(50000.0);
       assertThat(dataRow.getCell(4).getStringCellValue()).isEqualTo("Bank Account");
       assertThat(dataRow.getCell(5).getStringCellValue()).isEqualTo("Wallet");
+      assertThat(dataRow.getCell(13).getStringCellValue()).isEqualTo("false");
 
       XSSFSheet metaSheet = workbook.getSheet("Metadata");
       assertThat(metaSheet).isNotNull();
       assertThat(metaSheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("Exported At");
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "Should write converted deletion transfer to XLSX with origin metadata and excluded from reporting true")
+  void shouldWriteConvertedTransferToXlsx() throws Exception {
+    TransactionQueryService queryService = mock(TransactionQueryService.class);
+
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+
+    TransactionReadItem convertedItem =
+        new TransactionReadItem(
+            UUID.randomUUID(),
+            TransactionType.EXPENSE,
+            BigDecimal.valueOf(2500),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 10),
+            accountId,
+            null,
+            null,
+            null,
+            "Transfer preservation",
+            "posted",
+            null,
+            "account_deletion_transfer",
+            UUID.randomUUID(),
+            "Deleted Cash Wallet",
+            "OUTGOING",
+            UUID.randomUUID(),
+            java.time.OffsetDateTime.now());
+
+    when(queryService.list(any()))
+        .thenReturn(new PageResult<>(List.of(convertedItem), 0, 500, 1))
+        .thenReturn(new PageResult<>(List.of(), 1, 500, 1));
+
+    Map<UUID, String> accounts = Map.of(accountId, "Primary Checking");
+    Map<UUID, String> categories = Map.of();
+
+    XlsxTransactionWriter writer = new XlsxTransactionWriter();
+    ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+
+    ListTransactionsQuery query =
+        new ListTransactionsQuery(userId, null, null, null, null, null, null, 0, 500);
+    int written = writer.write(query, accounts, categories, queryService, outputStream);
+
+    assertThat(written).isEqualTo(1);
+
+    try (XSSFWorkbook workbook =
+        new XSSFWorkbook(new ByteArrayInputStream(outputStream.toByteArray()))) {
+      XSSFSheet txSheet = workbook.getSheet("Transactions");
+      XSSFRow row = txSheet.getRow(1);
+      assertThat(row.getCell(10).getStringCellValue()).isEqualTo("account_deletion_transfer");
+      assertThat(row.getCell(11).getStringCellValue()).isEqualTo("Deleted Cash Wallet");
+      assertThat(row.getCell(12).getStringCellValue()).isEqualTo("OUTGOING");
+      assertThat(row.getCell(13).getStringCellValue()).isEqualTo("true");
     }
   }
 

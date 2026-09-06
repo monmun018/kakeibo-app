@@ -75,6 +75,7 @@ class JsonBackupWriterTest {
     account.setCurrency("JPY");
     account.setCurrentBalance(BigDecimal.valueOf(10000));
     account.setProvider(AccountProvider.MUFG);
+    account.setArchivedAt(OffsetDateTime.parse("2026-08-01T09:00:00Z"));
     when(accountRepo.findByUserId(userId)).thenReturn(List.of(account));
 
     CategoryEntity category = new CategoryEntity();
@@ -98,6 +99,9 @@ class JsonBackupWriterTest {
     transaction.setTxnDate(LocalDate.of(2026, 8, 1));
     transaction.setCreatedAt(OffsetDateTime.parse("2026-08-01T10:00:00Z"));
     transaction.setUpdatedAt(OffsetDateTime.parse("2026-08-01T12:00:00Z"));
+    transaction.setOriginKind("account_deletion_transfer");
+    transaction.setOriginAccountName("Old Bank");
+    transaction.setOriginTransferDirection("INCOMING");
     when(transactionRepo.findByUserId(userId)).thenReturn(List.of(transaction));
 
     BudgetEntity budget = new BudgetEntity();
@@ -113,6 +117,7 @@ class JsonBackupWriterTest {
     ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
     BackupManifest manifest = writer.write(userId, outputStream);
 
+    assertThat(manifest.schemaVersion()).isEqualTo("2.0");
     assertThat(manifest.accountCount()).isEqualTo(1);
     assertThat(manifest.categoryCount()).isEqualTo(1);
     assertThat(manifest.transactionCount()).isEqualTo(1);
@@ -140,10 +145,14 @@ class JsonBackupWriterTest {
     String txnsJson =
         new String(entries.get("transactions.json"), java.nio.charset.StandardCharsets.UTF_8);
     assertThat(txnsJson).contains("2026-08-01T12:00:00Z");
+    assertThat(txnsJson).contains("\"originKind\":\"account_deletion_transfer\"");
+    assertThat(txnsJson).contains("\"originAccountName\":\"Old Bank\"");
+    assertThat(txnsJson).contains("\"originTransferDirection\":\"INCOMING\"");
 
     String accountsJson =
         new String(entries.get("accounts.json"), java.nio.charset.StandardCharsets.UTF_8);
     assertThat(accountsJson).contains("\"provider\":\"MUFG\"");
+    assertThat(accountsJson).contains("\"archivedAt\":\"2026-08-01T09:00:00Z\"");
     String transactionsJson =
         new String(entries.get("transactions.json"), java.nio.charset.StandardCharsets.UTF_8);
     assertThat(transactionsJson).contains("\"sourceDocumentRef\":\"doc-1\"");

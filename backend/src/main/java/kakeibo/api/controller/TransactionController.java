@@ -195,7 +195,13 @@ public class TransactionController {
         item.counterpartyName(),
         item.note(),
         item.postingStatus(),
-        sourceDto);
+        sourceDto,
+        item.originKind(),
+        item.originAccountId(),
+        item.originAccountName(),
+        item.originTransferDirection(),
+        item.originOperationId(),
+        item.originConvertedAt());
   }
 
   private TransactionMutationResponse toResponse(TransactionCommandResult result) {

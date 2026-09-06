@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import kakeibo.contexts.dataportability.backup.domain.BackupManifest;
@@ -23,6 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class JsonBackupReader {
 
+  private static final Set<String> SUPPORTED_SCHEMA_VERSIONS = Set.of("1.0", "2.0");
   private static final int MAX_ENTRIES = 20;
   private static final long MAX_ENTRY_SIZE_BYTES = 25 * 1024 * 1024L; // 25 MB per JSON file
   private static final long MAX_TOTAL_UNCOMPRESSED_BYTES =
@@ -97,6 +99,10 @@ public class JsonBackupReader {
     }
 
     BackupManifest manifest = objectMapper.readValue(manifestBytes, BackupManifest.class);
+    if (!SUPPORTED_SCHEMA_VERSIONS.contains(manifest.schemaVersion())) {
+      throw new IllegalArgumentException(
+          "Unsupported backup schema version: " + manifest.schemaVersion());
+    }
 
     // Step 3: Parse entity snapshot entries with graceful fallbacks
     List<AccountSnapshot> accounts =

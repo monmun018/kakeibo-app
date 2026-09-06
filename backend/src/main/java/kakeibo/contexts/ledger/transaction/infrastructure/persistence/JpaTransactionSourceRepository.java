@@ -52,6 +52,13 @@ public class JpaTransactionSourceRepository implements TransactionSourceReposito
         .map(entity -> entity.getTransaction().getId());
   }
 
+  /** {@inheritDoc} */
+  @Override
+  @Transactional(readOnly = true)
+  public java.util.Set<String> findReferencedSourceDocumentRefs(UUID userId) {
+    return sources.findReferencedSourceDocumentRefs(userId);
+  }
+
   /** Copies source-only facts without modifying transaction aggregate persistence. */
   private void copy(TransactionSource source, TransactionSourceMetadataEntity entity) {
     entity.setSourceType(source.sourceType());

@@ -33,6 +33,8 @@ class ApiEndpointContractTest {
       Set.of(
           "GET /account-providers",
           "GET /accounts",
+          "GET /accounts/deletion-operations/{operationId}",
+          "GET /accounts/{id}/deletion-preview",
           "GET /auth/me",
           "GET /banks/mufg/rule-templates",
           "GET /banks/mufg/rules",
@@ -62,7 +64,9 @@ class ApiEndpointContractTest {
           "PATCH /users/me",
           "POST /accounts",
           "POST /accounts/{id}/adjust-balance",
+          "POST /accounts/{id}/archive",
           "POST /accounts/{id}/delete",
+          "POST /accounts/{id}/unarchive",
           "POST /auth/forgot-password",
           "POST /auth/google",
           "POST /auth/login",

@@ -205,7 +205,10 @@ public class ReportingController {
         CurrencyMapper.toDto(result.currency()),
         result.txnDate(),
         result.note(),
-        result.postingStatus());
+        result.postingStatus(),
+        result.originKind(),
+        result.originAccountName(),
+        result.originTransferDirection());
   }
 
   private NetWorthResponse toResponse(NetWorthResult result) {

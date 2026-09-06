@@ -24,7 +24,7 @@ class JpaTransactionWriteFactRepositoryTest {
     Query accountQuery = mock(Query.class);
     Query categoryQuery = mock(Query.class);
     String accountSql =
-        "select id, currency from accounts where id = :accountId and user_id = :userId for share";
+        "select id, currency, archived_at from accounts where id = :accountId and user_id = :userId for share";
     String categorySql =
         "select id, type from categories where id = :categoryId and user_id = :userId for share";
     when(entityManager.createNativeQuery(accountSql)).thenReturn(accountQuery);
@@ -34,7 +34,7 @@ class JpaTransactionWriteFactRepositoryTest {
     when(categoryQuery.setParameter("categoryId", categoryId)).thenReturn(categoryQuery);
     when(categoryQuery.setParameter("userId", userId)).thenReturn(categoryQuery);
     when(accountQuery.getResultList())
-        .thenReturn(java.util.Collections.singletonList(new Object[] {accountId, "JPY"}));
+        .thenReturn(java.util.Collections.singletonList(new Object[] {accountId, "JPY", null}));
     when(categoryQuery.getResultList())
         .thenReturn(java.util.Collections.singletonList(new Object[] {categoryId, "EXPENSE"}));
 
@@ -47,5 +47,28 @@ class JpaTransactionWriteFactRepositoryTest {
             new TransactionWriteFacts(accountId, Currency.JPY, categoryId, CategoryType.EXPENSE));
     verify(entityManager).createNativeQuery(accountSql);
     verify(entityManager).createNativeQuery(categorySql);
+  }
+
+  @Test
+  void locksFreshScalarAccountThrowsWhenArchived() {
+    UUID userId = UUID.fromString("00000000-0000-7000-8000-000000000001");
+    UUID accountId = UUID.fromString("00000000-0000-7000-8000-000000000002");
+    EntityManager entityManager = mock(EntityManager.class);
+    Query accountQuery = mock(Query.class);
+    String accountSql =
+        "select id, currency, archived_at from accounts where id = :accountId and user_id = :userId for share";
+    when(entityManager.createNativeQuery(accountSql)).thenReturn(accountQuery);
+    when(accountQuery.setParameter("accountId", accountId)).thenReturn(accountQuery);
+    when(accountQuery.setParameter("userId", userId)).thenReturn(accountQuery);
+    when(accountQuery.getResultList())
+        .thenReturn(
+            java.util.Collections.singletonList(
+                new Object[] {accountId, "JPY", java.time.OffsetDateTime.now()}));
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                new JpaTransactionWriteFactRepository(entityManager)
+                    .lockOwned(userId, accountId, null))
+        .isInstanceOf(kakeibo.contexts.ledger.account.application.AccountArchivedException.class);
   }
 }

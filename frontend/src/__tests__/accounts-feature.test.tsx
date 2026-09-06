@@ -256,13 +256,33 @@ describe("AccountsScreen with React Query & Top Header Slot", () => {
     });
   });
 
-  it("deletes an account with confirmation and updates list", async () => {
+  it("deletes an account with safe deletion wizard and updates list", async () => {
     let accountsState = [...mockAccounts];
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    const previewMock = {
+      accountId: "acc-3",
+      accountName: "Thẻ Visa Techcombank",
+      currency: "VND",
+      currentBalance: -500000,
+      activeTransactionsCount: 0,
+      softDeletedTransactionsCount: 0,
+      directTransactionsCount: 0,
+      transfersCount: 0,
+      bankImportRulesCount: 0,
+      csvImportSessionsCount: 0,
+      affectedWallets: [],
+      previewRevision: "rev-3",
+      eligiblePolicies: ["NONE"],
+      blockers: [],
+    };
 
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method || "GET";
+
+      if (url.includes("/api/bff/accounts/acc-3/deletion-preview")) {
+        return new Response(JSON.stringify(previewMock), { status: 200 });
+      }
 
       if (url.includes("/api/bff/accounts/acc-3/delete") && method === "POST") {
         accountsState = accountsState.filter((a) => a.id !== "acc-3");
@@ -285,18 +305,30 @@ describe("AccountsScreen with React Query & Top Header Slot", () => {
     const actionButtons = screen.getAllByRole("button", { name: "Actions" });
     fireEvent.click(actionButtons[2]);
 
-    // Click Delete button
+    // Click Safe delete button
     const deleteBtn = await screen.findByRole("menuitem", { name: /delete/i });
     fireEvent.click(deleteBtn);
 
-    expect(confirmSpy).toHaveBeenCalled();
+    // Modal opens
+    await screen.findByRole("heading", { name: /Delete Account/i });
+
+    // Skip backup checkbox
+    const skipCheckbox = await screen.findByLabelText(/Continue without backup/i);
+    fireEvent.click(skipCheckbox);
+
+    // Type account name
+    fireEvent.change(screen.getByPlaceholderText(/Enter exact account name/i), {
+      target: { value: "Thẻ Visa Techcombank" },
+    });
+
+    // Confirm deletion
+    const confirmDeleteBtn = screen.getByRole("button", { name: /Permanently Delete Account/i });
+    fireEvent.click(confirmDeleteBtn);
 
     // After mutation, third account is removed
     await waitFor(() => {
       expect(screen.queryByText("Thẻ Visa Techcombank")).not.toBeInTheDocument();
     });
-
-    confirmSpy.mockRestore();
   });
 
   it("renders empty state when no accounts exist", async () => {

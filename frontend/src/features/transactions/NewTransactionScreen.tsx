@@ -118,13 +118,16 @@ export function NewTransactionScreen() {
 
   const accounts: AccountOption[] = useMemo(
     () =>
-      rawAccounts.map((a) => ({
-        id: a.id,
-        name: a.name,
-        currency: a.currency,
-        icon: a.icon,
-        color: a.color,
-      })),
+      rawAccounts
+        .filter((a) => !a.archivedAt)
+        .map((a) => ({
+          id: a.id,
+          name: a.name,
+          currency: a.currency,
+          icon: a.icon,
+          color: a.color,
+          archivedAt: a.archivedAt,
+        })),
     [rawAccounts],
   );
   const categories: CategoryOption[] = useMemo(

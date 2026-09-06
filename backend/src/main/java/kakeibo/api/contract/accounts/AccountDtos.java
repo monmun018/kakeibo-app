@@ -133,7 +133,39 @@ public class AccountDtos {
       BigDecimal currentBalance,
       OffsetDateTime createdAt,
       OffsetDateTime updatedAt,
-      Short providerCode) {
+      Short providerCode,
+      OffsetDateTime archivedAt) {
+
+    public AccountResponse(
+        UUID id,
+        UUID userId,
+        String name,
+        AccountTypeDto type,
+        CurrencyDto currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance,
+        LocalDate startingBalanceAt,
+        BigDecimal currentBalance,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt,
+        Short providerCode) {
+      this(
+          id,
+          userId,
+          name,
+          type,
+          currency,
+          icon,
+          color,
+          startingBalance,
+          startingBalanceAt,
+          currentBalance,
+          createdAt,
+          updatedAt,
+          providerCode,
+          null);
+    }
 
     public AccountResponse(
         UUID id,
@@ -161,7 +193,59 @@ public class AccountDtos {
           currentBalance,
           createdAt,
           updatedAt,
+          null,
           null);
     }
   }
+
+  /** Response containing safe deletion preview, counterpart wallet impacts, and revision token. */
+  public record AccountDeletionPreviewResponse(
+      UUID accountId,
+      String accountName,
+      CurrencyDto currency,
+      BigDecimal currentBalance,
+      long activeTransactionsCount,
+      long softDeletedTransactionsCount,
+      long directTransactionsCount,
+      long transfersCount,
+      long bankImportRulesCount,
+      long csvImportSessionsCount,
+      java.util.List<AffectedWalletResponse> affectedWallets,
+      String previewRevision,
+      java.util.List<String> eligiblePolicies,
+      java.util.List<String> blockers) {}
+
+  /** Response detail of an affected counterpart wallet with simulated policy balances. */
+  public record AffectedWalletResponse(
+      UUID counterpartAccountId,
+      String counterpartAccountName,
+      CurrencyDto currency,
+      BigDecimal currentBalance,
+      int outgoingTransfersCount,
+      int incomingTransfersCount,
+      BigDecimal preserveCounterpartSimulatedBalance,
+      BigDecimal deleteRelatedSimulatedBalance,
+      boolean isArchived) {}
+
+  /** Request payload for safe account deletion with policy and concurrency tokens. */
+  public record DeleteAccountRequest(
+      String transferPolicy,
+      String previewRevision,
+      String confirmationAccountName,
+      String idempotencyKey,
+      UUID backupJobId,
+      Boolean backupAcknowledged,
+      Boolean backupSkipped,
+      UUID operationId) {}
+
+  /** Response receipt representing the completed safe account deletion operation. */
+  public record AccountDeletionOperationResponse(
+      UUID operationId,
+      UUID accountId,
+      String transferPolicy,
+      long convertedTransfersCount,
+      long deletedTransfersCount,
+      long purgedTransactionsCount,
+      java.util.List<UUID> affectedCounterpartAccountIds,
+      OffsetDateTime completedAt) {}
 }

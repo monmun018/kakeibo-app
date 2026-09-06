@@ -19,4 +19,7 @@ public record CalendarDayTransactionResult(
     Currency currency,
     LocalDate txnDate,
     String note,
-    String postingStatus) {}
+    String postingStatus,
+    String originKind,
+    String originAccountName,
+    String originTransferDirection) {}

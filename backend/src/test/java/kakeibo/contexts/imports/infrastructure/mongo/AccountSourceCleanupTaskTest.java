@@ -25,12 +25,15 @@ class AccountSourceCleanupTaskTest {
   private AccountSourceCleanupRepository sourceCleanups;
   private BankSourceRegistryPort sourceRegistry;
   private AccountSourceCleanupTask cleanupTask;
+  private kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository transactionSources;
 
   @BeforeEach
   void setUp() {
     sourceCleanups = mock(AccountSourceCleanupRepository.class);
     sourceRegistry = mock(BankSourceRegistryPort.class);
-    cleanupTask = new AccountSourceCleanupTask(sourceCleanups, sourceRegistry);
+    transactionSources =
+        mock(kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository.class);
+    cleanupTask = new AccountSourceCleanupTask(sourceCleanups, sourceRegistry, transactionSources);
   }
 
   @Test
@@ -44,7 +47,7 @@ class AccountSourceCleanupTaskTest {
     doThrow(new IllegalStateException("Mongo temporarily down"))
         .doNothing()
         .when(sourceRegistry)
-        .purgeByAccountId(userId, accountId);
+        .purgeByAccountId(userId, accountId, java.util.Set.of());
 
     cleanupTask.handleCleanupRequested(
         new AccountSourceCleanupRequested(cleanup.id(), userId, accountId));
@@ -57,5 +60,19 @@ class AccountSourceCleanupTaskTest {
     verify(sourceCleanups).save(saved.capture());
     assertThat(saved.getValue().status()).isEqualTo(AccountSourceCleanupStatus.COMPLETED);
     assertThat(saved.getValue().completedAt()).isNotNull();
+  }
+
+  @Test
+  void retainedCounterpartSourceDocumentsAreExcludedFromCleanup() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    var cleanup = AccountSourceCleanup.pending(userId, accountId);
+    when(sourceCleanups.findById(cleanup.id())).thenReturn(Optional.of(cleanup));
+    when(transactionSources.findReferencedSourceDocumentRefs(userId))
+        .thenReturn(java.util.Set.of("source-still-used-by-B"));
+    cleanupTask.handleCleanupRequested(
+        new AccountSourceCleanupRequested(cleanup.id(), userId, accountId));
+    verify(sourceRegistry)
+        .purgeByAccountId(userId, accountId, java.util.Set.of("source-still-used-by-B"));
   }
 }

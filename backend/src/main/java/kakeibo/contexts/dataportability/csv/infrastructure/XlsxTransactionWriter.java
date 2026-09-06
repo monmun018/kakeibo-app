@@ -38,7 +38,11 @@ public class XlsxTransactionWriter {
     "Category",
     "Counterparty",
     "Note",
-    "Status"
+    "Status",
+    "Origin Kind",
+    "Origin Account",
+    "Origin Direction",
+    "Excluded From Reports"
   };
 
   /**
@@ -119,6 +123,8 @@ public class XlsxTransactionWriter {
               item.toAccountId() != null ? accountsById.getOrDefault(item.toAccountId(), "") : "";
           String categoryName =
               item.categoryId() != null ? categoriesById.getOrDefault(item.categoryId(), "") : "";
+          boolean isExcludedFromReporting =
+              "account_deletion_transfer".equalsIgnoreCase(item.originKind());
 
           // Column 0: Date
           row.createCell(0).setCellValue(item.txnDate() != null ? item.txnDate().toString() : "");
@@ -149,6 +155,17 @@ public class XlsxTransactionWriter {
           // Column 9: Status
           row.createCell(9)
               .setCellValue(item.postingStatus() != null ? item.postingStatus() : "posted");
+          // Column 10: Origin Kind
+          row.createCell(10).setCellValue(item.originKind() != null ? item.originKind() : "");
+          // Column 11: Origin Account
+          row.createCell(11)
+              .setCellValue(item.originAccountName() != null ? item.originAccountName() : "");
+          // Column 12: Origin Direction
+          row.createCell(12)
+              .setCellValue(
+                  item.originTransferDirection() != null ? item.originTransferDirection() : "");
+          // Column 13: Excluded From Reports
+          row.createCell(13).setCellValue(isExcludedFromReporting ? "true" : "false");
 
           totalWritten++;
         }
@@ -170,6 +187,10 @@ public class XlsxTransactionWriter {
       sheet.setColumnWidth(7, 24 * 256); // Counterparty
       sheet.setColumnWidth(8, 30 * 256); // Note
       sheet.setColumnWidth(9, 12 * 256); // Status
+      sheet.setColumnWidth(10, 24 * 256); // Origin Kind
+      sheet.setColumnWidth(11, 20 * 256); // Origin Account
+      sheet.setColumnWidth(12, 16 * 256); // Origin Direction
+      sheet.setColumnWidth(13, 22 * 256); // Excluded From Reports
 
       // Step 5: Create "Metadata" info sheet
       Sheet infoSheet = workbook.createSheet("Metadata");
