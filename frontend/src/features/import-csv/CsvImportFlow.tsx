@@ -543,7 +543,7 @@ export function CsvImportFlow() {
       {step === "completed" && commitResult && (
         <div className="card space-y-6 p-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 text-2xl dark:bg-emerald-950 dark:text-emerald-400">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 text-2xl">
               ✓
             </div>
             <div>
@@ -557,20 +557,20 @@ export function CsvImportFlow() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
-              <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-4">
+              <span className="text-xs font-semibold text-emerald-800">
                 Giao dịch thành công
               </span>
-              <div className="mt-1 text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
+              <div className="mt-1 text-2xl font-extrabold text-emerald-600">
                 {commitResult.importedCount}
               </div>
             </div>
 
-            <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-4 dark:border-amber-900 dark:bg-amber-950/30">
-              <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-4">
+              <span className="text-xs font-semibold text-amber-800">
                 Dòng lỗi hoặc không khớp
               </span>
-              <div className="mt-1 text-2xl font-extrabold text-amber-600 dark:text-amber-400">
+              <div className="mt-1 text-2xl font-extrabold text-amber-600">
                 {commitResult.errorCount}
               </div>
             </div>
@@ -634,8 +634,8 @@ export function CsvImportFlow() {
                       <span
                         className={`rounded px-2 py-0.5 text-[10px] font-bold ${
                           item.status === "COMMITTED"
-                            ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                            : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-gray-100 text-gray-700"
                         }`}
                       >
                         {item.status}

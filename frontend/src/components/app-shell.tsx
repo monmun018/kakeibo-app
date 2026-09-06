@@ -233,7 +233,7 @@ function SidebarNavItem({
                 e.stopPropagation();
                 setOpen((prev) => !prev);
               }}
-              className="ml-auto inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[rgba(0,0,0,0.05)] hover:text-[var(--color-text-strong)] dark:hover:bg-[rgba(255,255,255,0.08)]"
+              className="ml-auto inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[rgba(0,0,0,0.05)] hover:text-[var(--color-text-strong)]"
               aria-label={open ? "Collapse submenu" : "Expand submenu"}
             >
               <ChevronDown
@@ -258,8 +258,8 @@ function SidebarNavItem({
                   href={child.href}
                   className={`flex items-center gap-2.5 rounded-[12px] px-3 py-2 text-[13.5px] font-medium transition-[background-color,color] ${
                     childActive
-                      ? "bg-[rgba(218,244,235,0.78)] text-[var(--brand-strong)] font-semibold dark:bg-[rgba(44,184,150,0.18)] dark:text-[var(--color-primary-700)]"
-                      : "text-[var(--color-text-muted)] hover:bg-[rgba(218,244,235,0.4)] hover:text-[var(--color-text-strong)] dark:hover:bg-[rgba(255,255,255,0.05)]"
+                      ? "bg-[rgba(218,244,235,0.78)] text-[var(--brand-strong)] font-semibold"
+                      : "text-[var(--color-text-muted)] hover:bg-[rgba(218,244,235,0.4)] hover:text-[var(--color-text-strong)]"
                   }`}
                   aria-current={childActive ? "page" : undefined}
                   title={childLabel}
