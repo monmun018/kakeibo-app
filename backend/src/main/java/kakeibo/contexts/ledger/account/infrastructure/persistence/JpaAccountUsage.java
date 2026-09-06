@@ -59,10 +59,7 @@ public class JpaAccountUsage implements AccountUsage {
   @Override
   @Transactional(readOnly = true)
   public Set<UUID> findOriginAccountIds(UUID userId, UUID accountId) {
-    return transactions.findByUserIdAndAccountId(userId, accountId).stream()
-        .map(TransactionEntity::getOriginAccountId)
-        .filter(java.util.Objects::nonNull)
-        .collect(java.util.stream.Collectors.toSet());
+    return transactions.findOriginAccountIds(userId, accountId);
   }
 
   @Override

@@ -52,6 +52,10 @@ class AccountDeletionPersistenceTest {
   @Autowired jakarta.persistence.EntityManager entityManager;
   @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
+  @Autowired
+  kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository
+      transactions;
+
   @Test
   void staleArchiveCannotOverwriteACommittedBalanceChange() {
     TransactionTemplate tx = new TransactionTemplate(transactionManager);
@@ -251,5 +255,50 @@ class AccountDeletionPersistenceTest {
                 user,
                 transfer))
         .isEqualTo("CONFIRMED");
+  }
+
+  @Test
+  void safeDeletionWithDirectTransactionsSucceedsWithoutTransientPropertyException() {
+    UUID user = UUID.randomUUID(), target = UUID.randomUUID();
+    UUID direct = UUID.randomUUID();
+    jdbc.update(
+        "insert into users(id,email,password_hash,role,base_currency,created_at,updated_at) values (?,?,'test','USER','JPY',now(),now())",
+        user,
+        user + "@example.test");
+    jdbc.update(
+        "insert into accounts(id,user_id,name,type,currency,starting_balance,current_balance,created_at,updated_at) values (?,?,'Wallet','cash','JPY',0,100,now(),now())",
+        target,
+        user);
+    jdbc.update(
+        "insert into transactions(id,user_id,account_id,type,amount,currency,txn_date,posting_status,created_at,updated_at) values (?,?,?,'expense',100,'JPY',current_date,'posted',now(),now())",
+        direct,
+        user,
+        target);
+
+    var usage =
+        new kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountUsage(
+            transactions, accounts, null);
+    var accountRepo =
+        new kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountRepository(
+            entityManager, accounts);
+
+    TransactionTemplate tx = new TransactionTemplate(transactionManager);
+    tx.executeWithoutResult(
+        status -> {
+          // Step 1: Pre-load target account into persistence context
+          accounts.findById(target).orElseThrow();
+          // Step 2: Process safe deletion transactions (which purges direct transactions via bulk
+          // JPQL)
+          usage.processSafeDeletionTransactions(
+              user, target, "Wallet", "NONE", UUID.randomUUID(), OffsetDateTime.now());
+          // Step 3: Delete owned account
+          accountRepo.deleteOwned(user, target);
+          // Step 4: Verify flush does not throw TransientPropertyValueException due to stale L1
+          // cache
+          entityManager.flush();
+        });
+
+    assertThat(accounts.findById(target)).isEmpty();
+    assertThat(transactions.findById(direct)).isEmpty();
   }
 }

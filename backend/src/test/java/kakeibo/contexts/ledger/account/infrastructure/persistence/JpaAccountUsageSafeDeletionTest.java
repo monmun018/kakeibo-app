@@ -75,6 +75,16 @@ class JpaAccountUsageSafeDeletionTest {
   }
 
   @Test
+  void findOriginAccountIdsDelegatesToRepository() {
+    UUID originId = UUID.randomUUID();
+    when(transactions.findOriginAccountIds(userId, targetAccountId)).thenReturn(Set.of(originId));
+
+    Set<UUID> originIds = accountUsage.findOriginAccountIds(userId, targetAccountId);
+
+    assertThat(originIds).containsExactly(originId);
+  }
+
+  @Test
   void
       processSafeDeletionTransactionsWithPreserveCounterpartConvertsTransfersWithoutModifyingBalances() {
     // Transfer 1: Target -> Counterpart (outgoing from target, incoming to counterpart)
