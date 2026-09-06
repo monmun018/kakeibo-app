@@ -189,24 +189,24 @@ export function BackupScreen() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+        <h1 className="text-2xl font-bold text-gray-900">
           Sao lưu & Phục hồi dữ liệu (Full Backup / Restore)
         </h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+        <p className="text-sm text-gray-500 mt-1">
           Đóng gói toàn bộ tài khoản, danh mục, giao dịch và ngân sách thành file JSON ZIP chuẩn, hoặc khôi
           phục dữ liệu từ bản sao lưu trước đó.
         </p>
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-gray-200 dark:border-gray-700 space-x-6">
+      <div className="flex border-b border-gray-200 space-x-6">
         <button
           type="button"
           onClick={() => setActiveTab("backup")}
           className={`pb-3 text-sm font-medium transition-colors border-b-2 ${
             activeTab === "backup"
-              ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
-              : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+              ? "border-indigo-600 text-indigo-600"
+              : "border-transparent text-gray-500 hover:text-gray-700"
           }`}
         >
           Tạo bản sao lưu (Backup)
@@ -216,8 +216,8 @@ export function BackupScreen() {
           onClick={() => setActiveTab("restore")}
           className={`pb-3 text-sm font-medium transition-colors border-b-2 ${
             activeTab === "restore"
-              ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
-              : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+              ? "border-indigo-600 text-indigo-600"
+              : "border-transparent text-gray-500 hover:text-gray-700"
           }`}
         >
           Phục hồi dữ liệu (Restore)
@@ -227,8 +227,8 @@ export function BackupScreen() {
           onClick={() => setActiveTab("history")}
           className={`pb-3 text-sm font-medium transition-colors border-b-2 ${
             activeTab === "history"
-              ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
-              : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+              ? "border-indigo-600 text-indigo-600"
+              : "border-transparent text-gray-500 hover:text-gray-700"
           }`}
         >
           Lịch sử phục hồi
@@ -237,13 +237,13 @@ export function BackupScreen() {
 
       {/* Tab 1: Backup */}
       {activeTab === "backup" && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 space-y-6">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-6">
           <div className="flex items-start justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 className="text-lg font-semibold text-gray-900">
                 Bản sao lưu toàn bộ (Full Backup ZIP)
               </h2>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+              <p className="text-sm text-gray-500 mt-1">
                 Gói sao lưu chứa toàn bộ dữ liệu tài chính cốt lõi:
               </p>
             </div>
@@ -262,35 +262,35 @@ export function BackupScreen() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200/60 dark:border-gray-600/60">
-              <div className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            <div className="p-4 bg-gray-50 rounded-lg border border-gray-200/60">
+              <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">
                 Tài khoản (accounts.json)
               </div>
-              <div className="text-sm text-gray-800 dark:text-gray-200 mt-1">
+              <div className="text-sm text-gray-800 mt-1">
                 Ví tiền, thẻ tín dụng, tài khoản ngân hàng và số dư ban đầu.
               </div>
             </div>
-            <div className="p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200/60 dark:border-gray-600/60">
-              <div className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            <div className="p-4 bg-gray-50 rounded-lg border border-gray-200/60">
+              <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">
                 Danh mục (categories.json)
               </div>
-              <div className="text-sm text-gray-800 dark:text-gray-200 mt-1">
+              <div className="text-sm text-gray-800 mt-1">
                 Toàn bộ danh mục thu/chi, biểu tượng và màu sắc.
               </div>
             </div>
-            <div className="p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200/60 dark:border-gray-600/60">
-              <div className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            <div className="p-4 bg-gray-50 rounded-lg border border-gray-200/60">
+              <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">
                 Giao dịch (transactions.json)
               </div>
-              <div className="text-sm text-gray-800 dark:text-gray-200 mt-1">
+              <div className="text-sm text-gray-800 mt-1">
                 Toàn bộ lịch sử thu/chi, chuyển khoản và ghi chú.
               </div>
             </div>
-            <div className="p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200/60 dark:border-gray-600/60">
-              <div className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            <div className="p-4 bg-gray-50 rounded-lg border border-gray-200/60">
+              <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">
                 Ngân sách (budgets.json)
               </div>
-              <div className="text-sm text-gray-800 dark:text-gray-200 mt-1">
+              <div className="text-sm text-gray-800 mt-1">
                 Kế hoạch ngân sách tháng theo từng danh mục.
               </div>
             </div>
@@ -298,7 +298,7 @@ export function BackupScreen() {
 
           {/* Progress / Status Card */}
           {currentBackupJob && (
-            <div className="mt-6 p-5 rounded-lg border border-indigo-100 bg-indigo-50/50 dark:bg-indigo-950/30 dark:border-indigo-900 space-y-4">
+            <div className="mt-6 p-5 rounded-lg border border-indigo-100 bg-indigo-50/50 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-3">
                   <span
@@ -311,13 +311,13 @@ export function BackupScreen() {
                     }`}
                   />
                   <div>
-                    <div className="text-sm font-semibold text-gray-900 dark:text-white">
+                    <div className="text-sm font-semibold text-gray-900">
                       Trạng thái sao lưu:{" "}
-                      <span className="uppercase text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                      <span className="uppercase text-xs font-bold text-indigo-600">
                         {currentBackupJob.status}
                       </span>
                     </div>
-                    <div className="text-xs text-gray-500 dark:text-gray-400">
+                    <div className="text-xs text-gray-500">
                       Mã phiên: {currentBackupJob.jobId}
                     </div>
                   </div>
@@ -336,7 +336,7 @@ export function BackupScreen() {
               </div>
 
               {currentBackupJob.status === "COMPLETED" && (
-                <div className="text-xs text-gray-600 dark:text-gray-300 pt-2 border-t border-indigo-100/60 dark:border-indigo-900/60 flex items-center justify-between">
+                <div className="text-xs text-gray-600 pt-2 border-t border-indigo-100/60 flex items-center justify-between">
                   <span>Tổng số thực thể: {currentBackupJob.rowCount ?? 0}</span>
                   <span>Kích thước: {((currentBackupJob.fileSizeBytes ?? 0) / 1024).toFixed(1)} KB</span>
                   <span>Hết hạn tải: {new Date(currentBackupJob.expiresAt).toLocaleDateString()}</span>
@@ -349,18 +349,18 @@ export function BackupScreen() {
 
       {/* Tab 2: Restore */}
       {activeTab === "restore" && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 space-y-6">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-6">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 className="text-lg font-semibold text-gray-900">
               Phục hồi dữ liệu từ file sao lưu (ZIP)
             </h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+            <p className="text-sm text-gray-500 mt-1">
               Chọn file `.zip` đã được sao lưu từ Kakeibo để kiểm tra và khôi phục vào hệ thống.
             </p>
           </div>
 
           {/* Upload Dropzone */}
-          <div className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-xl p-8 text-center hover:border-indigo-500 transition-colors">
+          <div className="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center hover:border-indigo-500 transition-colors">
             <input
               type="file"
               id="restore-upload"
@@ -384,57 +384,57 @@ export function BackupScreen() {
                   strokeLinejoin="round"
                 />
               </svg>
-              <div className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
+              <div className="text-sm font-medium text-indigo-600">
                 {isUploading ? "Đang kiểm tra file..." : "Nhấp để chọn file .ZIP sao lưu"}
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
+              <p className="text-xs text-gray-500">
                 Chỉ chấp nhận định dạng file ZIP hợp lệ
               </p>
             </label>
           </div>
 
           {restoreError && (
-            <div className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-700 dark:text-red-300">
+            <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
               {restoreError}
             </div>
           )}
 
           {/* Manifest Preview */}
           {restorePreview && !commitResult && (
-            <div className="space-y-6 pt-4 border-t border-gray-100 dark:border-gray-700">
+            <div className="space-y-6 pt-4 border-t border-gray-100">
               <div>
-                <h3 className="text-md font-semibold text-gray-900 dark:text-white">
+                <h3 className="text-md font-semibold text-gray-900">
                   Thông tin bản sao lưu (Manifest Inspection)
                 </h3>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-3">
-                  <div className="p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-                    <span className="text-xs text-gray-500 dark:text-gray-400">Tài khoản</span>
-                    <div className="text-lg font-bold text-gray-900 dark:text-white">
+                  <div className="p-3 bg-gray-50 rounded-lg">
+                    <span className="text-xs text-gray-500">Tài khoản</span>
+                    <div className="text-lg font-bold text-gray-900">
                       {restorePreview.accountCount}
                     </div>
                   </div>
-                  <div className="p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-                    <span className="text-xs text-gray-500 dark:text-gray-400">Danh mục</span>
-                    <div className="text-lg font-bold text-gray-900 dark:text-white">
+                  <div className="p-3 bg-gray-50 rounded-lg">
+                    <span className="text-xs text-gray-500">Danh mục</span>
+                    <div className="text-lg font-bold text-gray-900">
                       {restorePreview.categoryCount}
                     </div>
                   </div>
-                  <div className="p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-                    <span className="text-xs text-gray-500 dark:text-gray-400">Giao dịch</span>
-                    <div className="text-lg font-bold text-gray-900 dark:text-white">
+                  <div className="p-3 bg-gray-50 rounded-lg">
+                    <span className="text-xs text-gray-500">Giao dịch</span>
+                    <div className="text-lg font-bold text-gray-900">
                       {restorePreview.transactionCount}
                     </div>
                   </div>
-                  <div className="p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-                    <span className="text-xs text-gray-500 dark:text-gray-400">Ngân sách</span>
-                    <div className="text-lg font-bold text-gray-900 dark:text-white">
+                  <div className="p-3 bg-gray-50 rounded-lg">
+                    <span className="text-xs text-gray-500">Ngân sách</span>
+                    <div className="text-lg font-bold text-gray-900">
                       {restorePreview.budgetCount}
                     </div>
                   </div>
                 </div>
-                <div className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+                <div className="text-xs text-gray-500 mt-2">
                   Ngày xuất bản: {new Date(restorePreview.exportedAt).toLocaleString()} | SHA-256:{" "}
-                  <code className="text-xs bg-gray-100 dark:bg-gray-700 px-1 py-0.5 rounded">
+                  <code className="text-xs bg-gray-100 px-1 py-0.5 rounded">
                     {restorePreview.checksumSha256.slice(0, 16)}...
                   </code>
                 </div>
@@ -442,15 +442,15 @@ export function BackupScreen() {
 
               {/* Strategy selection */}
               <div className="space-y-4">
-                <h3 className="text-md font-semibold text-gray-900 dark:text-white">
+                <h3 className="text-md font-semibold text-gray-900">
                   Chọn chiến lược phục hồi
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <label
                     className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
                       selectedStrategy === "MERGE"
-                        ? "border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/20 dark:border-indigo-500"
-                        : "border-gray-200 dark:border-gray-700 hover:border-gray-300"
+                        ? "border-indigo-600 bg-indigo-50/40"
+                        : "border-gray-200 hover:border-gray-300"
                     }`}
                   >
                     <div className="flex items-center space-x-3">
@@ -463,10 +463,10 @@ export function BackupScreen() {
                         className="text-indigo-600 focus:ring-indigo-500"
                       />
                       <div>
-                        <div className="text-sm font-semibold text-gray-900 dark:text-white">
+                        <div className="text-sm font-semibold text-gray-900">
                           Hợp nhất dữ liệu (Merge)
                         </div>
-                        <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                        <div className="text-xs text-gray-500 mt-0.5">
                           Giữ lại dữ liệu hiện có, gộp tài khoản/danh mục theo tên và bổ sung các giao dịch
                           mới.
                         </div>
@@ -477,8 +477,8 @@ export function BackupScreen() {
                   <label
                     className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
                       selectedStrategy === "CLEAN_RESTORE"
-                        ? "border-red-500 bg-red-50/40 dark:bg-red-950/20 dark:border-red-500"
-                        : "border-gray-200 dark:border-gray-700 hover:border-gray-300"
+                        ? "border-red-500 bg-red-50/40"
+                        : "border-gray-200 hover:border-gray-300"
                     }`}
                   >
                     <div className="flex items-center space-x-3">
@@ -491,10 +491,10 @@ export function BackupScreen() {
                         className="text-red-600 focus:ring-red-500"
                       />
                       <div>
-                        <div className="text-sm font-semibold text-gray-900 dark:text-white">
+                        <div className="text-sm font-semibold text-gray-900">
                           Khôi phục sạch (Clean Restore)
                         </div>
-                        <div className="text-xs text-red-500 dark:text-red-400 mt-0.5">
+                        <div className="text-xs text-red-500 mt-0.5">
                           Xóa toàn bộ dữ liệu hiện tại và nạp y nguyên snapshot từ bản sao lưu.
                         </div>
                       </div>
@@ -503,16 +503,16 @@ export function BackupScreen() {
                 </div>
 
                 {selectedStrategy === "CLEAN_RESTORE" && (
-                  <div className="p-4 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-lg space-y-3">
-                    <div className="text-sm font-semibold text-red-800 dark:text-red-200">
+                  <div className="p-4 bg-red-50 border border-red-200 rounded-lg space-y-3">
+                    <div className="text-sm font-semibold text-red-800">
                       ⚠️ Cảnh báo: Hành động này không thể hoàn tác!
                     </div>
-                    <p className="text-xs text-red-700 dark:text-red-300">
+                    <p className="text-xs text-red-700">
                       Toàn bộ tài khoản, giao dịch và danh mục hiện tại của bạn sẽ bị xóa sạch hoàn toàn trước
                       khi nạp dữ liệu từ bản sao lưu.
                     </p>
                     <div>
-                      <label className="block text-xs font-medium text-red-800 dark:text-red-200 mb-1">
+                      <label className="block text-xs font-medium text-red-800 mb-1">
                         Gõ chữ <strong className="uppercase">XAC NHAN</strong> để đồng ý:
                       </label>
                       <input
@@ -520,7 +520,7 @@ export function BackupScreen() {
                         value={cleanConfirmText}
                         onChange={(e) => setCleanConfirmText(e.target.value)}
                         placeholder="XAC NHAN"
-                        className="px-3 py-1.5 text-sm border border-red-300 dark:border-red-700 rounded-lg focus:ring-red-500 focus:border-red-500 dark:bg-gray-800 text-gray-900 dark:text-white"
+                        className="px-3 py-1.5 text-sm border border-red-300 rounded-lg focus:ring-red-500 focus:border-red-500 text-gray-900"
                       />
                     </div>
                   </div>
@@ -528,12 +528,12 @@ export function BackupScreen() {
               </div>
 
               {/* Commit Button */}
-              <div className="flex justify-end space-x-4 pt-4 border-t border-gray-100 dark:border-gray-700">
+              <div className="flex justify-end space-x-4 pt-4 border-t border-gray-100">
                 <button
                   type="button"
                   onClick={() => setRestorePreview(null)}
                   disabled={isCommitting}
-                  className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                  className="px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50 transition-colors"
                 >
                   Hủy bỏ
                 </button>
@@ -559,32 +559,32 @@ export function BackupScreen() {
 
           {/* Commit Summary */}
           {commitResult && (
-            <div className="p-6 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-4">
+            <div className="p-6 bg-emerald-50 border border-emerald-200 rounded-xl space-y-4">
               <div className="flex items-center space-x-3">
                 <div className="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center font-bold">
                   ✓
                 </div>
                 <div>
-                  <h3 className="text-md font-semibold text-emerald-900 dark:text-emerald-100">
+                  <h3 className="text-md font-semibold text-emerald-900">
                     Khôi phục dữ liệu thành công!
                   </h3>
-                  <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                  <p className="text-xs text-emerald-700">
                     Dữ liệu đã được nạp và đồng bộ vào hệ thống.
                   </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-emerald-200 dark:border-emerald-800">
-                <div className="text-xs text-emerald-800 dark:text-emerald-200">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-emerald-200">
+                <div className="text-xs text-emerald-800">
                   Tài khoản: <strong>{commitResult.accountsRestored}</strong>
                 </div>
-                <div className="text-xs text-emerald-800 dark:text-emerald-200">
+                <div className="text-xs text-emerald-800">
                   Danh mục: <strong>{commitResult.categoriesRestored}</strong>
                 </div>
-                <div className="text-xs text-emerald-800 dark:text-emerald-200">
+                <div className="text-xs text-emerald-800">
                   Giao dịch: <strong>{commitResult.transactionsRestored}</strong>
                 </div>
-                <div className="text-xs text-emerald-800 dark:text-emerald-200">
+                <div className="text-xs text-emerald-800">
                   Ngân sách: <strong>{commitResult.budgetsRestored}</strong>
                 </div>
               </div>
@@ -608,29 +608,29 @@ export function BackupScreen() {
 
       {/* Tab 3: History */}
       {activeTab === "history" && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 className="text-lg font-semibold text-gray-900">
               Lịch sử các phiên phục hồi
             </h2>
             <button
               type="button"
               onClick={fetchHistory}
               disabled={isLoadingHistory}
-              className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline disabled:opacity-50"
+              className="text-xs text-indigo-600 hover:underline disabled:opacity-50"
             >
               {isLoadingHistory ? "Đang tải..." : "Làm mới"}
             </button>
           </div>
 
           {historyError && (
-            <div className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg flex items-center justify-between">
-              <span className="text-sm text-red-700 dark:text-red-300">{historyError}</span>
+            <div className="p-4 bg-red-50 border border-red-200 rounded-lg flex items-center justify-between">
+              <span className="text-sm text-red-700">{historyError}</span>
               <button
                 type="button"
                 onClick={fetchHistory}
                 disabled={isLoadingHistory}
-                className="text-xs font-semibold text-red-700 dark:text-red-300 hover:underline ml-4"
+                className="text-xs font-semibold text-red-700 hover:underline ml-4"
               >
                 Thử lại
               </button>
@@ -638,13 +638,13 @@ export function BackupScreen() {
           )}
 
           {!historyError && historyList.length === 0 ? (
-            <div className="text-center py-10 text-sm text-gray-500 dark:text-gray-400">
+            <div className="text-center py-10 text-sm text-gray-500">
               Chưa có phiên phục hồi nào được ghi nhận.
             </div>
           ) : !historyError ? (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-gray-700 dark:text-gray-300">
-                <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs font-medium uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
+              <table className="w-full text-left text-sm text-gray-700">
+                <thead className="bg-gray-50 text-xs font-medium uppercase text-gray-500 border-b border-gray-200">
                   <tr>
                     <th className="py-3 px-4">Thời gian</th>
                     <th className="py-3 px-4">Chiến lược</th>
@@ -652,7 +652,7 @@ export function BackupScreen() {
                     <th className="py-3 px-4">Hoàn thành</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                <tbody className="divide-y divide-gray-100">
                   {historyList.map((item) => (
                     <tr key={item.id}>
                       <td className="py-3 px-4 text-xs font-mono">
@@ -662,8 +662,8 @@ export function BackupScreen() {
                         <span
                           className={`text-xs px-2 py-0.5 rounded font-medium ${
                             item.strategy === "CLEAN_RESTORE"
-                              ? "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
-                              : "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                              ? "bg-red-100 text-red-700"
+                              : "bg-indigo-100 text-indigo-700"
                           }`}
                         >
                           {item.strategy ?? "N/A"}
@@ -673,10 +673,10 @@ export function BackupScreen() {
                         <span
                           className={`text-xs px-2 py-0.5 rounded font-medium ${
                             item.status === "COMMITTED"
-                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                              ? "bg-emerald-100 text-emerald-700"
                               : item.status === "FAILED"
-                                ? "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
-                                : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+                                ? "bg-red-100 text-red-700"
+                                : "bg-gray-100 text-gray-700"
                           }`}
                         >
                           {item.status}

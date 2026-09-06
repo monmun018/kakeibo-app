@@ -65,7 +65,53 @@ public interface TransactionQueryRepository {
       String postingStatus,
       OffsetDateTime createdAt,
       OffsetDateTime updatedAt,
-      TransactionSourceSummary source) {
+      TransactionSourceSummary source,
+      String originKind,
+      UUID originAccountId,
+      String originAccountName,
+      String originTransferDirection,
+      UUID originOperationId,
+      OffsetDateTime originConvertedAt) {
+
+    public ReadTransactionRow(
+        UUID transactionId,
+        UUID userId,
+        UUID accountId,
+        UUID toAccountId,
+        UUID categoryId,
+        TransactionType type,
+        BigDecimal amount,
+        Currency currency,
+        LocalDate txnDate,
+        String counterpartyName,
+        String note,
+        String postingStatus,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt,
+        TransactionSourceSummary source) {
+      this(
+          transactionId,
+          userId,
+          accountId,
+          toAccountId,
+          categoryId,
+          type,
+          amount,
+          currency,
+          txnDate,
+          counterpartyName,
+          note,
+          postingStatus,
+          createdAt,
+          updatedAt,
+          source,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null);
+    }
 
     public ReadTransactionRow(
         UUID transactionId,

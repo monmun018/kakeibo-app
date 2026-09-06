@@ -22,6 +22,7 @@ public class LedgerReportingQueryRepository implements ReportingQueryRepository 
   public List<ReportingTransactionRow> findForMonth(
       UUID userId, LocalDate fromDate, LocalDate toDate) {
     return transactions.findForCalendar(userId, fromDate, toDate, null, null, null).stream()
+        .filter(tx -> !"account_deletion_transfer".equalsIgnoreCase(tx.originKind()))
         .map(
             tx ->
                 new ReportingTransactionRow(

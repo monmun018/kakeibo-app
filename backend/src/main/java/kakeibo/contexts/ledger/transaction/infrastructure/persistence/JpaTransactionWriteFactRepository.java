@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.util.List;
 import java.util.UUID;
+import kakeibo.contexts.ledger.account.application.AccountArchivedException;
 import kakeibo.contexts.ledger.transaction.domain.TransactionWriteFactRepository;
 import kakeibo.contexts.ledger.transaction.domain.TransactionWriteFacts;
 import kakeibo.sharedkernel.application.NotFoundException;
@@ -17,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class JpaTransactionWriteFactRepository implements TransactionWriteFactRepository {
 
   static final String ACCOUNT_SQL =
-      "select id, currency from accounts where id = :accountId and user_id = :userId for share";
+      "select id, currency, archived_at from accounts where id = :accountId and user_id = :userId for share";
   static final String CATEGORY_SQL =
       "select id, type from categories where id = :categoryId and user_id = :userId for share";
 
@@ -33,6 +34,9 @@ public class JpaTransactionWriteFactRepository implements TransactionWriteFactRe
   @Transactional
   public TransactionWriteFacts lockOwned(UUID userId, UUID accountId, UUID categoryId) {
     Object[] account = requireRow(ACCOUNT_SQL, "accountId", accountId, userId, "Account not found");
+    if (account[2] != null) {
+      throw new AccountArchivedException();
+    }
     Object[] category =
         categoryId == null
             ? null

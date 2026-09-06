@@ -20,7 +20,39 @@ public record WalletAccount(
     BigDecimal currentBalance,
     OffsetDateTime createdAt,
     OffsetDateTime updatedAt,
-    AccountProvider provider) {
+    AccountProvider provider,
+    OffsetDateTime archivedAt) {
+
+  public WalletAccount(
+      UUID id,
+      UUID userId,
+      String name,
+      AccountType type,
+      Currency currency,
+      String icon,
+      String color,
+      BigDecimal startingBalance,
+      LocalDate startingBalanceAt,
+      BigDecimal currentBalance,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt,
+      AccountProvider provider) {
+    this(
+        id,
+        userId,
+        name,
+        type,
+        currency,
+        icon,
+        color,
+        startingBalance,
+        startingBalanceAt,
+        currentBalance,
+        createdAt,
+        updatedAt,
+        provider,
+        null);
+  }
 
   public WalletAccount(
       UUID id,
@@ -48,6 +80,7 @@ public record WalletAccount(
         currentBalance,
         createdAt,
         updatedAt,
+        null,
         null);
   }
 
@@ -97,6 +130,51 @@ public record WalletAccount(
     }
   }
 
+  /** Returns whether this account has been archived. */
+  public boolean isArchived() {
+    return archivedAt != null;
+  }
+
+  /** Returns a copy of this account with archivedAt set to the given timestamp. */
+  public WalletAccount archive(OffsetDateTime when) {
+    OffsetDateTime timestamp = when != null ? when : OffsetDateTime.now();
+    return new WalletAccount(
+        id,
+        userId,
+        name,
+        type,
+        currency,
+        icon,
+        color,
+        startingBalance,
+        startingBalanceAt,
+        currentBalance,
+        createdAt,
+        timestamp,
+        provider,
+        timestamp);
+  }
+
+  /** Returns a copy of this account restored from archive with archivedAt cleared. */
+  public WalletAccount unarchive(OffsetDateTime when) {
+    OffsetDateTime timestamp = when != null ? when : OffsetDateTime.now();
+    return new WalletAccount(
+        id,
+        userId,
+        name,
+        type,
+        currency,
+        icon,
+        color,
+        startingBalance,
+        startingBalanceAt,
+        currentBalance,
+        createdAt,
+        timestamp,
+        provider,
+        null);
+  }
+
   public WalletAccount withMetadata(
       String nextName,
       AccountType nextType,
@@ -129,6 +207,7 @@ public record WalletAccount(
         currentBalance,
         createdAt,
         nextUpdatedAt != null ? nextUpdatedAt : updatedAt,
-        nextProvider);
+        nextProvider,
+        archivedAt);
   }
 }

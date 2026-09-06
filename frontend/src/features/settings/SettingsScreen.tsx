@@ -13,7 +13,6 @@ import {
   Globe,
   KeyRound,
   LockKeyhole,
-  Moon,
   Pencil,
   ShieldCheck,
   Sparkles,
@@ -25,11 +24,9 @@ import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { Surface } from "../../components/ui/surface";
-import { ToggleSwitch } from "../../components/ui/toggle-switch";
 import { getCategoryIcon } from "../../lib/category-icons";
 import { extractErrorMessage } from "../../lib/api-error";
 import {
-  applyThemeToDocument,
   loadAppSettings,
   saveAppSettings,
   type AppSettings,
@@ -186,7 +183,6 @@ export function SettingsScreen() {
   const incomeCategories = useMemo(() => allCategories.filter((c) => c.type === "income"), [allCategories]);
 
   useEffect(() => {
-    applyThemeToDocument(settings.theme);
     saveAppSettings(settings);
   }, [settings]);
 
@@ -353,20 +349,6 @@ export function SettingsScreen() {
           title={t("settingsPage.language")}
           subtitle={currentLanguage}
           onClick={() => setLanguageOpen(true)}
-        />
-        <SettingRow
-          icon={<Moon className={iconClass} />}
-          title={t("settingsPage.darkTheme")}
-          subtitle={t("settingsPage.savedOnDevice")}
-          trailing={
-            <ToggleSwitch
-              checked={settings.theme === "dark"}
-              onChange={(checked) =>
-                setSettings((current) => ({ ...current, theme: checked ? "dark" : "light" }))
-              }
-              aria-label={t("settingsPage.darkTheme")}
-            />
-          }
         />
       </Section>
 

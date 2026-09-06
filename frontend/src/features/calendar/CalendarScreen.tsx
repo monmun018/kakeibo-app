@@ -115,6 +115,9 @@ function mapCalendarDayItemToTransaction(item: CalendarDayItem | DayDetailItem):
     toAccountId: item.toAccountId,
     categoryId: item.categoryId,
     note: item.note,
+    originKind: item.originKind,
+    originAccountName: item.originAccountName,
+    originTransferDirection: item.originTransferDirection,
     postingStatus: "postingStatus" in item ? item.postingStatus : undefined,
   };
 }
@@ -630,6 +633,9 @@ export function CalendarScreen() {
         currency: item.currency,
         txnDate: item.txnDate,
         note: item.note,
+    originKind: item.originKind,
+    originAccountName: item.originAccountName,
+    originTransferDirection: item.originTransferDirection,
         postingStatus: item.postingStatus,
       })),
     [dayItems],

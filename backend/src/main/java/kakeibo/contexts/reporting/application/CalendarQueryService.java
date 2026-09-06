@@ -91,6 +91,9 @@ public class CalendarQueryService {
     BigDecimal expense = BigDecimal.ZERO;
     long transferCount = 0;
     for (TransactionQueryRepository.ReadTransactionRow tx : txs) {
+      if ("account_deletion_transfer".equalsIgnoreCase(tx.originKind())) {
+        continue;
+      }
       switch (tx.type()) {
         case INCOME -> income = income.add(tx.amount());
         case EXPENSE -> expense = expense.add(tx.amount().abs());
@@ -137,7 +140,10 @@ public class CalendarQueryService {
                         tx.currency(),
                         tx.txnDate(),
                         tx.note(),
-                        tx.postingStatus()))
+                        tx.postingStatus(),
+                        tx.originKind(),
+                        tx.originAccountName(),
+                        tx.originTransferDirection()))
             .toList();
 
     return new CalendarDayResult(
@@ -155,6 +161,9 @@ public class CalendarQueryService {
     long expenseCount = 0;
     Map<UUID, CategoryAccumulator> byCategory = new LinkedHashMap<>();
     for (TransactionQueryRepository.ReadTransactionRow tx : rows) {
+      if ("account_deletion_transfer".equalsIgnoreCase(tx.originKind())) {
+        continue;
+      }
       switch (tx.type()) {
         case INCOME -> {
           income = income.add(tx.amount());

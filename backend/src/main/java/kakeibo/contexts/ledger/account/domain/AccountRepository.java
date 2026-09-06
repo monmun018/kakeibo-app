@@ -11,14 +11,26 @@ public interface AccountRepository {
   /** Loads an account only when it belongs to the supplied user. */
   WalletAccount requireOwned(UUID userId, UUID accountId);
 
+  /** Loads an account only when it belongs to the supplied user, returning empty if missing. */
+  java.util.Optional<WalletAccount> findOwned(UUID userId, UUID accountId);
+
   /** Loads an account by identity for trusted internal balance reconciliation. */
   WalletAccount requireById(UUID accountId);
 
   /** Returns all account aggregates owned by a user. */
   List<WalletAccount> findByUserId(UUID userId);
 
+  /** Returns account aggregates owned by a user filtered by status (active, archived, all). */
+  List<WalletAccount> findByUserIdAndStatus(UUID userId, String status);
+
   /** Persists the current state of an existing account aggregate. */
   WalletAccount save(WalletAccount account);
+
+  /**
+   * Locks account rows for update in deterministic sorted order to prevent concurrent mutations and
+   * deadlocks.
+   */
+  void lockAccountsForUpdate(UUID userId, List<UUID> accountIds);
 
   /** Deletes an account only when it belongs to the supplied user. */
   void deleteOwned(UUID userId, UUID accountId);

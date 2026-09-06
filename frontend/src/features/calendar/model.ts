@@ -37,6 +37,9 @@ export type CalendarDayItem = {
   txnDate: string;
   note?: string;
   postingStatus?: string;
+  originKind?: string;
+  originAccountName?: string;
+  originTransferDirection?: string;
 };
 
 export type CalendarDayResponse = {

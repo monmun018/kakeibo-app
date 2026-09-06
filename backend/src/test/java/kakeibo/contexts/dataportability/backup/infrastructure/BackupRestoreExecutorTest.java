@@ -149,6 +149,7 @@ class BackupRestoreExecutorTest {
         org.mockito.ArgumentCaptor.forClass(TransactionEntity.class);
     verify(transactionRepo).save(txnCaptor.capture());
     assertThat(txnCaptor.getValue().getUpdatedAt()).isNotNull();
+    assertThat(txnCaptor.getValue().getOriginKind()).isEqualTo("regular");
     verify(budgetRepo, atLeastOnce()).save(any(BudgetEntity.class));
   }
 
@@ -606,6 +607,7 @@ class BackupRestoreExecutorTest {
         org.mockito.ArgumentCaptor.forClass(TransactionEntity.class);
     verify(transactionRepo).save(txnCaptor.capture());
     assertThat(txnCaptor.getValue().getUpdatedAt()).isNotNull();
+    assertThat(txnCaptor.getValue().getOriginKind()).isEqualTo("regular");
   }
 
   @Test
@@ -804,5 +806,175 @@ class BackupRestoreExecutorTest {
     assertThatThrownBy(() -> executor.executeMergeRestore(userId, archive))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("SOURCE_ACCOUNT_ID_MISMATCH");
+  }
+
+  @Test
+  @DisplayName(
+      "Should restore account archive state and transaction origin metadata during clean restore")
+  void shouldRestoreAccountArchiveAndTransactionOriginDuringCleanRestore() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    UUID txnId = UUID.randomUUID();
+    UUID originAccountId = UUID.randomUUID();
+    UUID originOpId = UUID.randomUUID();
+    OffsetDateTime archivedAt = OffsetDateTime.parse("2026-08-05T10:00:00Z");
+    OffsetDateTime convertedAt = OffsetDateTime.parse("2026-08-05T10:05:00Z");
+
+    AccountSnapshot account =
+        new AccountSnapshot(
+            accountId,
+            "Archived Bank",
+            "bank",
+            "JPY",
+            "bank",
+            "#123456",
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.valueOf(100000),
+            null,
+            null,
+            AccountProvider.MUFG,
+            archivedAt);
+
+    TransactionSnapshot txn =
+        new TransactionSnapshot(
+            txnId,
+            "income",
+            BigDecimal.valueOf(25000),
+            "JPY",
+            LocalDate.of(2026, 8, 5),
+            accountId,
+            null,
+            null,
+            null,
+            "Transfer preservation note",
+            "posted",
+            null,
+            null,
+            null,
+            null,
+            "account_deletion_transfer",
+            originAccountId,
+            "Deleted Cash Wallet",
+            "INCOMING",
+            originOpId,
+            convertedAt);
+
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("2.0", "2026.09", OffsetDateTime.now(), userId, 1, 0, 1, 0, "sha"),
+            List.of(account),
+            List.of(),
+            List.of(txn),
+            List.of());
+
+    executor.executeCleanRestore(userId, archive);
+
+    org.mockito.ArgumentCaptor<AccountEntity> accountCaptor =
+        org.mockito.ArgumentCaptor.forClass(AccountEntity.class);
+    verify(accountRepo, atLeastOnce()).save(accountCaptor.capture());
+    AccountEntity savedAccount = accountCaptor.getValue();
+    assertThat(savedAccount.getArchivedAt()).isEqualTo(archivedAt);
+
+    org.mockito.ArgumentCaptor<TransactionEntity> txnCaptor =
+        org.mockito.ArgumentCaptor.forClass(TransactionEntity.class);
+    verify(transactionRepo, atLeastOnce()).save(txnCaptor.capture());
+    TransactionEntity savedTxn = txnCaptor.getValue();
+    assertThat(savedTxn.getOriginKind()).isEqualTo("account_deletion_transfer");
+    assertThat(savedTxn.getOriginAccountId()).isEqualTo(originAccountId);
+    assertThat(savedTxn.getOriginAccountName()).isEqualTo("Deleted Cash Wallet");
+    assertThat(savedTxn.getOriginTransferDirection()).isEqualTo("INCOMING");
+    assertThat(savedTxn.getOriginOperationId()).isEqualTo(originOpId);
+    assertThat(savedTxn.getOriginConvertedAt()).isEqualTo(convertedAt);
+  }
+
+  @Test
+  @DisplayName(
+      "Should restore account archive state and transaction origin metadata during merge restore")
+  void shouldRestoreAccountArchiveAndTransactionOriginDuringMergeRestore() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    UUID txnId = UUID.randomUUID();
+    UUID originAccountId = UUID.randomUUID();
+    UUID originOpId = UUID.randomUUID();
+    OffsetDateTime archivedAt = OffsetDateTime.parse("2026-08-05T10:00:00Z");
+    OffsetDateTime convertedAt = OffsetDateTime.parse("2026-08-05T10:05:00Z");
+
+    AccountSnapshot account =
+        new AccountSnapshot(
+            accountId,
+            "New Archived Wallet",
+            "cash",
+            "JPY",
+            null,
+            null,
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.ZERO,
+            null,
+            null,
+            null,
+            archivedAt);
+
+    TransactionSnapshot txn =
+        new TransactionSnapshot(
+            txnId,
+            "expense",
+            BigDecimal.valueOf(1500),
+            "JPY",
+            LocalDate.of(2026, 8, 5),
+            accountId,
+            null,
+            null,
+            null,
+            "Converted note",
+            "posted",
+            null,
+            null,
+            null,
+            null,
+            "account_deletion_transfer",
+            originAccountId,
+            "Deleted Bank",
+            "OUTGOING",
+            originOpId,
+            convertedAt);
+
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("2.0", "2026.09", OffsetDateTime.now(), userId, 1, 0, 1, 0, "sha"),
+            List.of(account),
+            List.of(),
+            List.of(txn),
+            List.of());
+
+    when(accountRepo.findByUserId(userId)).thenReturn(List.of());
+    when(accountRepo.findById(any()))
+        .thenAnswer(
+            inv -> {
+              AccountEntity a = new AccountEntity();
+              a.setId(inv.getArgument(0));
+              a.setUserId(userId);
+              return java.util.Optional.of(a);
+            });
+    when(transactionRepo.existsDuplicate(any(), any(), any(), any(), any())).thenReturn(false);
+
+    executor.executeMergeRestore(userId, archive);
+
+    org.mockito.ArgumentCaptor<AccountEntity> accountCaptor =
+        org.mockito.ArgumentCaptor.forClass(AccountEntity.class);
+    verify(accountRepo, atLeastOnce()).save(accountCaptor.capture());
+    assertThat(accountCaptor.getValue().getArchivedAt()).isEqualTo(archivedAt);
+
+    org.mockito.ArgumentCaptor<TransactionEntity> txnCaptor =
+        org.mockito.ArgumentCaptor.forClass(TransactionEntity.class);
+    verify(transactionRepo, atLeastOnce()).save(txnCaptor.capture());
+    TransactionEntity savedTxn = txnCaptor.getValue();
+    assertThat(savedTxn.getOriginKind()).isEqualTo("account_deletion_transfer");
+    assertThat(savedTxn.getOriginAccountId()).isEqualTo(originAccountId);
+    assertThat(savedTxn.getOriginAccountName()).isEqualTo("Deleted Bank");
+    assertThat(savedTxn.getOriginTransferDirection()).isEqualTo("OUTGOING");
+    assertThat(savedTxn.getOriginOperationId()).isEqualTo(originOpId);
+    assertThat(savedTxn.getOriginConvertedAt()).isEqualTo(convertedAt);
   }
 }

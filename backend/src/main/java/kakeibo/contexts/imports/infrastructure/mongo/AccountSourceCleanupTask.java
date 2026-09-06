@@ -26,12 +26,17 @@ public class AccountSourceCleanupTask {
 
   private final AccountSourceCleanupRepository sourceCleanups;
   private final BankSourceRegistryPort sourceRegistry;
+  private final kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository
+      transactionSources;
 
   /** Constructs the cleanup task with domain cleanup storage and MongoDB registry port. */
   public AccountSourceCleanupTask(
-      AccountSourceCleanupRepository sourceCleanups, BankSourceRegistryPort sourceRegistry) {
+      AccountSourceCleanupRepository sourceCleanups,
+      BankSourceRegistryPort sourceRegistry,
+      kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository transactionSources) {
     this.sourceCleanups = sourceCleanups;
     this.sourceRegistry = sourceRegistry;
+    this.transactionSources = transactionSources;
   }
 
   /** Attempts cleanup immediately after the account deletion transaction commits. */
@@ -58,7 +63,10 @@ public class AccountSourceCleanupTask {
    */
   private void attemptCleanup(AccountSourceCleanup cleanup) {
     try {
-      sourceRegistry.purgeByAccountId(cleanup.userId(), cleanup.accountId());
+      sourceRegistry.purgeByAccountId(
+          cleanup.userId(),
+          cleanup.accountId(),
+          transactionSources.findReferencedSourceDocumentRefs(cleanup.userId()));
       sourceCleanups.save(cleanup.markCompleted(OffsetDateTime.now()));
     } catch (Exception ex) {
       log.warn(

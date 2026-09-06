@@ -151,101 +151,6 @@
   --shadow-elevated: var(--shadow-raised);
 }
 
-html.dark {
-  color-scheme: dark;
-
-  --color-bg-canvas: #0b0f0d;
-  --color-bg-subtle: #121815;
-  --color-bg-emphasis: #18221e;
-
-  --color-surface-default: #141b18;
-  --color-surface-muted: #101513;
-  --color-surface-raised: #1a2420;
-  --color-surface-soft: #202c27;
-
-  --color-border-subtle: rgba(255, 255, 255, 0.08);
-  --color-border-default: rgba(255, 255, 255, 0.14);
-  --color-border-strong: rgba(255, 255, 255, 0.22);
-
-  --color-text-strong: #f3f5f4;
-  --color-text-base: #c2c9c5;
-  --color-text-muted: #88938d;
-  --color-text-inverse: #0b0f0d;
-
-  --color-primary-950: #daf4eb;
-  --color-primary-900: #b2e7d7;
-  --color-primary-800: #83d8bf;
-  --color-primary-700: #57c8a9;
-  --color-primary-600: #2cb896;
-  --color-primary-500: #22a281;
-  --color-primary-400: #1d8c70;
-  --color-primary-300: #17755f;
-  --color-primary-200: rgba(44, 184, 150, 0.25);
-  --color-primary-100: rgba(44, 184, 150, 0.18);
-  --color-primary-50: rgba(44, 184, 150, 0.1);
-
-  --color-neutral-950: #f7f8f7;
-  --color-neutral-900: #ecefed;
-  --color-neutral-800: #d7dbd8;
-  --color-neutral-700: #b6bcb8;
-  --color-neutral-600: #959d99;
-  --color-neutral-500: #747d79;
-  --color-neutral-400: #59615d;
-  --color-neutral-300: #404643;
-  --color-neutral-200: rgba(255, 255, 255, 0.12);
-  --color-neutral-100: rgba(255, 255, 255, 0.08);
-  --color-neutral-50: rgba(255, 255, 255, 0.04);
-
-  --color-error-950: #fce9e9;
-  --color-error-900: #f8cece;
-  --color-error-800: #ef8a8a;
-  --color-error-700: #ea6767;
-  --color-error-600: #e34b4b;
-  --color-error-500: #d92e2e;
-  --color-error-400: #b92323;
-  --color-error-300: #971d1d;
-  --color-error-200: rgba(234, 103, 103, 0.25);
-  --color-error-100: rgba(234, 103, 103, 0.18);
-  --color-error-50: rgba(234, 103, 103, 0.1);
-
-  --color-success-950: #ddf6e2;
-  --color-success-900: #b6e9c4;
-  --color-success-800: #84d89a;
-  --color-success-700: #57c671;
-  --color-success-600: #31b556;
-  --color-success-500: #279948;
-  --color-success-400: #20803c;
-  --color-success-300: #1a6931;
-  --color-success-200: rgba(49, 181, 86, 0.25);
-  --color-success-100: rgba(49, 181, 86, 0.18);
-  --color-success-50: rgba(49, 181, 86, 0.1);
-
-  --color-info-950: #ebf4fe;
-  --color-info-900: #d3e6fb;
-  --color-info-800: #8ab8f1;
-  --color-info-700: #67a1eb;
-  --color-info-600: #468be3;
-  --color-info-500: #2a75d8;
-  --color-info-400: #2062ba;
-  --color-info-300: #1a5098;
-  --color-info-200: rgba(103, 161, 235, 0.25);
-  --color-info-100: rgba(103, 161, 235, 0.18);
-  --color-info-50: rgba(103, 161, 235, 0.1);
-
-  --brand: var(--color-primary-700);
-  --brand-strong: var(--color-primary-800);
-  --brand-soft: rgba(44, 184, 150, 0.15);
-  --success-soft: rgba(49, 181, 86, 0.15);
-  --danger-soft: rgba(234, 103, 103, 0.15);
-
-  --shadow-soft: 0 2px 10px rgba(0, 0, 0, 0.45);
-  --shadow-card: 0 6px 22px rgba(0, 0, 0, 0.55);
-  --shadow-raised: 0 10px 34px rgba(0, 0, 0, 0.65);
-  --shadow-button-secondary: 0 4px 14px rgba(0, 0, 0, 0.4);
-
-  --focus-ring: rgba(87, 200, 169, 0.4);
-}
-
 * {
   box-sizing: border-box;
 }
@@ -356,10 +261,6 @@ body {
     padding-left: calc(2rem + env(safe-area-inset-left, 0px));
     padding-right: calc(2rem + env(safe-area-inset-right, 0px));
   }
-}
-
-html.dark body {
-  background: var(--color-bg-canvas);
 }
 
 button,
@@ -523,11 +424,6 @@ code {
     background: rgba(218, 244, 235, 0.52);
   }
 
-  html.dark .app-sidebar-link:hover {
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--color-text-strong);
-  }
-
   .app-sidebar-link:focus-visible {
     outline: none;
     box-shadow: 0 0 0 4px var(--focus-ring);
@@ -538,13 +434,6 @@ code {
     background: rgba(218, 244, 235, 0.78);
     border-color: rgba(131, 216, 191, 0.7);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  }
-
-  html.dark .app-sidebar-link-active {
-    color: var(--color-primary-700);
-    background: rgba(44, 184, 150, 0.15);
-    border-color: rgba(87, 200, 169, 0.35);
-    box-shadow: none;
   }
 
   .app-shell-icon-button {

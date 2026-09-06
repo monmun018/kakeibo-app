@@ -77,7 +77,7 @@ function MonthYearPickerPanel({
                 isSelected
                   ? "bg-[var(--color-primary-800)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)]"
                   : isThisMonth
-                    ? "border border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)] dark:border-[var(--color-primary-700)] dark:bg-[var(--color-primary-950)] dark:text-[var(--color-primary-200)]"
+                    ? "border border-[var(--color-primary-300)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]"
                     : "text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]",
                 isDisabled && "cursor-not-allowed opacity-40 hover:bg-transparent",
               )}

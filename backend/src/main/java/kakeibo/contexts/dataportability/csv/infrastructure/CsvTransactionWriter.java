@@ -19,7 +19,7 @@ public class CsvTransactionWriter {
 
   private static final int BATCH_SIZE = 500;
   private static final String CSV_HEADER =
-      "txn_date,type,amount,currency,account_name,to_account_name,category_name,counterparty,note,posting_status\n";
+      "txn_date,type,amount,currency,account_name,to_account_name,category_name,counterparty,note,posting_status,origin_kind,origin_account_name,origin_transfer_direction,excluded_from_reporting\n";
 
   /**
    * Streams transactions matching the query into the given output stream in CSV format.
@@ -78,6 +78,8 @@ public class CsvTransactionWriter {
             item.toAccountId() != null ? accountsById.getOrDefault(item.toAccountId(), "") : "";
         String categoryName =
             item.categoryId() != null ? categoriesById.getOrDefault(item.categoryId(), "") : "";
+        boolean isExcludedFromReporting =
+            "account_deletion_transfer".equalsIgnoreCase(item.originKind());
 
         String line =
             String.join(
@@ -91,7 +93,12 @@ public class CsvTransactionWriter {
                 escapeCsvText(categoryName),
                 escapeCsvText(item.counterpartyName() != null ? item.counterpartyName() : ""),
                 escapeCsvText(item.note() != null ? item.note() : ""),
-                escapeCsv(item.postingStatus() != null ? item.postingStatus() : "posted"));
+                escapeCsv(item.postingStatus() != null ? item.postingStatus() : "posted"),
+                escapeCsv(item.originKind() != null ? item.originKind() : ""),
+                escapeCsvText(item.originAccountName() != null ? item.originAccountName() : ""),
+                escapeCsv(
+                    item.originTransferDirection() != null ? item.originTransferDirection() : ""),
+                escapeCsv(isExcludedFromReporting ? "true" : "false"));
 
         writer.write(line);
         writer.write('\n');

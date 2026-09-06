@@ -66,7 +66,11 @@ public class CashflowQueryService {
 
     Map<LocalDate, BigDecimal[]> perDay = new HashMap<>();
     for (TransactionQueryRepository.ReadTransactionRow row : rows) {
+      if ("account_deletion_transfer".equalsIgnoreCase(row.originKind())) {
+        continue;
+      }
       LocalDate date = row.txnDate();
+
       BigDecimal[] slot =
           perDay.computeIfAbsent(date, k -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO});
       BigDecimal amountInBase =

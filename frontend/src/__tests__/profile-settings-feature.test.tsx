@@ -262,7 +262,7 @@ describe("Profile & Settings Feature Integration", () => {
 
       expect(screen.getByRole("button", { name: /base currency/i })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /^language/i })).toBeInTheDocument();
-      expect(screen.getByRole("switch", { name: /dark theme/i })).toBeInTheDocument();
+      expect(screen.queryByRole("switch", { name: /dark theme/i })).not.toBeInTheDocument();
     });
 
     it("changes base currency via mutation", async () => {

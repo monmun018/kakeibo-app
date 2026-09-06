@@ -84,7 +84,10 @@ public class ReportingDtos {
       CurrencyDto currency,
       LocalDate txnDate,
       String note,
-      String postingStatus) {}
+      String postingStatus,
+      String originKind,
+      String originAccountName,
+      String originTransferDirection) {}
 
   public record NetWorthResponse(
       String baseCurrency, BigDecimal total, List<NetWorthAccount> accounts) {}

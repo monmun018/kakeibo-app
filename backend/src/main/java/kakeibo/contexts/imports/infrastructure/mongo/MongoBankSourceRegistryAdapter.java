@@ -415,12 +415,14 @@ public class MongoBankSourceRegistryAdapter implements BankSourceRegistryPort {
   }
 
   @Override
-  public void purgeByAccountId(UUID userId, UUID accountId) {
+  public void purgeByAccountId(
+      UUID userId, UUID accountId, java.util.Set<String> retainedReferences) {
     getCollection()
         .deleteMany(
             Filters.and(
                 Filters.eq("userId", userId.toString()),
-                Filters.eq("accountId", accountId.toString())));
+                Filters.eq("accountId", accountId.toString()),
+                Filters.nin("_id", retainedReferences)));
   }
 
   @Override

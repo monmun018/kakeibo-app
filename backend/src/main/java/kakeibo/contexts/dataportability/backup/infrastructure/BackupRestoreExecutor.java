@@ -87,6 +87,7 @@ public class BackupRestoreExecutor {
       a.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
       a.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
       a.setProvider(s.provider());
+      a.setArchivedAt(s.archivedAt());
       accountRepo.save(a);
       accountsRestored++;
     }
@@ -149,6 +150,12 @@ public class BackupRestoreExecutor {
       t.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
       t.setUpdatedAt(
           s.updatedAt() != null ? s.updatedAt() : (s.createdAt() != null ? s.createdAt() : now));
+      t.setOriginKind(s.originKind());
+      t.setOriginAccountId(s.originAccountId());
+      t.setOriginAccountName(s.originAccountName());
+      t.setOriginTransferDirection(s.originTransferDirection());
+      t.setOriginOperationId(s.originOperationId());
+      t.setOriginConvertedAt(s.originConvertedAt());
       transactionRepo.save(t);
       if (s.source() != null) {
         transactionSources.upsert(t.getId(), s.source());
@@ -231,6 +238,7 @@ public class BackupRestoreExecutor {
         a.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
         a.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
         a.setProvider(s.provider());
+        a.setArchivedAt(s.archivedAt());
         AccountEntity saved = accountRepo.save(a);
         existingAccountsByName.put(key, saved);
         accountIdMap.put(s.id(), newId);
@@ -331,6 +339,12 @@ public class BackupRestoreExecutor {
       t.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
       t.setUpdatedAt(
           s.updatedAt() != null ? s.updatedAt() : (s.createdAt() != null ? s.createdAt() : now));
+      t.setOriginKind(s.originKind());
+      t.setOriginAccountId(s.originAccountId());
+      t.setOriginAccountName(s.originAccountName());
+      t.setOriginTransferDirection(s.originTransferDirection());
+      t.setOriginOperationId(s.originOperationId());
+      t.setOriginConvertedAt(s.originConvertedAt());
       transactionRepo.save(t);
       if (s.source() != null
           && (s.source().sourceDocumentRef() == null

@@ -73,7 +73,47 @@ public class TransactionDtos {
       String counterpartyName,
       String note,
       String postingStatus,
-      TransactionSourceSummaryDto source) {
+      TransactionSourceSummaryDto source,
+      String originKind,
+      UUID originAccountId,
+      String originAccountName,
+      String originTransferDirection,
+      UUID originOperationId,
+      OffsetDateTime originConvertedAt) {
+
+    public TransactionReadResponse(
+        UUID transactionId,
+        TransactionTypeDto type,
+        BigDecimal amount,
+        CurrencyDto currency,
+        LocalDate txnDate,
+        UUID accountId,
+        UUID toAccountId,
+        UUID categoryId,
+        String counterpartyName,
+        String note,
+        String postingStatus,
+        TransactionSourceSummaryDto source) {
+      this(
+          transactionId,
+          type,
+          amount,
+          currency,
+          txnDate,
+          accountId,
+          toAccountId,
+          categoryId,
+          counterpartyName,
+          note,
+          postingStatus,
+          source,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null);
+    }
 
     public TransactionReadResponse(
         UUID transactionId,
@@ -99,6 +139,12 @@ public class TransactionDtos {
           counterpartyName,
           note,
           postingStatus,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
           null);
     }
   }

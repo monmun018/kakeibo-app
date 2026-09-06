@@ -53,6 +53,7 @@ export function summarizeVisibleTransactions(
     const current = summaryMap.get(currency)!;
     const amount = Math.abs(txn.amount ?? 0);
 
+    if (txn.originKind === "account_deletion_transfer") continue;
     if (txn.type === "income") {
       current.income += amount;
     } else if (txn.type === "expense") {

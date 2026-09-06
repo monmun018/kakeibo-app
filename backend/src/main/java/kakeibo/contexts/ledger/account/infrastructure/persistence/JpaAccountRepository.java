@@ -43,6 +43,12 @@ public class JpaAccountRepository implements AccountRepository {
 
   @Override
   @Transactional(readOnly = true)
+  public java.util.Optional<WalletAccount> findOwned(UUID userId, UUID accountId) {
+    return accounts.findByIdAndUserId(accountId, userId).map(WalletAccountMapper::toDomain);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public WalletAccount requireById(UUID accountId) {
     return WalletAccountMapper.toDomain(requireEntity(accountId));
   }
@@ -54,11 +60,40 @@ public class JpaAccountRepository implements AccountRepository {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public List<WalletAccount> findByUserIdAndStatus(UUID userId, String status) {
+    List<AccountEntity> entities;
+    if ("active".equalsIgnoreCase(status)) {
+      entities = accounts.findByUserIdAndArchivedAtIsNull(userId);
+    } else if ("archived".equalsIgnoreCase(status)) {
+      entities = accounts.findByUserIdAndArchivedAtIsNotNull(userId);
+    } else {
+      entities = accounts.findByUserId(userId);
+    }
+    return entities.stream().map(WalletAccountMapper::toDomain).toList();
+  }
+
+  @Override
   @Transactional
   public WalletAccount save(WalletAccount account) {
     AccountEntity entity = requireEntity(account.id());
     WalletAccountMapper.copyToEntity(account, entity);
     return WalletAccountMapper.toDomain(accounts.save(entity));
+  }
+
+  @Override
+  @Transactional
+  public void lockAccountsForUpdate(UUID userId, List<UUID> accountIds) {
+    if (accountIds == null || accountIds.isEmpty()) {
+      return;
+    }
+    List<UUID> sortedIds = accountIds.stream().sorted().distinct().toList();
+    entityManager
+        .createNativeQuery(
+            "SELECT id FROM accounts WHERE user_id = :userId AND id IN (:ids) ORDER BY id FOR UPDATE")
+        .setParameter("userId", userId)
+        .setParameter("ids", sortedIds)
+        .getResultList();
   }
 
   @Override

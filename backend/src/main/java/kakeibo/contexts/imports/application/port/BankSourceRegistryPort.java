@@ -77,7 +77,12 @@ public interface BankSourceRegistryPort {
   void purgeSourceDocumentVersions(UUID userId, Map<String, String> sourceDocumentVersions);
 
   /** Purges source documents for a deleted account. */
-  void purgeByAccountId(UUID userId, UUID accountId);
+  default void purgeByAccountId(UUID userId, UUID accountId) {
+    purgeByAccountId(userId, accountId, java.util.Set.of());
+  }
+
+  /** Purges deleted-wallet sources except documents referenced by surviving ledger records. */
+  void purgeByAccountId(UUID userId, UUID accountId, java.util.Set<String> retainedReferences);
 
   /** Reconciles expired reservations using ledger state lookup. */
   StaleReconciliationResult reconcileStaleReservations(
