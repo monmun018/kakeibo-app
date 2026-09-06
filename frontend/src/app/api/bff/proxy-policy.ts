@@ -19,8 +19,17 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
 
   if (exact(path, "accounts")) return normalizedMethod === "GET" || normalizedMethod === "POST";
   if (path[0] === "accounts" && path.length === 2 && isId(path[1])) return normalizedMethod === "PATCH";
-  if (path[0] === "accounts" && path.length === 3 && isId(path[1]) && path[2] === "delete")
+  if (
+    path[0] === "accounts" &&
+    path.length === 3 &&
+    isId(path[1]) &&
+    ["archive", "unarchive", "delete"].includes(path[2])
+  )
     return normalizedMethod === "POST";
+  if (path[0] === "accounts" && path.length === 3 && isId(path[1]) && path[2] === "deletion-preview")
+    return normalizedMethod === "GET";
+  if (path[0] === "accounts" && path[1] === "deletion-operations" && path.length === 3 && isId(path[2]))
+    return normalizedMethod === "GET";
 
   if (exact(path, "budgets")) return normalizedMethod === "GET" || normalizedMethod === "POST";
 
