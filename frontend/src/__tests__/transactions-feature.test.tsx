@@ -1745,4 +1745,89 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     // Category chip should not be rendered for transfer
     expect(screen.queryByText("Ăn uống")).not.toBeInTheDocument();
   });
+
+  it("clears search input when clear X button is clicked and resets URL", async () => {
+    window.history.replaceState({}, "", "/transactions?query=coffee");
+
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+
+    // Search input should have initial value "coffee"
+    const searchInput = screen.getByPlaceholderText(/search transactions|tìm kiếm giao dịch/i);
+    expect(searchInput).toHaveValue("coffee");
+
+    // Clear X button should be visible
+    const clearBtn = screen.getByRole("button", { name: /^clear$|^xóa$/i });
+    expect(clearBtn).toBeInTheDocument();
+
+    // Click clear button
+    await user.click(clearBtn);
+
+    // Input should be empty and router updated without query
+    expect(searchInput).toHaveValue("");
+    const lastReplace = mockRouterReplace.mock.calls.at(-1);
+    expect(lastReplace?.[0]).not.toContain("query=");
+  });
+
+  it("renders delete confirmation modal with close button, transaction preview card, and closes upon clicking X", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+
+    // Click row delete action button to open delete modal
+    const deleteBtn = screen.getAllByRole("button", { name: /delete/i })[0];
+    await user.click(deleteBtn);
+
+    // Modal appears
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: /delete transaction/i })).toBeInTheDocument();
+
+    // Transaction preview card shows note, amount, and account
+    expect(within(dialog).getByText("Cà phê sáng")).toBeInTheDocument();
+    expect(within(dialog).getByText("Ví tiền mặt")).toBeInTheDocument();
+    expect(within(dialog).getByText("Ăn uống")).toBeInTheDocument();
+
+    // Close button (X) is present and closes the dialog
+    const closeBtn = within(dialog).getByRole("button", { name: /close/i });
+    await user.click(closeBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
 });

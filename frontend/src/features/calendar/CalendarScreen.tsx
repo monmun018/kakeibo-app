@@ -3,7 +3,7 @@
 import { Dialog, Transition } from "@headlessui/react";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { startOfMonth } from "date-fns";
-import { X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AddTransactionButton } from "../../components/add-transaction-button";
 import { Button } from "../../components/button";
@@ -1293,18 +1293,78 @@ export function CalendarScreen() {
                 leaveFrom="opacity-100 translate-y-0 sm:scale-100"
                 leaveTo="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
               >
-                <Dialog.Panel className="w-full max-w-sm overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
-                  <Dialog.Title className="text-[17px] font-bold text-[var(--color-text-strong)]">
-                    {t("transactions.confirm.deleteTitle")}
-                  </Dialog.Title>
-                  <p className="mt-2 text-[14px] text-[var(--color-text-muted)]">
-                    {t("transactions.confirm.deleteDescription")}
-                  </p>
+                <Dialog.Panel className="relative w-full max-w-md overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
+                  <button
+                    type="button"
+                    onClick={() => setPendingDeleteTxn(null)}
+                    className="absolute top-5 right-5 flex h-9 w-9 items-center justify-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:bg-[var(--color-border-default)] hover:text-[var(--color-text-strong)] transition active:scale-95"
+                    title={t("common.close") || "Close"}
+                    aria-label={t("common.close") || "Close"}
+                  >
+                    <X className="h-4 w-4 stroke-[2.5]" />
+                  </button>
+
+                  <div className="flex items-start gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-red-200/60 bg-red-50 text-red-600 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-400">
+                      <Trash2 className="h-5 w-5 stroke-[2]" />
+                    </div>
+                    <div className="flex-1 pr-8">
+                      <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
+                        {t("transactions.confirm.deleteTitle")}
+                      </Dialog.Title>
+                      <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+                        {t("transactions.confirm.deleteDescription")}
+                      </p>
+                    </div>
+                  </div>
+
+                  {pendingDeleteTxn ? (
+                    <div className="mt-4 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/60 p-3.5 space-y-2">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="font-semibold text-sm text-[var(--color-text-strong)] truncate">
+                          {pendingDeleteTxn.note?.trim() ||
+                            (pendingDeleteTxn.type === "transfer"
+                              ? `${resolveAccountName(pendingDeleteTxn.accountId)} → ${resolveAccountName(pendingDeleteTxn.toAccountId)}`
+                              : resolveCategoryName(pendingDeleteTxn.categoryId) || resolveAccountName(pendingDeleteTxn.accountId))}
+                        </span>
+                        <span
+                          className={`text-base font-bold tabular-nums shrink-0 ${
+                            pendingDeleteTxn.type === "income"
+                              ? "text-[var(--color-success-600)]"
+                              : pendingDeleteTxn.type === "transfer"
+                                ? "text-[var(--color-primary-600)]"
+                                : "text-[var(--color-error-700)]"
+                          }`}
+                        >
+                          {pendingDeleteTxn.type === "income" ? "+" : pendingDeleteTxn.type === "transfer" ? "" : "-"}
+                          {formatMoney(
+                            Math.abs(pendingDeleteTxn.amount ?? 0),
+                            pendingDeleteTxn.currency || "VND",
+                            { locale },
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--color-text-muted)]">
+                        <span>{pendingDeleteTxn.txnDate}</span>
+                        <span>•</span>
+                        <span>{resolveAccountName(pendingDeleteTxn.accountId)}</span>
+                        {pendingDeleteTxn.categoryId && pendingDeleteTxn.type !== "transfer" ? (
+                          <>
+                            <span>•</span>
+                            <span className="inline-flex items-center rounded-md bg-[var(--color-surface-default)] px-1.5 py-0.5 font-medium border border-[var(--color-border-subtle)]">
+                              {resolveCategoryName(pendingDeleteTxn.categoryId)}
+                            </span>
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+
                   <div className="mt-6 flex items-center justify-end gap-2">
                     <Button type="button" variant="secondary" onClick={() => setPendingDeleteTxn(null)}>
                       {t("common.cancel")}
                     </Button>
-                    <Button type="button" variant="danger" onClick={confirmDeleteTxn}>
+                    <Button type="button" variant="danger" leftIcon={<Trash2 className="h-4 w-4" />} onClick={confirmDeleteTxn}>
                       {t("transactions.confirm.deleteAction")}
                     </Button>
                   </div>
