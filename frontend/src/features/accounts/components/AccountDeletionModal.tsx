@@ -21,6 +21,7 @@ import { Button } from "../../../components/button";
 import { MoneyText } from "../../../components/ui/money-text";
 import { getCategoryIcon } from "../../../lib/category-icons";
 import { cn } from "../../../lib/cn";
+import { generateUuid } from "../../../lib/uuid";
 import { createBackupJob, downloadBackupZip, getBackupJob } from "../../backup/api";
 import { useAccountDeletionPreview, useDeleteAccountMutation } from "../queries";
 import type { Account, AccountTransferPolicy, DeleteAccountInput } from "../model";
@@ -212,7 +213,7 @@ export function AccountDeletionModal({
     setSubmitError(null);
     try {
       if (!submissionRef.current) {
-        const operationId = crypto.randomUUID();
+        const operationId = generateUuid();
         submissionRef.current = {
           operationId,
           idempotencyKey: operationId,
