@@ -26,7 +26,7 @@ export function AppToaster() {
           cancelButton:
             "mt-2 inline-flex items-center rounded-[10px] px-3 py-1.5 text-[13px] font-semibold transition opacity-70 hover:opacity-100",
           closeButton:
-            "!absolute !top-3.5 !right-3.5 !h-8 !w-8 !rounded-full !bg-white/80 dark:!bg-slate-800/80 !border !border-black/10 dark:!border-white/10 !p-0 !flex !items-center !justify-center !text-current !opacity-80 hover:!opacity-100 hover:scale-105 active:scale-95 transition-all shadow-xs",
+            "!absolute !top-3.5 !right-3.5 !h-8 !w-8 !rounded-full !bg-white/80 !border !border-black/10 !p-0 !flex !items-center !justify-center !text-current !opacity-80 hover:!opacity-100 hover:scale-105 active:scale-95 transition-all shadow-xs",
           success:
             "bg-[#f0fdf4] border border-[#bbf7d0]/90 text-[#14532d] shadow-[0_16px_40px_-8px_rgba(22,101,52,0.16),0_6px_16px_-4px_rgba(0,0,0,0.04)] [&_[data-title]]:text-[#14532d] [&_[data-description]]:text-[#166534] [&_[data-button]]:bg-[#16a34a] [&_[data-button]]:text-white",
           error:

@@ -1102,7 +1102,7 @@ export function TransactionsScreen() {
                 <button
                   type="button"
                   onClick={() => removeFilter("date")}
-                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition"
+                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
                   aria-label={t("transactions.filters.removeFilter", {
                     name: t(`filters.${activeFilterChoice === "1m" ? "last1Month" : activeFilterChoice === "3m" ? "last3Months" : "customRange"}`),
                   })}
@@ -1131,7 +1131,7 @@ export function TransactionsScreen() {
                 <button
                   type="button"
                   onClick={() => removeFilter("query")}
-                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition"
+                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
                   aria-label={t("transactions.filters.removeFilter", { name: historyQuery.trim() })}
                   title={t("transactions.filters.removeFilter", { name: historyQuery.trim() })}
                 >
@@ -1153,7 +1153,7 @@ export function TransactionsScreen() {
                 <button
                   type="button"
                   onClick={() => removeFilter("type")}
-                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition"
+                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
                   aria-label={t("transactions.filters.removeFilter", { name: t(`transactions.types.${activeType}`) })}
                   title={t("transactions.filters.removeFilter", { name: t(`transactions.types.${activeType}`) })}
                 >
@@ -1175,7 +1175,7 @@ export function TransactionsScreen() {
                 <button
                   type="button"
                   onClick={() => removeFilter("account")}
-                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition"
+                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
                   aria-label={t("transactions.filters.removeFilter", { name: accountName(activeAccountId) })}
                   title={t("transactions.filters.removeFilter", { name: accountName(activeAccountId) })}
                 >
@@ -1197,7 +1197,7 @@ export function TransactionsScreen() {
                 <button
                   type="button"
                   onClick={() => removeFilter("category")}
-                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition"
+                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
                   aria-label={t("transactions.filters.removeFilter", { name: categoryName(activeCategoryId) })}
                   title={t("transactions.filters.removeFilter", { name: categoryName(activeCategoryId) })}
                 >
@@ -1479,7 +1479,7 @@ export function TransactionsScreen() {
                 </button>
 
                 <div className="flex items-start gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-red-200/60 bg-red-50 text-red-600 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-400">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-red-200/60 bg-red-50 text-red-600">
                     <Trash2 className="h-5 w-5 stroke-[2]" />
                   </div>
                   <div className="flex-1 pr-8">
@@ -1584,12 +1584,25 @@ export function TransactionsScreen() {
                 leaveTo="opacity-0 scale-95"
               >
                 <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
-                  <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
-                    {t("transactions.filters.title")}
-                  </Dialog.Title>
-                  <Dialog.Description className="text-sm text-[var(--color-text-muted)]">
-                    {t("transactions.filters.description")}
-                  </Dialog.Description>
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
+                        {t("transactions.filters.title")}
+                      </Dialog.Title>
+                      <Dialog.Description className="text-sm text-[var(--color-text-muted)]">
+                        {t("transactions.filters.description")}
+                      </Dialog.Description>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowFilterModal(false)}
+                      aria-label={t("common.close") || "Close"}
+                      title={t("common.close") || "Close"}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] transition hover:bg-[var(--color-border-default)] hover:text-[var(--color-text-strong)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] active:scale-95"
+                    >
+                      <X className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+                    </button>
+                  </div>
 
                   <div className="mt-4">
                     <TransactionsFilter

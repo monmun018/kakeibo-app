@@ -1311,7 +1311,7 @@ export function CalendarScreen() {
                   </button>
 
                   <div className="flex items-start gap-3.5">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-red-200/60 bg-red-50 text-red-600 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-400">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-red-200/60 bg-red-50 text-red-600">
                       <Trash2 className="h-5 w-5 stroke-[2]" />
                     </div>
                     <div className="flex-1 pr-8">

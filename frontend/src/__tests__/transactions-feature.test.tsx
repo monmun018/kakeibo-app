@@ -1830,4 +1830,53 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
   });
+
+  it("opens filter modal from account chip, provides close button, and preserves applied filters when closed via X", async () => {
+    window.history.replaceState({}, "", "/transactions?accountId=acc-1");
+
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts"))
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderTransactionsScreen();
+
+    await screen.findByText("Cà phê sáng");
+
+    // Account chip label is present and can be clicked to open the filter modal
+    const accountChipBtn = screen.getByRole("button", { name: "Ví tiền mặt" });
+    expect(accountChipBtn).toBeInTheDocument();
+
+    await user.click(accountChipBtn);
+
+    // Filter modal dialog opens
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: /filter|lọc|絞り込む/i })).toBeInTheDocument();
+
+    // Close button (X) is present and has accessible name Close / Đóng / 閉じる
+    const closeBtn = within(dialog).getByRole("button", { name: /^close$|^đóng$|^閉じる$/i });
+    expect(closeBtn).toBeInTheDocument();
+
+    // Clicking close button dismisses dialog without mutating applied filters
+    await user.click(closeBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    // Verify account filter chip is still present
+    expect(screen.getByRole("button", { name: "Ví tiền mặt" })).toBeInTheDocument();
+  });
 });
