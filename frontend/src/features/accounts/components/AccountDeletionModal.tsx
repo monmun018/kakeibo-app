@@ -319,14 +319,14 @@ export function AccountDeletionModal({
               <>
                 {/* 1. Advisory Banner: Recommend Archiving */}
                 {hasHistory ? (
-                  <div className="rounded-[14px] border border-amber-300 bg-amber-50/70 p-4 dark:border-amber-900/60 dark:bg-amber-950/30">
+                  <div className="rounded-[14px] border border-amber-300 bg-amber-50/70 p-4">
                     <div className="flex items-start gap-3">
-                      <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                      <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
                       <div className="flex-1 space-y-2">
-                        <h4 className="text-sm font-bold text-amber-900 dark:text-amber-200">
+                        <h4 className="text-sm font-bold text-amber-900">
                           {t("accountsPage.safeDelete.advisoryTitle")}
                         </h4>
-                        <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+                        <p className="text-xs text-amber-800 leading-relaxed">
                           {t("accountsPage.safeDelete.advisoryDesc")}
                         </p>
                         <div className="pt-1">
@@ -452,7 +452,7 @@ export function AccountDeletionModal({
                                 <span className="font-semibold text-[var(--color-text-strong)] truncate">
                                   {wallet.counterpartAccountName}
                                   {wallet.isArchived ? (
-                                    <span className="ml-1.5 rounded-sm bg-neutral-200 px-1 py-0.2 text-[10px] text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                                    <span className="ml-1.5 rounded-sm bg-neutral-200 px-1 py-0.2 text-[10px] text-neutral-700">
                                       {t("accountsPage.statusTabs.archived")}
                                     </span>
                                   ) : null}

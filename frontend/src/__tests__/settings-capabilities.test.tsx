@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { I18nProvider } from "../components/i18n-provider";
 import { QueryProvider } from "../components/query-provider";
 import { getQueryClient } from "../lib/query-client";
@@ -28,7 +27,6 @@ describe("Settings capability states", () => {
   });
 
   it("keeps supported preferences active and unsupported capabilities inert", async () => {
-    const user = userEvent.setup();
     render(
       <QueryProvider>
         <I18nProvider>
@@ -40,7 +38,7 @@ describe("Settings capability states", () => {
 
     expect(screen.getByRole("button", { name: /base currency|tiền tệ cơ sở/i })).toBeEnabled();
     expect(screen.getByRole("button", { name: /^language|ngôn ngữ/i })).toBeEnabled();
-    expect(screen.getByRole("switch", { name: /dark theme|giao diện tối/i })).toBeEnabled();
+    expect(screen.queryByRole("switch", { name: /dark theme|giao diện tối/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /manage profile|quản lý hồ sơ/i })).toHaveAttribute(
       "href",
       "/profile",
@@ -68,9 +66,6 @@ describe("Settings capability states", () => {
       expect(within(row as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
       expect(within(row as HTMLElement).queryByRole("switch")).not.toBeInTheDocument();
     }
-
-    await user.click(screen.getByRole("switch", { name: /dark theme|giao diện tối/i }));
-    expect(document.documentElement).toHaveClass("dark");
   });
 
   it("contains no fake destructive, export, premium, or global-save implementation", () => {

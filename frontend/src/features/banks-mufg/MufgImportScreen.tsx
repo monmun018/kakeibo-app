@@ -298,7 +298,7 @@ export function MufgImportScreen() {
     return (
       <div className="mx-auto max-w-2xl py-12">
         <Surface padding="lg" className="text-center space-y-6">
-          <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300">
+          <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
             <CheckCircle className="h-8 w-8" />
           </div>
           <div className="space-y-2">
@@ -364,7 +364,7 @@ export function MufgImportScreen() {
       {error ? (
         <div
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-400 flex items-start gap-2"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 flex items-start gap-2"
         >
           <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
           <span>{error}</span>
@@ -392,7 +392,7 @@ export function MufgImportScreen() {
                 }}
                 className="flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-muted)]/30 p-4 sm:p-8 text-center transition hover:border-[var(--color-primary-400)] hover:bg-[var(--color-surface-muted)]/50"
               >
-                <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--color-primary-100)] text-[var(--color-primary-800)] dark:bg-[rgba(44,184,150,0.18)] dark:text-[var(--color-primary-500)]">
+                <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--color-primary-100)] text-[var(--color-primary-800)]">
                   <UploadCloud className="h-6 w-6" />
                 </div>
 
@@ -426,7 +426,7 @@ export function MufgImportScreen() {
                 {file ? (
                   <div className="flex items-center justify-between gap-3 w-full max-w-sm rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-2.5 shadow-xs">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
                         <FileCheck className="h-4 w-4" />
                       </span>
                       <div className="min-w-0 text-left">
@@ -563,7 +563,7 @@ export function MufgImportScreen() {
                 新規: {preview.newRowsCount} 件
               </span>
               {preview.duplicateRowsCount > 0 ? (
-                <span className="text-amber-700 dark:text-amber-300 font-semibold">
+                <span className="text-amber-700 font-semibold">
                   重複検出: {preview.duplicateRowsCount} 件
                 </span>
               ) : null}
@@ -802,7 +802,7 @@ export function MufgImportScreen() {
                     <article
                       key={item.rowId}
                       className={`rounded-xl border border-[var(--color-border-subtle)] p-4 space-y-3 ${
-                        isDup ? "bg-amber-50/20 dark:bg-amber-950/20" : ""
+                        isDup ? "bg-amber-50/20" : ""
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">

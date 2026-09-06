@@ -190,8 +190,8 @@ export function ExportScreen() {
     <div className="mx-auto max-w-5xl space-y-6 pb-12">
       {/* Page Header */}
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Export dữ liệu</h1>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-900">Export dữ liệu</h1>
+        <p className="mt-1 text-sm text-zinc-500">
           Xuất dữ liệu giao dịch của bạn dưới dạng CSV hoặc Excel (XLSX) theo bộ lọc tùy chọn.
         </p>
       </div>
@@ -201,20 +201,20 @@ export function ExportScreen() {
         <div
           className={`rounded-xl border p-5 ${
             activeJob.status === "COMPLETED"
-              ? "border-emerald-200 bg-emerald-50/70 text-emerald-950 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-200"
+              ? "border-emerald-200 bg-emerald-50/70 text-emerald-950"
               : activeJob.status === "FAILED"
-                ? "border-rose-200 bg-rose-50/70 text-rose-950 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-200"
-                : "border-sky-200 bg-sky-50/70 text-sky-950 dark:border-sky-900/50 dark:bg-sky-950/20 dark:text-sky-200"
+                ? "border-rose-200 bg-rose-50/70 text-rose-950"
+                : "border-sky-200 bg-sky-50/70 text-sky-950"
           }`}
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
               {activeJob.status === "QUEUED" || activeJob.status === "PROCESSING" ? (
-                <Loader2 className="h-6 w-6 animate-spin text-sky-600 dark:text-sky-400" />
+                <Loader2 className="h-6 w-6 animate-spin text-sky-600" />
               ) : activeJob.status === "COMPLETED" ? (
-                <FileSpreadsheet className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
+                <FileSpreadsheet className="h-6 w-6 text-emerald-600" />
               ) : (
-                <FileText className="h-6 w-6 text-rose-600 dark:text-rose-400" />
+                <FileText className="h-6 w-6 text-rose-600" />
               )}
               <div>
                 <h2 className="text-sm font-semibold">
@@ -253,15 +253,15 @@ export function ExportScreen() {
       )}
 
       {/* Main Export Configuration Card */}
-      <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-        <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+      <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <h2 className="text-base font-semibold text-zinc-900">
           Cấu hình xuất dữ liệu giao dịch
         </h2>
 
         <form onSubmit={handleSubmitExport} className="mt-6 space-y-6">
           {/* Format Selector */}
           <div>
-            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            <label className="block text-sm font-medium text-zinc-700">
               Định dạng file
             </label>
             <div className="mt-2 grid grid-cols-2 gap-3 sm:w-80">
@@ -270,8 +270,8 @@ export function ExportScreen() {
                 onClick={() => setFormat("CSV")}
                 className={`flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors ${
                   format === "CSV"
-                    ? "border-emerald-600 bg-emerald-50 text-emerald-700 dark:border-emerald-500 dark:bg-emerald-950/30 dark:text-emerald-300"
-                    : "border-zinc-200 bg-zinc-50/50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                    ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+                    : "border-zinc-200 bg-zinc-50/50 text-zinc-700 hover:bg-zinc-100"
                 }`}
               >
                 <FileText className="h-4 w-4" />
@@ -283,8 +283,8 @@ export function ExportScreen() {
                 onClick={() => setFormat("XLSX")}
                 className={`flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors ${
                   format === "XLSX"
-                    ? "border-emerald-600 bg-emerald-50 text-emerald-700 dark:border-emerald-500 dark:bg-emerald-950/30 dark:text-emerald-300"
-                    : "border-zinc-200 bg-zinc-50/50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                    ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+                    : "border-zinc-200 bg-zinc-50/50 text-zinc-700 hover:bg-zinc-100"
                 }`}
               >
                 <FileSpreadsheet className="h-4 w-4" />
@@ -295,7 +295,7 @@ export function ExportScreen() {
 
           {/* Date Range & Presets */}
           <div>
-            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            <label className="block text-sm font-medium text-zinc-700">
               Khoảng thời gian
             </label>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -312,8 +312,8 @@ export function ExportScreen() {
                   onClick={() => applyPreset(p.key as typeof datePreset)}
                   className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                     datePreset === p.key
-                      ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                      : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700"
+                      ? "bg-zinc-900 text-white"
+                      : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
                   }`}
                 >
                   {p.label}
@@ -323,7 +323,7 @@ export function ExportScreen() {
 
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-xs text-zinc-500 dark:text-zinc-400">Từ ngày</label>
+                <label className="block text-xs text-zinc-500">Từ ngày</label>
                 <input
                   type="date"
                   value={from}
@@ -331,12 +331,12 @@ export function ExportScreen() {
                     setFrom(e.target.value);
                     setDatePreset("custom");
                   }}
-                  className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
                 />
               </div>
 
               <div>
-                <label className="block text-xs text-zinc-500 dark:text-zinc-400">Đến ngày</label>
+                <label className="block text-xs text-zinc-500">Đến ngày</label>
                 <input
                   type="date"
                   value={to}
@@ -344,7 +344,7 @@ export function ExportScreen() {
                     setTo(e.target.value);
                     setDatePreset("custom");
                   }}
-                  className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
                 />
               </div>
             </div>
@@ -354,12 +354,12 @@ export function ExportScreen() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {/* Account filter */}
             <div>
-              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Tài khoản</label>
+              <label className="block text-sm font-medium text-zinc-700">Tài khoản</label>
               <select
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
                 disabled={loadingRefs}
-                className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
               >
                 <option value="">Tất cả tài khoản</option>
                 {accounts.map((acc) => (
@@ -372,12 +372,12 @@ export function ExportScreen() {
 
             {/* Category filter */}
             <div>
-              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Danh mục</label>
+              <label className="block text-sm font-medium text-zinc-700">Danh mục</label>
               <select
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
                 disabled={loadingRefs}
-                className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
               >
                 <option value="">Tất cả danh mục</option>
                 {categories.map((cat) => (
@@ -390,13 +390,13 @@ export function ExportScreen() {
 
             {/* Transaction Type filter */}
             <div>
-              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              <label className="block text-sm font-medium text-zinc-700">
                 Loại giao dịch
               </label>
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
               >
                 <option value="">Tất cả loại giao dịch</option>
                 <option value="expense">Chi tiêu (Expense)</option>
@@ -408,9 +408,9 @@ export function ExportScreen() {
 
           {/* Scope Selector */}
           <div>
-            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Phạm vi xuất</label>
+            <label className="block text-sm font-medium text-zinc-700">Phạm vi xuất</label>
             <div className="mt-2 flex gap-4">
-              <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+              <label className="flex items-center gap-2 text-sm text-zinc-700">
                 <input
                   type="radio"
                   name="scope"
@@ -422,7 +422,7 @@ export function ExportScreen() {
                 Theo bộ lọc đã chọn
               </label>
 
-              <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+              <label className="flex items-center gap-2 text-sm text-zinc-700">
                 <input
                   type="radio"
                   name="scope"
@@ -454,11 +454,11 @@ export function ExportScreen() {
       </div>
 
       {/* Export History Section */}
-      <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <History className="h-5 w-5 text-zinc-400" />
-            <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            <h2 className="text-base font-semibold text-zinc-900">
               Lịch sử các lần xuất gần đây
             </h2>
           </div>
@@ -467,7 +467,7 @@ export function ExportScreen() {
             type="button"
             onClick={loadHistory}
             disabled={loadingHistory}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-900"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loadingHistory ? "animate-spin" : ""}`} />
             Làm mới
@@ -475,14 +475,14 @@ export function ExportScreen() {
         </div>
 
         {history.length === 0 ? (
-          <div className="mt-6 rounded-lg border border-dashed border-zinc-200 py-8 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+          <div className="mt-6 rounded-lg border border-dashed border-zinc-200 py-8 text-center text-sm text-zinc-500">
             Chưa có lịch sử xuất dữ liệu nào.
           </div>
         ) : (
-          <div className="mt-4 overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800">
+          <div className="mt-4 overflow-hidden rounded-lg border border-zinc-200">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+                <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-600">
                   <tr>
                     <th className="px-4 py-3">Thời gian tạo</th>
                     <th className="px-4 py-3">Loại</th>
@@ -493,36 +493,36 @@ export function ExportScreen() {
                     <th className="px-4 py-3 text-right">Thao tác</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                <tbody className="divide-y divide-zinc-200">
                   {history.map((item) => (
-                    <tr key={item.jobId} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-900/50">
-                      <td className="whitespace-nowrap px-4 py-3 text-zinc-700 dark:text-zinc-300">
+                    <tr key={item.jobId} className="hover:bg-zinc-50/50">
+                      <td className="whitespace-nowrap px-4 py-3 text-zinc-700">
                         {new Date(item.createdAt).toLocaleString("vi-VN")}
                       </td>
-                      <td className="px-4 py-3 text-zinc-700 dark:text-zinc-300">
+                      <td className="px-4 py-3 text-zinc-700">
                         {item.exportType === "TRANSACTIONS" ? "Giao dịch" : item.exportType}
                       </td>
                       <td className="px-4 py-3">
-                        <span className="inline-flex items-center rounded-md bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                        <span className="inline-flex items-center rounded-md bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-700">
                           {item.format}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right tabular-nums text-zinc-700 dark:text-zinc-300">
+                      <td className="px-4 py-3 text-right tabular-nums text-zinc-700">
                         {item.rowCount != null ? item.rowCount.toLocaleString("vi-VN") : "—"}
                       </td>
-                      <td className="px-4 py-3 text-right tabular-nums text-zinc-700 dark:text-zinc-300">
+                      <td className="px-4 py-3 text-right tabular-nums text-zinc-700">
                         {formatFileSize(item.fileSizeBytes)}
                       </td>
                       <td className="px-4 py-3">
                         <span
                           className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
                             item.status === "COMPLETED"
-                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-400"
+                              ? "bg-emerald-100 text-emerald-800"
                               : item.status === "FAILED"
-                                ? "bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-400"
+                                ? "bg-rose-100 text-rose-800"
                                 : item.status === "EXPIRED"
-                                  ? "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
-                                  : "bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-400"
+                                  ? "bg-zinc-100 text-zinc-600"
+                                  : "bg-sky-100 text-sky-800"
                           }`}
                         >
                           {item.status === "COMPLETED" && "Hoàn thành"}
@@ -538,7 +538,7 @@ export function ExportScreen() {
                             type="button"
                             onClick={() => handleDownload(item)}
                             disabled={downloadingJobId === item.jobId}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700 disabled:opacity-50 dark:text-emerald-400 dark:hover:text-emerald-300"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700 disabled:opacity-50"
                           >
                             {downloadingJobId === item.jobId ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />

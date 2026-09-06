@@ -186,7 +186,7 @@ export function AddBankAccountDialog({ open, onClose, onCreated }: AddBankAccoun
                   {error && (
                     <div
                       role="alert"
-                      className="flex items-center gap-2 rounded-xl border border-[var(--color-error-300)] bg-[var(--color-error-50)] p-3 text-xs text-[var(--color-error-700)] dark:border-[var(--color-error-800)] dark:bg-[var(--color-error-950)]/40 dark:text-[var(--color-error-300)]"
+                      className="flex items-center gap-2 rounded-xl border border-[var(--color-error-300)] bg-[var(--color-error-50)] p-3 text-xs text-[var(--color-error-700)]"
                     >
                       <AlertCircle className="h-4 w-4 shrink-0" />
                       <span>{error}</span>
@@ -221,7 +221,7 @@ export function AddBankAccountDialog({ open, onClose, onCreated }: AddBankAccoun
                               <span
                                 className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
                                   provider.supported
-                                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                    ? "bg-emerald-100 text-emerald-800"
                                     : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"
                                 }`}
                               >
