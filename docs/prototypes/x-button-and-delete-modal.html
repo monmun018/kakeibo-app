@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="vi" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kakeibo Prototype - Chuẩn hóa Nút X & Trải nghiệm Xóa Giao dịch</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0fdf4',
+              100: '#dcfce7',
+              500: '#22c55e',
+              600: '#16a34a',
+              700: '#15803d',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap');
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200 antialiased pb-24">
+
+  <!-- TOP APP BAR -->
+  <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-lg shadow-sm shadow-emerald-500/30">
+          K
+        </div>
+        <div>
+          <h1 class="text-sm font-bold text-slate-900 dark:text-white leading-tight">Kakeibo UI Prototype</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Đề xuất chuẩn hóa Nút X & Modal/Thông báo Xóa Giao dịch</p>
+        </div>
+      </div>
+      
+      <div class="flex items-center gap-2">
+        <button id="theme-toggle" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-xs font-medium flex items-center gap-1.5">
+          <svg id="moon-icon" class="w-4 h-4 hidden dark:inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+          <svg id="sun-icon" class="w-4 h-4 inline dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+          <span id="theme-text">Chế độ tối</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-12">
+
+    <!-- OVERVIEW BANNER -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="space-y-1.5">
+          <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+            Interactive Prototype v1.0
+          </span>
+          <h2 class="text-xl font-bold text-slate-900 dark:text-white">Kiểm nghiệm Thiết kế & Tương tác thực tế</h2>
+          <p class="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
+            Bản mẫu trực quan cho nút <strong>X</strong> (xóa filter chip, đóng modal, clear search) và <strong>trải nghiệm xác nhận xóa giao dịch</strong> (kèm chi tiết giao dịch & toast hoàn tác). Bấm thử trực tiếp trên các thành phần bên dưới.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 self-start md:self-auto">
+          <button onclick="resetAllDemos()" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition">
+            Khôi phục trạng thái ban đầu
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 1: NÚT X TRÊN FILTER CHIPS -->
+    <section class="space-y-6">
+      <div class="border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-400 text-xs font-bold flex items-center justify-center">1</span>
+          <h3 class="text-lg font-bold text-slate-900 dark:text-white">Nút "X" trên Filter Chips (Bộ lọc)</h3>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">So sánh tình trạng thực tế từ ảnh bạn gửi (<code class="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded">三菱UFJ銀行 ×</code>) với các đề xuất thiết kế chuẩn UX.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        <!-- CURRENT (HIỆN TRẠNG) -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-red-200 dark:border-red-950/60 shadow-xs relative overflow-hidden">
+          <div class="absolute top-0 right-0 px-3 py-1 bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-400 text-[11px] font-bold rounded-bl-xl uppercase tracking-wider">
+            Hiện trạng (Chưa tối ưu)
+          </div>
+          <div class="flex items-center gap-2 mb-3">
+            <span class="w-2 h-2 rounded-full bg-red-500"></span>
+            <h4 class="text-sm font-semibold text-slate-900 dark:text-white">Giao diện hiện tại trong code</h4>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">
+            Dùng thẻ <code class="text-red-600 bg-red-50 dark:bg-red-950/40 px-1 py-0.5 rounded text-[11px]">&lt;span aria-hidden="true"&gt;×&lt;/span&gt;</code>, ký tự unicode multiplication, không có vùng bấm riêng cho X, nút X bị lệch dòng so với chữ.
+          </p>
+
+          <div class="p-5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 flex flex-wrap gap-2 items-center min-h-[70px]">
+            <!-- Current Pill as in Code -->
+            <button class="inline-flex items-center gap-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-xs hover:bg-slate-50">
+              三菱UFJ銀行 <span aria-hidden="true" class="text-slate-500 text-sm">×</span>
+            </button>
+            <button class="inline-flex items-center gap-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-xs hover:bg-slate-50">
+              Chi tiêu <span aria-hidden="true" class="text-slate-500 text-sm">×</span>
+            </button>
+          </div>
+
+          <div class="mt-4 text-xs text-red-600 dark:text-red-400 space-y-1">
+            <p>✕ Ký tự "×" căn baseline chữ CJK bị lệch tâm đứng</p>
+            <p>✕ Không có hover state riêng biệt cho nút gỡ bỏ</p>
+            <p>✕ Cảm giác thô ráp, thiếu ngôn ngữ thiết kế đồng bộ</p>
+          </div>
+        </div>
+
+        <!-- OPTION A: RECOMMENDED (KHUYÊN DÙNG) -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border-2 border-emerald-500 dark:border-emerald-600 shadow-md relative overflow-hidden">
+          <div class="absolute top-0 right-0 px-3 py-1 bg-emerald-600 text-white text-[11px] font-bold rounded-bl-xl uppercase tracking-wider">
+            ★ Đề xuất số 1: Micro-Circle Button (Khuyên dùng)
+          </div>
+          <div class="flex items-center gap-2 mb-3">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <h4 class="text-sm font-semibold text-slate-900 dark:text-white">Pill tích hợp Micro-Circle Close Button</h4>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">
+            Dùng icon Lucide <code class="text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-1 py-0.5 rounded text-[11px]">X (12px)</code> đặt trong vòng tròn nhỏ có padding chuẩn. Khi rê chuột vào X, vòng tròn highlight rõ ràng, bấm vào là xóa tag.
+          </p>
+
+          <div id="chip-demo-1" class="p-5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 flex flex-wrap gap-2.5 items-center min-h-[70px]">
+            
+            <!-- Proposed Chip 1 -->
+            <div id="chip-mufg" class="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-1.5 py-1 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-xs transition hover:border-slate-400">
+              <span>三菱UFJ銀行</span>
+              <button type="button" onclick="removeChip('chip-mufg')" title="Xóa bộ lọc 三菱UFJ銀行" aria-label="Xóa bộ lọc" class="inline-flex h-4 w-4 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200 transition">
+                <svg class="h-3 w-3 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
+
+            <!-- Proposed Chip 2 -->
+            <div id="chip-expense" class="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-1.5 py-1 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-xs transition hover:border-slate-400">
+              <span>Chi tiêu</span>
+              <button type="button" onclick="removeChip('chip-expense')" title="Xóa bộ lọc Chi tiêu" aria-label="Xóa bộ lọc" class="inline-flex h-4 w-4 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200 transition">
+                <svg class="h-3 w-3 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
+
+            <!-- Proposed Chip 3 -->
+            <div id="chip-date" class="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-1.5 py-1 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-xs transition hover:border-slate-400">
+              <span>01/08 – 31/08</span>
+              <button type="button" onclick="removeChip('chip-date')" title="Xóa bộ lọc Ngày" aria-label="Xóa bộ lọc" class="inline-flex h-4 w-4 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200 transition">
+                <svg class="h-3 w-3 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
+
+            <button onclick="resetChips()" class="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline ml-1">
+              + Khôi phục chip
+            </button>
+          </div>
+
+          <div class="mt-4 text-xs text-emerald-700 dark:text-emerald-400 space-y-1">
+            <p>✓ Icon SVG Lucide 12px căn chính giữa hoàn hảo</p>
+            <p>✓ Vòng tròn hover micro-circle 16x16px phản hồi xúc giác tốt</p>
+            <p>✓ Padding lệch tự nhiên (pl-3 pr-1.5) giúp chip cân đối tuyệt đối</p>
+          </div>
+        </div>
+
+        <!-- OPTION B: SOFT TINTED BADGE -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs relative overflow-hidden">
+          <div class="flex items-center gap-2 mb-3">
+            <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+            <h4 class="text-sm font-semibold text-slate-900 dark:text-white">Option B: Soft Tinted Badge (Màu nền nhẹ)</h4>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">
+            Filter chip có nền màu pastel nhẹ theo loại tài khoản/danh mục, nút X có hiệu ứng chuyển màu cảnh báo xóa (đỏ nhẹ).
+          </p>
+
+          <div class="p-5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 flex flex-wrap gap-2 items-center min-h-[70px]">
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800/60 pl-3 pr-1.5 py-1 text-xs font-semibold text-blue-800 dark:text-blue-300 shadow-2xs">
+              <span>三菱UFJ銀行</span>
+              <button class="h-4 w-4 rounded-full inline-flex items-center justify-center text-blue-500 hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-900/60 dark:hover:text-red-300 transition">
+                <svg class="h-3 w-3 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </span>
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 dark:bg-amber-950/70 border border-amber-200 dark:border-amber-800/60 pl-3 pr-1.5 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300 shadow-2xs">
+              <span>Ăn uống</span>
+              <button class="h-4 w-4 rounded-full inline-flex items-center justify-center text-amber-600 hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-900/60 dark:hover:text-red-300 transition">
+                <svg class="h-3 w-3 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </span>
+          </div>
+
+          <div class="mt-4 text-xs text-slate-500 dark:text-slate-400">
+            Phù hợp nếu muốn phân biệt rõ các loại bộ lọc (ngân hàng xanh dương, ví xanh lá, chi tiêu đỏ).
+          </div>
+        </div>
+
+        <!-- OPTION C: SPLIT PILL -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs relative overflow-hidden">
+          <div class="flex items-center gap-2 mb-3">
+            <span class="w-2 h-2 rounded-full bg-purple-500"></span>
+            <h4 class="text-sm font-semibold text-slate-900 dark:text-white">Option C: Split Pill (Phân tách hai vế)</h4>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">
+            Bên trái là text (bấm vào để mở nhanh dialog đổi bộ lọc), bên phải là nút X phân tách bằng đường ngăn mỏng (bấm vào để xóa filter).
+          </p>
+
+          <div class="p-5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 flex flex-wrap gap-2 items-center min-h-[70px]">
+            <div class="inline-flex items-stretch rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-xs text-xs font-semibold">
+              <button class="pl-3 pr-2 py-1 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition">
+                三菱UFJ銀行
+              </button>
+              <div class="w-px bg-slate-200 dark:bg-slate-700"></div>
+              <button class="px-2 py-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400 transition flex items-center justify-center" title="Xóa">
+                <svg class="h-3 w-3 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="mt-4 text-xs text-slate-500 dark:text-slate-400">
+            Rất tiện lợi cho desktop khi người dùng muốn sửa giá trị filter mà không cần bấm xóa rồi chọn lại từ đầu.
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- SECTION 2: CÁC VỊ TRÍ KHÁC CẦN NÚT X CHUẨN HÓA -->
+    <section class="space-y-6">
+      <div class="border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-400 text-xs font-bold flex items-center justify-center">2</span>
+          <h3 class="text-lg font-bold text-slate-900 dark:text-white">Nút "X" ở các vị trí quan trọng khác</h3>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Chuẩn hóa kích thước, hit-area và trạng thái tương tác cho toàn bộ ứng dụng.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+        <!-- 2.1 CLEAR BUTTON TRÊN SEARCH INPUT -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-slate-900 dark:text-white">Nút X xóa nhanh ô tìm kiếm (Search Input Clear)</h4>
+            <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 font-semibold">Cải tiến mới</span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Hiện tại ô tìm kiếm giao dịch không có nút X. Người dùng gõ text xong phải nhấn giữ Backspace để xóa. Đề xuất thêm nút X tròn tự động xuất hiện khi có ký tự:
+          </p>
+
+          <div class="relative max-w-md pt-2">
+            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            </div>
+            <input 
+              id="search-input-demo" 
+              type="text" 
+              value="Cà phê sáng Highlands" 
+              placeholder="Tìm theo ghi chú, số tiền..." 
+              oninput="handleSearchInput(this.value)"
+              class="w-full pl-10 pr-9 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition"
+            />
+            <button 
+              id="search-clear-btn" 
+              onclick="clearSearchInput()" 
+              title="Xóa tìm kiếm" 
+              class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"
+            >
+              <span class="h-5 w-5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 flex items-center justify-center">
+                <svg class="h-3 w-3 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </span>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400 italic">Thử gõ text vào ô trên hoặc bấm nút X để xóa sạch nội dung.</p>
+        </div>
+
+        <!-- 2.2 MODAL TOP-RIGHT CLOSE BUTTON -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-slate-900 dark:text-white">Nút X đóng Dialog/Modal (Top-right Close)</h4>
+            <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 font-semibold">Chuẩn hóa</span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Nút X góc trên phải của modal giúp người dùng đóng nhanh bằng tay hoặc chuột thay vì phải lướt xuống nút Cancel ở footer.
+          </p>
+
+          <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 relative">
+            <div class="flex items-center justify-between">
+              <h5 class="text-sm font-bold text-slate-900 dark:text-white">Tiêu đề Modal Ví Dụ</h5>
+              <button class="h-8 w-8 rounded-full inline-flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 dark:hover:bg-slate-700 dark:hover:text-slate-200 transition" title="Đóng (Esc)">
+                <svg class="h-4 w-4 stroke-2" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">Kích thước chuẩn 32x32px, hit target 44px trên mobile, bo tròn mềm mại.</p>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- SECTION 3: THÔNG BÁO NHẢY RA KHI XÓA TRANSACTIONS (TRỌNG TÂM) -->
+    <section class="space-y-6">
+      <div class="border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-400 text-xs font-bold flex items-center justify-center">3</span>
+          <h3 class="text-lg font-bold text-slate-900 dark:text-white">Trải nghiệm Xác nhận Xóa Giao dịch & Thông báo Toast</h3>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          Giải quyết vấn đề thông báo xóa giao dịch hiện tại bị thiếu thông tin quan trọng, dễ dẫn đến xóa nhầm.
+        </p>
+      </div>
+
+      <!-- DEMO TRIGGER CARD -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <h4 class="text-sm font-semibold text-slate-900 dark:text-white">Mô phỏng danh sách giao dịch: Bấm biểu tượng thùng rác để trải nghiệm luồng xóa</h4>
+
+        <div class="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+          
+          <!-- Sample Row 1 -->
+          <div class="p-4 flex items-center justify-between bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
+            <div class="flex items-center gap-3.5">
+              <div class="w-10 h-10 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center font-bold">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+              </div>
+              <div>
+                <div class="text-sm font-bold text-slate-900 dark:text-white">Bữa tối Lẩu Shabu-Shabu</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
+                  <span>06/09/2026</span>
+                  <span>•</span>
+                  <span>三菱UFJ銀行</span>
+                  <span>•</span>
+                  <span class="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800">Ăn uống</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <div class="text-right">
+                <div class="text-sm font-bold text-red-600 dark:text-red-400 tabular-nums">-¥4,850</div>
+                <div class="text-[11px] text-slate-400">Đã thanh toán</div>
+              </div>
+              <div class="flex items-center gap-1">
+                <button 
+                  onclick="openOldDeleteModal('Bữa tối Lẩu Shabu-Shabu', '-¥4,850', '06/09/2026', '三菱UFJ銀行')"
+                  class="px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 text-xs font-semibold flex items-center gap-1 transition"
+                  title="Thử Popup Hiện Tại"
+                >
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                  <span>Xem Popup Cũ</span>
+                </button>
+                <button 
+                  onclick="openProposedDeleteModal('Bữa tối Lẩu Shabu-Shabu', '-¥4,850', '06/09/2026', '三菱UFJ銀行', 'Ăn uống')"
+                  class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-xs flex items-center gap-1.5 transition"
+                  title="Thử Popup Đề Xuất Mới"
+                >
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                  <span>Mở Popup Mới (Khuyên dùng)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- COMPARISON BREAKDOWN -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+          <div class="flex items-center gap-2 text-slate-800 dark:text-slate-200 font-bold text-sm">
+            <span class="w-2 h-2 rounded-full bg-red-500"></span>
+            Điểm yếu của Modal Xác nhận hiện tại:
+          </div>
+          <ul class="text-xs text-slate-600 dark:text-slate-400 space-y-2 list-disc pl-4">
+            <li><strong>Không hiển thị tóm tắt giao dịch:</strong> Chỉ nói "Bạn có chắc muốn xóa giao dịch này? Hành động này không thể hoàn tác." Người dùng không biết đây là khoản chi bao nhiêu tiền, ngày nào.</li>
+            <li><strong>Dễ xóa nhầm:</strong> Bấm nhầm icon thùng rác của dòng trên/dưới là xóa mất mà không kịp phát hiện.</li>
+            <li><strong>Không có nút X góc trên phải:</strong> Bắt buộc phải bấm nút "Hủy" hoặc click ra ngoài.</li>
+            <li><strong>Toast kết quả thiếu tính năng Hoàn tác (Undo):</strong> Xóa xong là mất vĩnh viễn, không thể undo nhanh trong 5s.</li>
+          </ul>
+        </div>
+
+        <div class="rounded-2xl border-2 border-emerald-500 dark:border-emerald-600 bg-white dark:bg-slate-900 p-5 space-y-3 shadow-sm">
+          <div class="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-bold text-sm">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            Cải tiến vượt trội của Modal Đề xuất:
+          </div>
+          <ul class="text-xs text-slate-600 dark:text-slate-400 space-y-2 list-disc pl-4">
+            <li><strong>Thẻ Preview Giao dịch (Transaction Card):</strong> Hiển thị rõ số tiền to đỏ/xanh, tên giao dịch, tài khoản ngân hàng và danh mục.</li>
+            <li><strong>Icon Cảnh báo An toàn:</strong> Icon thùng rác đỏ trên nền đỏ nhạt tạo trọng lượng thị giác cho thao tác nguy hiểm.</li>
+            <li><strong>Nút X đóng nhanh:</strong> Đầy đủ nút X góc trên và phím tắt ESC.</li>
+            <li><strong>Shadow Toast kèm nút Hoàn tác (Undo):</strong> Sau khi xóa, toast hiện kèm nút "Hoàn tác (5s)" và nút X đóng toast ngay.</li>
+          </ul>
+        </div>
+
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ==================== MODAL 1: BẢN HIỆN TẠI (OLD MODAL) ==================== -->
+  <div id="old-delete-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs hidden transition-all">
+    <div class="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 shadow-xl space-y-4">
+      <div class="text-lg font-bold text-slate-900 dark:text-white">
+        Xóa giao dịch
+      </div>
+      <p class="text-sm text-slate-500 dark:text-slate-400">
+        Bạn có chắc muốn xóa giao dịch này? Hành động này không thể hoàn tác.
+      </p>
+      <div class="pt-3 flex justify-end gap-3">
+        <button 
+          type="button" 
+          onclick="closeOldDeleteModal()" 
+          class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100"
+        >
+          Hủy
+        </button>
+        <button 
+          type="button" 
+          onclick="executeDelete(false)" 
+          class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+        >
+          Xóa
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: BẢN ĐỀ XUẤT MỚI (PROPOSED RICH MODAL) ==================== -->
+  <div id="proposed-delete-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-xs hidden transition-all">
+    <div class="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl space-y-5 relative animate-in fade-in zoom-in-95 duration-150">
+      
+      <!-- Top-right standardized X button -->
+      <button 
+        type="button" 
+        onclick="closeProposedDeleteModal()" 
+        title="Đóng (Esc)" 
+        aria-label="Đóng cửa sổ"
+        class="absolute top-4 right-4 h-8 w-8 rounded-full inline-flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition"
+      >
+        <svg class="h-4 w-4 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+
+      <!-- Header with alert icon -->
+      <div class="flex items-start gap-3.5 pr-8">
+        <div class="w-11 h-11 rounded-2xl bg-red-50 dark:bg-red-950/70 border border-red-100 dark:border-red-900/60 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6 stroke-[2]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+        </div>
+        <div>
+          <h4 class="text-base font-bold text-slate-900 dark:text-white leading-tight">Xóa giao dịch này?</h4>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Hành động này sẽ cập nhật lại số dư ví và không thể khôi phục tự động sau khi hết thời gian hoàn tác.</p>
+        </div>
+      </div>
+
+      <!-- Transaction Preview Card -->
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3.5 space-y-2.5">
+        <div class="flex items-start justify-between">
+          <div>
+            <div id="modal-txn-title" class="text-sm font-bold text-slate-900 dark:text-white">Bữa tối Lẩu Shabu-Shabu</div>
+            <div id="modal-txn-date" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">06/09/2026</div>
+          </div>
+          <div id="modal-txn-amount" class="text-base font-extrabold text-red-600 dark:text-red-400 tabular-nums">
+            -¥4,850
+          </div>
+        </div>
+        
+        <div class="pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-400">Tài khoản:</span>
+            <span id="modal-txn-account" class="font-semibold text-slate-800 dark:text-slate-200">三菱UFJ銀行</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-400">Danh mục:</span>
+            <span id="modal-txn-category" class="font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-700 text-slate-800 dark:text-slate-200 text-[11px]">Ăn uống</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action buttons -->
+      <div class="pt-1 flex items-center justify-end gap-2.5">
+        <button 
+          type="button" 
+          onclick="closeProposedDeleteModal()" 
+          class="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition"
+        >
+          Hủy bỏ
+        </button>
+        <button 
+          type="button" 
+          onclick="executeDelete(true)" 
+          class="px-4 py-2 text-xs font-bold rounded-xl bg-red-600 hover:bg-red-700 text-white shadow-sm shadow-red-600/30 transition flex items-center gap-1.5"
+        >
+          <svg class="w-3.5 h-3.5 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
+          <span>Xác nhận xóa</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-3 pointer-events-none">
+    <!-- Dynamic Toasts injected here -->
+  </div>
+
+  <script>
+    // Theme toggle
+    const themeToggleBtn = document.getElementById('theme-toggle');
+    themeToggleBtn.addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+      const isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('theme-text').textContent = isDark ? 'Chế độ sáng' : 'Chế độ tối';
+    });
+
+    // Chips management
+    function removeChip(chipId) {
+      const chip = document.getElementById(chipId);
+      if (chip) {
+        chip.style.opacity = '0';
+        chip.style.transform = 'scale(0.85)';
+        setTimeout(() => { chip.classList.add('hidden'); }, 150);
+        showSimpleToast('Đã gỡ bộ lọc thành công');
+      }
+    }
+
+    function resetChips() {
+      ['chip-mufg', 'chip-expense', 'chip-date'].forEach(id => {
+        const chip = document.getElementById(id);
+        if (chip) {
+          chip.classList.remove('hidden');
+          chip.style.opacity = '1';
+          chip.style.transform = 'scale(1)';
+        }
+      });
+      showSimpleToast('Đã khôi phục các chip mẫu');
+    }
+
+    // Search clear management
+    function handleSearchInput(val) {
+      const clearBtn = document.getElementById('search-clear-btn');
+      if (val.trim().length > 0) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+    }
+
+    function clearSearchInput() {
+      const input = document.getElementById('search-input-demo');
+      input.value = '';
+      input.focus();
+      handleSearchInput('');
+      showSimpleToast('Đã xóa trắng ô tìm kiếm');
+    }
+
+    // Modal controls
+    let currentTxnData = null;
+
+    function openOldDeleteModal(title, amount, date, account) {
+      document.getElementById('old-delete-modal').classList.remove('hidden');
+    }
+
+    function closeOldDeleteModal() {
+      document.getElementById('old-delete-modal').classList.add('hidden');
+    }
+
+    function openProposedDeleteModal(title, amount, date, account, category) {
+      currentTxnData = { title, amount, date, account, category };
+      document.getElementById('modal-txn-title').textContent = title;
+      document.getElementById('modal-txn-amount').textContent = amount;
+      document.getElementById('modal-txn-date').textContent = date;
+      document.getElementById('modal-txn-account').textContent = account;
+      document.getElementById('modal-txn-category').textContent = category;
+      document.getElementById('proposed-delete-modal').classList.remove('hidden');
+    }
+
+    function closeProposedDeleteModal() {
+      document.getElementById('proposed-delete-modal').classList.add('hidden');
+    }
+
+    // Close modal on Escape
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeOldDeleteModal();
+        closeProposedDeleteModal();
+      }
+    });
+
+    // Delete action execution
+    function executeDelete(isProposed) {
+      closeOldDeleteModal();
+      closeProposedDeleteModal();
+
+      if (!isProposed) {
+        // Old style toast: plain text without undo
+        showToast({
+          tone: 'success',
+          title: 'Đã xóa giao dịch.',
+          description: 'Giao dịch đã bị xóa khỏi hệ thống.',
+          hasUndo: false
+        });
+      } else {
+        // Proposed new style toast: with rich feedback and Undo action
+        showToast({
+          tone: 'success',
+          title: 'Đã xóa giao dịch',
+          description: 'Khoản chi Bữa tối Lẩu Shabu-Shabu (-¥4,850) đã xóa.',
+          hasUndo: true
+        });
+      }
+    }
+
+    // Toast helper
+    function showToast({ tone, title, description, hasUndo }) {
+      const container = document.getElementById('toast-container');
+      const toastEl = document.createElement('div');
+      toastEl.className = `pointer-events-auto w-84 sm:w-96 rounded-2xl p-4 shadow-xl border transition-all duration-300 transform translate-y-2 opacity-0 flex items-start gap-3 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 relative`;
+      
+      const iconHtml = tone === 'success' 
+        ? `<div class="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm"><svg class="w-4 h-4 stroke-[3]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"/></svg></div>`
+        : `<div class="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm"><svg class="w-4 h-4 stroke-[3]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></div>`;
+
+      const undoButtonHtml = hasUndo 
+        ? `<div class="mt-2 flex items-center gap-2">
+            <button onclick="undoDelete(this)" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1">
+              <svg class="w-3.5 h-3.5 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 00-9-9 9 9 0 00-6 2.3L3 13"/></svg>
+              <span>Hoàn tác (5s)</span>
+            </button>
+            <span class="text-[11px] text-slate-400">Khôi phục lại</span>
+          </div>`
+        : '';
+
+      toastEl.innerHTML = `
+        ${iconHtml}
+        <div class="flex-1 pr-6">
+          <div class="text-sm font-bold text-slate-900 dark:text-white leading-snug">${title}</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">${description}</div>
+          ${undoButtonHtml}
+        </div>
+        <button onclick="dismissToast(this)" title="Đóng thông báo" class="absolute top-3 right-3 h-6 w-6 rounded-full inline-flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition">
+          <svg class="h-3.5 w-3.5 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      `;
+
+      container.appendChild(toastEl);
+
+      // Animate in
+      requestAnimationFrame(() => {
+        toastEl.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      // Auto dismiss after 6s
+      const timer = setTimeout(() => {
+        dismissToast(toastEl.querySelector('button[title="Đóng thông báo"]'));
+      }, 6000);
+
+      toastEl._timer = timer;
+    }
+
+    function dismissToast(btn) {
+      if (!btn) return;
+      const toastEl = btn.closest('.pointer-events-auto');
+      if (!toastEl) return;
+      if (toastEl._timer) clearTimeout(toastEl._timer);
+      toastEl.classList.add('opacity-0', 'translate-x-4');
+      setTimeout(() => {
+        toastEl.remove();
+      }, 250);
+    }
+
+    function undoDelete(btn) {
+      dismissToast(btn);
+      showToast({
+        tone: 'info',
+        title: 'Đã hoàn tác giao dịch',
+        description: 'Giao dịch "Bữa tối Lẩu Shabu-Shabu" đã được khôi phục nguyên vẹn.',
+        hasUndo: false
+      });
+    }
+
+    function showSimpleToast(msg) {
+      showToast({
+        tone: 'info',
+        title: 'Thông báo',
+        description: msg,
+        hasUndo: false
+      });
+    }
+
+    function resetAllDemos() {
+      resetChips();
+      const input = document.getElementById('search-input-demo');
+      input.value = 'Cà phê sáng Highlands';
+      handleSearchInput(input.value);
+      showSimpleToast('Đã đặt lại toàn bộ bản mẫu!');
+    }
+  </script>
+</body>
+</html>

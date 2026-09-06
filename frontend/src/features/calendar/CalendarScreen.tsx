@@ -1293,13 +1293,37 @@ export function CalendarScreen() {
                 leaveFrom="opacity-100 translate-y-0 sm:scale-100"
                 leaveTo="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
               >
-                <Dialog.Panel className="w-full max-w-sm overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
-                  <Dialog.Title className="text-[17px] font-bold text-[var(--color-text-strong)]">
+                <Dialog.Panel className="relative w-full max-w-sm overflow-hidden rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
+                  <button
+                    type="button"
+                    onClick={() => setPendingDeleteTxn(null)}
+                    className="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
+                    aria-label={t("common.close")}
+                  >
+                    <X className="h-4 w-4 stroke-[2.5]" />
+                  </button>
+                  <Dialog.Title className="pr-6 text-[17px] font-bold text-[var(--color-text-strong)]">
                     {t("transactions.confirm.deleteTitle")}
                   </Dialog.Title>
                   <p className="mt-2 text-[14px] text-[var(--color-text-muted)]">
                     {t("transactions.confirm.deleteDescription")}
                   </p>
+                  {pendingDeleteTxn ? (
+                    <div className="mt-3 space-y-1.5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-semibold text-[var(--color-text-strong)]">
+                          {pendingDeleteTxn.note?.trim() || pendingDeleteTxn.categoryName || pendingDeleteTxn.accountName}
+                        </span>
+                        <span className="font-bold tabular-nums text-[var(--color-error-700)]">
+                          {formatMoney(pendingDeleteTxn.amount, pendingDeleteTxn.currency)}
+                        </span>
+                      </div>
+                      <div className="text-[var(--color-text-muted)]">
+                        {pendingDeleteTxn.accountName}
+                        {pendingDeleteTxn.categoryName ? ` • ${pendingDeleteTxn.categoryName}` : ""}
+                      </div>
+                    </div>
+                  ) : null}
                   <div className="mt-6 flex items-center justify-end gap-2">
                     <Button type="button" variant="secondary" onClick={() => setPendingDeleteTxn(null)}>
                       {t("common.cancel")}
