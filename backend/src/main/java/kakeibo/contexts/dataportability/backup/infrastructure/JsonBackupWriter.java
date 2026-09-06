@@ -66,7 +66,9 @@ public class JsonBackupWriter {
    * @return the generated BackupManifest metadata
    * @throws IOException if writing ZIP entries fails
    */
-  @org.springframework.transaction.annotation.Transactional(readOnly = true)
+  @org.springframework.transaction.annotation.Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
   public BackupManifest write(UUID userId, OutputStream outputStream) throws IOException {
     OffsetDateTime exportedAt = OffsetDateTime.now();
 
@@ -116,6 +118,30 @@ public class JsonBackupWriter {
 
     return manifest;
   }
+
+  /** Captures only the wallet and active transactions that deletion will remove or convert. */
+  @org.springframework.transaction.annotation.Transactional(readOnly = true)
+  public DeletionSnapshot deletionSnapshot(UUID userId, UUID accountId) {
+    AccountSnapshot account =
+        accountRepo
+            .findByIdAndUserId(accountId, userId)
+            .map(this::toAccountSnapshot)
+            .orElseThrow(() -> new IllegalArgumentException("Backup account not found"));
+    List<TransactionSnapshot> transactions =
+        transactionRepo.findByUserId(userId).stream()
+            .filter(t -> t.getDeletedAt() == null)
+            .filter(
+                t ->
+                    accountId.equals(t.getAccount().getId())
+                        || (t.getToAccount() != null && accountId.equals(t.getToAccount().getId())))
+            .map(this::toTransactionSnapshot)
+            .sorted(java.util.Comparator.comparing(TransactionSnapshot::id))
+            .toList();
+    return new DeletionSnapshot(account, transactions);
+  }
+
+  /** The subset a pre-deletion backup must preserve, independent of unrelated wallets. */
+  public record DeletionSnapshot(AccountSnapshot account, List<TransactionSnapshot> transactions) {}
 
   private void writeZipJsonEntry(ZipOutputStream zos, String entryName, Object data)
       throws IOException {

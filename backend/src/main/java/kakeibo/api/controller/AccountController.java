@@ -162,7 +162,7 @@ public class AccountController {
       @AuthenticationPrincipal UserPrincipal principal,
       @PathVariable("id") UUID id,
       @RequestBody(required = false) DeleteAccountRequest request) {
-    if (request != null && request.transferPolicy() != null) {
+    if (request != null) {
       AccountDeletionOperationResult result =
           accountCommands.deleteAccountWithPolicy(
               new DeleteAccountWithPolicyCommand(
@@ -174,7 +174,8 @@ public class AccountController {
                   request.confirmationAccountName(),
                   request.backupJobId(),
                   request.backupAcknowledged(),
-                  request.backupSkipped()));
+                  request.backupSkipped(),
+                  request.operationId()));
       return ResponseEntity.ok(toOperationResponse(result));
     }
     accountCommands.delete(new DeleteAccountCommand(principal.id(), id));

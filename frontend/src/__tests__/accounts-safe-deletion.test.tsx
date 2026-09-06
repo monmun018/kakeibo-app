@@ -71,6 +71,45 @@ describe("Account Safe Deletion & Transfer Preservation", () => {
   });
 
   describe("AccountDeletionModal Wizard", () => {
+    it("cannot acknowledge a backup that has never been downloaded", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(samplePreview))));
+      renderWithProviders(<AccountDeletionModal account={sampleAccount} onClose={vi.fn()}
+        onArchive={vi.fn()} onDeleted={vi.fn()} />);
+      await screen.findByText("Sổ Tiết Kiệm");
+      const checkboxes = screen.getAllByRole("checkbox");
+      expect(checkboxes[0]).toBeDisabled();
+      fireEvent.change(screen.getByPlaceholderText(/Nhập chính xác tên ví/i),
+        { target: { value: sampleAccount.name } });
+      expect(screen.getByRole("button", { name: /Xoá ví vĩnh viễn/i })).toBeDisabled();
+    });
+
+    it("recovers a committed deletion when the response is lost", async () => {
+      let submitted: any;
+      const onDeleted = vi.fn();
+      vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/deletion-preview")) return new Response(JSON.stringify(samplePreview));
+        if (url.endsWith("/delete")) {
+          submitted = JSON.parse(String(init?.body));
+          throw new TypeError("Network response lost");
+        }
+        if (url.includes("/deletion-operations/")) {
+          expect(url).toContain(submitted.operationId);
+          return new Response(JSON.stringify({operationId: submitted.operationId,
+            accountId: sampleAccount.id, completedAt: new Date().toISOString()}));
+        }
+        return new Response("{}", {status: 404});
+      }));
+      renderWithProviders(<AccountDeletionModal account={sampleAccount} onClose={vi.fn()}
+        onArchive={vi.fn()} onDeleted={onDeleted} />);
+      await screen.findByText("Sổ Tiết Kiệm");
+      fireEvent.click(screen.getByLabelText(/Tiếp tục mà không sao lưu/i));
+      fireEvent.change(screen.getByPlaceholderText(/Nhập chính xác tên ví/i),
+        { target: { value: sampleAccount.name } });
+      fireEvent.click(screen.getByRole("button", { name: /Xoá ví vĩnh viễn/i }));
+      await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(sampleAccount));
+    });
+
     it("renders preview with advisory banner, affected wallets, and requires name confirmation", async () => {
       vi.stubGlobal(
         "fetch",

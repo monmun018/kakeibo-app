@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class JpaAccountUsage implements AccountUsage {
   private final TransactionJpaRepository transactions;
   private final AccountJpaRepository accounts;
+  private final kakeibo.contexts.ledger.transaction.application.TransactionEvents events;
 
   /** Creates the JPA-backed account usage boundary with transaction repository. */
   public JpaAccountUsage(TransactionJpaRepository transactions) {
@@ -29,8 +30,18 @@ public class JpaAccountUsage implements AccountUsage {
 
   /** Creates the JPA-backed account usage boundary with transaction and account repositories. */
   public JpaAccountUsage(TransactionJpaRepository transactions, AccountJpaRepository accounts) {
+    this(transactions, accounts, null);
+  }
+
+  /** Includes durable transaction deletion and budget event delivery for bulk account deletion. */
+  @org.springframework.beans.factory.annotation.Autowired
+  public JpaAccountUsage(
+      TransactionJpaRepository transactions,
+      AccountJpaRepository accounts,
+      kakeibo.contexts.ledger.transaction.application.TransactionEvents events) {
     this.transactions = transactions;
     this.accounts = accounts;
+    this.events = events;
   }
 
   @Override
@@ -43,6 +54,15 @@ public class JpaAccountUsage implements AccountUsage {
   @Transactional
   public long purgeSoftDeletedTransactions(UUID userId, UUID accountId) {
     return transactions.deleteSoftDeletedByUserIdAndAccountId(userId, accountId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Set<UUID> findOriginAccountIds(UUID userId, UUID accountId) {
+    return transactions.findByUserIdAndAccountId(userId, accountId).stream()
+        .map(TransactionEntity::getOriginAccountId)
+        .filter(java.util.Objects::nonNull)
+        .collect(java.util.stream.Collectors.toSet());
   }
 
   @Override
@@ -125,6 +145,7 @@ public class JpaAccountUsage implements AccountUsage {
           delta = transfer.getAmount();
         }
         counterpartDeltas.merge(counterpartId, delta, BigDecimal::add);
+        appendDeletionEvents(transfer, now);
         transactions.delete(transfer);
         deletedTransfersCount++;
         affectedCounterpartAccountIds.add(counterpartId);
@@ -151,6 +172,7 @@ public class JpaAccountUsage implements AccountUsage {
         transactions.findByUserIdAndAccountId(userId, accountId);
     for (TransactionEntity directTxn : remainingDirect) {
       affectedMonths.add(YearMonth.from(directTxn.getTxnDate()));
+      if (directTxn.getDeletedAt() == null) appendDeletionEvents(directTxn, now);
     }
     long purgedDirectCount = transactions.deleteAllByUserIdAndAccountId(userId, accountId);
 
@@ -162,5 +184,28 @@ public class JpaAccountUsage implements AccountUsage {
         purgedDirectCount,
         sortedCounterparts,
         affectedMonths);
+  }
+
+  /** Captures domain facts before purge so consumers never need to read a deleted transaction. */
+  private void appendDeletionEvents(TransactionEntity transaction, OffsetDateTime now) {
+    if (events == null) return;
+    events.append(
+        new kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1(
+            UUID.randomUUID(), transaction.getId(), transaction.getUserId(), now));
+    if ("expense".equals(transaction.getType())
+        && transaction.getCategory() != null
+        && !"account_deletion_transfer".equals(transaction.getOriginKind())) {
+      events.append(
+          new kakeibo.contexts.ledger.transaction.application.TransactionBudgetImpactChangedV1(
+              UUID.randomUUID(),
+              transaction.getId(),
+              transaction.getUserId(),
+              List.of(
+                  new kakeibo.contexts.ledger.transaction.application
+                      .TransactionBudgetImpactChangedV1.AffectedBudgetPeriodV1(
+                      transaction.getCategory().getId(),
+                      YearMonth.from(transaction.getTxnDate()).toString())),
+              now));
+    }
   }
 }

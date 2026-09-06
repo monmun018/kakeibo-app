@@ -16,7 +16,17 @@ import lombok.Setter;
 @NoArgsConstructor
 @Entity
 @Table(name = "account_deletion_operations")
-public class AccountDeletionOperationEntity {
+public class AccountDeletionOperationEntity
+    implements org.springframework.data.domain.Persistable<UUID> {
+
+  /**
+   * Receipts are append-only: an operation ID collision must fail instead of replacing ownership.
+   */
+  @Override
+  @jakarta.persistence.Transient
+  public boolean isNew() {
+    return true;
+  }
 
   @Id
   @Column(name = "id", nullable = false)

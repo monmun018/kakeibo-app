@@ -235,7 +235,8 @@ public class AccountDtos {
       String idempotencyKey,
       UUID backupJobId,
       Boolean backupAcknowledged,
-      Boolean backupSkipped) {}
+      Boolean backupSkipped,
+      UUID operationId) {}
 
   /** Response receipt representing the completed safe account deletion operation. */
   public record AccountDeletionOperationResponse(

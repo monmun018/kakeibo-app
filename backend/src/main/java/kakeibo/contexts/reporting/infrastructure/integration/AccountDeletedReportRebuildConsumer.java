@@ -12,8 +12,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Listens for account safe deletion events and asynchronously rebuilds affected historical monthly
- * reporting snapshots after the deletion transaction commits.
+ * Listens for account safe deletion events and rebuilds affected historical monthly reporting
+ * snapshots inside the deletion transaction, so a failure rolls back the deletion.
  */
 @Component
 public class AccountDeletedReportRebuildConsumer {
@@ -33,13 +33,13 @@ public class AccountDeletedReportRebuildConsumer {
   }
 
   /**
-   * Rebuilds snapshots for all affected calendar months after the account deletion transaction
+   * Rebuilds snapshots for all affected calendar months before the account deletion transaction
    * commits.
    *
    * @param event event carrying the user, deleted account, and affected calendar months
    */
-  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  @Transactional(propagation = Propagation.MANDATORY)
   public void onAccountDeleted(AccountDeletedReportRebuildEvent event) {
     if (event.affectedMonths() == null || event.affectedMonths().isEmpty()) {
       return;
@@ -49,13 +49,8 @@ public class AccountDeletedReportRebuildConsumer {
         event.userId(),
         event.accountId(),
         event.affectedMonths());
-    for (YearMonth month : event.affectedMonths()) {
-      try {
-        snapshotCommands.rebuildMonth(event.userId(), month);
-      } catch (Exception e) {
-        log.error(
-            "Failed to rebuild monthly snapshot for user {} month {}", event.userId(), month, e);
-      }
+    for (YearMonth month : event.affectedMonths().stream().sorted().toList()) {
+      snapshotCommands.rebuildMonth(event.userId(), month);
     }
   }
 }

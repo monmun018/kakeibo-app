@@ -9,6 +9,7 @@ import {
   updateAccount,
 } from "./api";
 import type { Account, AccountUpsertInput, DeleteAccountInput } from "./model";
+import { budgetsKeys } from "../budgets/queries";
 import { analyticsKeys } from "../analytics/queries";
 
 export const accountsKeys = {
@@ -39,7 +40,7 @@ function invalidateAccountRelatedQueries(queryClient: ReturnType<typeof useQuery
   queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
   queryClient.invalidateQueries({ queryKey: ["transactions"] });
   queryClient.invalidateQueries({ queryKey: ["calendar"] });
-  queryClient.invalidateQueries({ queryKey: ["budget"] });
+  queryClient.invalidateQueries({ queryKey: budgetsKeys.all });
   queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 }
 

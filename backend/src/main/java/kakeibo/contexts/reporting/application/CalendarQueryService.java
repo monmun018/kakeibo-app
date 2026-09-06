@@ -140,7 +140,10 @@ public class CalendarQueryService {
                         tx.currency(),
                         tx.txnDate(),
                         tx.note(),
-                        tx.postingStatus()))
+                        tx.postingStatus(),
+                        tx.originKind(),
+                        tx.originAccountName(),
+                        tx.originTransferDirection()))
             .toList();
 
     return new CalendarDayResult(

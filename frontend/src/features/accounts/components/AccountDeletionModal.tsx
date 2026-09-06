@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getAccountDeletionOperation } from "../api";
 import { Dialog } from "@headlessui/react";
 import {
   AlertTriangle,
@@ -21,7 +23,7 @@ import { getCategoryIcon } from "../../../lib/category-icons";
 import { cn } from "../../../lib/cn";
 import { createBackupJob, downloadBackupZip, getBackupJob } from "../../backup/api";
 import { useAccountDeletionPreview, useDeleteAccountMutation } from "../queries";
-import type { Account, AccountTransferPolicy } from "../model";
+import type { Account, AccountTransferPolicy, DeleteAccountInput } from "../model";
 
 export type AccountDeletionModalProps = {
   /** The account to be deleted. */
@@ -53,10 +55,20 @@ export function AccountDeletionModal({
     data: preview,
     isLoading: isPreviewLoading,
     isError: isPreviewError,
+    isFetching: isPreviewFetching,
     refetch: refetchPreview,
   } = useAccountDeletionPreview(account.id);
 
   const deleteAccountMutation = useDeleteAccountMutation();
+  const queryClient = useQueryClient();
+  const submissionRef = useRef<DeleteAccountInput | null>(null);
+  const [requestUncertain, setRequestUncertain] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [backupJobId, setBackupJobId] = useState<string | null>(null);
+  const [backupExpiresAt, setBackupExpiresAt] = useState<string | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const pollBusyRef = useRef(false);
 
   // Step 2: Policy & User interaction states
   const [selectedPolicy, setSelectedPolicy] = useState<AccountTransferPolicy>("PRESERVE_COUNTERPART");
@@ -71,7 +83,9 @@ export function AccountDeletionModal({
 
   // Clean up polling interval on unmount
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = null;
@@ -94,21 +108,35 @@ export function AccountDeletionModal({
 
   // Step 3: Pre-deletion backup export handler
   const handleDownloadBackup = async () => {
+    if (isDownloadingBackup || isSubmitting || requestUncertain) return;
     setIsDownloadingBackup(true);
+    setBackupError(null);
+    setBackupJobId(null);
+    setBackupExpiresAt(null);
+    setIsBackupDownloaded(false);
+    setBackupAcknowledged(false);
     try {
       const job = await createBackupJob();
       notification.info(t("accountsPage.safeDelete.downloadingBackup"));
 
+      if (!mountedRef.current) return;
       // Poll until backup ZIP is ready
       pollIntervalRef.current = setInterval(async () => {
+        if (pollBusyRef.current || !mountedRef.current) return;
+        pollBusyRef.current = true;
         try {
           const updated = await getBackupJob(job.jobId);
+          if (!mountedRef.current) return;
+          if (updated.status === "EXPIRED" || Date.parse(updated.expiresAt) <= Date.now()) {
+            throw new Error(t("accountsPage.safeDelete.backupExpired"));
+          }
           if (updated.status === "COMPLETED") {
             if (pollIntervalRef.current) {
               clearInterval(pollIntervalRef.current);
               pollIntervalRef.current = null;
             }
             const blob = await downloadBackupZip(updated.jobId);
+            if (!mountedRef.current) return;
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
@@ -122,7 +150,9 @@ export function AccountDeletionModal({
 
             setIsDownloadingBackup(false);
             setIsBackupDownloaded(true);
-            setBackupAcknowledged(true);
+            setBackupJobId(updated.jobId);
+            setBackupExpiresAt(updated.expiresAt);
+            setBackupAcknowledged(false);
             setBackupSkipped(false);
             notification.success(t("accountsPage.safeDelete.backupDownloaded"));
           } else if (updated.status === "FAILED") {
@@ -131,53 +161,96 @@ export function AccountDeletionModal({
               pollIntervalRef.current = null;
             }
             setIsDownloadingBackup(false);
-            notification.error(updated.errorMessage || t("accountsPage.errors.save"));
+            setBackupError(updated.errorMessage || t("accountsPage.errors.save"));
           }
         } catch (pollErr) {
-          console.error("Failed to poll backup job", pollErr);
+          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+          if (mountedRef.current) {
+            setIsDownloadingBackup(false);
+            setBackupError(pollErr instanceof Error ? pollErr.message : t("accountsPage.errors.save"));
+          }
+        } finally {
+          pollBusyRef.current = false;
         }
       }, 1500);
     } catch (err: unknown) {
       setIsDownloadingBackup(false);
       const msg = err instanceof Error ? err.message : t("accountsPage.errors.save");
-      notification.error(msg);
+      setBackupError(msg);
     }
   };
 
-  // Step 4: Final deletion submission
-  const isNameMatched = typedConfirmationName.trim() === account.name.trim();
-  const isBackupSatisfied = backupAcknowledged || backupSkipped;
-  const canSubmit = isNameMatched && isBackupSatisfied && !deleteAccountMutation.isPending && Boolean(preview);
+  // Preserve the complete request across ambiguous retries; the receipt may already exist.
+  const isNameMatched = typedConfirmationName.trim() === (preview?.accountName ?? account.name).trim();
+  const backupAvailable = isBackupDownloaded && Boolean(backupJobId) && Boolean(backupExpiresAt)
+    && Date.parse(backupExpiresAt!) > Date.now();
+  const isBackupSatisfied = backupSkipped || (backupAcknowledged && backupAvailable);
+  const canSubmit = !isSubmitting && (requestUncertain || (isNameMatched && isBackupSatisfied
+    && !isDownloadingBackup && !isPreviewFetching && !isPreviewError && !isConflictError
+    && Boolean(preview) && preview!.blockers.length === 0));
+
+  const finishDeletion = () => {
+    queryClient.invalidateQueries();
+    notification.success(t("accountsPage.status.deleted"));
+    onDeleted(account);
+    onClose();
+  };
+
+  const recoverDeletion = async (operationId: string) => {
+    try {
+      const operation = await getAccountDeletionOperation(operationId);
+      return operation.operationId === operationId && operation.accountId === account.id && Boolean(operation.completedAt);
+    } catch {
+      return false;
+    }
+  };
 
   const handleDelete = async () => {
-    if (!canSubmit || !preview) return;
+    if (!canSubmit || !preview || isSubmitting) return;
+    setIsSubmitting(true);
     setSubmitError(null);
-    setIsConflictError(false);
-
     try {
-      await deleteAccountMutation.mutateAsync({
-        id: account.id,
-        payload: {
+      if (!submissionRef.current) {
+        const operationId = crypto.randomUUID();
+        submissionRef.current = {
+          operationId,
+          idempotencyKey: operationId,
           previewRevision: preview.previewRevision,
           transferPolicy: selectedPolicy,
           confirmationAccountName: typedConfirmationName.trim(),
+          backupJobId: backupSkipped ? null : backupJobId,
           backupAcknowledged,
           backupSkipped,
-          idempotencyKey: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : undefined,
-        },
-      });
-
-      notification.success(t("accountsPage.status.deleted"));
-      onDeleted(account);
-      onClose();
-    } catch (err: any) {
-      const is409 = err?.status === 409 || err?.message?.includes("409") || err?.message?.includes("revision");
-      if (is409) {
+        };
+      }
+      const payload = submissionRef.current;
+      if (requestUncertain && await recoverDeletion(payload.operationId!)) {
+        finishDeletion();
+        return;
+      }
+      await deleteAccountMutation.mutateAsync({ id: account.id, payload });
+      finishDeletion();
+    } catch (err: unknown) {
+      const error = err as { status?: number; message?: string };
+      const operationId = submissionRef.current?.operationId;
+      if (operationId && await recoverDeletion(operationId)) {
+        finishDeletion();
+        return;
+      }
+      const definitiveRejection = error.status !== undefined && error.status >= 400
+        && error.status < 500 && error.status !== 408;
+      setRequestUncertain(!definitiveRejection);
+      if (definitiveRejection) submissionRef.current = null;
+      if (error.status === 409) {
         setIsConflictError(true);
+        setBackupAcknowledged(false);
         setSubmitError(t("accountsPage.safeDelete.errorConflict"));
       } else {
-        setSubmitError(err?.message || t("accountsPage.errors.delete"));
+        setSubmitError(error.message || t("accountsPage.errors.delete"));
       }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -189,7 +262,7 @@ export function AccountDeletionModal({
   );
 
   return (
-    <Dialog open onClose={onClose} className="relative z-50">
+    <Dialog open onClose={() => { if (!isSubmitting && !requestUncertain) onClose(); }} className="relative z-50">
       <div
         className="fixed inset-0 bg-[color-mix(in_oklab,var(--color-neutral-900)_50%,transparent)] transition-opacity"
         aria-hidden="true"
@@ -215,6 +288,7 @@ export function AccountDeletionModal({
             <button
               type="button"
               onClick={onClose}
+              disabled={isSubmitting || requestUncertain}
               className="rounded-[10px] p-2 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition"
               aria-label="Close"
             >
@@ -300,6 +374,7 @@ export function AccountDeletionModal({
                           </div>
                           <input
                             type="radio"
+                        disabled={isSubmitting || requestUncertain}
                             name="transferPolicy"
                             value="PRESERVE_COUNTERPART"
                             checked={selectedPolicy === "PRESERVE_COUNTERPART"}
@@ -329,6 +404,7 @@ export function AccountDeletionModal({
                           </div>
                           <input
                             type="radio"
+                        disabled={isSubmitting || requestUncertain}
                             name="transferPolicy"
                             value="DELETE_RELATED"
                             checked={selectedPolicy === "DELETE_RELATED"}
@@ -464,17 +540,20 @@ export function AccountDeletionModal({
                       size="sm"
                       loading={isDownloadingBackup}
                       leftIcon={<Download className="h-4 w-4" />}
+                      disabled={isSubmitting || requestUncertain}
                       onClick={handleDownloadBackup}
                     >
                       {t("accountsPage.safeDelete.downloadBackup")}
                     </Button>
                   </div>
 
+                  {backupError ? <p role="alert" className="text-xs text-[var(--color-error-700)]">{backupError}</p> : null}
                   {/* Acknowledgement Options */}
                   <div className="pt-2 border-t border-[var(--color-border-subtle)] space-y-2">
                     <label className="flex items-center gap-2 cursor-pointer text-xs text-[var(--color-text-strong)]">
                       <input
                         type="checkbox"
+                        disabled={!backupAvailable || isSubmitting || requestUncertain}
                         checked={backupAcknowledged}
                         onChange={(e) => {
                           setBackupAcknowledged(e.target.checked);
@@ -488,6 +567,7 @@ export function AccountDeletionModal({
                     <label className="flex items-center gap-2 cursor-pointer text-xs text-[var(--color-text-muted)]">
                       <input
                         type="checkbox"
+                        disabled={isSubmitting || requestUncertain}
                         checked={backupSkipped}
                         onChange={(e) => {
                           setBackupSkipped(e.target.checked);
@@ -508,6 +588,7 @@ export function AccountDeletionModal({
                   <div className="relative">
                     <input
                       type="text"
+                      disabled={isSubmitting || requestUncertain}
                       value={typedConfirmationName}
                       onChange={(e) => setTypedConfirmationName(e.target.value)}
                       placeholder={t("accountsPage.safeDelete.confirmTypePlaceholder")}
@@ -531,6 +612,8 @@ export function AccountDeletionModal({
                         onClick={() => {
                           setSubmitError(null);
                           setIsConflictError(false);
+                          submissionRef.current = null;
+                          setBackupAcknowledged(false);
                           refetchPreview();
                         }}
                       >
@@ -549,7 +632,7 @@ export function AccountDeletionModal({
             <Button
               type="button"
               variant="secondary"
-              disabled={deleteAccountMutation.isPending}
+              disabled={isSubmitting || requestUncertain}
               onClick={onClose}
             >
               {t("common.cancel") || "Hủy"}
@@ -558,11 +641,11 @@ export function AccountDeletionModal({
               type="button"
               variant="danger"
               disabled={!canSubmit}
-              loading={deleteAccountMutation.isPending}
+              loading={isSubmitting}
               leftIcon={<Trash2 className="h-4 w-4" />}
               onClick={handleDelete}
             >
-              {deleteAccountMutation.isPending
+              {isSubmitting
                 ? t("accountsPage.safeDelete.deleting")
                 : t("accountsPage.safeDelete.deleteButton")}
             </Button>

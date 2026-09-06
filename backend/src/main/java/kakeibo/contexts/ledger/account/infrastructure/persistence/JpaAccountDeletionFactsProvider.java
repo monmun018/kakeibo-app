@@ -41,7 +41,7 @@ public class JpaAccountDeletionFactsProvider implements AccountDeletionFactsProv
         AND deleted_at IS NULL
         AND type = 'transfer'
         AND (account_id = :accountId OR to_account_id = :accountId)
-      GROUP BY CASE WHEN account_id = :accountId THEN to_account_id ELSE account_id END
+      GROUP BY 1
       """;
 
   private static final String RULES_COUNT_SQL =
@@ -58,6 +58,34 @@ public class JpaAccountDeletionFactsProvider implements AccountDeletionFactsProv
       FROM csv_import_sessions
       WHERE user_id = :userId
         AND target_account_id = :accountId
+      """;
+
+  // Each row contributes its full state so same-count edits and counterpart-only changes invalidate
+  // preview.
+  private static final String STATE_REVISION_SQL =
+      """
+      WITH related AS (
+        SELECT * FROM transactions WHERE user_id = :userId
+          AND (account_id = :accountId OR to_account_id = :accountId)
+      ), state AS (
+        SELECT 'account:' || to_jsonb(a)::text AS payload FROM accounts a
+          WHERE a.user_id = :userId AND (a.id = :accountId
+            OR a.id IN (SELECT account_id FROM related UNION SELECT to_account_id FROM related))
+        UNION ALL SELECT 'transaction:' || to_jsonb(t)::text FROM related t
+        UNION ALL SELECT 'source:' || to_jsonb(s)::text FROM transaction_source_metadata s
+          WHERE s.transaction_id IN (SELECT id FROM related)
+        UNION ALL SELECT 'rule:' || to_jsonb(r)::text FROM bank_import_rules r
+          WHERE r.user_id = :userId AND (r.source_account_id = :accountId OR r.suggested_target_account_id = :accountId)
+        UNION ALL SELECT 'csv:' || to_jsonb(c)::text FROM csv_import_sessions c
+          WHERE c.user_id = :userId AND c.target_account_id = :accountId
+        UNION ALL SELECT 'import:' || to_jsonb(i)::text FROM transaction_import_sessions i
+          WHERE i.user_id = :userId AND i.account_id = :accountId
+        UNION ALL SELECT 'mail:' || to_jsonb(m)::text FROM mail_import_candidates m
+          WHERE m.user_id = :userId AND m.account_id = :accountId
+        UNION ALL SELECT 'connection:' || to_jsonb(c)::text FROM mail_import_connections c
+          WHERE c.user_id = :userId AND c.default_account_id = :accountId
+      )
+      SELECT md5(COALESCE(string_agg(payload, '|' ORDER BY payload), '')) FROM state
       """;
 
   private final EntityManager entityManager;
@@ -121,6 +149,11 @@ public class JpaAccountDeletionFactsProvider implements AccountDeletionFactsProv
     csvQuery.setParameter("accountId", accountId);
     long csvSessionsCount = ((Number) csvQuery.getSingleResult()).longValue();
 
+    Query revisionQuery = entityManager.createNativeQuery(STATE_REVISION_SQL);
+    revisionQuery.setParameter("userId", userId);
+    revisionQuery.setParameter("accountId", accountId);
+    String stateRevision = (String) revisionQuery.getSingleResult();
+
     return new AccountDeletionFacts(
         accountId,
         activeCount,
@@ -130,6 +163,7 @@ public class JpaAccountDeletionFactsProvider implements AccountDeletionFactsProv
         bankRulesCount,
         csvSessionsCount,
         counterpartTransfers,
-        latestTxnUpdatedAt);
+        latestTxnUpdatedAt,
+        stateRevision);
   }
 }

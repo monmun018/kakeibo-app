@@ -62,6 +62,7 @@ export type AccountDeletionPreview = {
 };
 
 export type DeleteAccountInput = {
+  operationId?: string;
   transferPolicy?: AccountTransferPolicy;
   previewRevision?: string;
   confirmationAccountName?: string;

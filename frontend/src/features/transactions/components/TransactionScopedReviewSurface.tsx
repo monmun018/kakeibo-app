@@ -180,6 +180,7 @@ export function TransactionScopedReviewSurface({
   const summaryByCurrency = useMemo(() => {
     const map = new Map<string, { income: number; expense: number }>();
     for (const txn of transactions) {
+      if (txn.originKind === "account_deletion_transfer") continue;
       const itemCurrency =
         txn.currency || (accountCurrency ? accountCurrency(txn.accountId) : undefined) || currency || "VND";
       let entry = map.get(itemCurrency);

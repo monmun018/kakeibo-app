@@ -54,7 +54,7 @@ class AccountDeletedReportRebuildConsumerTest {
   }
 
   @Test
-  void onAccountDeletedContinuesWhenOneMonthFails() {
+  void failedRebuildAbortsDeletionInsteadOfSilentlyLeavingStaleReports() {
     YearMonth month1 = YearMonth.of(2026, 7);
     YearMonth month2 = YearMonth.of(2026, 8);
     Set<YearMonth> months = Set.of(month1, month2);
@@ -65,9 +65,8 @@ class AccountDeletedReportRebuildConsumerTest {
         .when(snapshotCommands)
         .rebuildMonth(userId, month1);
 
-    consumer.onAccountDeleted(event);
-
-    verify(snapshotCommands).rebuildMonth(userId, month1);
-    verify(snapshotCommands).rebuildMonth(userId, month2);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> consumer.onAccountDeleted(event))
+        .isInstanceOf(RuntimeException.class)
+        .hasMessage("Simulated DB error");
   }
 }

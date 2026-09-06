@@ -12,4 +12,29 @@ public record DeleteAccountWithPolicyCommand(
     String confirmationAccountName,
     UUID backupJobId,
     Boolean backupAcknowledged,
-    Boolean backupSkipped) {}
+    Boolean backupSkipped,
+    UUID operationId) {
+  /** Accepts legacy callers that do not yet supply a recovery operation ID. */
+  public DeleteAccountWithPolicyCommand(
+      UUID userId,
+      UUID accountId,
+      String idempotencyKey,
+      String transferPolicy,
+      String previewRevision,
+      String confirmationAccountName,
+      UUID backupJobId,
+      Boolean backupAcknowledged,
+      Boolean backupSkipped) {
+    this(
+        userId,
+        accountId,
+        idempotencyKey,
+        transferPolicy,
+        previewRevision,
+        confirmationAccountName,
+        backupJobId,
+        backupAcknowledged,
+        backupSkipped,
+        null);
+  }
+}

@@ -193,6 +193,14 @@ public class GlobalExceptionHandler {
     return handleConflict(ex, null);
   }
 
+  /** A stale ledger write must be retried from freshly loaded account and transaction state. */
+  @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+  public ResponseEntity<ApiErrorResponse> handleConcurrentLedgerWrite(
+      org.springframework.dao.OptimisticLockingFailureException ex, HttpServletRequest request) {
+    return handleConflict(
+        new ConflictException("Ledger data changed. Reload before retrying."), request);
+  }
+
   @ExceptionHandler(ConflictException.class)
   public ResponseEntity<ApiErrorResponse> handleConflict(
       ConflictException ex, HttpServletRequest request) {

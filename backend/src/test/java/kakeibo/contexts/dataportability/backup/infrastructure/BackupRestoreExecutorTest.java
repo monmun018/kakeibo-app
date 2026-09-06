@@ -149,6 +149,7 @@ class BackupRestoreExecutorTest {
         org.mockito.ArgumentCaptor.forClass(TransactionEntity.class);
     verify(transactionRepo).save(txnCaptor.capture());
     assertThat(txnCaptor.getValue().getUpdatedAt()).isNotNull();
+    assertThat(txnCaptor.getValue().getOriginKind()).isEqualTo("regular");
     verify(budgetRepo, atLeastOnce()).save(any(BudgetEntity.class));
   }
 
@@ -606,6 +607,7 @@ class BackupRestoreExecutorTest {
         org.mockito.ArgumentCaptor.forClass(TransactionEntity.class);
     verify(transactionRepo).save(txnCaptor.capture());
     assertThat(txnCaptor.getValue().getUpdatedAt()).isNotNull();
+    assertThat(txnCaptor.getValue().getOriginKind()).isEqualTo("regular");
   }
 
   @Test

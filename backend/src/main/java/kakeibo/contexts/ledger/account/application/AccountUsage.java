@@ -15,6 +15,11 @@ public interface AccountUsage {
   long purgeSoftDeletedTransactions(UUID userId, UUID accountId);
 
   /**
+   * Finds original source namespaces retained by converted records, including soft-deleted rows.
+   */
+  Set<UUID> findOriginAccountIds(UUID userId, UUID accountId);
+
+  /**
    * Finds the counterpart account IDs involved in active transfers with the targeted account.
    *
    * @param userId owner of the account

@@ -170,7 +170,7 @@ Thêm `account_deletion_operations`: `id`, `user_id`, `account_id` (UUID không 
 - Ghi result cùng transaction DB với thay đổi ledger; thất bại rollback cả result. Không lưu toàn bộ giao dịch/ghi chú bị xoá vào bảng này như một backup ngầm.
 - Preview trả revision đại diện toàn bộ tập dữ liệu ảnh hưởng: account A, giao dịch active/deleted chạm A, ví đối ứng và số dư, cấu hình/import phụ thuộc. Revision phải phát hiện insert mới, edit, delete, rename và archive; không chỉ dựa vào count hoặc timestamp của A.
 - Có thể dùng digest dữ liệu chuẩn hoá hoặc version được duy trì đầy đủ. AGY chọn cách làm, nhưng phải có test phantom insert và cạnh tranh. Revision gắn user/account/policy, do server tạo và kiểm tra.
-- Export job/manifest bổ sung snapshot revision cho tập dữ liệu liên quan A nếu được tạo từ flow xoá. Khi backup đọc phải dùng snapshot DB nhất quán cho toàn bộ payload; không chỉ thêm timestamp bắt đầu vào các query độc lập.
+- Backup dùng snapshot DB nhất quán (`REPEATABLE_READ`) cho toàn bộ payload. Khi xoá, backend đọc ZIP đã tạo và so dữ liệu ví A cùng giao dịch liên quan với dữ liệu hiện tại; không chỉ so timestamp hoặc tin checkbox/job ID của client.
 - Không bắt file backup thay đổi khi một ví hoàn toàn không liên quan thay đổi. Khi số dư B đổi nhưng transfer chạm A không đổi, vẫn tải lại preview để xác nhận số dư mới; backup chỉ phải tạo lại nếu dữ liệu trong phạm vi sẽ mất/chuyển đổi không còn khớp.
 
 ### 5.4. FK, import và file nguồn
@@ -223,7 +223,7 @@ Một thao tác xoá chạy trong **một DB transaction**:
 3. Kiểm tra policy, tên xác nhận, snapshot backup/phạm vi/TTL khi người dùng chọn backup. Conflict không tạo side effect và yêu cầu preview lại.
 4. Chuyển đổi transfer hoặc xoá qua logic domain để ghi đúng balance/report/budget effects. Purge record đã soft-delete không đảo số dư lần nữa.
 5. Gỡ phụ thuộc, ghi outbox và cleanup intent; purge transaction cần mất rồi xoá A; ghi kết quả operation.
-6. Commit; xử lý file/report bất đồng bộ có retry và chống lặp. Không gọi export hay chờ tải file trong transaction này.
+6. Rebuild snapshot báo cáo trong transaction trước commit; lỗi rebuild rollback toàn bộ thao tác. Sau commit, xử lý file nguồn qua cleanup intent có retry và chống lặp. Không tạo export hoặc chờ người dùng tải file trong transaction này.
 
 404 cho ví/operation không thuộc user hoặc không tồn tại; 409 cho revision cũ, ví archived khi ghi, policy xung đột hoặc idempotency khác nội dung; lỗi export hiển thị tại bước backup. Không trả số liệu ví người khác. Tên/mã lỗi chi tiết do AGY thống nhất với error contract/i18n hiện có.
 
@@ -260,8 +260,19 @@ Một thao tác xoá chạy trong **một DB transaction**:
 | Thay đổi dữ liệu/insert transfer trong lúc preview/export/delete | Snapshot cũ bị từ chối hoặc lệnh ghi bị chặn; không có transfer mồ côi |
 | Hai ví cùng bị xoá đồng thời | Không deadlock vô hạn, không mất cập nhật; một thao tác retry/conflict có kiểm soát |
 | Lỗi DB giữa quy trình | Rollback ledger, số dư, operation và outbox; chưa dọn file |
-| Cleanup/report consumer lỗi hoặc nhận lặp | Retry an toàn; ledger không chạy lại; trạng thái cập nhật đúng |
+| Cleanup consumer lỗi hoặc nhận lặp; report rebuild lỗi | Cleanup retry an toàn; report lỗi rollback thao tác xoá, không commit báo cáo cũ |
 | User khác gọi preview/delete/export/operation | Không đọc hoặc thay đổi dữ liệu của chủ ví |
 | Bàn phím/mobile, dialog load/save lỗi | Focus/nút hoạt động; inline error gắn đúng vùng; success dùng notification |
 
-Khi AGY triển khai: thêm regression tests trước mutation fixes; backend integration test với PostgreSQL cho FK/locking/rollback và event; frontend Vitest cho flow/guards. Chạy `./gradlew spotlessCheck`, `./gradlew test`, `npm run lint`, `npm test` và build phù hợp thay đổi; có ảnh UI trong PR. Các kiểm thử runtime này chưa được thực hiện bởi branch chỉ chứa thiết kế.
+Khi AGY triển khai: thêm regression tests trước mutation fixes; backend integration test với PostgreSQL cho FK/locking/rollback và event; frontend Vitest cho flow/guards. Chạy `./gradlew spotlessCheck`, `./gradlew test`, `npm run lint`, `npm test` và build phù hợp thay đổi; có ảnh UI trong PR. Kết quả kiểm thử của bản triển khai được ghi trong PR #132.
+
+
+## 9. Quyết định sau code review PR #132 (2026-09-06)
+
+- **Archive và lịch sử:** giao dịch của ví archived vẫn hiện trong list/calendar và vẫn tính báo cáo lịch sử. Bộ lọc ví giữ ví archived; picker tạo giao dịch chỉ dùng ví active. Tab active/archived/all trên trang quản lý ví không tự lọc mất lịch sử giao dịch.
+- **Concurrency:** V42 thêm optimistic version cho account/transaction cùng constraint origin. Xoá khoá các ví liên quan theo UUID; ghi từ snapshot cũ bị rollback/conflict. Preview bao gồm trạng thái ví đối ứng, giao dịch và dependency, kể cả thay đổi không tăng số lượng.
+- **Backup:** kiểm tra owner, format, scope, status, TTL và nội dung snapshot ZIP. Nội dung gồm sổ giao dịch đang tồn tại, không gồm tệp nguồn/đính kèm hoặc record đã soft-delete. UI chỉ cho xác nhận sau khi bắt đầu tải thành công; người dùng tự xác nhận tệp đã lưu hoặc chủ động bỏ qua.
+- **Retry:** giữ nguyên operation ID, idempotency key và payload khi kết quả chưa rõ; tra receipt trước khi gửi lại. Receipt chỉ được insert; UUID trùng không được ghi đè dữ liệu hoặc chủ sở hữu.
+- **Transfer:** note/ngày/số tiền có thể sửa qua domain nhưng phải giữ origin; không cho chuyển ví, loại, category hoặc currency. UI hiện tại giữ chế độ chỉ đọc cho record chuyển đổi. List/calendar vẫn hiển thị record, tổng thu/chi và ngân sách loại origin chuyển đổi.
+- **Reporting và cleanup:** rebuild snapshot trong transaction, lỗi thì rollback. Bulk deletion ghi đủ budget/deletion events trước purge. Mail candidate chuyển sang trạng thái phục hồi trước khi FK bị gỡ; file nguồn còn tham chiếu được giữ và namespace nguồn được lên lịch dọn lại khi ví còn lại bị xoá.
+- **Vận hành:** V41 và V42 phải đi cùng phiên bản ứng dụng này. Rebuild đồng bộ làm tăng thời gian xoá ví có lịch sử nhiều tháng. Revert code không phục hồi dữ liệu đã xoá; phiên bản cũ chưa hiểu origin có thể tính sai báo cáo, nên không rollback ứng dụng độc lập sau khi đã sử dụng preserve transfer.

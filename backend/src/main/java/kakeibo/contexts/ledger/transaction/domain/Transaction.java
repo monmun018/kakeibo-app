@@ -155,7 +155,7 @@ public final class Transaction {
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
     this.deletedAt = deletedAt;
-    this.originKind = originKind;
+    this.originKind = originKind == null ? "regular" : originKind;
     this.originAccountId = originAccountId;
     this.originAccountName = originAccountName;
     this.originTransferDirection = originTransferDirection;
@@ -456,6 +456,15 @@ public final class Transaction {
     if (deletedAt != null) {
       throw new IllegalStateException("Deleted transaction cannot be updated");
     }
+    if ("account_deletion_transfer".equals(originKind)
+        && (!Objects.equals(accountId, nextAccountId)
+            || nextToAccountId != null
+            || nextCategoryId != null
+            || nextType != type
+            || (nextCurrency != null && nextCurrency != money.currency()))) {
+      throw new IllegalArgumentException(
+          "Converted transfer account, type and category are immutable");
+    }
     validateUpdateType(nextType);
     Money nextMoney =
         requirePositive(
@@ -487,7 +496,13 @@ public final class Transaction {
         idempotencyKey,
         createdAt,
         requireNow(now),
-        null);
+        null,
+        originKind,
+        originAccountId,
+        originAccountName,
+        originTransferDirection,
+        originOperationId,
+        originConvertedAt);
   }
 
   /** Creates a copy of transaction with updated counterparty name. */
@@ -508,7 +523,13 @@ public final class Transaction {
         idempotencyKey,
         createdAt,
         updatedAt,
-        deletedAt);
+        deletedAt,
+        originKind,
+        originAccountId,
+        originAccountName,
+        originTransferDirection,
+        originOperationId,
+        originConvertedAt);
   }
 
   /** Soft-deletes an active transaction without changing the recorded business facts. */
@@ -533,7 +554,13 @@ public final class Transaction {
         idempotencyKey,
         createdAt,
         deletionTime,
-        deletionTime);
+        deletionTime,
+        originKind,
+        originAccountId,
+        originAccountName,
+        originTransferDirection,
+        originOperationId,
+        originConvertedAt);
   }
 
   /** Calculates the account deltas produced by the current transaction facts. */

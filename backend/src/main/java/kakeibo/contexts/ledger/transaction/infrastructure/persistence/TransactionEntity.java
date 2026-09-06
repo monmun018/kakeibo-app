@@ -23,6 +23,9 @@ import lombok.Setter;
 @Entity
 @Table(name = "transactions")
 public class TransactionEntity {
+  @jakarta.persistence.Version
+  @Column(name = "row_version", nullable = false)
+  private long rowVersion;
 
   @Id private UUID id;
 
@@ -78,7 +81,7 @@ public class TransactionEntity {
   private OffsetDateTime updatedAt;
 
   @Column(name = "origin_kind", length = 64)
-  private String originKind;
+  private String originKind = "regular";
 
   @Column(name = "origin_account_id")
   private UUID originAccountId;
@@ -94,4 +97,9 @@ public class TransactionEntity {
 
   @Column(name = "origin_converted_at")
   private OffsetDateTime originConvertedAt;
+
+  /** Applies the storage default to normal transactions and legacy backup rows. */
+  public void setOriginKind(String originKind) {
+    this.originKind = originKind == null ? "regular" : originKind;
+  }
 }

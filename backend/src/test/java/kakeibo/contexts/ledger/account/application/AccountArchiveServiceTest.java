@@ -137,6 +137,18 @@ class AccountArchiveServiceTest {
     assertThat(allResults).hasSize(2);
   }
 
+  @Test
+  void cannotChangeStartingBalanceOfAnArchivedEmptyWallet() {
+    when(accounts.requireOwned(userId, accountId))
+        .thenReturn(createTestAccount(OffsetDateTime.now()));
+    var command =
+        new AccountCommandService.UpdateAccountCommand(
+            userId, accountId, null, null, null, null, null, new BigDecimal("999"));
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> commandService.update(command))
+        .isInstanceOf(AccountArchivedException.class);
+    verify(accounts, never()).save(any());
+  }
+
   private WalletAccount createTestAccount(OffsetDateTime archivedAt) {
     return new WalletAccount(
         accountId,

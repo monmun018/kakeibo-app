@@ -57,6 +57,25 @@ public record AccountDeletionPreview(
       long softDeletedTransactionsCount,
       OffsetDateTime accountUpdatedAt,
       OffsetDateTime latestTransactionUpdatedAt) {
+    return calculateRevision(
+        accountId,
+        balance,
+        activeTransactionsCount,
+        softDeletedTransactionsCount,
+        accountUpdatedAt,
+        latestTransactionUpdatedAt,
+        null);
+  }
+
+  /** Includes the canonical persisted affected-state fingerprint, not only aggregate counts. */
+  public static String calculateRevision(
+      UUID accountId,
+      BigDecimal balance,
+      long activeTransactionsCount,
+      long softDeletedTransactionsCount,
+      OffsetDateTime accountUpdatedAt,
+      OffsetDateTime latestTransactionUpdatedAt,
+      String stateRevision) {
     long accountEpochMs =
         accountUpdatedAt != null ? accountUpdatedAt.toInstant().toEpochMilli() : 0L;
     long txnEpochMs =
@@ -75,7 +94,8 @@ public record AccountDeletionPreview(
             + "|"
             + accountEpochMs
             + "|"
-            + txnEpochMs;
+            + txnEpochMs
+            + (stateRevision == null ? "" : "|" + stateRevision);
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       byte[] hash = digest.digest(raw.getBytes(StandardCharsets.UTF_8));

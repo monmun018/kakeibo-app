@@ -45,6 +45,7 @@ public class AccountCommandService {
   private final ApplicationEventPublisher events;
   private final AccountDeletionFactsProvider deletionFacts;
   private final AccountDeletionOperationRepository deletionOperations;
+  private final AccountDeletionBackupVerifier backupVerifier;
 
   /** Creates the account mutation boundary with default cleanup coordination. */
   public AccountCommandService(
@@ -81,6 +82,33 @@ public class AccountCommandService {
       ApplicationEventPublisher events,
       AccountDeletionFactsProvider deletionFacts,
       AccountDeletionOperationRepository deletionOperations) {
+    this(
+        users,
+        accounts,
+        accountUsage,
+        transactionCommands,
+        transactionQueries,
+        sourceCleanups,
+        events,
+        deletionFacts,
+        deletionOperations,
+        null);
+  }
+
+  /** Wires safe deletion to the backup ownership and snapshot verification boundary. */
+  @org.springframework.beans.factory.annotation.Autowired
+  public AccountCommandService(
+      IdentityUserDirectory users,
+      AccountRepository accounts,
+      AccountUsage accountUsage,
+      TransactionCommands transactionCommands,
+      TransactionQueryRepository transactionQueries,
+      AccountSourceCleanupRepository sourceCleanups,
+      ApplicationEventPublisher events,
+      AccountDeletionFactsProvider deletionFacts,
+      AccountDeletionOperationRepository deletionOperations,
+      AccountDeletionBackupVerifier backupVerifier) {
+    this.backupVerifier = backupVerifier;
     this.users = users;
     this.accounts = accounts;
     this.accountUsage = accountUsage;
@@ -125,6 +153,9 @@ public class AccountCommandService {
   @Transactional
   public WalletAccount update(UpdateAccountCommand command) {
     WalletAccount current = accounts.requireOwned(command.userId(), command.accountId());
+    if (current.isArchived() && command.startingBalance() != null) {
+      throw new AccountArchivedException(current.id());
+    }
     Currency requestedCurrency =
         command.currency() != null ? command.currency() : current.currency();
     AccountType requestedType = command.type() != null ? command.type() : current.type();
@@ -227,6 +258,11 @@ public class AccountCommandService {
   /** Deletes an owned account only when no active transactions remain. */
   @Transactional
   public void delete(DeleteAccountCommand command) {
+    Set<UUID> sourceNamespaces =
+        accountUsage.findOriginAccountIds(command.userId(), command.accountId());
+    events.publishEvent(
+        new AccountTransactionsPurging(
+            command.userId(), command.accountId(), false, false, OffsetDateTime.now()));
     // Step 1: Purge soft-deleted transactions before active transaction check
     accountUsage.purgeSoftDeletedTransactions(command.userId(), command.accountId());
 
@@ -244,6 +280,7 @@ public class AccountCommandService {
     // sessions)
     accounts.deleteOwned(command.userId(), command.accountId());
 
+    scheduleRetainedSourceCleanup(command.userId(), command.accountId(), sourceNamespaces);
     // Step 5: Publish event for durable post-commit cleanup of raw source documents
     events.publishEvent(
         new AccountSourceCleanupRequested(cleanup.id(), command.userId(), command.accountId()));
@@ -260,6 +297,12 @@ public class AccountCommandService {
   @Transactional
   public AccountDeletionOperationResult deleteAccountWithPolicy(
       DeleteAccountWithPolicyCommand command) {
+    if (command.idempotencyKey() == null
+        || command.idempotencyKey().isBlank()
+        || command.idempotencyKey().trim().length() > 128) {
+      throw new IllegalArgumentException(
+          "A nonempty idempotency key of at most 128 characters is required");
+    }
     // Step 1: Compute request hash and check idempotency before requiring account existence
     String requestHash = computeRequestHash(command);
     if (command.idempotencyKey() != null && !command.idempotencyKey().isBlank()) {
@@ -289,7 +332,7 @@ public class AccountCommandService {
     // Step 3: Require owned account and verify confirmation name
     WalletAccount target = accounts.requireOwned(command.userId(), command.accountId());
     if (command.confirmationAccountName() == null
-        || !command.confirmationAccountName().trim().equalsIgnoreCase(target.name().trim())) {
+        || !command.confirmationAccountName().trim().equals(target.name().trim())) {
       throw new IllegalArgumentException(
           "Confirmation account name does not match target account name");
     }
@@ -303,7 +346,8 @@ public class AccountCommandService {
             freshFacts.activeTransactionsCount(),
             freshFacts.softDeletedTransactionsCount(),
             target.updatedAt(),
-            freshFacts.latestTransactionUpdatedAt());
+            freshFacts.latestTransactionUpdatedAt(),
+            freshFacts.stateRevision());
     if (command.previewRevision() == null || !command.previewRevision().equals(freshRevision)) {
       throw new ConflictException(
           "PREVIEW_REVISION_MISMATCH: Account data changed since preview was generated. Please refresh preview.");
@@ -322,12 +366,36 @@ public class AccountCommandService {
       policy = "NONE";
     }
 
+    // Validate the explicit backup decision before any destructive work.
+    boolean acknowledged = Boolean.TRUE.equals(command.backupAcknowledged());
+    boolean skipped = Boolean.TRUE.equals(command.backupSkipped());
+    if (acknowledged == skipped || (skipped && command.backupJobId() != null)) {
+      throw new IllegalArgumentException(
+          "Choose exactly one backup acknowledgement or skip decision");
+    }
+    if (acknowledged) {
+      if (command.backupJobId() == null || backupVerifier == null) {
+        throw new IllegalArgumentException("A completed backup job is required");
+      }
+      backupVerifier.requireUsableBackup(
+          command.userId(), target.id(), command.backupJobId(), OffsetDateTime.now());
+    }
+
+    Set<UUID> sourceNamespaces = accountUsage.findOriginAccountIds(command.userId(), target.id());
+    events.publishEvent(
+        new AccountTransactionsPurging(
+            command.userId(),
+            target.id(),
+            true,
+            "DELETE_RELATED".equals(policy),
+            OffsetDateTime.now()));
     // Step 6: Purge soft-deleted transactions of the target account (without balance reversal)
     long purgedSoftDeletedCount =
         accountUsage.purgeSoftDeletedTransactions(command.userId(), target.id());
 
     // Step 7: Process active transfers under chosen policy and purge direct transactions
-    UUID operationId = UuidCreator.getTimeOrderedEpoch();
+    UUID operationId =
+        command.operationId() != null ? command.operationId() : UuidCreator.getTimeOrderedEpoch();
     OffsetDateTime now = OffsetDateTime.now();
     var outcome =
         accountUsage.processSafeDeletionTransactions(
@@ -371,7 +439,8 @@ public class AccountCommandService {
         backupSkipAt,
         result);
 
-    // Step 11: Publish async cleanup and report rebuild events
+    scheduleRetainedSourceCleanup(command.userId(), target.id(), sourceNamespaces);
+    // Step 11: Publish post-commit source cleanup and transactional report rebuild events
     events.publishEvent(
         new AccountSourceCleanupRequested(cleanup.id(), command.userId(), target.id()));
     events.publishEvent(
@@ -401,7 +470,8 @@ public class AccountCommandService {
             + "|"
             + command.backupAcknowledged()
             + "|"
-            + command.backupSkipped();
+            + command.backupSkipped()
+            + (command.operationId() == null ? "" : "|" + command.operationId());
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       byte[] hash = digest.digest(raw.getBytes(StandardCharsets.UTF_8));
@@ -539,6 +609,19 @@ public class AccountCommandService {
 
   /** Identifies an owned account to unarchive. */
   public record UnarchiveAccountCommand(UUID userId, UUID accountId) {}
+
+  /**
+   * Requeues namespaces retained by an earlier deletion once their surviving records are purged.
+   */
+  private void scheduleRetainedSourceCleanup(
+      UUID userId, UUID targetId, Set<UUID> sourceNamespaces) {
+    for (UUID sourceAccountId : sourceNamespaces) {
+      if (targetId.equals(sourceAccountId)) continue;
+      AccountSourceCleanup cleanup = AccountSourceCleanup.pending(userId, sourceAccountId);
+      sourceCleanups.save(cleanup);
+      events.publishEvent(new AccountSourceCleanupRequested(cleanup.id(), userId, sourceAccountId));
+    }
+  }
 
   /** Identifies an owned account to delete. */
   public record DeleteAccountCommand(UUID userId, UUID accountId) {}

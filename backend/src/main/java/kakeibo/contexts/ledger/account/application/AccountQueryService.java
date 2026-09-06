@@ -38,6 +38,7 @@ public class AccountQueryService {
   }
 
   /** Creates the account query boundary with all query ports. */
+  @org.springframework.beans.factory.annotation.Autowired
   public AccountQueryService(
       AccountRepository accounts,
       AccountDeletionFactsProvider deletionFacts,
@@ -141,7 +142,8 @@ public class AccountQueryService {
             facts.activeTransactionsCount(),
             facts.softDeletedTransactionsCount(),
             target.updatedAt(),
-            facts.latestTransactionUpdatedAt());
+            facts.latestTransactionUpdatedAt(),
+            facts.stateRevision());
 
     // Step 6: Assemble preview projection (blockers list is empty if account exists and is owned)
     List<String> blockers = List.of();

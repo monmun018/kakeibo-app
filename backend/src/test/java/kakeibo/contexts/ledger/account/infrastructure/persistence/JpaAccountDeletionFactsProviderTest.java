@@ -24,13 +24,15 @@ class JpaAccountDeletionFactsProviderTest {
     Query transferQuery = mock(Query.class);
     Query rulesQuery = mock(Query.class);
     Query csvQuery = mock(Query.class);
+    Query revisionQuery = mock(Query.class);
+    when(revisionQuery.getSingleResult()).thenReturn("state-revision");
 
     UUID userId = UUID.randomUUID();
     UUID accountId = UUID.randomUUID();
     UUID counterpartId = UUID.randomUUID();
 
     when(em.createNativeQuery(anyString()))
-        .thenReturn(countsQuery, transferQuery, rulesQuery, csvQuery);
+        .thenReturn(countsQuery, transferQuery, rulesQuery, csvQuery, revisionQuery);
 
     when(countsQuery.setParameter("userId", userId)).thenReturn(countsQuery);
     when(countsQuery.setParameter("accountId", accountId)).thenReturn(countsQuery);
@@ -79,12 +81,14 @@ class JpaAccountDeletionFactsProviderTest {
     Query transferQuery = mock(Query.class);
     Query rulesQuery = mock(Query.class);
     Query csvQuery = mock(Query.class);
+    Query revisionQuery = mock(Query.class);
+    when(revisionQuery.getSingleResult()).thenReturn("state-revision");
 
     UUID userId = UUID.randomUUID();
     UUID accountId = UUID.randomUUID();
 
     when(em.createNativeQuery(anyString()))
-        .thenReturn(countsQuery, transferQuery, rulesQuery, csvQuery);
+        .thenReturn(countsQuery, transferQuery, rulesQuery, csvQuery, revisionQuery);
 
     when(countsQuery.setParameter("userId", userId)).thenReturn(countsQuery);
     when(countsQuery.setParameter("accountId", accountId)).thenReturn(countsQuery);

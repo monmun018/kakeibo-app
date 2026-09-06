@@ -22,6 +22,9 @@ import org.hibernate.annotations.UuidGenerator;
 @Entity
 @Table(name = "accounts")
 public class AccountEntity {
+  @jakarta.persistence.Version
+  @Column(name = "row_version", nullable = false)
+  private long rowVersion;
 
   @Id
   @UuidGenerator(style = UuidGenerator.Style.VERSION_7)

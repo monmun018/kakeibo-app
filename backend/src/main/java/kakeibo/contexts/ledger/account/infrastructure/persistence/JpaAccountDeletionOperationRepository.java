@@ -1,13 +1,13 @@
 package kakeibo.contexts.ledger.account.infrastructure.persistence;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.application.AccountDeletionOperationRepository;
 import kakeibo.contexts.ledger.account.application.AccountDeletionOperationResult;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /** JPA implementation of the account deletion operation persistence port. */
 @Component
@@ -71,7 +71,7 @@ public class JpaAccountDeletionOperationRepository implements AccountDeletionOpe
     entity.setBackupSkippedAt(backupSkippedAt);
     try {
       entity.setCountsJson(objectMapper.writeValueAsString(result));
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException("Failed to serialize deletion operation result to JSON", e);
     }
     entity.setCompletedAt(result.completedAt());
@@ -81,7 +81,7 @@ public class JpaAccountDeletionOperationRepository implements AccountDeletionOpe
   private AccountDeletionOperationResult toResult(AccountDeletionOperationEntity entity) {
     try {
       return objectMapper.readValue(entity.getCountsJson(), AccountDeletionOperationResult.class);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException(
           "Failed to deserialize deletion operation result from JSON", e);
     }

@@ -48,6 +48,7 @@ class AccountSafeDeletionTest {
   @Mock private ApplicationEventPublisher events;
   @Mock private AccountDeletionFactsProvider deletionFacts;
   @Mock private AccountDeletionOperationRepository deletionOperations;
+  @Mock private AccountDeletionBackupVerifier backupVerifier;
 
   private AccountCommandService commandService;
   private AccountQueryService queryService;
@@ -69,9 +70,68 @@ class AccountSafeDeletionTest {
             sourceCleanups,
             events,
             deletionFacts,
-            deletionOperations);
+            deletionOperations,
+            backupVerifier);
 
     queryService = new AccountQueryService(accounts, deletionFacts, deletionOperations);
+  }
+
+  @Test
+  void deletionRequiresAnExplicitBackupDecisionBeforePurging() {
+    WalletAccount target = wallet(targetAccountId, "Main Wallet", new BigDecimal("500000"), now);
+    when(accounts.requireOwned(userId, targetAccountId)).thenReturn(target);
+    AccountDeletionFacts facts =
+        new AccountDeletionFacts(targetAccountId, 0, 0, 0, 0, 0, 0, List.of(), now);
+    when(deletionFacts.getFacts(userId, targetAccountId)).thenReturn(facts);
+    String revision = queryService.getDeletionPreview(userId, targetAccountId).previewRevision();
+    var command =
+        new DeleteAccountWithPolicyCommand(
+            userId,
+            targetAccountId,
+            "backup-choice",
+            "NONE",
+            revision,
+            "Main Wallet",
+            null,
+            false,
+            false);
+    assertThatThrownBy(() -> commandService.deleteAccountWithPolicy(command))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("backup");
+    verify(accountUsage, never()).purgeSoftDeletedTransactions(any(), any());
+    verify(accounts, never()).deleteOwned(any(), any());
+  }
+
+  @Test
+  void deletingSurvivingWalletRequeuesTheOriginalSourceNamespace() {
+    UUID originalWalletId = UUID.randomUUID();
+    WalletAccount target = wallet(targetAccountId, "Main Wallet", new BigDecimal("500000"), now);
+    when(accounts.requireOwned(userId, targetAccountId)).thenReturn(target);
+    when(deletionFacts.getFacts(userId, targetAccountId))
+        .thenReturn(new AccountDeletionFacts(targetAccountId, 1, 0, 0, 0, 0, 0, List.of(), now));
+    when(accountUsage.findOriginAccountIds(userId, targetAccountId))
+        .thenReturn(Set.of(originalWalletId));
+    when(accountUsage.processSafeDeletionTransactions(any(), any(), any(), any(), any(), any()))
+        .thenReturn(new AccountUsage.SafeDeletionTransactionOutcome(0, 0, 1, List.of(), Set.of()));
+    String revision = queryService.getDeletionPreview(userId, targetAccountId).previewRevision();
+    commandService.deleteAccountWithPolicy(
+        new DeleteAccountWithPolicyCommand(
+            userId,
+            targetAccountId,
+            "cleanup-original",
+            "NONE",
+            revision,
+            "Main Wallet",
+            null,
+            false,
+            true));
+    verify(sourceCleanups).save(argThat(cleanup -> originalWalletId.equals(cleanup.accountId())));
+    verify(events)
+        .publishEvent(
+            argThat(
+                (Object event) ->
+                    event instanceof AccountCommandService.AccountSourceCleanupRequested request
+                        && originalWalletId.equals(request.accountId())));
   }
 
   @Test
