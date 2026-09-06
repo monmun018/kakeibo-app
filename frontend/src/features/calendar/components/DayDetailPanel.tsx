@@ -23,6 +23,9 @@ export type DayDetailItem = {
   txnDate: string;
   note?: string;
   postingStatus?: string;
+  originKind?: string;
+  originAccountName?: string;
+  originTransferDirection?: string;
 };
 
 type DayDetailPanelProps = {
@@ -77,7 +80,7 @@ function buildCurrencySummaries(items: DayDetailItem[], fallbackCurrency?: strin
   for (const item of items) {
     const itemCurrency = item.currency || fallbackCurrency || "VND";
     const existing = map.get(itemCurrency);
-    if (item.type === "transfer") continue;
+    if (item.type === "transfer" || item.originKind === "account_deletion_transfer") continue;
     const absAmount = Math.abs(item.amount);
     if (existing) {
       if (item.type === "income") existing.income += absAmount;

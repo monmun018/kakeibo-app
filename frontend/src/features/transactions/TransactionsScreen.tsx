@@ -38,6 +38,7 @@ import { type AccountOption, useAccounts } from "../accounts";
 import { type CategoryOption, useCategories } from "../categories";
 import { updateTransactionWithSourceUnlock } from "./source-unlock";
 import { TransactionSourceBadge } from "./components/TransactionSourceBadge";
+import { ConvertedTransferBadge } from "./components/ConvertedTransferBadge";
 import {
   useCreateTransactionMutation,
   useDeleteTransactionMutation,
@@ -1191,6 +1192,17 @@ export function TransactionsScreen() {
                       pending: t("transactions.review.statusPending") || "Pending",
                     });
 
+                    const isConvertedTransfer = txn.originKind === "account_deletion_transfer";
+                    const originDirectionText = isConvertedTransfer
+                      ? txn.originTransferDirection === "in"
+                        ? t("transactions.convertedTransfer.fromDeletedWallet", {
+                            name: txn.originAccountName || "—",
+                          })
+                        : t("transactions.convertedTransfer.toDeletedWallet", {
+                            name: txn.originAccountName || "—",
+                          })
+                      : null;
+
                     const subtitle =
                       txn.type === "transfer"
                         ? (title === transferDirection
@@ -1199,9 +1211,13 @@ export function TransactionsScreen() {
                           )
                             .filter(Boolean)
                             .join(" · ")
-                        : [categoryName(txn.categoryId), accountName(txn.accountId), postingStatusLabel]
-                            .filter(Boolean)
-                            .join(" · ");
+                        : isConvertedTransfer
+                          ? [originDirectionText, accountName(txn.accountId), postingStatusLabel]
+                              .filter(Boolean)
+                              .join(" · ")
+                          : [categoryName(txn.categoryId), accountName(txn.accountId), postingStatusLabel]
+                              .filter(Boolean)
+                              .join(" · ");
 
                     const amountPrefix = txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
                     const TypeIcon = getTransactionTypeIcon(txn.type);
@@ -1218,7 +1234,16 @@ export function TransactionsScreen() {
                         tone={txn.type}
                         leading={<TypeIcon className="h-5 w-5" strokeWidth={2.25} />}
                         title={title}
-                        badge={<TransactionSourceBadge source={txn.source} />}
+                        badge={
+                          <div className="inline-flex items-center gap-1.5">
+                            <TransactionSourceBadge source={txn.source} />
+                            <ConvertedTransferBadge
+                              originKind={txn.originKind}
+                              originTransferDirection={txn.originTransferDirection}
+                              originAccountName={txn.originAccountName}
+                            />
+                          </div>
+                        }
                         subtitle={subtitle}
                         amount={formattedSignedAmount}
                         amountMeta={txn.txnDate ? parseDateKey(txn.txnDate).toLocaleDateString(defaultLocale) : "—"}
@@ -1559,11 +1584,13 @@ export function TransactionsScreen() {
                         required
                       >
                         <option value="">Select account</option>
-                        {accounts.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
-                          </option>
-                        ))}
+                        {accounts
+                          .filter((a) => !a.archivedAt || a.id === form.accountId)
+                          .map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name}
+                            </option>
+                          ))}
                       </select>
                     </label>
 
@@ -1579,7 +1606,7 @@ export function TransactionsScreen() {
                         >
                           <option value="">{t("transactions.modal.toAccountPlaceholder")}</option>
                           {accounts
-                            .filter((a) => a.id !== form.accountId)
+                            .filter((a) => a.id !== form.accountId && (!a.archivedAt || a.id === form.toAccountId))
                             .map((a) => (
                               <option key={a.id} value={a.id}>
                                 {a.name}

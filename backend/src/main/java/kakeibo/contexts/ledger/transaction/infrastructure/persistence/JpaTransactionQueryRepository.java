@@ -173,6 +173,12 @@ public final class JpaTransactionQueryRepository implements TransactionQueryRepo
         entity.getPostingStatus(),
         entity.getCreatedAt(),
         entity.getUpdatedAt(),
-        sourceSummary);
+        sourceSummary,
+        entity.getOriginKind(),
+        entity.getOriginAccountId(),
+        entity.getOriginAccountName(),
+        entity.getOriginTransferDirection(),
+        entity.getOriginOperationId(),
+        entity.getOriginConvertedAt());
   }
 }

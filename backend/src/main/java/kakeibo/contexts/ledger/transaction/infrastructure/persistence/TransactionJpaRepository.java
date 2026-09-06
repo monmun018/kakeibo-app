@@ -3,6 +3,7 @@ package kakeibo.contexts.ledger.transaction.infrastructure.persistence;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -120,27 +121,66 @@ public interface TransactionJpaRepository extends JpaRepository<TransactionEntit
       @Param("categoryId") UUID categoryId,
       @Param("type") String type);
 
-  @Modifying
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(
       """
-                        delete from TransactionEntity t
-                        where t.userId = :userId
-                          and t.deletedAt is not null
-                          and (t.account.id = :accountId or t.toAccount.id = :accountId)
-                        """)
+      delete from TransactionEntity t
+      where t.userId = :userId
+        and t.deletedAt is not null
+        and (t.account.id = :accountId or t.toAccount.id = :accountId)
+      """)
   long deleteSoftDeletedByUserIdAndAccountId(
       @Param("userId") UUID userId, @Param("accountId") UUID accountId);
 
-  @Modifying
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(
       """
-                        delete from TransactionEntity t
-                        where t.userId = :userId
-                          and t.deletedAt is not null
-                          and t.category.id = :categoryId
-                        """)
+      delete from TransactionEntity t
+      where t.userId = :userId
+        and t.deletedAt is not null
+        and t.category.id = :categoryId
+      """)
   long deleteSoftDeletedByUserIdAndCategoryId(
       @Param("userId") UUID userId, @Param("categoryId") UUID categoryId);
+
+  @Query(
+      """
+      select t from TransactionEntity t
+      where t.userId = :userId
+        and t.deletedAt is null
+        and t.type = 'transfer'
+        and (t.account.id = :accountId or t.toAccount.id = :accountId)
+      """)
+  List<TransactionEntity> findActiveTransfersByAccountId(
+      @Param("userId") UUID userId, @Param("accountId") UUID accountId);
+
+  @Query(
+      """
+      select t from TransactionEntity t
+      where t.userId = :userId
+        and (t.account.id = :accountId or t.toAccount.id = :accountId)
+      """)
+  List<TransactionEntity> findByUserIdAndAccountId(
+      @Param("userId") UUID userId, @Param("accountId") UUID accountId);
+
+  @Query(
+      """
+      select distinct t.originAccountId from TransactionEntity t
+      where t.userId = :userId
+        and (t.account.id = :accountId or t.toAccount.id = :accountId)
+        and t.originAccountId is not null
+      """)
+  Set<UUID> findOriginAccountIds(@Param("userId") UUID userId, @Param("accountId") UUID accountId);
+
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query(
+      """
+      delete from TransactionEntity t
+      where t.userId = :userId
+        and (t.account.id = :accountId or t.toAccount.id = :accountId)
+      """)
+  long deleteAllByUserIdAndAccountId(
+      @Param("userId") UUID userId, @Param("accountId") UUID accountId);
 
   /** Removes all transactions belonging to a user. */
   long deleteByUserId(UUID userId);

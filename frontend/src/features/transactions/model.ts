@@ -20,6 +20,11 @@ export type Transaction = {
   note?: string;
   postingStatus?: string;
   source?: TransactionSourceSummary | null;
+  originKind?: string | null;
+  originAccountId?: string | null;
+  originAccountName?: string | null;
+  originTransferDirection?: string | null;
+  originConvertedAt?: string | null;
 };
 
 export type TransactionPage = {

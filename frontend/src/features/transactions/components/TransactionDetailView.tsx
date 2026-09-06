@@ -9,6 +9,7 @@ import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { cn } from "../../../lib/cn";
 import type { Transaction, TransactionType } from "../model";
 import { TransactionSourceBadge } from "./TransactionSourceBadge";
+import { ConvertedTransferBadge } from "./ConvertedTransferBadge";
 
 /**
  * Props for {@link TransactionDetailView}.
@@ -281,6 +282,34 @@ export function TransactionDetailView({
             </div>
           ) : null}
 
+          {/* Converted transfer provenance from deleted account (if present) */}
+          {transaction.originKind === "account_deletion_transfer" ? (
+            <div className="flex flex-col gap-1.5 px-4 py-3.5 bg-[var(--color-surface-muted)]/40">
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-[var(--color-text-muted)]">
+                  {t("transactions.convertedTransfer.detailOrigin") || "Nguồn gốc"}
+                </span>
+                <ConvertedTransferBadge
+                  originKind={transaction.originKind}
+                  originTransferDirection={transaction.originTransferDirection}
+                  originAccountName={transaction.originAccountName}
+                />
+              </div>
+              <p className="text-xs font-medium text-[var(--color-text-strong)]">
+                {transaction.originTransferDirection === "in"
+                  ? t("transactions.convertedTransfer.fromDeletedWallet", {
+                      name: transaction.originAccountName || "—",
+                    })
+                  : t("transactions.convertedTransfer.toDeletedWallet", {
+                      name: transaction.originAccountName || "—",
+                    })}
+              </p>
+              <p className="text-[11px] text-[var(--color-text-muted)] italic">
+                {t("transactions.convertedTransfer.excludedNotice")}
+              </p>
+            </div>
+          ) : null}
+
           {/* Status (if present) */}
           {statusLabel ? (
             <div className="flex items-center justify-between px-4 py-3.5">
@@ -318,7 +347,11 @@ export function TransactionDetailView({
           </button>
         ) : null}
 
-        {onEdit ? (
+        {transaction.originKind === "account_deletion_transfer" ? (
+          <span className="text-xs text-[var(--color-text-muted)] italic">
+            {t("transactions.convertedTransfer.readOnlyNotice")}
+          </span>
+        ) : onEdit ? (
           <button
             type="button"
             onClick={() => onEdit(transaction)}

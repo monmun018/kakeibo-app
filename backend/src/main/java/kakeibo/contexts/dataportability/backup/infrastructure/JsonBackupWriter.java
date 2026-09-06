@@ -31,7 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class JsonBackupWriter {
 
-  private static final String SCHEMA_VERSION = "1.0";
+  private static final String SCHEMA_VERSION = "2.0";
   private static final String APP_VERSION = "2026.08";
 
   private final AccountJpaRepository accountRepo;
@@ -66,7 +66,9 @@ public class JsonBackupWriter {
    * @return the generated BackupManifest metadata
    * @throws IOException if writing ZIP entries fails
    */
-  @org.springframework.transaction.annotation.Transactional(readOnly = true)
+  @org.springframework.transaction.annotation.Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
   public BackupManifest write(UUID userId, OutputStream outputStream) throws IOException {
     OffsetDateTime exportedAt = OffsetDateTime.now();
 
@@ -117,6 +119,30 @@ public class JsonBackupWriter {
     return manifest;
   }
 
+  /** Captures only the wallet and active transactions that deletion will remove or convert. */
+  @org.springframework.transaction.annotation.Transactional(readOnly = true)
+  public DeletionSnapshot deletionSnapshot(UUID userId, UUID accountId) {
+    AccountSnapshot account =
+        accountRepo
+            .findByIdAndUserId(accountId, userId)
+            .map(this::toAccountSnapshot)
+            .orElseThrow(() -> new IllegalArgumentException("Backup account not found"));
+    List<TransactionSnapshot> transactions =
+        transactionRepo.findByUserId(userId).stream()
+            .filter(t -> t.getDeletedAt() == null)
+            .filter(
+                t ->
+                    accountId.equals(t.getAccount().getId())
+                        || (t.getToAccount() != null && accountId.equals(t.getToAccount().getId())))
+            .map(this::toTransactionSnapshot)
+            .sorted(java.util.Comparator.comparing(TransactionSnapshot::id))
+            .toList();
+    return new DeletionSnapshot(account, transactions);
+  }
+
+  /** The subset a pre-deletion backup must preserve, independent of unrelated wallets. */
+  public record DeletionSnapshot(AccountSnapshot account, List<TransactionSnapshot> transactions) {}
+
   private void writeZipJsonEntry(ZipOutputStream zos, String entryName, Object data)
       throws IOException {
     ZipEntry entry = new ZipEntry(entryName);
@@ -156,7 +182,8 @@ public class JsonBackupWriter {
         entity.getCurrentBalance(),
         entity.getCreatedAt(),
         entity.getUpdatedAt(),
-        entity.getProvider());
+        entity.getProvider(),
+        entity.getArchivedAt());
   }
 
   private CategorySnapshot toCategorySnapshot(CategoryEntity entity) {
@@ -188,7 +215,13 @@ public class JsonBackupWriter {
         entity.getCreatedAt(),
         entity.getUpdatedAt(),
         entity.getIdempotencyKey(),
-        transactionSources.find(entity.getId()).orElse(null));
+        transactionSources.find(entity.getId()).orElse(null),
+        entity.getOriginKind(),
+        entity.getOriginAccountId(),
+        entity.getOriginAccountName(),
+        entity.getOriginTransferDirection(),
+        entity.getOriginOperationId(),
+        entity.getOriginConvertedAt());
   }
 
   private BudgetSnapshot toBudgetSnapshot(BudgetEntity entity) {
@@ -217,7 +250,38 @@ public class JsonBackupWriter {
       BigDecimal currentBalance,
       OffsetDateTime createdAt,
       OffsetDateTime updatedAt,
-      AccountProvider provider) {
+      AccountProvider provider,
+      OffsetDateTime archivedAt) {
+
+    /** Preserves compatibility with Schema 1.0 snapshots before archive metadata existed. */
+    public AccountSnapshot(
+        UUID id,
+        String name,
+        String type,
+        String currency,
+        String icon,
+        String color,
+        BigDecimal startingBalance,
+        LocalDate startingBalanceAt,
+        BigDecimal currentBalance,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt,
+        AccountProvider provider) {
+      this(
+          id,
+          name,
+          type,
+          currency,
+          icon,
+          color,
+          startingBalance,
+          startingBalanceAt,
+          currentBalance,
+          createdAt,
+          updatedAt,
+          provider,
+          null);
+    }
 
     /** Preserves compatibility with backup snapshots written before provider metadata existed. */
     public AccountSnapshot(
@@ -244,6 +308,7 @@ public class JsonBackupWriter {
           currentBalance,
           createdAt,
           updatedAt,
+          null,
           null);
     }
   }
@@ -276,7 +341,54 @@ public class JsonBackupWriter {
       OffsetDateTime createdAt,
       OffsetDateTime updatedAt,
       String idempotencyKey,
-      TransactionSource source) {
+      TransactionSource source,
+      String originKind,
+      UUID originAccountId,
+      String originAccountName,
+      String originTransferDirection,
+      UUID originOperationId,
+      OffsetDateTime originConvertedAt) {
+
+    /** Preserves compatibility with Schema 1.0 snapshots before origin provenance was archived. */
+    public TransactionSnapshot(
+        UUID id,
+        String type,
+        BigDecimal amount,
+        String currency,
+        LocalDate txnDate,
+        UUID accountId,
+        UUID toAccountId,
+        UUID categoryId,
+        String counterpartyName,
+        String note,
+        String postingStatus,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt,
+        String idempotencyKey,
+        TransactionSource source) {
+      this(
+          id,
+          type,
+          amount,
+          currency,
+          txnDate,
+          accountId,
+          toAccountId,
+          categoryId,
+          counterpartyName,
+          note,
+          postingStatus,
+          createdAt,
+          updatedAt,
+          idempotencyKey,
+          source,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null);
+    }
 
     /** Preserves compatibility with snapshots written before import provenance was archived. */
     public TransactionSnapshot(
@@ -307,6 +419,12 @@ public class JsonBackupWriter {
           postingStatus,
           createdAt,
           updatedAt,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
           null,
           null);
     }

@@ -67,6 +67,7 @@ class JpaTransactionRepositoryTest {
     verify(entityManager).persist(captured.capture());
     assertThat(captured.getValue().getId()).isEqualTo(transactionId);
     assertThat(captured.getValue().getType()).isEqualTo("expense");
+    assertThat(captured.getValue().getOriginKind()).isEqualTo("regular");
     assertThat(captured.getValue().getPostingStatus()).isEqualTo("pending");
     assertThat(result).isEqualTo(aggregate);
   }

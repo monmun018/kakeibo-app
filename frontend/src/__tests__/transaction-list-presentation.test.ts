@@ -34,6 +34,14 @@ describe("transaction list presentation helpers", () => {
   });
 
   describe("summarizeVisibleTransactions", () => {
+    it("excludes preserved transfers from ordinary income and expense totals", () => {
+      const base = { accountId: "remaining", currency: "JPY", txnDate: "2026-09-05" };
+      expect(summarizeVisibleTransactions([
+        {...base, transactionId: "converted", type: "income", amount: 1000, originKind: "account_deletion_transfer"},
+        {...base, transactionId: "ordinary", type: "income", amount: 200},
+      ])).toEqual([{currency: "JPY", income: 200, expense: 0}]);
+    });
+
     it("returns empty array for empty items", () => {
       expect(summarizeVisibleTransactions([])).toEqual([]);
     });
