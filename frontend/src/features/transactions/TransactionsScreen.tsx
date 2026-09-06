@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { AddTransactionButton } from "../../components/add-transaction-button";
 import { useI18n } from "../../components/i18n-provider";
@@ -834,6 +835,35 @@ export function TransactionsScreen() {
     });
   };
 
+  const handleClearSearch = () => {
+    setHistoryInput("");
+    setHistoryQuery("");
+    setPage(0);
+    const compatibleCategoryId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
+    const nextUrl = buildTransactionsUrl({
+      page: 0,
+      size: pageSize,
+      from: activeFrom,
+      to: activeTo,
+      accountId: activeAccountId,
+      categoryId: compatibleCategoryId,
+      type: activeType,
+      query: "",
+    });
+    router.replace(nextUrl, { scroll: false });
+    navigationState.setFilters(filterStatePath, {
+      activeFilterChoice,
+      activeFrom,
+      activeTo,
+      activeType,
+      activeAccountId,
+      activeCategoryId: compatibleCategoryId,
+      historyQuery: "",
+      page: 0,
+      pageSize,
+    });
+  };
+
   const clearAllFilters = () => {
     setActiveFilterChoice("all");
     setActiveFrom("");
@@ -947,31 +977,7 @@ export function TransactionsScreen() {
                 onChange={(e) => {
                   setHistoryInput(e.target.value);
                   if (e.target.value === "") {
-                    setHistoryQuery("");
-                    setPage(0);
-                    const compatibleCategoryId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
-                    const nextUrl = buildTransactionsUrl({
-                      page: 0,
-                      size: pageSize,
-                      from: activeFrom,
-                      to: activeTo,
-                      accountId: activeAccountId,
-                      categoryId: compatibleCategoryId,
-                      type: activeType,
-                      query: "",
-                    });
-                    router.replace(nextUrl, { scroll: false });
-                    navigationState.setFilters(filterStatePath, {
-                      activeFilterChoice,
-                      activeFrom,
-                      activeTo,
-                      activeType,
-                      activeAccountId,
-                      activeCategoryId: compatibleCategoryId,
-                      historyQuery: "",
-                      page: 0,
-                      pageSize,
-                    });
+                    handleClearSearch();
                   }
                 }}
                 onKeyDown={(e) => {
@@ -981,8 +987,19 @@ export function TransactionsScreen() {
                   }
                 }}
                 placeholder={t("transactions.search.placeholder")}
-                className="h-10 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] pl-10 pr-3.5 text-sm text-[var(--color-text-strong)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+                className={`h-10 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] pl-10 ${historyInput ? "pr-9" : "pr-3.5"} text-sm text-[var(--color-text-strong)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]`}
               />
+              {historyInput ? (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition active:scale-95"
+                  title={t("transactions.buttons.clearSearch")}
+                  aria-label={t("transactions.buttons.clearSearch")}
+                >
+                  <X className="h-3.5 w-3.5 stroke-[2.5]" />
+                </button>
+              ) : null}
             </div>
             <button
               type="button"
@@ -1061,60 +1078,132 @@ export function TransactionsScreen() {
           >
             <span className="sr-only">{t("transactions.filters.activeCount", { count: activeFilterCount })}</span>
             {activeFilterChoice !== "all" || activeFrom || activeTo ? (
-              <button
-                type="button"
-                onClick={() => removeFilter("date")}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
-                aria-label={t("transactions.filters.removeFilter", { name: t(`filters.${activeFilterChoice === "1m" ? "last1Month" : activeFilterChoice === "3m" ? "last3Months" : "customRange"}`) })}
-              >
-                {activeFilterChoice === "1m"
-                  ? t("filters.last1Month")
-                  : activeFilterChoice === "3m"
-                    ? t("filters.last3Months")
-                    : `${activeFrom || "…"} – ${activeTo || "…"}`}
-                <span aria-hidden="true">×</span>
-              </button>
+              <div className="inline-flex items-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-xs font-semibold text-[var(--color-text-base)] shadow-xs overflow-hidden transition hover:border-[var(--color-border-strong)]">
+                <button
+                  type="button"
+                  onClick={() => setShowFilterModal(true)}
+                  className="inline-flex items-center pl-3 pr-2 py-1 hover:bg-[var(--color-surface-muted)] transition"
+                  title={t("transactions.filters.editFilter", {
+                    name:
+                      activeFilterChoice === "1m"
+                        ? t("filters.last1Month")
+                        : activeFilterChoice === "3m"
+                          ? t("filters.last3Months")
+                          : `${activeFrom || "…"} – ${activeTo || "…"}`,
+                  })}
+                >
+                  {activeFilterChoice === "1m"
+                    ? t("filters.last1Month")
+                    : activeFilterChoice === "3m"
+                      ? t("filters.last3Months")
+                      : `${activeFrom || "…"} – ${activeTo || "…"}`}
+                </button>
+                <span className="w-px h-3.5 bg-[var(--color-border-default)] shrink-0" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => removeFilter("date")}
+                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
+                  aria-label={t("transactions.filters.removeFilter", {
+                    name: t(`filters.${activeFilterChoice === "1m" ? "last1Month" : activeFilterChoice === "3m" ? "last3Months" : "customRange"}`),
+                  })}
+                  title={t("transactions.filters.removeFilter", {
+                    name: t(`filters.${activeFilterChoice === "1m" ? "last1Month" : activeFilterChoice === "3m" ? "last3Months" : "customRange"}`),
+                  })}
+                >
+                  <X className="h-3 w-3 stroke-[2.5]" />
+                </button>
+              </div>
             ) : null}
             {historyQuery.trim() ? (
-              <button
-                type="button"
-                onClick={() => removeFilter("query")}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
-                aria-label={t("transactions.filters.removeFilter", { name: historyQuery.trim() })}
-              >
-                {t("transactions.filters.searchQuery", { query: historyQuery.trim() })}
-                <span aria-hidden="true">×</span>
-              </button>
+              <div className="inline-flex items-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-xs font-semibold text-[var(--color-text-base)] shadow-xs overflow-hidden transition hover:border-[var(--color-border-strong)]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const inputEl = document.querySelector<HTMLInputElement>('input[placeholder*="' + t("transactions.search.placeholder") + '"]');
+                    inputEl?.focus();
+                  }}
+                  className="inline-flex items-center pl-3 pr-2 py-1 hover:bg-[var(--color-surface-muted)] transition"
+                  title={t("transactions.filters.editFilter", { name: historyQuery.trim() })}
+                >
+                  {t("transactions.filters.searchQuery", { query: historyQuery.trim() })}
+                </button>
+                <span className="w-px h-3.5 bg-[var(--color-border-default)] shrink-0" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => removeFilter("query")}
+                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
+                  aria-label={t("transactions.filters.removeFilter", { name: historyQuery.trim() })}
+                  title={t("transactions.filters.removeFilter", { name: historyQuery.trim() })}
+                >
+                  <X className="h-3 w-3 stroke-[2.5]" />
+                </button>
+              </div>
             ) : null}
             {activeType ? (
-              <button
-                type="button"
-                onClick={() => removeFilter("type")}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
-                aria-label={t("transactions.filters.removeFilter", { name: t(`transactions.types.${activeType}`) })}
-              >
-                {t(`transactions.types.${activeType}`)} <span aria-hidden="true">×</span>
-              </button>
+              <div className="inline-flex items-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-xs font-semibold text-[var(--color-text-base)] shadow-xs overflow-hidden transition hover:border-[var(--color-border-strong)]">
+                <button
+                  type="button"
+                  onClick={() => setShowFilterModal(true)}
+                  className="inline-flex items-center pl-3 pr-2 py-1 hover:bg-[var(--color-surface-muted)] transition"
+                  title={t("transactions.filters.editFilter", { name: t(`transactions.types.${activeType}`) })}
+                >
+                  {t(`transactions.types.${activeType}`)}
+                </button>
+                <span className="w-px h-3.5 bg-[var(--color-border-default)] shrink-0" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => removeFilter("type")}
+                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
+                  aria-label={t("transactions.filters.removeFilter", { name: t(`transactions.types.${activeType}`) })}
+                  title={t("transactions.filters.removeFilter", { name: t(`transactions.types.${activeType}`) })}
+                >
+                  <X className="h-3 w-3 stroke-[2.5]" />
+                </button>
+              </div>
             ) : null}
             {activeAccountId ? (
-              <button
-                type="button"
-                onClick={() => removeFilter("account")}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
-                aria-label={t("transactions.filters.removeFilter", { name: accountName(activeAccountId) })}
-              >
-                {accountName(activeAccountId)} <span aria-hidden="true">×</span>
-              </button>
+              <div className="inline-flex items-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-xs font-semibold text-[var(--color-text-base)] shadow-xs overflow-hidden transition hover:border-[var(--color-border-strong)]">
+                <button
+                  type="button"
+                  onClick={() => setShowFilterModal(true)}
+                  className="inline-flex items-center pl-3 pr-2 py-1 hover:bg-[var(--color-surface-muted)] transition"
+                  title={t("transactions.filters.editFilter", { name: accountName(activeAccountId) })}
+                >
+                  {accountName(activeAccountId)}
+                </button>
+                <span className="w-px h-3.5 bg-[var(--color-border-default)] shrink-0" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => removeFilter("account")}
+                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
+                  aria-label={t("transactions.filters.removeFilter", { name: accountName(activeAccountId) })}
+                  title={t("transactions.filters.removeFilter", { name: accountName(activeAccountId) })}
+                >
+                  <X className="h-3 w-3 stroke-[2.5]" />
+                </button>
+              </div>
             ) : null}
             {activeCategoryId && activeType !== "transfer" ? (
-              <button
-                type="button"
-                onClick={() => removeFilter("category")}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1 text-xs font-semibold text-[var(--color-text-base)] shadow-xs"
-                aria-label={t("transactions.filters.removeFilter", { name: categoryName(activeCategoryId) })}
-              >
-                {categoryName(activeCategoryId)} <span aria-hidden="true">×</span>
-              </button>
+              <div className="inline-flex items-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-xs font-semibold text-[var(--color-text-base)] shadow-xs overflow-hidden transition hover:border-[var(--color-border-strong)]">
+                <button
+                  type="button"
+                  onClick={() => setShowFilterModal(true)}
+                  className="inline-flex items-center pl-3 pr-2 py-1 hover:bg-[var(--color-surface-muted)] transition"
+                  title={t("transactions.filters.editFilter", { name: categoryName(activeCategoryId) })}
+                >
+                  {categoryName(activeCategoryId)}
+                </button>
+                <span className="w-px h-3.5 bg-[var(--color-border-default)] shrink-0" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => removeFilter("category")}
+                  className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
+                  aria-label={t("transactions.filters.removeFilter", { name: categoryName(activeCategoryId) })}
+                  title={t("transactions.filters.removeFilter", { name: categoryName(activeCategoryId) })}
+                >
+                  <X className="h-3 w-3 stroke-[2.5]" />
+                </button>
+              </div>
             ) : null}
             <button
               type="button"
@@ -1378,18 +1467,79 @@ export function TransactionsScreen() {
               leaveFrom="opacity-100 scale-100"
               leaveTo="opacity-0 scale-95"
             >
-              <Dialog.Panel className="w-full max-w-md rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
-                <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
-                  {t("transactions.confirm.deleteTitle")}
-                </Dialog.Title>
-                <Dialog.Description className="mt-2 text-sm text-[var(--color-text-muted)]">
-                  {t("transactions.confirm.deleteDescription")}
-                </Dialog.Description>
+              <Dialog.Panel className="relative w-full max-w-md rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
+                <button
+                  type="button"
+                  onClick={() => setPendingDeleteTxn(null)}
+                  className="absolute top-5 right-5 flex h-9 w-9 items-center justify-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:bg-[var(--color-border-default)] hover:text-[var(--color-text-strong)] transition active:scale-95"
+                  title={t("common.close") || "Close"}
+                  aria-label={t("common.close") || "Close"}
+                >
+                  <X className="h-4 w-4 stroke-[2.5]" />
+                </button>
+
+                <div className="flex items-start gap-3.5">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-red-200/60 bg-red-50 text-red-600">
+                    <Trash2 className="h-5 w-5 stroke-[2]" />
+                  </div>
+                  <div className="flex-1 pr-8">
+                    <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
+                      {t("transactions.confirm.deleteTitle")}
+                    </Dialog.Title>
+                    <Dialog.Description className="mt-1 text-sm text-[var(--color-text-muted)]">
+                      {t("transactions.confirm.deleteDescription")}
+                    </Dialog.Description>
+                  </div>
+                </div>
+
+                {pendingDeleteTxn ? (
+                  <div className="mt-4 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/60 p-3.5 space-y-2">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="font-semibold text-sm text-[var(--color-text-strong)] truncate">
+                        {pendingDeleteTxn.note?.trim() ||
+                          pendingDeleteTxn.counterpartyName?.trim() ||
+                          (pendingDeleteTxn.type === "transfer"
+                            ? `${accountName(pendingDeleteTxn.accountId)} → ${accountName(pendingDeleteTxn.toAccountId)}`
+                            : categoryName(pendingDeleteTxn.categoryId) || accountName(pendingDeleteTxn.accountId))}
+                      </span>
+                      <span
+                        className={`text-base font-bold tabular-nums shrink-0 ${
+                          pendingDeleteTxn.type === "income"
+                            ? "text-[var(--color-success-600)]"
+                            : pendingDeleteTxn.type === "transfer"
+                              ? "text-[var(--color-primary-600)]"
+                              : "text-[var(--color-error-700)]"
+                        }`}
+                      >
+                        {pendingDeleteTxn.type === "income" ? "+" : pendingDeleteTxn.type === "transfer" ? "" : "-"}
+                        {formatMoney(
+                          Math.abs(pendingDeleteTxn.amount ?? 0),
+                          pendingDeleteTxn.currency || accountCurrency(pendingDeleteTxn.accountId) || "VND",
+                          { locale: defaultLocale },
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--color-text-muted)]">
+                      <span>{pendingDeleteTxn.txnDate}</span>
+                      <span>•</span>
+                      <span>{accountName(pendingDeleteTxn.accountId)}</span>
+                      {pendingDeleteTxn.categoryId && pendingDeleteTxn.type !== "transfer" ? (
+                        <>
+                          <span>•</span>
+                          <span className="inline-flex items-center rounded-md bg-[var(--color-surface-default)] px-1.5 py-0.5 font-medium border border-[var(--color-border-subtle)]">
+                            {categoryName(pendingDeleteTxn.categoryId)}
+                          </span>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="mt-5 flex justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setPendingDeleteTxn(null)}
-                    className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 py-2 text-sm font-semibold text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
+                    className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 py-2 text-sm font-semibold text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)] transition"
                   >
                     {t("common.cancel")}
                   </button>
@@ -1397,9 +1547,10 @@ export function TransactionsScreen() {
                     type="button"
                     onClick={confirmDelete}
                     disabled={deleteMutation.isPending}
-                    className="rounded-lg bg-[var(--color-error-700)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-error-800)] disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-error-700)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-error-800)] disabled:opacity-50 transition shadow-xs"
                   >
-                    {t("transactions.confirm.deleteAction")}
+                    <Trash2 className="h-4 w-4" />
+                    <span>{t("transactions.confirm.deleteAction")}</span>
                   </button>
                 </div>
               </Dialog.Panel>
@@ -1433,12 +1584,25 @@ export function TransactionsScreen() {
                 leaveTo="opacity-0 scale-95"
               >
                 <Dialog.Panel className="w-full max-w-lg rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-6 shadow-xl">
-                  <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
-                    {t("transactions.filters.title")}
-                  </Dialog.Title>
-                  <Dialog.Description className="text-sm text-[var(--color-text-muted)]">
-                    {t("transactions.filters.description")}
-                  </Dialog.Description>
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
+                        {t("transactions.filters.title")}
+                      </Dialog.Title>
+                      <Dialog.Description className="text-sm text-[var(--color-text-muted)]">
+                        {t("transactions.filters.description")}
+                      </Dialog.Description>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowFilterModal(false)}
+                      aria-label={t("common.close") || "Close"}
+                      title={t("common.close") || "Close"}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] transition hover:bg-[var(--color-border-default)] hover:text-[var(--color-text-strong)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] active:scale-95"
+                    >
+                      <X className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+                    </button>
+                  </div>
 
                   <div className="mt-4">
                     <TransactionsFilter
