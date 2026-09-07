@@ -6,9 +6,9 @@
 
 **Architecture:** 
 - **Frontend / UX:** Next.js App Router with responsive layouts (desktop split-pane image left / form right; mobile full-screen modal). Multi-file upload queue (max 2 concurrent) direct to private S3 storage via presigned URLs. Form autosave with 800ms debounce and single in-flight mutation queue. TanStack Query cache synced via persistent SSE stream from BFF without full-page polling.
-- **Realtime / Streaming:** Single SSE stream per user/tab (`GET /api/bff/receipt-events`) backed by Spring MVC `SseEmitter`, RabbitMQ fanout to per-instance broadcast queues, and durable PostgreSQL event store with monotonically increasing per-user sequence and `Last-Event-ID` replay.
+- **Realtime / Streaming:** Single SSE stream per user/tab (`GET /api/bff/receipt-events`) backed by Spring MVC `SseEmitter`, RabbitMQ fanout to per-instance broadcast queues, durable PostgreSQL event store with monotonically increasing per-user sequence, `Last-Event-ID` replay, and contiguous sequence gap backfilling from PostgreSQL to guarantee strictly ordered, duplicate-free streaming.
 - **Document Understanding:** Stateless Python FastAPI service hosting multi-engine adapters (PP-OCRv6 for clear text, PaddleOCR-VL-1.6 for scanned/complex layouts, Gemini Flash for difficult receipts). Normalized bounding boxes `[ymin, xmin, ymax, xmax]` mapped to preview coordinates without fake evidence.
-- **Data & Processing Engine:** Clean 14-table PostgreSQL schema isolating receipt lifecycle, runs, machine extractions, evidence coordinates, editable drafts, items, draft revisions, postings, idempotent commands, and outbox events. Lease-based background worker with atomic claim, 15s heartbeat, and 90s lease renewal. Atomic confirm transaction validating version, amount, and account/category ownership before writing to canonical ledger and inserting unique posting.
+- **Data & Processing Engine:** Clean 14-table PostgreSQL schema isolating receipt lifecycle, runs, machine extractions, evidence coordinates, editable drafts, items, draft revisions, postings, idempotent commands, and outbox events. Pessimistic row locking on parent receipt before asset completion/counting. Lease-based background worker with atomic claim, 15s heartbeat verifying `lease_expires_at > now()`, and 90s lease renewal with strict finalize fencing against expired leases. Atomic confirm transaction with double-checked idempotency under row lock, validating version, amount, and account/category ownership before writing to canonical ledger and inserting unique posting.
 
 **Tech Stack:** Java 25, Spring Boot 4, Spring Data JPA, PostgreSQL 17, RabbitMQ, S3/MinIO Object Storage, Python 3.12, FastAPI, PaddleOCR, Google GenAI SDK, Next.js 15 App Router, React 19, TypeScript 5, Tailwind CSS, TanStack Query v5, Vitest, JUnit 5.
 
@@ -23,7 +23,7 @@
 - Never make polling requests in normal steady-state; SSE is the primary live push transport. Reconnect fallback polling is capped at once per 15s for 2 minutes max only when receipts are actively processing.
 - Bounding-box evidence must only be displayed when actual OCR coordinates exist; never generate or invent fake coordinates or estimate probabilities as currency accuracy.
 - Draft autosave must enforce a single mutation in-flight rule with consecutive changes buffered. Pre-confirm must wait for active autosave to finish before submitting the complete snapshot with expected version.
-- Confirm transaction must be strictly atomic in one PostgreSQL transaction: check replay key/hash, acquire pessimistic row locks on receipt and draft, validate business rules, write canonical ledger entry, insert unique `receipt_postings`, update state to `POSTED`, and write durable outbox event.
+- Confirm transaction must be strictly atomic in one PostgreSQL transaction: check replay key/hash before lock and re-check under lock (double-checked idempotency), acquire pessimistic row locks on receipt and draft, validate business rules, write canonical ledger entry, insert unique `receipt_postings`, update state to `POSTED`, and write durable outbox event.
 - Preserve 4-space indentation and Javadoc rules on all public classes and non-trivial methods in Java. Use structured step-by-step comments (`// Step 1: ...`) for multi-step flows.
 - Preserve 2-space indentation, PascalCase components, and camelCase handlers in TypeScript.
 - Follow conventional commits (`feat(receipts): ...`, `test(receipts): ...`, `fix(receipts): ...`).
@@ -1015,6 +1015,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.AssetDeclaration;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.ReceiptUploadManifest;
@@ -1071,6 +1076,42 @@ class ReceiptUploadIntentTest {
     }
 
     @Test
+    void concurrentAssetCompletionsDoNotGetStuckInUploading() throws Exception {
+        String ownerId = "owner-" + UUID.randomUUID();
+        List<AssetDeclaration> items = List.of(
+            new AssetDeclaration("page1.jpg", "image/jpeg", 1024L),
+            new AssetDeclaration("page2.jpg", "image/jpeg", 2048L)
+        );
+        ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+        UUID receiptId = manifest.receiptId();
+        UUID intent1 = manifest.intents().get(0).intentId();
+        UUID intent2 = manifest.intents().get(1).intentId();
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch startLatch = new CountDownLatch(1);
+
+        Future<?> f1 = pool.submit(() -> {
+            startLatch.await();
+            intentService.completeAssetUpload(ownerId, receiptId, intent1);
+            return null;
+        });
+        Future<?> f2 = pool.submit(() -> {
+            startLatch.await();
+            intentService.completeAssetUpload(ownerId, receiptId, intent2);
+            return null;
+        });
+
+        startLatch.countDown();
+        f1.get(10, TimeUnit.SECONDS);
+        f2.get(10, TimeUnit.SECONDS);
+        pool.shutdown();
+
+        Receipt receipt = receiptRepo.findById(receiptId).orElseThrow();
+        assertThat(receipt.getState()).isEqualTo(ReceiptState.PROCESSING);
+        assertThat(receipt.getActiveRunId()).isNotNull();
+    }
+
+    @Test
     void missingAssetDoesNotEnqueueProcessingRun() {
         String ownerId = "owner-" + UUID.randomUUID();
         List<AssetDeclaration> items = List.of(
@@ -1099,8 +1140,10 @@ Expected: FAIL with service missing.
 
 Implement `ReceiptUploadIntentService.java` and `S3ReceiptStorageAdapter.java`:
 1. `registerReceiptUploadManifest(ownerId, assets)` registers a receipt with `expected_asset_count = assets.size()`, persisting ordered `receipt_upload_intents` records with assigned ordinals `1..N`.
-2. `completeAssetUpload(ownerId, receiptId, intentId)` verifies that the file exists in S3 staging with matching size and MIME, promotes it to immutable storage `receipts/{ownerId}/{receiptId}/{assetId}/{file}`, and inserts into `receipt_assets`.
-3. In the same transaction, count completed assets: ONLY when `completed_count == expected_asset_count` and all ordinals `1..N` exist, transition `receipts.state = 'PROCESSING'`, create initial `receipt_runs` record (attempt 1, state `QUEUED`), link `receipts.active_run_id`, and publish background processing job to RabbitMQ.
+2. `completeAssetUpload(ownerId, receiptId, intentId)` runs within a single `@Transactional` boundary:
+   - **Pessimistic lock on parent receipt first:** Before inserting into `receipt_assets` or counting completed rows, execute `SELECT * FROM receipts WHERE id = :receiptId AND owner_id = :ownerId FOR UPDATE;`. This serializes concurrent completions of different assets for the same receipt. Without this lock, concurrent transactions in read-committed isolation each insert an asset and count rows concurrently, each observing `count = 1 < 2`, and neither transitions the receipt out of `UPLOADING`.
+   - Verify that the file exists in S3 staging with matching size and MIME, promote it to immutable storage `receipts/{ownerId}/{receiptId}/{assetId}/{file}`, and insert into `receipt_assets` (with `ON CONFLICT (receipt_id, ordinal) DO NOTHING` for idempotency).
+   - Under the row lock, re-read receipt state: if already `PROCESSING` or later (due to an earlier completed asset or idempotent retry), return without re-enqueuing. Otherwise, count completed assets: ONLY when `completed_count == expected_asset_count` and all ordinals `1..N` exist, transition `receipts.state = 'PROCESSING'`, create initial `receipt_runs` record (attempt 1, state `QUEUED`), link `receipts.active_run_id`, and publish background processing job to RabbitMQ.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -1205,6 +1248,25 @@ class ReceiptRunLeaseTest {
             .hasMessageContaining("Lease expired or run superseded");
     }
 
+    @Test
+    void expiredLeaseWithoutSupersedeRejectsHeartbeatAndFinalize() {
+        UUID receiptId = prepareProcessingReceiptWithRun();
+        String token = UUID.randomUUID().toString();
+        leaseManager.tryClaimRun(receiptId, token);
+
+        // Simulate worker thread hang / GC pause past 90s lease window without supervisor intervention
+        simulateLeaseExpiration(receiptId);
+
+        // Heartbeat must fail because lease_expires_at <= now()
+        boolean renewed = leaseManager.heartbeat(receiptId, token);
+        assertThat(renewed).isFalse();
+
+        // Late finalize must be fenced because worker's lease expired
+        assertThatThrownBy(() -> worker.finalizeRun(receiptId, token, createSampleExtraction()))
+            .isInstanceOf(RunLeaseFencedException.class)
+            .hasMessageContaining("Lease expired or run superseded");
+    }
+
     private UUID prepareProcessingReceiptWithRun() {
         return UUID.randomUUID();
     }
@@ -1215,6 +1277,10 @@ class ReceiptRunLeaseTest {
 
     private UUID prepareTerminalReceipt() {
         return UUID.randomUUID();
+    }
+
+    private void simulateLeaseExpiration(UUID receiptId) {
+        // Sets lease_expires_at to 10 seconds ago for the active run
     }
 
     private Object createSampleExtraction() {
@@ -1246,7 +1312,7 @@ Implement `ReceiptRunLeaseManager.java` and `ReceiptOrchestrationWorker.java`:
    AND state IN ('QUEUED', 'RUNNING')
    AND (lease_expires_at IS NULL OR lease_expires_at < now());
    ```
-2. Atomic heartbeat SQL:
+2. Atomic heartbeat SQL (verifies active run, valid lease token, AND unexpired lease):
    ```sql
    UPDATE receipt_runs
    SET heartbeat_at = now(),
@@ -1254,10 +1320,11 @@ Implement `ReceiptRunLeaseManager.java` and `ReceiptOrchestrationWorker.java`:
    WHERE id = :runId
      AND lease_token = :token
      AND state = 'RUNNING'
+     AND lease_expires_at > now()
      AND id = (SELECT active_run_id FROM receipts WHERE id = receipt_runs.receipt_id AND state = 'PROCESSING');
    ```
 3. Finalize fencing in `ReceiptOrchestrationWorker.finalizeRun(...)`:
-   In a single database transaction, verify `receipts.active_run_id == runId`, `receipts.state == 'PROCESSING'`, `receipt_runs.lease_token == :token`, and `receipt_runs.state == 'RUNNING'`. If the condition fails (e.g. run timed out or was superseded), throw `RunLeaseFencedException` and rollback without persisting extraction or draft. If valid, persist `receipt_extractions`, `receipt_evidence`, `receipt_drafts`, update `receipt_runs.state = 'COMPLETED'`, transition `receipts.state = 'REVIEW_READY'`, and write `receipt.review-ready` outbox event.
+   In a single database transaction, verify `receipts.active_run_id == runId`, `receipts.state == 'PROCESSING'`, `receipt_runs.lease_token == :token`, `receipt_runs.state == 'RUNNING'`, and **`receipt_runs.lease_expires_at > now()`**. If any condition fails (including lease expiration where `lease_expires_at <= now()`, even if no supervisor has superseded the run yet), throw `RunLeaseFencedException` and rollback without persisting extraction or draft. If valid, persist `receipt_extractions`, `receipt_evidence`, `receipt_drafts`, update `receipt_runs.state = 'COMPLETED'`, transition `receipts.state = 'REVIEW_READY'`, and write `receipt.review-ready` outbox event.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -1429,7 +1496,7 @@ class ReceiptPostingConcurrencyTest {
         startLatch.countDown();
 
         UUID tx1 = futures.get(0).get(10, TimeUnit.SECONDS);
-        UUID tx2 = futures.get(10, TimeUnit.SECONDS);
+        UUID tx2 = futures.get(1).get(10, TimeUnit.SECONDS);
 
         assertThat(tx1).isEqualTo(tx2);
 
@@ -1461,8 +1528,44 @@ class ReceiptPostingConcurrencyTest {
     }
 
     private ReadyReceiptFixture seedValidReadyReceiptFixture() {
-        // Helper inserting valid user, JPY account, category, and review-ready receipt
-        return new ReadyReceiptFixture(UUID.randomUUID(), "owner-1", UUID.randomUUID(), UUID.randomUUID());
+        UUID ownerUuid = UUID.randomUUID();
+        String ownerId = ownerUuid.toString();
+        UUID accountId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        UUID receiptId = UUID.randomUUID();
+
+        // 1. Seed user in users table
+        jdbcTemplate.update(
+            "INSERT INTO users (id, email, password_hash, created_at, updated_at) " +
+            "VALUES (?, ?, 'hash', now(), now()) ON CONFLICT DO NOTHING",
+            ownerUuid, ownerId + "@example.com"
+        );
+        // 2. Seed active JPY account in accounts table
+        jdbcTemplate.update(
+            "INSERT INTO accounts (id, user_id, name, type, currency, balance_snapshot, created_at, updated_at) " +
+            "VALUES (?, ?, 'Wallet', 'CASH', 'JPY', 10000.00, now(), now())",
+            accountId, ownerUuid
+        );
+        // 3. Seed category in categories table
+        jdbcTemplate.update(
+            "INSERT INTO categories (id, user_id, name, type, created_at, updated_at) " +
+            "VALUES (?, ?, 'Food', 'EXPENSE', now(), now())",
+            categoryId, ownerUuid
+        );
+        // 4. Seed receipt in REVIEW_READY state in receipts table
+        jdbcTemplate.update(
+            "INSERT INTO receipts (id, owner_id, state, version, expected_asset_count, created_at, updated_at) " +
+            "VALUES (?, ?, 'REVIEW_READY', 1, 1, now(), now())",
+            receiptId, ownerId
+        );
+        // 5. Seed receipt draft matching REVIEW_READY state
+        jdbcTemplate.update(
+            "INSERT INTO receipt_drafts (receipt_id, version, merchant, receipt_date, total_amount, currency, account_id, category_id, updated_at) " +
+            "VALUES (?, 1, 'Lawson', CURRENT_DATE, 1200.00, 'JPY', ?, ?, now())",
+            receiptId, accountId, categoryId
+        );
+
+        return new ReadyReceiptFixture(receiptId, ownerId, accountId, categoryId);
     }
 
     private record ReadyReceiptFixture(UUID receiptId, String ownerId, UUID accountId, UUID categoryId) {}
@@ -1477,13 +1580,14 @@ Expected: FAIL with command service not implemented.
 - [ ] **Step 3: Write minimal implementation**
 
 Implement `ReceiptCommandService.java`:
-1. In `confirmReceipt`: Check idempotency key replay in `receipt_commands` first. If matching key and request hash exists, immediately return the stored `transaction_id`.
+1. In `confirmReceipt`: Check idempotency key replay in `receipt_commands` first (fast path before locking). If matching `(owner_id, idempotency_key)` and request hash exists, immediately return the stored `transaction_id`. If key exists with different request hash, throw `IdempotencyConflictException`.
 2. Acquire pessimistic write lock on `receipts` row, then `receipt_drafts` row in uniform order (`SELECT ... FOR UPDATE`).
-3. Validate receipt is in `REVIEW_READY` state and expected version matches. Validate amount > 0, currency matches the selected account's currency, and category belongs to the user.
-4. Call canonical ledger `TransactionCommandService.createTransaction`.
-5. Insert unique `receipt_postings` record with `confirmed_version` and full snapshot.
-6. Update receipt state to `POSTED`, persist idempotency response in `receipt_commands`, allocate user sequence from `receipt_event_cursors`, and append `receipt.posted` outbox event in the same database transaction.
-7. Wrap concurrent uniqueness / version conflicts in `ReceiptConflictException`.
+3. **Re-check idempotency key under row lock (double-checked idempotency):** Query `receipt_commands` again for `(owner_id, idempotency_key)`. If two concurrent requests arrive with the same idempotency key and neither found it in the fast path, Request 1 acquires the lock and creates the posting, while Request 2 blocks. When Request 2 unblocks and acquires the lock, re-checking `receipt_commands` finds Request 1's committed response. If the request hash matches, return the stored `transaction_id` immediately instead of checking receipt state and throwing 409 conflict. If hash differs, throw `IdempotencyConflictException`.
+4. Validate receipt is in `REVIEW_READY` state and expected version matches. If receipt is already `POSTED` (and not replayed by key above) or not `REVIEW_READY`, throw `ReceiptConflictException`. Validate amount > 0, receipt date present, currency matches the selected account's currency, and category belongs to the user.
+5. Call canonical ledger `TransactionCommandService.createTransaction`.
+6. Insert unique `receipt_postings` record with `confirmed_version` and full snapshot.
+7. Update receipt state to `POSTED`, persist idempotency response in `receipt_commands`, allocate user sequence from `receipt_event_cursors`, and append `receipt.posted` outbox event in the same database transaction.
+8. Wrap concurrent uniqueness / version conflicts in `ReceiptConflictException`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -1590,6 +1694,33 @@ class ReceiptEventStreamTest {
         List<ReceiptEventRecord> missed = streamService.fetchEventsSince(ownerId, 1L);
         assertThat(missed).extracting(ReceiptEventRecord::getSequence).containsExactly(2L, 3L);
     }
+
+    @Test
+    void outOfOrderLiveEventsAreReorderedAndMissingGapsBackfilledFromDatabase() throws Exception {
+        String ownerId = "owner-gap-" + UUID.randomUUID();
+        // Seed persisted events 1, 2, 3 in database
+        streamService.publishEvent(ownerId, "receipt.processing", 1L, UUID.randomUUID(), 1, "{}");
+        streamService.publishEvent(ownerId, "receipt.stage-progress", 2L, UUID.randomUUID(), 1, "{}");
+        streamService.publishEvent(ownerId, "receipt.review-ready", 3L, UUID.randomUUID(), 1, "{}");
+
+        List<Long> emittedSequences = new ArrayList<>();
+        CountDownLatch latch = new CountDownLatch(5);
+
+        // Client subscribes with Last-Event-ID = 0
+        SseEmitter emitter = streamService.createSubscription(ownerId, 0L, event -> {
+            emittedSequences.add(event.getSequence());
+            latch.countDown();
+        });
+
+        // Concurrently persist event 4 to database, but simulate live delivery where event 5 arrives before 4
+        streamService.publishEvent(ownerId, "draft.updated", 4L, UUID.randomUUID(), 2, "{}");
+        streamService.simulateLiveBroadcastDelivery(ownerId, new ReceiptEventRecord(5L, "draft.updated", UUID.randomUUID(), 3, "{}"));
+
+        // Wait for contiguous sequencer to detect gap (expecting 4, saw 5), query DB for 4, and emit 4 then 5
+        boolean completed = latch.await(5, TimeUnit.SECONDS);
+        assertThat(completed).isTrue();
+        assertThat(emittedSequences).containsExactly(1L, 2L, 3L, 4L, 5L);
+    }
 }
 ```
 
@@ -1600,15 +1731,21 @@ Expected: FAIL with stream service not implemented.
 
 - [ ] **Step 3: Write minimal implementation**
 
-Implement `ReceiptEventStreamService.java` following the exact replay-to-live handoff algorithm from spec Section 3.2:
-1. Step 1 (Register listener & buffer): Register client listener to per-instance RabbitMQ queue/in-memory broadcast and buffer live events in a temporary FIFO queue.
-2. Step 2 (Capture high-water mark): Read current sequence `H = cursorRepo.getLastSequence(ownerId)`.
-3. Step 3 (Check retention & replay):
-   - If `lastEventId` is missing/null: emit `stream.init` with cursor `H`.
-   - If `lastEventId` is beyond retention (> 7 days or sequence gap unrecoverable): emit `stream.reset` requiring client to fetch snapshot via HTTP.
-   - If `lastEventId < H`: fetch records from `receipt_events` WHERE `owner_id = :ownerId AND sequence > :lastEventId AND sequence <= :H` ORDER BY `sequence ASC`, and emit each to `SseEmitter`.
-4. Step 4 (Drain buffered events): Drain all queued live events. For each event, if `sequence > H`, emit to client; if `sequence <= H`, discard as duplicate.
-5. Step 5 (Direct streaming): Transition listener to stream live events directly to `SseEmitter`. Send heartbeat comments `":\n\n"` every 20 seconds to prevent proxy timeout.
+Implement `ReceiptEventStreamService.java` following the robust contiguous-sequence replay-to-live handoff algorithm:
+1. **Step 1 (Register listener with priority buffer):** Register client listener to broadcast channel and buffer incoming live events in an in-memory priority queue ordered by sequence.
+2. **Step 2 (Capture high-water mark & check retention):**
+   - Read current high-water sequence `H = cursorRepo.getLastSequence(ownerId)`.
+   - If `lastEventId` is missing/null: set session `currentCursor = H`, emit `stream.init` with cursor `H`.
+   - If `lastEventId` is beyond retention (> 7 days or unrecoverable gap): emit `stream.reset` requiring client snapshot fetch.
+   - If `lastEventId < H`: fetch records from `receipt_events` WHERE `owner_id = :ownerId AND sequence > :lastEventId AND sequence <= :H` ORDER BY `sequence ASC`. For each record, emit to `SseEmitter` and advance session `currentCursor = record.sequence`.
+3. **Step 3 (Contiguous sequencer state machine for live & buffered events):**
+   - Maintain contiguous `currentCursor` on the connection session.
+   - For all incoming events (whether drained from buffer or received live):
+     - **Deduplication:** If `sequence <= currentCursor`, silently discard (duplicate event already acknowledged).
+     - **Contiguous in-order delivery:** If `sequence == currentCursor + 1`, emit to `SseEmitter` immediately, advance `currentCursor = sequence`, and loop to check if buffered future events in the priority queue can now be released contiguously.
+     - **Gap detection & DB backfill:** If `sequence > currentCursor + 1`: buffer the future event in the priority queue. Immediately query PostgreSQL `receipt_events` for missing range `(currentCursor, sequence - 1]`. Emit fetched events in strict ascending order, advancing `currentCursor` for each. Once the gap is closed, emit the buffered event and advance `currentCursor`.
+     - **Unrecoverable gap fallback:** If DB query returns fewer events than the gap (missing sequence permanently lost or corrupted), emit `stream.reset` with the highest available cursor to force client cache revalidation.
+4. **Step 4 (Heartbeat):** Send SSE comment `":\n\n"` every 20 seconds to prevent reverse proxy timeouts without emitting synthetic data events or corrupting sequence numbers.
 
 - [ ] **Step 4: Run test to verify it passes**
 
