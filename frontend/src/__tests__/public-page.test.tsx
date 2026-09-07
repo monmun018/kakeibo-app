@@ -62,6 +62,18 @@ describe("public login page", () => {
     );
   });
 
+  it("falls back to NEXT_PUBLIC_GOOGLE_CLIENT_ID when GOOGLE_CLIENT_ID is unset", async () => {
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "fallback-client-id";
+    const { default: PublicPage } = await import("../app/(public)/page");
+
+    render(await PublicPage());
+
+    expect(screen.getByTestId("login-form")).toHaveAttribute(
+      "data-google-client-id",
+      "fallback-client-id",
+    );
+  });
+
   it("redirects a user with a live session into the application", async () => {
     mocks.cookieValue = "A".repeat(43);
     mocks.read.mockResolvedValueOnce({ userId: "user-1" });

@@ -152,6 +152,7 @@ services:
       redis:
         condition: service_healthy
     environment:
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
       INTERNAL_API_BASE_URL: ${INTERNAL_API_BASE_URL:-http://backend:8080}
       APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN to the exact public frontend origin}
