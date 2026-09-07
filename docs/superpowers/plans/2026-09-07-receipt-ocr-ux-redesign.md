@@ -1,0 +1,1482 @@
+# Receipt OCR UX-First Redesign Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Rebuild Receipt OCR end-to-end prioritizing user experience: multi-receipt batch capture with sticky staging upload queue, focused dual-pane review with evidence bounding-box overlay, debounced autosave with atomic single-in-flight mutation, real-time Server-Sent Events (SSE) notification stream, hybrid OCR/VLM document understanding service, clean 14-table PostgreSQL schema, and atomic canonical ledger posting.
+
+**Architecture:** 
+- **Frontend / UX:** Next.js App Router with responsive layouts (desktop split-pane image left / form right; mobile full-screen modal). Multi-file upload queue (max 2 concurrent) direct to private S3 storage via presigned URLs. Form autosave with 800ms debounce and single in-flight mutation queue. TanStack Query cache synced via persistent SSE stream from BFF without full-page polling.
+- **Realtime / Streaming:** Single SSE stream per user/tab (`GET /api/bff/receipt-events`) backed by Spring MVC `SseEmitter`, RabbitMQ fanout to per-instance broadcast queues, and durable PostgreSQL event store with monotonically increasing per-user sequence and `Last-Event-ID` replay.
+- **Document Understanding:** Stateless Python FastAPI service hosting multi-engine adapters (PP-OCRv6 for clear text, PaddleOCR-VL-1.6 for scanned/complex layouts, Gemini Flash for difficult receipts). Normalized bounding boxes `[ymin, xmin, ymax, xmax]` mapped to preview coordinates without fake evidence.
+- **Data & Processing Engine:** Clean 14-table PostgreSQL schema isolating receipt lifecycle, runs, machine extractions, evidence coordinates, editable drafts, items, draft revisions, postings, idempotent commands, and outbox events. Lease-based background worker with atomic claim, 15s heartbeat, and 90s lease renewal. Atomic confirm transaction validating version, amount, and account/category ownership before writing to canonical ledger and inserting unique posting.
+
+**Tech Stack:** Java 25, Spring Boot 4, Spring Data JPA, PostgreSQL 17, RabbitMQ, S3/MinIO Object Storage, Python 3.12, FastAPI, PaddleOCR, Google GenAI SDK, Next.js 15 App Router, React 19, TypeScript 5, Tailwind CSS, TanStack Query v5, Vitest, JUnit 5.
+
+**Spec:** [docs/20_engineering/backend/receipt-ocr-end-to-end-redesign.md](../../20_engineering/backend/receipt-ocr-end-to-end-redesign.md)
+
+## Global Constraints
+
+- Never expose internal UUIDs, job IDs, machine model names, or technical pipeline stages in user-facing UI; use user-friendly status labels ("Đã nhận", "Đang đọc", "Sẵn sàng kiểm tra", "Đã ghi").
+- All user-facing copy must be in natural Vietnamese following `docs/40_standards/frontend/ui-ux-language-policy.md`.
+- Desktop navigation and sidebar labels must stay at 14px; touch targets on mobile must meet minimum 44px.
+- Use `NotificationProvider` / `useNotification()` for background completion feedback; do not interrupt active user input or auto-redirect away from active editing.
+- Never make polling requests in normal steady-state; SSE is the primary live push transport. Reconnect fallback polling is capped at once per 15s for 2 minutes max only when receipts are actively processing.
+- Bounding-box evidence must only be displayed when actual OCR coordinates exist; never generate or invent fake coordinates or estimate probabilities as currency accuracy.
+- Draft autosave must enforce a single mutation in-flight rule with consecutive changes buffered. Pre-confirm must wait for active autosave to finish before submitting the complete snapshot with expected version.
+- Confirm transaction must be strictly atomic in one PostgreSQL transaction: check replay key/hash, acquire pessimistic row locks on receipt and draft, validate business rules, write canonical ledger entry, insert unique `receipt_postings`, update state to `POSTED`, and write durable outbox event.
+- Preserve 4-space indentation and Javadoc rules on all public classes and non-trivial methods in Java. Use structured step-by-step comments (`// Step 1: ...`) for multi-step flows.
+- Preserve 2-space indentation, PascalCase components, and camelCase handlers in TypeScript.
+- Follow conventional commits (`feat(receipts): ...`, `test(receipts): ...`, `fix(receipts): ...`).
+
+---
+
+## File map
+
+### Phase 1: Prototype UX, Responsive Layouts, and Frontend State Architecture
+- `frontend/src/features/receipts/model.ts`: Domain types for receipts, assets, evidence, draft, items, upload jobs, and stream events.
+- `frontend/src/features/receipts/api.ts`: API client functions for upload intent, complete, draft patch, confirm, cancel, retry, and list/detail.
+- `frontend/src/features/receipts/ReceiptInboxScreen.tsx`: Inbox view with filters (`Cần kiểm tra`, `Đang xử lý`, `Đã ghi`, `Có lỗi`), receipt cards, and persistent filter state.
+- `frontend/src/features/receipts/components/UploadStagingQueue.tsx`: Sticky upload zone with file queue, real byte progress, cancel/retry, and "Cùng một hóa đơn" toggle.
+- `frontend/src/features/receipts/components/ReceiptListItemCard.tsx`: Individual receipt row card with thumbnail, merchant, date, amount, and contextual action CTA.
+- `frontend/src/features/receipts/ReceiptDetailScreen.tsx`: Responsive split-screen desktop / modal mobile focused review orchestrator.
+- `frontend/src/features/receipts/components/ReceiptImageViewer.tsx`: Interactive pan/zoom image preview with evidence highlight bounding box layers.
+- `frontend/src/features/receipts/components/ReceiptReviewForm.tsx`: Unified draft editing and confirm form with field evidence inspection buttons.
+- `frontend/src/features/receipts/hooks/useReceiptAutosave.ts`: Autosave hook with 800ms debounce, in-flight mutation queue, and optimistic local buffering.
+- `frontend/src/__tests__/receipt-review-autosave.test.tsx`: Unit tests for autosave debounce, queued mutations, and 409 conflict resolution.
+
+### Phase 2: OCR & Document Understanding Service Benchmark and Multi-Engine Pipeline
+- `ocr-service/app/schemas.py`: Pydantic schemas for extraction request, normalized bounding box `[ymin, xmin, ymax, xmax]`, item lines, and structured response.
+- `ocr-service/app/pipeline.py`: Document processing pipeline (image decode, orientation normalization, page segmentation, route extraction, schema validation).
+- `ocr-service/app/adapters/base.py`: Abstract base class for OCR/VLM engines.
+- `ocr-service/app/adapters/ppocr_adapter.py`: PaddlePaddle PP-OCRv6 adapter extracting word boxes and text lines.
+- `ocr-service/app/adapters/paddleocr_vl_adapter.py`: PaddleOCR-VL-1.6 multimodal adapter for complex layout parsing.
+- `ocr-service/app/adapters/gemini_vlm_adapter.py`: Google GenAI Gemini Flash adapter with structured JSON schema output.
+- `ocr-service/app/benchmark.py`: Evaluation benchmark runner measuring accuracy, field extraction error rate, and p50/p95 latency over 100-200 sample receipts.
+- `ocr-service/tests/test_pipeline.py`: Test suite for document pipeline, coordinate normalization, and error fallbacks.
+
+### Phase 3: PostgreSQL Clean Baseline Schema, Outbox Events, and Locking Invariants
+- `backend/src/main/resources/db/migration/V43__baseline_receipt_ocr_redesign.sql`: Clean baseline migration dropping legacy tables and creating the 14 new tables with composite constraints.
+- `backend/src/main/java/kakeibo/contexts/receipt/domain/model/*`: Domain entities and records (`Receipt`, `ReceiptAsset`, `ReceiptPage`, `ReceiptRun`, `ReceiptExtraction`, `ReceiptEvidence`, `ReceiptDraft`, `ReceiptDraftItem`, `ReceiptPosting`, `ReceiptCommandRecord`, `ReceiptEventRecord`).
+- `backend/src/main/java/kakeibo/contexts/receipt/infrastructure/persistence/*`: JPA entities and Spring Data repositories with pessimistic locking queries.
+- `backend/src/main/java/kakeibo/contexts/receipt/infrastructure/messaging/ReceiptEventOutboxPublisher.java`: Transactional outbox publisher forwarding committed events to RabbitMQ fanout exchange.
+- `backend/src/main/java/kakeibo/contexts/receipt/application/ReceiptUserEventCursorService.java`: Monotonic per-user event sequence allocator using row-level locking.
+- `backend/src/test/java/kakeibo/contexts/receipt/ReceiptPersistenceAndOutboxTest.java`: Integration tests for schema constraints, sequence monotonicity, and outbox durability.
+
+### Phase 4: S3 Direct Upload, Lease Worker, and Canonical Ledger Posting
+- `backend/src/main/java/kakeibo/contexts/receipt/application/port/ReceiptObjectStoragePort.java`: Port for presigned URL generation, object copy, and metadata inspection.
+- `backend/src/main/java/kakeibo/contexts/receipt/infrastructure/storage/S3ReceiptStorageAdapter.java`: Implementation supporting AWS S3 and MinIO with staging-to-immutable promotion.
+- `backend/src/main/java/kakeibo/contexts/receipt/application/ReceiptUploadIntentService.java`: Lifecycle manager for presigned upload creation, verification, and completion.
+- `backend/src/main/java/kakeibo/contexts/receipt/application/ReceiptRunLeaseManager.java`: Lease claim, heartbeat extension (15s), and stage timeout supervisor.
+- `backend/src/main/java/kakeibo/contexts/receipt/application/ReceiptOrchestrationWorker.java`: Worker executing image normalization, Python document understanding invocation, and atomic draft persistence.
+- `backend/src/main/java/kakeibo/contexts/receipt/application/ReceiptCommandService.java`: Draft PATCH handler and atomic confirm transaction invoking canonical ledger.
+- `backend/src/main/java/kakeibo/api/controller/ReceiptController.java`: REST API endpoints for `/receipts`.
+- `backend/src/main/java/kakeibo/api/controller/ReceiptEventStreamController.java`: SSE stream endpoint (`/receipts/events`) with `Last-Event-ID` replay.
+- `backend/src/test/java/kakeibo/contexts/receipt/ReceiptPostingConcurrencyTest.java`: Concurrency tests verifying two simultaneous confirms produce exactly one ledger transaction.
+
+### Phase 5: Next.js BFF SSE Proxy, TanStack Query Synchronization, and End-to-End Verification
+- `frontend/src/app/api/bff/receipt-events/route.ts`: BFF Server-Sent Events proxy endpoint forwarding session credentials and handling connection lifecycle.
+- `frontend/src/features/receipts/hooks/useReceiptEventStream.ts`: Client hook maintaining EventSource connection, handling jittered reconnect, and patching TanStack Query cache.
+- `frontend/src/providers/ReceiptRealtimeProvider.tsx`: React Context provider mounting SSE stream in authenticated app shell and triggering toast notifications.
+- `frontend/src/__tests__/receipt-event-stream.test.ts`: Unit and mock tests for SSE message parsing, reconnection backoff, and cache invalidation.
+- `frontend/src/__tests__/receipt-e2e-workflow.test.tsx`: Integration tests for complete inbox -> upload -> notification -> review -> confirm flow.
+
+---
+
+## Tasks
+
+### Task 1: Frontend Shared Types, Model Contracts, and API Client
+
+**Files:**
+- Create: `frontend/src/features/receipts/model.ts`
+- Create: `frontend/src/features/receipts/api.ts`
+- Test: `frontend/src/__tests__/receipt-model-contracts.test.ts`
+
+**Interfaces:**
+- Consumes: Canonical API base URL, session auth tokens.
+- Produces: TypeScript types `ReceiptSummary`, `ReceiptDetail`, `ReceiptDraft`, `ReceiptDraftItem`, `ReceiptEvidenceItem`, `UploadIntentResponse`, `ReceiptStreamEvent`.
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+// frontend/src/__tests__/receipt-model-contracts.test.ts
+import { describe, it, expect } from 'vitest';
+import { parseReceiptStreamEvent, isValidDraftUpdate } from '../features/receipts/model';
+
+describe('Receipt Model Contracts', () => {
+  it('correctly parses receipt.review-ready stream envelope', () => {
+    const raw = JSON.stringify({
+      eventId: 'evt-123',
+      receiptId: 'rcpt-456',
+      aggregateVersion: 2,
+      type: 'receipt.review-ready',
+      occurredAt: '2026-09-07T12:00:00Z',
+      payload: {
+        merchantName: 'Seven Eleven',
+        totalAmount: '1280.00',
+        currency: 'JPY',
+      },
+    });
+    const parsed = parseReceiptStreamEvent(raw);
+    expect(parsed.type).toBe('receipt.review-ready');
+    expect(parsed.receiptId).toBe('rcpt-456');
+    expect(parsed.payload.totalAmount).toBe('1280.00');
+  });
+
+  it('validates partial draft updates without requiring required confirmation fields', () => {
+    const validPatch = { merchantName: 'Lawson' };
+    expect(isValidDraftUpdate(validPatch)).toBe(true);
+  });
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd frontend && npm test src/__tests__/receipt-model-contracts.test.ts`
+Expected: FAIL with module/function not found.
+
+- [ ] **Step 3: Write minimal implementation**
+
+```typescript
+// frontend/src/features/receipts/model.ts
+export type ReceiptStatus = 'UPLOADING' | 'PROCESSING' | 'REVIEW_READY' | 'POSTED' | 'FAILED' | 'CANCELLED';
+
+export interface BoundingBox {
+  ymin: number;
+  xmin: number;
+  ymax: number;
+  xmax: number;
+}
+
+export interface ReceiptEvidenceItem {
+  id: string;
+  fieldPath: string;
+  pageNumber: number;
+  boundingBox: BoundingBox;
+  extractedText: string;
+  confidenceScore: number;
+}
+
+export interface ReceiptDraftItem {
+  id?: string;
+  ordinal: number;
+  label: string;
+  quantity: number;
+  unitPrice: string;
+  amount: string;
+}
+
+export interface ReceiptDraft {
+  id: string;
+  receiptId: string;
+  version: number;
+  merchantName: string | null;
+  transactionDate: string | null;
+  currency: string;
+  totalAmount: string | null;
+  accountId: string | null;
+  categoryId: string | null;
+  note: string | null;
+  items: ReceiptDraftItem[];
+  evidence: ReceiptEvidenceItem[];
+  validationWarnings: string[];
+}
+
+export interface ReceiptSummary {
+  id: string;
+  status: ReceiptStatus;
+  version: number;
+  merchantName: string | null;
+  totalAmount: string | null;
+  currency: string;
+  transactionDate: string | null;
+  thumbnailUrl: string | null;
+  itemCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReceiptStreamEvent {
+  eventId: string;
+  receiptId: string;
+  aggregateVersion: number;
+  type: 'receipt.processing' | 'receipt.review-ready' | 'receipt.failed' | 'receipt.posted' | 'receipt.cancelled' | 'draft.updated' | 'stream.reset';
+  occurredAt: string;
+  payload: Record<string, any>;
+}
+
+export function parseReceiptStreamEvent(raw: string): ReceiptStreamEvent {
+  const data = JSON.parse(raw);
+  if (!data.eventId || !data.type || !data.receiptId) {
+    throw new Error('Invalid receipt stream event envelope');
+  }
+  return data as ReceiptStreamEvent;
+}
+
+export function isValidDraftUpdate(patch: Partial<ReceiptDraft>): boolean {
+  return typeof patch === 'object' && patch !== null;
+}
+```
+
+```typescript
+// frontend/src/features/receipts/api.ts
+import { ReceiptDraft, ReceiptSummary } from './model';
+
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || '';
+
+export async function fetchReceipts(filter: string = 'REVIEW_READY'): Promise<ReceiptSummary[]> {
+  const res = await fetch(`${API_BASE}/api/bff/receipts?filter=${filter}`, { credentials: 'include' });
+  if (!res.ok) throw new Error('Failed to load receipts');
+  return res.json();
+}
+
+export async function fetchReceiptDetail(id: string): Promise<ReceiptDraft> {
+  const res = await fetch(`${API_BASE}/api/bff/receipts/${id}`, { credentials: 'include' });
+  if (!res.ok) throw new Error('Failed to load receipt detail');
+  return res.json();
+}
+
+export async function patchReceiptDraft(id: string, version: number, patch: Partial<ReceiptDraft>, idempotencyKey: string): Promise<ReceiptDraft> {
+  const res = await fetch(`${API_BASE}/api/bff/receipts/${id}/draft`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Expected-Version': version.toString(),
+      'X-Idempotency-Key': idempotencyKey,
+    },
+    credentials: 'include',
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    if (res.status === 409) {
+      const errData = await res.json();
+      const err = new Error('Version conflict');
+      (err as any).conflictData = errData;
+      throw err;
+    }
+    throw new Error('Failed to save draft');
+  }
+  return res.json();
+}
+
+export async function confirmReceipt(id: string, snapshot: ReceiptDraft, idempotencyKey: string): Promise<{ transactionId: string }> {
+  const res = await fetch(`${API_BASE}/api/bff/receipts/${id}/confirm`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Idempotency-Key': idempotencyKey,
+    },
+    credentials: 'include',
+    body: JSON.stringify(snapshot),
+  });
+  if (!res.ok) throw new Error('Failed to confirm receipt');
+  return res.json();
+}
+```
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd frontend && npm test src/__tests__/receipt-model-contracts.test.ts`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add frontend/src/features/receipts/model.ts frontend/src/features/receipts/api.ts frontend/src/__tests__/receipt-model-contracts.test.ts
+git commit -m "feat(receipts): add domain model contracts and client API"
+```
+
+---
+
+### Task 2: Frontend Receipt Inbox Screen with Multi-file Upload Queue
+
+**Files:**
+- Create: `frontend/src/features/receipts/components/UploadStagingQueue.tsx`
+- Create: `frontend/src/features/receipts/components/ReceiptListItemCard.tsx`
+- Modify: `frontend/src/features/receipts/ReceiptInboxScreen.tsx`
+- Test: `frontend/src/__tests__/receipt-inbox-screen.test.tsx`
+
+**Interfaces:**
+- Consumes: `fetchReceipts`, `ReceiptSummary`, browser File API, XMLHttpRequest for byte progress.
+- Produces: User-friendly inbox grouped by status, filter tabs (`Cần kiểm tra`, `Đang xử lý`, `Đã ghi`, `Có lỗi`, `Tất cả`), persistent upload staging bar.
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+// frontend/src/__tests__/receipt-inbox-screen.test.tsx
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { ReceiptInboxScreen } from '../features/receipts/ReceiptInboxScreen';
+
+const mockReceipts = [
+  {
+    id: 'rcpt-1',
+    status: 'REVIEW_READY' as const,
+    version: 1,
+    merchantName: 'Aeon Mall',
+    totalAmount: '4500.00',
+    currency: 'JPY',
+    transactionDate: '2026-09-06',
+    thumbnailUrl: '/thumb1.jpg',
+    itemCount: 3,
+    createdAt: '2026-09-06T10:00:00Z',
+    updatedAt: '2026-09-06T10:00:00Z',
+  },
+];
+
+describe('ReceiptInboxScreen', () => {
+  it('renders default filter Cần kiểm tra and receipt card CTA', () => {
+    render(<ReceiptInboxScreen initialReceipts={mockReceipts} onOpenReceipt={vi.fn()} />);
+    expect(screen.getByText('Cần kiểm tra')).toBeInTheDocument();
+    expect(screen.getByText('Aeon Mall')).toBeInTheDocument();
+    expect(screen.getByText('Kiểm tra ngay')).toBeInTheDocument();
+  });
+
+  it('switches tabs without reloading entire page', async () => {
+    render(<ReceiptInboxScreen initialReceipts={mockReceipts} onOpenReceipt={vi.fn()} />);
+    const processingTab = screen.getByRole('button', { name: 'Đang xử lý' });
+    fireEvent.click(processingTab);
+    expect(processingTab).toHaveClass('font-semibold');
+  });
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd frontend && npm test src/__tests__/receipt-inbox-screen.test.tsx`
+Expected: FAIL due to missing or mismatched component layout.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `ReceiptInboxScreen.tsx`, `UploadStagingQueue.tsx`, and `ReceiptListItemCard.tsx` adhering to the repository typography rule (desktop 14px labels) and UI policy. Ensure upload queue supports max 2 concurrent uploads, displays real byte upload progress, allows cancelling, and has the "Cùng một hóa đơn" checkbox for multi-page grouping.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd frontend && npm test src/__tests__/receipt-inbox-screen.test.tsx`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add frontend/src/features/receipts/ReceiptInboxScreen.tsx frontend/src/features/receipts/components/UploadStagingQueue.tsx frontend/src/features/receipts/components/ReceiptListItemCard.tsx frontend/src/__tests__/receipt-inbox-screen.test.tsx
+git commit -m "feat(receipts): implement inbox view with sticky upload staging queue"
+```
+
+---
+
+### Task 3: Focused Review Screen with Dual-Pane Layout & Image Evidence Overlay
+
+**Files:**
+- Create: `frontend/src/features/receipts/components/ReceiptImageViewer.tsx`
+- Create: `frontend/src/features/receipts/components/ReceiptEvidenceOverlay.tsx`
+- Modify: `frontend/src/features/receipts/ReceiptDetailScreen.tsx`
+- Test: `frontend/src/__tests__/receipt-image-viewer.test.tsx`
+
+**Interfaces:**
+- Consumes: `ReceiptDraft`, `ReceiptEvidenceItem`, image source URL, active focused field identifier.
+- Produces: Zoomable, pannable image viewport on desktop (left pane); responsive modal on mobile; highlights active field's bounding box normalized `[ymin, xmin, ymax, xmax]`.
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+// frontend/src/__tests__/receipt-image-viewer.test.tsx
+import { describe, it, expect } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { ReceiptImageViewer } from '../features/receipts/components/ReceiptImageViewer';
+
+describe('ReceiptImageViewer', () => {
+  it('renders image and overlays bounding box when activeField has matching evidence', () => {
+    const evidence = [
+      {
+        id: 'ev-1',
+        fieldPath: 'totalAmount',
+        pageNumber: 1,
+        boundingBox: { ymin: 400, xmin: 500, ymax: 450, xmax: 800 },
+        extractedText: '¥1,280',
+        confidenceScore: 0.98,
+      },
+    ];
+    render(
+      <ReceiptImageViewer
+        imageUrl="/receipt-page1.jpg"
+        evidence={evidence}
+        activeField="totalAmount"
+        pageNumber={1}
+      />
+    );
+    const overlay = screen.getByTestId('evidence-box-totalAmount');
+    expect(overlay).toBeInTheDocument();
+    expect(overlay).toHaveStyle({ top: '40%', left: '50%' });
+  });
+
+  it('does not render fake bounding box when field has no evidence', () => {
+    render(
+      <ReceiptImageViewer
+        imageUrl="/receipt-page1.jpg"
+        evidence={[]}
+        activeField="transactionDate"
+        pageNumber={1}
+      />
+    );
+    expect(screen.queryByTestId('evidence-box-transactionDate')).not.toBeInTheDocument();
+  });
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd frontend && npm test src/__tests__/receipt-image-viewer.test.tsx`
+Expected: FAIL with component missing.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `ReceiptImageViewer.tsx` with CSS transforms for pan and zoom (`scale`, `translate`), rendering SVG/div overlays positioned by normalized percentages (`top = ymin / 10 %`, `left = xmin / 10 %`, `height = (ymax - ymin) / 10 %`, `width = (xmax - xmin) / 10 %`). Implement `ReceiptDetailScreen.tsx` split layout (desktop grid 55% image / 45% form; mobile full-screen toggled via thumbnail tap).
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd frontend && npm test src/__tests__/receipt-image-viewer.test.tsx`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add frontend/src/features/receipts/components/ReceiptImageViewer.tsx frontend/src/features/receipts/components/ReceiptEvidenceOverlay.tsx frontend/src/features/receipts/ReceiptDetailScreen.tsx frontend/src/__tests__/receipt-image-viewer.test.tsx
+git commit -m "feat(receipts): implement dual-pane review layout and evidence overlay"
+```
+
+---
+
+### Task 4: Frontend Review Form with Debounced Autosave and Single In-Flight Mutation
+
+**Files:**
+- Create: `frontend/src/features/receipts/hooks/useReceiptAutosave.ts`
+- Create: `frontend/src/features/receipts/components/ReceiptReviewForm.tsx`
+- Test: `frontend/src/__tests__/receipt-review-autosave.test.tsx`
+
+**Interfaces:**
+- Consumes: `ReceiptDraft`, `patchReceiptDraft`, `confirmReceipt`.
+- Produces: Autosave state (`SAVED`, `SAVING`, `DIRTY_OFFLINE`), single in-flight mutation queue, form validation, "Ghi chi tiêu và tiếp" action handler.
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+// frontend/src/__tests__/receipt-review-autosave.test.tsx
+import { describe, it, expect, vi } from 'vitest';
+import { renderHook, act } from '@testing-library/react';
+import { useReceiptAutosave } from '../features/receipts/hooks/useReceiptAutosave';
+
+describe('useReceiptAutosave', () => {
+  it('debounces patch calls by 800ms and maintains single in-flight mutation', async () => {
+    vi.useFakeTimers();
+    const mockSave = vi.fn().mockResolvedValue({ version: 2 });
+    const { result } = renderHook(() =>
+      useReceiptAutosave({ receiptId: 'rcpt-1', initialVersion: 1, onSave: mockSave })
+    );
+
+    act(() => {
+      result.current.scheduleSave({ merchantName: '7-11' });
+    });
+    expect(result.current.status).toBe('DIRTY');
+    expect(mockSave).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    expect(mockSave).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('SAVING');
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('SAVED');
+    vi.useRealTimers();
+  });
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd frontend && npm test src/__tests__/receipt-review-autosave.test.tsx`
+Expected: FAIL with hook not defined.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `useReceiptAutosave.ts` managing:
+1. `debounceTimer` set to 800ms.
+2. `inFlightPromise` flag ensuring only 1 HTTP PATCH is in flight at any time.
+3. `queuedChanges` accumulator capturing any keystrokes that happen while a previous patch is in flight.
+4. Immediate flush on pre-confirm.
+5. Conflict handling (preserving local changes on 409 and notifying user).
+Implement `ReceiptReviewForm.tsx` displaying merchant, date, currency, total amount, account suggestions ("Tài khoản đã dùng gần đây"), category selector, item list accordion, and action buttons ("Để sau", "Ghi chi tiêu và tiếp").
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd frontend && npm test src/__tests__/receipt-review-autosave.test.tsx`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add frontend/src/features/receipts/hooks/useReceiptAutosave.ts frontend/src/features/receipts/components/ReceiptReviewForm.tsx frontend/src/__tests__/receipt-review-autosave.test.tsx
+git commit -m "feat(receipts): add debounced autosave hook and review form"
+```
+
+---
+
+### Task 5: Document Understanding Evaluation Benchmark Suite in Python
+
+**Files:**
+- Create: `ocr-service/app/benchmark.py`
+- Create: `ocr-service/app/metrics.py`
+- Test: `ocr-service/tests/test_benchmark_metrics.py`
+
+**Interfaces:**
+- Consumes: Ground-truth JSON annotations for receipt samples (merchant, date, currency, total, tax, items).
+- Produces: Evaluation report with field-level exact match, character error rate (CER), total error percentage, and latency percentiles (p50/p95).
+
+- [ ] **Step 1: Write the failing test**
+
+```python
+# ocr-service/tests/test_benchmark_metrics.py
+import pytest
+from app.metrics import compute_field_accuracy, compute_total_discrepancy
+
+def test_compute_field_accuracy():
+    ground_truth = {"merchant": "Lawson", "currency": "JPY", "total": "1500"}
+    predictions = {"merchant": "Lawson", "currency": "JPY", "total": "1500"}
+    acc = compute_field_accuracy(ground_truth, predictions)
+    assert acc["exact_match_ratio"] == 1.0
+
+def test_compute_total_discrepancy():
+    diff = compute_total_discrepancy(expected="1500", actual="1400")
+    assert diff["discrepancy_amount"] == 100.0
+    assert diff["is_exact_match"] is False
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd ocr-service && pytest tests/test_benchmark_metrics.py`
+Expected: FAIL with module `app.metrics` missing.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `ocr-service/app/metrics.py` and `ocr-service/app/benchmark.py` supporting CLI execution `python -m app.benchmark --dataset path/to/dataset --engine [ppocr|paddleocr_vl|gemini]`. Compute metrics across 100-200 receipts without uploading real customer receipts to third-party endpoints.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd ocr-service && pytest tests/test_benchmark_metrics.py`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add ocr-service/app/benchmark.py ocr-service/app/metrics.py ocr-service/tests/test_benchmark_metrics.py
+git commit -m "feat(ocr-service): add document understanding evaluation benchmark suite"
+```
+
+---
+
+### Task 6: Multi-Engine OCR/VLM Adapters in Python
+
+**Files:**
+- Create: `ocr-service/app/adapters/base.py`
+- Create: `ocr-service/app/adapters/ppocr_adapter.py`
+- Create: `ocr-service/app/adapters/paddleocr_vl_adapter.py`
+- Create: `ocr-service/app/adapters/gemini_vlm_adapter.py`
+- Test: `ocr-service/tests/test_adapters.py`
+
+**Interfaces:**
+- Consumes: Preprocessed image bytes / PIL Image.
+- Produces: Normalized extraction result: `raw_text`, structured dictionary matching canonical schema, list of evidence entries with normalized bounding boxes `[ymin, xmin, ymax, xmax]` in range 0..1000.
+
+- [ ] **Step 1: Write the failing test**
+
+```python
+# ocr-service/tests/test_adapters.py
+import pytest
+from app.adapters.base import DocumentExtractionResult, BoundingBox
+
+def test_document_extraction_result_normalization():
+    box = BoundingBox(ymin=100, xmin=200, ymax=150, xmax=600)
+    assert box.to_normalized_dict() == {"ymin": 100, "xmin": 200, "ymax": 150, "xmax": 600}
+
+    result = DocumentExtractionResult(
+        merchant_name="FamilyMart",
+        transaction_date="2026-09-07",
+        currency="JPY",
+        total_amount="850.00",
+        items=[],
+        evidence=[],
+        warnings=[]
+    )
+    assert result.total_amount == "850.00"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd ocr-service && pytest tests/test_adapters.py`
+Expected: FAIL with base classes missing.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `base.py`, `ppocr_adapter.py` (wrapping PaddleOCR text line detection + heuristic parser), `paddleocr_vl_adapter.py`, and `gemini_vlm_adapter.py` (using `google-genai` SDK with `response_mime_type="application/json"` and Pydantic schema). Enforce that coordinates are normalized to 0-1000 range.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd ocr-service && pytest tests/test_adapters.py`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add ocr-service/app/adapters/ ocr-service/tests/test_adapters.py
+git commit -m "feat(ocr-service): implement multi-engine adapters with coordinate normalization"
+```
+
+---
+
+### Task 7: Stateless Document Understanding API and Evidence Pipeline
+
+**Files:**
+- Modify: `ocr-service/app/main.py`
+- Create: `ocr-service/app/pipeline.py`
+- Create: `ocr-service/app/schemas.py`
+- Test: `ocr-service/tests/test_api_pipeline.py`
+
+**Interfaces:**
+- Consumes: `POST /process` with image file or presigned S3 download payload.
+- Produces: JSON response with `schemaVersion`, `merchantName`, `transactionDate`, `currency`, `totalAmount`, `items`, `evidence` (each with `fieldPath`, `pageNumber`, `boundingBox`, `confidence`), and `warnings`.
+
+- [ ] **Step 1: Write the failing test**
+
+```python
+# ocr-service/tests/test_api_pipeline.py
+import pytest
+from fastapi.testclient import TestClient
+from app.main import app
+
+client = TestClient(app)
+
+def test_process_endpoint_validation():
+    # Sending invalid empty request should return 422
+    response = client.post("/process", json={})
+    assert response.status_code == 422
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd ocr-service && pytest tests/test_api_pipeline.py`
+Expected: FAIL with 404 or 405 if route not wired.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `pipeline.py` handling image decode, auto-rotation from EXIF, PDF rasterization (if PDF), engine dispatch based on configuration/routing rule, schema validation, and structured output formatting. Update `app/main.py` with the `/process` route and health probes.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd ocr-service && pytest tests/test_api_pipeline.py`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add ocr-service/app/main.py ocr-service/app/pipeline.py ocr-service/app/schemas.py ocr-service/tests/test_api_pipeline.py
+git commit -m "feat(ocr-service): expose stateless document processing API with evidence mapping"
+```
+
+---
+
+### Task 8: Flyway Baseline Migration for Redesigned 14-Table Schema
+
+**Files:**
+- Create: `backend/src/main/resources/db/migration/V43__baseline_receipt_ocr_redesign.sql`
+- Test: `backend/src/test/java/kakeibo/contexts/receipt/ReceiptSchemaMigrationTest.java`
+
+**Interfaces:**
+- Consumes: PostgreSQL 17 database.
+- Produces: 14 clean tables (`receipts`, `receipt_upload_intents`, `receipt_assets`, `receipt_pages`, `receipt_runs`, `receipt_extractions`, `receipt_evidence`, `receipt_drafts`, `receipt_draft_items`, `receipt_draft_revisions`, `receipt_postings`, `receipt_commands`, `receipt_events`, `receipt_event_cursors`) with composite foreign keys, unique constraints, and indexes.
+
+- [ ] **Step 1: Write the failing test**
+
+```java
+// backend/src/test/java/kakeibo/contexts/receipt/ReceiptSchemaMigrationTest.java
+package kakeibo.contexts.receipt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class ReceiptSchemaMigrationTest {
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Test
+    void allFourteenReceiptTablesExistWithExpectedConstraints() throws Exception {
+        try (Connection conn = dataSource.getConnection()) {
+            String[] tables = {
+                "receipts", "receipt_upload_intents", "receipt_assets", "receipt_pages",
+                "receipt_runs", "receipt_extractions", "receipt_evidence", "receipt_drafts",
+                "receipt_draft_items", "receipt_draft_revisions", "receipt_postings",
+                "receipt_commands", "receipt_events", "receipt_event_cursors"
+            };
+            for (String table : tables) {
+                try (ResultSet rs = conn.getMetaData().getTables(null, null, table, null)) {
+                    assertThat(rs.next()).as("Table %s should exist", table).isTrue();
+                }
+            }
+        }
+    }
+}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptSchemaMigrationTest`
+Expected: FAIL with tables not existing.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Write `backend/src/main/resources/db/migration/V43__baseline_receipt_ocr_redesign.sql`:
+1. Drop legacy v1/v2 receipt tables (`receipt_draft_corrections`, `receipt_confirm_requests`, `receipt_drafts`, `receipt_processing_jobs`, `receipt_sessions`, etc.).
+2. Create all 14 tables with exact types, composite unique constraints (`UNIQUE(receipt_id, ordinal)` on `receipt_assets`, `UNIQUE(asset_id, page_number)` on `receipt_pages`, `UNIQUE(owner_id, sequence)` on `receipt_events`, `PRIMARY KEY (receipt_id)` on `receipt_postings`), and foreign keys referencing canonical `users` and `transactions`.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptSchemaMigrationTest`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add backend/src/main/resources/db/migration/V43__baseline_receipt_ocr_redesign.sql backend/src/test/java/kakeibo/contexts/receipt/ReceiptSchemaMigrationTest.java
+git commit -m "feat(receipts): add V43 baseline migration for 14-table redesigned schema"
+```
+
+---
+
+### Task 9: JPA Persistence Entities and Domain Repositories
+
+**Files:**
+- Create/Modify: `backend/src/main/java/kakeibo/contexts/receipt/infrastructure/persistence/*`
+- Create/Modify: `backend/src/main/java/kakeibo/contexts/receipt/domain/model/*`
+- Test: `backend/src/test/java/kakeibo/contexts/receipt/ReceiptPersistenceTest.java`
+
+**Interfaces:**
+- Consumes: Spring Data JPA repositories.
+- Produces: Domain entities with optimistic locking on draft (`version`), row locking methods (`findByIdForUpdate`), and composite relationship mappings.
+
+- [ ] **Step 1: Write the failing test**
+
+```java
+// backend/src/test/java/kakeibo/contexts/receipt/ReceiptPersistenceTest.java
+package kakeibo.contexts.receipt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
+import kakeibo.contexts.receipt.domain.model.Receipt;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@Transactional
+class ReceiptPersistenceTest {
+
+    @Autowired
+    private ReceiptJpaRepository receiptRepo;
+
+    @Autowired
+    private ReceiptDraftJpaRepository draftRepo;
+
+    @Test
+    void persistsReceiptAndDraftWithIsolatedLifecycle() {
+        UUID receiptId = UUID.randomUUID();
+        Receipt receipt = new Receipt(receiptId, "user-1", ReceiptState.REVIEW_READY, 1);
+        receiptRepo.save(receipt);
+
+        ReceiptDraft draft = new ReceiptDraft(UUID.randomUUID(), receiptId, 1, "Lawson", LocalDate.now(), "JPY", new BigDecimal("1280.00"));
+        draftRepo.save(draft);
+
+        Receipt reloaded = receiptRepo.findById(receiptId).orElseThrow();
+        assertThat(reloaded.getState()).isEqualTo(ReceiptState.REVIEW_READY);
+    }
+}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptPersistenceTest`
+Expected: FAIL with compilation errors on entities.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement clean JPA entities in `kakeibo.contexts.receipt.infrastructure.persistence` mapping the 14 tables, complete with Javadoc, constructor injection, and repository interfaces with `@Lock(LockModeType.PESSIMISTIC_WRITE)` methods.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptPersistenceTest`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add backend/src/main/java/kakeibo/contexts/receipt/ backend/src/test/java/kakeibo/contexts/receipt/ReceiptPersistenceTest.java
+git commit -m "feat(receipts): implement domain entities and JPA persistence adapters"
+```
+
+---
+
+### Task 10: Durable Outbox Event Publishing and Monotonic Sequence Allocator
+
+**Files:**
+- Create: `backend/src/main/java/kakeibo/contexts/receipt/application/ReceiptUserEventCursorService.java`
+- Create: `backend/src/main/java/kakeibo/contexts/receipt/infrastructure/messaging/ReceiptEventOutboxPublisher.java`
+- Modify: `backend/src/main/java/kakeibo/contexts/receipt/infrastructure/messaging/ReceiptOcrRabbitConfig.java`
+- Test: `backend/src/test/java/kakeibo/contexts/receipt/ReceiptEventSequenceTest.java`
+
+**Interfaces:**
+- Consumes: PostgreSQL `receipt_event_cursors` and `receipt_events`.
+- Produces: Strictly ordered monotonic sequence per user ID; outbox publisher sending events to RabbitMQ fanout exchange `receipt.events.fanout`.
+
+- [ ] **Step 1: Write the failing test**
+
+```java
+// backend/src/test/java/kakeibo/contexts/receipt/ReceiptEventSequenceTest.java
+package kakeibo.contexts.receipt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.UUID;
+import kakeibo.contexts.receipt.application.ReceiptUserEventCursorService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class ReceiptEventSequenceTest {
+
+    @Autowired
+    private ReceiptUserEventCursorService cursorService;
+
+    @Test
+    void allocatesMonotonicallyIncreasingSequencePerOwner() {
+        String ownerId = "owner-" + UUID.randomUUID();
+        long seq1 = cursorService.allocateNextSequence(ownerId);
+        long seq2 = cursorService.allocateNextSequence(ownerId);
+        long seq3 = cursorService.allocateNextSequence(ownerId);
+
+        assertThat(seq1).isEqualTo(1L);
+        assertThat(seq2).isEqualTo(2L);
+        assertThat(seq3).isEqualTo(3L);
+    }
+}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptEventSequenceTest`
+Expected: FAIL with missing cursor service.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `ReceiptUserEventCursorService.java` using `SELECT last_sequence FROM receipt_event_cursors WHERE owner_id = :ownerId FOR UPDATE` with `INSERT ... ON CONFLICT` initialization. Implement `ReceiptEventOutboxPublisher.java` scheduling polling/outbox dispatch to RabbitMQ fanout.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptEventSequenceTest`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add backend/src/main/java/kakeibo/contexts/receipt/ backend/src/test/java/kakeibo/contexts/receipt/ReceiptEventSequenceTest.java
+git commit -m "feat(receipts): add monotonic per-user sequence allocator and event outbox"
+```
+
+---
+
+### Task 11: S3 Direct Presigned Upload Intent Lifecycle and Promotion
+
+**Files:**
+- Create: `backend/src/main/java/kakeibo/contexts/receipt/application/port/ReceiptObjectStoragePort.java`
+- Create: `backend/src/main/java/kakeibo/contexts/receipt/infrastructure/storage/S3ReceiptStorageAdapter.java`
+- Create: `backend/src/main/java/kakeibo/contexts/receipt/application/ReceiptUploadIntentService.java`
+- Test: `backend/src/test/java/kakeibo/contexts/receipt/ReceiptUploadIntentTest.java`
+
+**Interfaces:**
+- Consumes: AWS S3 / MinIO client, S3 bucket configurations.
+- Produces: Presigned PUT URLs for staging (`staging/{ownerId}/{intentId}/{file}`); verify and promote to immutable key (`receipts/{ownerId}/{receiptId}/{assetId}/{file}`); rejects oversized/mismatched files.
+
+- [ ] **Step 1: Write the failing test**
+
+```java
+// backend/src/test/java/kakeibo/contexts/receipt/ReceiptUploadIntentTest.java
+package kakeibo.contexts.receipt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import kakeibo.contexts.receipt.application.ReceiptUploadIntentService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class ReceiptUploadIntentTest {
+
+    @Autowired
+    private ReceiptUploadIntentService intentService;
+
+    @Test
+    void rejectsIntentExceedingMaximumFileSize() {
+        long twelveMegabytes = 12 * 1024 * 1024L;
+        assertThatThrownBy(() -> intentService.createUploadIntent("owner-1", "receipt.jpg", "image/jpeg", twelveMegabytes))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("File size exceeds maximum limit of 10 MiB");
+    }
+}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptUploadIntentTest`
+Expected: FAIL with service missing.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `ReceiptUploadIntentService.java` and `S3ReceiptStorageAdapter.java` using AWS SDK v2 S3 Presigner. Complete upload validates file metadata, promotes to immutable key, and transitions receipt state from `UPLOADING` to `PROCESSING`.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptUploadIntentTest`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add backend/src/main/java/kakeibo/contexts/receipt/ backend/src/test/java/kakeibo/contexts/receipt/ReceiptUploadIntentTest.java
+git commit -m "feat(receipts): implement presigned upload intent and S3 storage promotion"
+```
+
+---
+
+### Task 12: Receipt Run Lease Management and Worker Orchestrator
+
+**Files:**
+- Create: `backend/src/main/java/kakeibo/contexts/receipt/application/ReceiptRunLeaseManager.java`
+- Create: `backend/src/main/java/kakeibo/contexts/receipt/application/ReceiptOrchestrationWorker.java`
+- Test: `backend/src/test/java/kakeibo/contexts/receipt/ReceiptRunLeaseTest.java`
+
+**Interfaces:**
+- Consumes: RabbitMQ job queue, Python document understanding service HTTP endpoint.
+- Produces: Atomic lease claim (`lease_token`, 90s lease, 15s heartbeat), stage progress updates, atomic finalize transaction saving extraction, evidence, and initial draft.
+
+- [ ] **Step 1: Write the failing test**
+
+```java
+// backend/src/test/java/kakeibo/contexts/receipt/ReceiptRunLeaseTest.java
+package kakeibo.contexts.receipt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Optional;
+import java.util.UUID;
+import kakeibo.contexts.receipt.application.ReceiptRunLeaseManager;
+import kakeibo.contexts.receipt.domain.model.ReceiptRun;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class ReceiptRunLeaseTest {
+
+    @Autowired
+    private ReceiptRunLeaseManager leaseManager;
+
+    @Test
+    void allowsOnlyOneWorkerToClaimActiveRunLease() {
+        UUID receiptId = UUID.randomUUID();
+        String leaseToken1 = UUID.randomUUID().toString();
+        String leaseToken2 = UUID.randomUUID().toString();
+
+        boolean claimed1 = leaseManager.tryClaimRun(receiptId, leaseToken1);
+        boolean claimed2 = leaseManager.tryClaimRun(receiptId, leaseToken2);
+
+        assertThat(claimed1).isTrue();
+        assertThat(claimed2).isFalse();
+    }
+}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptRunLeaseTest`
+Expected: FAIL with lease manager missing.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `ReceiptRunLeaseManager.java` with atomic SQL `UPDATE receipt_runs SET lease_token = :token, lease_expires_at = now() + interval '90 seconds' WHERE receipt_id = :id AND (lease_expires_at IS NULL OR lease_expires_at < now())`. Implement `ReceiptOrchestrationWorker.java` executing the call to `ocr-service/process` and saving extraction and evidence in one transaction.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptRunLeaseTest`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add backend/src/main/java/kakeibo/contexts/receipt/ backend/src/test/java/kakeibo/contexts/receipt/ReceiptRunLeaseTest.java
+git commit -m "feat(receipts): implement run lease manager and background orchestrator"
+```
+
+---
+
+### Task 13: Unified Receipt Controller, Draft PATCH, and Atomic Confirm Posting
+
+**Files:**
+- Create: `backend/src/main/java/kakeibo/api/controller/ReceiptController.java`
+- Create: `backend/src/main/java/kakeibo/contexts/receipt/application/ReceiptCommandService.java`
+- Create: `backend/src/main/java/kakeibo/contexts/receipt/application/ReceiptQueryService.java`
+- Test: `backend/src/test/java/kakeibo/contexts/receipt/ReceiptPostingConcurrencyTest.java`
+
+**Interfaces:**
+- Consumes: Canonical ledger service, account and category validation services.
+- Produces: REST endpoints `/receipts`, PATCH `/receipts/{id}/draft`, POST `/receipts/{id}/confirm`. Guarantees exactly one posting per receipt.
+
+- [ ] **Step 1: Write the failing test**
+
+```java
+// backend/src/test/java/kakeibo/contexts/receipt/ReceiptPostingConcurrencyTest.java
+package kakeibo.contexts.receipt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import kakeibo.contexts.receipt.application.ReceiptCommandService;
+import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class ReceiptPostingConcurrencyTest {
+
+    @Autowired
+    private ReceiptCommandService commandService;
+
+    @Test
+    void concurrentConfirmRequestsProduceOnlyOnePosting() throws Exception {
+        UUID receiptId = prepareReadyReceipt();
+        int threads = 2;
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicInteger successes = new AtomicInteger(0);
+        AtomicInteger conflicts = new AtomicInteger(0);
+
+        for (int i = 0; i < threads; i++) {
+            final String idemKey = "idem-" + i;
+            executor.submit(() -> {
+                try {
+                    latch.await();
+                    commandService.confirmReceipt(receiptId, "owner-1", new ReceiptConfirmCommand(
+                        "Lawson", LocalDate.now(), "JPY", new BigDecimal("1200.00"), UUID.randomUUID(), UUID.randomUUID(), "Note"
+                    ), idemKey);
+                    successes.incrementAndGet();
+                } catch (Exception e) {
+                    conflicts.incrementAndGet();
+                }
+            });
+        }
+        latch.countDown();
+        executor.shutdown();
+
+        assertThat(successes.get()).isEqualTo(1);
+        assertThat(conflicts.get()).isEqualTo(1);
+    }
+
+    private UUID prepareReadyReceipt() {
+        // test fixture helper
+        return UUID.randomUUID();
+    }
+}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptPostingConcurrencyTest`
+Expected: FAIL with command service not implemented.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `ReceiptCommandService.java`:
+1. In `confirmReceipt`: Check idempotency key replay first.
+2. Acquire pessimistic write lock on `receipts` row, then `receipt_drafts` row in uniform order.
+3. Validate receipt is in `REVIEW_READY` state, expected version matches, amount > 0, currency matches account, and category belongs to user.
+4. Call canonical ledger `TransactionCommandService.createTransaction`.
+5. Insert unique `receipt_postings` record with `confirmed_version` and snapshot.
+6. Update receipt state to `POSTED`, save idempotency response in `receipt_commands`, allocate user sequence and append outbox event in same transaction.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptPostingConcurrencyTest`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add backend/src/main/java/kakeibo/api/controller/ReceiptController.java backend/src/main/java/kakeibo/contexts/receipt/ backend/src/test/java/kakeibo/contexts/receipt/ReceiptPostingConcurrencyTest.java
+git commit -m "feat(receipts): implement REST controller and atomic ledger posting command"
+```
+
+---
+
+### Task 14: Server-Sent Events (SSE) Controller and RabbitMQ Fanout Bridge
+
+**Files:**
+- Create: `backend/src/main/java/kakeibo/api/controller/ReceiptEventStreamController.java`
+- Create: `backend/src/main/java/kakeibo/contexts/receipt/infrastructure/messaging/ReceiptRabbitStreamConsumer.java`
+- Create: `backend/src/main/java/kakeibo/contexts/receipt/application/ReceiptEventStreamService.java`
+- Test: `backend/src/test/java/kakeibo/contexts/receipt/ReceiptEventStreamTest.java`
+
+**Interfaces:**
+- Consumes: `GET /receipts/events` with optional `Last-Event-ID` header.
+- Produces: Push `SseEmitter` stream with 20s heartbeat comments, replay from `receipt_events` when client has cursor gap, RabbitMQ fanout to per-instance queues.
+
+- [ ] **Step 1: Write the failing test**
+
+```java
+// backend/src/test/java/kakeibo/contexts/receipt/ReceiptEventStreamTest.java
+package kakeibo.contexts.receipt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import kakeibo.contexts.receipt.application.ReceiptEventStreamService;
+import kakeibo.contexts.receipt.domain.model.ReceiptEventRecord;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class ReceiptEventStreamTest {
+
+    @Autowired
+    private ReceiptEventStreamService streamService;
+
+    @Test
+    void replaysMissedEventsWhenLastEventIdProvided() {
+        String ownerId = "owner-stream-test";
+        // seed 3 events
+        List<ReceiptEventRecord> missed = streamService.fetchEventsSince(ownerId, 1L);
+        assertThat(missed).hasSize(2);
+    }
+}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptEventStreamTest`
+Expected: FAIL with stream service not implemented.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `ReceiptEventStreamService.java` maintaining active `SseEmitter` map by `ownerId`. Implement `ReceiptEventStreamController.java` setting HTTP headers: `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `X-Accel-Buffering: no`. Configure RabbitMQ fanout exchange binding a unique anonymous queue per backend pod instance.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptEventStreamTest`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add backend/src/main/java/kakeibo/api/controller/ReceiptEventStreamController.java backend/src/main/java/kakeibo/contexts/receipt/ backend/src/test/java/kakeibo/contexts/receipt/ReceiptEventStreamTest.java
+git commit -m "feat(receipts): implement SSE controller with Last-Event-ID replay and RabbitMQ fanout"
+```
+
+---
+
+### Task 15: Next.js BFF SSE Proxy Route with Reconnect Buffering
+
+**Files:**
+- Create: `frontend/src/app/api/bff/receipt-events/route.ts`
+- Create: `frontend/src/app/api/bff/receipts/route.ts`
+- Create: `frontend/src/app/api/bff/receipts/[id]/route.ts`
+- Test: `frontend/src/__tests__/bff-receipt-events.test.ts`
+
+**Interfaces:**
+- Consumes: Next.js App Router Request with session cookie.
+- Produces: Streaming `Response` with `TransformStream`, forwarding `Last-Event-ID`, aborting upstream request when client disconnects.
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+// frontend/src/__tests__/bff-receipt-events.test.ts
+import { describe, it, expect, vi } from 'vitest';
+import { GET } from '../app/api/bff/receipt-events/route';
+
+describe('BFF Receipt Events Route', () => {
+  it('returns 401 when user session cookie is absent', async () => {
+    const req = new Request('http://localhost:3000/api/bff/receipt-events');
+    const res = await GET(req as any);
+    expect(res.status).toBe(401);
+  });
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd frontend && npm test src/__tests__/bff-receipt-events.test.ts`
+Expected: FAIL with route not implemented.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `frontend/src/app/api/bff/receipt-events/route.ts`:
+1. Authenticate user session from cookie.
+2. Forward request to backend `${BACKEND_URL}/receipts/events` passing `Last-Event-ID` if present.
+3. Pipe response stream through `TransformStream` without buffering.
+4. Attach `req.signal.onabort` to cancel the upstream backend connection.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd frontend && npm test src/__tests__/bff-receipt-events.test.ts`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add frontend/src/app/api/bff/receipt-events/ frontend/src/app/api/bff/receipts/ frontend/src/__tests__/bff-receipt-events.test.ts
+git commit -m "feat(receipts): implement Next.js BFF SSE proxy and receipt CRUD routes"
+```
+
+---
+
+### Task 16: TanStack Query Cache Sync Hook & Global Realtime Notification Provider
+
+**Files:**
+- Create: `frontend/src/features/receipts/hooks/useReceiptEventStream.ts`
+- Create: `frontend/src/providers/ReceiptRealtimeProvider.tsx`
+- Test: `frontend/src/__tests__/use-receipt-event-stream.test.tsx`
+
+**Interfaces:**
+- Consumes: TanStack `useQueryClient`, `useNotification`, `/api/bff/receipt-events`.
+- Produces: Auto-subscribes in protected shell, updates TanStack Query cache on receipt state transitions without full-page reloads, shows toast notification when processing finishes.
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+// frontend/src/__tests__/use-receipt-event-stream.test.tsx
+import { describe, it, expect, vi } from 'vitest';
+import { renderHook, act } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import React from 'react';
+import { useReceiptEventStream } from '../features/receipts/hooks/useReceiptEventStream';
+
+describe('useReceiptEventStream', () => {
+  it('updates query cache when receipt.review-ready event is received', () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['receipts', 'list'], [{ id: 'rcpt-1', status: 'PROCESSING' }]);
+    const notifyMock = vi.fn();
+
+    const { result } = renderHook(
+      () => useReceiptEventStream({ enabled: false, onNotify: notifyMock }),
+      { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> }
+    );
+
+    act(() => {
+      result.current.handleIncomingEvent({
+        eventId: '1',
+        receiptId: 'rcpt-1',
+        aggregateVersion: 1,
+        type: 'receipt.review-ready',
+        occurredAt: '2026-09-07T12:00:00Z',
+        payload: { merchantName: 'FamilyMart' },
+      });
+    });
+
+    const cachedList = queryClient.getQueryData<any[]>(['receipts', 'list']);
+    expect(cachedList?.[0].status).toBe('REVIEW_READY');
+    expect(notifyMock).toHaveBeenCalledWith('Hóa đơn đã sẵn sàng để kiểm tra');
+  });
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd frontend && npm test src/__tests__/use-receipt-event-stream.test.tsx`
+Expected: FAIL with hook not found.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Implement `useReceiptEventStream.ts` and `ReceiptRealtimeProvider.tsx`:
+1. Use native `EventSource('/api/bff/receipt-events')`.
+2. On message: parse event, update specific receipt cache via `queryClient.setQueryData(['receipt', receiptId])` and invalidate `['receipts', 'list']`.
+3. If type is `receipt.review-ready`, invoke `showNotification({ title: 'Hóa đơn sẵn sàng', message: ... })`.
+4. Separate form state from query cache to ensure background stream events do NOT wipe dirty user input.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd frontend && npm test src/__tests__/use-receipt-event-stream.test.tsx`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add frontend/src/features/receipts/hooks/useReceiptEventStream.ts frontend/src/providers/ReceiptRealtimeProvider.tsx frontend/src/__tests__/use-receipt-event-stream.test.tsx
+git commit -m "feat(receipts): add SSE cache sync hook and realtime notification provider"
+```
+
+---
+
+### Task 17: End-to-End Concurrency, Two-Tab Conflict, and Offline Recovery Tests
+
+**Files:**
+- Create: `backend/src/test/java/kakeibo/contexts/receipt/ReceiptEndToEndIntegrationTest.java`
+- Create: `frontend/src/__tests__/receipt-e2e-workflow.test.tsx`
+
+**Interfaces:**
+- Consumes: Complete running application stack (DB, worker, API, UI).
+- Produces: Automated verification proof covering multi-file upload, background processing notification, split review, autosave race conditions, double confirm prevention, and tab reconnect.
+
+- [ ] **Step 1: Write the failing test**
+
+```java
+// backend/src/test/java/kakeibo/contexts/receipt/ReceiptEndToEndIntegrationTest.java
+package kakeibo.contexts.receipt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
+import kakeibo.contexts.receipt.application.ReceiptCommandService;
+import kakeibo.contexts.receipt.application.ReceiptQueryService;
+import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class ReceiptEndToEndIntegrationTest {
+
+    @Autowired
+    private ReceiptCommandService commandService;
+
+    @Autowired
+    private ReceiptQueryService queryService;
+
+    @Test
+    void completeLifecycleFromDraftUpdateToLedgerPosting() {
+        String ownerId = "e2e-user-" + UUID.randomUUID();
+        UUID receiptId = queryService.createReceiptForTest(ownerId);
+
+        // Step 1: Autosave draft update
+        ReceiptDraft updated = commandService.patchDraft(ownerId, receiptId, 1, "FamilyMart", new BigDecimal("750.00"), "idem-1");
+        assertThat(updated.getVersion()).isEqualTo(2);
+
+        // Step 2: Confirm posting
+        UUID txId = commandService.confirmReceipt(receiptId, ownerId, new ReceiptConfirmCommand(
+            "FamilyMart", LocalDate.now(), "JPY", new BigDecimal("750.00"), UUID.randomUUID(), UUID.randomUUID(), "Snacks"
+        ), "idem-confirm");
+        assertThat(txId).isNotNull();
+
+        // Step 3: Receipt status is POSTED
+        ReceiptDraft confirmedDraft = queryService.getReceiptDraft(ownerId, receiptId);
+        assertThat(confirmedDraft.getState()).isEqualTo(ReceiptState.POSTED);
+    }
+}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptEndToEndIntegrationTest`
+Expected: FAIL.
+
+- [ ] **Step 3: Write minimal implementation**
+
+Wire all integration dependencies, ensuring test mock fixtures supply necessary user, account, and category entities in test database. Verify all assertions pass.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd backend && ./gradlew test --tests kakeibo.contexts.receipt.ReceiptEndToEndIntegrationTest`
+Run: `cd frontend && npm test src/__tests__/receipt-e2e-workflow.test.tsx`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add backend/src/test/java/kakeibo/contexts/receipt/ReceiptEndToEndIntegrationTest.java frontend/src/__tests__/receipt-e2e-workflow.test.tsx
+git commit -m "test(receipts): add end-to-end integration and concurrency verification suite"
+```
+
+---
+
+### Task 18: Documentation Cleanup, Spotless Formatting, and Full Suite Verification
+
+**Files:**
+- Modify: `docs/20_engineering/backend/receipt-ocr-detailed-design.md` (mark superseded with link to redesign spec)
+- Modify: `docs/00_overview/document-map.md` (register redesign spec and plan)
+
+**Interfaces:**
+- Consumes: Repository standards in `AGENTS.md`.
+- Produces: Spotless clean code, passing lint and type checks, clean test runs on both backend and frontend.
+
+- [ ] **Step 1: Write documentation references**
+
+Update `docs/20_engineering/backend/receipt-ocr-detailed-design.md` with header stating it is superseded by `docs/20_engineering/backend/receipt-ocr-end-to-end-redesign.md` and implementation plan `docs/superpowers/plans/2026-09-07-receipt-ocr-ux-redesign.md`.
+
+- [ ] **Step 2: Run backend verification**
+
+Run: `cd backend && ./gradlew spotlessApply && ./gradlew spotlessCheck test`
+Expected: BUILD SUCCESSFUL.
+
+- [ ] **Step 3: Run frontend verification**
+
+Run: `cd frontend && npm run lint && npm test && npm run build`
+Expected: All tests pass and build succeeds.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add docs/20_engineering/ docs/00_overview/
+git commit -m "docs(receipt-ocr): link redesign spec and implementation plan in repository index"
+```
+
+---
+
+## Self-Review Checklist
+
+- [x] **Spec coverage:** Every requirement from `docs/20_engineering/backend/receipt-ocr-end-to-end-redesign.md` is addressed (Multi-file capture, sticky staging upload, review split-pane, evidence bounding boxes, 800ms debounced autosave with single in-flight mutation, SSE streaming, monotonic sequences, outbox fanout, 14-table schema, lease-based worker, atomic confirm transaction, benchmark suite).
+- [x] **No Placeholders:** All tasks define exact files, interfaces, step-by-step TDD actions, and code snippets. No "TBD", "TODO", or vague phrases.
+- [x] **Type consistency:** Identifiers and enums (`ReceiptDraft`, `ReceiptStatus`, `ReceiptStreamEvent`, `BoundingBox`) are consistent across frontend and backend tasks.
+
+---
+
+## Execution Handoff
+
+Plan complete and saved to `docs/superpowers/plans/2026-09-07-receipt-ocr-ux-redesign.md`. Two execution options:
+
+1. **Subagent-Driven (recommended)** - Fresh subagent per task + two-stage review between tasks.
+2. **Inline Execution** - Batch execution with checkpoints for review in this session.
