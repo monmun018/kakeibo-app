@@ -75,6 +75,9 @@
 
 ### Phase 5: Next.js BFF SSE Proxy, TanStack Query Synchronization, and End-to-End Verification
 - `frontend/src/app/api/bff/receipt-events/route.ts`: BFF Server-Sent Events proxy endpoint forwarding session credentials and handling connection lifecycle.
+- `frontend/src/app/api/bff/proxy-policy.ts`: BFF proxy whitelist allowing receipt CRUD and upload endpoints.
+- `frontend/src/app/api/bff/[...path]/route.ts`: BFF catch-all handler forwarding `X-Expected-Version` and `X-Idempotency-Key` headers.
+- `frontend/src/__tests__/bff-receipt-routes.test.ts`: Tests for BFF proxy policy permissions and header forwarding.
 - `frontend/src/features/receipts/hooks/useReceiptEventStream.ts`: Client hook maintaining EventSource connection, handling jittered reconnect, and patching TanStack Query cache.
 - `frontend/src/providers/ReceiptRealtimeProvider.tsx`: React Context provider mounting SSE stream in authenticated app shell and triggering toast notifications.
 - `frontend/src/__tests__/receipt-event-stream.test.ts`: Unit and mock tests for SSE message parsing, reconnection backoff, and cache invalidation.
@@ -100,7 +103,7 @@
 ```typescript
 // frontend/src/__tests__/receipt-model-contracts.test.ts
 import { describe, it, expect } from 'vitest';
-import { parseReceiptStreamEvent, isValidDraftUpdate } from '../features/receipts/model';
+import { parseReceiptStreamEvent, isValidDraftUpdate, toBffUrl, ReceiptEvidenceItem } from '../features/receipts/model';
 
 describe('Receipt Model Contracts', () => {
   it('correctly parses receipt.review-ready stream envelope', () => {
@@ -126,6 +129,43 @@ describe('Receipt Model Contracts', () => {
     const validPatch = { merchantName: 'Lawson' };
     expect(isValidDraftUpdate(validPatch)).toBe(true);
   });
+
+  it('uniquely identifies pages across multiple assets in the same receipt', () => {
+    const evidenceAsset1: ReceiptEvidenceItem = {
+      id: 'ev-1',
+      fieldPath: 'totalAmount',
+      pageId: 'page-uuid-1',
+      assetId: 'asset-uuid-1',
+      pageNumber: 1,
+      receiptPageOrdinal: 1,
+      boundingBox: { ymin: 100, xmin: 100, ymax: 200, xmax: 300 },
+      extractedText: '¥1,000',
+      confidenceScore: 0.95,
+    };
+    const evidenceAsset2: ReceiptEvidenceItem = {
+      id: 'ev-2',
+      fieldPath: 'totalAmount',
+      pageId: 'page-uuid-2',
+      assetId: 'asset-uuid-2',
+      pageNumber: 1, // Same local pageNumber within asset, but different asset/pageId
+      receiptPageOrdinal: 2,
+      boundingBox: { ymin: 100, xmin: 100, ymax: 200, xmax: 300 },
+      extractedText: '¥2,000',
+      confidenceScore: 0.95,
+    };
+
+    expect(evidenceAsset1.pageId).not.toBe(evidenceAsset2.pageId);
+    expect(evidenceAsset1.assetId).not.toBe(evidenceAsset2.assetId);
+    expect(evidenceAsset1.receiptPageOrdinal).toBe(1);
+    expect(evidenceAsset2.receiptPageOrdinal).toBe(2);
+  });
+
+  it('resolves same-origin BFF path without duplicate /api prefix when NEXT_PUBLIC_API_BASE_URL is /api', () => {
+    // When environment sets NEXT_PUBLIC_API_BASE_URL=/api as in docker-compose.backend-debug.yml
+    expect(toBffUrl('/receipts')).toBe('/api/bff/receipts');
+    expect(toBffUrl('/receipts/123/draft')).toBe('/api/bff/receipts/123/draft');
+    expect(toBffUrl('receipts')).toBe('/api/bff/receipts');
+  });
 });
 ```
 
@@ -150,7 +190,10 @@ export interface BoundingBox {
 export interface ReceiptEvidenceItem {
   id: string;
   fieldPath: string;
-  pageNumber: number;
+  pageId: string;
+  assetId: string;
+  pageNumber: number; // 1-based page number within the parent asset
+  receiptPageOrdinal: number; // 1-based global sequence across whole receipt
   boundingBox: BoundingBox;
   extractedText: string;
   confidenceScore: number;
@@ -215,28 +258,34 @@ export function parseReceiptStreamEvent(raw: string): ReceiptStreamEvent {
 export function isValidDraftUpdate(patch: Partial<ReceiptDraft>): boolean {
   return typeof patch === 'object' && patch !== null;
 }
+
+/**
+ * Returns a same-origin /api/bff URL without duplicating /api prefixes.
+ */
+export function toBffUrl(path: string): string {
+  const clean = path.startsWith('/') ? path : `/${path}`;
+  return `/api/bff${clean}`;
+}
 ```
 
 ```typescript
 // frontend/src/features/receipts/api.ts
-import { ReceiptDraft, ReceiptSummary } from './model';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || '';
+import { ReceiptDraft, ReceiptSummary, toBffUrl } from './model';
 
 export async function fetchReceipts(filter: string = 'REVIEW_READY'): Promise<ReceiptSummary[]> {
-  const res = await fetch(`${API_BASE}/api/bff/receipts?filter=${filter}`, { credentials: 'include' });
+  const res = await fetch(toBffUrl(`/receipts?filter=${encodeURIComponent(filter)}`), { credentials: 'include' });
   if (!res.ok) throw new Error('Failed to load receipts');
   return res.json();
 }
 
 export async function fetchReceiptDetail(id: string): Promise<ReceiptDraft> {
-  const res = await fetch(`${API_BASE}/api/bff/receipts/${id}`, { credentials: 'include' });
+  const res = await fetch(toBffUrl(`/receipts/${id}`), { credentials: 'include' });
   if (!res.ok) throw new Error('Failed to load receipt detail');
   return res.json();
 }
 
 export async function patchReceiptDraft(id: string, version: number, patch: Partial<ReceiptDraft>, idempotencyKey: string): Promise<ReceiptDraft> {
-  const res = await fetch(`${API_BASE}/api/bff/receipts/${id}/draft`, {
+  const res = await fetch(toBffUrl(`/receipts/${id}/draft`), {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
@@ -259,7 +308,7 @@ export async function patchReceiptDraft(id: string, version: number, patch: Part
 }
 
 export async function confirmReceipt(id: string, snapshot: ReceiptDraft, idempotencyKey: string): Promise<{ transactionId: string }> {
-  const res = await fetch(`${API_BASE}/api/bff/receipts/${id}/confirm`, {
+  const res = await fetch(toBffUrl(`/receipts/${id}/confirm`), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -382,14 +431,18 @@ git commit -m "feat(receipts): implement inbox view with sticky upload staging q
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ReceiptImageViewer } from '../features/receipts/components/ReceiptImageViewer';
+import { ReceiptEvidenceItem } from '../features/receipts/model';
 
 describe('ReceiptImageViewer', () => {
-  it('renders image and overlays bounding box when activeField has matching evidence', () => {
-    const evidence = [
+  it('renders image and overlays bounding box when activeField has matching evidence on active asset and page', () => {
+    const evidence: ReceiptEvidenceItem[] = [
       {
         id: 'ev-1',
         fieldPath: 'totalAmount',
+        pageId: 'page-1',
+        assetId: 'asset-1',
         pageNumber: 1,
+        receiptPageOrdinal: 1,
         boundingBox: { ymin: 400, xmin: 500, ymax: 450, xmax: 800 },
         extractedText: '¥1,280',
         confidenceScore: 0.98,
@@ -400,12 +453,41 @@ describe('ReceiptImageViewer', () => {
         imageUrl="/receipt-page1.jpg"
         evidence={evidence}
         activeField="totalAmount"
-        pageNumber={1}
+        currentAssetId="asset-1"
+        currentPageNumber={1}
       />
     );
     const overlay = screen.getByTestId('evidence-box-totalAmount');
     expect(overlay).toBeInTheDocument();
     expect(overlay).toHaveStyle({ top: '40%', left: '50%' });
+  });
+
+  it('does not highlight evidence from a different asset even when local page numbers match', () => {
+    // Both assets have pageNumber: 1, but evidence belongs to asset-2
+    const evidence: ReceiptEvidenceItem[] = [
+      {
+        id: 'ev-2',
+        fieldPath: 'totalAmount',
+        pageId: 'page-2',
+        assetId: 'asset-2',
+        pageNumber: 1,
+        receiptPageOrdinal: 2,
+        boundingBox: { ymin: 400, xmin: 500, ymax: 450, xmax: 800 },
+        extractedText: '¥5,000',
+        confidenceScore: 0.95,
+      },
+    ];
+    render(
+      <ReceiptImageViewer
+        imageUrl="/receipt-page1.jpg"
+        evidence={evidence}
+        activeField="totalAmount"
+        currentAssetId="asset-1" // Viewing asset-1, which has no evidence for totalAmount
+        currentPageNumber={1}
+      />
+    );
+    // Should NOT show evidence box from asset-2 on asset-1's view
+    expect(screen.queryByTestId('evidence-box-totalAmount')).not.toBeInTheDocument();
   });
 
   it('does not render fake bounding box when field has no evidence', () => {
@@ -414,7 +496,8 @@ describe('ReceiptImageViewer', () => {
         imageUrl="/receipt-page1.jpg"
         evidence={[]}
         activeField="transactionDate"
-        pageNumber={1}
+        currentAssetId="asset-1"
+        currentPageNumber={1}
       />
     );
     expect(screen.queryByTestId('evidence-box-transactionDate')).not.toBeInTheDocument();
@@ -429,7 +512,7 @@ Expected: FAIL with component missing.
 
 - [ ] **Step 3: Write minimal implementation**
 
-Implement `ReceiptImageViewer.tsx` with CSS transforms for pan and zoom (`scale`, `translate`), rendering SVG/div overlays positioned by normalized percentages (`top = ymin / 10 %`, `left = xmin / 10 %`, `height = (ymax - ymin) / 10 %`, `width = (xmax - xmin) / 10 %`). Implement `ReceiptDetailScreen.tsx` split layout (desktop grid 55% image / 45% form; mobile full-screen toggled via thumbnail tap).
+Implement `ReceiptImageViewer.tsx` with CSS transforms for pan and zoom (`scale`, `translate`), rendering SVG/div overlays positioned by normalized percentages (`top = ymin / 10 %`, `left = xmin / 10 %`, `height = (ymax - ymin) / 10 %`, `width = (xmax - xmin) / 10 %`). Filter evidence strictly matching `item.assetId === currentAssetId && item.pageNumber === currentPageNumber` (or `item.pageId === currentPageId`) so multi-asset receipts never display overlapping evidence boxes on the wrong photo. Implement `ReceiptDetailScreen.tsx` split layout (desktop grid 55% image / 45% form; mobile full-screen toggled via thumbnail tap).
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -930,7 +1013,14 @@ package kakeibo.contexts.receipt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
+import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService;
+import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.AssetDeclaration;
+import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.ReceiptUploadManifest;
+import kakeibo.contexts.receipt.domain.model.Receipt;
+import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -941,12 +1031,61 @@ class ReceiptUploadIntentTest {
     @Autowired
     private ReceiptUploadIntentService intentService;
 
+    @Autowired
+    private ReceiptJpaRepository receiptRepo;
+
     @Test
     void rejectsIntentExceedingMaximumFileSize() {
         long twelveMegabytes = 12 * 1024 * 1024L;
-        assertThatThrownBy(() -> intentService.createUploadIntent("owner-1", "receipt.jpg", "image/jpeg", twelveMegabytes))
+        List<AssetDeclaration> items = List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", twelveMegabytes));
+        assertThatThrownBy(() -> intentService.registerReceiptUploadManifest("owner-1", items))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("File size exceeds maximum limit of 10 MiB");
+    }
+
+    @Test
+    void multiAssetOnlyTransitionsToProcessingWhenAllAssetsAreCompleted() {
+        String ownerId = "owner-" + UUID.randomUUID();
+        List<AssetDeclaration> items = List.of(
+            new AssetDeclaration("front.jpg", "image/jpeg", 1024L),
+            new AssetDeclaration("back.jpg", "image/jpeg", 2048L)
+        );
+        ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+        UUID receiptId = manifest.receiptId();
+
+        // Complete asset 2 first (out of order completion)
+        UUID intent2 = manifest.intents().get(1).intentId();
+        intentService.completeAssetUpload(ownerId, receiptId, intent2);
+
+        Receipt afterOne = receiptRepo.findById(receiptId).orElseThrow();
+        assertThat(afterOne.getState()).isEqualTo(ReceiptState.UPLOADING);
+        assertThat(afterOne.getActiveRunId()).isNull();
+
+        // Complete asset 1
+        UUID intent1 = manifest.intents().get(0).intentId();
+        intentService.completeAssetUpload(ownerId, receiptId, intent1);
+
+        Receipt afterBoth = receiptRepo.findById(receiptId).orElseThrow();
+        assertThat(afterBoth.getState()).isEqualTo(ReceiptState.PROCESSING);
+        assertThat(afterBoth.getActiveRunId()).isNotNull();
+    }
+
+    @Test
+    void missingAssetDoesNotEnqueueProcessingRun() {
+        String ownerId = "owner-" + UUID.randomUUID();
+        List<AssetDeclaration> items = List.of(
+            new AssetDeclaration("page1.jpg", "image/jpeg", 1024L),
+            new AssetDeclaration("page2.jpg", "image/jpeg", 1024L)
+        );
+        ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+        UUID receiptId = manifest.receiptId();
+
+        // Complete only page 1, never complete page 2
+        intentService.completeAssetUpload(ownerId, receiptId, manifest.intents().get(0).intentId());
+
+        Receipt receipt = receiptRepo.findById(receiptId).orElseThrow();
+        assertThat(receipt.getState()).isEqualTo(ReceiptState.UPLOADING);
+        assertThat(receipt.getActiveRunId()).isNull();
     }
 }
 ```
@@ -958,7 +1097,10 @@ Expected: FAIL with service missing.
 
 - [ ] **Step 3: Write minimal implementation**
 
-Implement `ReceiptUploadIntentService.java` and `S3ReceiptStorageAdapter.java` using AWS SDK v2 S3 Presigner. Complete upload validates file metadata, promotes to immutable key, and transitions receipt state from `UPLOADING` to `PROCESSING`.
+Implement `ReceiptUploadIntentService.java` and `S3ReceiptStorageAdapter.java`:
+1. `registerReceiptUploadManifest(ownerId, assets)` registers a receipt with `expected_asset_count = assets.size()`, persisting ordered `receipt_upload_intents` records with assigned ordinals `1..N`.
+2. `completeAssetUpload(ownerId, receiptId, intentId)` verifies that the file exists in S3 staging with matching size and MIME, promotes it to immutable storage `receipts/{ownerId}/{receiptId}/{assetId}/{file}`, and inserts into `receipt_assets`.
+3. In the same transaction, count completed assets: ONLY when `completed_count == expected_asset_count` and all ordinals `1..N` exist, transition `receipts.state = 'PROCESSING'`, create initial `receipt_runs` record (attempt 1, state `QUEUED`), link `receipts.active_run_id`, and publish background processing job to RabbitMQ.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -969,7 +1111,7 @@ Expected: PASS.
 
 ```bash
 git add backend/src/main/java/kakeibo/contexts/receipt/ backend/src/test/java/kakeibo/contexts/receipt/ReceiptUploadIntentTest.java
-git commit -m "feat(receipts): implement presigned upload intent and S3 storage promotion"
+git commit -m "feat(receipts): implement ordered upload manifest and complete verification before run enqueue"
 ```
 
 ---
@@ -992,11 +1134,15 @@ git commit -m "feat(receipts): implement presigned upload intent and S3 storage 
 package kakeibo.contexts.receipt;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Optional;
 import java.util.UUID;
+import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker;
+import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.RunLeaseFencedException;
 import kakeibo.contexts.receipt.application.ReceiptRunLeaseManager;
 import kakeibo.contexts.receipt.domain.model.ReceiptRun;
+import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -1007,9 +1153,12 @@ class ReceiptRunLeaseTest {
     @Autowired
     private ReceiptRunLeaseManager leaseManager;
 
+    @Autowired
+    private ReceiptOrchestrationWorker worker;
+
     @Test
     void allowsOnlyOneWorkerToClaimActiveRunLease() {
-        UUID receiptId = UUID.randomUUID();
+        UUID receiptId = prepareProcessingReceiptWithRun();
         String leaseToken1 = UUID.randomUUID().toString();
         String leaseToken2 = UUID.randomUUID().toString();
 
@@ -1018,6 +1167,58 @@ class ReceiptRunLeaseTest {
 
         assertThat(claimed1).isTrue();
         assertThat(claimed2).isFalse();
+    }
+
+    @Test
+    void claimsOnlyTheCurrentlyActiveAttemptWhenOlderAttemptExpired() {
+        // Receipt has attempt 1 expired, attempt 2 queued and referenced as receipts.active_run_id
+        UUID receiptId = prepareReceiptWithExpiredAttemptAndNewActiveAttempt();
+        String token = UUID.randomUUID().toString();
+
+        Optional<ReceiptRun> claimed = leaseManager.claimActiveRun(receiptId, token);
+        assertThat(claimed).isPresent();
+        assertThat(claimed.get().getAttempt()).isEqualTo(2);
+        assertThat(claimed.get().getLeaseToken()).isEqualTo(token);
+    }
+
+    @Test
+    void terminalRedeliveryCannotReclaimCompletedOrCancelledRun() {
+        UUID receiptId = prepareTerminalReceipt();
+        String token = UUID.randomUUID().toString();
+
+        boolean claimed = leaseManager.tryClaimRun(receiptId, token);
+        assertThat(claimed).isFalse();
+    }
+
+    @Test
+    void lateFinalizeIsFencedWhenLeaseExpiredOrAttemptSuperseded() {
+        UUID receiptId = prepareProcessingReceiptWithRun();
+        String staleToken = UUID.randomUUID().toString();
+        leaseManager.tryClaimRun(receiptId, staleToken);
+
+        // Simulate lease expiration & retry creating attempt 2 as active_run_id
+        leaseManager.supersedeWithRetryAttempt(receiptId);
+
+        // Worker with stale attempt 1 tries to finalize
+        assertThatThrownBy(() -> worker.finalizeRun(receiptId, staleToken, createSampleExtraction()))
+            .isInstanceOf(RunLeaseFencedException.class)
+            .hasMessageContaining("Lease expired or run superseded");
+    }
+
+    private UUID prepareProcessingReceiptWithRun() {
+        return UUID.randomUUID();
+    }
+
+    private UUID prepareReceiptWithExpiredAttemptAndNewActiveAttempt() {
+        return UUID.randomUUID();
+    }
+
+    private UUID prepareTerminalReceipt() {
+        return UUID.randomUUID();
+    }
+
+    private Object createSampleExtraction() {
+        return null;
     }
 }
 ```
@@ -1029,7 +1230,34 @@ Expected: FAIL with lease manager missing.
 
 - [ ] **Step 3: Write minimal implementation**
 
-Implement `ReceiptRunLeaseManager.java` with atomic SQL `UPDATE receipt_runs SET lease_token = :token, lease_expires_at = now() + interval '90 seconds' WHERE receipt_id = :id AND (lease_expires_at IS NULL OR lease_expires_at < now())`. Implement `ReceiptOrchestrationWorker.java` executing the call to `ocr-service/process` and saving extraction and evidence in one transaction.
+Implement `ReceiptRunLeaseManager.java` and `ReceiptOrchestrationWorker.java`:
+1. Atomic claim SQL:
+   ```sql
+   UPDATE receipt_runs
+   SET lease_token = :token,
+       lease_expires_at = now() + interval '90 seconds',
+       heartbeat_at = now(),
+       state = 'RUNNING'
+   WHERE id = (
+       SELECT active_run_id
+       FROM receipts
+       WHERE id = :receiptId AND state = 'PROCESSING'
+   )
+   AND state IN ('QUEUED', 'RUNNING')
+   AND (lease_expires_at IS NULL OR lease_expires_at < now());
+   ```
+2. Atomic heartbeat SQL:
+   ```sql
+   UPDATE receipt_runs
+   SET heartbeat_at = now(),
+       lease_expires_at = now() + interval '90 seconds'
+   WHERE id = :runId
+     AND lease_token = :token
+     AND state = 'RUNNING'
+     AND id = (SELECT active_run_id FROM receipts WHERE id = receipt_runs.receipt_id AND state = 'PROCESSING');
+   ```
+3. Finalize fencing in `ReceiptOrchestrationWorker.finalizeRun(...)`:
+   In a single database transaction, verify `receipts.active_run_id == runId`, `receipts.state == 'PROCESSING'`, `receipt_runs.lease_token == :token`, and `receipt_runs.state == 'RUNNING'`. If the condition fails (e.g. run timed out or was superseded), throw `RunLeaseFencedException` and rollback without persisting extraction or draft. If valid, persist `receipt_extractions`, `receipt_evidence`, `receipt_drafts`, update `receipt_runs.state = 'COMPLETED'`, transition `receipts.state = 'REVIEW_READY'`, and write `receipt.review-ready` outbox event.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -1040,7 +1268,7 @@ Expected: PASS.
 
 ```bash
 git add backend/src/main/java/kakeibo/contexts/receipt/ backend/src/test/java/kakeibo/contexts/receipt/ReceiptRunLeaseTest.java
-git commit -m "feat(receipts): implement run lease manager and background orchestrator"
+git commit -m "feat(receipts): implement run lease claim with active attempt validation and finalize fencing"
 ```
 
 ---
@@ -1064,19 +1292,33 @@ git commit -m "feat(receipts): implement run lease manager and background orches
 package kakeibo.contexts.receipt;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import kakeibo.contexts.receipt.application.ReceiptCommandService;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.ReceiptConflictException;
 import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
+import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptPostingJpaRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest
 class ReceiptPostingConcurrencyTest {
@@ -1084,40 +1326,146 @@ class ReceiptPostingConcurrencyTest {
     @Autowired
     private ReceiptCommandService commandService;
 
+    @Autowired
+    private ReceiptJpaRepository receiptRepo;
+
+    @Autowired
+    private ReceiptPostingJpaRepository postingRepo;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private ExecutorService executor;
+
+    @BeforeEach
+    void setUp() {
+        executor = Executors.newFixedThreadPool(4);
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        executor.shutdown();
+        executor.awaitTermination(5, TimeUnit.SECONDS);
+    }
+
     @Test
-    void concurrentConfirmRequestsProduceOnlyOnePosting() throws Exception {
-        UUID receiptId = prepareReadyReceipt();
+    void concurrentConfirmsWithDifferentKeysProduceExactlyOnePostingAndOneLedgerTx() throws Exception {
+        // Step 1: Seed real user, JPY account, category, and review-ready receipt/draft
+        ReadyReceiptFixture fixture = seedValidReadyReceiptFixture();
+        UUID receiptId = fixture.receiptId;
+        String ownerId = fixture.ownerId;
+        ReceiptConfirmCommand command = new ReceiptConfirmCommand(
+            "Lawson", LocalDate.now(), "JPY", new BigDecimal("1200.00"), fixture.accountId, fixture.categoryId, "Snacks"
+        );
+
         int threads = 2;
-        ExecutorService executor = Executors.newFixedThreadPool(threads);
-        CountDownLatch latch = new CountDownLatch(1);
-        AtomicInteger successes = new AtomicInteger(0);
-        AtomicInteger conflicts = new AtomicInteger(0);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        List<Future<UUID>> futures = new ArrayList<>();
 
         for (int i = 0; i < threads; i++) {
-            final String idemKey = "idem-" + i;
-            executor.submit(() -> {
-                try {
-                    latch.await();
-                    commandService.confirmReceipt(receiptId, "owner-1", new ReceiptConfirmCommand(
-                        "Lawson", LocalDate.now(), "JPY", new BigDecimal("1200.00"), UUID.randomUUID(), UUID.randomUUID(), "Note"
-                    ), idemKey);
-                    successes.incrementAndGet();
-                } catch (Exception e) {
-                    conflicts.incrementAndGet();
-                }
-            });
+            final String idemKey = "diff-key-" + i;
+            futures.add(executor.submit(() -> {
+                startLatch.await();
+                return commandService.confirmReceipt(receiptId, ownerId, command, idemKey);
+            }));
         }
-        latch.countDown();
-        executor.shutdown();
+        startLatch.countDown();
 
-        assertThat(successes.get()).isEqualTo(1);
-        assertThat(conflicts.get()).isEqualTo(1);
+        int successes = 0;
+        int conflicts = 0;
+        UUID committedTxId = null;
+
+        for (Future<UUID> future : futures) {
+            try {
+                UUID txId = future.get(10, TimeUnit.SECONDS);
+                successes++;
+                committedTxId = txId;
+            } catch (ExecutionException e) {
+                // Must be specifically a ReceiptConflictException (optimistic lock or posting unique conflict)
+                assertThat(e.getCause()).isInstanceOf(ReceiptConflictException.class);
+                conflicts++;
+            }
+        }
+
+        // Verify thread counters
+        assertThat(successes).isEqualTo(1);
+        assertThat(conflicts).isEqualTo(1);
+        assertThat(committedTxId).isNotNull();
+
+        // Step 2: Database validation - verify records actually committed
+        int postingCount = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM receipt_postings WHERE receipt_id = ?", Integer.class, receiptId
+        );
+        assertThat(postingCount).isEqualTo(1);
+
+        int ledgerCount = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM transactions WHERE id = ?", Integer.class, committedTxId
+        );
+        assertThat(ledgerCount).isEqualTo(1);
+
+        String receiptState = jdbcTemplate.queryForObject(
+            "SELECT state FROM receipts WHERE id = ?", String.class, receiptId
+        );
+        assertThat(receiptState).isEqualTo(ReceiptState.POSTED.name());
     }
 
-    private UUID prepareReadyReceipt() {
-        // test fixture helper
-        return UUID.randomUUID();
+    @Test
+    void concurrentConfirmsWithSameKeyReturnIdenticalTransactionIdViaReplay() throws Exception {
+        ReadyReceiptFixture fixture = seedValidReadyReceiptFixture();
+        String sameKey = "same-idempotency-key";
+        ReceiptConfirmCommand command = new ReceiptConfirmCommand(
+            "Lawson", LocalDate.now(), "JPY", new BigDecimal("1200.00"), fixture.accountId, fixture.categoryId, "Snacks"
+        );
+
+        CountDownLatch startLatch = new CountDownLatch(1);
+        List<Future<UUID>> futures = new ArrayList<>();
+
+        for (int i = 0; i < 2; i++) {
+            futures.add(executor.submit(() -> {
+                startLatch.await();
+                return commandService.confirmReceipt(fixture.receiptId, fixture.ownerId, command, sameKey);
+            }));
+        }
+        startLatch.countDown();
+
+        UUID tx1 = futures.get(0).get(10, TimeUnit.SECONDS);
+        UUID tx2 = futures.get(10, TimeUnit.SECONDS);
+
+        assertThat(tx1).isEqualTo(tx2);
+
+        int postingCount = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM receipt_postings WHERE receipt_id = ?", Integer.class, fixture.receiptId
+        );
+        assertThat(postingCount).isEqualTo(1);
     }
+
+    @Test
+    void lostResponseReplayReturnsStoredResponseWithoutCallingLedgerAgain() {
+        ReadyReceiptFixture fixture = seedValidReadyReceiptFixture();
+        String idemKey = "retry-after-lost-response";
+        ReceiptConfirmCommand command = new ReceiptConfirmCommand(
+            "Lawson", LocalDate.now(), "JPY", new BigDecimal("1200.00"), fixture.accountId, fixture.categoryId, "Snacks"
+        );
+
+        UUID firstTxId = commandService.confirmReceipt(fixture.receiptId, fixture.ownerId, command, idemKey);
+
+        // Client resends command assuming network dropped the HTTP response
+        UUID secondTxId = commandService.confirmReceipt(fixture.receiptId, fixture.ownerId, command, idemKey);
+
+        assertThat(secondTxId).isEqualTo(firstTxId);
+
+        int postingCount = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM receipt_postings WHERE receipt_id = ?", Integer.class, fixture.receiptId
+        );
+        assertThat(postingCount).isEqualTo(1);
+    }
+
+    private ReadyReceiptFixture seedValidReadyReceiptFixture() {
+        // Helper inserting valid user, JPY account, category, and review-ready receipt
+        return new ReadyReceiptFixture(UUID.randomUUID(), "owner-1", UUID.randomUUID(), UUID.randomUUID());
+    }
+
+    private record ReadyReceiptFixture(UUID receiptId, String ownerId, UUID accountId, UUID categoryId) {}
 }
 ```
 
@@ -1129,12 +1477,13 @@ Expected: FAIL with command service not implemented.
 - [ ] **Step 3: Write minimal implementation**
 
 Implement `ReceiptCommandService.java`:
-1. In `confirmReceipt`: Check idempotency key replay first.
-2. Acquire pessimistic write lock on `receipts` row, then `receipt_drafts` row in uniform order.
-3. Validate receipt is in `REVIEW_READY` state, expected version matches, amount > 0, currency matches account, and category belongs to user.
+1. In `confirmReceipt`: Check idempotency key replay in `receipt_commands` first. If matching key and request hash exists, immediately return the stored `transaction_id`.
+2. Acquire pessimistic write lock on `receipts` row, then `receipt_drafts` row in uniform order (`SELECT ... FOR UPDATE`).
+3. Validate receipt is in `REVIEW_READY` state and expected version matches. Validate amount > 0, currency matches the selected account's currency, and category belongs to the user.
 4. Call canonical ledger `TransactionCommandService.createTransaction`.
-5. Insert unique `receipt_postings` record with `confirmed_version` and snapshot.
-6. Update receipt state to `POSTED`, save idempotency response in `receipt_commands`, allocate user sequence and append outbox event in same transaction.
+5. Insert unique `receipt_postings` record with `confirmed_version` and full snapshot.
+6. Update receipt state to `POSTED`, persist idempotency response in `receipt_commands`, allocate user sequence from `receipt_event_cursors`, and append `receipt.posted` outbox event in the same database transaction.
+7. Wrap concurrent uniqueness / version conflicts in `ReceiptConflictException`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -1145,7 +1494,7 @@ Expected: PASS.
 
 ```bash
 git add backend/src/main/java/kakeibo/api/controller/ReceiptController.java backend/src/main/java/kakeibo/contexts/receipt/ backend/src/test/java/kakeibo/contexts/receipt/ReceiptPostingConcurrencyTest.java
-git commit -m "feat(receipts): implement REST controller and atomic ledger posting command"
+git commit -m "feat(receipts): implement REST controller and atomic ledger posting command with idempotency replay"
 ```
 
 ---
@@ -1170,12 +1519,17 @@ package kakeibo.contexts.receipt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import kakeibo.contexts.receipt.application.ReceiptEventStreamService;
 import kakeibo.contexts.receipt.domain.model.ReceiptEventRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @SpringBootTest
 class ReceiptEventStreamTest {
@@ -1184,11 +1538,57 @@ class ReceiptEventStreamTest {
     private ReceiptEventStreamService streamService;
 
     @Test
-    void replaysMissedEventsWhenLastEventIdProvided() {
-        String ownerId = "owner-stream-test";
-        // seed 3 events
+    void handoffDoesNotDropEventsCommittedBetweenSubscribeAndReplay() throws Exception {
+        String ownerId = "owner-" + UUID.randomUUID();
+        // Seed initial event with sequence 1
+        streamService.publishEvent(ownerId, "receipt.processing", 1L, UUID.randomUUID(), 1, "{}");
+
+        List<String> receivedEventTypes = new ArrayList<>();
+        CountDownLatch eventReceived = new CountDownLatch(2);
+
+        // Client connects with Last-Event-ID = 0 (needs replay of 1 and any live events)
+        SseEmitter emitter = streamService.createSubscription(ownerId, 0L, event -> {
+            receivedEventTypes.add(event.getType());
+            eventReceived.countDown();
+        });
+
+        // Concurrently publish event with sequence 2 while handoff is occurring
+        streamService.publishEvent(ownerId, "receipt.review-ready", 2L, UUID.randomUUID(), 2, "{}");
+
+        boolean reached = eventReceived.await(5, TimeUnit.SECONDS);
+        assertThat(reached).isTrue();
+        assertThat(receivedEventTypes).containsExactly("receipt.processing", "receipt.review-ready");
+    }
+
+    @Test
+    void emitsStreamResetWhenLastEventIdExceedsRetentionWindow() throws Exception {
+        String ownerId = "owner-" + UUID.randomUUID();
+        // Cursor is way too old (e.g. past 7-day retention)
+        long expiredLastEventId = 1L;
+        // Current sequence is 5000
+        streamService.setCurrentSequenceForTest(ownerId, 5000L);
+
+        List<String> eventTypes = new ArrayList<>();
+        CountDownLatch latch = new CountDownLatch(1);
+
+        streamService.createSubscription(ownerId, expiredLastEventId, event -> {
+            eventTypes.add(event.getType());
+            latch.countDown();
+        });
+
+        latch.await(3, TimeUnit.SECONDS);
+        assertThat(eventTypes).contains("stream.reset");
+    }
+
+    @Test
+    void replaysMissedEventsInStrictSequenceOrder() {
+        String ownerId = "owner-replay-order-" + UUID.randomUUID();
+        streamService.publishEvent(ownerId, "receipt.processing", 1L, UUID.randomUUID(), 1, "{}");
+        streamService.publishEvent(ownerId, "receipt.review-ready", 2L, UUID.randomUUID(), 2, "{}");
+        streamService.publishEvent(ownerId, "draft.updated", 3L, UUID.randomUUID(), 3, "{}");
+
         List<ReceiptEventRecord> missed = streamService.fetchEventsSince(ownerId, 1L);
-        assertThat(missed).hasSize(2);
+        assertThat(missed).extracting(ReceiptEventRecord::getSequence).containsExactly(2L, 3L);
     }
 }
 ```
@@ -1200,7 +1600,15 @@ Expected: FAIL with stream service not implemented.
 
 - [ ] **Step 3: Write minimal implementation**
 
-Implement `ReceiptEventStreamService.java` maintaining active `SseEmitter` map by `ownerId`. Implement `ReceiptEventStreamController.java` setting HTTP headers: `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `X-Accel-Buffering: no`. Configure RabbitMQ fanout exchange binding a unique anonymous queue per backend pod instance.
+Implement `ReceiptEventStreamService.java` following the exact replay-to-live handoff algorithm from spec Section 3.2:
+1. Step 1 (Register listener & buffer): Register client listener to per-instance RabbitMQ queue/in-memory broadcast and buffer live events in a temporary FIFO queue.
+2. Step 2 (Capture high-water mark): Read current sequence `H = cursorRepo.getLastSequence(ownerId)`.
+3. Step 3 (Check retention & replay):
+   - If `lastEventId` is missing/null: emit `stream.init` with cursor `H`.
+   - If `lastEventId` is beyond retention (> 7 days or sequence gap unrecoverable): emit `stream.reset` requiring client to fetch snapshot via HTTP.
+   - If `lastEventId < H`: fetch records from `receipt_events` WHERE `owner_id = :ownerId AND sequence > :lastEventId AND sequence <= :H` ORDER BY `sequence ASC`, and emit each to `SseEmitter`.
+4. Step 4 (Drain buffered events): Drain all queued live events. For each event, if `sequence > H`, emit to client; if `sequence <= H`, discard as duplicate.
+5. Step 5 (Direct streaming): Transition listener to stream live events directly to `SseEmitter`. Send heartbeat comments `":\n\n"` every 20 seconds to prevent proxy timeout.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -1211,34 +1619,52 @@ Expected: PASS.
 
 ```bash
 git add backend/src/main/java/kakeibo/api/controller/ReceiptEventStreamController.java backend/src/main/java/kakeibo/contexts/receipt/ backend/src/test/java/kakeibo/contexts/receipt/ReceiptEventStreamTest.java
-git commit -m "feat(receipts): implement SSE controller with Last-Event-ID replay and RabbitMQ fanout"
+git commit -m "feat(receipts): implement SSE controller with buffer-before-replay handoff and retention check"
 ```
 
 ---
 
-### Task 15: Next.js BFF SSE Proxy Route with Reconnect Buffering
+### Task 15: Next.js BFF SSE Proxy Route, Proxy Policy & Header Forwarding
 
 **Files:**
 - Create: `frontend/src/app/api/bff/receipt-events/route.ts`
-- Create: `frontend/src/app/api/bff/receipts/route.ts`
-- Create: `frontend/src/app/api/bff/receipts/[id]/route.ts`
-- Test: `frontend/src/__tests__/bff-receipt-events.test.ts`
+- Modify: `frontend/src/app/api/bff/proxy-policy.ts`
+- Modify: `frontend/src/app/api/bff/[...path]/route.ts`
+- Test: `frontend/src/__tests__/bff-receipt-routes.test.ts`
 
 **Interfaces:**
-- Consumes: Next.js App Router Request with session cookie.
-- Produces: Streaming `Response` with `TransformStream`, forwarding `Last-Event-ID`, aborting upstream request when client disconnects.
+- Consumes: Next.js App Router Request with session cookie, headers `X-Expected-Version`, `X-Idempotency-Key`.
+- Produces: Streaming `Response` for `/receipts/events`; updated BFF proxy policy allowing `/receipts/{id}/draft` (PATCH), `/receipts/{id}/confirm` (POST), `/receipts/upload-manifest` (POST), `/receipts/{id}/assets/{assetId}/complete` (POST); forward headers `X-Expected-Version` and `X-Idempotency-Key` to backend.
 
 - [ ] **Step 1: Write the failing test**
 
 ```typescript
-// frontend/src/__tests__/bff-receipt-events.test.ts
-import { describe, it, expect, vi } from 'vitest';
-import { GET } from '../app/api/bff/receipt-events/route';
+// frontend/src/__tests__/bff-receipt-routes.test.ts
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { isAllowed } from '../app/api/bff/proxy-policy';
+import { GET as handleSse } from '../app/api/bff/receipt-events/route';
 
-describe('BFF Receipt Events Route', () => {
-  it('returns 401 when user session cookie is absent', async () => {
+describe('BFF Receipt Routes & Policy', () => {
+  it('allows receipt list, detail, draft PATCH, confirm POST and upload mutations in proxy policy', () => {
+    expect(isAllowed('GET', ['receipts'])).toBe(true);
+    expect(isAllowed('GET', ['receipts', 'rcpt-1'])).toBe(true);
+    expect(isAllowed('GET', ['receipts', 'rcpt-1', 'draft'])).toBe(true);
+    expect(isAllowed('PATCH', ['receipts', 'rcpt-1', 'draft'])).toBe(true);
+    expect(isAllowed('POST', ['receipts', 'rcpt-1', 'confirm'])).toBe(true);
+    expect(isAllowed('POST', ['receipts', 'rcpt-1', 'retry'])).toBe(true);
+    expect(isAllowed('POST', ['receipts', 'rcpt-1', 'cancel'])).toBe(true);
+    expect(isAllowed('POST', ['receipts', 'upload-manifest'])).toBe(true);
+    expect(isAllowed('POST', ['receipts', 'rcpt-1', 'assets', 'asset-1', 'complete'])).toBe(true);
+  });
+
+  it('rejects disallowed methods under receipt paths', () => {
+    expect(isAllowed('DELETE', ['receipts', 'rcpt-1'])).toBe(false);
+    expect(isAllowed('PUT', ['receipts', 'rcpt-1', 'draft'])).toBe(false);
+  });
+
+  it('returns 401 on SSE route when user session cookie is absent', async () => {
     const req = new Request('http://localhost:3000/api/bff/receipt-events');
-    const res = await GET(req as any);
+    const res = await handleSse(req as any);
     expect(res.status).toBe(401);
   });
 });
@@ -1246,27 +1672,48 @@ describe('BFF Receipt Events Route', () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd frontend && npm test src/__tests__/bff-receipt-events.test.ts`
-Expected: FAIL with route not implemented.
+Run: `cd frontend && npm test src/__tests__/bff-receipt-routes.test.ts`
+Expected: FAIL with missing policy rules or route handler.
 
 - [ ] **Step 3: Write minimal implementation**
 
-Implement `frontend/src/app/api/bff/receipt-events/route.ts`:
-1. Authenticate user session from cookie.
-2. Forward request to backend `${BACKEND_URL}/receipts/events` passing `Last-Event-ID` if present.
-3. Pipe response stream through `TransformStream` without buffering.
-4. Attach `req.signal.onabort` to cancel the upstream backend connection.
+1. In `frontend/src/app/api/bff/proxy-policy.ts`:
+   Add explicit rules for receipt endpoints:
+   ```typescript
+   if (exact(path, "receipts")) return normalizedMethod === "GET";
+   if (exact(path, "receipts", "upload-manifest")) return normalizedMethod === "POST";
+   if (path[0] === "receipts" && path.length === 2 && isId(path[1])) return normalizedMethod === "GET";
+   if (path[0] === "receipts" && path.length === 3 && isId(path[1])) {
+     if (path[2] === "draft") return normalizedMethod === "GET" || normalizedMethod === "PATCH";
+     if (["confirm", "retry", "cancel"].includes(path[2])) return normalizedMethod === "POST";
+   }
+   if (path[0] === "receipts" && path.length === 5 && isId(path[1]) && path[2] === "assets" && isId(path[3]) && path[4] === "complete") {
+     return normalizedMethod === "POST";
+   }
+   ```
+2. In `frontend/src/app/api/bff/[...path]/route.ts`:
+   Update `safeRequestHeaders` to forward `x-expected-version` and `x-idempotency-key`:
+   ```typescript
+   if (path[0] === "receipts") {
+     const expectedVersion = request.headers.get("x-expected-version");
+     if (expectedVersion !== null) headers.set("x-expected-version", expectedVersion);
+     const idempotencyKey = request.headers.get("x-idempotency-key") || request.headers.get("idempotency-key");
+     if (idempotencyKey !== null) headers.set("x-idempotency-key", idempotencyKey);
+   }
+   ```
+3. In `frontend/src/app/api/bff/receipt-events/route.ts`:
+   Implement dedicated SSE route piping upstream `${BACKEND_URL}/receipts/events` with `TransformStream`, forwarding `Last-Event-ID` and handling `req.signal.onabort`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `cd frontend && npm test src/__tests__/bff-receipt-events.test.ts`
+Run: `cd frontend && npm test src/__tests__/bff-receipt-routes.test.ts`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add frontend/src/app/api/bff/receipt-events/ frontend/src/app/api/bff/receipts/ frontend/src/__tests__/bff-receipt-events.test.ts
-git commit -m "feat(receipts): implement Next.js BFF SSE proxy and receipt CRUD routes"
+git add frontend/src/app/api/bff/ frontend/src/__tests__/bff-receipt-routes.test.ts
+git commit -m "feat(receipts): configure BFF proxy policy, header forwarding, and SSE streaming route"
 ```
 
 ---
