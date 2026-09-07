@@ -25,7 +25,11 @@ vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("server-only", () => ({}));
 vi.mock("../auth/session-service", () => ({ sessionService: { read: mocks.read } }));
 vi.mock("../app/(public)/login-page", () => ({
-  default: () => <div data-testid="login-form">Login form</div>,
+  default: ({ googleClientId }: { googleClientId?: string } = {}) => (
+    <div data-testid="login-form" data-google-client-id={googleClientId}>
+      Login form
+    </div>
+  ),
 }));
 
 describe("public login page", () => {
@@ -33,6 +37,8 @@ describe("public login page", () => {
     mocks.cookieValue = undefined;
     mocks.read.mockReset();
     mocks.redirect.mockClear();
+    delete process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    delete process.env.GOOGLE_CLIENT_ID;
   });
 
   it("renders the login form for a guest without a session cookie", async () => {
@@ -42,6 +48,30 @@ describe("public login page", () => {
 
     expect(screen.getByTestId("login-form")).toBeInTheDocument();
     expect(mocks.read).not.toHaveBeenCalled();
+  });
+
+  it("passes runtime googleClientId to the login page", async () => {
+    process.env.GOOGLE_CLIENT_ID = "runtime-google-client-id";
+    const { default: PublicPage } = await import("../app/(public)/page");
+
+    render(await PublicPage());
+
+    expect(screen.getByTestId("login-form")).toHaveAttribute(
+      "data-google-client-id",
+      "runtime-google-client-id",
+    );
+  });
+
+  it("falls back to NEXT_PUBLIC_GOOGLE_CLIENT_ID when GOOGLE_CLIENT_ID is unset", async () => {
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "fallback-client-id";
+    const { default: PublicPage } = await import("../app/(public)/page");
+
+    render(await PublicPage());
+
+    expect(screen.getByTestId("login-form")).toHaveAttribute(
+      "data-google-client-id",
+      "fallback-client-id",
+    );
   });
 
   it("redirects a user with a live session into the application", async () => {

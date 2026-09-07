@@ -125,7 +125,11 @@ function BrandMark() {
   );
 }
 
-export default function LoginPage() {
+interface LoginPageProps {
+  googleClientId?: string;
+}
+
+export default function LoginPage({ googleClientId: propGoogleClientId }: LoginPageProps = {}) {
   const { lang, setLang, t } = useI18n();
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
   const googleAuthLockedRef = useRef(false);
@@ -145,7 +149,11 @@ export default function LoginPage() {
   const [googleReady, setGoogleReady] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   const [googleRetryVersion, setGoogleRetryVersion] = useState(0);
-  const googleClientId = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "").trim();
+  const googleClientId = (
+    propGoogleClientId ??
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ??
+    ""
+  ).trim();
 
   const resetRegisterUi = () => {
     setFeedback(null);

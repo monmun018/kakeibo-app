@@ -110,6 +110,35 @@ describe("LoginPage", () => {
     );
   });
 
+  it("renders the Google button when configured via googleClientId prop", async () => {
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "";
+    const initialize = vi.fn();
+    const renderButton = vi.fn();
+    window.google = {
+      accounts: {
+        id: {
+          initialize,
+          renderButton,
+        },
+      },
+    };
+
+    render(
+      <I18nProvider>
+        <LoginPage googleClientId="prop-client-id" />
+      </I18nProvider>,
+    );
+
+    await waitFor(() => expect(initialize).toHaveBeenCalled());
+    expect(renderButton).toHaveBeenCalled();
+    expect(initialize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        client_id: "prop-client-id",
+        ux_mode: "popup",
+      }),
+    );
+  });
+
   it("uses the token-free BFF route and redirects after successful Google auth", async () => {
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "google-client-id";
     let callback: ((response: { credential?: string }) => Promise<void> | void) | undefined;

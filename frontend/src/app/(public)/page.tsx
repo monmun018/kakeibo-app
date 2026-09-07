@@ -8,7 +8,14 @@ export default async function PublicPage() {
   const cookieStore = await cookies();
   const sessionId = cookieStore.get(SESSION_COOKIE_NAME)?.value;
 
-  if (!sessionId) return <LoginPage />;
+  if (!sessionId) {
+    const googleClientId = (
+      process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
+      process.env.GOOGLE_CLIENT_ID ||
+      ""
+    ).trim();
+    return <LoginPage googleClientId={googleClientId} />;
+  }
   if (!isValidSessionId(sessionId)) redirect("/api/auth/session-expired");
 
   let session;
