@@ -9,8 +9,6 @@ import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunStage;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptRunJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,13 +23,11 @@ public class ReceiptRunLeaseManager {
   private static final int LEASE_DURATION_SECONDS = 90;
 
   private final JdbcTemplate jdbcTemplate;
-  private final ReceiptJpaRepository receiptRepo;
-  private final ReceiptRunJpaRepository runRepo;
+  private final ReceiptRepository receiptRepo;
+  private final ReceiptRunRepository runRepo;
 
   public ReceiptRunLeaseManager(
-      JdbcTemplate jdbcTemplate,
-      ReceiptJpaRepository receiptRepo,
-      ReceiptRunJpaRepository runRepo) {
+      JdbcTemplate jdbcTemplate, ReceiptRepository receiptRepo, ReceiptRunRepository runRepo) {
     this.jdbcTemplate = jdbcTemplate;
     this.receiptRepo = receiptRepo;
     this.runRepo = runRepo;

@@ -10,6 +10,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import kakeibo.contexts.receipt.application.ReceiptRepository;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.AssetDeclaration;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.ReceiptUploadManifest;
@@ -17,7 +18,10 @@ import kakeibo.contexts.receipt.domain.model.Receipt;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptObjectStorage;
 import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptOcrProperties;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptAssetRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptRunRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptUploadIntentRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,13 +39,17 @@ class ReceiptUploadIntentTest {
   @Import({
     ReceiptUploadIntentService.class,
     ReceiptObjectStorage.class,
-    ReceiptOcrProperties.class
+    ReceiptOcrProperties.class,
+    JpaReceiptRepository.class,
+    JpaReceiptUploadIntentRepository.class,
+    JpaReceiptAssetRepository.class,
+    JpaReceiptRunRepository.class
   })
   static class TestConfig {}
 
   @Autowired private ReceiptUploadIntentService intentService;
 
-  @Autowired private ReceiptJpaRepository receiptRepo;
+  @Autowired private ReceiptRepository receiptRepo;
 
   @Test
   @DisplayName("Rejects intent exceeding maximum file size (10 MiB)")

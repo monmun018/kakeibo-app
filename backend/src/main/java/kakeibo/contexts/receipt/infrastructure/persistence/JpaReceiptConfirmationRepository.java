@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class JpaReceiptConfirmationRepository implements ReceiptConfirmationRepository {
   private final ReceiptConfirmRequestRepository confirmations;
-  private final ReceiptDraftRepository drafts;
+  private final ReceiptDraftJpaRepository drafts;
   private final ReceiptSessionRepository sessions;
   private final ReceiptPersistenceMapper mapper;
 

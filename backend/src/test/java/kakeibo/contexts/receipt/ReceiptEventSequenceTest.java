@@ -6,11 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import java.util.UUID;
+import kakeibo.contexts.receipt.application.ReceiptEventRepository;
 import kakeibo.contexts.receipt.application.ReceiptUserEventCursorService;
 import kakeibo.contexts.receipt.domain.model.ReceiptEvent;
 import kakeibo.contexts.receipt.infrastructure.messaging.ReceiptEventOutboxPublisher;
 import kakeibo.contexts.receipt.infrastructure.messaging.ReceiptOcrRabbitConfig;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptEventRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -29,7 +30,11 @@ class ReceiptEventSequenceTest {
 
   @SpringBootConfiguration
   @EnableAutoConfiguration(exclude = {RabbitAutoConfiguration.class})
-  @Import({ReceiptUserEventCursorService.class, ReceiptEventOutboxPublisher.class})
+  @Import({
+    ReceiptUserEventCursorService.class,
+    ReceiptEventOutboxPublisher.class,
+    JpaReceiptEventRepository.class
+  })
   static class TestConfig {
     @Bean
     RabbitTemplate rabbitTemplate() {
@@ -41,7 +46,7 @@ class ReceiptEventSequenceTest {
 
   @Autowired private ReceiptEventOutboxPublisher outboxPublisher;
 
-  @Autowired private ReceiptEventJpaRepository eventRepo;
+  @Autowired private ReceiptEventRepository eventRepo;
 
   @Autowired private RabbitTemplate rabbitTemplate;
 

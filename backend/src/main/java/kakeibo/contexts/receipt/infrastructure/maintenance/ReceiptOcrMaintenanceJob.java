@@ -6,12 +6,17 @@ import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptOcrProperties;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Schedules Receipt raw-payload retention and processing-timeout maintenance. */
 @Component
+@ConditionalOnProperty(
+    name = "receipt.ocr.legacy-maintenance.enabled",
+    havingValue = "true",
+    matchIfMissing = false)
 @RequiredArgsConstructor
 public class ReceiptOcrMaintenanceJob {
 

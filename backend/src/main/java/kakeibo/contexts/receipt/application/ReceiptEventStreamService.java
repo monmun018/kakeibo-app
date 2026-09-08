@@ -13,7 +13,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import kakeibo.contexts.receipt.domain.model.ReceiptEvent;
 import kakeibo.contexts.receipt.domain.model.ReceiptEventRecord;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,13 +32,13 @@ public class ReceiptEventStreamService {
   private static final long MAX_REPLAY_GAP = 1000L;
   private static final long SSE_TIMEOUT_MS = 600_000L; // 10 minutes
 
-  private final ReceiptEventJpaRepository eventRepo;
+  private final ReceiptEventRepository eventRepo;
   private final JdbcTemplate jdbcTemplate;
 
   private final Map<String, List<SubscriberSession>> activeSubscribers = new ConcurrentHashMap<>();
   private final Map<String, Long> highWaterSequences = new ConcurrentHashMap<>();
 
-  public ReceiptEventStreamService(ReceiptEventJpaRepository eventRepo, JdbcTemplate jdbcTemplate) {
+  public ReceiptEventStreamService(ReceiptEventRepository eventRepo, JdbcTemplate jdbcTemplate) {
     this.eventRepo = eventRepo;
     this.jdbcTemplate = jdbcTemplate;
   }

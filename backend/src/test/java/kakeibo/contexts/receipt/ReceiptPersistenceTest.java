@@ -5,26 +5,30 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
+import kakeibo.contexts.receipt.application.ReceiptDraftRepository;
+import kakeibo.contexts.receipt.application.ReceiptRepository;
 import kakeibo.contexts.receipt.domain.model.Receipt;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptDraftRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(classes = ReceiptSchemaMigrationTest.TestConfig.class)
+@Import({JpaReceiptRepository.class, JpaReceiptDraftRepository.class})
 @Transactional
 class ReceiptPersistenceTest {
 
-  @Autowired private ReceiptJpaRepository receiptRepo;
+  @Autowired private ReceiptRepository receiptRepo;
 
-  @Autowired private ReceiptDraftJpaRepository draftRepo;
+  @Autowired private ReceiptDraftRepository draftRepo;
 
   @Autowired private JdbcTemplate jdbcTemplate;
 

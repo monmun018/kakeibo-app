@@ -15,10 +15,6 @@ import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import kakeibo.contexts.receipt.domain.model.ReceiptUploadIntent;
 import kakeibo.contexts.receipt.domain.model.ReceiptUploadIntentStatus;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptAssetJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptRunJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptUploadIntentJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,18 +36,18 @@ public class ReceiptUploadIntentService {
 
   public record ReceiptUploadManifest(UUID receiptId, List<UploadIntentItem> intents) {}
 
-  private final ReceiptJpaRepository receiptRepo;
-  private final ReceiptUploadIntentJpaRepository intentRepo;
-  private final ReceiptAssetJpaRepository assetRepo;
-  private final ReceiptRunJpaRepository runRepo;
+  private final ReceiptRepository receiptRepo;
+  private final ReceiptUploadIntentRepository intentRepo;
+  private final ReceiptAssetRepository assetRepo;
+  private final ReceiptRunRepository runRepo;
   private final ReceiptObjectStoragePort storagePort;
   private final JdbcTemplate jdbcTemplate;
 
   public ReceiptUploadIntentService(
-      ReceiptJpaRepository receiptRepo,
-      ReceiptUploadIntentJpaRepository intentRepo,
-      ReceiptAssetJpaRepository assetRepo,
-      ReceiptRunJpaRepository runRepo,
+      ReceiptRepository receiptRepo,
+      ReceiptUploadIntentRepository intentRepo,
+      ReceiptAssetRepository assetRepo,
+      ReceiptRunRepository runRepo,
       ReceiptObjectStoragePort storagePort,
       JdbcTemplate jdbcTemplate) {
     this.receiptRepo = receiptRepo;

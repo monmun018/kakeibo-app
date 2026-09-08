@@ -61,13 +61,6 @@ import kakeibo.contexts.receipt.domain.model.ReceiptEvent;
 import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptAssetJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftItemJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftRevisionJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEvidenceJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
@@ -102,14 +95,13 @@ public class ReceiptCommandService {
   private final ReceiptJsonCodec jsonCodec;
   private final JdbcTemplate jdbcTemplate;
   private final ReceiptUserEventCursorService cursorService;
-  private final ReceiptEventJpaRepository receiptEventRepo;
-  private final ReceiptJpaRepository receiptRepo;
-  private final ReceiptDraftJpaRepository redesignedDraftRepo;
-  private final ReceiptDraftItemJpaRepository draftItemRepo;
-  private final ReceiptDraftRevisionJpaRepository draftRevisionRepo;
-  private final ReceiptEvidenceJpaRepository evidenceRepo;
-  private final ReceiptAssetJpaRepository assetRepo;
-  private final jakarta.persistence.EntityManager entityManager;
+  private final ReceiptEventRepository receiptEventRepo;
+  private final ReceiptRepository receiptRepo;
+  private final ReceiptDraftRepository redesignedDraftRepo;
+  private final ReceiptDraftItemRepository draftItemRepo;
+  private final ReceiptDraftRevisionRepository draftRevisionRepo;
+  private final ReceiptEvidenceRepository evidenceRepo;
+  private final ReceiptAssetRepository assetRepo;
 
   /** Exception thrown when a receipt mutation encounters a conflict. */
   public static class ReceiptConflictException extends RuntimeException {
@@ -860,7 +852,7 @@ public class ReceiptCommandService {
             sourceDetails);
 
     UUID transactionId = transactionCommands.recordCategorizedImportedTransaction(ledgerCmd);
-    entityManager.flush();
+    receiptRepo.flush();
 
     // Step 7: Record receipt_postings
     String snapshotJson =

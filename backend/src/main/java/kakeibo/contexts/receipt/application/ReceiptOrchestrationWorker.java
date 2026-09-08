@@ -18,13 +18,6 @@ import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunStage;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftItemJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEvidenceJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptExtractionJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptRunJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,24 +30,24 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReceiptOrchestrationWorker {
 
   private final JdbcTemplate jdbcTemplate;
-  private final ReceiptJpaRepository receiptRepo;
-  private final ReceiptRunJpaRepository runRepo;
-  private final ReceiptExtractionJpaRepository extractionRepo;
-  private final ReceiptEvidenceJpaRepository evidenceRepo;
-  private final ReceiptDraftJpaRepository draftRepo;
-  private final ReceiptDraftItemJpaRepository draftItemRepo;
-  private final ReceiptEventJpaRepository eventRepo;
+  private final ReceiptRepository receiptRepo;
+  private final ReceiptRunRepository runRepo;
+  private final ReceiptExtractionRepository extractionRepo;
+  private final ReceiptEvidenceRepository evidenceRepo;
+  private final ReceiptDraftRepository draftRepo;
+  private final ReceiptDraftItemRepository draftItemRepo;
+  private final ReceiptEventRepository eventRepo;
   private final ReceiptUserEventCursorService cursorService;
 
   public ReceiptOrchestrationWorker(
       JdbcTemplate jdbcTemplate,
-      ReceiptJpaRepository receiptRepo,
-      ReceiptRunJpaRepository runRepo,
-      ReceiptExtractionJpaRepository extractionRepo,
-      ReceiptEvidenceJpaRepository evidenceRepo,
-      ReceiptDraftJpaRepository draftRepo,
-      ReceiptDraftItemJpaRepository draftItemRepo,
-      ReceiptEventJpaRepository eventRepo,
+      ReceiptRepository receiptRepo,
+      ReceiptRunRepository runRepo,
+      ReceiptExtractionRepository extractionRepo,
+      ReceiptEvidenceRepository evidenceRepo,
+      ReceiptDraftRepository draftRepo,
+      ReceiptDraftItemRepository draftItemRepo,
+      ReceiptEventRepository eventRepo,
       ReceiptUserEventCursorService cursorService) {
     this.jdbcTemplate = jdbcTemplate;
     this.receiptRepo = receiptRepo;

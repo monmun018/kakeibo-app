@@ -1,0 +1,67 @@
+package kakeibo.contexts.receipt.infrastructure.persistence;
+
+import jakarta.persistence.EntityManager;
+import java.util.Optional;
+import java.util.UUID;
+import kakeibo.contexts.receipt.application.ReceiptRepository;
+import kakeibo.contexts.receipt.domain.model.Receipt;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+@Repository
+@Transactional
+@RequiredArgsConstructor
+public class JpaReceiptRepository implements ReceiptRepository {
+
+  private final ReceiptJpaRepository jpaRepository;
+  private final EntityManager entityManager;
+
+  @Override
+  public Optional<Receipt> findById(UUID id) {
+    return jpaRepository.findById(id).map(ReceiptEntityMapper::toDomain);
+  }
+
+  @Override
+  public Optional<Receipt> findByIdAndOwnerId(UUID id, UUID ownerId) {
+    return jpaRepository.findByIdAndOwnerId(id, ownerId).map(ReceiptEntityMapper::toDomain);
+  }
+
+  @Override
+  public Optional<Receipt> findByIdAndOwnerIdForUpdate(UUID id, UUID ownerId) {
+    return jpaRepository
+        .findByIdAndOwnerIdForUpdate(id, ownerId)
+        .map(ReceiptEntityMapper::toDomain);
+  }
+
+  @Override
+  public Optional<Receipt> findByIdForUpdate(UUID id) {
+    return jpaRepository.findByIdForUpdate(id).map(ReceiptEntityMapper::toDomain);
+  }
+
+  @Override
+  public Receipt save(Receipt receipt) {
+    Optional<ReceiptEntity> existingOpt = jpaRepository.findById(receipt.getId());
+    ReceiptEntity saved;
+    if (existingOpt.isEmpty()) {
+      ReceiptEntity entity = ReceiptEntityMapper.toEntity(receipt);
+      if (entity.getVersion() != null && entity.getVersion() == 0L) {
+        entity.setVersion(null);
+      }
+      entity.setNew(true);
+      entityManager.persist(entity);
+      saved = entity;
+    } else {
+      ReceiptEntity existing = existingOpt.get();
+      ReceiptEntityMapper.copyToEntity(receipt, existing);
+      entityManager.flush();
+      saved = existing;
+    }
+    return ReceiptEntityMapper.toDomain(saved);
+  }
+
+  @Override
+  public void flush() {
+    jpaRepository.flush();
+  }
+}

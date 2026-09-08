@@ -2,8 +2,8 @@ package kakeibo.contexts.receipt.infrastructure.messaging;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import kakeibo.contexts.receipt.application.ReceiptEventRepository;
 import kakeibo.contexts.receipt.domain.model.ReceiptEvent;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -21,11 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReceiptEventOutboxPublisher {
 
   private static final Logger log = LoggerFactory.getLogger(ReceiptEventOutboxPublisher.class);
-  private final ReceiptEventJpaRepository eventRepo;
+  private final ReceiptEventRepository eventRepo;
   private final RabbitTemplate rabbitTemplate;
 
   public ReceiptEventOutboxPublisher(
-      ReceiptEventJpaRepository eventRepo, RabbitTemplate rabbitTemplate) {
+      ReceiptEventRepository eventRepo, RabbitTemplate rabbitTemplate) {
     this.eventRepo = eventRepo;
     this.rabbitTemplate = rabbitTemplate;
   }

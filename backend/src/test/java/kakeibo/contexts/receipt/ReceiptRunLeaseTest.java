@@ -9,12 +9,15 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import kakeibo.contexts.receipt.application.ReceiptDraftRepository;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.EvidenceItem;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.ExtractedItem;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.ReceiptExtractionResult;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.RunLeaseFencedException;
+import kakeibo.contexts.receipt.application.ReceiptRepository;
 import kakeibo.contexts.receipt.application.ReceiptRunLeaseManager;
+import kakeibo.contexts.receipt.application.ReceiptRunRepository;
 import kakeibo.contexts.receipt.application.ReceiptUserEventCursorService;
 import kakeibo.contexts.receipt.domain.model.Receipt;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
@@ -22,9 +25,13 @@ import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunStage;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptRunJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptDraftItemRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptDraftRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptEventRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptEvidenceRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptExtractionRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptRunRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,7 +50,14 @@ class ReceiptRunLeaseTest {
   @Import({
     ReceiptRunLeaseManager.class,
     ReceiptOrchestrationWorker.class,
-    ReceiptUserEventCursorService.class
+    ReceiptUserEventCursorService.class,
+    JpaReceiptRepository.class,
+    JpaReceiptRunRepository.class,
+    JpaReceiptDraftRepository.class,
+    JpaReceiptDraftItemRepository.class,
+    JpaReceiptExtractionRepository.class,
+    JpaReceiptEvidenceRepository.class,
+    JpaReceiptEventRepository.class
   })
   static class TestConfig {}
 
@@ -51,11 +65,11 @@ class ReceiptRunLeaseTest {
 
   @Autowired private ReceiptOrchestrationWorker worker;
 
-  @Autowired private ReceiptJpaRepository receiptRepo;
+  @Autowired private ReceiptRepository receiptRepo;
 
-  @Autowired private ReceiptRunJpaRepository runRepo;
+  @Autowired private ReceiptRunRepository runRepo;
 
-  @Autowired private ReceiptDraftJpaRepository draftRepo;
+  @Autowired private ReceiptDraftRepository draftRepo;
 
   @Autowired private JdbcTemplate jdbcTemplate;
 
