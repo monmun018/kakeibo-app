@@ -39,6 +39,16 @@ function safeRequestHeaders(request: Request, path: readonly string[]): Headers 
     const idempotencyKey = request.headers.get("idempotency-key");
     if (idempotencyKey !== null) headers.set("idempotency-key", idempotencyKey);
   }
+  if (path[0] === "receipts") {
+    const expectedVersion = request.headers.get("x-expected-version");
+    if (expectedVersion !== null) headers.set("x-expected-version", expectedVersion);
+    const idempotencyKey =
+      request.headers.get("x-idempotency-key") || request.headers.get("idempotency-key");
+    if (idempotencyKey !== null) {
+      headers.set("x-idempotency-key", idempotencyKey);
+      headers.set("idempotency-key", idempotencyKey);
+    }
+  }
   return headers;
 }
 

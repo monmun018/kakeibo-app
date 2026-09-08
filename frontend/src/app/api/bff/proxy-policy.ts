@@ -66,12 +66,15 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
   if (exact(path, "users", "me", "password")) return normalizedMethod === "POST";
 
   if (exact(path, "receipts")) return normalizedMethod === "GET";
+  if (exact(path, "receipts", "capabilities")) return normalizedMethod === "GET";
+  if (exact(path, "receipts", "upload-manifest")) return normalizedMethod === "POST";
   if (exact(path, "receipts", "uploads", "register")) return normalizedMethod === "POST";
   if (path[0] === "receipts" && path.length === 2 && isId(path[1])) return normalizedMethod === "GET";
-  if (path[0] === "receipts" && path.length === 3 && isId(path[1]) && ["binary", "retry"].includes(path[2]))
-    return normalizedMethod === "POST";
-  if (path[0] === "receipts" && path.length === 3 && isId(path[1]) && ["draft", "preview"].includes(path[2]))
-    return normalizedMethod === "GET";
+  if (path[0] === "receipts" && path.length === 3 && isId(path[1])) {
+    if (path[2] === "draft") return normalizedMethod === "GET" || normalizedMethod === "PATCH";
+    if (["binary", "retry", "confirm", "cancel"].includes(path[2])) return normalizedMethod === "POST";
+    if (path[2] === "preview") return normalizedMethod === "GET";
+  }
   if (
     path[0] === "receipts" &&
     path.length === 4 &&
@@ -80,6 +83,15 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
     path[3] === "content"
   )
     return normalizedMethod === "GET";
+  if (
+    path[0] === "receipts" &&
+    path.length === 5 &&
+    isId(path[1]) &&
+    path[2] === "assets" &&
+    isId(path[3]) &&
+    path[4] === "complete"
+  )
+    return normalizedMethod === "POST";
 
   if (path[0] === "drafts" && path.length === 2 && isId(path[1])) return normalizedMethod === "PATCH";
   if (path[0] === "drafts" && path.length === 3 && isId(path[1]) && path[2] === "confirm")
