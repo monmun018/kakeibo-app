@@ -1,5 +1,73 @@
 import { bffRequest } from "../../lib/bff-request";
 import type {
+  ReceiptCapabilities,
+  ReceiptDetail,
+  ReceiptDraft,
+  ReceiptDraftPatch,
+  ReceiptFilter,
+  ReceiptSnapshot,
+  ReceiptSummary,
+  UploadAssetDeclaration,
+  UploadIntentResponse,
+} from "./model";
+
+export function fetchReceiptCapabilities(): Promise<ReceiptCapabilities> {
+  return bffRequest("/receipts/capabilities");
+}
+export function fetchReceipts(filter: ReceiptFilter = "REVIEW_READY"): Promise<ReceiptSummary[]> {
+  return bffRequest(`/receipts?filter=${encodeURIComponent(filter)}`);
+}
+export function fetchReceiptDetail(id: string): Promise<ReceiptDetail> {
+  return bffRequest(`/receipts/${encodeURIComponent(id)}`);
+}
+export function patchReceiptDraft(
+  id: string,
+  version: number,
+  patch: ReceiptDraftPatch,
+  key: string,
+): Promise<ReceiptDraft> {
+  return bffRequest(`/receipts/${encodeURIComponent(id)}/draft`, {
+    method: "PATCH",
+    headers: { "X-Expected-Version": String(version), "X-Idempotency-Key": key },
+    json: patch,
+  });
+}
+export function confirmReceipt(
+  id: string,
+  version: number,
+  snapshot: ReceiptSnapshot,
+  key: string,
+): Promise<{ transactionId: string }> {
+  return bffRequest(`/receipts/${encodeURIComponent(id)}/confirm`, {
+    method: "POST",
+    headers: { "X-Expected-Version": String(version), "X-Idempotency-Key": key },
+    json: snapshot,
+  });
+}
+export function createUploadManifest(
+  assets: UploadAssetDeclaration[],
+  key: string,
+  allowDuplicate = false,
+): Promise<UploadIntentResponse> {
+  return bffRequest("/receipts/upload-manifest", {
+    method: "POST",
+    headers: { "X-Idempotency-Key": key },
+    json: { assets, allowDuplicate },
+  });
+}
+export function completeUpload(receiptId: string, intentId: string): Promise<ReceiptSummary> {
+  return bffRequest(
+    `/receipts/${encodeURIComponent(receiptId)}/assets/${encodeURIComponent(intentId)}/complete`,
+    { method: "POST" },
+  );
+}
+export function cancelReceipt(receiptId: string, key: string): Promise<ReceiptSummary> {
+  return bffRequest(`/receipts/${encodeURIComponent(receiptId)}/cancel`, {
+    method: "POST",
+    headers: { "X-Idempotency-Key": key },
+  });
+}
+import type {
   ConfirmDraftInput,
   ConfirmDraftResponse,
   ListReceiptsParams,

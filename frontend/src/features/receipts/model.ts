@@ -122,3 +122,136 @@ export type ListReceiptsParams = {
   limit?: number;
   cursor?: string;
 };
+import { z } from "zod";
+
+export type ReceiptStatus = "UPLOADING" | "PROCESSING" | "REVIEW_READY" | "POSTED" | "FAILED" | "CANCELLED";
+export type ReceiptFilter = ReceiptStatus | "ALL";
+export interface BoundingBox {
+  ymin: number;
+  xmin: number;
+  ymax: number;
+  xmax: number;
+}
+export interface ReceiptEvidenceItem {
+  id: string;
+  fieldPath: string;
+  pageId: string;
+  assetId: string;
+  pageNumber: number;
+  receiptPageOrdinal: number;
+  boundingBox: BoundingBox | null;
+  extractedText: string | null;
+  confidenceScore: number | null;
+}
+const decimal = z.string().regex(/^-?\d+(?:\.\d+)?$/);
+const itemSchema = z
+  .object({
+    ordinal: z.number().int().positive(),
+    label: z.string(),
+    quantity: decimal.nullable(),
+    unitPrice: decimal.nullable(),
+    amount: decimal.nullable(),
+  })
+  .strict();
+const snapshotSchema = z
+  .object({
+    merchantName: z.string().nullable(),
+    transactionDate: z.iso.date().nullable(),
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .nullable(),
+    totalAmount: decimal.nullable(),
+    accountId: z.string().min(1).nullable(),
+    categoryId: z.string().min(1).nullable(),
+    note: z.string().nullable(),
+    items: z.array(itemSchema),
+  })
+  .strict();
+export type ReceiptDraftItem = z.infer<typeof itemSchema>;
+export type ReceiptSnapshot = z.infer<typeof snapshotSchema>;
+export type ReceiptDraftPatch = Partial<ReceiptSnapshot>;
+export interface ReceiptDraft extends ReceiptSnapshot {
+  id: string;
+  receiptId: string;
+  version: number;
+  evidence: ReceiptEvidenceItem[];
+  validationWarnings: string[];
+}
+export interface ReceiptPage {
+  id: string;
+  assetId: string;
+  pageNumber: number;
+  receiptPageOrdinal: number;
+  previewUrl: string;
+  width: number;
+  height: number;
+}
+export interface ReceiptSummary {
+  id: string;
+  status: ReceiptStatus;
+  version: number;
+  fileName: string;
+  merchantName: string | null;
+  totalAmount: string | null;
+  currency: string | null;
+  transactionDate: string | null;
+  thumbnailUrl: string | null;
+  transactionId: string | null;
+  availableActions: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+export interface ReceiptDetail extends ReceiptSummary {
+  draft: ReceiptDraft | null;
+  pages: ReceiptPage[];
+}
+export interface ReceiptCapabilities {
+  maxFileBytes: number;
+  maxPagesPerReceipt: number;
+  maxReceiptsPerBatch: number;
+  supportedMimeTypes: string[];
+}
+export interface UploadAssetDeclaration {
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  sha256: string;
+}
+export interface UploadIntentResponse {
+  receiptId: string;
+  duplicateReceiptId: string | null;
+  intents: Array<{
+    intentId: string;
+    ordinal: number;
+    url: string;
+    headers: Record<string, string>;
+    expiresAt: string;
+  }>;
+}
+const streamSchema = z
+  .object({
+    eventId: z.string().min(1),
+    receiptId: z.string().nullable(),
+    aggregateVersion: z.number().int().nonnegative(),
+    type: z.enum([
+      "receipt.processing",
+      "receipt.review-ready",
+      "receipt.failed",
+      "receipt.posted",
+      "receipt.cancelled",
+      "draft.updated",
+      "stream.reset",
+      "stream.init",
+    ]),
+    occurredAt: z.iso.datetime({ offset: true }),
+    payload: z.record(z.string(), z.unknown()),
+  })
+  .refine((event) => event.type.startsWith("stream.") || !!event.receiptId);
+export type ReceiptStreamEvent = z.infer<typeof streamSchema>;
+export function parseReceiptStreamEvent(raw: string): ReceiptStreamEvent {
+  return streamSchema.parse(JSON.parse(raw));
+}
+export function isValidDraftUpdate(patch: unknown): patch is ReceiptDraftPatch {
+  return snapshotSchema.partial().safeParse(patch).success;
+}
