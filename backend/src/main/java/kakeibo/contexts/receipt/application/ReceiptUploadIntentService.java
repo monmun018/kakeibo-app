@@ -148,6 +148,11 @@ public class ReceiptUploadIntentService {
             .orElseThrow(
                 () -> new IllegalArgumentException("Upload intent not found: " + intentId));
 
+    if (!intent.getReceiptId().equals(receiptId)) {
+      throw new IllegalArgumentException(
+          "Upload intent " + intentId + " does not belong to receipt " + receiptId);
+    }
+
     if (intent.getStatus() == ReceiptUploadIntentStatus.COMPLETED) {
       return; // Idempotent: return without touching staging or re-promoting
     }

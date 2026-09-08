@@ -1,0 +1,224 @@
+package kakeibo.contexts.receipt.application;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.EvidenceItem;
+import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.ExtractedItem;
+import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.ReceiptExtractionResult;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.DraftItemResult;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.OcrProcessingResult;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.StoredReceiptFile;
+import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort;
+import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParsedReceiptResult;
+import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
+import kakeibo.contexts.receipt.domain.model.ReceiptRun;
+import kakeibo.contexts.receipt.domain.model.ReceiptRunStage;
+import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
+import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Executes document understanding and OCR pipelines for a claimed {@link ReceiptRun}, driving the
+ * execution through leased worker stages and finalizing draft persistence.
+ */
+@Service
+public class ReceiptRunExecutionService {
+
+  private static final Logger log = LoggerFactory.getLogger(ReceiptRunExecutionService.class);
+  private static final int DEFAULT_BOX_MIN = 0;
+  private static final int DEFAULT_BOX_MAX = 1000;
+  private static final BigDecimal DEFAULT_CONFIDENCE = BigDecimal.valueOf(0.95);
+
+  private final ReceiptRepository receiptRepo;
+  private final ReceiptRunRepository runRepo;
+  private final ReceiptAssetRepository assetRepo;
+  private final ReceiptRunLeaseManager leaseManager;
+  private final ReceiptOrchestrationWorker orchestrationWorker;
+  private final ReceiptOcrPort ocr;
+  private final ReceiptTextParserPort parser;
+
+  public ReceiptRunExecutionService(
+      ReceiptRepository receiptRepo,
+      ReceiptRunRepository runRepo,
+      ReceiptAssetRepository assetRepo,
+      ReceiptRunLeaseManager leaseManager,
+      ReceiptOrchestrationWorker orchestrationWorker,
+      ReceiptOcrPort ocr,
+      ReceiptTextParserPort parser) {
+    this.receiptRepo = receiptRepo;
+    this.runRepo = runRepo;
+    this.assetRepo = assetRepo;
+    this.leaseManager = leaseManager;
+    this.orchestrationWorker = orchestrationWorker;
+    this.ocr = ocr;
+    this.parser = parser;
+  }
+
+  /**
+   * Executes the asynchronous processing pipeline for an active receipt run.
+   *
+   * @param receiptId unique receipt identifier
+   * @param runId active processing run identifier
+   */
+  @Transactional
+  public void executeRun(UUID receiptId, UUID runId) {
+    // Step 1: Acquire execution lease on the active receipt run
+    String leaseToken = UUID.randomUUID().toString();
+    boolean claimed = leaseManager.tryClaimRun(receiptId, leaseToken);
+    if (!claimed) {
+      log.info(
+          "Receipt run {} on receipt {} could not be claimed or is already executing",
+          runId,
+          receiptId);
+      return;
+    }
+
+    ReceiptRun run = runRepo.findById(runId).orElse(null);
+    if (run == null) {
+      log.warn("Claimed receipt run {} not found for receipt {}", runId, receiptId);
+      return;
+    }
+
+    try {
+      // Step 2: Load receipt asset files
+      run.setStage(ReceiptRunStage.OCR_INFERENCE);
+      runRepo.save(run);
+
+      List<ReceiptAsset> assets = assetRepo.findByReceiptIdOrderByOrdinalAsc(receiptId);
+      List<StoredReceiptFile> files =
+          assets.stream()
+              .map(a -> new StoredReceiptFile(a.getFileName(), a.getMimeType(), a.getObjectKey()))
+              .toList();
+
+      // Step 3: Run OCR document understanding
+      OcrProcessingResult ocrResult = ocr.process(files);
+
+      // Step 4: Run structured text parsing
+      run.setStage(ReceiptRunStage.STRUCTURING);
+      runRepo.save(run);
+
+      ParsedReceiptResult parsed = null;
+      if (parser != null && ocrResult != null && ocrResult.rawText() != null) {
+        parsed = parser.parse(ocrResult.rawText(), ocrResult.confidenceScore());
+      }
+
+      // Step 5: Build extraction result
+      ReceiptExtractionResult extraction = buildExtractionResult(ocrResult, parsed);
+
+      // Step 6: Finalize run under lease fence
+      orchestrationWorker.finalizeRun(receiptId, leaseToken, extraction);
+    } catch (Exception ex) {
+      log.error(
+          "Failed to execute receipt run {} on receipt {}: {}",
+          runId,
+          receiptId,
+          ex.getMessage(),
+          ex);
+      run.setState(ReceiptRunState.FAILED);
+      run.setStage(ReceiptRunStage.FAILED);
+      run.setErrorMessage(ex.getMessage());
+      run.setFinishedAt(OffsetDateTime.now());
+      run.setUpdatedAt(OffsetDateTime.now());
+      runRepo.save(run);
+
+      receiptRepo
+          .findById(receiptId)
+          .ifPresent(
+              r -> {
+                r.setState(ReceiptState.FAILED);
+                r.setUpdatedAt(OffsetDateTime.now());
+                receiptRepo.save(r);
+              });
+    }
+  }
+
+  private ReceiptExtractionResult buildExtractionResult(
+      OcrProcessingResult ocrResult, ParsedReceiptResult parsed) {
+    String merchant = null;
+    LocalDate date = null;
+    String currency = "JPY";
+    BigDecimal total = null;
+    List<ExtractedItem> items = new ArrayList<>();
+    String rawText = ocrResult != null ? ocrResult.rawText() : null;
+    String structuredData = "{}";
+
+    if (parsed != null) {
+      merchant = parsed.merchantName();
+      date = parsed.purchasedAt();
+      if (parsed.currency() != null) {
+        currency = parsed.currency();
+      }
+      total = parsed.total();
+      if (parsed.parsedJson() != null) {
+        structuredData = parsed.parsedJson();
+      }
+      if (parsed.items() != null) {
+        int ord = 1;
+        for (DraftItemResult item : parsed.items()) {
+          items.add(
+              new ExtractedItem(ord++, item.name(), item.qty(), item.unitPrice(), item.amount()));
+        }
+      }
+    } else if (ocrResult != null) {
+      merchant = ocrResult.merchantName();
+      date = ocrResult.purchasedAt();
+      if (ocrResult.currency() != null) {
+        currency = ocrResult.currency();
+      }
+      total = ocrResult.total();
+      if (ocrResult.parsedJson() != null) {
+        structuredData = ocrResult.parsedJson();
+      }
+      if (ocrResult.items() != null) {
+        int ord = 1;
+        for (DraftItemResult item : ocrResult.items()) {
+          items.add(
+              new ExtractedItem(ord++, item.name(), item.qty(), item.unitPrice(), item.amount()));
+        }
+      }
+    }
+
+    List<EvidenceItem> evidence =
+        List.of(
+            new EvidenceItem(
+                "merchantName",
+                null,
+                DEFAULT_BOX_MIN,
+                DEFAULT_BOX_MIN,
+                DEFAULT_BOX_MAX,
+                DEFAULT_BOX_MAX,
+                merchant,
+                DEFAULT_CONFIDENCE),
+            new EvidenceItem(
+                "totalAmount",
+                null,
+                DEFAULT_BOX_MIN,
+                DEFAULT_BOX_MIN,
+                DEFAULT_BOX_MAX,
+                DEFAULT_BOX_MAX,
+                total != null ? total.toPlainString() : null,
+                DEFAULT_CONFIDENCE));
+
+    return new ReceiptExtractionResult(
+        "paddleocr",
+        "1.0",
+        merchant,
+        date,
+        currency,
+        total,
+        items,
+        evidence,
+        Collections.emptyList(),
+        rawText,
+        structuredData);
+  }
+}

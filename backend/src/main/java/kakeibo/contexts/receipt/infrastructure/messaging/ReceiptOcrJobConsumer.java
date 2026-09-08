@@ -3,6 +3,8 @@ package kakeibo.contexts.receipt.infrastructure.messaging;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import kakeibo.contexts.receipt.application.ReceiptJobProcessor;
+import kakeibo.contexts.receipt.application.ReceiptRunExecutionService;
+import kakeibo.contexts.receipt.application.ReceiptRunRepository;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +16,8 @@ public class ReceiptOcrJobConsumer {
 
   private final ObjectMapper objectMapper;
   private final ReceiptJobProcessor receiptJobProcessor;
+  private final ReceiptRunExecutionService runExecutionService;
+  private final ReceiptRunRepository runRepo;
   private final Counter processedCounter;
   private final Counter failedCounter;
 
@@ -21,9 +25,13 @@ public class ReceiptOcrJobConsumer {
   public ReceiptOcrJobConsumer(
       ObjectMapper objectMapper,
       ReceiptJobProcessor receiptJobProcessor,
+      ReceiptRunExecutionService runExecutionService,
+      ReceiptRunRepository runRepo,
       MeterRegistry meterRegistry) {
     this.objectMapper = objectMapper;
     this.receiptJobProcessor = receiptJobProcessor;
+    this.runExecutionService = runExecutionService;
+    this.runRepo = runRepo;
     this.processedCounter =
         Counter.builder("kakeibo_receipt_ocr_consume_total")
             .tag("result", "processed")
@@ -43,7 +51,11 @@ public class ReceiptOcrJobConsumer {
     try {
       ReceiptOcrJobQueuedEvent event =
           objectMapper.readValue(payloadJson, ReceiptOcrJobQueuedEvent.class);
-      receiptJobProcessor.process(event.jobId());
+      if (event.jobId() != null && runRepo.findById(event.jobId()).isPresent()) {
+        runExecutionService.executeRun(event.receiptId(), event.jobId());
+      } else {
+        receiptJobProcessor.process(event.jobId());
+      }
       processedCounter.increment();
     } catch (Exception ex) {
       failedCounter.increment();

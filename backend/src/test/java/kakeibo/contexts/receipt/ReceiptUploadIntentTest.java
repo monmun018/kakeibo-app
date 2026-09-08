@@ -232,4 +232,23 @@ class ReceiptUploadIntentTest {
     assertThat(receiptAfterReplay.getState()).isEqualTo(ReceiptState.PROCESSING);
     assertThat(outboxPort.queuedJobs).hasSize(queuedJobsCount);
   }
+
+  @Test
+  @DisplayName("Rejects completion when intent does not belong to receipt")
+  void rejectsCompletionWhenIntentBelongsToDifferentReceipt() {
+    String ownerId = "owner-" + UUID.randomUUID();
+    ReceiptUploadManifest manifest1 =
+        intentService.registerReceiptUploadManifest(
+            ownerId, List.of(new AssetDeclaration("r1.jpg", "image/jpeg", 1024L)));
+    ReceiptUploadManifest manifest2 =
+        intentService.registerReceiptUploadManifest(
+            ownerId, List.of(new AssetDeclaration("r2.jpg", "image/jpeg", 1024L)));
+
+    UUID receiptId1 = manifest1.receiptId();
+    UUID intentId2 = manifest2.intents().get(0).intentId();
+
+    assertThatThrownBy(() -> intentService.completeAssetUpload(ownerId, receiptId1, intentId2))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("does not belong to receipt");
+  }
 }
