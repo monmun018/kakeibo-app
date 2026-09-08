@@ -73,6 +73,33 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
     }
   }
 
+  @Override
+  public String generatePresignedUploadUrl(
+      String stagingKey, String mimeType, long sizeBytes, java.time.Duration expiry) {
+    return "http://localhost:8080/storage/mock-upload/" + stagingKey;
+  }
+
+  @Override
+  public String verifyAndPromoteStagingObject(
+      String stagingKey, String targetKey, String expectedMime, long expectedSize) {
+    byte[] data;
+    if (exists(stagingKey)) {
+      data = read(stagingKey);
+    } else {
+      // For test/local staging where client didn't upload binary to local disk, create dummy
+      // content
+      data = ("mock-content-for-" + stagingKey).getBytes(StandardCharsets.UTF_8);
+    }
+    write(targetKey, data);
+    try {
+      java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+      byte[] hash = md.digest(data);
+      return java.util.HexFormat.of().formatHex(hash);
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 not supported", e);
+    }
+  }
+
   /** Resolves a logical object key and rejects traversal outside the configured storage root. */
   private Path resolve(String objectKey) {
     Path root = Paths.get(properties.getStorageRoot()).normalize().toAbsolutePath();

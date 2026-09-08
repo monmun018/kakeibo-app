@@ -1,5 +1,6 @@
 package kakeibo.contexts.receipt.application.port;
 
+import java.time.Duration;
 import java.util.UUID;
 
 /** Defines object naming and binary persistence capabilities required by receipt workflows. */
@@ -30,4 +31,15 @@ public interface ReceiptObjectStoragePort {
 
   /** Deletes an object when present; missing objects are treated as already deleted. */
   void delete(String objectKey);
+
+  /** Generates a presigned PUT URL for direct staging upload by the client. */
+  String generatePresignedUploadUrl(
+      String stagingKey, String mimeType, long sizeBytes, Duration expiry);
+
+  /**
+   * Verifies that the object exists in staging, copies it to the immutable target key, and returns
+   * its SHA-256 hash.
+   */
+  String verifyAndPromoteStagingObject(
+      String stagingKey, String targetKey, String expectedMime, long expectedSize);
 }
