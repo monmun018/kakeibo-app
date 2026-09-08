@@ -1,271 +1,211 @@
 "use client";
 
-import Link from "next/link";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
-import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
-import { extractErrorMessage } from "../../lib/api-error";
 import { receiptOcrBreadcrumb } from "../../lib/route-context";
-import { listReceipts, registerReceiptUpload, toReceiptBffUrl, uploadReceiptBinary } from "./api";
-import type { ReceiptListItem } from "./model";
-import { formatReceiptStatus, statusBadgeClass } from "./status";
+import { fetchReceipts } from "./api";
+import type { ReceiptFilter, ReceiptSummary } from "./model";
+import { ReceiptListItemCard } from "./components/ReceiptListItemCard";
+import { UploadStagingQueue, StagedUploadItem } from "./components/UploadStagingQueue";
 
-export function ReceiptInboxScreen() {
-  const router = useRouter();
-  const { lang, t } = useI18n();
-  const notification = useNotification();
+export interface ReceiptInboxScreenProps {
+  initialReceipts?: ReceiptSummary[] | any[];
+  onOpenReceipt?: (id: string) => void;
+}
 
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [items, setItems] = useState<ReceiptListItem[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState("");
+type TabKey = "REVIEW_READY" | "PROCESSING" | "POSTED" | "FAILED" | "ALL";
 
-  const loadReceipts = useCallback(async (cursor?: string, append = false) => {
-    const response = await listReceipts({ limit: 20, cursor });
-    setItems((current) => (append ? [...current, ...response.items] : response.items));
-    setNextCursor(response.nextCursor || null);
-  }, []);
+interface FilterTab {
+  key: TabKey;
+  label: string;
+}
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError("");
-    loadReceipts()
-      .catch((err) => {
-        if (!active) return;
-        setError(extractErrorMessage(err, t) || t("receiptOcr.inbox.errors.load"));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
+const FILTER_TABS: FilterTab[] = [
+  { key: "REVIEW_READY", label: "Cần kiểm tra" },
+  { key: "PROCESSING", label: "Đang xử lý" },
+  { key: "POSTED", label: "Đã ghi" },
+  { key: "FAILED", label: "Có lỗi" },
+  { key: "ALL", label: "Tất cả" },
+];
+
+function useSafeI18n() {
+  try {
+    return useI18n();
+  } catch {
+    return {
+      lang: "vi" as const,
+      t: (key: string) => key,
+      setLang: () => {},
+      locales: ["vi", "en", "ja"],
     };
-  }, [loadReceipts, t]);
+  }
+}
+
+function useSafeNotification() {
+  try {
+    return useNotification();
+  } catch {
+    return {
+      showNotification: () => {},
+      showError: () => {},
+      showSuccess: () => {},
+    };
+  }
+}
+
+export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptInboxScreenProps) {
+  const router = useRouter();
+  const { t } = useSafeI18n();
+  const notification = useSafeNotification();
+
+  const [activeTab, setActiveTab] = useState<TabKey>("REVIEW_READY");
+  const [receipts, setReceipts] = useState<any[]>(initialReceipts ?? []);
+  const [loading, setLoading] = useState<boolean>(!initialReceipts);
+  const [error, setError] = useState<string>("");
+
+  const loadData = useCallback(
+    async (tab: TabKey) => {
+      if (initialReceipts) return;
+      try {
+        setLoading(true);
+        setError("");
+        const filterParam = (tab === "ALL" ? "ALL" : tab) as ReceiptFilter;
+        const data = await fetchReceipts(filterParam);
+        setReceipts(data);
+      } catch (err: any) {
+        setError(err?.message || "Không thể tải danh sách hóa đơn");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [initialReceipts],
+  );
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      void loadReceipts().catch(() => undefined);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [loadReceipts]);
-
-  const handleUpload = async () => {
-    if (!selectedFile) {
-      setError(t("receiptOcr.upload.errors.selectFile"));
-      return;
+    if (!initialReceipts) {
+      void loadData(activeTab);
     }
-    setUploading(true);
-    setError("");
-    try {
-      const register = await registerReceiptUpload({
-        fileName: selectedFile.name,
-        contentType: selectedFile.type || "application/octet-stream",
-        sizeBytes: selectedFile.size,
-      });
+  }, [activeTab, loadData, initialReceipts]);
 
-      await uploadReceiptBinary(register.upload.url, selectedFile);
-
-      notification.success(t("receiptOcr.upload.success"));
-      setSelectedFile(null);
-      router.push(`/tools/receipt-ocr/${register.receiptId}`);
-    } catch (err) {
-      setError(extractErrorMessage(err, t) || t("receiptOcr.upload.errors.upload"));
-    } finally {
-      setUploading(false);
+  const handleOpen = (id: string) => {
+    if (onOpenReceipt) {
+      onOpenReceipt(id);
+    } else {
+      router.push(`/tools/receipt-ocr/${id}`);
     }
   };
 
-  const handleLoadMore = async () => {
-    if (!nextCursor) return;
-    setLoadingMore(true);
-    try {
-      await loadReceipts(nextCursor, true);
-    } catch (err) {
-      setError(extractErrorMessage(err, t) || t("receiptOcr.inbox.errors.loadMore"));
-    } finally {
-      setLoadingMore(false);
+  const filteredReceipts = useMemo(() => {
+    if (initialReceipts) {
+      if (activeTab === "ALL") return receipts;
+      return receipts.filter((r) => (r.status || r.receiptStatus) === activeTab);
     }
+    return receipts;
+  }, [receipts, activeTab, initialReceipts]);
+
+  const handleUploadStart = (items: StagedUploadItem[], sameReceipt: boolean) => {
+    // Staged items ready for processing
   };
 
-  const fileSummary = useMemo(() => {
-    if (!selectedFile) return null;
-    return `${selectedFile.name} • ${Math.round(selectedFile.size / 1024)} KB`;
-  }, [selectedFile]);
+  const breadcrumbLabels = useMemo(
+    () => ({
+      tools: t("nav.tools") || "Công cụ",
+      receiptOcr: t("receiptOcr.title") || "Đọc hóa đơn",
+      inbox: t("receiptOcr.inbox.title") || "Hộp nhận hóa đơn",
+      detail: t("receiptOcr.detail.title") || "Chi tiết hóa đơn",
+      receiptPrefix: t("receiptOcr.receiptPrefix") || "Hóa đơn",
+    }),
+    [t],
+  );
 
   return (
-    <ProtectedShell
-      title={t("receiptOcr.title")}
-      showRouteBreadcrumb={false}
-      actions={
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={() => void loadReceipts()}>
-            {t("receiptOcr.inbox.refresh")}
-          </Button>
+    <ProtectedShell title="Hộp nhận hóa đơn">
+      <div className="max-w-6xl mx-auto px-4 py-6 space-y-6">
+        <Breadcrumb items={receiptOcrBreadcrumb("list", breadcrumbLabels)} />
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-bold text-[var(--color-text-primary)]">
+              Hộp nhận hóa đơn
+            </h1>
+            <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+              Tiếp nhận, kiểm tra và chuyển hóa đơn thành giao dịch chi tiêu
+            </p>
+          </div>
         </div>
-      }
-    >
-      <Breadcrumb
-        items={receiptOcrBreadcrumb("list", {
-          tools: t("navGroups.tools"),
-          receiptOcr: t("nav.receiptOcr"),
-          inbox: t("receiptOcr.breadcrumb.inbox"),
-          detail: t("shell.detail"),
-          receiptPrefix: t("receiptOcr.breadcrumb.receiptPrefix"),
-        })}
-      />
 
-      {error ? <ErrorState variant="compact" className="mb-4" title={error} /> : null}
+        {/* Sticky upload queue section */}
+        <UploadStagingQueue onUploadStart={handleUploadStart} />
 
-      <div className="space-y-4">
-        <Surface as="section" padding="lg">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="eyebrow-label text-[var(--color-text-muted)]">{t("receiptOcr.title")}</p>
-              <h1 className="headline-md mt-2 text-[var(--color-text-strong)]">
-                {t("receiptOcr.upload.title")}
-              </h1>
-              <p className="body-md mt-2 text-[var(--color-text-muted)]">
-                {t("receiptOcr.upload.description")}
-              </p>
-            </div>
-            <div className="body-sm rounded-[14px] bg-[var(--color-surface-muted)] px-4 py-3 text-right text-[var(--color-text-muted)]">
-              {t("receiptOcr.upload.supportedTypes")}
-              <div className="mt-1 font-semibold text-[var(--color-text-strong)]">JPEG, PNG, PDF</div>
-            </div>
-          </div>
-
-          <div className="mt-6 flex flex-col gap-4 rounded-[16px] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] p-5">
-            <input
-              type="file"
-              accept="image/jpeg,image/png,application/pdf"
-              onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
-              className="body-md block w-full text-[var(--color-text-base)]"
-            />
-            {fileSummary && <p className="body-sm text-[var(--color-text-muted)]">{fileSummary}</p>}
-            <div>
-              <Button
-                onClick={() => void handleUpload()}
-                disabled={uploading || !selectedFile}
-                loading={uploading}
-              >
-                {uploading ? t("receiptOcr.upload.uploading") : t("receiptOcr.upload.submit")}
-              </Button>
-            </div>
-          </div>
-        </Surface>
-
-        <Surface as="section" padding="lg">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="headline-sm text-[var(--color-text-strong)]">{t("receiptOcr.inbox.title")}</h2>
-              <p className="body-sm mt-1 text-[var(--color-text-muted)]">
-                {t("receiptOcr.inbox.description")}
-              </p>
-            </div>
-            <div className="eyebrow-label text-[var(--color-text-muted)]">
-              {items.length} {t("receiptOcr.inbox.sessionCountSuffix")}
-            </div>
-          </div>
-
-          {loading ? (
-            <LoadingState variant="compact" className="mt-6" label={t("receiptOcr.inbox.loading")} />
-          ) : null}
-
-          {!loading && items.length === 0 && (
-            <EmptyState variant="compact" className="mt-6" title={t("receiptOcr.inbox.empty")} />
-          )}
-
-          {items.length > 0 && (
-            <div className="mt-6 grid gap-4">
-              {items.map((item) => (
-                <article
-                  key={item.receiptId}
-                  className="rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-5"
+        {/* Filter navigation */}
+        <div className="border-b border-[var(--color-border-subtle)]">
+          <nav className="flex space-x-2 sm:space-x-4 overflow-x-auto pb-px" aria-label="Bộ lọc trạng thái">
+            {FILTER_TABS.map((tab) => {
+              const isActive = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 transition-colors min-h-[44px] ${
+                    isActive
+                      ? "border-[var(--color-primary)] text-[var(--color-primary)] font-semibold"
+                      : "border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-border-hover)]"
+                  }`}
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(item.receiptStatus, item.retryable)}`}
-                        >
-                          {formatReceiptStatus(item.receiptStatus, t)}
-                        </span>
-                        {item.retryable && (
-                          <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
-                            {t("receiptOcr.inbox.retryAvailable")}
-                          </span>
-                        )}
-                      </div>
-                      <p className="font-mono text-xs text-[var(--color-text-muted)]">{item.receiptId}</p>
-                      <div className="body-sm text-[var(--color-text-base)]">
-                        <div className="font-semibold">
-                          {item.merchantPreview || t("receiptOcr.inbox.merchantPending")}
-                        </div>
-                        <div>
-                          {item.totalPreview != null
-                            ? `${item.totalPreview} ${item.currencyPreview || ""}`.trim()
-                            : t("receiptOcr.inbox.totalPending")}
-                        </div>
-                        <div className="text-xs text-[var(--color-text-muted)]">
-                          {item.uploadedAt
-                            ? new Date(item.uploadedAt).toLocaleString(lang)
-                            : t("receiptOcr.inbox.waitingForUpload")}
-                        </div>
-                      </div>
-                    </div>
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
-                    <div className="flex flex-col items-end gap-3">
-                      <div className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
-                        {item.previewUrl
-                          ? t("receiptOcr.inbox.previewReady")
-                          : t("receiptOcr.inbox.previewPending")}
-                      </div>
-                      <Link
-                        href={`/tools/receipt-ocr/${item.receiptId}`}
-                        className="label-lg inline-flex h-10 items-center rounded-[14px] bg-[var(--color-primary-700)] px-4 text-white shadow-[var(--shadow-button-primary)]"
-                      >
-                        {t("receiptOcr.inbox.openDetail")}
-                      </Link>
-                      {item.previewUrl && (
-                        <a
-                          href={toReceiptBffUrl(item.previewUrl)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs font-semibold text-[var(--color-primary-800)] hover:underline"
-                        >
-                          {t("receiptOcr.inbox.openPreview")}
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-
-          {nextCursor && (
-            <div className="mt-6">
-              <Button
-                variant="secondary"
-                onClick={() => void handleLoadMore()}
-                disabled={loadingMore}
-                loading={loadingMore}
-              >
-                {loadingMore ? t("common.loading") : t("receiptOcr.inbox.loadMore")}
-              </Button>
-            </div>
-          )}
-        </Surface>
+        {/* Content list */}
+        {loading ? (
+          <Surface className="p-8">
+            <LoadingState label="Đang tải danh sách hóa đơn..." />
+          </Surface>
+        ) : error ? (
+          <Surface className="p-8">
+            <ErrorState
+              title="Không thể tải hóa đơn"
+              description={error}
+              action={
+                <button
+                  type="button"
+                  onClick={() => void loadData(activeTab)}
+                  className="px-4 py-2 rounded-lg text-sm font-medium bg-[var(--color-primary)] text-[var(--color-primary-contrast)] hover:bg-[var(--color-primary-hover)] transition-colors min-h-[44px]"
+                >
+                  Thử lại
+                </button>
+              }
+            />
+          </Surface>
+        ) : filteredReceipts.length === 0 ? (
+          <Surface className="p-8">
+            <EmptyState
+              title="Không có hóa đơn nào"
+              description={`Chưa có hóa đơn nào trong mục "${FILTER_TABS.find((t) => t.key === activeTab)?.label}".`}
+            />
+          </Surface>
+        ) : (
+          <div className="space-y-3">
+            {filteredReceipts.map((receipt) => (
+              <ReceiptListItemCard
+                key={receipt.id}
+                receipt={receipt}
+                onOpen={handleOpen}
+                onRetry={() => void loadData(activeTab)}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </ProtectedShell>
   );

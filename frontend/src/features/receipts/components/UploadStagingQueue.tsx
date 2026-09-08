@@ -1,0 +1,190 @@
+"use client";
+
+import React, { useState, useRef, useCallback } from "react";
+import type { UploadAssetDeclaration } from "../model";
+
+export interface StagedUploadItem {
+  id: string;
+  file: File;
+  status: "staged" | "uploading" | "completed" | "failed" | "cancelled";
+  progressPercent: number;
+  loadedBytes: number;
+  totalBytes: number;
+  errorMessage?: string;
+}
+
+export interface UploadStagingQueueProps {
+  onUploadStart?: (items: StagedUploadItem[], sameReceipt: boolean) => void;
+  onUploadComplete?: (receiptId: string) => void;
+  disabled?: boolean;
+}
+
+export function UploadStagingQueue({
+  onUploadStart,
+  disabled = false,
+}: UploadStagingQueueProps) {
+  const [items, setItems] = useState<StagedUploadItem[]>([]);
+  const [sameReceipt, setSameReceipt] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const addFiles = useCallback((files: FileList | File[]) => {
+    const newItems: StagedUploadItem[] = Array.from(files).map((file) => ({
+      id: `upload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      file,
+      status: "staged",
+      progressPercent: 0,
+      loadedBytes: 0,
+      totalBytes: file.size,
+    }));
+    setItems((prev) => [...prev, ...newItems]);
+  }, []);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      addFiles(e.target.files);
+      e.target.value = "";
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      addFiles(e.dataTransfer.files);
+    }
+  };
+
+  const removeItem = (id: string) => {
+    setItems((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleStartUpload = () => {
+    const staged = items.filter((i) => i.status === "staged");
+    if (staged.length === 0) return;
+    onUploadStart?.(staged, sameReceipt);
+  };
+
+  const stagedCount = items.filter((i) => i.status === "staged").length;
+  const activeCount = items.filter((i) => i.status === "uploading").length;
+
+  return (
+    <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4 shadow-sm">
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleDrop}
+        className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors cursor-pointer ${
+          isDragging
+            ? "border-[var(--color-primary)] bg-[var(--color-surface-hover)]"
+            : "border-[var(--color-border-subtle)] hover:border-[var(--color-border-hover)] bg-[var(--color-surface-subtle)]"
+        }`}
+        onClick={() => fileInputRef.current?.click()}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*,application/pdf"
+          onChange={handleFileChange}
+          className="hidden"
+          disabled={disabled}
+        />
+        <svg
+          className="mx-auto h-10 w-10 text-[var(--color-text-muted)]"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={1.5}
+            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
+          />
+        </svg>
+        <p className="mt-2 text-sm font-medium text-[var(--color-text-primary)]">
+          Kéo thả hoặc chọn ảnh/PDF hóa đơn
+        </p>
+        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+          Hỗ trợ JPG, PNG, WEBP, PDF (tối đa 10 MiB/file)
+        </p>
+      </div>
+
+      {items.length > 0 && (
+        <div className="mt-4 space-y-3">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2 border-t border-[var(--color-border-subtle)]">
+            <label className="flex items-center gap-2 cursor-pointer text-sm text-[var(--color-text-primary)]">
+              <input
+                type="checkbox"
+                checked={sameReceipt}
+                onChange={(e) => setSameReceipt(e.target.checked)}
+                className="rounded border-[var(--color-border-subtle)] text-[var(--color-primary)] focus:ring-[var(--color-primary)]"
+              />
+              <span>Cùng một hóa đơn (gộp nhiều trang/ảnh)</span>
+            </label>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setItems([])}
+                disabled={activeCount > 0}
+                className="px-3 py-1.5 rounded-lg text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] border border-[var(--color-border-subtle)] transition-colors min-h-[44px]"
+              >
+                Xóa hàng đợi
+              </button>
+              <button
+                type="button"
+                onClick={handleStartUpload}
+                disabled={stagedCount === 0 || disabled}
+                className="flex-1 sm:flex-initial px-4 py-1.5 rounded-lg text-sm font-medium bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-[var(--color-primary-contrast)] disabled:opacity-50 transition-colors min-h-[44px]"
+              >
+                Đọc hóa đơn ({stagedCount})
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2 max-h-60 overflow-y-auto">
+            {items.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between p-2.5 rounded-lg bg-[var(--color-surface-subtle)] border border-[var(--color-border-subtle)] text-sm"
+              >
+                <div className="min-w-0 flex-1 mr-3">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="font-medium text-[var(--color-text-primary)] truncate">
+                      {item.file.name}
+                    </span>
+                    <span className="text-xs text-[var(--color-text-muted)] ml-2">
+                      {(item.file.size / 1024).toFixed(0)} KB
+                    </span>
+                  </div>
+                  {item.status === "uploading" && (
+                    <div className="w-full bg-[var(--color-surface)] rounded-full h-1.5 overflow-hidden border border-[var(--color-border-subtle)]">
+                      <div
+                        className="bg-[var(--color-primary)] h-1.5 rounded-full transition-all duration-300"
+                        style={{ width: `${item.progressPercent}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+                {item.status === "staged" && (
+                  <button
+                    type="button"
+                    onClick={() => removeItem(item.id)}
+                    className="text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] p-1 rounded min-w-[44px] min-h-[44px] flex items-center justify-center"
+                    aria-label="Xóa file"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
