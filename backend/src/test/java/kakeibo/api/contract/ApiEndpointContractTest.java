@@ -15,6 +15,7 @@ import kakeibo.api.controller.CategoryController;
 import kakeibo.api.controller.HealthController;
 import kakeibo.api.controller.MufgImportController;
 import kakeibo.api.controller.ReceiptController;
+import kakeibo.api.controller.ReceiptEventStreamController;
 import kakeibo.api.controller.ReportingController;
 import kakeibo.api.controller.TransactionController;
 import kakeibo.api.controller.TransactionImportController;
@@ -44,6 +45,7 @@ class ApiEndpointContractTest {
           "GET /health/db",
           "GET /receipts",
           "GET /receipts/capabilities",
+          "GET /receipts/events",
           "GET /receipts/{receiptId}",
           "GET /receipts/{receiptId}/draft",
           "GET /receipts/{receiptId}/preview",
@@ -112,6 +114,7 @@ class ApiEndpointContractTest {
     collectControllerEndpoints(actual, HealthController.class);
     collectControllerEndpoints(actual, MufgImportController.class);
     collectControllerEndpoints(actual, ReceiptController.class);
+    collectControllerEndpoints(actual, ReceiptEventStreamController.class);
     collectControllerEndpoints(actual, ReportingController.class);
     collectControllerEndpoints(actual, TransactionController.class);
     collectControllerEndpoints(actual, TransactionImportController.class);

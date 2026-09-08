@@ -1,0 +1,124 @@
+package kakeibo.contexts.receipt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import kakeibo.bootstrap.KakeiboApplication;
+import kakeibo.contexts.receipt.application.ReceiptEventStreamService;
+import kakeibo.contexts.receipt.domain.model.ReceiptEventRecord;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+@SpringBootTest(
+    classes = KakeiboApplication.class,
+    properties = {
+      "app.bank-imports.mongo.reconciliation-delay-ms=36000000",
+      "receipt.outbox.enabled=false"
+    })
+class ReceiptEventStreamTest {
+
+  @Autowired private ReceiptEventStreamService streamService;
+
+  @Test
+  void handoffDoesNotDropEventsCommittedBetweenSubscribeAndReplay() throws Exception {
+    String ownerId = "owner-" + UUID.randomUUID();
+    // Seed initial event with sequence 1
+    streamService.publishEvent(ownerId, "receipt.processing", 1L, UUID.randomUUID(), 1, "{}");
+
+    List<String> receivedEventTypes = Collections.synchronizedList(new ArrayList<>());
+    CountDownLatch eventReceived = new CountDownLatch(2);
+
+    // Client connects with Last-Event-ID = 0 (needs replay of 1 and any live events)
+    SseEmitter emitter =
+        streamService.createSubscription(
+            ownerId,
+            0L,
+            event -> {
+              receivedEventTypes.add(event.getType());
+              eventReceived.countDown();
+            });
+
+    // Concurrently publish event with sequence 2 while handoff is occurring
+    streamService.publishEvent(ownerId, "receipt.review-ready", 2L, UUID.randomUUID(), 2, "{}");
+
+    boolean reached = eventReceived.await(5, TimeUnit.SECONDS);
+    assertThat(reached).isTrue();
+    assertThat(receivedEventTypes).containsExactly("receipt.processing", "receipt.review-ready");
+  }
+
+  @Test
+  void emitsStreamResetWhenLastEventIdExceedsRetentionWindow() throws Exception {
+    String ownerId = "owner-" + UUID.randomUUID();
+    // Cursor is way too old (e.g. past retention)
+    long expiredLastEventId = 1L;
+    // Current sequence is 5000
+    streamService.setCurrentSequenceForTest(ownerId, 5000L);
+
+    List<String> eventTypes = Collections.synchronizedList(new ArrayList<>());
+    CountDownLatch latch = new CountDownLatch(1);
+
+    streamService.createSubscription(
+        ownerId,
+        expiredLastEventId,
+        event -> {
+          eventTypes.add(event.getType());
+          latch.countDown();
+        });
+
+    boolean reached = latch.await(3, TimeUnit.SECONDS);
+    assertThat(reached).isTrue();
+    assertThat(eventTypes).contains("stream.reset");
+  }
+
+  @Test
+  void replaysMissedEventsInStrictSequenceOrder() {
+    String ownerId = "owner-replay-order-" + UUID.randomUUID();
+    streamService.publishEvent(ownerId, "receipt.processing", 1L, UUID.randomUUID(), 1, "{}");
+    streamService.publishEvent(ownerId, "receipt.review-ready", 2L, UUID.randomUUID(), 2, "{}");
+    streamService.publishEvent(ownerId, "draft.updated", 3L, UUID.randomUUID(), 3, "{}");
+
+    List<ReceiptEventRecord> missed = streamService.fetchEventsSince(ownerId, 1L);
+    assertThat(missed).extracting(ReceiptEventRecord::getSequence).containsExactly(2L, 3L);
+  }
+
+  @Test
+  void outOfOrderLiveEventsAreReorderedAndMissingGapsBackfilledFromDatabase() throws Exception {
+    String ownerId = "owner-gap-" + UUID.randomUUID();
+    // Seed persisted events 1, 2, 3 in database
+    streamService.publishEvent(ownerId, "receipt.processing", 1L, UUID.randomUUID(), 1, "{}");
+    streamService.publishEvent(ownerId, "receipt.stage-progress", 2L, UUID.randomUUID(), 1, "{}");
+    streamService.publishEvent(ownerId, "receipt.review-ready", 3L, UUID.randomUUID(), 1, "{}");
+
+    List<Long> emittedSequences = Collections.synchronizedList(new ArrayList<>());
+    CountDownLatch latch = new CountDownLatch(5);
+
+    // Client subscribes with Last-Event-ID = 0
+    SseEmitter emitter =
+        streamService.createSubscription(
+            ownerId,
+            0L,
+            event -> {
+              emittedSequences.add(event.getSequence());
+              latch.countDown();
+            });
+
+    // Concurrently persist event 4 to database, but simulate live delivery where event 5 arrives
+    // before 4
+    streamService.publishEvent(ownerId, "draft.updated", 4L, UUID.randomUUID(), 2, "{}");
+    streamService.simulateLiveBroadcastDelivery(
+        ownerId, new ReceiptEventRecord(5L, "draft.updated", UUID.randomUUID(), 3, "{}"));
+
+    // Wait for contiguous sequencer to detect gap (expecting 4, saw 5), query DB for 4, and emit 4
+    // then 5
+    boolean completed = latch.await(5, TimeUnit.SECONDS);
+    assertThat(completed).isTrue();
+    assertThat(emittedSequences).containsExactly(1L, 2L, 3L, 4L, 5L);
+  }
+}
