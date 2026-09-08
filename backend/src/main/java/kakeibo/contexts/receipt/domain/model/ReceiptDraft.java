@@ -1,5 +1,13 @@
 package kakeibo.contexts.receipt.domain.model;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
+import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -7,40 +15,149 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.springframework.data.domain.Persistable;
 
-/** Holds OCR-derived fields that a user may review and edit before ledger confirmation. */
+/** Editable review draft of extracted receipt fields before confirmation into canonical ledger. */
+@Entity
+@Table(name = "receipt_drafts")
 @Getter
 @Setter
 @NoArgsConstructor
-public class ReceiptDraft {
-  private UUID id;
+public class ReceiptDraft implements Persistable<UUID> {
+
+  @Id private UUID id;
+
+  @Column(name = "receipt_id", nullable = false, unique = true)
   private UUID receiptId;
-  private ReceiptSession receipt;
-  private LocalDate purchasedAt;
-  private String merchantName;
-  private String currency;
-  private BigDecimal subtotal;
-  private BigDecimal tax;
-  private BigDecimal total;
-  private UUID categoryId;
-  private String warningsJson;
-  private String itemsJson;
-  private BigDecimal confidenceScore;
-  private String ocrProvider;
-  private String ocrEngine;
-  private String parserProvider;
-  private String parserModel;
-  private String parserPromptVersion;
-  private String rawOcrTextRef;
-  private String rawAiOutputRef;
-  private String draftStatus;
+
+  @Column(name = "extraction_id")
+  private UUID extractionId;
+
+  @Version
+  @Column(name = "version", nullable = false)
   private Long version;
+
+  @Column(name = "merchant_name")
+  private String merchantName;
+
+  @Column(name = "transaction_date")
+  private LocalDate transactionDate;
+
+  @Column(name = "currency", nullable = false, length = 10)
+  private String currency = "JPY";
+
+  @Column(name = "total_amount")
+  private BigDecimal totalAmount;
+
+  @Column(name = "account_id")
+  private UUID accountId;
+
+  @Column(name = "category_id")
+  private UUID categoryId;
+
+  @Column(name = "note")
+  private String note;
+
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "validation_warnings", nullable = false, columnDefinition = "jsonb")
+  private String validationWarnings = "[]";
+
+  @Column(name = "status", nullable = false, length = 32)
+  private String status = "ACTIVE";
+
+  @Column(name = "created_at", nullable = false)
   private OffsetDateTime createdAt;
+
+  @Column(name = "updated_at", nullable = false)
   private OffsetDateTime updatedAt;
 
-  /** Keeps the scalar persistence identity synchronized when associating the owning receipt. */
+  @Transient private boolean isNew = true;
+
+  @Override
+  public boolean isNew() {
+    return isNew;
+  }
+
+  @PostLoad
+  @PostPersist
+  void markNotNew() {
+    this.isNew = false;
+  }
+
+  // Transient legacy compatibility fields
+  @Transient private ReceiptSession receipt;
+  @Transient private BigDecimal subtotal;
+  @Transient private BigDecimal tax;
+  @Transient private BigDecimal confidenceScore;
+  @Transient private String ocrProvider;
+  @Transient private String ocrEngine;
+  @Transient private String parserProvider;
+  @Transient private String parserModel;
+  @Transient private String parserPromptVersion;
+  @Transient private String rawOcrTextRef;
+  @Transient private String rawAiOutputRef;
+  @Transient private String itemsJson = "[]";
+
+  public ReceiptDraft(
+      UUID id,
+      UUID receiptId,
+      Long version,
+      String merchantName,
+      LocalDate transactionDate,
+      String currency,
+      BigDecimal totalAmount) {
+    this.id = id;
+    this.receiptId = receiptId;
+    this.version = null;
+    this.merchantName = merchantName;
+    this.transactionDate = transactionDate;
+    this.currency = currency;
+    this.totalAmount = totalAmount;
+    this.status = "ACTIVE";
+    this.validationWarnings = "[]";
+    this.createdAt = OffsetDateTime.now();
+    this.updatedAt = OffsetDateTime.now();
+    this.isNew = true;
+  }
+
+  public LocalDate getPurchasedAt() {
+    return transactionDate;
+  }
+
+  public void setPurchasedAt(LocalDate purchasedAt) {
+    this.transactionDate = purchasedAt;
+  }
+
+  public BigDecimal getTotal() {
+    return totalAmount;
+  }
+
+  public void setTotal(BigDecimal total) {
+    this.totalAmount = total;
+  }
+
+  public String getDraftStatus() {
+    return status;
+  }
+
+  public void setDraftStatus(String draftStatus) {
+    this.status = draftStatus;
+  }
+
+  public String getWarningsJson() {
+    return validationWarnings;
+  }
+
+  public void setWarningsJson(String warningsJson) {
+    this.validationWarnings = warningsJson != null ? warningsJson : "[]";
+  }
+
   public void setReceipt(ReceiptSession receipt) {
     this.receipt = receipt;
-    this.receiptId = receipt == null ? null : receipt.getId();
+    if (receipt != null && receipt.getId() != null) {
+      this.receiptId = receipt.getId();
+    }
   }
 }
