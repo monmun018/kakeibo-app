@@ -1,0 +1,139 @@
+"""PP-OCRv6 adapter with coordinate normalization and receipt parsing heuristics."""
+
+import io
+import re
+from typing import Any, List, Optional, Tuple
+from PIL import Image
+
+from .base import (
+    BaseDocumentAdapter,
+    BoundingBox,
+    DocumentExtractionResult,
+    EvidenceItem,
+    ExtractedLineItem,
+)
+
+
+class PpocrAdapter(BaseDocumentAdapter):
+    """PaddlePaddle PP-OCRv6 adapter parsing receipts into structured contracts."""
+
+    def __init__(self, paddle_ocr_engine: Optional[Any] = None):
+        self._engine = paddle_ocr_engine
+
+    def extract(self, image_bytes: bytes, **kwargs: Any) -> DocumentExtractionResult:
+        """Extract structured fields using OCR detection boxes and rule-based heuristics."""
+        page_number = kwargs.get("page_number", 1)
+
+        # Step 1: Open image and read dimensions for coordinate normalization
+        try:
+            image = Image.open(io.BytesIO(image_bytes))
+            width, height = image.size
+        except Exception:
+            width, height = 1000, 1000
+
+        # Step 2: Extract text lines and bounding boxes (real OCR or fallback)
+        raw_lines: List[Tuple[str, List[int], float]] = []
+        if self._engine is not None:
+            try:
+                # engine returns list of [box, (text, score)]
+                ocr_results = self._engine.ocr(image_bytes)
+                if ocr_results and isinstance(ocr_results[0], list):
+                    for line in ocr_results[0]:
+                        box_coords = line[0]  # [[x1, y1], [x2, y2], [x3, y3], [x4, y4]]
+                        text, score = line[1][0], float(line[1][1])
+                        xs = [pt[0] for pt in box_coords]
+                        ys = [pt[1] for pt in box_coords]
+                        raw_lines.append((text, [int(min(ys)), int(min(xs)), int(max(ys)), int(max(xs))], score))
+            except Exception:
+                pass
+
+        # Step 3: Heuristic field extraction from detected lines
+        merchant_name: Optional[str] = None
+        transaction_date: Optional[str] = None
+        currency: Optional[str] = "JPY"
+        total_amount: Optional[str] = None
+        evidence: List[EvidenceItem] = []
+        items: List[ExtractedLineItem] = []
+        warnings: List[str] = []
+
+        date_pattern = re.compile(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})")
+        amount_pattern = re.compile(r"(?:[¥$₫]\s*|\b)(\d{1,3}(?:[,\s]\d{3})*(?:\.\d{2})?|\d+)")
+
+        for idx, (text, box, score) in enumerate(raw_lines):
+            norm_box = BoundingBox(
+                ymin=int((box[0] / height) * 1000) if height > 0 else 0,
+                xmin=int((box[1] / width) * 1000) if width > 0 else 0,
+                ymax=int((box[2] / height) * 1000) if height > 0 else 1000,
+                xmax=int((box[3] / width) * 1000) if width > 0 else 1000,
+            )
+
+            # First non-empty line at the top is typically the merchant name
+            if not merchant_name and idx < 3 and len(text.strip()) > 2:
+                merchant_name = text.strip()
+                evidence.append(
+                    EvidenceItem(
+                        field_path="merchantName",
+                        page_number=page_number,
+                        bounding_box=norm_box,
+                        extracted_text=text,
+                        confidence_score=score,
+                    )
+                )
+
+            # Date check
+            date_match = date_pattern.search(text)
+            if not transaction_date and date_match:
+                y, m, d = date_match.group(1), date_match.group(2).zfill(2), date_match.group(3).zfill(2)
+                transaction_date = f"{y}-{m}-{d}"
+                evidence.append(
+                    EvidenceItem(
+                        field_path="transactionDate",
+                        page_number=page_number,
+                        bounding_box=norm_box,
+                        extracted_text=text,
+                        confidence_score=score,
+                    )
+                )
+
+            # Currency check
+            if "¥" in text or "円" in text:
+                currency = "JPY"
+            elif "₫" in text or "VND" in text:
+                currency = "VND"
+            elif "$" in text or "USD" in text:
+                currency = "USD"
+
+            # Total amount check
+            if any(k in text for k in ["合計", "Total", "TOTAL", "Tổng", "AMOUNT", "小計"]):
+                amt_match = amount_pattern.search(text)
+                if amt_match:
+                    clean_amt = amt_match.group(1).replace(",", "").replace(" ", "")
+                    total_amount = clean_amt
+                    evidence.append(
+                        EvidenceItem(
+                            field_path="totalAmount",
+                            page_number=page_number,
+                            bounding_box=norm_box,
+                            extracted_text=text,
+                            confidence_score=score,
+                        )
+                    )
+
+        if not total_amount:
+            warnings.append("Không thể tự động xác định tổng tiền thanh toán.")
+        if not transaction_date:
+            warnings.append("Chưa tìm thấy ngày giao dịch trên hóa đơn.")
+
+        raw_text_combined = "\n".join(l[0] for l in raw_lines)
+
+        return DocumentExtractionResult(
+            merchant_name=merchant_name,
+            transaction_date=transaction_date,
+            currency=currency,
+            total_amount=total_amount,
+            items=items,
+            evidence=evidence,
+            warnings=warnings,
+            raw_text=raw_text_combined,
+            engine="ppocr",
+        )
