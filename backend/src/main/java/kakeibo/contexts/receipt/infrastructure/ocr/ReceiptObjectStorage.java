@@ -82,6 +82,16 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
   @Override
   public String verifyAndPromoteStagingObject(
       String stagingKey, String targetKey, String expectedMime, long expectedSize) {
+    if (exists(targetKey)) {
+      byte[] existing = read(targetKey);
+      try {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        byte[] hash = md.digest(existing);
+        return java.util.HexFormat.of().formatHex(hash);
+      } catch (java.security.NoSuchAlgorithmException e) {
+        throw new IllegalStateException("SHA-256 not supported", e);
+      }
+    }
     byte[] data;
     if (exists(stagingKey)) {
       data = read(stagingKey);

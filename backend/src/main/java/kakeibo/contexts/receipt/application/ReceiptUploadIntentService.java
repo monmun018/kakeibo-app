@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
 import kakeibo.contexts.receipt.domain.model.Receipt;
 import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
@@ -41,6 +42,7 @@ public class ReceiptUploadIntentService {
   private final ReceiptAssetRepository assetRepo;
   private final ReceiptRunRepository runRepo;
   private final ReceiptObjectStoragePort storagePort;
+  private final ReceiptEventOutboxPort outboxPort;
   private final JdbcTemplate jdbcTemplate;
 
   public ReceiptUploadIntentService(
@@ -49,12 +51,14 @@ public class ReceiptUploadIntentService {
       ReceiptAssetRepository assetRepo,
       ReceiptRunRepository runRepo,
       ReceiptObjectStoragePort storagePort,
+      ReceiptEventOutboxPort outboxPort,
       JdbcTemplate jdbcTemplate) {
     this.receiptRepo = receiptRepo;
     this.intentRepo = intentRepo;
     this.assetRepo = assetRepo;
     this.runRepo = runRepo;
     this.storagePort = storagePort;
+    this.outboxPort = outboxPort;
     this.jdbcTemplate = jdbcTemplate;
   }
 
@@ -137,7 +141,7 @@ public class ReceiptUploadIntentService {
             .findByIdAndOwnerIdForUpdate(receiptId, ownerUuid)
             .orElseThrow(() -> new IllegalArgumentException("Receipt not found: " + receiptId));
 
-    // Step 2: Find and validate intent
+    // Step 2: Idempotent replay check under parent lock before accessing staging
     ReceiptUploadIntent intent =
         intentRepo
             .findById(intentId)
@@ -145,7 +149,16 @@ public class ReceiptUploadIntentService {
                 () -> new IllegalArgumentException("Upload intent not found: " + intentId));
 
     if (intent.getStatus() == ReceiptUploadIntentStatus.COMPLETED) {
-      return; // Idempotent
+      return; // Idempotent: return without touching staging or re-promoting
+    }
+
+    boolean assetAlreadyExists =
+        assetRepo.findByReceiptIdOrderByOrdinalAsc(receiptId).stream()
+            .anyMatch(a -> a.getOrdinal() == intent.getOrdinal());
+    if (assetAlreadyExists) {
+      intent.setStatus(ReceiptUploadIntentStatus.COMPLETED);
+      intentRepo.save(intent);
+      return;
     }
 
     // Step 3: Verify and promote staging object to immutable key
@@ -211,6 +224,19 @@ public class ReceiptUploadIntentService {
       receipt.setActiveRunId(runId);
       receipt.setUpdatedAt(OffsetDateTime.now());
       receiptRepo.save(receipt);
+
+      // Step 5: Enqueue background processing job via transactional outbox
+      // Ensures worker cannot consume job before database transaction commits
+      String primaryObjectKey =
+          assetRepo.findByReceiptIdOrderByOrdinalAsc(receiptId).stream()
+              .filter(a -> a.getOrdinal() == 1)
+              .findFirst()
+              .map(ReceiptAsset::getObjectKey)
+              .orElse(targetKey);
+
+      outboxPort.appendJobQueued(
+          new ReceiptEventOutboxPort.JobQueuedEvent(
+              runId, receiptId, ownerUuid, primaryObjectKey, 1, OffsetDateTime.now()));
     }
   }
 

@@ -1128,6 +1128,47 @@ class ReceiptUploadIntentTest {
         assertThat(receipt.getState()).isEqualTo(ReceiptState.UPLOADING);
         assertThat(receipt.getActiveRunId()).isNull();
     }
+
+    @Test
+    void enqueuesBackgroundProcessingJobToTransactionalOutboxWhenAllAssetsCompleted() {
+        String ownerId = "owner-" + UUID.randomUUID();
+        List<AssetDeclaration> items = List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024L));
+        ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+        UUID receiptId = manifest.receiptId();
+        UUID intentId = manifest.intents().get(0).intentId();
+
+        intentService.completeAssetUpload(ownerId, receiptId, intentId);
+
+        Receipt receipt = receiptRepo.findById(receiptId).orElseThrow();
+        assertThat(receipt.getState()).isEqualTo(ReceiptState.PROCESSING);
+        assertThat(receipt.getActiveRunId()).isNotNull();
+
+        assertThat(outboxPort.queuedJobs).hasSize(1);
+        ReceiptEventOutboxPort.JobQueuedEvent job = outboxPort.queuedJobs.get(0);
+        assertThat(job.receiptId()).isEqualTo(receiptId);
+        assertThat(job.jobId()).isEqualTo(receipt.getActiveRunId());
+        assertThat(job.attemptNo()).isEqualTo(1);
+    }
+
+    @Test
+    void idempotentReplayOfCompletedAssetSucceedsWithoutAccessingStaging() {
+        String ownerId = "owner-" + UUID.randomUUID();
+        List<AssetDeclaration> items = List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024L));
+        ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+        UUID receiptId = manifest.receiptId();
+        UUID intentId = manifest.intents().get(0).intentId();
+
+        // First completion
+        intentService.completeAssetUpload(ownerId, receiptId, intentId);
+        int queuedJobsCount = outboxPort.queuedJobs.size();
+
+        // Replay / retry of already completed asset (even if staging is cleaned/empty)
+        intentService.completeAssetUpload(ownerId, receiptId, intentId);
+
+        Receipt receiptAfterReplay = receiptRepo.findById(receiptId).orElseThrow();
+        assertThat(receiptAfterReplay.getState()).isEqualTo(ReceiptState.PROCESSING);
+        assertThat(outboxPort.queuedJobs).hasSize(queuedJobsCount);
+    }
 }
 ```
 
@@ -1141,9 +1182,11 @@ Expected: FAIL with service missing.
 Implement `ReceiptUploadIntentService.java` and `S3ReceiptStorageAdapter.java`:
 1. `registerReceiptUploadManifest(ownerId, assets)` registers a receipt with `expected_asset_count = assets.size()`, persisting ordered `receipt_upload_intents` records with assigned ordinals `1..N`.
 2. `completeAssetUpload(ownerId, receiptId, intentId)` runs within a single `@Transactional` boundary:
-   - **Pessimistic lock on parent receipt first:** Before inserting into `receipt_assets` or counting completed rows, execute `SELECT * FROM receipts WHERE id = :receiptId AND owner_id = :ownerId FOR UPDATE;`. This serializes concurrent completions of different assets for the same receipt. Without this lock, concurrent transactions in read-committed isolation each insert an asset and count rows concurrently, each observing `count = 1 < 2`, and neither transitions the receipt out of `UPLOADING`.
-   - Verify that the file exists in S3 staging with matching size and MIME, promote it to immutable storage `receipts/{ownerId}/{receiptId}/{assetId}/{file}`, and insert into `receipt_assets` (with `ON CONFLICT (receipt_id, ordinal) DO NOTHING` for idempotency).
-   - Under the row lock, re-read receipt state: if already `PROCESSING` or later (due to an earlier completed asset or idempotent retry), return without re-enqueuing. Otherwise, count completed assets: ONLY when `completed_count == expected_asset_count` and all ordinals `1..N` exist, transition `receipts.state = 'PROCESSING'`, create initial `receipt_runs` record (attempt 1, state `QUEUED`), link `receipts.active_run_id`, and publish background processing job to RabbitMQ.
+   - **Pessimistic lock on parent receipt first:** Before reading/modifying assets, execute `SELECT * FROM receipts WHERE id = :receiptId AND owner_id = :ownerId FOR UPDATE;`. This serializes concurrent completions of different assets for the same receipt.
+   - **Idempotent replay check before accessing staging (P2):** Under the parent lock, check if the `receipt_upload_intents` record is already in `COMPLETED` status or if an asset record for this ordinal already exists. If already completed, return immediately without touching S3 staging or re-promoting. This ensures retrying a completed asset succeeds idempotently even if the staging object has already been cleaned up or deleted, and prevents malicious or delayed presigned URL uploads from overwriting accepted storage artifacts.
+   - **Verify and promote staging to immutable storage (P2 guard):** Verify file exists in staging with matching size and MIME type. Promote to immutable key `receipts/{ownerId}/{receiptId}/{assetId}/{file}` ensuring existing target objects are never overwritten. Insert record into `receipt_assets` (with `ON CONFLICT (receipt_id, ordinal) DO NOTHING` for idempotency) and mark intent `COMPLETED`.
+   - **Evaluate overall completion under row lock:** Re-read receipt state: if already `PROCESSING` or later, return without re-enqueuing. Otherwise, count completed assets: ONLY when `completed_count == expected_asset_count` and all ordinals `1..N` exist, transition `receipts.state = 'PROCESSING'`, create initial `receipt_runs` record (attempt 1, state `QUEUED`), and link `receipts.active_run_id`.
+   - **Transactional outbox dispatch for processing job (P1):** In the *same database transaction* as the state transition and run creation, insert a background processing job event into the transactional outbox (`outbox_events` via `ReceiptEventOutboxPort.appendJobQueued`). The job message is only published to RabbitMQ (`receipt.ocr.jobs`) after the transaction commits (via `ReceiptOcrOutboxPublisherJob` with retry). This eliminates race conditions where workers receive the message and attempt to claim a run before the DB transaction commits, preventing receipts from getting stuck in `PROCESSING`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
