@@ -14,7 +14,7 @@ import kakeibo.api.controller.BudgetController;
 import kakeibo.api.controller.CategoryController;
 import kakeibo.api.controller.HealthController;
 import kakeibo.api.controller.MufgImportController;
-import kakeibo.api.controller.ReceiptOcrController;
+import kakeibo.api.controller.ReceiptController;
 import kakeibo.api.controller.ReportingController;
 import kakeibo.api.controller.TransactionController;
 import kakeibo.api.controller.TransactionImportController;
@@ -43,6 +43,7 @@ class ApiEndpointContractTest {
           "GET /categories",
           "GET /health/db",
           "GET /receipts",
+          "GET /receipts/capabilities",
           "GET /receipts/{receiptId}",
           "GET /receipts/{receiptId}/draft",
           "GET /receipts/{receiptId}/preview",
@@ -60,6 +61,7 @@ class ApiEndpointContractTest {
           "PATCH /banks/mufg/rules/{ruleId}",
           "PATCH /categories/{id}",
           "PATCH /drafts/{draftId}",
+          "PATCH /receipts/{receiptId}/draft",
           "PATCH /transactions/{transactionId}",
           "PATCH /users/me",
           "POST /accounts",
@@ -84,8 +86,12 @@ class ApiEndpointContractTest {
           "POST /categories",
           "POST /categories/{id}/delete",
           "POST /drafts/{draftId}/confirm",
+          "POST /receipts/upload-manifest",
           "POST /receipts/uploads/register",
+          "POST /receipts/{receiptId}/assets/{intentId}/complete",
           "POST /receipts/{receiptId}/binary",
+          "POST /receipts/{receiptId}/cancel",
+          "POST /receipts/{receiptId}/confirm",
           "POST /receipts/{receiptId}/retry",
           "POST /transactions",
           "POST /transactions/import/pdf/commit",
@@ -105,7 +111,7 @@ class ApiEndpointContractTest {
     collectControllerEndpoints(actual, CategoryController.class);
     collectControllerEndpoints(actual, HealthController.class);
     collectControllerEndpoints(actual, MufgImportController.class);
-    collectControllerEndpoints(actual, ReceiptOcrController.class);
+    collectControllerEndpoints(actual, ReceiptController.class);
     collectControllerEndpoints(actual, ReportingController.class);
     collectControllerEndpoints(actual, TransactionController.class);
     collectControllerEndpoints(actual, TransactionImportController.class);

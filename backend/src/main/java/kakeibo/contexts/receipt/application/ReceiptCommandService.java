@@ -50,16 +50,30 @@ import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ObservationH
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ScopeHandle;
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.TimerHandle;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
+import kakeibo.contexts.receipt.domain.model.Receipt;
+import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
 import kakeibo.contexts.receipt.domain.model.ReceiptConfirmRequest;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraftCorrection;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraftItem;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraftRevision;
+import kakeibo.contexts.receipt.domain.model.ReceiptEvent;
 import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptAssetJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftItemJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftRevisionJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEvidenceJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
@@ -86,6 +100,34 @@ public class ReceiptCommandService {
   private final ReceiptResultMapper resultMapper;
   private final ReceiptAuditTrail auditTrail;
   private final ReceiptJsonCodec jsonCodec;
+  private final JdbcTemplate jdbcTemplate;
+  private final ReceiptUserEventCursorService cursorService;
+  private final ReceiptEventJpaRepository receiptEventRepo;
+  private final ReceiptJpaRepository receiptRepo;
+  private final ReceiptDraftJpaRepository redesignedDraftRepo;
+  private final ReceiptDraftItemJpaRepository draftItemRepo;
+  private final ReceiptDraftRevisionJpaRepository draftRevisionRepo;
+  private final ReceiptEvidenceJpaRepository evidenceRepo;
+  private final ReceiptAssetJpaRepository assetRepo;
+  private final jakarta.persistence.EntityManager entityManager;
+
+  /** Exception thrown when a receipt mutation encounters a conflict. */
+  public static class ReceiptConflictException extends RuntimeException {
+    public ReceiptConflictException(String message) {
+      super(message);
+    }
+
+    public ReceiptConflictException(String message, Throwable cause) {
+      super(message, cause);
+    }
+  }
+
+  /** Exception thrown when an idempotency key is reused with a conflicting payload. */
+  public static class IdempotencyConflictException extends RuntimeException {
+    public IdempotencyConflictException(String message) {
+      super(message);
+    }
+  }
 
   /** Registers upload intent and returns a short-lived binary upload instruction. */
   @Transactional
@@ -663,4 +705,454 @@ public class ReceiptCommandService {
   /** Identifies the Ledger transaction and final Receipt state produced by confirmation. */
   public record ReceiptConfirmResult(
       UUID draftId, UUID transactionId, UUID receiptId, String receiptStatus) {}
+
+  /**
+   * String ownerId overload for confirming a receipt draft into a canonical ledger transaction.
+   *
+   * @param receiptId unique receipt identifier
+   * @param ownerId string representation of the owner's UUID
+   * @param command confirmation command parameters
+   * @param idempotencyKey client idempotency key
+   * @return ledger transaction UUID
+   */
+  @Transactional
+  public UUID confirmReceipt(
+      UUID receiptId, String ownerId, ReceiptConfirmCommand command, String idempotencyKey) {
+    UUID ownerUuid = UUID.fromString(ownerId);
+    return confirmReceipt(receiptId, ownerUuid, command, idempotencyKey);
+  }
+
+  /**
+   * Atomically confirms a reviewed receipt draft into a Canonical Ledger transaction with
+   * double-checked idempotency locking and monotonic event outbox emission.
+   *
+   * @param receiptId unique receipt identifier
+   * @param ownerId owner UUID
+   * @param command confirmation command parameters
+   * @param idempotencyKey client idempotency key
+   * @return ledger transaction UUID
+   */
+  @Transactional
+  public UUID confirmReceipt(
+      UUID receiptId, UUID ownerId, ReceiptConfirmCommand command, String idempotencyKey) {
+    if (idempotencyKey == null || idempotencyKey.isBlank()) {
+      throw new IllegalArgumentException("Idempotency key is required");
+    }
+
+    String requestHash = computeRequestHash(command);
+
+    // Step 1: Fast-path idempotency check before acquiring locks
+    String fastPathSql =
+        """
+        SELECT status, request_hash, stored_response
+        FROM receipt_commands
+        WHERE owner_id = ? AND idempotency_key = ?
+        """;
+    List<Map<String, Object>> existingCmds =
+        jdbcTemplate.queryForList(fastPathSql, ownerId, idempotencyKey);
+    if (!existingCmds.isEmpty()) {
+      Map<String, Object> cmd = existingCmds.get(0);
+      String existingHash = (String) cmd.get("request_hash");
+      if (!requestHash.equals(existingHash)) {
+        throw new IdempotencyConflictException(
+            "Idempotency key reused with different request payload: " + idempotencyKey);
+      }
+      String status = (String) cmd.get("status");
+      if ("SUCCEEDED".equals(status)) {
+        return extractTransactionId(cmd.get("stored_response"));
+      }
+    }
+
+    // Step 2: Acquire pessimistic row locks in uniform order (receipts -> receipt_drafts)
+    String lockSql =
+        """
+        SELECT r.id, r.owner_id, r.state, r.version,
+               d.id AS draft_id, d.version AS draft_version
+        FROM receipts r
+        JOIN receipt_drafts d ON r.id = d.receipt_id
+        WHERE r.id = ?
+        FOR UPDATE OF r, d
+        """;
+    List<Map<String, Object>> lockedRows = jdbcTemplate.queryForList(lockSql, receiptId);
+    if (lockedRows.isEmpty()) {
+      throw new NotFoundException("Receipt or review draft not found: " + receiptId);
+    }
+    Map<String, Object> lockedRow = lockedRows.get(0);
+    String currentState = (String) lockedRow.get("state");
+    long currentVersion = ((Number) lockedRow.get("version")).longValue();
+    UUID draftId = (UUID) lockedRow.get("draft_id");
+
+    // Step 3: Double-checked idempotency check under row lock
+    List<Map<String, Object>> lockedCmds =
+        jdbcTemplate.queryForList(fastPathSql, ownerId, idempotencyKey);
+    if (!lockedCmds.isEmpty()) {
+      Map<String, Object> cmd = lockedCmds.get(0);
+      String existingHash = (String) cmd.get("request_hash");
+      if (!requestHash.equals(existingHash)) {
+        throw new IdempotencyConflictException(
+            "Idempotency key reused with different request payload: " + idempotencyKey);
+      }
+      String status = (String) cmd.get("status");
+      if ("SUCCEEDED".equals(status)) {
+        return extractTransactionId(cmd.get("stored_response"));
+      }
+    } else {
+      jdbcTemplate.update(
+          """
+          INSERT INTO receipt_commands (id, owner_id, idempotency_key, command_type, request_hash, status, created_at, updated_at)
+          VALUES (uuid_generate_v4(), ?, ?, 'CONFIRM_RECEIPT', ?, 'STARTED', NOW(), NOW())
+          ON CONFLICT (owner_id, idempotency_key) DO NOTHING
+          """,
+          ownerId,
+          idempotencyKey,
+          requestHash);
+    }
+
+    // Step 4: Validate receipt is in REVIEW_READY state
+    if (!"REVIEW_READY".equals(currentState)) {
+      throw new ReceiptConflictException(
+          "Receipt " + receiptId + " is in state " + currentState + ", expected REVIEW_READY");
+    }
+
+    // Step 5: Validate business constraints
+    if (command.totalAmount() == null || command.totalAmount().compareTo(BigDecimal.ZERO) <= 0) {
+      throw new IllegalArgumentException("Total amount must be greater than zero");
+    }
+    if (command.receiptDate() == null) {
+      throw new IllegalArgumentException("Receipt date is required");
+    }
+    if (command.accountId() == null) {
+      throw new IllegalArgumentException("Account ID is required");
+    }
+    if (command.categoryId() == null) {
+      throw new IllegalArgumentException("Category ID is required");
+    }
+
+    // Step 6: Post transaction to Canonical Ledger
+    OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+    RecordCategorizedImportedTransactionCommand.SourceDetails sourceDetails =
+        new RecordCategorizedImportedTransactionCommand.SourceDetails(
+            "receipt",
+            "receipt_ocr",
+            null,
+            receiptId.toString(),
+            null,
+            null,
+            null,
+            draftId.toString(),
+            receiptId + ":" + draftId,
+            null,
+            now,
+            now);
+
+    RecordCategorizedImportedTransactionCommand ledgerCmd =
+        new RecordCategorizedImportedTransactionCommand(
+            ownerId,
+            command.accountId(),
+            command.categoryId(),
+            command.totalAmount(),
+            command.receiptDate(),
+            command.merchant(),
+            command.note(),
+            true,
+            "receipt-confirm-" + receiptId,
+            now,
+            sourceDetails);
+
+    UUID transactionId = transactionCommands.recordCategorizedImportedTransaction(ledgerCmd);
+    entityManager.flush();
+
+    // Step 7: Record receipt_postings
+    String snapshotJson =
+        String.format(
+            "{\"merchant\":\"%s\",\"totalAmount\":\"%s\",\"currency\":\"%s\",\"receiptDate\":\"%s\",\"accountId\":\"%s\",\"categoryId\":\"%s\",\"note\":\"%s\"}",
+            command.merchant() != null ? command.merchant().replace("\"", "\\\"") : "",
+            command.totalAmount().toPlainString(),
+            command.currency() != null ? command.currency() : "JPY",
+            command.receiptDate(),
+            command.accountId(),
+            command.categoryId(),
+            command.note() != null ? command.note().replace("\"", "\\\"") : "");
+
+    try {
+      jdbcTemplate.update(
+          """
+          INSERT INTO receipt_postings (receipt_id, transaction_id, confirmed_version, confirmed_snapshot, created_at)
+          VALUES (?, ?, ?, ?::jsonb, NOW())
+          """,
+          receiptId,
+          transactionId,
+          currentVersion,
+          snapshotJson);
+    } catch (DataIntegrityViolationException ex) {
+      throw new ReceiptConflictException(
+          "Receipt posting already exists for receipt " + receiptId, ex);
+    }
+
+    // Step 8: Update receipts and receipt_drafts state
+    jdbcTemplate.update(
+        "UPDATE receipts SET state = 'POSTED', version = version + 1, updated_at = NOW() WHERE id = ?",
+        receiptId);
+
+    jdbcTemplate.update(
+        """
+        UPDATE receipt_drafts
+        SET status = 'CONFIRMED',
+            merchant_name = ?,
+            transaction_date = ?,
+            currency = ?,
+            total_amount = ?,
+            account_id = ?,
+            category_id = ?,
+            note = ?,
+            updated_at = NOW()
+        WHERE receipt_id = ?
+        """,
+        command.merchant(),
+        command.receiptDate(),
+        command.currency() != null ? command.currency() : "JPY",
+        command.totalAmount(),
+        command.accountId(),
+        command.categoryId(),
+        command.note(),
+        receiptId);
+
+    // Step 9: Update receipt_commands with SUCCEEDED status
+    String responseJson = String.format("{\"transactionId\":\"%s\"}", transactionId);
+    jdbcTemplate.update(
+        """
+        UPDATE receipt_commands
+        SET status = 'SUCCEEDED',
+            stored_response = ?::jsonb,
+            updated_at = NOW()
+        WHERE owner_id = ? AND idempotency_key = ?
+        """,
+        responseJson,
+        ownerId,
+        idempotencyKey);
+
+    // Step 10: Append monotonic outbox event
+    long sequence = cursorService.allocateNextSequence(ownerId);
+    String eventPayload =
+        String.format(
+            "{\"receiptId\":\"%s\",\"state\":\"POSTED\",\"transactionId\":\"%s\",\"sequence\":%d}",
+            receiptId, transactionId, sequence);
+    ReceiptEvent event =
+        new ReceiptEvent(
+            UUID.randomUUID(),
+            ownerId,
+            sequence,
+            receiptId,
+            currentVersion + 1,
+            "receipt.posted",
+            eventPayload);
+    receiptEventRepo.save(event);
+
+    return transactionId;
+  }
+
+  /**
+   * Applies debounced autosave patch to a receipt draft with optimistic concurrency verification.
+   *
+   * @param receiptId unique receipt identifier
+   * @param ownerId owner UUID
+   * @param expectedVersion optimistic concurrency version expected by client
+   * @param patch field patch data
+   * @param idempotencyKey client idempotency key
+   * @return updated draft entity
+   */
+  @Transactional
+  public ReceiptDraft patchDraft(
+      UUID receiptId,
+      UUID ownerId,
+      long expectedVersion,
+      UpdateDraftPatchCommand patch,
+      String idempotencyKey) {
+    ReceiptDraft draft =
+        redesignedDraftRepo
+            .findByReceiptId(receiptId)
+            .orElseThrow(() -> new NotFoundException("Draft not found for receipt: " + receiptId));
+
+    if (draft.getVersion() != expectedVersion) {
+      throw new ReceiptConflictException(
+          String.format(
+              "Draft version conflict for receipt %s: expected %d but found %d",
+              receiptId, expectedVersion, draft.getVersion()));
+    }
+
+    if (patch.merchantName() != null) {
+      draft.setMerchantName(patch.merchantName());
+    }
+    if (patch.transactionDate() != null) {
+      draft.setTransactionDate(patch.transactionDate());
+    }
+    if (patch.currency() != null) {
+      draft.setCurrency(patch.currency());
+    }
+    if (patch.totalAmount() != null) {
+      draft.setTotalAmount(patch.totalAmount());
+    }
+    if (patch.accountId() != null) {
+      draft.setAccountId(patch.accountId());
+    }
+    if (patch.categoryId() != null) {
+      draft.setCategoryId(patch.categoryId());
+    }
+    if (patch.note() != null) {
+      draft.setNote(patch.note());
+    }
+    draft.setUpdatedAt(OffsetDateTime.now());
+
+    if (patch.items() != null) {
+      draftItemRepo.deleteByDraftId(draft.getId());
+      for (DraftItemPatch itemPatch : patch.items()) {
+        ReceiptDraftItem item = new ReceiptDraftItem();
+        item.setId(UUID.randomUUID());
+        item.setDraftId(draft.getId());
+        item.setOrdinal(itemPatch.ordinal() != null ? itemPatch.ordinal() : 1);
+        item.setLabel(itemPatch.label() != null ? itemPatch.label() : "");
+        item.setQuantity(itemPatch.quantity() != null ? itemPatch.quantity() : BigDecimal.ONE);
+        item.setUnitPrice(itemPatch.unitPrice());
+        item.setAmount(itemPatch.amount() != null ? itemPatch.amount() : BigDecimal.ZERO);
+        item.setCreatedAt(OffsetDateTime.now());
+        draftItemRepo.save(item);
+      }
+    }
+
+    ReceiptDraftRevision revision = new ReceiptDraftRevision();
+    revision.setId(UUID.randomUUID());
+    revision.setDraftId(draft.getId());
+    revision.setVersion(expectedVersion + 1);
+    revision.setActorId(ownerId);
+    revision.setPatchData(jsonCodec.write(patch));
+    revision.setReason("AUTOSAVE");
+    revision.setCreatedAt(OffsetDateTime.now());
+    draftRevisionRepo.save(revision);
+
+    ReceiptDraft saved = redesignedDraftRepo.save(draft);
+
+    receiptRepo
+        .findById(receiptId)
+        .ifPresent(
+            r -> {
+              r.setMerchantSummary(saved.getMerchantName());
+              r.setTotalSummary(saved.getTotalAmount());
+              r.setCurrencySummary(saved.getCurrency());
+              r.setTransactionDateSummary(saved.getTransactionDate());
+              r.setUpdatedAt(OffsetDateTime.now());
+              receiptRepo.save(r);
+            });
+
+    long sequence = cursorService.allocateNextSequence(ownerId);
+    String payload =
+        String.format(
+            "{\"receiptId\":\"%s\",\"draftId\":\"%s\",\"version\":%d,\"sequence\":%d}",
+            receiptId, draft.getId(), expectedVersion + 1, sequence);
+    ReceiptEvent event =
+        new ReceiptEvent(
+            UUID.randomUUID(),
+            ownerId,
+            sequence,
+            receiptId,
+            expectedVersion + 1,
+            "draft.updated",
+            payload);
+    receiptEventRepo.save(event);
+
+    return saved;
+  }
+
+  /**
+   * Cancels a receipt that is not yet posted.
+   *
+   * @param receiptId unique receipt identifier
+   * @param ownerId owner UUID
+   * @return cancelled receipt
+   */
+  @Transactional
+  public Receipt cancelReceipt(UUID receiptId, UUID ownerId) {
+    Receipt receipt =
+        receiptRepo
+            .findById(receiptId)
+            .orElseThrow(() -> new NotFoundException("Receipt not found: " + receiptId));
+    if (!receipt.getOwnerId().equals(ownerId)) {
+      throw new NotFoundException("Receipt not found: " + receiptId);
+    }
+    if (receipt.getState() == ReceiptState.POSTED) {
+      throw new ReceiptConflictException("Cannot cancel an already POSTED receipt");
+    }
+    receipt.setState(ReceiptState.CANCELLED);
+    receipt.setUpdatedAt(OffsetDateTime.now());
+    Receipt saved = receiptRepo.save(receipt);
+
+    long sequence = cursorService.allocateNextSequence(ownerId);
+    String payload =
+        String.format(
+            "{\"receiptId\":\"%s\",\"state\":\"CANCELLED\",\"sequence\":%d}", receiptId, sequence);
+    ReceiptEvent event =
+        new ReceiptEvent(
+            UUID.randomUUID(),
+            ownerId,
+            sequence,
+            receiptId,
+            receipt.getVersion() != null ? receipt.getVersion() : 1L,
+            "receipt.cancelled",
+            payload);
+    receiptEventRepo.save(event);
+
+    return saved;
+  }
+
+  private String computeRequestHash(ReceiptConfirmCommand command) {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      String input =
+          String.format(
+              "%s|%s|%s|%s|%s|%s|%s",
+              command.merchant(),
+              command.receiptDate(),
+              command.currency(),
+              command.totalAmount() != null ? command.totalAmount().toPlainString() : "",
+              command.accountId(),
+              command.categoryId(),
+              command.note() != null ? command.note() : "");
+      byte[] hashBytes = digest.digest(input.getBytes(StandardCharsets.UTF_8));
+      return Base64.getUrlEncoder().withoutPadding().encodeToString(hashBytes);
+    } catch (Exception e) {
+      throw new IllegalStateException("Failed to calculate request hash", e);
+    }
+  }
+
+  private UUID extractTransactionId(Object storedResponse) {
+    if (storedResponse == null) {
+      return null;
+    }
+    String json = storedResponse.toString();
+    Map<String, Object> map =
+        jsonCodec.read(json, new TypeReference<Map<String, Object>>() {}, null);
+    if (map != null && map.get("transactionId") != null) {
+      return UUID.fromString(map.get("transactionId").toString());
+    }
+    throw new IllegalStateException(
+        "Unable to parse transactionId from stored_response: " + storedResponse);
+  }
+
+  /** Patch payload for debounced draft autosave updates. */
+  public record UpdateDraftPatchCommand(
+      String merchantName,
+      LocalDate transactionDate,
+      String currency,
+      BigDecimal totalAmount,
+      UUID accountId,
+      UUID categoryId,
+      String note,
+      List<DraftItemPatch> items) {}
+
+  /** Individual line item in an autosave patch. */
+  public record DraftItemPatch(
+      Integer ordinal,
+      String label,
+      BigDecimal quantity,
+      BigDecimal unitPrice,
+      BigDecimal amount) {}
 }

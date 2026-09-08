@@ -3,9 +3,15 @@ package kakeibo.api.controller;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import kakeibo.api.contract.receipt.ReceiptOcrDtos.CancelReceiptResponse;
+import kakeibo.api.contract.receipt.ReceiptOcrDtos.CompleteAssetUploadResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ConfirmDraftRequest;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ConfirmDraftResponse;
+import kakeibo.api.contract.receipt.ReceiptOcrDtos.ConfirmReceiptRequest;
+import kakeibo.api.contract.receipt.ReceiptOcrDtos.ConfirmReceiptResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.DraftItem;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.DraftItemRequest;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.DraftSummary;
@@ -13,8 +19,10 @@ import kakeibo.api.contract.receipt.ReceiptOcrDtos.DraftWarning;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ErrorInfo;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.FileInfo;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.JobInfo;
+import kakeibo.api.contract.receipt.ReceiptOcrDtos.PatchDraftRequest;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.PreviewInfo;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ProcessingAuditInfo;
+import kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptCapabilitiesResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptDetailResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptDraftResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptListItem;
@@ -25,15 +33,20 @@ import kakeibo.api.contract.receipt.ReceiptOcrDtos.RetryReceiptResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.UpdateDraftRequest;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadBinaryResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadInstruction;
+import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadIntentItemResponse;
+import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadManifestRequest;
+import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadManifestResponse;
 import kakeibo.contexts.receipt.application.ReceiptCommandService;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.ConfirmDraftCommand;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.DraftItemCommand;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.DraftItemPatch;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.ReceiptConfirmResult;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.RegisterUploadCommand;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.RegisterUploadResult;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.RetryReceiptCommand;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.RetryReceiptResult;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftCommand;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftPatchCommand;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.UploadBinaryCommand;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.UploadBinaryResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService;
@@ -45,6 +58,11 @@ import kakeibo.contexts.receipt.application.ReceiptQueryService.PreviewContentRe
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDetailResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDraftResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptListItemResult;
+import kakeibo.contexts.receipt.application.ReceiptUploadIntentService;
+import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.ReceiptUploadManifest;
+import kakeibo.contexts.receipt.domain.model.Receipt;
+import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.core.io.ByteArrayResource;
@@ -65,28 +83,195 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/** Exposes authenticated Receipt upload, review, confirmation, and preview HTTP endpoints. */
+/**
+ * Unified REST controller for the redesigned Receipt OCR workflow, multi-asset manifest uploads,
+ * debounced draft patches, atomic ledger confirmation postings, and backward-compatible endpoints.
+ */
 @RestController
 @RequestMapping
-public class ReceiptOcrController {
+public class ReceiptController {
+
+  private static final int MAX_PAGES_PER_RECEIPT = 10;
+  private static final int MAX_RECEIPTS_PER_BATCH = 20;
+  private static final int HTTP_STATUS_CREATED = 201;
+  private static final int DEFAULT_DRAFT_VERSION = 1;
+
+  private static final List<String> SUPPORTED_MIME_TYPES =
+      List.of(
+          MediaType.IMAGE_JPEG_VALUE,
+          MediaType.IMAGE_PNG_VALUE,
+          "image/webp",
+          "image/heic",
+          MediaType.APPLICATION_PDF_VALUE);
 
   private final ReceiptCommandService receiptCommands;
   private final ReceiptQueryService receiptQueries;
+  private final ReceiptUploadIntentService uploadIntentService;
 
-  /** Creates the HTTP adapter with separate Receipt command and query boundaries. */
-  public ReceiptOcrController(
-      ReceiptCommandService receiptCommands, ReceiptQueryService receiptQueries) {
+  /** Initializes the controller with command, query, and multi-asset upload intent dependencies. */
+  public ReceiptController(
+      ReceiptCommandService receiptCommands,
+      ReceiptQueryService receiptQueries,
+      ReceiptUploadIntentService uploadIntentService) {
     this.receiptCommands = receiptCommands;
     this.receiptQueries = receiptQueries;
+    this.uploadIntentService = uploadIntentService;
   }
 
-  /** Registers receipt metadata before the client sends its binary payload. */
+  /** Returns runtime upload capabilities, supported MIME types, and batch constraints. */
+  @GetMapping("/receipts/capabilities")
+  public ResponseEntity<ReceiptCapabilitiesResponse> getCapabilities() {
+    return ResponseEntity.ok(
+        new ReceiptCapabilitiesResponse(
+            ReceiptUploadIntentService.MAX_FILE_SIZE_BYTES,
+            MAX_PAGES_PER_RECEIPT,
+            MAX_RECEIPTS_PER_BATCH,
+            SUPPORTED_MIME_TYPES));
+  }
+
+  /** Declares a multi-asset upload manifest and allocates presigned staging upload URLs. */
+  @PostMapping("/receipts/upload-manifest")
+  @MutationAction("receipt.upload_manifest")
+  public ResponseEntity<UploadManifestResponse> createUploadManifest(
+      @AuthenticationPrincipal UserPrincipal principal,
+      @RequestHeader(name = "X-Idempotency-Key", required = false) String idempotencyKey,
+      @Valid @RequestBody UploadManifestRequest request) {
+    // Step 1: Map incoming asset declarations
+    List<ReceiptUploadIntentService.AssetDeclaration> assets =
+        request.assets().stream()
+            .map(
+                a ->
+                    new ReceiptUploadIntentService.AssetDeclaration(
+                        a.fileName(), a.contentType(), a.sizeBytes()))
+            .toList();
+
+    // Step 2: Register manifest and allocate presigned intent items
+    ReceiptUploadManifest manifest =
+        uploadIntentService.registerReceiptUploadManifest(principal.id().toString(), assets);
+
+    // Step 3: Map allocated intents to response items
+    List<UploadIntentItemResponse> items =
+        manifest.intents().stream()
+            .map(
+                i ->
+                    new UploadIntentItemResponse(
+                        i.intentId(), i.ordinal(), i.uploadUrl(), Map.of(), i.expiresAt()))
+            .toList();
+
+    return ResponseEntity.status(HTTP_STATUS_CREATED)
+        .body(new UploadManifestResponse(manifest.receiptId(), null, items));
+  }
+
+  /**
+   * Marks an individual asset upload intent complete and triggers processing once all assets
+   * arrive.
+   */
+  @PostMapping("/receipts/{receiptId}/assets/{intentId}/complete")
+  @MutationAction("receipt.complete_asset_upload")
+  public ResponseEntity<CompleteAssetUploadResponse> completeAssetUpload(
+      @AuthenticationPrincipal UserPrincipal principal,
+      @PathVariable("receiptId") UUID receiptId,
+      @PathVariable("intentId") UUID intentId) {
+    uploadIntentService.completeAssetUpload(principal.id().toString(), receiptId, intentId);
+    return ResponseEntity.ok(new CompleteAssetUploadResponse(receiptId, intentId, "COMPLETED"));
+  }
+
+  /** Applies debounced optimistic corrections to an in-review receipt draft. */
+  @PatchMapping("/receipts/{receiptId}/draft")
+  @MutationAction("receipt.patch_draft")
+  public ResponseEntity<ReceiptDraft> patchDraft(
+      @AuthenticationPrincipal UserPrincipal principal,
+      @PathVariable("receiptId") UUID receiptId,
+      @RequestHeader(name = "X-Expected-Version", required = false) Integer expectedVersionHeader,
+      @RequestHeader(name = "X-Idempotency-Key", required = false) String xIdempotencyKey,
+      @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+      @Valid @RequestBody PatchDraftRequest request) {
+    long expectedVersion =
+        expectedVersionHeader != null ? expectedVersionHeader.longValue() : DEFAULT_DRAFT_VERSION;
+    String key = xIdempotencyKey != null ? xIdempotencyKey : idempotencyKey;
+    if (key == null || key.isBlank()) {
+      key = UUID.randomUUID().toString();
+    }
+
+    List<DraftItemPatch> items = null;
+    if (request.items() != null) {
+      items =
+          request.items().stream()
+              .map(
+                  item ->
+                      new DraftItemPatch(
+                          item.ordinal(),
+                          item.label(),
+                          item.quantity(),
+                          item.unitPrice(),
+                          item.amount()))
+              .toList();
+    }
+
+    UpdateDraftPatchCommand command =
+        new UpdateDraftPatchCommand(
+            request.merchantName(),
+            request.transactionDate(),
+            request.currency(),
+            request.totalAmount(),
+            request.accountId(),
+            request.categoryId(),
+            request.note(),
+            items);
+
+    ReceiptDraft draft =
+        receiptCommands.patchDraft(receiptId, principal.id(), expectedVersion, command, key);
+    return ResponseEntity.ok(draft);
+  }
+
+  /** Confirms a reviewed receipt draft into a canonical ledger transaction idempotently. */
+  @PostMapping("/receipts/{receiptId}/confirm")
+  @MutationAction("receipt.confirm")
+  public ResponseEntity<ConfirmReceiptResponse> confirmReceipt(
+      @AuthenticationPrincipal UserPrincipal principal,
+      @PathVariable("receiptId") UUID receiptId,
+      @RequestHeader(name = "X-Idempotency-Key", required = false) String xIdempotencyKey,
+      @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+      @Valid @RequestBody ConfirmReceiptRequest request) {
+    String key = xIdempotencyKey != null ? xIdempotencyKey : idempotencyKey;
+    if (key == null || key.isBlank()) {
+      key = UUID.randomUUID().toString();
+    }
+
+    ReceiptConfirmCommand command =
+        new ReceiptConfirmCommand(
+            request.merchantName(),
+            request.transactionDate(),
+            request.currency(),
+            request.totalAmount(),
+            request.accountId(),
+            request.categoryId(),
+            request.note());
+
+    UUID transactionId =
+        receiptCommands.confirmReceipt(receiptId, principal.id().toString(), command, key);
+    return ResponseEntity.ok(new ConfirmReceiptResponse(transactionId));
+  }
+
+  /** Cancels an unconfirmed receipt aggregate. */
+  @PostMapping("/receipts/{receiptId}/cancel")
+  @MutationAction("receipt.cancel")
+  public ResponseEntity<CancelReceiptResponse> cancelReceipt(
+      @AuthenticationPrincipal UserPrincipal principal, @PathVariable("receiptId") UUID receiptId) {
+    Receipt cancelled = receiptCommands.cancelReceipt(receiptId, principal.id());
+    return ResponseEntity.ok(
+        new CancelReceiptResponse(cancelled.getId(), cancelled.getState().name()));
+  }
+
+  /**
+   * Registers receipt metadata before the client sends its binary payload (legacy compatibility).
+   */
   @PostMapping("/receipts/uploads/register")
   @MutationAction("receipt.register_upload")
   public ResponseEntity<RegisterUploadResponse> registerUpload(
       @AuthenticationPrincipal UserPrincipal principal,
       @Valid @RequestBody RegisterUploadRequest request) {
-    return ResponseEntity.status(201)
+    return ResponseEntity.status(HTTP_STATUS_CREATED)
         .body(
             toResponse(
                 receiptCommands.registerUpload(
@@ -97,7 +282,7 @@ public class ReceiptOcrController {
                         request.sizeBytes()))));
   }
 
-  /** Accepts binary content for an owned registered receipt. */
+  /** Accepts binary content for an owned registered receipt (legacy compatibility). */
   @PostMapping(
       value = "/receipts/{receiptId}/binary",
       consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -117,7 +302,7 @@ public class ReceiptOcrController {
                     readBytes(file)))));
   }
 
-  /** Schedules another processing attempt for an eligible failed receipt. */
+  /** Schedules another processing attempt for an eligible failed receipt (legacy compatibility). */
   @PostMapping("/receipts/{receiptId}/retry")
   @MutationAction("receipt.retry")
   public ResponseEntity<RetryReceiptResponse> retryReceipt(
@@ -133,12 +318,14 @@ public class ReceiptOcrController {
   public ResponseEntity<ReceiptListResponse> listReceipts(
       @AuthenticationPrincipal UserPrincipal principal,
       @RequestParam(name = "status", required = false) String status,
+      @RequestParam(name = "filter", required = false) String filter,
       @RequestParam(name = "cursor", required = false) String cursor,
       @RequestParam(name = "limit", required = false) Integer limit) {
+    String resolvedStatus = status != null ? status : filter;
     return ResponseEntity.ok(
         toResponse(
             receiptQueries.listReceipts(
-                new ListReceiptsQuery(principal.id(), status, cursor, limit))));
+                new ListReceiptsQuery(principal.id(), resolvedStatus, cursor, limit))));
   }
 
   /** Returns authoritative detail for an owned receipt. */
@@ -183,7 +370,7 @@ public class ReceiptOcrController {
         .body(new ByteArrayResource(result.bytes()));
   }
 
-  /** Applies optimistic user corrections to a reviewable draft. */
+  /** Applies optimistic user corrections to a reviewable draft (legacy compatibility). */
   @PatchMapping("/drafts/{draftId}")
   @MutationAction("receipt.update_draft")
   public ResponseEntity<ReceiptDraftResponse> updateDraft(
@@ -209,7 +396,7 @@ public class ReceiptOcrController {
                         : null))));
   }
 
-  /** Confirms a reviewed draft idempotently into a Ledger transaction. */
+  /** Confirms a reviewed draft idempotently into a Ledger transaction (legacy compatibility). */
   @PostMapping("/drafts/{draftId}/confirm")
   @MutationAction("receipt.confirm_draft")
   public ResponseEntity<ConfirmDraftResponse> confirmDraft(

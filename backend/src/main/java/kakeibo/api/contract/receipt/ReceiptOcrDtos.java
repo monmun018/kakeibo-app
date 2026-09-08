@@ -9,9 +9,68 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public class ReceiptOcrDtos {
+
+  public record ReceiptCapabilitiesResponse(
+      long maxFileBytes,
+      int maxPagesPerReceipt,
+      int maxReceiptsPerBatch,
+      List<String> supportedMimeTypes) {}
+
+  public record UploadManifestRequest(
+      @NotNull @Valid List<AssetDeclarationRequest> assets, Boolean allowDuplicate) {}
+
+  public record AssetDeclarationRequest(
+      @NotBlank String fileName,
+      @NotBlank String contentType,
+      @NotNull @Positive Long sizeBytes,
+      String sha256) {}
+
+  public record UploadManifestResponse(
+      UUID receiptId, UUID duplicateReceiptId, List<UploadIntentItemResponse> intents) {}
+
+  public record UploadIntentItemResponse(
+      UUID intentId,
+      int ordinal,
+      String url,
+      Map<String, String> headers,
+      OffsetDateTime expiresAt) {}
+
+  public record CompleteAssetUploadResponse(UUID receiptId, UUID intentId, String status) {}
+
+  public record PatchDraftRequest(
+      String merchantName,
+      LocalDate transactionDate,
+      String currency,
+      BigDecimal totalAmount,
+      UUID accountId,
+      UUID categoryId,
+      String note,
+      List<PatchDraftItemRequest> items) {}
+
+  public record PatchDraftItemRequest(
+      Integer ordinal,
+      String label,
+      BigDecimal quantity,
+      BigDecimal unitPrice,
+      BigDecimal amount) {}
+
+  public record ConfirmReceiptRequest(
+      String merchantName,
+      LocalDate transactionDate,
+      String currency,
+      BigDecimal totalAmount,
+      UUID accountId,
+      UUID categoryId,
+      String note,
+      List<PatchDraftItemRequest> items) {}
+
+  public record ConfirmReceiptResponse(UUID transactionId) {}
+
+  public record CancelReceiptResponse(UUID receiptId, String status) {}
 
   public record RegisterUploadRequest(
       @NotBlank @Size(max = 200) String fileName,

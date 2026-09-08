@@ -78,6 +78,36 @@ class ReceiptCommandServiceTest {
   @Mock private ReceiptResultMapper resultMapper;
   @Mock private ReceiptAuditTrail auditTrail;
   @Mock private ReceiptJsonCodec jsonCodec;
+  @Mock private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+  @Mock private ReceiptUserEventCursorService cursorService;
+
+  @Mock
+  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository
+      receiptEventRepo;
+
+  @Mock
+  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository receiptRepo;
+
+  @Mock
+  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository
+      redesignedDraftRepo;
+
+  @Mock
+  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftItemJpaRepository
+      draftItemRepo;
+
+  @Mock
+  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftRevisionJpaRepository
+      draftRevisionRepo;
+
+  @Mock
+  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEvidenceJpaRepository
+      evidenceRepo;
+
+  @Mock
+  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptAssetJpaRepository assetRepo;
+
+  @Mock private jakarta.persistence.EntityManager entityManager;
 
   @InjectMocks private ReceiptCommandService commands;
 
