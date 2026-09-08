@@ -24,6 +24,7 @@ import {
 } from "./api";
 import type { ConfirmDraftResponse, ReceiptDetailResponse, ReceiptDraftResponse } from "./model";
 import { canRetryReceipt, formatProcessingStage, formatReceiptStatus, statusBadgeClass } from "./status";
+import { ReceiptImageViewer } from "./components/ReceiptImageViewer";
 
 function parseNumberOrUndefined(value: string, invalidMessage: string): number | undefined {
   const raw = value.trim();
@@ -58,6 +59,7 @@ export function ReceiptDetailScreen() {
   const [confirmTxnDateOverride, setConfirmTxnDateOverride] = useState("");
   const [confirmIdempotencyKey, setConfirmIdempotencyKey] = useState("");
   const [confirmResult, setConfirmResult] = useState<ConfirmDraftResponse | null>(null);
+  const [activeField, setActiveField] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -370,62 +372,69 @@ export function ReceiptDetailScreen() {
             )}
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-900">{t("receiptOcr.detail.preview.title")}</h2>
-            <p className="mt-1 text-sm text-slate-500">{t("receiptOcr.detail.preview.description")}</p>
-            <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4">
-              {!previewUrl && (
-                <div className="text-sm text-slate-500">{t("receiptOcr.detail.preview.unavailable")}</div>
-              )}
-              {previewUrl && isImagePreview && (
-                <img
-                  src={previewUrl}
-                  alt={receipt.file.fileName}
-                  className="max-h-[32rem] w-full rounded-xl border border-slate-200 bg-white object-contain"
+          {/* Dual-Pane Layout: Left 7 cols (58% ~ 55%) for Image, Right 5 cols (42% ~ 45%) for Form */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 lg:sticky lg:top-6">
+              {previewUrl && isImagePreview ? (
+                <ReceiptImageViewer
+                  imageUrl={previewUrl}
+                  evidence={(draft as any)?.evidence || []}
+                  activeField={activeField}
+                  className="min-h-[520px]"
                 />
-              )}
-              {previewUrl && isPdfPreview && (
-                <iframe
-                  src={previewUrl}
-                  title={receipt.file.fileName}
-                  className="h-[42rem] w-full rounded-xl border border-slate-200 bg-white"
-                />
-              )}
-              {previewUrl && !isImagePreview && !isPdfPreview && (
-                <a
-                  href={previewUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-                >
-                  {t("receiptOcr.detail.preview.open")}
-                </a>
-              )}
-            </div>
-          </section>
-
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-900">{t("receiptOcr.detail.draft.title")}</h2>
-                <p className="mt-1 text-sm text-slate-500">{t("receiptOcr.detail.draft.description")}</p>
-              </div>
-              {draft && (
-                <button
-                  type="button"
-                  onClick={() => void loadDraft()}
-                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  {t("receiptOcr.detail.draft.reload")}
-                </button>
+              ) : (
+                <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-6 shadow-sm">
+                  <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">{t("receiptOcr.detail.preview.title")}</h2>
+                  <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("receiptOcr.detail.preview.description")}</p>
+                  <div className="mt-4 rounded-2xl border border-dashed border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4">
+                    {!previewUrl && (
+                      <div className="text-sm text-[var(--color-text-muted)]">{t("receiptOcr.detail.preview.unavailable")}</div>
+                    )}
+                    {previewUrl && isPdfPreview && (
+                      <iframe
+                        src={previewUrl}
+                        title={receipt.file.fileName}
+                        className="h-[42rem] w-full rounded-xl border border-[var(--color-border-subtle)] bg-white"
+                      />
+                    )}
+                    {previewUrl && !isImagePreview && !isPdfPreview && (
+                      <a
+                        href={previewUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex rounded-xl border border-[var(--color-border-subtle)] bg-white px-4 py-2 text-sm font-semibold text-[var(--color-text-primary)] hover:bg-slate-100"
+                      >
+                        {t("receiptOcr.detail.preview.open")}
+                      </a>
+                    )}
+                  </div>
+                </section>
               )}
             </div>
 
-            {!draft && <p className="mt-4 text-sm text-slate-500">{t("receiptOcr.detail.draft.notReady")}</p>}
+            <div className="lg:col-span-5 space-y-6">
+              <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-6 shadow-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">{t("receiptOcr.detail.draft.title")}</h2>
+                    <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("receiptOcr.detail.draft.description")}</p>
+                  </div>
+                  {draft && (
+                    <button
+                      type="button"
+                      onClick={() => void loadDraft()}
+                      className="rounded-lg border border-[var(--color-border-subtle)] px-3 py-1.5 text-sm font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]"
+                    >
+                      {t("receiptOcr.detail.draft.reload")}
+                    </button>
+                  )}
+                </div>
 
-            {draft && (
-              <div className="mt-4 space-y-4">
-                <div className="grid gap-3 md:grid-cols-2">
+                {!draft && <p className="mt-4 text-sm text-[var(--color-text-muted)]">{t("receiptOcr.detail.draft.notReady")}</p>}
+
+                {draft && (
+                  <div className="mt-4 space-y-4">
+                    <div className="grid gap-3 md:grid-cols-2">
                   <label className="space-y-1 text-sm text-slate-700">
                     <span className="font-semibold">{t("receiptOcr.detail.fields.merchant")}</span>
                     <input
@@ -618,7 +627,9 @@ export function ReceiptDetailScreen() {
             </section>
           )}
         </div>
-      )}
-    </ProtectedShell>
+      </div>
+    </div>
+  )}
+</ProtectedShell>
   );
 }
