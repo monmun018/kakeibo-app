@@ -19,7 +19,9 @@ from pydantic import BaseModel, Field
 from PIL import Image, ImageOps
 
 from app.ocr_engine import configure_runtime_environment, create_ocr_engine, env_bool, validate_runtime_model_dirs
+from app.pipeline import DocumentPipeline
 from app.s3_payload import download_s3_payload
+from app.schemas import ProcessRequest, ProcessResponse
 
 
 configure_runtime_environment()
@@ -99,6 +101,47 @@ def health() -> dict[str, str]:
         "maxConcurrentRequests": str(get_max_concurrent_requests()),
         "threadPoolWorkers": str(get_threadpool_workers()),
     }
+
+
+_pipeline: DocumentPipeline | None = None
+
+
+def get_document_pipeline() -> DocumentPipeline:
+    global _pipeline
+    if _pipeline is None:
+        engine = None
+        try:
+            engine = get_ocr_engine()
+        except Exception:
+            engine = None
+        _pipeline = DocumentPipeline(ocr_engine=engine)
+    return _pipeline
+
+
+@app.post("/process", response_model=ProcessResponse)
+async def process_document(request: ProcessRequest) -> ProcessResponse:
+    semaphore = get_request_semaphore()
+    queue_timeout_seconds = get_queue_timeout_seconds()
+    try:
+        await asyncio.wait_for(semaphore.acquire(), timeout=queue_timeout_seconds)
+    except TimeoutError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                "OCR service is busy. Request timed out waiting for capacity "
+                f"after {queue_timeout_seconds:.1f}s."
+            ),
+        ) from exc
+    try:
+        pipeline = get_document_pipeline()
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            get_inference_pool(),
+            pipeline.process,
+            request,
+        )
+    finally:
+        semaphore.release()
 
 
 @app.post("/ocr/image", response_model=ImageOcrResponse)
