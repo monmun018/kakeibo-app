@@ -1,0 +1,65 @@
+package kakeibo.contexts.receipt.infrastructure.messaging;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import kakeibo.contexts.receipt.domain.model.ReceiptEvent;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Polls unpublished domain events from receipt_events outbox and broadcasts them to the RabbitMQ
+ * receipt.events.fanout exchange.
+ */
+@Component
+@ConditionalOnProperty(name = "receipt.outbox.enabled", havingValue = "true", matchIfMissing = true)
+public class ReceiptEventOutboxPublisher {
+
+  private static final Logger log = LoggerFactory.getLogger(ReceiptEventOutboxPublisher.class);
+  private final ReceiptEventJpaRepository eventRepo;
+  private final RabbitTemplate rabbitTemplate;
+
+  public ReceiptEventOutboxPublisher(
+      ReceiptEventJpaRepository eventRepo, RabbitTemplate rabbitTemplate) {
+    this.eventRepo = eventRepo;
+    this.rabbitTemplate = rabbitTemplate;
+  }
+
+  /**
+   * Polls pending unpublished events and broadcasts them to the fanout exchange.
+   *
+   * @return count of successfully published events
+   */
+  @Scheduled(fixedDelayString = "${receipt.outbox.poll-ms:1000}")
+  @Transactional
+  public int publishPendingEvents() {
+    List<ReceiptEvent> pending = eventRepo.findUnpublishedEvents();
+    if (pending.isEmpty()) {
+      return 0;
+    }
+
+    int publishedCount = 0;
+    for (ReceiptEvent event : pending) {
+      try {
+        rabbitTemplate.convertAndSend(
+            ReceiptOcrRabbitConfig.RECEIPT_EVENTS_FANOUT, "", event.getPayload());
+        event.setPublishedAt(OffsetDateTime.now());
+        eventRepo.save(event);
+        publishedCount++;
+      } catch (Exception e) {
+        log.error(
+            "Failed to publish receipt event id={} type={}: {}",
+            event.getId(),
+            event.getEventType(),
+            e.getMessage());
+        break;
+      }
+    }
+    return publishedCount;
+  }
+}
