@@ -92,7 +92,7 @@ app:
       access-expiration-seconds: ${JWT_EXP_SECONDS:3600}
       refresh-expiration-seconds: ${JWT_REFRESH_EXP_SECONDS:604800}
     refresh-token:
-      encryption-key: ${AUTH_TOKEN_ENCRYPTION_KEY}
+      encryption-key: ${AUTH_TOKEN_ENCRYPTION_KEY:c29tZS1kZXYtZW5jcnlwdGlvbi1rZXktMzItYnl0ZXM=}
       encryption-key-version: ${AUTH_TOKEN_ENCRYPTION_KEY_VERSION:v1}
       idle-expiration-seconds: ${AUTH_REFRESH_IDLE_EXP_SECONDS:86400}
       absolute-expiration-seconds: ${AUTH_REFRESH_ABSOLUTE_EXP_SECONDS:604800}
