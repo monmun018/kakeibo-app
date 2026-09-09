@@ -5,8 +5,8 @@ from typing import Any
 
 DEFAULT_MODEL_BASE_DIR = "/opt/kakeibo/.paddlex/official_models"
 DEFAULT_MAX_INPUT_BYTES = "3500000"
-DEFAULT_DETECTION_MODEL = "PP-OCRv5_mobile_det"
-DEFAULT_RECOGNITION_MODEL = "PP-OCRv5_mobile_rec"
+DEFAULT_DETECTION_MODEL = "PP-OCRv6_small_det"
+DEFAULT_RECOGNITION_MODEL = "PP-OCRv6_small_rec"
 
 
 def configure_runtime_environment() -> None:

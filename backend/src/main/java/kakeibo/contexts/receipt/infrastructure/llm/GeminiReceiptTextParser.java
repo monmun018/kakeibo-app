@@ -152,7 +152,7 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
             : properties.getGeminiEndpoint().trim().replaceAll("/+$", "");
     String model =
         properties.getModelName() == null || properties.getModelName().isBlank()
-            ? "gemini-2.5-flash"
+            ? "gemini-3.5-flash-lite"
             : properties.getModelName().trim();
     String encodedKey = URLEncoder.encode(apiKey, StandardCharsets.UTF_8);
     return URI.create(base + "/" + model + ":generateContent?key=" + encodedKey);
