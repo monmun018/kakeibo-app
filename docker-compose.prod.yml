@@ -74,6 +74,8 @@ services:
       - db
       - mongo
       - rabbitmq
+    volumes:
+      - receipt_data:/tmp/kakeibo-receipts
     environment:
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: ${DB_URL:-jdbc:postgresql://db:5432/${POSTGRES_DB:-kakeibo}}
@@ -195,3 +197,4 @@ volumes:
   mongo_data:
   rabbitmq_data:
   redis_data:
+  receipt_data:
