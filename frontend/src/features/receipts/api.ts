@@ -14,8 +14,30 @@ import type {
 export function fetchReceiptCapabilities(): Promise<ReceiptCapabilities> {
   return bffRequest("/receipts/capabilities");
 }
-export function fetchReceipts(filter: ReceiptFilter = "REVIEW_READY"): Promise<ReceiptSummary[]> {
-  return bffRequest(`/receipts?filter=${encodeURIComponent(filter)}`);
+export async function fetchReceipts(filter: ReceiptFilter = "REVIEW_READY"): Promise<ReceiptSummary[]> {
+  const query = filter === "ALL" ? "" : `?filter=${encodeURIComponent(filter)}`;
+  const res = await bffRequest<any>(`/receipts${query}`);
+  const list = Array.isArray(res) ? res : res && Array.isArray(res.items) ? res.items : [];
+  return list.map((item: any) => ({
+    id: item.receiptId || item.id,
+    status: item.receiptStatus || item.status,
+    version: item.version ?? 1,
+    fileName: item.fileName || "Hóa đơn",
+    merchantName: item.merchantPreview || item.merchantName || null,
+    totalAmount:
+      item.totalPreview != null
+        ? String(item.totalPreview)
+        : item.totalAmount != null
+          ? String(item.totalAmount)
+          : null,
+    currency: item.currencyPreview || item.currency || "JPY",
+    transactionDate:
+      item.transactionDate || (item.uploadedAt ? item.uploadedAt.split("T")[0] : null),
+    thumbnailUrl: item.previewUrl || item.thumbnailUrl || null,
+    transactionId: item.confirmedTransactionId || item.transactionId || null,
+    createdAt: item.uploadedAt || item.createdAt || new Date().toISOString(),
+    updatedAt: item.uploadedAt || item.updatedAt || new Date().toISOString(),
+  }));
 }
 export function fetchReceiptDetail(id: string): Promise<ReceiptDetail> {
   return bffRequest(`/receipts/${encodeURIComponent(id)}`);

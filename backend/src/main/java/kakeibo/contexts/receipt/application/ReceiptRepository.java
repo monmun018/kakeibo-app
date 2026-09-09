@@ -14,6 +14,23 @@ public interface ReceiptRepository {
 
   Optional<Receipt> findByIdForUpdate(UUID id);
 
+  /**
+   * Returns a chronological page of receipts owned by the user, optionally filtered by state.
+   *
+   * @param ownerId user id of the receipt owner
+   * @param state optional lifecycle state filter
+   * @param cursorCreatedAt created_at timestamp of the previous page tail cursor
+   * @param cursorId id of the previous page tail cursor
+   * @param limit maximum number of receipts to retrieve
+   * @return list of receipts matching the criteria ordered by creation date descending
+   */
+  java.util.List<Receipt> findPage(
+      UUID ownerId,
+      kakeibo.contexts.receipt.domain.model.ReceiptState state,
+      java.time.OffsetDateTime cursorCreatedAt,
+      UUID cursorId,
+      int limit);
+
   Receipt save(Receipt receipt);
 
   void flush();

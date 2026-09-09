@@ -15,10 +15,14 @@ export const PROCESSING_STAGE_KEYS: Record<string, string> = {
 
 export const RECEIPT_STATUS_KEYS: Record<string, string> = {
   AWAITING_UPLOAD: "receiptOcr.status.receiptStatus.AWAITING_UPLOAD",
+  UPLOADING: "receiptOcr.status.receiptStatus.AWAITING_UPLOAD",
   PROCESSING: "receiptOcr.status.receiptStatus.PROCESSING",
   READY_FOR_REVIEW: "receiptOcr.status.receiptStatus.READY_FOR_REVIEW",
+  REVIEW_READY: "receiptOcr.status.receiptStatus.READY_FOR_REVIEW",
   CONFIRMED: "receiptOcr.status.receiptStatus.CONFIRMED",
+  POSTED: "receiptOcr.status.receiptStatus.CONFIRMED",
   FAILED: "receiptOcr.status.receiptStatus.FAILED",
+  CANCELLED: "receiptOcr.status.receiptStatus.FAILED",
 };
 
 export function formatProcessingStage(stage: string | null | undefined, t: Translator): string {
@@ -36,10 +40,10 @@ export function canRetryReceipt(status?: string | null, retryable?: boolean): bo
 }
 
 export function statusBadgeClass(status?: string | null, retryable?: boolean): string {
-  if (status === "CONFIRMED") return "bg-emerald-100 text-emerald-800";
-  if (status === "READY_FOR_REVIEW") return "bg-sky-100 text-sky-800";
-  if (status === "PROCESSING") return "bg-amber-100 text-amber-800";
+  if (status === "CONFIRMED" || status === "POSTED") return "bg-emerald-100 text-emerald-800";
+  if (status === "READY_FOR_REVIEW" || status === "REVIEW_READY") return "bg-sky-100 text-sky-800";
+  if (status === "PROCESSING" || status === "UPLOADING") return "bg-amber-100 text-amber-800";
   if (canRetryReceipt(status, retryable)) return "bg-rose-100 text-rose-800";
-  if (status === "FAILED") return "bg-slate-100 text-slate-700";
+  if (status === "FAILED" || status === "CANCELLED") return "bg-slate-100 text-slate-700";
   return "bg-slate-100 text-slate-700";
 }

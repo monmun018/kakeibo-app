@@ -71,4 +71,24 @@ class ReceiptPersistenceTest {
     assertThat(draftReloaded.getMerchantName()).isEqualTo("Lawson");
     assertThat(draftReloaded.getTotalAmount()).isEqualByComparingTo(new BigDecimal("1280.00"));
   }
+
+  @Test
+  @DisplayName("findPage retrieves chronological receipts for owner with filtering")
+  void findPageRetrievesReceipts() {
+    Receipt r1 = new Receipt(UUID.randomUUID(), ownerId, ReceiptState.REVIEW_READY, 0L);
+    r1.setMerchantSummary("Store 1");
+    receiptRepo.save(r1);
+
+    Receipt r2 = new Receipt(UUID.randomUUID(), ownerId, ReceiptState.POSTED, 0L);
+    r2.setMerchantSummary("Store 2");
+    receiptRepo.save(r2);
+
+    java.util.List<Receipt> all = receiptRepo.findPage(ownerId, null, null, null, 10);
+    assertThat(all).hasSize(2);
+
+    java.util.List<Receipt> filtered =
+        receiptRepo.findPage(ownerId, ReceiptState.REVIEW_READY, null, null, 10);
+    assertThat(filtered).hasSize(1);
+    assertThat(filtered.get(0).getMerchantSummary()).isEqualTo("Store 1");
+  }
 }

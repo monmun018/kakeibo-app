@@ -29,4 +29,26 @@ public interface ReceiptJpaRepository extends JpaRepository<ReceiptEntity, UUID>
 
   List<ReceiptEntity> findByOwnerIdAndStateOrderByCreatedAtDesc(
       UUID ownerId, ReceiptState state, Pageable pageable);
+
+  @Query(
+      value =
+          """
+            SELECT * FROM receipts
+            WHERE owner_id = :ownerId
+              AND (:state IS NULL OR state = :state)
+              AND (
+                  CAST(:cursorCreatedAt AS TIMESTAMPTZ) IS NULL
+                  OR created_at < :cursorCreatedAt
+                  OR (created_at = :cursorCreatedAt AND id < :cursorId)
+              )
+            ORDER BY created_at DESC, id DESC
+            LIMIT :limit
+            """,
+      nativeQuery = true)
+  List<ReceiptEntity> findListPage(
+      @Param("ownerId") UUID ownerId,
+      @Param("state") String state,
+      @Param("cursorCreatedAt") java.time.OffsetDateTime cursorCreatedAt,
+      @Param("cursorId") UUID cursorId,
+      @Param("limit") int limit);
 }

@@ -2,7 +2,9 @@ package kakeibo.contexts.receipt.application;
 
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.DraftItemResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.DraftSummaryResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ErrorResult;
@@ -14,9 +16,14 @@ import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDetailRes
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDraftResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptListItemResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.WarningResult;
+import kakeibo.contexts.receipt.domain.model.Receipt;
+import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraftItem;
 import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 
@@ -29,6 +36,116 @@ public final class ReceiptResultMapper {
   /** Creates the mapper with defensive JSON decoding for persisted draft projections. */
   public ReceiptResultMapper(ReceiptJsonCodec jsonCodec) {
     this.jsonCodec = jsonCodec;
+  }
+
+  /** Maps one domain receipt aggregate to its compact history projection. */
+  public ReceiptListItemResult toListItem(Receipt receipt, PreviewResult preview) {
+    return new ReceiptListItemResult(
+        receipt.getId(),
+        receipt.getCreatedAt(),
+        receipt.getState().name(),
+        receipt.getMerchantSummary(),
+        receipt.getTotalSummary(),
+        receipt.getCurrencySummary(),
+        preview != null ? preview.url() : null,
+        preview != null ? preview.expiresAt() : null,
+        receipt.getState() == ReceiptState.FAILED);
+  }
+
+  /** Maps domain receipt, asset, draft, and run state to authoritative receipt detail result. */
+  public ReceiptDetailResult toReceiptDetail(
+      Receipt receipt,
+      ReceiptAsset asset,
+      ReceiptDraft draft,
+      ReceiptRun latestRun,
+      UUID confirmedTransactionId,
+      PreviewResult preview) {
+    ErrorResult error =
+        (receipt.getState() == ReceiptState.FAILED
+                && latestRun != null
+                && latestRun.getErrorCode() != null)
+            ? new ErrorResult(latestRun.getErrorCode(), latestRun.getErrorMessage())
+            : null;
+    DraftSummaryResult draftSummary =
+        draft == null
+            ? null
+            : new DraftSummaryResult(
+                draft.getId(),
+                draft.getMerchantName(),
+                draft.getTotalAmount(),
+                draft.getCurrency(),
+                draft.getUpdatedAt());
+    List<WarningResult> warnings =
+        draft == null ? List.of() : readWarnings(draft.getValidationWarnings());
+    String stage =
+        latestRun != null && latestRun.getStage() != null
+            ? latestRun.getStage().name()
+            : receipt.getState().name();
+    FileInfoResult fileInfo =
+        asset != null
+            ? new FileInfoResult(
+                asset.getFileName(),
+                asset.getMimeType(),
+                asset.getSizeBytes() != null ? asset.getSizeBytes() : 0L)
+            : new FileInfoResult("receipt", "application/octet-stream", 0L);
+    JobInfoResult jobInfo =
+        latestRun == null
+            ? null
+            : new JobInfoResult(
+                latestRun.getId(),
+                latestRun.getState() != null ? latestRun.getState().name() : null,
+                latestRun.getStage() != null ? latestRun.getStage().name() : null,
+                latestRun.getAttempt() != null ? latestRun.getAttempt() : 1,
+                latestRun.getErrorCode(),
+                latestRun.getErrorMessage(),
+                null,
+                latestRun.getStartedAt(),
+                latestRun.getFinishedAt());
+    return new ReceiptDetailResult(
+        receipt.getId(),
+        receipt.getState().name(),
+        stage,
+        receipt.getCreatedAt(),
+        fileInfo,
+        preview,
+        warnings,
+        error,
+        draftSummary,
+        null,
+        confirmedTransactionId,
+        receipt.getState() == ReceiptState.FAILED,
+        jobInfo);
+  }
+
+  /** Maps domain receipt and draft state to the editable draft query result. */
+  public ReceiptDraftResult toDraftResult(
+      Receipt receipt, ReceiptDraft draft, List<ReceiptDraftItem> draftItems) {
+    List<DraftItemResult> items =
+        draftItems != null
+            ? draftItems.stream()
+                .map(
+                    i ->
+                        new DraftItemResult(
+                            i.getLabel(), i.getQuantity(), i.getUnitPrice(), i.getAmount()))
+                .toList()
+            : List.of();
+    return new ReceiptDraftResult(
+        draft.getId(),
+        receipt.getId(),
+        draft.getMerchantName(),
+        draft.getTransactionDate(),
+        draft.getCurrency(),
+        draft.getSubtotal(),
+        draft.getTax(),
+        draft.getTotalAmount(),
+        draft.getCategoryId(),
+        items,
+        readWarnings(draft.getValidationWarnings()),
+        draft.getConfidenceScore() != null ? draft.getConfidenceScore() : BigDecimal.ONE,
+        null,
+        draft.getVersion() == null ? 1L : draft.getVersion(),
+        draft.getUpdatedAt(),
+        receipt.getState() == ReceiptState.REVIEW_READY);
   }
 
   /** Maps one session to its compact history projection. */

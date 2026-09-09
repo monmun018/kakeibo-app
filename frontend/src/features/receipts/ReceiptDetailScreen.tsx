@@ -94,7 +94,12 @@ export function ReceiptDetailScreen() {
     if (!receiptId) return;
     const nextReceipt = await getReceipt(receiptId);
     setReceipt(nextReceipt);
-    if (nextReceipt.receiptStatus === "READY_FOR_REVIEW" || nextReceipt.receiptStatus === "CONFIRMED") {
+    if (
+      nextReceipt.receiptStatus === "READY_FOR_REVIEW" ||
+      nextReceipt.receiptStatus === "REVIEW_READY" ||
+      nextReceipt.receiptStatus === "CONFIRMED" ||
+      nextReceipt.receiptStatus === "POSTED"
+    ) {
       await loadDraft();
     }
   }, [loadDraft, receiptId]);

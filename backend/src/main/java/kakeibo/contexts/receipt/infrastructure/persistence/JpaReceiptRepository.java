@@ -40,6 +40,19 @@ public class JpaReceiptRepository implements ReceiptRepository {
   }
 
   @Override
+  public java.util.List<Receipt> findPage(
+      UUID ownerId,
+      kakeibo.contexts.receipt.domain.model.ReceiptState state,
+      java.time.OffsetDateTime cursorCreatedAt,
+      UUID cursorId,
+      int limit) {
+    String stateStr = state != null ? state.name() : null;
+    return jpaRepository.findListPage(ownerId, stateStr, cursorCreatedAt, cursorId, limit).stream()
+        .map(ReceiptEntityMapper::toDomain)
+        .toList();
+  }
+
+  @Override
   public Receipt save(Receipt receipt) {
     Optional<ReceiptEntity> existingOpt = jpaRepository.findById(receipt.getId());
     ReceiptEntity saved;
