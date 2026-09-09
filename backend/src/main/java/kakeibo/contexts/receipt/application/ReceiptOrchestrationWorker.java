@@ -18,6 +18,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunStage;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Worker orchestrator responsible for executing receipt extraction pipelines and atomically
  * finalizing runs with fencing verification against expired leases or superseded attempts.
  */
+@Slf4j
 @Service
 public class ReceiptOrchestrationWorker {
 
@@ -235,6 +237,23 @@ public class ReceiptOrchestrationWorker {
 
     if (extraction != null && extraction.items() != null) {
       for (ExtractedItem item : extraction.items()) {
+        // Resolve amount: use Gemini's value, or compute qty × unitPrice as fallback.
+        // Skip the item entirely if amount cannot be determined — the DB column is NOT NULL.
+        BigDecimal resolvedAmount = item.amount();
+        if (resolvedAmount == null && item.quantity() != null && item.unitPrice() != null) {
+          resolvedAmount = item.quantity().multiply(item.unitPrice());
+        }
+        if (resolvedAmount == null) {
+          log.warn(
+              "Skipping draft item '{}' (ordinal {}) — amount is null and cannot be computed"
+                  + " from qty={} × unitPrice={}",
+              item.label(),
+              item.ordinal(),
+              item.quantity(),
+              item.unitPrice());
+          continue;
+        }
+
         ReceiptDraftItem draftItem = new ReceiptDraftItem();
         draftItem.setId(UUID.randomUUID());
         draftItem.setDraftId(draftId);
@@ -242,7 +261,7 @@ public class ReceiptOrchestrationWorker {
         draftItem.setLabel(item.label());
         draftItem.setQuantity(item.quantity() != null ? item.quantity() : BigDecimal.ONE);
         draftItem.setUnitPrice(item.unitPrice());
-        draftItem.setAmount(item.amount());
+        draftItem.setAmount(resolvedAmount);
         draftItem.setCreatedAt(now);
         draftItemRepo.save(draftItem);
       }
