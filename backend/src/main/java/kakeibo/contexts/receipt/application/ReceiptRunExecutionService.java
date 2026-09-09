@@ -24,7 +24,6 @@ import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Executes document understanding and OCR pipelines for a claimed {@link ReceiptRun}, driving the
@@ -34,9 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReceiptRunExecutionService {
 
   private static final Logger log = LoggerFactory.getLogger(ReceiptRunExecutionService.class);
-  private static final int DEFAULT_BOX_MIN = 0;
-  private static final int DEFAULT_BOX_MAX = 1000;
-  private static final BigDecimal DEFAULT_CONFIDENCE = BigDecimal.valueOf(0.95);
 
   private final ReceiptRepository receiptRepo;
   private final ReceiptRunRepository runRepo;
@@ -69,7 +65,6 @@ public class ReceiptRunExecutionService {
    * @param receiptId unique receipt identifier
    * @param runId active processing run identifier
    */
-  @Transactional
   public void executeRun(UUID receiptId, UUID runId) {
     // Step 1: Acquire execution lease on the active receipt run
     String leaseToken = UUID.randomUUID().toString();
@@ -92,6 +87,7 @@ public class ReceiptRunExecutionService {
       // Step 2: Load receipt asset files
       run.setStage(ReceiptRunStage.OCR_INFERENCE);
       runRepo.save(run);
+      leaseManager.heartbeat(receiptId, leaseToken);
 
       List<ReceiptAsset> assets = assetRepo.findByReceiptIdOrderByOrdinalAsc(receiptId);
       List<StoredReceiptFile> files =
@@ -99,10 +95,11 @@ public class ReceiptRunExecutionService {
               .map(a -> new StoredReceiptFile(a.getFileName(), a.getMimeType(), a.getObjectKey()))
               .toList();
 
-      // Step 3: Run OCR document understanding
+      // Step 3: Run OCR document understanding outside database transaction
       OcrProcessingResult ocrResult = ocr.process(files);
+      leaseManager.heartbeat(receiptId, leaseToken);
 
-      // Step 4: Run structured text parsing
+      // Step 4: Run structured text parsing outside database transaction
       run.setStage(ReceiptRunStage.STRUCTURING);
       runRepo.save(run);
 
@@ -117,6 +114,7 @@ public class ReceiptRunExecutionService {
               ex.getMessage());
         }
       }
+      leaseManager.heartbeat(receiptId, leaseToken);
 
       // Step 5: Build extraction result
       ReceiptExtractionResult extraction = buildExtractionResult(ocrResult, parsed);
@@ -194,26 +192,8 @@ public class ReceiptRunExecutionService {
       }
     }
 
-    List<EvidenceItem> evidence =
-        List.of(
-            new EvidenceItem(
-                "merchantName",
-                null,
-                DEFAULT_BOX_MIN,
-                DEFAULT_BOX_MIN,
-                DEFAULT_BOX_MAX,
-                DEFAULT_BOX_MAX,
-                merchant,
-                DEFAULT_CONFIDENCE),
-            new EvidenceItem(
-                "totalAmount",
-                null,
-                DEFAULT_BOX_MIN,
-                DEFAULT_BOX_MIN,
-                DEFAULT_BOX_MAX,
-                DEFAULT_BOX_MAX,
-                total != null ? total.toPlainString() : null,
-                DEFAULT_CONFIDENCE));
+    // Do not fabricate bounding boxes or confidence scores when coordinates are absent
+    List<EvidenceItem> evidence = Collections.emptyList();
 
     return new ReceiptExtractionResult(
         "paddleocr",

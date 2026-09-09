@@ -21,7 +21,7 @@ export function useReceiptAutosave({
 
   const versionRef = useRef(initialVersion);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const inFlightRef = useRef<boolean>(false);
+  const inFlightPromiseRef = useRef<Promise<{ version: number }> | null>(null);
   const queuedChangesRef = useRef<ReceiptDraftPatch>({});
   const activePatchRef = useRef<ReceiptDraftPatch>({});
 
@@ -30,54 +30,67 @@ export function useReceiptAutosave({
     versionRef.current = initialVersion;
   }, [initialVersion]);
 
-  const executeSave = useCallback(async () => {
-    if (inFlightRef.current) return;
+  const executeSave = useCallback(async (): Promise<{ version: number }> => {
+    // If a save is already in progress, await it first, then save any remaining queued changes
+    if (inFlightPromiseRef.current) {
+      await inFlightPromiseRef.current;
+      if (Object.keys(queuedChangesRef.current).length > 0) {
+        return executeSave();
+      }
+      return { version: versionRef.current };
+    }
 
     // Grab queued changes
     const patchToSend = { ...queuedChangesRef.current };
     if (Object.keys(patchToSend).length === 0) {
       setStatus("SAVED");
-      return;
+      return { version: versionRef.current };
     }
 
     // Reset queued changes and mark in-flight
     queuedChangesRef.current = {};
     activePatchRef.current = patchToSend;
-    inFlightRef.current = true;
     setStatus("SAVING");
     setErrorMessage(null);
 
-    try {
-      const result = await onSave(patchToSend, versionRef.current);
-      if (result && typeof result.version === "number") {
-        versionRef.current = result.version;
-      }
+    const savePromise = (async () => {
+      try {
+        const result = await onSave(patchToSend, versionRef.current);
+        if (result && typeof result.version === "number") {
+          versionRef.current = result.version;
+        }
 
-      inFlightRef.current = false;
+        inFlightPromiseRef.current = null;
 
-      // If more changes arrived while in-flight, save again immediately
-      if (Object.keys(queuedChangesRef.current).length > 0) {
-        setStatus("DIRTY");
-        void executeSave();
-      } else {
-        setStatus("SAVED");
-      }
-    } catch (err: any) {
-      inFlightRef.current = false;
-      // Re-merge unsent changes with failed patch
-      queuedChangesRef.current = {
-        ...activePatchRef.current,
-        ...queuedChangesRef.current,
-      };
+        // If more changes arrived while in-flight, save again immediately
+        if (Object.keys(queuedChangesRef.current).length > 0) {
+          setStatus("DIRTY");
+          return await executeSave();
+        } else {
+          setStatus("SAVED");
+          return { version: versionRef.current };
+        }
+      } catch (err: any) {
+        inFlightPromiseRef.current = null;
+        // Re-merge unsent changes with failed patch
+        queuedChangesRef.current = {
+          ...activePatchRef.current,
+          ...queuedChangesRef.current,
+        };
 
-      if (err?.status === 409 || err?.conflictData) {
-        setStatus("CONFLICT");
-        setErrorMessage("Xung đột phiên bản: Hóa đơn đã được chỉnh sửa ở tab khác.");
-      } else {
-        setStatus("ERROR");
-        setErrorMessage(err?.message || "Không thể tự động lưu");
+        if (err?.status === 409 || err?.conflictData) {
+          setStatus("CONFLICT");
+          setErrorMessage("Xung đột phiên bản: Hóa đơn đã được chỉnh sửa ở tab khác.");
+        } else {
+          setStatus("ERROR");
+          setErrorMessage(err?.message || "Không thể tự động lưu");
+        }
+        throw err;
       }
-    }
+    })();
+
+    inFlightPromiseRef.current = savePromise;
+    return savePromise;
   }, [onSave]);
 
   const scheduleSave = useCallback(
@@ -93,18 +106,20 @@ export function useReceiptAutosave({
       }
 
       debounceTimerRef.current = setTimeout(() => {
-        void executeSave();
+        executeSave().catch(() => {
+          // background errors handled inside executeSave
+        });
       }, debounceMs);
     },
     [debounceMs, executeSave],
   );
 
-  const flush = useCallback(async () => {
+  const flush = useCallback(async (): Promise<{ version: number }> => {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
-    await executeSave();
+    return executeSave();
   }, [executeSave]);
 
   useEffect(() => {

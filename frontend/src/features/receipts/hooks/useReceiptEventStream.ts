@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReceiptStreamEvent } from "../model";
 import { parseReceiptStreamEvent } from "../model";
@@ -10,26 +10,35 @@ export type UseReceiptEventStreamOptions = {
   onNotify?: (message: string) => void;
 };
 
+function useSafeQueryClient() {
+  try {
+    return useQueryClient();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Synchronizes real-time receipt events pushed from the SSE stream into TanStack Query caches
  * and alerts users upon readiness without full-page reloads.
  */
 export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}) {
   const { enabled = true, onNotify } = options;
-  const queryClient = useQueryClient();
+  const queryClient = useSafeQueryClient();
   const eventSourceRef = useRef<EventSource | null>(null);
+  const [isConnected, setIsConnected] = useState(false);
 
   const handleIncomingEvent = useCallback(
     (event: ReceiptStreamEvent) => {
       const { type, receiptId } = event;
 
       if (type === "stream.reset") {
-        queryClient.invalidateQueries({ queryKey: ["receipts"] });
+        queryClient?.invalidateQueries({ queryKey: ["receipts"] });
         return;
       }
 
       if (type === "receipt.review-ready") {
-        queryClient.setQueryData(["receipts", "list"], (old: any) => {
+        queryClient?.setQueryData(["receipts", "list"], (old: any) => {
           if (!Array.isArray(old)) return old;
           return old.map((item: any) =>
             item.id === receiptId || item.receiptId === receiptId
@@ -38,7 +47,7 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
           );
         });
 
-        queryClient.setQueriesData({ queryKey: ["receipts"] }, (old: any) => {
+        queryClient?.setQueriesData({ queryKey: ["receipts"] }, (old: any) => {
           if (!Array.isArray(old)) return old;
           return old.map((item: any) =>
             item.id === receiptId || item.receiptId === receiptId
@@ -48,15 +57,15 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
         });
 
         if (receiptId) {
-          queryClient.invalidateQueries({ queryKey: ["receipt", receiptId] });
-          queryClient.invalidateQueries({ queryKey: ["receipts", receiptId] });
+          queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
+          queryClient?.invalidateQueries({ queryKey: ["receipts", receiptId] });
         }
 
         if (onNotify) {
           onNotify("Hóa đơn đã sẵn sàng để kiểm tra");
         }
       } else if (type === "receipt.posted") {
-        queryClient.setQueryData(["receipts", "list"], (old: any) => {
+        queryClient?.setQueryData(["receipts", "list"], (old: any) => {
           if (!Array.isArray(old)) return old;
           return old.map((item: any) =>
             item.id === receiptId || item.receiptId === receiptId
@@ -65,7 +74,7 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
           );
         });
 
-        queryClient.setQueriesData({ queryKey: ["receipts"] }, (old: any) => {
+        queryClient?.setQueriesData({ queryKey: ["receipts"] }, (old: any) => {
           if (!Array.isArray(old)) return old;
           return old.map((item: any) =>
             item.id === receiptId || item.receiptId === receiptId
@@ -75,10 +84,10 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
         });
 
         if (receiptId) {
-          queryClient.invalidateQueries({ queryKey: ["receipt", receiptId] });
+          queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
         }
       } else if (type === "receipt.failed") {
-        queryClient.setQueryData(["receipts", "list"], (old: any) => {
+        queryClient?.setQueryData(["receipts", "list"], (old: any) => {
           if (!Array.isArray(old)) return old;
           return old.map((item: any) =>
             item.id === receiptId || item.receiptId === receiptId
@@ -87,7 +96,7 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
           );
         });
       } else if (type === "receipt.cancelled") {
-        queryClient.setQueryData(["receipts", "list"], (old: any) => {
+        queryClient?.setQueryData(["receipts", "list"], (old: any) => {
           if (!Array.isArray(old)) return old;
           return old.map((item: any) =>
             item.id === receiptId || item.receiptId === receiptId
@@ -97,8 +106,8 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
         });
       } else if (type === "draft.updated") {
         if (receiptId) {
-          queryClient.invalidateQueries({ queryKey: ["receipt", receiptId] });
-          queryClient.invalidateQueries({ queryKey: ["receipts", receiptId] });
+          queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
+          queryClient?.invalidateQueries({ queryKey: ["receipts", receiptId] });
         }
       }
     },
@@ -122,6 +131,8 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
       }
     };
 
+    es.onopen = () => setIsConnected(true);
+    es.onerror = () => setIsConnected(false);
     es.onmessage = onMessage;
     es.addEventListener("receipt.review-ready", onMessage);
     es.addEventListener("receipt.posted", onMessage);
@@ -142,8 +153,9 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
     return () => {
       es.close();
       eventSourceRef.current = null;
+      setIsConnected(false);
     };
   }, [enabled, handleIncomingEvent]);
 
-  return { handleIncomingEvent };
+  return { handleIncomingEvent, isConnected };
 }

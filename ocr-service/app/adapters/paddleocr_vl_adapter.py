@@ -12,7 +12,17 @@ class PaddleOcrVlAdapter(BaseDocumentAdapter):
 
     def extract(self, image_bytes: bytes, **kwargs: Any) -> DocumentExtractionResult:
         """Extract structured entities from complex layout."""
-        # Provides structured document parsing
+        if not self._model_path:
+            return DocumentExtractionResult(
+                merchant_name=None,
+                transaction_date=None,
+                currency="JPY",
+                total_amount=None,
+                items=[],
+                evidence=[],
+                warnings=["PaddleOCR-VL engine is UNAVAILABLE: Model weights not configured."],
+                engine="paddleocr_vl",
+            )
         return DocumentExtractionResult(
             merchant_name=None,
             transaction_date=None,

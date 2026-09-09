@@ -11,6 +11,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -41,7 +42,7 @@ public class ReceiptRunLeaseManager {
    * @param leaseToken unique lease token identifying the claimant worker instance
    * @return {@code true} if the lease was acquired; {@code false} otherwise
    */
-  @Transactional
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public boolean tryClaimRun(UUID receiptId, String leaseToken) {
     // Step 1: Execute atomic conditional update claiming the active run
     String sql =
@@ -87,7 +88,7 @@ public class ReceiptRunLeaseManager {
    * @param leaseToken lease token of the currently executing worker
    * @return {@code true} if renewed; {@code false} if expired, superseded, or invalid
    */
-  @Transactional
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public boolean heartbeat(UUID receiptId, String leaseToken) {
     // Step 1: Verify and renew lease atomically
     String sql =

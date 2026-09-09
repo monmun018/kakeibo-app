@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory;
 import kakeibo.contexts.ledger.transaction.application.RecordCategorizedImportedTransactionCommand;
@@ -761,12 +762,11 @@ public class ReceiptCommandService {
   public UUID confirmReceipt(
       UUID receiptId, String ownerId, ReceiptConfirmCommand command, String idempotencyKey) {
     UUID ownerUuid = UUID.fromString(ownerId);
-    return confirmReceipt(receiptId, ownerUuid, command, idempotencyKey);
+    return confirmReceipt(receiptId, ownerUuid, null, command, idempotencyKey);
   }
 
   /**
-   * Atomically confirms a reviewed receipt draft into a Canonical Ledger transaction with
-   * double-checked idempotency locking and monotonic event outbox emission.
+   * Overload confirming receipt without specifying expected version.
    *
    * @param receiptId unique receipt identifier
    * @param ownerId owner UUID
@@ -777,6 +777,27 @@ public class ReceiptCommandService {
   @Transactional
   public UUID confirmReceipt(
       UUID receiptId, UUID ownerId, ReceiptConfirmCommand command, String idempotencyKey) {
+    return confirmReceipt(receiptId, ownerId, null, command, idempotencyKey);
+  }
+
+  /**
+   * Atomically confirms a reviewed receipt draft into a Canonical Ledger transaction with
+   * double-checked idempotency locking, version verification, and monotonic event outbox emission.
+   *
+   * @param receiptId unique receipt identifier
+   * @param ownerId owner UUID
+   * @param expectedVersion optional expected version of the draft from client
+   * @param command confirmation command parameters
+   * @param idempotencyKey client idempotency key
+   * @return ledger transaction UUID
+   */
+  @Transactional
+  public UUID confirmReceipt(
+      UUID receiptId,
+      UUID ownerId,
+      Long expectedVersion,
+      ReceiptConfirmCommand command,
+      String idempotencyKey) {
     if (idempotencyKey == null || idempotencyKey.isBlank()) {
       throw new IllegalArgumentException("Idempotency key is required");
     }
@@ -820,6 +841,17 @@ public class ReceiptCommandService {
       throw new NotFoundException("Receipt or review draft not found: " + receiptId);
     }
     Map<String, Object> lockedRow = lockedRows.get(0);
+    UUID actualOwnerId = (UUID) lockedRow.get("owner_id");
+    if (!ownerId.equals(actualOwnerId)) {
+      throw new NotFoundException("Receipt or review draft not found: " + receiptId);
+    }
+    long draftVersion = ((Number) lockedRow.get("draft_version")).longValue();
+    if (expectedVersion != null && expectedVersion != draftVersion) {
+      throw new ReceiptConflictException(
+          String.format(
+              "Draft version conflict for receipt %s: expected %d but found %d",
+              receiptId, expectedVersion, draftVersion));
+    }
     String currentState = (String) lockedRow.get("state");
     long currentVersion = ((Number) lockedRow.get("version")).longValue();
     UUID draftId = (UUID) lockedRow.get("draft_id");
@@ -1010,39 +1042,76 @@ public class ReceiptCommandService {
       long expectedVersion,
       UpdateDraftPatchCommand patch,
       String idempotencyKey) {
+    // Step 1: Verify receipt existence and ownership
+    Receipt receipt =
+        receiptRepo
+            .findById(receiptId)
+            .orElseThrow(() -> new NotFoundException("Receipt not found: " + receiptId));
+    if (!receipt.getOwnerId().equals(ownerId)) {
+      throw new NotFoundException("Receipt not found: " + receiptId);
+    }
+
+    // Step 2: Fetch and verify draft version for optimistic concurrency
     ReceiptDraft draft =
         redesignedDraftRepo
             .findByReceiptId(receiptId)
             .orElseThrow(() -> new NotFoundException("Draft not found for receipt: " + receiptId));
 
-    if (draft.getVersion() != expectedVersion) {
+    if (draft.getVersion() != null && draft.getVersion() != expectedVersion) {
       throw new ReceiptConflictException(
           String.format(
               "Draft version conflict for receipt %s: expected %d but found %d",
               receiptId, expectedVersion, draft.getVersion()));
     }
 
-    if (patch.merchantName() != null) {
-      draft.setMerchantName(patch.merchantName());
+    // Step 3: Apply patched fields (supporting explicit nulls when providedFields is present)
+    if (patch.providedFields() != null) {
+      if (patch.providedFields().contains("merchantName")) {
+        draft.setMerchantName(patch.merchantName());
+      }
+      if (patch.providedFields().contains("transactionDate")) {
+        draft.setTransactionDate(patch.transactionDate());
+      }
+      if (patch.providedFields().contains("currency")) {
+        draft.setCurrency(patch.currency());
+      }
+      if (patch.providedFields().contains("totalAmount")) {
+        draft.setTotalAmount(patch.totalAmount());
+      }
+      if (patch.providedFields().contains("accountId")) {
+        draft.setAccountId(patch.accountId());
+      }
+      if (patch.providedFields().contains("categoryId")) {
+        draft.setCategoryId(patch.categoryId());
+      }
+      if (patch.providedFields().contains("note")) {
+        draft.setNote(patch.note());
+      }
+    } else {
+      if (patch.merchantName() != null) {
+        draft.setMerchantName(patch.merchantName());
+      }
+      if (patch.transactionDate() != null) {
+        draft.setTransactionDate(patch.transactionDate());
+      }
+      if (patch.currency() != null) {
+        draft.setCurrency(patch.currency());
+      }
+      if (patch.totalAmount() != null) {
+        draft.setTotalAmount(patch.totalAmount());
+      }
+      if (patch.accountId() != null) {
+        draft.setAccountId(patch.accountId());
+      }
+      if (patch.categoryId() != null) {
+        draft.setCategoryId(patch.categoryId());
+      }
+      if (patch.note() != null) {
+        draft.setNote(patch.note());
+      }
     }
-    if (patch.transactionDate() != null) {
-      draft.setTransactionDate(patch.transactionDate());
-    }
-    if (patch.currency() != null) {
-      draft.setCurrency(patch.currency());
-    }
-    if (patch.totalAmount() != null) {
-      draft.setTotalAmount(patch.totalAmount());
-    }
-    if (patch.accountId() != null) {
-      draft.setAccountId(patch.accountId());
-    }
-    if (patch.categoryId() != null) {
-      draft.setCategoryId(patch.categoryId());
-    }
-    if (patch.note() != null) {
-      draft.setNote(patch.note());
-    }
+
+    draft.setVersion(expectedVersion + 1);
     draft.setUpdatedAt(OffsetDateTime.now());
 
     if (patch.items() != null) {
@@ -1181,6 +1250,7 @@ public class ReceiptCommandService {
 
   /** Patch payload for debounced draft autosave updates. */
   public record UpdateDraftPatchCommand(
+      Set<String> providedFields,
       String merchantName,
       LocalDate transactionDate,
       String currency,
@@ -1188,7 +1258,29 @@ public class ReceiptCommandService {
       UUID accountId,
       UUID categoryId,
       String note,
-      List<DraftItemPatch> items) {}
+      List<DraftItemPatch> items) {
+
+    public UpdateDraftPatchCommand(
+        String merchantName,
+        LocalDate transactionDate,
+        String currency,
+        BigDecimal totalAmount,
+        UUID accountId,
+        UUID categoryId,
+        String note,
+        List<DraftItemPatch> items) {
+      this(
+          null,
+          merchantName,
+          transactionDate,
+          currency,
+          totalAmount,
+          accountId,
+          categoryId,
+          note,
+          items);
+    }
+  }
 
   /** Individual line item in an autosave patch. */
   public record DraftItemPatch(

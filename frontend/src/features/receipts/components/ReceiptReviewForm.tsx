@@ -40,7 +40,7 @@ export function ReceiptReviewForm({
 }: ReceiptReviewFormProps) {
   const [merchantName, setMerchantName] = useState(draft.merchantName || "");
   const [transactionDate, setTransactionDate] = useState(draft.transactionDate || "");
-  const [currency, setCurrency] = useState(draft.currency || "JPY");
+  const [currency, setCurrency] = useState(draft.currency || "");
   const [totalAmount, setTotalAmount] = useState(draft.totalAmount || "");
   const [accountId, setAccountId] = useState(draft.accountId || "");
   const [categoryId, setCategoryId] = useState(draft.categoryId || "");
@@ -50,8 +50,8 @@ export function ReceiptReviewForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
-  // Suggested recent account
-  const recentAccount = accounts.find((a) => a.isRecent) || accounts[0];
+  // Suggested recent account only if it matches currency
+  const recentAccount = accounts.find((a) => a.isRecent && (!currency || a.currency === currency));
 
   useEffect(() => {
     if (!accountId && recentAccount) {
@@ -82,8 +82,8 @@ export function ReceiptReviewForm({
       setIsSubmitting(true);
       setConfirmError(null);
 
-      // Wait for any pending autosave to complete
-      await flush();
+      // Wait for any pending autosave to complete and get the updated version
+      const { version: latestVersion } = await flush();
 
       const snapshot: ReceiptSnapshot = {
         merchantName: merchantName.trim() || null,
@@ -96,12 +96,21 @@ export function ReceiptReviewForm({
         items,
       };
 
-      await onConfirm(snapshot, version);
+      await onConfirm(snapshot, latestVersion ?? version);
     } catch (err: any) {
       setConfirmError(err?.message || "Không thể xác nhận giao dịch");
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleDeferClick = async () => {
+    try {
+      await flush();
+    } catch {
+      // Proceed even if background save errors
+    }
+    onDefer?.();
   };
 
   const getStatusBadge = (s: AutosaveStatus) => {
@@ -340,7 +349,7 @@ export function ReceiptReviewForm({
       <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--color-border-subtle)]">
         <button
           type="button"
-          onClick={onDefer}
+          onClick={handleDeferClick}
           className="px-4 py-2 rounded-lg text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] border border-[var(--color-border-subtle)] transition-colors min-h-[44px]"
         >
           Để sau

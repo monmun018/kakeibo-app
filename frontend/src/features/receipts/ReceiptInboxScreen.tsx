@@ -19,6 +19,7 @@ import {
 import type { ReceiptFilter, ReceiptSummary, UploadAssetDeclaration } from "./model";
 import { ReceiptListItemCard } from "./components/ReceiptListItemCard";
 import { UploadStagingQueue, StagedUploadItem, ProgressUpdater } from "./components/UploadStagingQueue";
+import { useReceiptEventStream } from "./hooks/useReceiptEventStream";
 
 export interface ReceiptInboxScreenProps {
   initialReceipts?: ReceiptSummary[] | any[];
@@ -115,6 +116,13 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     }
   }, [activeTab, loadData, initialReceipts]);
 
+  const { isConnected } = useReceiptEventStream({
+    onNotify: (msg) => {
+      notification.showNotification(msg);
+      void loadData(activeTab);
+    },
+  });
+
   const handleOpen = (id: string) => {
     if (onOpenReceipt) {
       onOpenReceipt(id);
@@ -152,9 +160,21 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
 
         for (const intent of manifest.intents) {
           const item = items[intent.ordinal - 1] || items[0];
-          updateProgress(item.id, { progressPercent: 30, status: "uploading" });
-          await uploadAssetBinary(manifest.receiptId, intent.intentId, item.file);
-          updateProgress(item.id, { progressPercent: 80 });
+          updateProgress(item.id, { progressPercent: 10, status: "uploading" });
+          await uploadAssetBinary(
+            manifest.receiptId,
+            intent.intentId,
+            item.file,
+            (loaded, total) => {
+              const percent = Math.min(Math.round((loaded / total) * 90), 90);
+              updateProgress(item.id, {
+                progressPercent: percent,
+                loadedBytes: loaded,
+                totalBytes: total,
+              });
+            },
+          );
+          updateProgress(item.id, { progressPercent: 95 });
           await completeUpload(manifest.receiptId, intent.intentId);
           updateProgress(item.id, { progressPercent: 100, status: "completed" });
         }
@@ -169,21 +189,31 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
           };
 
           const idempotencyKey = `upload-single-${Date.now()}-${item.id}`;
-          updateProgress(item.id, { progressPercent: 20, status: "uploading" });
+          updateProgress(item.id, { progressPercent: 10, status: "uploading" });
           const manifest = await createUploadManifest([declaration], idempotencyKey);
           const intent = manifest.intents[0];
 
-          updateProgress(item.id, { progressPercent: 60 });
-          await uploadAssetBinary(manifest.receiptId, intent.intentId, item.file);
-          updateProgress(item.id, { progressPercent: 90 });
+          await uploadAssetBinary(
+            manifest.receiptId,
+            intent.intentId,
+            item.file,
+            (loaded, total) => {
+              const percent = Math.min(Math.round((loaded / total) * 90), 90);
+              updateProgress(item.id, {
+                progressPercent: percent,
+                loadedBytes: loaded,
+                totalBytes: total,
+              });
+            },
+          );
+          updateProgress(item.id, { progressPercent: 95 });
           await completeUpload(manifest.receiptId, intent.intentId);
           updateProgress(item.id, { progressPercent: 100, status: "completed" });
         }
       }
 
       notification.showSuccess("Đã tải lên hóa đơn thành công! Đang tiến hành đọc dữ liệu.");
-      setActiveTab("PROCESSING");
-      void loadData("PROCESSING");
+      void loadData(activeTab);
     } catch (err: any) {
       notification.showError(err?.message || "Không thể tải lên hóa đơn. Vui lòng thử lại.");
       throw err;
@@ -195,13 +225,12 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
       try {
         await retryReceipt(id);
         notification.showSuccess("Đã gửi yêu cầu thử lại xử lý hóa đơn.");
-        setActiveTab("PROCESSING");
-        void loadData("PROCESSING");
+        void loadData(activeTab);
       } catch (err: any) {
         notification.showError(err?.message || "Không thể thử lại xử lý hóa đơn.");
       }
     },
-    [notification, loadData],
+    [notification, loadData, activeTab],
   );
 
   useEffect(() => {
@@ -209,17 +238,36 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     const hasProcessing = receipts.some(
       (r) => (r.status || r.receiptStatus) === "PROCESSING",
     );
-    if (activeTab === "PROCESSING" || hasProcessing) {
+    // When SSE is connected, real-time events push updates instantly.
+    // When SSE is disconnected, use a fallback 10s polling interval if any receipts are PROCESSING.
+    if (!isConnected && (activeTab === "PROCESSING" || hasProcessing)) {
       const interval = setInterval(() => {
         void loadData(activeTab);
-      }, 3000);
+      }, 10000);
       return () => clearInterval(interval);
     }
-  }, [activeTab, receipts, loadData, initialReceipts]);
+  }, [activeTab, receipts, loadData, initialReceipts, isConnected]);
+
+  const tabCounts = useMemo(() => {
+    const counts: Record<TabKey, number> = {
+      REVIEW_READY: 0,
+      PROCESSING: 0,
+      POSTED: 0,
+      FAILED: 0,
+      ALL: receipts.length,
+    };
+    receipts.forEach((r) => {
+      const s = (r.status || r.receiptStatus) as TabKey;
+      if (counts[s] !== undefined) {
+        counts[s]++;
+      }
+    });
+    return counts;
+  }, [receipts]);
 
   const breadcrumbLabels = useMemo(
     () => ({
-      tools: t("nav.tools") || "Công cụ",
+      tools: t("navGroups.tools") || "Công cụ",
       receiptOcr: t("receiptOcr.title") || "Đọc hóa đơn",
       inbox: t("receiptOcr.inbox.title") || "Hộp nhận hóa đơn",
       detail: t("receiptOcr.detail.title") || "Chi tiết hóa đơn",
@@ -237,6 +285,11 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
           <div>
             <h1 className="text-xl font-bold text-[var(--color-text-primary)]">
               Hộp nhận hóa đơn
+              {tabCounts.REVIEW_READY > 0 && (
+                <span className="ml-2 text-sm font-normal text-[var(--color-text-muted)]">
+                  ({tabCounts.REVIEW_READY} cần kiểm tra)
+                </span>
+              )}
             </h1>
             <p className="mt-1 text-sm text-[var(--color-text-muted)]">
               Tiếp nhận, kiểm tra và chuyển hóa đơn thành giao dịch chi tiêu
@@ -252,18 +305,30 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
           <nav className="flex space-x-2 sm:space-x-4 overflow-x-auto pb-px" aria-label="Bộ lọc trạng thái">
             {FILTER_TABS.map((tab) => {
               const isActive = activeTab === tab.key;
+              const count = tabCounts[tab.key];
               return (
                 <button
                   key={tab.key}
                   type="button"
                   onClick={() => setActiveTab(tab.key)}
-                  className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 transition-colors min-h-[44px] ${
+                  className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 transition-colors min-h-[44px] flex items-center gap-1.5 ${
                     isActive
                       ? "border-[var(--color-primary)] text-[var(--color-primary)] font-semibold"
                       : "border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-border-hover)]"
                   }`}
                 >
-                  {tab.label}
+                  <span>{tab.label}</span>
+                  {count > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-xs font-normal ${
+                        isActive
+                          ? "bg-[var(--color-primary)]/10 text-[var(--color-primary)] font-medium"
+                          : "bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)]"
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
                 </button>
               );
             })}

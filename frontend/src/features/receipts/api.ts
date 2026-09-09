@@ -18,26 +18,28 @@ export async function fetchReceipts(filter: ReceiptFilter = "REVIEW_READY"): Pro
   const query = filter === "ALL" ? "" : `?filter=${encodeURIComponent(filter)}`;
   const res = await bffRequest<any>(`/receipts${query}`);
   const list = Array.isArray(res) ? res : res && Array.isArray(res.items) ? res.items : [];
-  return list.map((item: any) => ({
-    id: item.receiptId || item.id,
-    status: item.receiptStatus || item.status,
-    version: item.version ?? 1,
-    fileName: item.fileName || "Hóa đơn",
-    merchantName: item.merchantPreview || item.merchantName || null,
-    totalAmount:
-      item.totalPreview != null
-        ? String(item.totalPreview)
-        : item.totalAmount != null
-          ? String(item.totalAmount)
-          : null,
-    currency: item.currencyPreview || item.currency || "JPY",
-    transactionDate:
-      item.transactionDate || (item.uploadedAt ? item.uploadedAt.split("T")[0] : null),
-    thumbnailUrl: item.previewUrl || item.thumbnailUrl || null,
-    transactionId: item.confirmedTransactionId || item.transactionId || null,
-    createdAt: item.uploadedAt || item.createdAt || new Date().toISOString(),
-    updatedAt: item.uploadedAt || item.updatedAt || new Date().toISOString(),
-  }));
+  return list.map((item: any) => {
+    const rawPreview = item.previewUrl || item.thumbnailUrl || null;
+    return {
+      id: item.receiptId || item.id,
+      status: item.receiptStatus || item.status,
+      version: item.version ?? 1,
+      fileName: item.fileName || "Hóa đơn",
+      merchantName: item.merchantPreview || item.merchantName || null,
+      totalAmount:
+        item.totalPreview != null
+          ? String(item.totalPreview)
+          : item.totalAmount != null
+            ? String(item.totalAmount)
+            : null,
+      currency: item.currencyPreview || item.currency || null,
+      transactionDate: item.transactionDate || null,
+      thumbnailUrl: rawPreview ? toReceiptBffUrl(rawPreview) : null,
+      transactionId: item.confirmedTransactionId || item.transactionId || null,
+      createdAt: item.uploadedAt || item.createdAt || new Date().toISOString(),
+      updatedAt: item.uploadedAt || item.updatedAt || new Date().toISOString(),
+    };
+  });
 }
 export function fetchReceiptDetail(id: string): Promise<ReceiptDetail> {
   return bffRequest(`/receipts/${encodeURIComponent(id)}`);
@@ -87,17 +89,57 @@ export function uploadAssetBinary(
   receiptId: string,
   intentId: string,
   file: File,
+  onProgress?: (loaded: number, total: number) => void,
 ): Promise<{ receiptId: string; intentId: string; status: string }> {
   const formData = new FormData();
   formData.append("file", file);
 
-  return bffRequest(
-    `/receipts/${encodeURIComponent(receiptId)}/assets/${encodeURIComponent(intentId)}/binary`,
-    {
-      method: "POST",
-      body: formData,
-    },
-  );
+  if (!onProgress || typeof XMLHttpRequest === "undefined") {
+    return bffRequest(
+      `/receipts/${encodeURIComponent(receiptId)}/assets/${encodeURIComponent(intentId)}/binary`,
+      {
+        method: "POST",
+        body: formData,
+      },
+    );
+  }
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      "POST",
+      `/api/bff/receipts/${encodeURIComponent(receiptId)}/assets/${encodeURIComponent(intentId)}/binary`,
+    );
+    xhr.setRequestHeader("Accept", "application/json");
+
+    if (xhr.upload) {
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          onProgress(event.loaded, event.total);
+        }
+      };
+    }
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          resolve({ receiptId, intentId, status: "UPLOADED" });
+        }
+      } else {
+        try {
+          const errJson = JSON.parse(xhr.responseText);
+          reject(new Error(errJson.message || `Upload failed with status ${xhr.status}`));
+        } catch {
+          reject(new Error(`Upload failed with status ${xhr.status}`));
+        }
+      }
+    };
+
+    xhr.onerror = () => reject(new Error("Network error during file upload"));
+    xhr.send(formData);
+  });
 }
 export function cancelReceipt(receiptId: string, key: string): Promise<ReceiptSummary> {
   return bffRequest(`/receipts/${encodeURIComponent(receiptId)}/cancel`, {

@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.CancelReceiptResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.CompleteAssetUploadResponse;
@@ -83,6 +84,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Unified REST controller for the redesigned Receipt OCR workflow, multi-asset manifest uploads,
@@ -108,15 +110,18 @@ public class ReceiptController {
   private final ReceiptCommandService receiptCommands;
   private final ReceiptQueryService receiptQueries;
   private final ReceiptUploadIntentService uploadIntentService;
+  private final ObjectMapper objectMapper;
 
   /** Initializes the controller with command, query, and multi-asset upload intent dependencies. */
   public ReceiptController(
       ReceiptCommandService receiptCommands,
       ReceiptQueryService receiptQueries,
-      ReceiptUploadIntentService uploadIntentService) {
+      ReceiptUploadIntentService uploadIntentService,
+      ObjectMapper objectMapper) {
     this.receiptCommands = receiptCommands;
     this.receiptQueries = receiptQueries;
     this.uploadIntentService = uploadIntentService;
+    this.objectMapper = objectMapper;
   }
 
   /** Returns runtime upload capabilities, supported MIME types, and batch constraints. */
@@ -208,12 +213,24 @@ public class ReceiptController {
       @RequestHeader(name = "X-Expected-Version", required = false) Integer expectedVersionHeader,
       @RequestHeader(name = "X-Idempotency-Key", required = false) String xIdempotencyKey,
       @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
-      @Valid @RequestBody PatchDraftRequest request) {
+      @RequestBody String rawPayload) {
     long expectedVersion =
         expectedVersionHeader != null ? expectedVersionHeader.longValue() : DEFAULT_DRAFT_VERSION;
     String key = xIdempotencyKey != null ? xIdempotencyKey : idempotencyKey;
     if (key == null || key.isBlank()) {
       key = UUID.randomUUID().toString();
+    }
+
+    PatchDraftRequest request;
+    Set<String> providedFields;
+    try {
+      request = objectMapper.readValue(rawPayload, PatchDraftRequest.class);
+      @SuppressWarnings("unchecked")
+      Map<String, Object> rawMap = objectMapper.readValue(rawPayload, Map.class);
+      providedFields = rawMap != null ? rawMap.keySet() : Set.of();
+    } catch (Exception e) {
+      throw new IllegalArgumentException(
+          "Invalid JSON payload for draft patch: " + e.getMessage(), e);
     }
 
     List<DraftItemPatch> items = null;
@@ -233,6 +250,7 @@ public class ReceiptController {
 
     UpdateDraftPatchCommand command =
         new UpdateDraftPatchCommand(
+            providedFields,
             request.merchantName(),
             request.transactionDate(),
             request.currency(),
@@ -253,6 +271,7 @@ public class ReceiptController {
   public ResponseEntity<ConfirmReceiptResponse> confirmReceipt(
       @AuthenticationPrincipal UserPrincipal principal,
       @PathVariable("receiptId") UUID receiptId,
+      @RequestHeader(name = "X-Expected-Version", required = false) Integer expectedVersionHeader,
       @RequestHeader(name = "X-Idempotency-Key", required = false) String xIdempotencyKey,
       @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
       @Valid @RequestBody ConfirmReceiptRequest request) {
@@ -260,6 +279,7 @@ public class ReceiptController {
     if (key == null || key.isBlank()) {
       key = UUID.randomUUID().toString();
     }
+    Long expectedVersion = expectedVersionHeader != null ? expectedVersionHeader.longValue() : null;
 
     ReceiptConfirmCommand command =
         new ReceiptConfirmCommand(
@@ -272,7 +292,7 @@ public class ReceiptController {
             request.note());
 
     UUID transactionId =
-        receiptCommands.confirmReceipt(receiptId, principal.id().toString(), command, key);
+        receiptCommands.confirmReceipt(receiptId, principal.id(), expectedVersion, command, key);
     return ResponseEntity.ok(new ConfirmReceiptResponse(transactionId));
   }
 

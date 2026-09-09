@@ -15,6 +15,22 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 
+def _get_adapter(engine: str):
+    try:
+        if engine == "ppocr":
+            from app.adapters.ppocr_adapter import PpOcrAdapter
+            return PpOcrAdapter()
+        elif engine == "paddleocr_vl":
+            from app.adapters.paddleocr_vl_adapter import PaddleOcrVlAdapter
+            return PaddleOcrVlAdapter()
+        elif engine == "gemini_vlm":
+            from app.adapters.gemini_vlm_adapter import GeminiVlmAdapter
+            return GeminiVlmAdapter()
+    except Exception as e:
+        logger.warning(f"Failed to initialize adapter {engine}: {e}")
+    return None
+
+
 def run_benchmark(
     dataset_dir: str,
     engine: str = "ppocr",
@@ -27,14 +43,15 @@ def run_benchmark(
     """
     dataset_path = Path(dataset_dir)
     if not dataset_path.exists() or not dataset_path.is_dir():
-        logger.warning(f"Dataset path {dataset_dir} does not exist. Creating synthetic dry-run summary.")
+        logger.warning(f"Dataset path {dataset_dir} does not exist. No benchmark results.")
         return {
             "total_samples": 0,
             "engine": engine,
-            "mean_exact_match": 1.0,
+            "mean_exact_match": 0.0,
             "mean_cer": 0.0,
             "latency_p50_ms": 0.0,
             "latency_p95_ms": 0.0,
+            "status": "DATASET_NOT_FOUND",
         }
 
     json_files = sorted(dataset_path.glob("*.json"))
@@ -43,12 +60,14 @@ def run_benchmark(
         return {
             "total_samples": 0,
             "engine": engine,
-            "mean_exact_match": 1.0,
+            "mean_exact_match": 0.0,
             "mean_cer": 0.0,
             "latency_p50_ms": 0.0,
             "latency_p95_ms": 0.0,
+            "status": "NO_SAMPLES",
         }
 
+    adapter = _get_adapter(engine)
     exact_matches: List[float] = []
     cers: List[float] = []
     latencies_ms: List[float] = []
@@ -61,10 +80,31 @@ def run_benchmark(
             logger.error(f"Failed to read {gt_file}: {e}")
             continue
 
+        image_file = None
+        for ext in [".jpg", ".jpeg", ".png", ".webp"]:
+            candidate = gt_file.with_suffix(ext)
+            if candidate.exists():
+                image_file = candidate
+                break
+
+        pred_data = {}
         start_time = time.perf_counter()
-        # Mock / prediction pipeline invocation
-        # In actual run, load image and call adapter
-        pred_data = gt_data.copy()
+        if image_file and adapter:
+            try:
+                with open(image_file, "rb") as img_f:
+                    img_bytes = img_f.read()
+                result = adapter.extract(img_bytes)
+                pred_data = {
+                    "merchant_name": result.merchant_name,
+                    "transaction_date": result.transaction_date,
+                    "total_amount": float(result.total_amount) if result.total_amount else None,
+                    "currency": result.currency,
+                    "raw_text": result.warnings[0] if result.warnings else "",
+                }
+            except Exception as e:
+                logger.warning(f"Inference failed for {image_file.name}: {e}")
+        else:
+            logger.warning(f"No corresponding image found or adapter unavailable for {gt_file.name}")
         duration_ms = (time.perf_counter() - start_time) * 1000
 
         acc = compute_field_accuracy(gt_data, pred_data)
@@ -84,7 +124,7 @@ def run_benchmark(
     return {
         "total_samples": count,
         "engine": engine,
-        "mean_exact_match": sum(exact_matches) / count if count > 0 else 1.0,
+        "mean_exact_match": sum(exact_matches) / count if count > 0 else 0.0,
         "mean_cer": sum(cers) / len(cers) if cers else 0.0,
         "latency_p50_ms": latencies_ms[p50_idx] if latencies_ms else 0.0,
         "latency_p95_ms": latencies_ms[p95_idx] if latencies_ms else 0.0,
