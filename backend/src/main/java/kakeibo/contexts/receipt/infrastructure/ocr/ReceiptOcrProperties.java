@@ -29,7 +29,7 @@ public class ReceiptOcrProperties {
   private String routingKey = "receipt.ocr.process";
   private long outboxPollMs = 2000L;
   private int outboxMaxRetries = 25;
-  private String modelName = "gemini-2.5-flash";
+  private String modelName = "gemini-3.5-flash-lite";
   private String promptVersion = "v1";
   private String llmProvider = "heuristic";
   private int llmMaxInputChars = 8000;
