@@ -8,7 +8,6 @@ import java.util.HexFormat;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,7 +15,6 @@ import org.springframework.stereotype.Component;
  * promotion of verified receipt artifacts.
  */
 @Component
-@Primary
 public class S3ReceiptStorageAdapter implements ReceiptObjectStoragePort {
 
   @Value("${receipt.storage.bucket:kakeibo-receipts}")

@@ -8,10 +8,12 @@ import java.nio.file.Paths;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 /** Stores private receipt artifacts beneath a configured local filesystem root. */
 @Component
+@Primary
 @RequiredArgsConstructor
 public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
 
