@@ -9,7 +9,13 @@ import { ProtectedShell } from "../../components/protected-shell";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
 import { receiptOcrBreadcrumb } from "../../lib/route-context";
-import { createUploadManifest, uploadAssetBinary, completeUpload, fetchReceipts } from "./api";
+import {
+  createUploadManifest,
+  uploadAssetBinary,
+  completeUpload,
+  fetchReceipts,
+  retryReceipt,
+} from "./api";
 import type { ReceiptFilter, ReceiptSummary, UploadAssetDeclaration } from "./model";
 import { ReceiptListItemCard } from "./components/ReceiptListItemCard";
 import { UploadStagingQueue, StagedUploadItem, ProgressUpdater } from "./components/UploadStagingQueue";
@@ -184,6 +190,20 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     }
   };
 
+  const handleRetry = useCallback(
+    async (id: string) => {
+      try {
+        await retryReceipt(id);
+        notification.showSuccess("Đã gửi yêu cầu thử lại xử lý hóa đơn.");
+        setActiveTab("PROCESSING");
+        void loadData("PROCESSING");
+      } catch (err: any) {
+        notification.showError(err?.message || "Không thể thử lại xử lý hóa đơn.");
+      }
+    },
+    [notification, loadData],
+  );
+
   useEffect(() => {
     if (initialReceipts) return;
     const hasProcessing = receipts.some(
@@ -285,7 +305,7 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
                 key={receipt.id}
                 receipt={receipt}
                 onOpen={handleOpen}
-                onRetry={() => void loadData(activeTab)}
+                onRetry={handleRetry}
               />
             ))}
           </div>

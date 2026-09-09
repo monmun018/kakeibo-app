@@ -108,7 +108,14 @@ public class ReceiptRunExecutionService {
 
       ParsedReceiptResult parsed = null;
       if (parser != null && ocrResult != null && ocrResult.rawText() != null) {
-        parsed = parser.parse(ocrResult.rawText(), ocrResult.confidenceScore());
+        try {
+          parsed = parser.parse(ocrResult.rawText(), ocrResult.confidenceScore());
+        } catch (Exception ex) {
+          log.warn(
+              "Text parser failed on receipt {}, continuing with raw OCR extraction: {}",
+              receiptId,
+              ex.getMessage());
+        }
       }
 
       // Step 5: Build extraction result

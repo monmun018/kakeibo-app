@@ -44,10 +44,14 @@ import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ObservationH
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ScopeHandle;
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.TimerHandle;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
+import kakeibo.contexts.receipt.domain.model.Receipt;
+import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.model.ReceiptConfirmRequest;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -85,8 +89,7 @@ class ReceiptCommandServiceTest {
   private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository
       receiptEventRepo;
 
-  @Mock
-  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository receiptRepo;
+  @Mock private ReceiptRepository receiptRepo;
 
   @Mock
   private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository
@@ -104,8 +107,9 @@ class ReceiptCommandServiceTest {
   private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEvidenceJpaRepository
       evidenceRepo;
 
-  @Mock
-  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptAssetJpaRepository assetRepo;
+  @Mock private ReceiptAssetRepository assetRepo;
+
+  @Mock private ReceiptRunLeaseManager leaseManager;
 
   @Mock private jakarta.persistence.EntityManager entityManager;
 
@@ -338,6 +342,39 @@ class ReceiptCommandServiceTest {
     verify(receiptSessions).save(session);
     verify(receiptDrafts).save(draft);
     verify(monthlyReports).rebuildMonth(USER_ID, LocalDate.of(2026, 8, 9));
+  }
+
+  @Test
+  void retriesRedesignedReceiptSuccessfully() {
+    Receipt receipt = new Receipt();
+    receipt.setId(RECEIPT_ID);
+    receipt.setOwnerId(USER_ID);
+    receipt.setState(ReceiptState.FAILED);
+
+    when(receiptSessions.findOwnedForUpdate(RECEIPT_ID, USER_ID)).thenReturn(Optional.empty());
+    when(receiptRepo.findById(RECEIPT_ID)).thenReturn(Optional.of(receipt));
+
+    ReceiptRun retryRun = new ReceiptRun();
+    retryRun.setId(UUID.randomUUID());
+    retryRun.setReceiptId(RECEIPT_ID);
+    retryRun.setAttempt(2);
+    retryRun.setState(kakeibo.contexts.receipt.domain.model.ReceiptRunState.QUEUED);
+
+    when(leaseManager.supersedeWithRetryAttempt(RECEIPT_ID)).thenReturn(retryRun);
+
+    ReceiptAsset asset = new ReceiptAsset();
+    asset.setReceiptId(RECEIPT_ID);
+    asset.setOrdinal(1);
+    asset.setObjectKey("receipts/key.jpg");
+    when(assetRepo.findByReceiptIdOrderByOrdinalAsc(RECEIPT_ID)).thenReturn(List.of(asset));
+
+    ReceiptCommandService.RetryReceiptResult result =
+        commands.retryReceipt(new ReceiptCommandService.RetryReceiptCommand(USER_ID, RECEIPT_ID));
+
+    org.assertj.core.api.Assertions.assertThat(result.receiptId()).isEqualTo(RECEIPT_ID);
+    org.assertj.core.api.Assertions.assertThat(result.receiptStatus()).isEqualTo(STATUS_PROCESSING);
+    org.assertj.core.api.Assertions.assertThat(result.attemptNo()).isEqualTo(2);
+    verify(eventOutbox).appendJobQueued(any());
   }
 
   private ReceiptSession awaitingUploadSession(long sizeBytes) {

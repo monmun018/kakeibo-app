@@ -51,6 +51,7 @@ import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ScopeHandle;
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.TimerHandle;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
 import kakeibo.contexts.receipt.domain.model.Receipt;
+import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
 import kakeibo.contexts.receipt.domain.model.ReceiptConfirmRequest;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
@@ -59,6 +60,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptDraftItem;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraftRevision;
 import kakeibo.contexts.receipt.domain.model.ReceiptEvent;
 import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
@@ -102,6 +104,7 @@ public class ReceiptCommandService {
   private final ReceiptDraftRevisionRepository draftRevisionRepo;
   private final ReceiptEvidenceRepository evidenceRepo;
   private final ReceiptAssetRepository assetRepo;
+  private final ReceiptRunLeaseManager leaseManager;
 
   /** Exception thrown when a receipt mutation encounters a conflict. */
   public static class ReceiptConflictException extends RuntimeException {
@@ -197,34 +200,70 @@ public class ReceiptCommandService {
   /** Schedules a new attempt only when the receipt and prior jobs permit retry. */
   @Transactional
   public RetryReceiptResult retryReceipt(RetryReceiptCommand command) {
+    // Step 1: Check legacy session aggregate if present
     ReceiptSession session =
-        receiptSessions
-            .findOwnedForUpdate(command.receiptId(), command.userId())
-            .orElseThrow(() -> new NotFoundException("Receipt not found"));
-    List<ReceiptProcessingJob> activeJobs = receiptJobs.findActive(session.getId());
-    if (!activeJobs.isEmpty()) {
-      ReceiptProcessingJob active = activeJobs.get(0);
+        receiptSessions.findOwnedForUpdate(command.receiptId(), command.userId()).orElse(null);
+    if (session != null) {
+      List<ReceiptProcessingJob> activeJobs = receiptJobs.findActive(session.getId());
+      if (!activeJobs.isEmpty()) {
+        ReceiptProcessingJob active = activeJobs.get(0);
+        return new RetryReceiptResult(
+            session.getId(),
+            STATUS_PROCESSING,
+            STAGE_QUEUED,
+            active.getId(),
+            active.getAttemptNo());
+      }
+      if (!STATUS_FAILED.equals(session.getReceiptStatus())
+          || !session.isRetryable()
+          || session.getObjectKey() == null) {
+        throw new ConflictException(ERROR_RETRY_NOT_ALLOWED);
+      }
+      OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+      prepareForQueuedProcessing(session, now);
+      session.setCompletedAt(null);
+      ReceiptProcessingJob job =
+          receiptJobs.save(newQueuedJob(session, nextAttempt(session.getId()), now));
+      receiptSessions.save(session);
+      appendQueuedEvent(job, session, now);
       return new RetryReceiptResult(
-          session.getId(), STATUS_PROCESSING, STAGE_QUEUED, active.getId(), active.getAttemptNo());
+          session.getId(),
+          session.getReceiptStatus(),
+          session.getProcessingStage(),
+          job.getId(),
+          job.getAttemptNo());
     }
-    if (!STATUS_FAILED.equals(session.getReceiptStatus())
-        || !session.isRetryable()
-        || session.getObjectKey() == null) {
+
+    // Step 2: Fall back to redesigned Receipt aggregate
+    Receipt receipt =
+        receiptRepo
+            .findById(command.receiptId())
+            .filter(r -> r.getOwnerId().equals(command.userId()))
+            .orElseThrow(() -> new NotFoundException("Receipt not found"));
+
+    if (receipt.getState() != ReceiptState.FAILED) {
       throw new ConflictException(ERROR_RETRY_NOT_ALLOWED);
     }
-    OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-    prepareForQueuedProcessing(session, now);
-    session.setCompletedAt(null);
-    ReceiptProcessingJob job =
-        receiptJobs.save(newQueuedJob(session, nextAttempt(session.getId()), now));
-    receiptSessions.save(session);
-    appendQueuedEvent(job, session, now);
+
+    ReceiptRun savedRun = leaseManager.supersedeWithRetryAttempt(receipt.getId());
+    String primaryObjectKey =
+        assetRepo.findByReceiptIdOrderByOrdinalAsc(receipt.getId()).stream()
+            .filter(a -> a.getOrdinal() == 1)
+            .findFirst()
+            .map(ReceiptAsset::getObjectKey)
+            .orElse(null);
+
+    eventOutbox.appendJobQueued(
+        new ReceiptEventOutboxPort.JobQueuedEvent(
+            savedRun.getId(),
+            receipt.getId(),
+            receipt.getOwnerId(),
+            primaryObjectKey,
+            savedRun.getAttempt(),
+            OffsetDateTime.now()));
+
     return new RetryReceiptResult(
-        session.getId(),
-        session.getReceiptStatus(),
-        session.getProcessingStage(),
-        job.getId(),
-        job.getAttemptNo());
+        receipt.getId(), STATUS_PROCESSING, STAGE_QUEUED, savedRun.getId(), savedRun.getAttempt());
   }
 
   /** Applies user corrections only when the expected optimistic version still matches. */

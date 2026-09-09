@@ -53,14 +53,29 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
           "vnd",
           "₫");
 
+  private static final int MAX_REQUEST_ATTEMPTS =
+      2; // Initial attempt + 1 retry for transient 503/429
+  private static final long RETRY_BACKOFF_MS = 1000L; // 1 second delay between retry attempts
+
   private final ReceiptOcrProperties properties;
   private final ObjectMapper objectMapper;
   private final HttpClient httpClient;
+  private final HeuristicReceiptTextParser heuristicParser;
 
-  /** Builds a bounded HTTP client from receipt parser configuration. */
-  public GeminiReceiptTextParser(ReceiptOcrProperties properties, ObjectMapper objectMapper) {
+  /**
+   * Builds a bounded HTTP client from receipt parser configuration with heuristic fallback support.
+   *
+   * @param properties receipt OCR configuration properties
+   * @param objectMapper JSON object mapper
+   * @param heuristicParser fallback heuristic parser for resiliency against provider outages
+   */
+  public GeminiReceiptTextParser(
+      ReceiptOcrProperties properties,
+      ObjectMapper objectMapper,
+      HeuristicReceiptTextParser heuristicParser) {
     this.properties = properties;
     this.objectMapper = objectMapper;
+    this.heuristicParser = heuristicParser;
     this.httpClient =
         HttpClient.newBuilder()
             .version(Version.HTTP_1_1)
@@ -77,42 +92,83 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
           ReceiptProcessingProgress.ERROR_PROCESSING_FAILED);
     }
 
+    // Step 1: Validate API key; fall back gracefully to heuristic parser if absent
     String apiKey = properties.getGeminiApiKey() == null ? "" : properties.getGeminiApiKey().trim();
     if (apiKey.isEmpty()) {
-      throw new ReceiptProcessingException(
-          "Gemini API key is missing for receipt parsing",
-          ReceiptProcessingProgress.STAGE_LLM_REQUESTING,
-          ReceiptProcessingProgress.ERROR_LLM_REQUEST_FAILED);
+      log.warn("Gemini API key is missing for receipt parsing, falling back to heuristic parser");
+      return fallbackToHeuristic(rawText, ocrConfidenceScore, "Gemini API key is unconfigured");
     }
 
+    // Step 2: Prepare prompt and request specification
     String preparedText = prepareRawTextForModel(rawText);
-
-    HttpRequest request =
-        HttpRequest.newBuilder()
-            .uri(buildUri(apiKey))
-            .version(Version.HTTP_1_1)
-            .timeout(Duration.ofSeconds(properties.getGeminiTimeoutSeconds()))
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(buildRequestBody(preparedText)))
-            .build();
-
+    HttpRequest request;
     try {
-      log.info(
-          "Calling Gemini receipt parser model={} endpoint={} rawChars={} preparedChars={}",
-          properties.getModelName(),
-          properties.getGeminiEndpoint(),
-          rawText.length(),
-          preparedText.length());
-      HttpResponse<String> response =
-          httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-      if (response.statusCode() >= 400) {
-        log.warn("Gemini returned error status={} body={}", response.statusCode(), response.body());
-        throw new ReceiptProcessingException(
-            "Gemini request failed with status " + response.statusCode(),
-            ReceiptProcessingProgress.STAGE_LLM_REQUESTING,
-            ReceiptProcessingProgress.ERROR_LLM_REQUEST_FAILED);
+      request =
+          HttpRequest.newBuilder()
+              .uri(buildUri(apiKey))
+              .version(Version.HTTP_1_1)
+              .timeout(Duration.ofSeconds(properties.getGeminiTimeoutSeconds()))
+              .header("Content-Type", "application/json")
+              .header("Accept", "application/json")
+              .POST(HttpRequest.BodyPublishers.ofString(buildRequestBody(preparedText)))
+              .build();
+    } catch (IllegalArgumentException ex) {
+      log.warn("Invalid Gemini URI endpoint configuration: {}", ex.getMessage());
+      return fallbackToHeuristic(
+          rawText, ocrConfidenceScore, "Invalid Gemini endpoint configuration");
+    }
+
+    // Step 3: Execute remote call with bounded retry for transient provider overload (503 / 429)
+    HttpResponse<String> response = null;
+    for (int attempt = 1; attempt <= MAX_REQUEST_ATTEMPTS; attempt++) {
+      try {
+        log.info(
+            "Calling Gemini receipt parser (attempt={}) model={} endpoint={} rawChars={} preparedChars={}",
+            attempt,
+            properties.getModelName(),
+            properties.getGeminiEndpoint(),
+            rawText.length(),
+            preparedText.length());
+        response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 503 || response.statusCode() == 429) {
+          log.warn(
+              "Gemini returned transient status={} on attempt={}", response.statusCode(), attempt);
+          if (attempt < MAX_REQUEST_ATTEMPTS) {
+            Thread.sleep(RETRY_BACKOFF_MS);
+            continue;
+          }
+        }
+        break;
+      } catch (IOException ex) {
+        log.warn("Gemini connection error on attempt={}: {}", attempt, ex.getMessage());
+        if (attempt < MAX_REQUEST_ATTEMPTS) {
+          try {
+            Thread.sleep(RETRY_BACKOFF_MS);
+          } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            break;
+          }
+          continue;
+        }
+      } catch (InterruptedException ex) {
+        Thread.currentThread().interrupt();
+        return fallbackToHeuristic(rawText, ocrConfidenceScore, "Gemini request was interrupted");
       }
+    }
+
+    // Step 4: Evaluate provider response status and fall back on non-2xx
+    if (response == null || response.statusCode() >= 400) {
+      int statusCode = response != null ? response.statusCode() : 0;
+      String errorBody = response != null ? response.body() : "No response";
+      log.warn(
+          "Gemini parsing failed with status={}, falling back to heuristic parser: {}",
+          statusCode,
+          errorBody);
+      return fallbackToHeuristic(rawText, ocrConfidenceScore, "Gemini returned HTTP " + statusCode);
+    }
+
+    // Step 5: Parse and validate JSON structure from model candidates
+    try {
       log.info(
           "Gemini response received status={} bodyLength={}",
           response.statusCode(),
@@ -120,23 +176,39 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
       String llmText = extractCandidateText(response.body());
       JsonNode payload = objectMapper.readTree(sanitizeJsonPayload(llmText));
       return parsePayload(payload, llmText, ocrConfidenceScore);
-    } catch (IOException ex) {
-      throw new ReceiptProcessingException(
-          "Gemini response could not be parsed",
-          ReceiptProcessingProgress.STAGE_LLM_RESPONSE_PARSING,
-          ReceiptProcessingProgress.ERROR_LLM_RESPONSE_PARSE_FAILED);
-    } catch (InterruptedException ex) {
-      Thread.currentThread().interrupt();
-      throw new ReceiptProcessingException(
-          "Gemini request was interrupted",
-          ReceiptProcessingProgress.STAGE_LLM_REQUESTING,
-          ReceiptProcessingProgress.ERROR_LLM_REQUEST_FAILED);
-    } catch (IllegalArgumentException ex) {
-      throw new ReceiptProcessingException(
-          "Gemini endpoint configuration is invalid",
-          ReceiptProcessingProgress.STAGE_LLM_REQUESTING,
-          ReceiptProcessingProgress.ERROR_LLM_REQUEST_FAILED);
+    } catch (Exception ex) {
+      log.warn(
+          "Failed to parse Gemini response payload, falling back to heuristic parser: {}",
+          ex.getMessage());
+      return fallbackToHeuristic(
+          rawText, ocrConfidenceScore, "Invalid Gemini JSON response: " + ex.getMessage());
     }
+  }
+
+  /**
+   * Executes deterministic heuristic extraction as a fallback when Gemini is unavailable, appending
+   * a diagnostic warning to the resulting receipt draft.
+   */
+  private ParsedReceiptResult fallbackToHeuristic(
+      String rawText, BigDecimal ocrConfidenceScore, String reason) {
+    log.info("Executing heuristic fallback parser for receipt text due to: {}", reason);
+    ParsedReceiptResult heuristicResult = heuristicParser.parse(rawText, ocrConfidenceScore);
+    List<WarningResult> warnings = new ArrayList<>(heuristicResult.warnings());
+    warnings.add(
+        new WarningResult(
+            "LLM_FALLBACK", "Extracted via deterministic heuristic fallback (" + reason + ")"));
+    return new ParsedReceiptResult(
+        heuristicResult.rawLlmOutput(),
+        heuristicResult.parsedJson(),
+        heuristicResult.merchantName(),
+        heuristicResult.purchasedAt(),
+        heuristicResult.currency(),
+        heuristicResult.subtotal(),
+        heuristicResult.tax(),
+        heuristicResult.total(),
+        heuristicResult.items(),
+        warnings,
+        heuristicResult.confidenceScore());
   }
 
   @Override

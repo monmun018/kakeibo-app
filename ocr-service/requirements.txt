@@ -3,5 +3,6 @@ mangum
 paddleocr
 python-multipart
 Pillow
+pillow-heif
 uvicorn
 boto3

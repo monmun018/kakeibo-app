@@ -18,6 +18,12 @@ from mangum import Mangum
 from pydantic import BaseModel, Field
 from PIL import Image, ImageOps
 
+try:
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:
+    pass
+
 from app.ocr_engine import configure_runtime_environment, create_ocr_engine, env_bool, validate_runtime_model_dirs
 from app.pipeline import DocumentPipeline
 from app.s3_payload import download_s3_payload
