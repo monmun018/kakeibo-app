@@ -351,7 +351,6 @@ class ReceiptCommandServiceTest {
     receipt.setOwnerId(USER_ID);
     receipt.setState(ReceiptState.FAILED);
 
-    when(receiptSessions.findOwnedForUpdate(RECEIPT_ID, USER_ID)).thenReturn(Optional.empty());
     when(receiptRepo.findById(RECEIPT_ID)).thenReturn(Optional.of(receipt));
 
     ReceiptRun retryRun = new ReceiptRun();
