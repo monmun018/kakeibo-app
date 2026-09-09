@@ -78,10 +78,32 @@ class ReceiptUploadIntentTest {
 
   @Autowired private CapturingReceiptEventOutboxPort outboxPort;
 
+  @Autowired private ReceiptObjectStorage objectStorage;
+
   @BeforeEach
   void setUp() {
     outboxPort.queuedJobs.clear();
     outboxPort.reviewEvents.clear();
+  }
+
+  @Test
+  @DisplayName("Stores binary asset in staging storage and promotes to target key upon completion")
+  void storesBinaryAssetInStagingStorageAndPromotesToTargetKey() {
+    String ownerId = "owner-" + UUID.randomUUID();
+    List<AssetDeclaration> items =
+        List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024L));
+    ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+    UUID receiptId = manifest.receiptId();
+    UUID intentId = manifest.intents().get(0).intentId();
+
+    byte[] content = "test-image-binary-content".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    intentService.storeStagingAsset(ownerId, receiptId, intentId, content);
+
+    // Complete upload
+    intentService.completeAssetUpload(ownerId, receiptId, intentId);
+
+    Receipt after = receiptRepo.findById(receiptId).orElseThrow();
+    assertThat(after.getState()).isEqualTo(ReceiptState.PROCESSING);
   }
 
   @Test

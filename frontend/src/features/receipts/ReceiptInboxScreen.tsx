@@ -9,10 +9,10 @@ import { ProtectedShell } from "../../components/protected-shell";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
 import { receiptOcrBreadcrumb } from "../../lib/route-context";
-import { fetchReceipts } from "./api";
-import type { ReceiptFilter, ReceiptSummary } from "./model";
+import { createUploadManifest, uploadAssetBinary, completeUpload, fetchReceipts } from "./api";
+import type { ReceiptFilter, ReceiptSummary, UploadAssetDeclaration } from "./model";
 import { ReceiptListItemCard } from "./components/ReceiptListItemCard";
-import { UploadStagingQueue, StagedUploadItem } from "./components/UploadStagingQueue";
+import { UploadStagingQueue, StagedUploadItem, ProgressUpdater } from "./components/UploadStagingQueue";
 
 export interface ReceiptInboxScreenProps {
   initialReceipts?: ReceiptSummary[] | any[];
@@ -49,13 +49,29 @@ function useSafeI18n() {
 
 function useSafeNotification() {
   try {
-    return useNotification();
+    const ctx = useNotification();
+    return {
+      showNotification: (msg: string) => ctx.info(msg),
+      showError: (msg: string) => ctx.error(msg),
+      showSuccess: (msg: string) => ctx.success(msg),
+    };
   } catch {
     return {
       showNotification: () => {},
       showError: () => {},
       showSuccess: () => {},
     };
+  }
+}
+
+async function computeSha256(file: File): Promise<string> {
+  try {
+    const buffer = await file.arrayBuffer();
+    const hashBuffer = await crypto.subtle.digest("SHA-256", buffer);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return `sha256-fallback-${Date.now()}-${file.size}`;
   }
 }
 
@@ -109,9 +125,77 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     return receipts;
   }, [receipts, activeTab, initialReceipts]);
 
-  const handleUploadStart = (items: StagedUploadItem[], sameReceipt: boolean) => {
-    // Staged items ready for processing
+  const handleUploadStart = async (
+    items: StagedUploadItem[],
+    sameReceipt: boolean,
+    updateProgress: ProgressUpdater,
+  ) => {
+    try {
+      if (sameReceipt) {
+        const declarations: UploadAssetDeclaration[] = await Promise.all(
+          items.map(async (item) => ({
+            fileName: item.file.name,
+            contentType: item.file.type || "image/jpeg",
+            sizeBytes: item.file.size,
+            sha256: await computeSha256(item.file),
+          })),
+        );
+
+        const idempotencyKey = `upload-multi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const manifest = await createUploadManifest(declarations, idempotencyKey);
+
+        for (const intent of manifest.intents) {
+          const item = items[intent.ordinal - 1] || items[0];
+          updateProgress(item.id, { progressPercent: 30, status: "uploading" });
+          await uploadAssetBinary(manifest.receiptId, intent.intentId, item.file);
+          updateProgress(item.id, { progressPercent: 80 });
+          await completeUpload(manifest.receiptId, intent.intentId);
+          updateProgress(item.id, { progressPercent: 100, status: "completed" });
+        }
+      } else {
+        for (const item of items) {
+          const sha256 = await computeSha256(item.file);
+          const declaration: UploadAssetDeclaration = {
+            fileName: item.file.name,
+            contentType: item.file.type || "image/jpeg",
+            sizeBytes: item.file.size,
+            sha256,
+          };
+
+          const idempotencyKey = `upload-single-${Date.now()}-${item.id}`;
+          updateProgress(item.id, { progressPercent: 20, status: "uploading" });
+          const manifest = await createUploadManifest([declaration], idempotencyKey);
+          const intent = manifest.intents[0];
+
+          updateProgress(item.id, { progressPercent: 60 });
+          await uploadAssetBinary(manifest.receiptId, intent.intentId, item.file);
+          updateProgress(item.id, { progressPercent: 90 });
+          await completeUpload(manifest.receiptId, intent.intentId);
+          updateProgress(item.id, { progressPercent: 100, status: "completed" });
+        }
+      }
+
+      notification.showSuccess("Đã tải lên hóa đơn thành công! Đang tiến hành đọc dữ liệu.");
+      setActiveTab("PROCESSING");
+      void loadData("PROCESSING");
+    } catch (err: any) {
+      notification.showError(err?.message || "Không thể tải lên hóa đơn. Vui lòng thử lại.");
+      throw err;
+    }
   };
+
+  useEffect(() => {
+    if (initialReceipts) return;
+    const hasProcessing = receipts.some(
+      (r) => (r.status || r.receiptStatus) === "PROCESSING",
+    );
+    if (activeTab === "PROCESSING" || hasProcessing) {
+      const interval = setInterval(() => {
+        void loadData(activeTab);
+      }, 3000);
+      return () => clearInterval(interval);
+    }
+  }, [activeTab, receipts, loadData, initialReceipts]);
 
   const breadcrumbLabels = useMemo(
     () => ({

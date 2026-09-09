@@ -89,7 +89,7 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
     isId(path[1]) &&
     path[2] === "assets" &&
     isId(path[3]) &&
-    path[4] === "complete"
+    (path[4] === "complete" || path[4] === "binary")
   )
     return normalizedMethod === "POST";
 
@@ -252,7 +252,11 @@ export function mutationContentType(path: readonly string[]): MutationContentTyp
   if (exact(path, "banks", "mufg", "imports", "preview")) return "multipart";
   if (exact(path, "import", "csv", "upload")) return "multipart";
   if (exact(path, "restore", "upload")) return "multipart";
-  if (path[0] === "receipts" && path.length === 3 && isId(path[1]) && path[2] === "binary")
+  if (
+    path[0] === "receipts" &&
+    ((path.length === 3 && isId(path[1]) && path[2] === "binary") ||
+      (path.length === 5 && isId(path[1]) && path[2] === "assets" && isId(path[3]) && path[4] === "binary"))
+  )
     return "multipart";
   return "json";
 }

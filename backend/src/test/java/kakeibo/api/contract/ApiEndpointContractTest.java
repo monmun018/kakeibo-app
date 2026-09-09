@@ -90,6 +90,7 @@ class ApiEndpointContractTest {
           "POST /drafts/{draftId}/confirm",
           "POST /receipts/upload-manifest",
           "POST /receipts/uploads/register",
+          "POST /receipts/{receiptId}/assets/{intentId}/binary",
           "POST /receipts/{receiptId}/assets/{intentId}/complete",
           "POST /receipts/{receiptId}/binary",
           "POST /receipts/{receiptId}/cancel",

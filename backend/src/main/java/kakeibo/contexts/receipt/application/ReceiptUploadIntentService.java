@@ -123,6 +123,40 @@ public class ReceiptUploadIntentService {
   }
 
   /**
+   * Stores binary payload directly into staging object storage for a declared upload intent.
+   *
+   * @param ownerId authenticated user identifier owning the receipt
+   * @param receiptId parent receipt identifier
+   * @param intentId upload intent identifier
+   * @param bytes raw asset binary bytes
+   */
+  @Transactional
+  public void storeStagingAsset(String ownerId, UUID receiptId, UUID intentId, byte[] bytes) {
+    // Step 1: Validate payload presence and user ownership
+    if (bytes == null || bytes.length == 0) {
+      throw new IllegalArgumentException("Asset binary content cannot be empty");
+    }
+    UUID ownerUuid = resolveOwnerUuid(ownerId);
+    receiptRepo
+        .findByIdAndOwnerId(receiptId, ownerUuid)
+        .orElseThrow(() -> new IllegalArgumentException("Receipt not found: " + receiptId));
+
+    // Step 2: Resolve upload intent and verify parent linkage
+    ReceiptUploadIntent intent =
+        intentRepo
+            .findById(intentId)
+            .orElseThrow(
+                () -> new IllegalArgumentException("Upload intent not found: " + intentId));
+    if (!intent.getReceiptId().equals(receiptId)) {
+      throw new IllegalArgumentException(
+          "Upload intent " + intentId + " does not belong to receipt " + receiptId);
+    }
+
+    // Step 3: Write payload to staging object storage
+    storagePort.write(intent.getStagingKey(), bytes);
+  }
+
+  /**
    * Marks an individual asset upload as completed, verifies/promotes its storage key, and triggers
    * background processing if all expected assets are complete.
    *

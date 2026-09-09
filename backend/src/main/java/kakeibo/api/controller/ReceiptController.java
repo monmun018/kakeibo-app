@@ -31,6 +31,7 @@ import kakeibo.api.contract.receipt.ReceiptOcrDtos.RegisterUploadRequest;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.RegisterUploadResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.RetryReceiptResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.UpdateDraftRequest;
+import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadAssetBinaryResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadBinaryResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadInstruction;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadIntentItemResponse;
@@ -174,6 +175,28 @@ public class ReceiptController {
       @PathVariable("intentId") UUID intentId) {
     uploadIntentService.completeAssetUpload(principal.id().toString(), receiptId, intentId);
     return ResponseEntity.ok(new CompleteAssetUploadResponse(receiptId, intentId, "COMPLETED"));
+  }
+
+  /**
+   * Accepts raw binary content for a staged upload intent asset, storing it directly into staging
+   * object storage.
+   */
+  @PostMapping(
+      value = "/receipts/{receiptId}/assets/{intentId}/binary",
+      consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @MutationAction("receipt.upload_asset_binary")
+  public ResponseEntity<UploadAssetBinaryResponse> uploadAssetBinary(
+      @AuthenticationPrincipal UserPrincipal principal,
+      @PathVariable("receiptId") UUID receiptId,
+      @PathVariable("intentId") UUID intentId,
+      @RequestPart("file") MultipartFile file) {
+    // Step 1: Read and validate binary payload
+    byte[] bytes = readBytes(file);
+
+    // Step 2: Store binary payload into staging object storage under owner verification
+    uploadIntentService.storeStagingAsset(principal.id().toString(), receiptId, intentId, bytes);
+
+    return ResponseEntity.ok(new UploadAssetBinaryResponse(receiptId, intentId, "UPLOADED"));
   }
 
   /** Applies debounced optimistic corrections to an in-review receipt draft. */

@@ -83,6 +83,22 @@ export function completeUpload(receiptId: string, intentId: string): Promise<Rec
     { method: "POST" },
   );
 }
+export function uploadAssetBinary(
+  receiptId: string,
+  intentId: string,
+  file: File,
+): Promise<{ receiptId: string; intentId: string; status: string }> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  return bffRequest(
+    `/receipts/${encodeURIComponent(receiptId)}/assets/${encodeURIComponent(intentId)}/binary`,
+    {
+      method: "POST",
+      body: formData,
+    },
+  );
+}
 export function cancelReceipt(receiptId: string, key: string): Promise<ReceiptSummary> {
   return bffRequest(`/receipts/${encodeURIComponent(receiptId)}/cancel`, {
     method: "POST",

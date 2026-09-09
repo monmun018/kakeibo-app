@@ -13,8 +13,14 @@ export interface StagedUploadItem {
   errorMessage?: string;
 }
 
+export type ProgressUpdater = (id: string, progress: Partial<StagedUploadItem>) => void;
+
 export interface UploadStagingQueueProps {
-  onUploadStart?: (items: StagedUploadItem[], sameReceipt: boolean) => void;
+  onUploadStart?: (
+    items: StagedUploadItem[],
+    sameReceipt: boolean,
+    updateProgress: ProgressUpdater,
+  ) => Promise<void> | void;
   onUploadComplete?: (receiptId: string) => void;
   disabled?: boolean;
 }
@@ -26,6 +32,7 @@ export function UploadStagingQueue({
   const [items, setItems] = useState<StagedUploadItem[]>([]);
   const [sameReceipt, setSameReceipt] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const addFiles = useCallback((files: FileList | File[]) => {
@@ -59,10 +66,35 @@ export function UploadStagingQueue({
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const handleStartUpload = () => {
+  const handleStartUpload = async () => {
     const staged = items.filter((i) => i.status === "staged");
-    if (staged.length === 0) return;
-    onUploadStart?.(staged, sameReceipt);
+    if (staged.length === 0 || isSubmitting) return;
+
+    setIsSubmitting(true);
+    setItems((prev) =>
+      prev.map((i) => (i.status === "staged" ? { ...i, status: "uploading", progressPercent: 10 } : i)),
+    );
+
+    const updateProgress: ProgressUpdater = (id, update) => {
+      setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...update } : item)));
+    };
+
+    try {
+      if (onUploadStart) {
+        await onUploadStart(staged, sameReceipt, updateProgress);
+      }
+      setItems((prev) => prev.filter((i) => i.status !== "uploading" && i.status !== "completed"));
+    } catch (err: any) {
+      setItems((prev) =>
+        prev.map((i) =>
+          i.status === "uploading"
+            ? { ...i, status: "failed", errorMessage: err?.message || "Tải lên thất bại" }
+            : i,
+        ),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const stagedCount = items.filter((i) => i.status === "staged").length;
@@ -130,7 +162,7 @@ export function UploadStagingQueue({
               <button
                 type="button"
                 onClick={() => setItems([])}
-                disabled={activeCount > 0}
+                disabled={activeCount > 0 || isSubmitting}
                 className="px-3 py-1.5 rounded-lg text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] border border-[var(--color-border-subtle)] transition-colors min-h-[44px]"
               >
                 Xóa hàng đợi
@@ -138,10 +170,10 @@ export function UploadStagingQueue({
               <button
                 type="button"
                 onClick={handleStartUpload}
-                disabled={stagedCount === 0 || disabled}
+                disabled={stagedCount === 0 || disabled || isSubmitting}
                 className="flex-1 sm:flex-initial px-4 py-1.5 rounded-lg text-sm font-medium bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-[var(--color-primary-contrast)] disabled:opacity-50 transition-colors min-h-[44px]"
               >
-                Đọc hóa đơn ({stagedCount})
+                {isSubmitting ? "Đang xử lý..." : `Đọc hóa đơn (${stagedCount})`}
               </button>
             </div>
           </div>
@@ -169,8 +201,11 @@ export function UploadStagingQueue({
                       />
                     </div>
                   )}
+                  {item.status === "failed" && item.errorMessage && (
+                    <p className="text-xs text-rose-600 mt-1">{item.errorMessage}</p>
+                  )}
                 </div>
-                {item.status === "staged" && (
+                {(item.status === "staged" || item.status === "failed") && (
                   <button
                     type="button"
                     onClick={() => removeItem(item.id)}

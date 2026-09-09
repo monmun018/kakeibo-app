@@ -41,6 +41,8 @@ public class ReceiptOcrDtos {
 
   public record CompleteAssetUploadResponse(UUID receiptId, UUID intentId, String status) {}
 
+  public record UploadAssetBinaryResponse(UUID receiptId, UUID intentId, String status) {}
+
   public record PatchDraftRequest(
       String merchantName,
       LocalDate transactionDate,
