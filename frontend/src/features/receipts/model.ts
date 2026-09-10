@@ -54,6 +54,10 @@ export type ReceiptDraftResponse = {
   subtotal?: number | null;
   tax?: number | null;
   total?: number | null;
+  totalAmount?: string | number | null;
+  accountId?: string | null;
+  note?: string | null;
+  evidence?: ReceiptEvidenceItem[];
   categoryId?: string | null;
   items: Array<{ name: string; qty?: number | null; unitPrice?: number | null; amount: number }>;
   warnings: Array<{ code: string; message: string }>;

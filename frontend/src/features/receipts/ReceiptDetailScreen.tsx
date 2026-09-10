@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -99,10 +99,15 @@ export function ReceiptDetailScreen() {
       merchantName: draft.merchantName || null,
       transactionDate: draft.purchasedAt || null,
       currency: draft.currency || null,
-      totalAmount: draft.total != null ? String(draft.total) : null,
-      accountId: (draft as any).accountId || null,
+      totalAmount:
+        draft.totalAmount != null
+          ? String(draft.totalAmount)
+          : draft.total != null
+            ? String(draft.total)
+            : null,
+      accountId: draft.accountId || null,
       categoryId: draft.categoryId || null,
-      note: (draft as any).note || null,
+      note: draft.note || null,
       items: (draft.items || []).map((item, idx) => ({
         ordinal: idx + 1,
         label: item.name,
@@ -110,7 +115,7 @@ export function ReceiptDetailScreen() {
         unitPrice: item.unitPrice != null ? String(item.unitPrice) : null,
         amount: item.amount != null ? String(item.amount) : null,
       })),
-      evidence: (draft as any).evidence || [],
+      evidence: draft.evidence || [],
       validationWarnings: (draft.warnings || []).map((w) => w.message || w.code),
     };
   }, [draft]);
@@ -125,11 +130,42 @@ export function ReceiptDetailScreen() {
           ? {
               ...prev,
               version: nextVersion,
-              merchantName: updated.merchantName ?? prev.merchantName,
-              purchasedAt: updated.transactionDate ?? prev.purchasedAt,
-              currency: updated.currency ?? prev.currency,
-              total: updated.totalAmount != null ? Number(updated.totalAmount) : prev.total,
-              categoryId: updated.categoryId ?? prev.categoryId,
+              merchantName:
+                "merchantName" in patch
+                  ? (patch.merchantName ?? null)
+                  : (updated.merchantName ?? prev.merchantName),
+              purchasedAt:
+                "transactionDate" in patch
+                  ? (patch.transactionDate ?? null)
+                  : (updated.transactionDate ?? prev.purchasedAt),
+              currency:
+                "currency" in patch
+                  ? (patch.currency ?? null)
+                  : (updated.currency ?? prev.currency),
+              totalAmount:
+                "totalAmount" in patch
+                  ? (patch.totalAmount ?? null)
+                  : (updated.totalAmount ?? prev.totalAmount),
+              total:
+                "totalAmount" in patch
+                  ? patch.totalAmount != null
+                    ? Number(patch.totalAmount)
+                    : null
+                  : updated.totalAmount != null
+                    ? Number(updated.totalAmount)
+                    : prev.total,
+              categoryId:
+                "categoryId" in patch
+                  ? (patch.categoryId ?? null)
+                  : (updated.categoryId ?? prev.categoryId),
+              accountId:
+                "accountId" in patch
+                  ? (patch.accountId ?? null)
+                  : (updated.accountId ?? prev.accountId),
+              note:
+                "note" in patch
+                  ? (patch.note ?? null)
+                  : (updated.note ?? prev.note),
             }
           : null,
       );
@@ -138,10 +174,30 @@ export function ReceiptDetailScreen() {
     [receiptId],
   );
 
+  const pendingConfirmRef = useRef<{
+    key: string;
+    version: number;
+    snapshot: ReceiptSnapshot;
+  } | null>(null);
+
   const handleConfirm = useCallback(
     async (snapshot: ReceiptSnapshot, version: number) => {
-      const key = generateIdempotencyKey();
+      let key: string;
+      const prevPending = pendingConfirmRef.current;
+      // Retain and reuse idempotency key when retrying the same version & snapshot payload
+      if (
+        prevPending &&
+        prevPending.version === version &&
+        JSON.stringify(prevPending.snapshot) === JSON.stringify(snapshot)
+      ) {
+        key = prevPending.key;
+      } else {
+        key = generateIdempotencyKey();
+        pendingConfirmRef.current = { key, version, snapshot };
+      }
+
       const res = await confirmReceipt(receiptId, version, snapshot, key);
+      pendingConfirmRef.current = null;
       notification.success(`${t("receiptOcr.detail.confirm.confirmed")} ${res.transactionId}`);
       router.push("/tools/receipt-ocr");
     },

@@ -5,6 +5,7 @@ import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_READY_FOR_
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import kakeibo.contexts.receipt.application.ReceiptQueryService.BoundingBoxResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.DraftItemResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.DraftSummaryResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ErrorResult;
@@ -14,12 +15,14 @@ import kakeibo.contexts.receipt.application.ReceiptQueryService.PreviewResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ProcessingAuditResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDetailResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDraftResult;
+import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptEvidenceResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptListItemResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.WarningResult;
 import kakeibo.contexts.receipt.domain.model.Receipt;
 import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraftItem;
+import kakeibo.contexts.receipt.domain.model.ReceiptEvidence;
 import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
 import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
@@ -117,9 +120,12 @@ public final class ReceiptResultMapper {
         jobInfo);
   }
 
-  /** Maps domain receipt and draft state to the editable draft query result. */
+  /** Maps domain receipt, draft, line items, and evidence to the editable draft query result. */
   public ReceiptDraftResult toDraftResult(
-      Receipt receipt, ReceiptDraft draft, List<ReceiptDraftItem> draftItems) {
+      Receipt receipt,
+      ReceiptDraft draft,
+      List<ReceiptDraftItem> draftItems,
+      List<ReceiptEvidence> evidenceList) {
     List<DraftItemResult> items =
         draftItems != null
             ? draftItems.stream()
@@ -127,6 +133,23 @@ public final class ReceiptResultMapper {
                     i ->
                         new DraftItemResult(
                             i.getLabel(), i.getQuantity(), i.getUnitPrice(), i.getAmount()))
+                .toList()
+            : List.of();
+    List<ReceiptEvidenceResult> evidence =
+        evidenceList != null
+            ? evidenceList.stream()
+                .map(
+                    e ->
+                        new ReceiptEvidenceResult(
+                            e.getId(),
+                            e.getFieldPath(),
+                            e.getPageId(),
+                            e.getBoxYmin() != null
+                                ? new BoundingBoxResult(
+                                    e.getBoxYmin(), e.getBoxXmin(), e.getBoxYmax(), e.getBoxXmax())
+                                : null,
+                            e.getExtractedText(),
+                            e.getConfidenceScore()))
                 .toList()
             : List.of();
     return new ReceiptDraftResult(
@@ -138,14 +161,24 @@ public final class ReceiptResultMapper {
         draft.getSubtotal(),
         draft.getTax(),
         draft.getTotalAmount(),
+        draft.getTotalAmount(),
+        draft.getAccountId(),
         draft.getCategoryId(),
+        draft.getNote(),
         items,
+        evidence,
         readWarnings(draft.getValidationWarnings()),
         draft.getConfidenceScore() != null ? draft.getConfidenceScore() : BigDecimal.ONE,
         null,
         draft.getVersion() == null ? 1L : draft.getVersion(),
         draft.getUpdatedAt(),
         receipt.getState() == ReceiptState.REVIEW_READY);
+  }
+
+  /** Maps domain receipt and draft state to the editable draft query result without evidence. */
+  public ReceiptDraftResult toDraftResult(
+      Receipt receipt, ReceiptDraft draft, List<ReceiptDraftItem> draftItems) {
+    return toDraftResult(receipt, draft, draftItems, List.of());
   }
 
   /** Maps one session to its compact history projection. */
@@ -227,8 +260,12 @@ public final class ReceiptResultMapper {
         draft.getSubtotal(),
         draft.getTax(),
         draft.getTotal(),
+        draft.getTotal(),
+        draft.getAccountId(),
         draft.getCategoryId(),
+        draft.getNote(),
         items,
+        List.of(),
         readWarnings(draft.getWarningsJson()),
         draft.getConfidenceScore(),
         toAuditResult(draft),

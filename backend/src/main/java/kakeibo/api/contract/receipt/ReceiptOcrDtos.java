@@ -149,6 +149,18 @@ public class ReceiptOcrDtos {
       String parserModel,
       String parserPromptVersion) {}
 
+  /** Grounded bounding box coordinate evidence linking an extracted field to source page. */
+  public record ReceiptEvidenceDto(
+      UUID id,
+      String fieldPath,
+      UUID pageId,
+      BoundingBoxDto boundingBox,
+      String extractedText,
+      BigDecimal confidenceScore) {}
+
+  /** Bounding box coordinates normalized across 0-1000 coordinate space. */
+  public record BoundingBoxDto(Integer ymin, Integer xmin, Integer ymax, Integer xmax) {}
+
   public record ReceiptDraftResponse(
       UUID draftId,
       UUID receiptId,
@@ -158,8 +170,12 @@ public class ReceiptOcrDtos {
       BigDecimal subtotal,
       BigDecimal tax,
       BigDecimal total,
+      BigDecimal totalAmount,
+      UUID accountId,
       UUID categoryId,
+      String note,
       List<DraftItem> items,
+      List<ReceiptEvidenceDto> evidence,
       List<DraftWarning> warnings,
       BigDecimal confidenceScore,
       ProcessingAuditInfo audit,

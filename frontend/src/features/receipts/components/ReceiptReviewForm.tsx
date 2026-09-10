@@ -49,6 +49,7 @@ export function ReceiptReviewForm({
   const [showItems, setShowItems] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
   // Suggested recent account only if it matches currency
   const recentAccount = accounts.find((a) => a.isRecent && (!currency || a.currency === currency));
@@ -66,6 +67,9 @@ export function ReceiptReviewForm({
   });
 
   const handleFieldChange = (field: keyof ReceiptSnapshot, value: any) => {
+    if (confirmError) setConfirmError(null);
+    if (showDiscardConfirm) setShowDiscardConfirm(false);
+
     if (field === "merchantName") setMerchantName(value);
     if (field === "transactionDate") setTransactionDate(value);
     if (field === "currency") setCurrency(value);
@@ -81,6 +85,7 @@ export function ReceiptReviewForm({
     try {
       setIsSubmitting(true);
       setConfirmError(null);
+      setShowDiscardConfirm(false);
 
       // Wait for any pending autosave to complete and get the updated version
       const { version: latestVersion } = await flush();
@@ -106,10 +111,23 @@ export function ReceiptReviewForm({
 
   const handleDeferClick = async () => {
     try {
+      setIsSubmitting(true);
+      setConfirmError(null);
+      setShowDiscardConfirm(false);
+
       await flush();
-    } catch {
-      // Proceed even if background save errors
+      onDefer?.();
+    } catch (err: any) {
+      setConfirmError(
+        `Không thể lưu bản nháp trước khi rời đi: ${err?.message || "Lỗi lưu"}. Bạn có thể thử lại hoặc chọn bỏ thay đổi.`,
+      );
+      setShowDiscardConfirm(true);
+    } finally {
+      setIsSubmitting(false);
     }
+  };
+
+  const handleDiscardAndLeave = () => {
     onDefer?.();
   };
 
@@ -147,8 +165,28 @@ export function ReceiptReviewForm({
       )}
 
       {confirmError && (
-        <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-600">
-          {confirmError}
+        <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-600 space-y-2">
+          <p>{confirmError}</p>
+          {showDiscardConfirm && (
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleDeferClick}
+                disabled={isSubmitting}
+                className="px-2.5 py-1 rounded bg-red-600 text-white font-medium hover:bg-red-700 transition-colors disabled:opacity-50"
+              >
+                Thử lưu lại
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardAndLeave}
+                disabled={isSubmitting}
+                className="px-2.5 py-1 rounded border border-red-300 text-red-700 font-medium hover:bg-red-500/20 transition-colors disabled:opacity-50"
+              >
+                Bỏ thay đổi và rời đi
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -173,7 +211,8 @@ export function ReceiptReviewForm({
             <button
               type="button"
               onClick={() => onFocusField?.("merchantName")}
-              className="text-xs text-[var(--color-primary)] hover:underline"
+              disabled={isSubmitting}
+              className="text-xs text-[var(--color-primary)] hover:underline disabled:opacity-50"
             >
               Xem trên ảnh
             </button>
@@ -181,10 +220,11 @@ export function ReceiptReviewForm({
           <input
             type="text"
             value={merchantName}
+            disabled={isSubmitting}
             onChange={(e) => handleFieldChange("merchantName", e.target.value)}
             onFocus={() => onFocusField?.("merchantName")}
             placeholder="Tên cửa hàng hoặc nhà cung cấp"
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)]"
+            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
           />
         </div>
 
@@ -197,7 +237,8 @@ export function ReceiptReviewForm({
             <button
               type="button"
               onClick={() => onFocusField?.("totalAmount")}
-              className="text-xs text-[var(--color-primary)] hover:underline"
+              disabled={isSubmitting}
+              className="text-xs text-[var(--color-primary)] hover:underline disabled:opacity-50"
             >
               Xem trên ảnh
             </button>
@@ -205,10 +246,11 @@ export function ReceiptReviewForm({
           <input
             type="text"
             value={totalAmount}
+            disabled={isSubmitting}
             onChange={(e) => handleFieldChange("totalAmount", e.target.value)}
             onFocus={() => onFocusField?.("totalAmount")}
             placeholder="0"
-            className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)]"
+            className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
           />
         </div>
 
@@ -221,9 +263,10 @@ export function ReceiptReviewForm({
           </div>
           <select
             value={currency}
+            disabled={isSubmitting}
             onChange={(e) => handleFieldChange("currency", e.target.value)}
             onFocus={() => onFocusField?.("currency")}
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)]"
+            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <option value="JPY">JPY (¥)</option>
             <option value="VND">VND (₫)</option>
@@ -240,7 +283,8 @@ export function ReceiptReviewForm({
             <button
               type="button"
               onClick={() => onFocusField?.("transactionDate")}
-              className="text-xs text-[var(--color-primary)] hover:underline"
+              disabled={isSubmitting}
+              className="text-xs text-[var(--color-primary)] hover:underline disabled:opacity-50"
             >
               Xem trên ảnh
             </button>
@@ -248,9 +292,10 @@ export function ReceiptReviewForm({
           <input
             type="date"
             value={transactionDate}
+            disabled={isSubmitting}
             onChange={(e) => handleFieldChange("transactionDate", e.target.value)}
             onFocus={() => onFocusField?.("transactionDate")}
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)]"
+            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
           />
         </div>
 
@@ -268,8 +313,9 @@ export function ReceiptReviewForm({
           </div>
           <select
             value={accountId}
+            disabled={isSubmitting}
             onChange={(e) => handleFieldChange("accountId", e.target.value)}
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)]"
+            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <option value="">Chọn tài khoản</option>
             {accounts.map((acc) => (
@@ -289,8 +335,9 @@ export function ReceiptReviewForm({
           </div>
           <select
             value={categoryId}
+            disabled={isSubmitting}
             onChange={(e) => handleFieldChange("categoryId", e.target.value)}
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)]"
+            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <option value="">Chọn danh mục</option>
             {categories.map((cat) => (
@@ -309,9 +356,10 @@ export function ReceiptReviewForm({
           <input
             type="text"
             value={note}
+            disabled={isSubmitting}
             onChange={(e) => handleFieldChange("note", e.target.value)}
             placeholder="Thêm ghi chú giao dịch"
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)]"
+            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
           />
         </div>
       </div>
@@ -350,7 +398,8 @@ export function ReceiptReviewForm({
         <button
           type="button"
           onClick={handleDeferClick}
-          className="px-4 py-2 rounded-lg text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] border border-[var(--color-border-subtle)] transition-colors min-h-[44px]"
+          disabled={isSubmitting}
+          className="px-4 py-2 rounded-lg text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] border border-[var(--color-border-subtle)] transition-colors min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Để sau
         </button>
@@ -358,7 +407,7 @@ export function ReceiptReviewForm({
           type="button"
           onClick={handleConfirmClick}
           disabled={isSubmitting || !totalAmount || !transactionDate || !accountId}
-          className="px-5 py-2 rounded-lg text-sm font-semibold bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-[var(--color-primary-contrast)] disabled:opacity-50 transition-colors min-h-[44px]"
+          className="px-5 py-2 rounded-lg text-sm font-semibold bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-[var(--color-primary-contrast)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors min-h-[44px]"
         >
           {isSubmitting ? "Đang ghi..." : "Ghi chi tiêu và tiếp"}
         </button>

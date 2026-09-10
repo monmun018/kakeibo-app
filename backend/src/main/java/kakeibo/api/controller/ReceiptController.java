@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import kakeibo.api.contract.receipt.ReceiptOcrDtos.BoundingBoxDto;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.CancelReceiptResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.CompleteAssetUploadResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ConfirmDraftRequest;
@@ -26,6 +27,7 @@ import kakeibo.api.contract.receipt.ReceiptOcrDtos.ProcessingAuditInfo;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptCapabilitiesResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptDetailResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptDraftResponse;
+import kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptEvidenceDto;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptListItem;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptListResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.RegisterUploadRequest;
@@ -271,15 +273,17 @@ public class ReceiptController {
   public ResponseEntity<ConfirmReceiptResponse> confirmReceipt(
       @AuthenticationPrincipal UserPrincipal principal,
       @PathVariable("receiptId") UUID receiptId,
-      @RequestHeader(name = "X-Expected-Version", required = false) Integer expectedVersionHeader,
+      @RequestHeader(name = "X-Expected-Version") Long expectedVersion,
       @RequestHeader(name = "X-Idempotency-Key", required = false) String xIdempotencyKey,
       @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
       @Valid @RequestBody ConfirmReceiptRequest request) {
+    if (expectedVersion == null) {
+      throw new IllegalArgumentException("X-Expected-Version header is required");
+    }
     String key = xIdempotencyKey != null ? xIdempotencyKey : idempotencyKey;
     if (key == null || key.isBlank()) {
       key = UUID.randomUUID().toString();
     }
-    Long expectedVersion = expectedVersionHeader != null ? expectedVersionHeader.longValue() : null;
 
     ReceiptConfirmCommand command =
         new ReceiptConfirmCommand(
@@ -571,6 +575,26 @@ public class ReceiptController {
   }
 
   private ReceiptDraftResponse toResponse(ReceiptDraftResult result) {
+    List<ReceiptEvidenceDto> evidence =
+        result.evidence() != null
+            ? result.evidence().stream()
+                .map(
+                    e ->
+                        new ReceiptEvidenceDto(
+                            e.id(),
+                            e.fieldPath(),
+                            e.pageId(),
+                            e.boundingBox() != null
+                                ? new BoundingBoxDto(
+                                    e.boundingBox().ymin(),
+                                    e.boundingBox().xmin(),
+                                    e.boundingBox().ymax(),
+                                    e.boundingBox().xmax())
+                                : null,
+                            e.extractedText(),
+                            e.confidenceScore()))
+                .toList()
+            : List.of();
     return new ReceiptDraftResponse(
         result.draftId(),
         result.receiptId(),
@@ -580,10 +604,14 @@ public class ReceiptController {
         result.subtotal(),
         result.tax(),
         result.total(),
+        result.totalAmount(),
+        result.accountId(),
         result.categoryId(),
+        result.note(),
         result.items().stream()
             .map(item -> new DraftItem(item.name(), item.qty(), item.unitPrice(), item.amount()))
             .toList(),
+        evidence,
         result.warnings().stream().map(this::toResponse).toList(),
         result.confidenceScore(),
         result.audit() != null ? toResponse(result.audit()) : null,

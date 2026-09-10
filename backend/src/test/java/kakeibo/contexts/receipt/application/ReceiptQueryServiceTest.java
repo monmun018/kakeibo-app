@@ -44,6 +44,7 @@ class ReceiptQueryServiceTest {
   @Mock private ReceiptAssetRepository receiptAssetRepository;
   @Mock private ReceiptDraftRepository receiptDraftRepository;
   @Mock private ReceiptDraftItemRepository receiptDraftItemRepository;
+  @Mock private ReceiptEvidenceRepository receiptEvidenceRepository;
   @Mock private ReceiptRunRepository receiptRunRepository;
   @Mock private ReceiptPostingRepository receiptPostingRepository;
   @Mock private ReceiptObjectStoragePort objectStorage;

@@ -20,6 +20,7 @@ import kakeibo.contexts.receipt.domain.model.Receipt;
 import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraftItem;
+import kakeibo.contexts.receipt.domain.model.ReceiptEvidence;
 import kakeibo.contexts.receipt.domain.model.ReceiptPosting;
 import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
@@ -43,6 +44,7 @@ public class ReceiptQueryService {
   private final ReceiptAssetRepository receiptAssetRepository;
   private final ReceiptDraftRepository receiptDraftRepository;
   private final ReceiptDraftItemRepository receiptDraftItemRepository;
+  private final ReceiptEvidenceRepository receiptEvidenceRepository;
   private final ReceiptRunRepository receiptRunRepository;
   private final ReceiptPostingRepository receiptPostingRepository;
   private final ReceiptObjectStoragePort objectStorage;
@@ -156,8 +158,11 @@ public class ReceiptQueryService {
     List<ReceiptDraftItem> items =
         receiptDraftItemRepository.findByDraftIdOrderByOrdinalAsc(draft.getId());
 
-    // Step 4: Map draft result
-    return resultMapper.toDraftResult(receipt, draft, items);
+    // Step 4: Load grounded bounding box evidence
+    List<ReceiptEvidence> evidenceList = receiptEvidenceRepository.findByReceiptId(receipt.getId());
+
+    // Step 5: Map draft result
+    return resultMapper.toDraftResult(receipt, draft, items, evidenceList);
   }
 
   /** Issues short-lived preview access for an owned stored receipt. */
@@ -332,6 +337,18 @@ public class ReceiptQueryService {
   /** Identifies the current draft query through its owning receipt. */
   public record GetDraftQuery(UUID userId, UUID receiptId) {}
 
+  /** Grounded bounding box coordinate evidence linking an extracted field to source page. */
+  public record ReceiptEvidenceResult(
+      UUID id,
+      String fieldPath,
+      UUID pageId,
+      BoundingBoxResult boundingBox,
+      String extractedText,
+      BigDecimal confidenceScore) {}
+
+  /** Bounding box coordinates normalized across 0-1000 coordinate space. */
+  public record BoundingBoxResult(Integer ymin, Integer xmin, Integer ymax, Integer xmax) {}
+
   /** Editable receipt fields plus the optimistic version required for the next mutation. */
   public record ReceiptDraftResult(
       UUID draftId,
@@ -342,8 +359,12 @@ public class ReceiptQueryService {
       BigDecimal subtotal,
       BigDecimal tax,
       BigDecimal total,
+      BigDecimal totalAmount,
+      UUID accountId,
       UUID categoryId,
+      String note,
       List<DraftItemResult> items,
+      List<ReceiptEvidenceResult> evidence,
       List<WarningResult> warnings,
       BigDecimal confidenceScore,
       ProcessingAuditResult audit,

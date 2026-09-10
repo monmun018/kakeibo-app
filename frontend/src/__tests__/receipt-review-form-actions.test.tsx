@@ -1,0 +1,102 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import React from "react";
+import { ReceiptReviewForm } from "../features/receipts/components/ReceiptReviewForm";
+import type { ReceiptDraft } from "../features/receipts/model";
+
+describe("ReceiptReviewForm R01 and R02 behaviors", () => {
+  const mockDraft: ReceiptDraft = {
+    id: "draft-1",
+    receiptId: "rcpt-1",
+    version: 1,
+    merchantName: "7-Eleven",
+    transactionDate: "2026-09-10",
+    currency: "JPY",
+    totalAmount: "1200",
+    accountId: "acc-1",
+    categoryId: "cat-1",
+    note: "Lunch",
+    items: [],
+    evidence: [],
+    validationWarnings: [],
+  };
+
+  const mockAccounts = [{ id: "acc-1", name: "Cash Wallet", currency: "JPY" }];
+  const mockCategories = [{ id: "cat-1", name: "Food" }];
+
+  it("freezes all inputs and submit buttons while confirmation is in-flight (R01)", async () => {
+    let resolveConfirm: () => void;
+    const confirmPromise = new Promise<void>((resolve) => {
+      resolveConfirm = resolve;
+    });
+    const onConfirmMock = vi.fn().mockReturnValue(confirmPromise);
+    const onSaveDraftMock = vi.fn().mockResolvedValue({ version: 2 });
+
+    render(
+      <ReceiptReviewForm
+        draft={mockDraft}
+        accounts={mockAccounts}
+        categories={mockCategories}
+        onSaveDraft={onSaveDraftMock}
+        onConfirm={onConfirmMock}
+      />,
+    );
+
+    const submitBtn = screen.getByRole("button", { name: "Ghi chi tiêu và tiếp" });
+    const merchantInput = screen.getByPlaceholderText("Tên cửa hàng hoặc nhà cung cấp");
+    const totalInput = screen.getByPlaceholderText("0");
+
+    expect(merchantInput).not.toBeDisabled();
+    expect(totalInput).not.toBeDisabled();
+    expect(submitBtn).not.toBeDisabled();
+
+    fireEvent.click(submitBtn);
+
+    // Immediately after click, form is submitting
+    expect(submitBtn).toBeDisabled();
+    expect(merchantInput).toBeDisabled();
+    expect(totalInput).toBeDisabled();
+
+    // Resolve confirmation
+    resolveConfirm!();
+    await waitFor(() => {
+      expect(onConfirmMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("does not silently discard dirty state if flush fails during defer; shows retry and explicit discard (R02)", async () => {
+    const onDeferMock = vi.fn();
+    const onSaveDraftMock = vi.fn().mockRejectedValue(new Error("Network timeout during autosave"));
+
+    render(
+      <ReceiptReviewForm
+        draft={mockDraft}
+        accounts={mockAccounts}
+        categories={mockCategories}
+        onSaveDraft={onSaveDraftMock}
+        onConfirm={vi.fn()}
+        onDefer={onDeferMock}
+      />,
+    );
+
+    const merchantInput = screen.getByPlaceholderText("Tên cửa hàng hoặc nhà cung cấp");
+    fireEvent.change(merchantInput, { target: { value: "FamilyMart Shibuya" } });
+
+    const deferBtn = screen.getByRole("button", { name: "Để sau" });
+    fireEvent.click(deferBtn);
+
+    // On failed flush, onDefer MUST NOT be called silently
+    await waitFor(() => {
+      expect(screen.getByText(/Không thể lưu bản nháp trước khi rời đi/i)).toBeInTheDocument();
+    });
+    expect(onDeferMock).not.toHaveBeenCalled();
+
+    // Explicit discard button should be rendered
+    const discardBtn = screen.getByRole("button", { name: "Bỏ thay đổi và rời đi" });
+    expect(discardBtn).toBeInTheDocument();
+
+    fireEvent.click(discardBtn);
+    expect(onDeferMock).toHaveBeenCalledTimes(1);
+  });
+});

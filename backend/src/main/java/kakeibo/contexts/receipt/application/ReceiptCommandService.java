@@ -902,6 +902,24 @@ public class ReceiptCommandService {
       throw new IllegalArgumentException("Category ID is required");
     }
 
+    // Step 5b: Validate account ownership and currency compatibility
+    List<Map<String, Object>> accountRows =
+        jdbcTemplate.queryForList(
+            "SELECT currency FROM accounts WHERE id = ? AND user_id = ?",
+            command.accountId(),
+            ownerId);
+    if (accountRows.isEmpty()) {
+      throw new NotFoundException("Account not found: " + command.accountId());
+    }
+    String accountCurrency = (String) accountRows.get(0).get("currency");
+    String snapshotCurrency = command.currency() != null ? command.currency() : "JPY";
+    if (!accountCurrency.equalsIgnoreCase(snapshotCurrency)) {
+      throw new IllegalArgumentException(
+          String.format(
+              "Currency mismatch between receipt snapshot (%s) and account (%s)",
+              snapshotCurrency, accountCurrency));
+    }
+
     // Step 6: Post transaction to Canonical Ledger
     OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
     RecordCategorizedImportedTransactionCommand.SourceDetails sourceDetails =
@@ -956,7 +974,7 @@ public class ReceiptCommandService {
           """,
           receiptId,
           transactionId,
-          currentVersion,
+          draftVersion,
           snapshotJson);
     } catch (DataIntegrityViolationException ex) {
       throw new ReceiptConflictException(
@@ -1042,13 +1060,17 @@ public class ReceiptCommandService {
       long expectedVersion,
       UpdateDraftPatchCommand patch,
       String idempotencyKey) {
-    // Step 1: Verify receipt existence and ownership
+    // Step 1: Verify receipt existence, ownership, and editable state
     Receipt receipt =
         receiptRepo
             .findById(receiptId)
             .orElseThrow(() -> new NotFoundException("Receipt not found: " + receiptId));
     if (!receipt.getOwnerId().equals(ownerId)) {
       throw new NotFoundException("Receipt not found: " + receiptId);
+    }
+    if (receipt.getState() == ReceiptState.POSTED || receipt.getState() == ReceiptState.CANCELLED) {
+      throw new ReceiptConflictException(
+          "Cannot patch draft for receipt in state: " + receipt.getState());
     }
 
     // Step 2: Fetch and verify draft version for optimistic concurrency
