@@ -25,10 +25,26 @@ export function useReceiptAutosave({
   const queuedChangesRef = useRef<ReceiptDraftPatch>({});
   const activePatchRef = useRef<ReceiptDraftPatch>({});
 
-  // Sync version if initialVersion changes
+  // Sync version if initialVersion changes, guarding against desyncing dirty snapshots (H01)
   useEffect(() => {
-    versionRef.current = initialVersion;
-  }, [initialVersion]);
+    const hasUnsavedChanges =
+      Object.keys(queuedChangesRef.current).length > 0 ||
+      inFlightPromiseRef.current !== null ||
+      status === "DIRTY" ||
+      status === "SAVING";
+
+    if (hasUnsavedChanges) {
+      if (initialVersion > versionRef.current) {
+        setStatus("CONFLICT");
+        setErrorMessage("Xung đột phiên bản: Hóa đơn đã được cập nhật ở nơi khác.");
+      }
+      return;
+    }
+
+    if (initialVersion > versionRef.current) {
+      versionRef.current = initialVersion;
+    }
+  }, [initialVersion, status]);
 
   const executeSave = useCallback(async (): Promise<{ version: number }> => {
     // If a save is already in progress, await it first, then save any remaining queued changes
@@ -130,11 +146,24 @@ export function useReceiptAutosave({
     };
   }, []);
 
+  const resetVersion = useCallback((newVersion: number) => {
+    versionRef.current = newVersion;
+    queuedChangesRef.current = {};
+    activePatchRef.current = {};
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    setStatus("SAVED");
+    setErrorMessage(null);
+  }, []);
+
   return {
     status,
     errorMessage,
     version: versionRef.current,
     scheduleSave,
     flush,
+    resetVersion,
   };
 }

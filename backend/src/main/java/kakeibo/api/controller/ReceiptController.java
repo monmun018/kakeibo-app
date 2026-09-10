@@ -280,9 +280,11 @@ public class ReceiptController {
     if (expectedVersion == null) {
       throw new IllegalArgumentException("X-Expected-Version header is required");
     }
-    String key = xIdempotencyKey != null ? xIdempotencyKey : idempotencyKey;
+    String key =
+        (xIdempotencyKey != null && !xIdempotencyKey.isBlank()) ? xIdempotencyKey : idempotencyKey;
     if (key == null || key.isBlank()) {
-      key = UUID.randomUUID().toString();
+      throw new IllegalArgumentException(
+          "Idempotency key header (X-Idempotency-Key or Idempotency-Key) is required");
     }
 
     ReceiptConfirmCommand command =

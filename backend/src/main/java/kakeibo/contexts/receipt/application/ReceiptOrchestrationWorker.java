@@ -40,6 +40,7 @@ public class ReceiptOrchestrationWorker {
   private final ReceiptDraftItemRepository draftItemRepo;
   private final ReceiptEventRepository eventRepo;
   private final ReceiptUserEventCursorService cursorService;
+  private final ReceiptJsonCodec jsonCodec;
 
   public ReceiptOrchestrationWorker(
       JdbcTemplate jdbcTemplate,
@@ -50,7 +51,8 @@ public class ReceiptOrchestrationWorker {
       ReceiptDraftRepository draftRepo,
       ReceiptDraftItemRepository draftItemRepo,
       ReceiptEventRepository eventRepo,
-      ReceiptUserEventCursorService cursorService) {
+      ReceiptUserEventCursorService cursorService,
+      ReceiptJsonCodec jsonCodec) {
     this.jdbcTemplate = jdbcTemplate;
     this.receiptRepo = receiptRepo;
     this.runRepo = runRepo;
@@ -60,6 +62,7 @@ public class ReceiptOrchestrationWorker {
     this.draftItemRepo = draftItemRepo;
     this.eventRepo = eventRepo;
     this.cursorService = cursorService;
+    this.jsonCodec = jsonCodec;
   }
 
   /**
@@ -287,10 +290,12 @@ public class ReceiptOrchestrationWorker {
 
     // Step 7: Record monotonic outbox event `receipt.review-ready`
     long sequence = cursorService.allocateNextSequence(ownerId);
-    String payloadJson =
-        String.format(
-            "{\"receiptId\":\"%s\",\"state\":\"REVIEW_READY\",\"draftId\":\"%s\",\"sequence\":%d}",
-            receiptId, draftId, sequence);
+    java.util.Map<String, Object> payloadMap = new java.util.LinkedHashMap<>();
+    payloadMap.put("receiptId", receiptId.toString());
+    payloadMap.put("state", "REVIEW_READY");
+    payloadMap.put("draftId", draftId.toString());
+    payloadMap.put("sequence", sequence);
+    String payloadJson = jsonCodec.write(payloadMap);
     ReceiptEvent event =
         new ReceiptEvent(
             UUID.randomUUID(),
@@ -383,11 +388,13 @@ public class ReceiptOrchestrationWorker {
     UUID ownerId = (UUID) row.get("owner_id");
     long receiptVersion = ((Number) row.get("receipt_version")).longValue();
     long sequence = cursorService.allocateNextSequence(ownerId);
-    String sanitizedError = errorMessage != null ? errorMessage.replace("\"", "\\\"") : "";
-    String payloadJson =
-        String.format(
-            "{\"receiptId\":\"%s\",\"state\":\"FAILED\",\"runId\":\"%s\",\"error\":\"%s\",\"sequence\":%d}",
-            receiptId, runId, sanitizedError, sequence);
+    java.util.Map<String, Object> payloadMap = new java.util.LinkedHashMap<>();
+    payloadMap.put("receiptId", receiptId.toString());
+    payloadMap.put("state", "FAILED");
+    payloadMap.put("runId", runId != null ? runId.toString() : null);
+    payloadMap.put("error", errorMessage != null ? errorMessage : "");
+    payloadMap.put("sequence", sequence);
+    String payloadJson = jsonCodec.write(payloadMap);
     ReceiptEvent event =
         new ReceiptEvent(
             UUID.randomUUID(),

@@ -13,6 +13,7 @@ import { type Account, listAccounts } from "../accounts";
 import { type Category, listCategories } from "../categories";
 import {
   confirmReceipt,
+  fetchReceipts,
   generateIdempotencyKey,
   getReceipt,
   getReceiptDraft,
@@ -28,7 +29,7 @@ import type {
 } from "./model";
 import { canRetryReceipt, formatProcessingStage, formatReceiptStatus, statusBadgeClass } from "./status";
 import { ReceiptImageViewer } from "./components/ReceiptImageViewer";
-import { ReceiptReviewForm } from "./components/ReceiptReviewForm";
+import { ReceiptReviewForm, type ReceiptReviewFormHandle } from "./components/ReceiptReviewForm";
 import { useReceiptEventStream } from "./hooks/useReceiptEventStream";
 import { useReceiptRealtime } from "../../providers/ReceiptRealtimeProvider";
 
@@ -47,6 +48,19 @@ export function ReceiptDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState("");
+
+  const formRef = useRef<ReceiptReviewFormHandle>(null);
+
+  const handleBackToInbox = async () => {
+    if (formRef.current) {
+      const canLeave = await formRef.current.safeLeave();
+      if (canLeave) {
+        router.push("/tools/receipt-ocr");
+      }
+    } else {
+      router.push("/tools/receipt-ocr");
+    }
+  };
 
   const loadReferences = useCallback(async () => {
     const [accountItems, categoryItems] = await Promise.all([listAccounts(), listCategories()]);
@@ -224,6 +238,17 @@ export function ReceiptDetailScreen() {
       const res = await confirmReceipt(receiptId, version, snapshot, key);
       pendingConfirmRef.current = null;
       notification.success(`${t("receiptOcr.detail.confirm.confirmed")} ${res.transactionId}`);
+
+      try {
+        const nextBatch = await fetchReceipts("REVIEW_READY", null, 10);
+        const nextReceipt = nextBatch.find((r: any) => r.id !== receiptId);
+        if (nextReceipt) {
+          router.push(`/tools/receipt-ocr/${nextReceipt.id}`);
+          return;
+        }
+      } catch {
+        // Fallback to inbox if query fails
+      }
       router.push("/tools/receipt-ocr");
     },
     [notification, receiptId, router, t],
@@ -261,12 +286,13 @@ export function ReceiptDetailScreen() {
       showRouteBreadcrumb={false}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/tools/receipt-ocr"
+          <button
+            type="button"
+            onClick={handleBackToInbox}
             className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
           >
             {t("receiptOcr.detail.backToInbox")}
-          </Link>
+          </button>
           <button
             type="button"
             onClick={() => void loadReceipt()}
@@ -366,9 +392,9 @@ export function ReceiptDetailScreen() {
             )}
           </section>
 
-          {/* Dual-Pane Layout: Left 7 cols (58% ~ 55%) for Image, Right 5 cols (42% ~ 45%) for Form */}
+          {/* Dual-Pane Layout: Left 7 cols for Image, Right 5 cols for Form. On mobile, Form displays first */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-7 lg:sticky lg:top-6">
+            <div className="order-2 lg:order-1 lg:col-span-7 lg:sticky lg:top-6">
               {previewUrl && isImagePreview ? (
                 <ReceiptImageViewer
                   imageUrl={previewUrl}
@@ -412,7 +438,7 @@ export function ReceiptDetailScreen() {
               )}
             </div>
 
-            <div className="lg:col-span-5 space-y-6">
+            <div className="order-1 lg:order-2 lg:col-span-5 space-y-6">
               {!draft && !receipt.confirmedTransactionId && (
                 <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-6 shadow-sm">
                   <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">
@@ -427,6 +453,7 @@ export function ReceiptDetailScreen() {
               {reviewDraft && !receipt.confirmedTransactionId && (
                 <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-6 shadow-sm">
                   <ReceiptReviewForm
+                    ref={formRef}
                     draft={reviewDraft}
                     accounts={accounts}
                     categories={categories}

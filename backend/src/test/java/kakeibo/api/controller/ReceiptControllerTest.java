@@ -102,6 +102,26 @@ class ReceiptControllerTest {
   }
 
   @Test
+  void confirmReceiptRejectsMissingIdempotencyKey() {
+    ConfirmReceiptRequest request =
+        new ConfirmReceiptRequest(
+            "FamilyMart",
+            LocalDate.now(),
+            "JPY",
+            new BigDecimal("750.00"),
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "Snacks",
+            List.of());
+
+    assertThatThrownBy(
+            () -> controller.confirmReceipt(principal, receiptId, 1L, null, null, request))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining(
+            "Idempotency key header (X-Idempotency-Key or Idempotency-Key) is required");
+  }
+
+  @Test
   void getDraftReturnsAllFieldsIncludingEvidenceAndTotalAmount() {
     UUID draftId = UUID.randomUUID();
     UUID accountId = UUID.randomUUID();

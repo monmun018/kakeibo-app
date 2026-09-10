@@ -92,24 +92,33 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
   const [receipts, setReceipts] = useState<any[]>(initialReceipts ?? []);
   const [statusCounts, setStatusCounts] = useState<Record<string, number> | null>(null);
   const [loading, setLoading] = useState<boolean>(!initialReceipts);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
 
   const loadData = useCallback(
-    async (tab: TabKey) => {
+    async (tab: TabKey, silent = false) => {
       if (initialReceipts) return;
       try {
-        setLoading(true);
+        if (!silent) {
+          setLoading(true);
+        }
         setError("");
         const filterParam = (tab === "ALL" ? "ALL" : tab) as ReceiptFilter;
         const data = await fetchReceipts(filterParam);
         setReceipts(data);
+        setNextCursor(data.nextCursor || null);
         if ((data as any).statusCounts) {
           setStatusCounts((data as any).statusCounts);
         }
       } catch (err: any) {
-        setError(err?.message || "Không thể tải danh sách hóa đơn");
+        if (!silent) {
+          setError(err?.message || "Không thể tải danh sách hóa đơn");
+        }
       } finally {
-        setLoading(false);
+        if (!silent) {
+          setLoading(false);
+        }
       }
     },
     [initialReceipts],
@@ -135,22 +144,46 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         event.type === "receipt.cancelled" ||
         event.type === "stream.reset"
       ) {
-        notification.showNotification(
-          event.type === "receipt.review-ready"
-            ? "Hóa đơn đã sẵn sàng để kiểm tra"
-            : `Hóa đơn cập nhật: ${event.type}`,
-        );
-        void loadData(activeTab);
+        // Silently refresh data without duplicate toasts or full-screen spinner flash
+        void loadData(activeTab, true /* silent */);
       }
     });
     return unsubscribe;
-  }, [streamSource, activeTab, loadData, notification]);
+  }, [streamSource, activeTab, loadData]);
 
   const handleOpen = (id: string) => {
     if (onOpenReceipt) {
       onOpenReceipt(id);
-    } else {
-      router.push(`/tools/receipt-ocr/${id}`);
+      return;
+    }
+    const item = receipts.find((r) => r.id === id);
+    if (item && (item.status === "POSTED" || item.receiptStatus === "POSTED")) {
+      const txId = item.transactionId || item.confirmedTransactionId;
+      router.push(txId ? `/transactions?highlight=${encodeURIComponent(txId)}` : "/transactions");
+      return;
+    }
+    router.push(`/tools/receipt-ocr/${id}`);
+  };
+
+  const handleLoadMore = async () => {
+    if (!nextCursor || loadingMore) return;
+    try {
+      setLoadingMore(true);
+      const filterParam = (activeTab === "ALL" ? "ALL" : activeTab) as ReceiptFilter;
+      const moreData = await fetchReceipts(filterParam, nextCursor, 20);
+      setReceipts((prev) => {
+        const existingIds = new Set(prev.map((r) => r.id));
+        const newItems = moreData.filter((r) => !existingIds.has(r.id));
+        return [...prev, ...newItems];
+      });
+      setNextCursor(moreData.nextCursor || null);
+      if ((moreData as any).statusCounts) {
+        setStatusCounts((moreData as any).statusCounts);
+      }
+    } catch (err: any) {
+      notification.showError(err?.message || "Không thể tải thêm hóa đơn");
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -181,25 +214,44 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         const idempotencyKey = `upload-multi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         const manifest = await createUploadManifest(declarations, idempotencyKey);
 
+        let failedAny = false;
         for (const intent of manifest.intents) {
           const item = items[intent.ordinal - 1] || items[0];
-          updateProgress(item.id, { progressPercent: 10, status: "uploading" });
-          await uploadAssetBinary(
-            manifest.receiptId,
-            intent.intentId,
-            item.file,
-            (loaded, total) => {
-              const percent = Math.min(Math.round((loaded / total) * 90), 90);
-              updateProgress(item.id, {
-                progressPercent: percent,
-                loadedBytes: loaded,
-                totalBytes: total,
-              });
-            },
+          try {
+            updateProgress(item.id, { progressPercent: 10, status: "uploading" });
+            await uploadAssetBinary(
+              manifest.receiptId,
+              intent.intentId,
+              item.file,
+              (loaded, total) => {
+                const percent = Math.min(Math.round((loaded / total) * 90), 90);
+                updateProgress(item.id, {
+                  progressPercent: percent,
+                  loadedBytes: loaded,
+                  totalBytes: total,
+                });
+              },
+            );
+            updateProgress(item.id, { progressPercent: 95 });
+            await completeUpload(manifest.receiptId, intent.intentId);
+            updateProgress(item.id, { progressPercent: 100, status: "completed" });
+          } catch (err: any) {
+            failedAny = true;
+            updateProgress(item.id, {
+              status: "failed",
+              errorMessage: err?.message || "Tải lên trang này thất bại",
+            });
+            break;
+          }
+        }
+        if (failedAny) {
+          notification.showError(
+            "Có lỗi xảy ra khi tải lên một số trang của hóa đơn. Bạn có thể thử lại các trang bị lỗi.",
           );
-          updateProgress(item.id, { progressPercent: 95 });
-          await completeUpload(manifest.receiptId, intent.intentId);
-          updateProgress(item.id, { progressPercent: 100, status: "completed" });
+          throw new Error("Một số trang tải lên thất bại");
+        } else {
+          notification.showSuccess("Đã tải lên toàn bộ các trang hóa đơn thành công.");
+          void loadData(activeTab);
         }
       } else {
         let successCount = 0;
@@ -262,7 +314,9 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         }
       }
     } catch (err: any) {
-      notification.showError(err?.message || "Không thể tải lên hóa đơn. Vui lòng thử lại.");
+      if (!sameReceipt) {
+        notification.showError(err?.message || "Không thể tải lên hóa đơn. Vui lòng thử lại.");
+      }
     }
   };
 
@@ -353,7 +407,10 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         </div>
 
         {/* Sticky upload queue section */}
-        <UploadStagingQueue onUploadStart={handleUploadStart} />
+        <UploadStagingQueue
+          onUploadStart={handleUploadStart}
+          compact={receipts.length > 0}
+        />
 
         {/* Filter navigation */}
         <div className="border-b border-[var(--color-border-subtle)]">
@@ -419,15 +476,30 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
             />
           </Surface>
         ) : (
-          <div className="space-y-3">
-            {filteredReceipts.map((receipt) => (
-              <ReceiptListItemCard
-                key={receipt.id}
-                receipt={receipt}
-                onOpen={handleOpen}
-                onRetry={handleRetry}
-              />
-            ))}
+          <div className="space-y-4">
+            <div className="space-y-3">
+              {filteredReceipts.map((receipt) => (
+                <ReceiptListItemCard
+                  key={receipt.id}
+                  receipt={receipt}
+                  onOpen={handleOpen}
+                  onRetry={handleRetry}
+                />
+              ))}
+            </div>
+
+            {nextCursor && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  onClick={handleLoadMore}
+                  disabled={loadingMore}
+                  className="px-6 py-2.5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-hover)] text-sm font-medium text-[var(--color-text-primary)] shadow-sm transition-colors min-h-[44px] disabled:opacity-50"
+                >
+                  {loadingMore ? "Đang tải..." : "Tải thêm hóa đơn"}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

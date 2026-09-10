@@ -9,7 +9,7 @@ export type ReceiptEventListener = (event: ReceiptStreamEvent) => void;
 
 export type UseReceiptEventStreamOptions = {
   enabled?: boolean;
-  onNotify?: (message: string) => void;
+  onNotify?: (message: string, variant?: "success" | "info" | "error") => void;
 };
 
 function useSafeQueryClient() {
@@ -19,6 +19,8 @@ function useSafeQueryClient() {
     return null;
   }
 }
+
+const MAX_SEEN_EVENTS = 200;
 
 /**
  * Synchronizes real-time receipt events pushed from the SSE stream into TanStack Query caches
@@ -30,6 +32,8 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
   const eventSourceRef = useRef<EventSource | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const listenersRef = useRef<Set<ReceiptEventListener>>(new Set());
+  const seenEventsRef = useRef<Set<string>>(new Set());
+  const seenOrderRef = useRef<string[]>([]);
 
   const onNotifyRef = useRef(onNotify);
   useEffect(() => {
@@ -46,6 +50,23 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
   const handleIncomingEvent = useCallback(
     (event: ReceiptStreamEvent) => {
       const { type, receiptId } = event;
+
+      // Event deduplication check using bounded memory set
+      if (type !== "stream.reset") {
+        const eventKey =
+          event.eventId || `${event.type}:${event.receiptId || ""}:${event.aggregateVersion ?? ""}`;
+        if (seenEventsRef.current.has(eventKey)) {
+          return;
+        }
+        seenEventsRef.current.add(eventKey);
+        seenOrderRef.current.push(eventKey);
+        if (seenOrderRef.current.length > MAX_SEEN_EVENTS) {
+          const oldest = seenOrderRef.current.shift();
+          if (oldest) {
+            seenEventsRef.current.delete(oldest);
+          }
+        }
+      }
 
       if (type === "stream.reset") {
         queryClient?.invalidateQueries({ queryKey: ["receipts"] });
@@ -73,7 +94,7 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
           queryClient?.invalidateQueries({ queryKey: ["receipts", receiptId] });
         }
 
-        onNotifyRef.current?.("Hóa đơn đã sẵn sàng để kiểm tra");
+        onNotifyRef.current?.("Hóa đơn đã sẵn sàng để kiểm tra", "success");
       } else if (type === "receipt.posted") {
         queryClient?.setQueryData(["receipts", "list"], (old: any) => {
           if (!Array.isArray(old)) return old;
@@ -96,6 +117,8 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
         if (receiptId) {
           queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
         }
+
+        onNotifyRef.current?.("Hóa đơn đã được ghi sổ thành công", "info");
       } else if (type === "receipt.failed") {
         queryClient?.setQueryData(["receipts", "list"], (old: any) => {
           if (!Array.isArray(old)) return old;
@@ -108,6 +131,11 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
         if (receiptId) {
           queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
         }
+
+        const reason =
+          (event.payload as any)?.reason || (event.payload as any)?.errorMessage;
+        const msg = reason ? `Xử lý hóa đơn thất bại: ${reason}` : "Xử lý hóa đơn thất bại";
+        onNotifyRef.current?.(msg, "error");
       } else if (type === "receipt.cancelled") {
         queryClient?.setQueryData(["receipts", "list"], (old: any) => {
           if (!Array.isArray(old)) return old;
@@ -120,6 +148,8 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
         if (receiptId) {
           queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
         }
+
+        onNotifyRef.current?.("Hóa đơn đã bị hủy", "info");
       } else if (type === "draft.updated") {
         if (receiptId) {
           queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });

@@ -16,8 +16,14 @@ export function ReceiptRealtimeProvider({ children }: { children: React.ReactNod
   const notification = useNotification();
 
   const stream = useReceiptEventStream({
-    onNotify: (message) => {
-      notification.success(message);
+    onNotify: (message, variant = "info") => {
+      if (variant === "success") {
+        notification.success(message);
+      } else if (variant === "error") {
+        notification.error(message);
+      } else {
+        notification.info(message);
+      }
     },
   });
 

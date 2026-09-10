@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptDraftRepository;
+import kakeibo.contexts.receipt.application.ReceiptJsonCodec;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.EvidenceItem;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.ExtractedItem;
@@ -57,7 +58,8 @@ class ReceiptRunLeaseTest {
     JpaReceiptDraftItemRepository.class,
     JpaReceiptExtractionRepository.class,
     JpaReceiptEvidenceRepository.class,
-    JpaReceiptEventRepository.class
+    JpaReceiptEventRepository.class,
+    ReceiptJsonCodec.class
   })
   static class TestConfig {}
 

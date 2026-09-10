@@ -28,7 +28,56 @@ describe("useReceiptEventStream", () => {
 
     const cachedList = queryClient.getQueryData<any[]>(["receipts", "list"]);
     expect(cachedList?.[0].status).toBe("REVIEW_READY");
-    expect(notifyMock).toHaveBeenCalledWith("Hóa đơn đã sẵn sàng để kiểm tra");
+    expect(notifyMock).toHaveBeenCalledWith("Hóa đơn đã sẵn sàng để kiểm tra", "success");
+  });
+
+  it("deduplicates identical events arriving consecutively", () => {
+    const queryClient = new QueryClient();
+    const notifyMock = vi.fn();
+
+    const { result } = renderHook(
+      () => useReceiptEventStream({ enabled: false, onNotify: notifyMock }),
+      { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> },
+    );
+
+    const event = {
+      eventId: "duplicate-id-1",
+      receiptId: "rcpt-dup",
+      aggregateVersion: 1,
+      type: "receipt.review-ready" as const,
+      occurredAt: "2026-09-07T12:00:00Z",
+      payload: {},
+    };
+
+    act(() => {
+      result.current.handleIncomingEvent(event);
+      result.current.handleIncomingEvent(event);
+    });
+
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("notifies with error variant and reason on receipt.failed event", () => {
+    const queryClient = new QueryClient();
+    const notifyMock = vi.fn();
+
+    const { result } = renderHook(
+      () => useReceiptEventStream({ enabled: false, onNotify: notifyMock }),
+      { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> },
+    );
+
+    act(() => {
+      result.current.handleIncomingEvent({
+        eventId: "fail-1",
+        receiptId: "rcpt-fail",
+        aggregateVersion: 1,
+        type: "receipt.failed",
+        occurredAt: "2026-09-07T12:00:00Z",
+        payload: { reason: "Ảnh mờ không đọc được" },
+      });
+    });
+
+    expect(notifyMock).toHaveBeenCalledWith("Xử lý hóa đơn thất bại: Ảnh mờ không đọc được", "error");
   });
 
   it("dispatches events to registered subscribers and allows unsubscription", () => {

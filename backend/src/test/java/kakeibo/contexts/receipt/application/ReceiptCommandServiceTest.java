@@ -381,11 +381,24 @@ class ReceiptCommandServiceTest {
 
   @Test
   void patchDraftRejectsWhenReceiptIsPosted() {
-    Receipt receipt = new Receipt();
-    receipt.setId(RECEIPT_ID);
-    receipt.setOwnerId(USER_ID);
-    receipt.setState(ReceiptState.POSTED);
-    when(receiptRepo.findById(RECEIPT_ID)).thenReturn(Optional.of(receipt));
+    UUID draftId = UUID.randomUUID();
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+        .thenReturn(
+            List.of(
+                Map.of(
+                    "id",
+                    RECEIPT_ID,
+                    "owner_id",
+                    USER_ID,
+                    "state",
+                    "POSTED",
+                    "version",
+                    1L,
+                    "draft_id",
+                    draftId,
+                    "draft_version",
+                    1L)));
 
     UpdateDraftPatchCommand patch =
         new UpdateDraftPatchCommand(
@@ -406,11 +419,24 @@ class ReceiptCommandServiceTest {
 
   @Test
   void patchDraftRejectsWhenReceiptIsCancelled() {
-    Receipt receipt = new Receipt();
-    receipt.setId(RECEIPT_ID);
-    receipt.setOwnerId(USER_ID);
-    receipt.setState(ReceiptState.CANCELLED);
-    when(receiptRepo.findById(RECEIPT_ID)).thenReturn(Optional.of(receipt));
+    UUID draftId = UUID.randomUUID();
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+        .thenReturn(
+            List.of(
+                Map.of(
+                    "id",
+                    RECEIPT_ID,
+                    "owner_id",
+                    USER_ID,
+                    "state",
+                    "CANCELLED",
+                    "version",
+                    1L,
+                    "draft_id",
+                    draftId,
+                    "draft_version",
+                    1L)));
 
     UpdateDraftPatchCommand patch =
         new UpdateDraftPatchCommand(
@@ -427,6 +453,53 @@ class ReceiptCommandServiceTest {
     assertThatThrownBy(() -> commands.patchDraft(RECEIPT_ID, USER_ID, 1L, patch, "idem-key-2"))
         .isInstanceOf(ReceiptCommandService.ReceiptConflictException.class)
         .hasMessageContaining("Cannot patch draft for receipt in state: CANCELLED");
+  }
+
+  @Test
+  void confirmReceiptRejectsWhenCurrencyIsMissing() {
+    UUID accountId = UUID.randomUUID();
+    UUID categoryId = UUID.randomUUID();
+    UUID draftId = UUID.randomUUID();
+
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("receipt_commands"),
+            eq(USER_ID),
+            eq("idem-key-currency-null")))
+        .thenReturn(List.of());
+
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+        .thenReturn(
+            List.of(
+                Map.of(
+                    "id",
+                    RECEIPT_ID,
+                    "owner_id",
+                    USER_ID,
+                    "state",
+                    "REVIEW_READY",
+                    "version",
+                    1L,
+                    "draft_id",
+                    draftId,
+                    "draft_version",
+                    1L)));
+
+    ReceiptConfirmCommand command =
+        new ReceiptConfirmCommand(
+            "Lawson",
+            LocalDate.now(),
+            null,
+            new BigDecimal("1000.00"),
+            accountId,
+            categoryId,
+            "Snacks");
+
+    assertThatThrownBy(
+            () ->
+                commands.confirmReceipt(RECEIPT_ID, USER_ID, 1L, command, "idem-key-currency-null"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Currency is required");
   }
 
   @Test

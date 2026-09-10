@@ -2,7 +2,6 @@ package kakeibo.contexts.receipt.application;
 
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.BoundingBoxResult;
@@ -179,7 +178,7 @@ public final class ReceiptResultMapper {
         items,
         evidence,
         readWarnings(draft.getValidationWarnings()),
-        draft.getConfidenceScore() != null ? draft.getConfidenceScore() : BigDecimal.ONE,
+        draft.getConfidenceScore(),
         null,
         draft.getVersion() == null ? 1L : draft.getVersion(),
         draft.getUpdatedAt(),

@@ -81,7 +81,7 @@ describe("Receipt End-to-End Workflow & Concurrency", () => {
 
     const cachedList = queryClient.getQueryData<any[]>(["receipts", "list"]);
     expect(cachedList?.[0].status).toBe("REVIEW_READY");
-    expect(notifyMock).toHaveBeenCalledWith("Hóa đơn đã sẵn sàng để kiểm tra");
+    expect(notifyMock).toHaveBeenCalledWith("Hóa đơn đã sẵn sàng để kiểm tra", "success");
 
     // 4. Debounced autosave patch
     vi.useFakeTimers();

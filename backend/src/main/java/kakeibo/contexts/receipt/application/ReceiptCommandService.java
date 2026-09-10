@@ -802,12 +802,12 @@ public class ReceiptCommandService {
       throw new IllegalArgumentException("Idempotency key is required");
     }
 
-    String requestHash = computeRequestHash(command);
+    String requestHash = computeRequestHash(receiptId, command);
 
     // Step 1: Fast-path idempotency check before acquiring locks
     String fastPathSql =
         """
-        SELECT status, request_hash, stored_response
+        SELECT status, command_type, request_hash, stored_response
         FROM receipt_commands
         WHERE owner_id = ? AND idempotency_key = ?
         """;
@@ -822,7 +822,7 @@ public class ReceiptCommandService {
       }
       String status = (String) cmd.get("status");
       if ("SUCCEEDED".equals(status)) {
-        return extractTransactionId(cmd.get("stored_response"));
+        return extractTransactionId(receiptId, cmd.get("stored_response"));
       }
     }
 
@@ -868,7 +868,7 @@ public class ReceiptCommandService {
       }
       String status = (String) cmd.get("status");
       if ("SUCCEEDED".equals(status)) {
-        return extractTransactionId(cmd.get("stored_response"));
+        return extractTransactionId(receiptId, cmd.get("stored_response"));
       }
     } else {
       jdbcTemplate.update(
@@ -901,6 +901,9 @@ public class ReceiptCommandService {
     if (command.categoryId() == null) {
       throw new IllegalArgumentException("Category ID is required");
     }
+    if (command.currency() == null || command.currency().isBlank()) {
+      throw new IllegalArgumentException("Currency is required");
+    }
 
     // Step 5b: Validate account ownership and currency compatibility
     List<Map<String, Object>> accountRows =
@@ -912,7 +915,7 @@ public class ReceiptCommandService {
       throw new NotFoundException("Account not found: " + command.accountId());
     }
     String accountCurrency = (String) accountRows.get(0).get("currency");
-    String snapshotCurrency = command.currency() != null ? command.currency() : "JPY";
+    String snapshotCurrency = command.currency().trim().toUpperCase(Locale.ROOT);
     if (!accountCurrency.equalsIgnoreCase(snapshotCurrency)) {
       throw new IllegalArgumentException(
           String.format(
@@ -955,16 +958,15 @@ public class ReceiptCommandService {
     receiptRepo.flush();
 
     // Step 7: Record receipt_postings
-    String snapshotJson =
-        String.format(
-            "{\"merchant\":\"%s\",\"totalAmount\":\"%s\",\"currency\":\"%s\",\"receiptDate\":\"%s\",\"accountId\":\"%s\",\"categoryId\":\"%s\",\"note\":\"%s\"}",
-            command.merchant() != null ? command.merchant().replace("\"", "\\\"") : "",
-            command.totalAmount().toPlainString(),
-            command.currency() != null ? command.currency() : "JPY",
-            command.receiptDate(),
-            command.accountId(),
-            command.categoryId(),
-            command.note() != null ? command.note().replace("\"", "\\\"") : "");
+    Map<String, Object> snapshotMap = new LinkedHashMap<>();
+    snapshotMap.put("merchant", command.merchant() != null ? command.merchant() : "");
+    snapshotMap.put("totalAmount", command.totalAmount().toPlainString());
+    snapshotMap.put("currency", snapshotCurrency);
+    snapshotMap.put("receiptDate", command.receiptDate().toString());
+    snapshotMap.put("accountId", command.accountId().toString());
+    snapshotMap.put("categoryId", command.categoryId().toString());
+    snapshotMap.put("note", command.note() != null ? command.note() : "");
+    String snapshotJson = jsonCodec.write(snapshotMap);
 
     try {
       jdbcTemplate.update(
@@ -990,6 +992,7 @@ public class ReceiptCommandService {
         """
         UPDATE receipt_drafts
         SET status = 'CONFIRMED',
+            version = version + 1,
             merchant_name = ?,
             transaction_date = ?,
             currency = ?,
@@ -1002,7 +1005,7 @@ public class ReceiptCommandService {
         """,
         command.merchant(),
         command.receiptDate(),
-        command.currency() != null ? command.currency() : "JPY",
+        snapshotCurrency,
         command.totalAmount(),
         command.accountId(),
         command.categoryId(),
@@ -1010,7 +1013,10 @@ public class ReceiptCommandService {
         receiptId);
 
     // Step 9: Update receipt_commands with SUCCEEDED status
-    String responseJson = String.format("{\"transactionId\":\"%s\"}", transactionId);
+    Map<String, Object> responseMap = new LinkedHashMap<>();
+    responseMap.put("receiptId", receiptId.toString());
+    responseMap.put("transactionId", transactionId.toString());
+    String responseJson = jsonCodec.write(responseMap);
     jdbcTemplate.update(
         """
         UPDATE receipt_commands
@@ -1025,10 +1031,12 @@ public class ReceiptCommandService {
 
     // Step 10: Append monotonic outbox event
     long sequence = cursorService.allocateNextSequence(ownerId);
-    String eventPayload =
-        String.format(
-            "{\"receiptId\":\"%s\",\"state\":\"POSTED\",\"transactionId\":\"%s\",\"sequence\":%d}",
-            receiptId, transactionId, sequence);
+    Map<String, Object> eventMap = new LinkedHashMap<>();
+    eventMap.put("receiptId", receiptId.toString());
+    eventMap.put("state", "POSTED");
+    eventMap.put("transactionId", transactionId.toString());
+    eventMap.put("sequence", sequence);
+    String eventPayload = jsonCodec.write(eventMap);
     ReceiptEvent event =
         new ReceiptEvent(
             UUID.randomUUID(),
@@ -1060,31 +1068,44 @@ public class ReceiptCommandService {
       long expectedVersion,
       UpdateDraftPatchCommand patch,
       String idempotencyKey) {
-    // Step 1: Verify receipt existence, ownership, and editable state
-    Receipt receipt =
-        receiptRepo
-            .findById(receiptId)
-            .orElseThrow(() -> new NotFoundException("Receipt not found: " + receiptId));
-    if (!receipt.getOwnerId().equals(ownerId)) {
-      throw new NotFoundException("Receipt not found: " + receiptId);
+    // Step 1: Acquire pessimistic row locks in uniform order (receipts -> receipt_drafts)
+    String lockSql =
+        """
+        SELECT r.id, r.owner_id, r.state, r.version,
+               d.id AS draft_id, d.version AS draft_version
+        FROM receipts r
+        JOIN receipt_drafts d ON r.id = d.receipt_id
+        WHERE r.id = ?
+        FOR UPDATE OF r, d
+        """;
+    List<Map<String, Object>> lockedRows = jdbcTemplate.queryForList(lockSql, receiptId);
+    if (lockedRows.isEmpty()) {
+      throw new NotFoundException("Receipt or review draft not found: " + receiptId);
     }
-    if (receipt.getState() == ReceiptState.POSTED || receipt.getState() == ReceiptState.CANCELLED) {
-      throw new ReceiptConflictException(
-          "Cannot patch draft for receipt in state: " + receipt.getState());
+    Map<String, Object> lockedRow = lockedRows.get(0);
+    UUID actualOwnerId = (UUID) lockedRow.get("owner_id");
+    if (!ownerId.equals(actualOwnerId)) {
+      throw new NotFoundException("Receipt or review draft not found: " + receiptId);
+    }
+    String stateStr = (String) lockedRow.get("state");
+    if ("POSTED".equals(stateStr) || "CANCELLED".equals(stateStr)) {
+      throw new ReceiptConflictException("Cannot patch draft for receipt in state: " + stateStr);
     }
 
     // Step 2: Fetch and verify draft version for optimistic concurrency
-    ReceiptDraft draft =
-        redesignedDraftRepo
-            .findByReceiptId(receiptId)
-            .orElseThrow(() -> new NotFoundException("Draft not found for receipt: " + receiptId));
-
-    if (draft.getVersion() != null && draft.getVersion() != expectedVersion) {
+    long draftVersion = ((Number) lockedRow.get("draft_version")).longValue();
+    if (draftVersion != expectedVersion) {
       throw new ReceiptConflictException(
           String.format(
               "Draft version conflict for receipt %s: expected %d but found %d",
-              receiptId, expectedVersion, draft.getVersion()));
+              receiptId, expectedVersion, draftVersion));
     }
+
+    UUID draftId = (UUID) lockedRow.get("draft_id");
+    ReceiptDraft draft =
+        redesignedDraftRepo
+            .findById(draftId)
+            .orElseThrow(() -> new NotFoundException("Draft not found for receipt: " + receiptId));
 
     // Step 3: Apply patched fields (supporting explicit nulls when providedFields is present)
     if (patch.providedFields() != null) {
@@ -1177,10 +1198,12 @@ public class ReceiptCommandService {
             });
 
     long sequence = cursorService.allocateNextSequence(ownerId);
-    String payload =
-        String.format(
-            "{\"receiptId\":\"%s\",\"draftId\":\"%s\",\"version\":%d,\"sequence\":%d}",
-            receiptId, draft.getId(), expectedVersion + 1, sequence);
+    Map<String, Object> payloadMap = new LinkedHashMap<>();
+    payloadMap.put("receiptId", receiptId.toString());
+    payloadMap.put("draftId", draft.getId().toString());
+    payloadMap.put("version", expectedVersion + 1);
+    payloadMap.put("sequence", sequence);
+    String payload = jsonCodec.write(payloadMap);
     ReceiptEvent event =
         new ReceiptEvent(
             UUID.randomUUID(),
@@ -1200,7 +1223,7 @@ public class ReceiptCommandService {
    *
    * @param receiptId unique receipt identifier
    * @param ownerId owner UUID
-   * @return cancelled receipt
+   * @return cancelled receipt entity
    */
   @Transactional
   public Receipt cancelReceipt(UUID receiptId, UUID ownerId) {
@@ -1212,8 +1235,9 @@ public class ReceiptCommandService {
       throw new NotFoundException("Receipt not found: " + receiptId);
     }
     if (receipt.getState() == ReceiptState.POSTED) {
-      throw new ReceiptConflictException("Cannot cancel an already POSTED receipt");
+      throw new ReceiptConflictException("Cannot cancel a receipt that is already posted");
     }
+
     receipt.setState(ReceiptState.CANCELLED);
     receipt.setUpdatedAt(OffsetDateTime.now());
     Receipt saved = receiptRepo.save(receipt);
@@ -1236,15 +1260,16 @@ public class ReceiptCommandService {
     return saved;
   }
 
-  private String computeRequestHash(ReceiptConfirmCommand command) {
+  private String computeRequestHash(UUID receiptId, ReceiptConfirmCommand command) {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       String input =
           String.format(
-              "%s|%s|%s|%s|%s|%s|%s",
-              command.merchant(),
+              "CONFIRM_RECEIPT|%s|%s|%s|%s|%s|%s|%s|%s",
+              receiptId,
+              command.merchant() != null ? command.merchant() : "",
               command.receiptDate(),
-              command.currency(),
+              command.currency() != null ? command.currency().trim().toUpperCase(Locale.ROOT) : "",
               command.totalAmount() != null ? command.totalAmount().toPlainString() : "",
               command.accountId(),
               command.categoryId(),
@@ -1256,7 +1281,7 @@ public class ReceiptCommandService {
     }
   }
 
-  private UUID extractTransactionId(Object storedResponse) {
+  private UUID extractTransactionId(UUID receiptId, Object storedResponse) {
     if (storedResponse == null) {
       return null;
     }
@@ -1264,6 +1289,11 @@ public class ReceiptCommandService {
     Map<String, Object> map =
         jsonCodec.read(json, new TypeReference<Map<String, Object>>() {}, null);
     if (map != null && map.get("transactionId") != null) {
+      Object storedReceiptId = map.get("receiptId");
+      if (storedReceiptId != null && !receiptId.toString().equals(storedReceiptId.toString())) {
+        throw new IdempotencyConflictException(
+            "Idempotency key was used for a different receipt: " + storedReceiptId);
+      }
       return UUID.fromString(map.get("transactionId").toString());
     }
     throw new IllegalStateException(

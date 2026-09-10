@@ -14,8 +14,33 @@ import type {
 export function fetchReceiptCapabilities(): Promise<ReceiptCapabilities> {
   return bffRequest("/receipts/capabilities");
 }
-export async function fetchReceipts(filter: ReceiptFilter = "REVIEW_READY"): Promise<ReceiptSummary[]> {
-  const query = filter === "ALL" ? "" : `?filter=${encodeURIComponent(filter)}`;
+export interface ReceiptPageResponse {
+  items: ReceiptSummary[];
+  nextCursor: string | null;
+  statusCounts?: Record<string, number>;
+}
+
+export type ReceiptListResult = ReceiptSummary[] & {
+  nextCursor?: string | null;
+  statusCounts?: Record<string, number>;
+};
+
+export async function fetchReceipts(
+  filter: ReceiptFilter = "REVIEW_READY",
+  cursor?: string | null,
+  limit?: number,
+): Promise<ReceiptListResult> {
+  const params = new URLSearchParams();
+  if (filter && filter !== "ALL") {
+    params.set("filter", filter);
+  }
+  if (cursor) {
+    params.set("cursor", cursor);
+  }
+  if (limit) {
+    params.set("limit", String(limit));
+  }
+  const query = params.toString() ? `?${params.toString()}` : "";
   const res = await bffRequest<any>(`/receipts${query}`);
   const list = Array.isArray(res) ? res : res && Array.isArray(res.items) ? res.items : [];
   const mapped: any = list.map((item: any) => {

@@ -19,6 +19,7 @@ import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptAssetRepository;
 import kakeibo.contexts.receipt.application.ReceiptDraftRepository;
 import kakeibo.contexts.receipt.application.ReceiptJobProcessor;
+import kakeibo.contexts.receipt.application.ReceiptJsonCodec;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker;
 import kakeibo.contexts.receipt.application.ReceiptRepository;
 import kakeibo.contexts.receipt.application.ReceiptRunExecutionService;
@@ -78,7 +79,8 @@ class ReceiptOcrJobConsumerTest {
     JpaReceiptDraftItemRepository.class,
     JpaReceiptExtractionRepository.class,
     JpaReceiptEvidenceRepository.class,
-    JpaReceiptEventRepository.class
+    JpaReceiptEventRepository.class,
+    ReceiptJsonCodec.class
   })
   static class TestConfig {
     @Bean

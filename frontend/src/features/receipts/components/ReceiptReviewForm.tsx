@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useImperativeHandle, forwardRef } from "react";
 import type { ReceiptDraft, ReceiptSnapshot, ReceiptDraftItem } from "../model";
 import { useReceiptAutosave, AutosaveStatus } from "../hooks/useReceiptAutosave";
 
@@ -28,115 +28,235 @@ export interface ReceiptReviewFormProps {
   activeField?: string | null;
 }
 
-export function ReceiptReviewForm({
-  draft,
-  accounts,
-  categories,
-  onSaveDraft,
-  onConfirm,
-  onDefer,
-  onFocusField,
-  activeField,
-}: ReceiptReviewFormProps) {
-  const [merchantName, setMerchantName] = useState(draft.merchantName || "");
-  const [transactionDate, setTransactionDate] = useState(draft.transactionDate || "");
-  const [currency, setCurrency] = useState(draft.currency || "");
-  const [totalAmount, setTotalAmount] = useState(draft.totalAmount || "");
-  const [accountId, setAccountId] = useState(draft.accountId || "");
-  const [categoryId, setCategoryId] = useState(draft.categoryId || "");
-  const [note, setNote] = useState(draft.note || "");
-  const [items, setItems] = useState<ReceiptDraftItem[]>(draft.items || []);
-  const [showItems, setShowItems] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [confirmError, setConfirmError] = useState<string | null>(null);
-  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+export interface ReceiptReviewFormHandle {
+  safeLeave: () => Promise<boolean>;
+  isDirty: () => boolean;
+}
 
-  // Suggested recent account only if it matches currency
-  const recentAccount = accounts.find((a) => a.isRecent && (!currency || a.currency === currency));
+export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptReviewFormProps>(
+  function ReceiptReviewForm(
+    {
+      draft,
+      accounts,
+      categories,
+      onSaveDraft,
+      onConfirm,
+      onDefer,
+      onFocusField,
+      activeField,
+    },
+    ref,
+  ) {
+    const [merchantName, setMerchantName] = useState(draft.merchantName || "");
+    const [transactionDate, setTransactionDate] = useState(draft.transactionDate || "");
+    const [currency, setCurrency] = useState(draft.currency || "");
+    const [totalAmount, setTotalAmount] = useState(draft.totalAmount || "");
+    const [accountId, setAccountId] = useState(draft.accountId || "");
+    const [categoryId, setCategoryId] = useState(draft.categoryId || "");
+    const [note, setNote] = useState(draft.note || "");
+    const [items, setItems] = useState<ReceiptDraftItem[]>(draft.items || []);
+    const [showItems, setShowItems] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [confirmError, setConfirmError] = useState<string | null>(null);
+    const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
-  useEffect(() => {
-    if (!accountId && recentAccount) {
-      setAccountId(recentAccount.id);
-    }
-  }, [accountId, recentAccount]);
+    const isDirtyRef = useRef(false);
+    const baseVersionRef = useRef(draft.version);
+    const [remoteConflictDraft, setRemoteConflictDraft] = useState<ReceiptDraft | null>(null);
 
-  const { status, errorMessage, scheduleSave, flush, version } = useReceiptAutosave({
-    receiptId: draft.receiptId,
-    initialVersion: draft.version,
-    onSave: onSaveDraft,
-  });
+    // Suggested recent account only if it matches currency
+    const recentAccount = accounts.find((a) => a.isRecent && (!currency || a.currency === currency));
 
-  const handleFieldChange = (field: keyof ReceiptSnapshot, value: any) => {
-    if (confirmError) setConfirmError(null);
-    if (showDiscardConfirm) setShowDiscardConfirm(false);
+    useEffect(() => {
+      if (!accountId && recentAccount) {
+        setAccountId(recentAccount.id);
+      }
+    }, [accountId, recentAccount]);
 
-    if (field === "merchantName") setMerchantName(value);
-    if (field === "transactionDate") setTransactionDate(value);
-    if (field === "currency") setCurrency(value);
-    if (field === "totalAmount") setTotalAmount(value);
-    if (field === "accountId") setAccountId(value);
-    if (field === "categoryId") setCategoryId(value);
-    if (field === "note") setNote(value);
+    const { status, errorMessage, scheduleSave, flush, version, resetVersion } = useReceiptAutosave({
+      receiptId: draft.receiptId,
+      initialVersion: draft.version,
+      onSave: onSaveDraft,
+    });
 
-    scheduleSave({ [field]: value });
-  };
-
-  const handleConfirmClick = async () => {
-    try {
-      setIsSubmitting(true);
-      setConfirmError(null);
-      setShowDiscardConfirm(false);
-
-      if (!currency || !currency.trim()) {
-        setConfirmError("Vui lòng chọn loại tiền tệ");
+    // Synchronize base snapshot and version safely when draft prop changes from server (H01)
+    useEffect(() => {
+      if (draft.version <= baseVersionRef.current) {
         return;
       }
 
-      // Wait for any pending autosave to complete and get the updated version
-      const { version: latestVersion } = await flush();
+      const isCurrentlyDirty = isDirtyRef.current || status === "DIRTY" || status === "SAVING";
 
-      const snapshot: ReceiptSnapshot = {
-        merchantName: merchantName.trim() || null,
-        transactionDate: transactionDate.trim() || null,
-        currency: currency.trim() || null,
-        totalAmount: totalAmount.trim() || null,
-        accountId: accountId.trim() || null,
-        categoryId: categoryId.trim() || null,
-        note: note.trim() || null,
-        items,
+      if (!isCurrentlyDirty) {
+        // Clean form: synchronously update both fields and base version to maintain snapshot alignment
+        setMerchantName(draft.merchantName || "");
+        setTransactionDate(draft.transactionDate || "");
+        setCurrency(draft.currency || "");
+        setTotalAmount(draft.totalAmount || "");
+        setAccountId(draft.accountId || "");
+        setCategoryId(draft.categoryId || "");
+        setNote(draft.note || "");
+        setItems(draft.items || []);
+        baseVersionRef.current = draft.version;
+        resetVersion(draft.version);
+        setRemoteConflictDraft(null);
+      } else {
+        // Dirty form: retain local edits and prompt user for reconciliation instead of overriding or silently bumping version
+        setRemoteConflictDraft(draft);
+      }
+    }, [draft, status, resetVersion]);
+
+    // Protect against accidental window closing/reload when unsaved edits exist (H02)
+    useEffect(() => {
+      const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+        if (isDirtyRef.current || status === "DIRTY" || status === "SAVING") {
+          e.preventDefault();
+          e.returnValue = "";
+        }
       };
+      window.addEventListener("beforeunload", handleBeforeUnload);
+      return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+    }, [status]);
 
-      await onConfirm(snapshot, latestVersion ?? version);
-    } catch (err: any) {
-      setConfirmError(err?.message || "Không thể xác nhận giao dịch");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+    const handleAcceptRemote = () => {
+      if (!remoteConflictDraft) return;
+      setMerchantName(remoteConflictDraft.merchantName || "");
+      setTransactionDate(remoteConflictDraft.transactionDate || "");
+      setCurrency(remoteConflictDraft.currency || "");
+      setTotalAmount(remoteConflictDraft.totalAmount || "");
+      setAccountId(remoteConflictDraft.accountId || "");
+      setCategoryId(remoteConflictDraft.categoryId || "");
+      setNote(remoteConflictDraft.note || "");
+      setItems(remoteConflictDraft.items || []);
+      baseVersionRef.current = remoteConflictDraft.version;
+      resetVersion(remoteConflictDraft.version);
+      isDirtyRef.current = false;
+      setRemoteConflictDraft(null);
+    };
 
-  const handleDeferClick = async () => {
-    try {
-      setIsSubmitting(true);
-      setConfirmError(null);
-      setShowDiscardConfirm(false);
+    const handleDismissRemote = () => {
+      setRemoteConflictDraft(null);
+    };
 
-      await flush();
+    const handleFieldChange = (field: keyof ReceiptSnapshot, value: any) => {
+      if (confirmError) setConfirmError(null);
+      if (showDiscardConfirm) setShowDiscardConfirm(false);
+      isDirtyRef.current = true;
+
+      if (field === "merchantName") {
+        setMerchantName(value);
+        scheduleSave({ merchantName: value });
+      } else if (field === "transactionDate") {
+        setTransactionDate(value);
+        scheduleSave({ transactionDate: value });
+      } else if (field === "currency") {
+        setCurrency(value);
+        scheduleSave({ currency: value });
+      } else if (field === "totalAmount") {
+        setTotalAmount(value);
+        const str = String(value).trim();
+        if (str === "") {
+          scheduleSave({ totalAmount: null });
+        } else if (!isNaN(Number(str)) && Number(str) >= 0) {
+          scheduleSave({ totalAmount: str });
+        }
+        // Incomplete decimal strings (e.g. "-") are held in local state without firing invalid values
+      } else if (field === "accountId") {
+        setAccountId(value);
+        scheduleSave({ accountId: value });
+      } else if (field === "categoryId") {
+        setCategoryId(value);
+        scheduleSave({ categoryId: value });
+      } else if (field === "note") {
+        setNote(value);
+        scheduleSave({ note: value });
+      }
+    };
+
+    const handleConfirmClick = async () => {
+      try {
+        setIsSubmitting(true);
+        setConfirmError(null);
+        setShowDiscardConfirm(false);
+
+        if (!currency || !currency.trim()) {
+          setConfirmError("Vui lòng chọn loại tiền tệ");
+          return;
+        }
+
+        // Wait for any pending autosave to complete and get the updated version
+        const { version: latestVersion } = await flush();
+
+        const snapshot: ReceiptSnapshot = {
+          merchantName: merchantName.trim() || null,
+          transactionDate: transactionDate.trim() || null,
+          currency: currency.trim() || null,
+          totalAmount: totalAmount.trim() || null,
+          accountId: accountId.trim() || null,
+          categoryId: categoryId.trim() || null,
+          note: note.trim() || null,
+          items,
+        };
+
+        await onConfirm(snapshot, latestVersion ?? version);
+        isDirtyRef.current = false;
+      } catch (err: any) {
+        setConfirmError(err?.message || "Không thể xác nhận giao dịch");
+      } finally {
+        setIsSubmitting(false);
+      }
+    };
+
+    const handleDeferClick = async () => {
+      try {
+        setIsSubmitting(true);
+        setConfirmError(null);
+        setShowDiscardConfirm(false);
+
+        await flush();
+        isDirtyRef.current = false;
+        onDefer?.();
+      } catch (err: any) {
+        setConfirmError(
+          `Không thể lưu bản nháp trước khi rời đi: ${err?.message || "Lỗi lưu"}. Bạn có thể thử lại hoặc chọn bỏ thay đổi.`,
+        );
+        setShowDiscardConfirm(true);
+      } finally {
+        setIsSubmitting(false);
+      }
+    };
+
+    const handleDiscardAndLeave = () => {
+      isDirtyRef.current = false;
       onDefer?.();
-    } catch (err: any) {
-      setConfirmError(
-        `Không thể lưu bản nháp trước khi rời đi: ${err?.message || "Lỗi lưu"}. Bạn có thể thử lại hoặc chọn bỏ thay đổi.`,
-      );
-      setShowDiscardConfirm(true);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+    };
 
-  const handleDiscardAndLeave = () => {
-    onDefer?.();
-  };
+    useImperativeHandle(ref, () => ({
+      safeLeave: async () => {
+        if (!isDirtyRef.current && status !== "DIRTY" && status !== "SAVING") {
+          return true;
+        }
+        try {
+          setIsSubmitting(true);
+          setConfirmError(null);
+          setShowDiscardConfirm(false);
+          await flush();
+          isDirtyRef.current = false;
+          return true;
+        } catch (err: any) {
+          setConfirmError(
+            `Không thể lưu bản nháp trước khi rời đi: ${err?.message || "Lỗi lưu"}. Bạn có thể thử lại hoặc chọn bỏ thay đổi.`,
+          );
+          setShowDiscardConfirm(true);
+          return false;
+        } finally {
+          setIsSubmitting(false);
+        }
+      },
+      isDirty: () => isDirtyRef.current || status === "DIRTY" || status === "SAVING",
+    }));
 
-  const getStatusBadge = (s: AutosaveStatus) => {
+    const getStatusBadge = (s: AutosaveStatus) => {
     switch (s) {
       case "SAVING":
         return <span className="text-xs text-[var(--color-text-muted)] animate-pulse">Đang lưu...</span>;
@@ -162,6 +282,33 @@ export function ReceiptReviewForm({
           {getStatusBadge(status)}
         </div>
       </div>
+
+      {remoteConflictDraft && (
+        <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 space-y-2">
+          <p className="font-semibold">
+            Hóa đơn đã được cập nhật ở nơi khác (phiên bản {remoteConflictDraft.version}).
+          </p>
+          <p>Dữ liệu trên máy chủ đã thay đổi. Bạn có muốn tải lại dữ liệu mới hay giữ chỉnh sửa hiện tại?</p>
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleAcceptRemote}
+              disabled={isSubmitting}
+              className="px-2.5 py-1 rounded bg-amber-600 text-white font-medium hover:bg-amber-700 transition-colors disabled:opacity-50"
+            >
+              Tải lại dữ liệu mới
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissRemote}
+              disabled={isSubmitting}
+              className="px-2.5 py-1 rounded border border-amber-300 text-amber-800 font-medium hover:bg-amber-500/20 transition-colors disabled:opacity-50"
+            >
+              Giữ chỉnh sửa của tôi
+            </button>
+          </div>
+        </div>
+      )}
 
       {errorMessage && (
         <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700">
@@ -420,4 +567,4 @@ export function ReceiptReviewForm({
       </div>
     </div>
   );
-}
+});

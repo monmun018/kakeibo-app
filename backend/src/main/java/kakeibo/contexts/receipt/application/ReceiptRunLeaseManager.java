@@ -35,16 +35,38 @@ public class ReceiptRunLeaseManager {
   }
 
   /**
-   * Atomically claims an unexpired or unassigned run lease for the currently active run of a
+   * Atomically claims an unexpired or unassigned run lease for the specified active run of a
    * processing receipt.
    *
    * @param receiptId unique receipt identifier
+   * @param expectedRunId optional expected run identifier, or null to match any active run
    * @param leaseToken unique lease token identifying the claimant worker instance
    * @return {@code true} if the lease was acquired; {@code false} otherwise
    */
   @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public boolean tryClaimRun(UUID receiptId, String leaseToken) {
+  public boolean tryClaimRun(UUID receiptId, UUID expectedRunId, String leaseToken) {
     // Step 1: Execute atomic conditional update claiming the active run
+    if (expectedRunId != null) {
+      String sql =
+          """
+          UPDATE receipt_runs
+          SET lease_token = ?,
+              lease_expires_at = NOW() + INTERVAL '90 seconds',
+              last_heartbeat_at = NOW(),
+              state = 'RUNNING'
+          WHERE id = (
+              SELECT active_run_id
+              FROM receipts
+              WHERE id = ? AND state = 'PROCESSING'
+          )
+          AND id = ?
+          AND state IN ('QUEUED', 'RUNNING')
+          AND (lease_expires_at IS NULL OR lease_expires_at < NOW())
+          """;
+      int updatedRows = jdbcTemplate.update(sql, leaseToken, receiptId, expectedRunId);
+      return updatedRows > 0;
+    }
+
     String sql =
         """
         UPDATE receipt_runs
@@ -62,6 +84,19 @@ public class ReceiptRunLeaseManager {
         """;
     int updatedRows = jdbcTemplate.update(sql, leaseToken, receiptId);
     return updatedRows > 0;
+  }
+
+  /**
+   * Atomically claims an unexpired or unassigned run lease for the currently active run of a
+   * processing receipt.
+   *
+   * @param receiptId unique receipt identifier
+   * @param leaseToken unique lease token identifying the claimant worker instance
+   * @return {@code true} if the lease was acquired; {@code false} otherwise
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public boolean tryClaimRun(UUID receiptId, String leaseToken) {
+    return tryClaimRun(receiptId, null, leaseToken);
   }
 
   /**
@@ -103,6 +138,37 @@ public class ReceiptRunLeaseManager {
           AND id = (SELECT active_run_id FROM receipts WHERE id = ? AND state = 'PROCESSING')
         """;
     int updatedRows = jdbcTemplate.update(sql, receiptId, leaseToken, receiptId);
+    return updatedRows > 0;
+  }
+
+  /**
+   * Selectively updates the execution stage of an active run under lease fence without altering
+   * lease expiration timestamps.
+   *
+   * @param receiptId unique receipt identifier
+   * @param runId active run identifier
+   * @param leaseToken active lease token
+   * @param stage target execution stage
+   * @return {@code true} if stage updated under valid lease; {@code false} if lease lost or
+   *     superseded
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public boolean updateRunStage(
+      UUID receiptId, UUID runId, String leaseToken, ReceiptRunStage stage) {
+    String sql =
+        """
+        UPDATE receipt_runs
+        SET stage = ?,
+            updated_at = NOW()
+        WHERE id = ?
+          AND receipt_id = ?
+          AND lease_token = ?
+          AND state = 'RUNNING'
+          AND lease_expires_at > NOW()
+          AND id = (SELECT active_run_id FROM receipts WHERE id = ? AND state = 'PROCESSING')
+        """;
+    int updatedRows =
+        jdbcTemplate.update(sql, stage.name(), runId, receiptId, leaseToken, receiptId);
     return updatedRows > 0;
   }
 

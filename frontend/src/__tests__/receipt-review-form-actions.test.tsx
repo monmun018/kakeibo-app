@@ -119,4 +119,121 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
     const submitBtn = screen.getByRole("button", { name: "Ghi chi tiêu và tiếp" });
     expect(submitBtn).toBeDisabled();
   });
+
+  it("clean form synchronizes both fields and version when receiving new draft from server (H01)", async () => {
+    const onConfirmMock = vi.fn();
+    const { rerender } = render(
+      <ReceiptReviewForm
+        draft={mockDraft} // v1, merchant "7-Eleven", total 1200
+        accounts={mockAccounts}
+        categories={mockCategories}
+        onSaveDraft={vi.fn()}
+        onConfirm={onConfirmMock}
+      />,
+    );
+
+    const updatedDraft: ReceiptDraft = {
+      ...mockDraft,
+      version: 2,
+      merchantName: "Lawson Station",
+      totalAmount: "3000",
+    };
+
+    // Server sends updated draft
+    rerender(
+      <ReceiptReviewForm
+        draft={updatedDraft}
+        accounts={mockAccounts}
+        categories={mockCategories}
+        onSaveDraft={vi.fn()}
+        onConfirm={onConfirmMock}
+      />,
+    );
+
+    // Clean form must show new values and confirm with version 2
+    expect(screen.getByDisplayValue("Lawson Station")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("3000")).toBeInTheDocument();
+
+    const submitBtn = screen.getByRole("button", { name: "Ghi chi tiêu và tiếp" });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(onConfirmMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          merchantName: "Lawson Station",
+          totalAmount: "3000",
+        }),
+        2,
+      );
+    });
+  });
+
+  it("dirty form retains local edits and shows conflict banner without bumping version silently (H01)", async () => {
+    const onConfirmMock = vi.fn();
+    const { rerender } = render(
+      <ReceiptReviewForm
+        draft={mockDraft} // v1, total 1200
+        accounts={mockAccounts}
+        categories={mockCategories}
+        onSaveDraft={vi.fn().mockResolvedValue({ version: 2 })}
+        onConfirm={onConfirmMock}
+      />,
+    );
+
+    // User edits merchant name
+    const merchantInput = screen.getByPlaceholderText("Tên cửa hàng hoặc nhà cung cấp");
+    fireEvent.change(merchantInput, { target: { value: "My Custom Store" } });
+
+    // While dirty, server sends updated draft v2
+    const serverDraft: ReceiptDraft = {
+      ...mockDraft,
+      version: 2,
+      merchantName: "Remote Server Name",
+      totalAmount: "5000",
+    };
+
+    rerender(
+      <ReceiptReviewForm
+        draft={serverDraft}
+        accounts={mockAccounts}
+        categories={mockCategories}
+        onSaveDraft={vi.fn().mockResolvedValue({ version: 2 })}
+        onConfirm={onConfirmMock}
+      />,
+    );
+
+    // Local edit MUST NOT be silently overwritten
+    expect(screen.getByDisplayValue("My Custom Store")).toBeInTheDocument();
+    // Conflict banner and reload button must appear
+    expect(screen.getByRole("button", { name: "Tải lại dữ liệu mới" })).toBeInTheDocument();
+  });
+
+  it("prevents scheduling invalid decimal strings like '-' to backend (H03)", async () => {
+    const onSaveDraftMock = vi.fn().mockResolvedValue({ version: 2 });
+    render(
+      <ReceiptReviewForm
+        draft={mockDraft}
+        accounts={mockAccounts}
+        categories={mockCategories}
+        onSaveDraft={onSaveDraftMock}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    const totalInput = screen.getByPlaceholderText("0");
+    // User types incomplete "-"
+    fireEvent.change(totalInput, { target: { value: "-" } });
+
+    // Value in input is updated for user typing experience
+    expect(totalInput).toHaveValue("-");
+
+    // Advance timers or wait
+    await new Promise((r) => setTimeout(r, 100));
+
+    // onSaveDraft should NOT have been called with "-"
+    expect(onSaveDraftMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ totalAmount: "-" }),
+      expect.any(Number),
+    );
+  });
 });

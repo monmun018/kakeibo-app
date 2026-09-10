@@ -23,11 +23,13 @@ export interface UploadStagingQueueProps {
   ) => Promise<void> | void;
   onUploadComplete?: (receiptId: string) => void;
   disabled?: boolean;
+  compact?: boolean;
 }
 
 export function UploadStagingQueue({
   onUploadStart,
   disabled = false,
+  compact = false,
 }: UploadStagingQueueProps) {
   const [items, setItems] = useState<StagedUploadItem[]>([]);
   const [sameReceipt, setSameReceipt] = useState(false);
@@ -66,6 +68,16 @@ export function UploadStagingQueue({
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const retryAllFailed = () => {
+    setItems((prev) =>
+      prev.map((i) =>
+        i.status === "failed"
+          ? { ...i, status: "staged", progressPercent: 0, errorMessage: undefined }
+          : i,
+      ),
+    );
+  };
+
   const handleStartUpload = async () => {
     const staged = items.filter((i) => i.status === "staged");
     if (staged.length === 0 || isSubmitting) return;
@@ -83,7 +95,8 @@ export function UploadStagingQueue({
       if (onUploadStart) {
         await onUploadStart(staged, sameReceipt, updateProgress);
       }
-      setItems((prev) => prev.filter((i) => i.status !== "uploading" && i.status !== "completed"));
+      // Preserve failed or uncompleted items, only remove completed items
+      setItems((prev) => prev.filter((i) => i.status !== "completed"));
     } catch (err: any) {
       setItems((prev) =>
         prev.map((i) =>
@@ -98,7 +111,74 @@ export function UploadStagingQueue({
   };
 
   const stagedCount = items.filter((i) => i.status === "staged").length;
+  const failedCount = items.filter((i) => i.status === "failed").length;
   const activeCount = items.filter((i) => i.status === "uploading").length;
+
+  if (compact && items.length === 0) {
+    return (
+      <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-4 py-3 shadow-sm">
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*,application/pdf"
+          onChange={handleFileChange}
+          className="hidden"
+          disabled={disabled}
+        />
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Kéo thả hoặc nhấn để chọn tệp hóa đơn tải lên"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+          onClick={() => fileInputRef.current?.click()}
+          className={`flex items-center justify-between gap-4 p-2.5 rounded-lg border border-dashed transition-colors cursor-pointer ${
+            isDragging
+              ? "border-[var(--color-primary)] bg-[var(--color-surface-hover)]"
+              : "border-[var(--color-border-subtle)] hover:border-[var(--color-border-hover)] bg-[var(--color-surface-subtle)]"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-[var(--color-primary)]/10 text-[var(--color-primary)]">
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
+                />
+              </svg>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-[var(--color-text-primary)]">
+                Tải lên hóa đơn mới
+              </p>
+              <p className="text-xs text-[var(--color-text-muted)]">
+                Kéo thả hoặc nhấn để chọn ảnh/PDF (tối đa 10 MiB)
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="px-3 py-1.5 rounded-lg text-sm font-medium bg-[var(--color-primary)] text-[var(--color-primary-contrast)] hover:bg-[var(--color-primary-hover)] transition-colors min-h-[44px] shrink-0"
+          >
+            Chọn tệp
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4 shadow-sm">
@@ -168,6 +248,16 @@ export function UploadStagingQueue({
               <span>Cùng một hóa đơn (gộp nhiều trang/ảnh)</span>
             </label>
             <div className="flex items-center gap-2 w-full sm:w-auto">
+              {failedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={retryAllFailed}
+                  disabled={isSubmitting}
+                  className="px-3 py-1.5 rounded-lg text-sm text-[var(--color-primary)] hover:bg-[var(--color-surface-hover)] border border-[var(--color-primary)]/30 transition-colors min-h-[44px]"
+                >
+                  Thử lại lỗi ({failedCount})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setItems([])}

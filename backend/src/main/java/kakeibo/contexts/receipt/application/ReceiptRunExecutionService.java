@@ -88,7 +88,7 @@ public class ReceiptRunExecutionService {
   public void executeRun(UUID receiptId, UUID runId) {
     // Step 1: Acquire execution lease on the active receipt run
     String leaseToken = UUID.randomUUID().toString();
-    boolean claimed = leaseManager.tryClaimRun(receiptId, leaseToken);
+    boolean claimed = leaseManager.tryClaimRun(receiptId, runId, leaseToken);
     if (!claimed) {
       log.info(
           "Receipt run {} on receipt {} could not be claimed or is already executing",
@@ -127,9 +127,13 @@ public class ReceiptRunExecutionService {
             TimeUnit.SECONDS);
 
     try {
-      // Step 3: Load receipt asset files
-      run.setStage(ReceiptRunStage.OCR_INFERENCE);
-      runRepo.save(run);
+      // Step 3: Advance to OCR inference stage under lease fence
+      boolean stageUpdated =
+          leaseManager.updateRunStage(receiptId, runId, leaseToken, ReceiptRunStage.OCR_INFERENCE);
+      if (!stageUpdated) {
+        throw new RunLeaseFencedException(
+            "Lost lease before stage OCR_INFERENCE for run " + runId + " on receipt " + receiptId);
+      }
       leaseManager.heartbeat(receiptId, leaseToken);
 
       List<ReceiptAsset> assets = assetRepo.findByReceiptIdOrderByOrdinalAsc(receiptId);
@@ -142,9 +146,13 @@ public class ReceiptRunExecutionService {
       OcrProcessingResult ocrResult = ocr.process(files);
       leaseManager.heartbeat(receiptId, leaseToken);
 
-      // Step 5: Run structured text parsing outside database transaction
-      run.setStage(ReceiptRunStage.STRUCTURING);
-      runRepo.save(run);
+      // Step 5: Advance to structured text parsing stage under lease fence
+      stageUpdated =
+          leaseManager.updateRunStage(receiptId, runId, leaseToken, ReceiptRunStage.STRUCTURING);
+      if (!stageUpdated) {
+        throw new RunLeaseFencedException(
+            "Lost lease before stage STRUCTURING for run " + runId + " on receipt " + receiptId);
+      }
 
       ParsedReceiptResult parsed = null;
       if (parser != null && ocrResult != null && ocrResult.rawText() != null) {
