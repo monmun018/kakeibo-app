@@ -99,4 +99,24 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
     fireEvent.click(discardBtn);
     expect(onDeferMock).toHaveBeenCalledTimes(1);
   });
+
+  it("requires currency to be set before confirming (R10)", () => {
+    const draftWithoutCurrency: ReceiptDraft = {
+      ...mockDraft,
+      currency: null as any,
+    };
+
+    render(
+      <ReceiptReviewForm
+        draft={draftWithoutCurrency}
+        accounts={mockAccounts}
+        categories={mockCategories}
+        onSaveDraft={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    const submitBtn = screen.getByRole("button", { name: "Ghi chi tiêu và tiếp" });
+    expect(submitBtn).toBeDisabled();
+  });
 });

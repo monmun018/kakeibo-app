@@ -45,8 +45,8 @@ public class ReceiptDraftEntity implements Persistable<UUID> {
   @Column(name = "transaction_date")
   private LocalDate transactionDate;
 
-  @Column(name = "currency", nullable = false, length = 10)
-  private String currency = "JPY";
+  @Column(name = "currency", length = 10)
+  private String currency;
 
   @Column(name = "total_amount")
   private BigDecimal totalAmount;

@@ -87,6 +87,11 @@ export function ReceiptReviewForm({
       setConfirmError(null);
       setShowDiscardConfirm(false);
 
+      if (!currency || !currency.trim()) {
+        setConfirmError("Vui lòng chọn loại tiền tệ");
+        return;
+      }
+
       // Wait for any pending autosave to complete and get the updated version
       const { version: latestVersion } = await flush();
 
@@ -268,6 +273,7 @@ export function ReceiptReviewForm({
             onFocus={() => onFocusField?.("currency")}
             className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
           >
+            <option value="">-- Chọn tiền tệ --</option>
             <option value="JPY">JPY (¥)</option>
             <option value="VND">VND (₫)</option>
             <option value="USD">USD ($)</option>
@@ -406,7 +412,7 @@ export function ReceiptReviewForm({
         <button
           type="button"
           onClick={handleConfirmClick}
-          disabled={isSubmitting || !totalAmount || !transactionDate || !accountId}
+          disabled={isSubmitting || !totalAmount || !transactionDate || !accountId || !currency}
           className="px-5 py-2 rounded-lg text-sm font-semibold bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-[var(--color-primary-contrast)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors min-h-[44px]"
         >
           {isSubmitting ? "Đang ghi..." : "Ghi chi tiêu và tiếp"}

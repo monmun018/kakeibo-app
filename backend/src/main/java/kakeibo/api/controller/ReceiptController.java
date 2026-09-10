@@ -503,7 +503,9 @@ public class ReceiptController {
 
   private ReceiptListResponse toResponse(ReceiptQueryService.ListReceiptsResult result) {
     return new ReceiptListResponse(
-        result.items().stream().map(this::toResponse).toList(), result.nextCursor());
+        result.items().stream().map(this::toResponse).toList(),
+        result.nextCursor(),
+        result.statusCounts());
   }
 
   private ReceiptListItem toResponse(ReceiptListItemResult result) {
@@ -516,7 +518,10 @@ public class ReceiptController {
         result.currencyPreview(),
         result.previewUrl(),
         result.previewUrlExpiresAt(),
-        result.retryable());
+        result.retryable(),
+        result.transactionDate(),
+        result.fileName(),
+        result.confirmedTransactionId());
   }
 
   private ReceiptDetailResponse toResponse(ReceiptDetailResult result) {

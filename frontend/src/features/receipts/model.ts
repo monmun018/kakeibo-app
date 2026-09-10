@@ -8,11 +8,15 @@ export type ReceiptListItem = {
   previewUrl?: string | null;
   previewUrlExpiresAt?: string | null;
   retryable: boolean;
+  transactionDate?: string | null;
+  fileName?: string | null;
+  confirmedTransactionId?: string | null;
 };
 
 export type ReceiptListResponse = {
   items: ReceiptListItem[];
   nextCursor?: string | null;
+  statusCounts?: Record<string, number>;
 };
 
 export type ReceiptDetailResponse = {

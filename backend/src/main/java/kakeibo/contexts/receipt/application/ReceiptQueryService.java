@@ -81,7 +81,7 @@ public class ReceiptQueryService {
       rows = rows.subList(0, limit);
     }
 
-    // Step 5: Map items with short-lived preview URLs
+    // Step 5: Map items with short-lived preview URLs and asset metadata
     OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
     List<ReceiptListItemResult> items =
         rows.stream()
@@ -92,11 +92,31 @@ public class ReceiptQueryService {
                   ReceiptAsset primaryAsset = assets.isEmpty() ? null : assets.get(0);
                   PreviewResult preview =
                       buildPreview(receipt.getId(), query.userId(), primaryAsset, now);
-                  return resultMapper.toListItem(receipt, preview);
+                  UUID confirmedTxId = null;
+                  if (receipt.getState() == ReceiptState.POSTED) {
+                    confirmedTxId =
+                        receiptPostingRepository
+                            .findByReceiptId(receipt.getId())
+                            .map(ReceiptPosting::getTransactionId)
+                            .orElse(null);
+                  }
+                  String fileName = primaryAsset != null ? primaryAsset.getFileName() : null;
+                  return resultMapper.toListItem(receipt, preview, fileName, confirmedTxId);
                 })
             .toList();
 
-    return new ListReceiptsResult(items, nextCursor);
+    // Step 6: Query status counts across all categories for owner
+    java.util.Map<String, Long> statusCounts = new java.util.HashMap<>();
+    java.util.Map<ReceiptState, Long> domainCounts =
+        receiptRepository.countByStateForOwner(query.userId());
+    long totalCount = 0;
+    for (java.util.Map.Entry<ReceiptState, Long> entry : domainCounts.entrySet()) {
+      statusCounts.put(entry.getKey().name(), entry.getValue());
+      totalCount += entry.getValue();
+    }
+    statusCounts.put("ALL", totalCount);
+
+    return new ListReceiptsResult(items, nextCursor, statusCounts);
   }
 
   /** Loads an ownership-filtered receipt view from authoritative Receipt state. */
@@ -261,7 +281,14 @@ public class ReceiptQueryService {
   public record ListReceiptsQuery(UUID userId, String status, String cursor, Integer limit) {}
 
   /** Contains one receipt page and an opaque cursor when more history is available. */
-  public record ListReceiptsResult(List<ReceiptListItemResult> items, String nextCursor) {}
+  public record ListReceiptsResult(
+      List<ReceiptListItemResult> items,
+      String nextCursor,
+      java.util.Map<String, Long> statusCounts) {
+    public ListReceiptsResult(List<ReceiptListItemResult> items, String nextCursor) {
+      this(items, nextCursor, java.util.Map.of());
+    }
+  }
 
   /** Compact receipt history projection. */
   public record ReceiptListItemResult(
@@ -273,7 +300,35 @@ public class ReceiptQueryService {
       String currencyPreview,
       String previewUrl,
       OffsetDateTime previewUrlExpiresAt,
-      boolean retryable) {}
+      boolean retryable,
+      LocalDate transactionDate,
+      String fileName,
+      UUID confirmedTransactionId) {
+    public ReceiptListItemResult(
+        UUID receiptId,
+        OffsetDateTime uploadedAt,
+        String receiptStatus,
+        String merchantPreview,
+        BigDecimal totalPreview,
+        String currencyPreview,
+        String previewUrl,
+        OffsetDateTime previewUrlExpiresAt,
+        boolean retryable) {
+      this(
+          receiptId,
+          uploadedAt,
+          receiptStatus,
+          merchantPreview,
+          totalPreview,
+          currencyPreview,
+          previewUrl,
+          previewUrlExpiresAt,
+          retryable,
+          null,
+          null,
+          null);
+    }
+  }
 
   /** Identifies a receipt detail query constrained by its owner. */
   public record GetReceiptQuery(UUID userId, UUID receiptId) {}

@@ -31,7 +31,7 @@ class GeminiVlmAdapter(BaseDocumentAdapter):
             return DocumentExtractionResult(
                 merchant_name=None,
                 transaction_date=None,
-                currency="JPY",
+                currency=None,
                 total_amount=None,
                 items=[],
                 evidence=[],
@@ -97,7 +97,7 @@ class GeminiVlmAdapter(BaseDocumentAdapter):
             return DocumentExtractionResult(
                 merchant_name=data.get("merchantName"),
                 transaction_date=data.get("transactionDate"),
-                currency=data.get("currency", "JPY"),
+                currency=data.get("currency"),
                 total_amount=str(data.get("totalAmount")) if data.get("totalAmount") is not None else None,
                 items=line_items,
                 evidence=evidence_items,
@@ -109,7 +109,7 @@ class GeminiVlmAdapter(BaseDocumentAdapter):
             return DocumentExtractionResult(
                 merchant_name=None,
                 transaction_date=None,
-                currency="JPY",
+                currency=None,
                 total_amount=None,
                 items=[],
                 evidence=[],

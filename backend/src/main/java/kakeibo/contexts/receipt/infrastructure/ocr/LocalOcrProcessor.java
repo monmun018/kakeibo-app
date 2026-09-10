@@ -312,7 +312,7 @@ public class LocalOcrProcessor implements OcrProcessor {
     if (text.contains("VND") || text.contains("₫")) {
       return "VND";
     }
-    return "JPY";
+    return null;
   }
 
   /** Scores field completeness and warning severity without claiming model-level certainty. */

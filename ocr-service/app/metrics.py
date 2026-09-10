@@ -16,7 +16,7 @@ def compute_field_accuracy(
     """
     keys = fields if fields is not None else list(ground_truth.keys())
     if not keys:
-        return {"exact_match_ratio": 1.0, "matched_fields": 0, "total_fields": 0}
+        return {"exact_match_ratio": 0.0, "matched_fields": 0, "total_fields": 0}
 
     matched = 0
     total = 0
@@ -35,7 +35,7 @@ def compute_field_accuracy(
             matched += 1
         total += 1
 
-    ratio = matched / total if total > 0 else 1.0
+    ratio = matched / total if total > 0 else 0.0
     return {
         "exact_match_ratio": ratio,
         "matched_fields": matched,

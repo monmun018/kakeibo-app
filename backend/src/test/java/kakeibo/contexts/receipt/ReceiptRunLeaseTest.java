@@ -177,6 +177,68 @@ class ReceiptRunLeaseTest {
     assertThat(run.getFinishedAt()).isNotNull();
   }
 
+  @Test
+  @DisplayName("Valid run lease successfully fails run, receipt, and records event")
+  void validRunLeaseSuccessfullyFailsRunWithFencedTransition() {
+    UUID receiptId = prepareProcessingReceiptWithRun();
+    Receipt receiptBefore = receiptRepo.findById(receiptId).orElseThrow();
+    UUID runId = receiptBefore.getActiveRunId();
+    String token = UUID.randomUUID().toString();
+    boolean claimed = leaseManager.tryClaimRun(receiptId, token);
+    assertThat(claimed).isTrue();
+
+    boolean failed = worker.failRun(receiptId, token, runId, "OCR inference timeout");
+    assertThat(failed).isTrue();
+
+    Receipt receipt = receiptRepo.findById(receiptId).orElseThrow();
+    assertThat(receipt.getState()).isEqualTo(ReceiptState.FAILED);
+
+    ReceiptRun run = runRepo.findById(runId).orElseThrow();
+    assertThat(run.getState()).isEqualTo(ReceiptRunState.FAILED);
+    assertThat(run.getStage()).isEqualTo(ReceiptRunStage.FAILED);
+    assertThat(run.getErrorMessage()).isEqualTo("OCR inference timeout");
+  }
+
+  @Test
+  @DisplayName("Superseded run attempt cannot fail receipt when retry attempt is active")
+  void supersededRunCannotFailReceiptWhenRetried() {
+    UUID receiptId = prepareProcessingReceiptWithRun();
+    Receipt receiptBefore = receiptRepo.findById(receiptId).orElseThrow();
+    UUID run1Id = receiptBefore.getActiveRunId();
+    String staleToken = UUID.randomUUID().toString();
+    leaseManager.tryClaimRun(receiptId, staleToken);
+
+    // Supervisor supersedes with attempt 2
+    ReceiptRun retryRun = leaseManager.supersedeWithRetryAttempt(receiptId);
+
+    // Stale worker tries to fail receipt
+    boolean failed = worker.failRun(receiptId, staleToken, run1Id, "Worker 1 failed late");
+    assertThat(failed).isFalse();
+
+    // Receipt must still be PROCESSING under attempt 2
+    Receipt receipt = receiptRepo.findById(receiptId).orElseThrow();
+    assertThat(receipt.getState()).isEqualTo(ReceiptState.PROCESSING);
+    assertThat(receipt.getActiveRunId()).isEqualTo(retryRun.getId());
+  }
+
+  @Test
+  @DisplayName("Expired lease cannot fail receipt")
+  void expiredLeaseCannotFailReceipt() {
+    UUID receiptId = prepareProcessingReceiptWithRun();
+    Receipt receiptBefore = receiptRepo.findById(receiptId).orElseThrow();
+    UUID runId = receiptBefore.getActiveRunId();
+    String token = UUID.randomUUID().toString();
+    leaseManager.tryClaimRun(receiptId, token);
+
+    simulateLeaseExpiration(receiptId);
+
+    boolean failed = worker.failRun(receiptId, token, runId, "Worker lease expired");
+    assertThat(failed).isFalse();
+
+    Receipt receipt = receiptRepo.findById(receiptId).orElseThrow();
+    assertThat(receipt.getState()).isEqualTo(ReceiptState.PROCESSING);
+  }
+
   private void ensureUserExists(UUID ownerId) {
     jdbcTemplate.update(
         """

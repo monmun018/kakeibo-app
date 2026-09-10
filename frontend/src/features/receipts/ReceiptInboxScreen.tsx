@@ -20,6 +20,7 @@ import type { ReceiptFilter, ReceiptSummary, UploadAssetDeclaration } from "./mo
 import { ReceiptListItemCard } from "./components/ReceiptListItemCard";
 import { UploadStagingQueue, StagedUploadItem, ProgressUpdater } from "./components/UploadStagingQueue";
 import { useReceiptEventStream } from "./hooks/useReceiptEventStream";
+import { useReceiptRealtime } from "../../providers/ReceiptRealtimeProvider";
 
 export interface ReceiptInboxScreenProps {
   initialReceipts?: ReceiptSummary[] | any[];
@@ -89,6 +90,7 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
 
   const [activeTab, setActiveTab] = useState<TabKey>("REVIEW_READY");
   const [receipts, setReceipts] = useState<any[]>(initialReceipts ?? []);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number> | null>(null);
   const [loading, setLoading] = useState<boolean>(!initialReceipts);
   const [error, setError] = useState<string>("");
 
@@ -101,6 +103,9 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         const filterParam = (tab === "ALL" ? "ALL" : tab) as ReceiptFilter;
         const data = await fetchReceipts(filterParam);
         setReceipts(data);
+        if ((data as any).statusCounts) {
+          setStatusCounts((data as any).statusCounts);
+        }
       } catch (err: any) {
         setError(err?.message || "Không thể tải danh sách hóa đơn");
       } finally {
@@ -116,12 +121,30 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     }
   }, [activeTab, loadData, initialReceipts]);
 
-  const { isConnected } = useReceiptEventStream({
-    onNotify: (msg) => {
-      notification.showNotification(msg);
-      void loadData(activeTab);
-    },
-  });
+  const realtime = useReceiptRealtime();
+  const fallbackStream = useReceiptEventStream({ enabled: !realtime });
+  const streamSource = realtime || fallbackStream;
+  const isConnected = streamSource.isConnected;
+
+  useEffect(() => {
+    const unsubscribe = streamSource.subscribe((event) => {
+      if (
+        event.type === "receipt.review-ready" ||
+        event.type === "receipt.posted" ||
+        event.type === "receipt.failed" ||
+        event.type === "receipt.cancelled" ||
+        event.type === "stream.reset"
+      ) {
+        notification.showNotification(
+          event.type === "receipt.review-ready"
+            ? "Hóa đơn đã sẵn sàng để kiểm tra"
+            : `Hóa đơn cập nhật: ${event.type}`,
+        );
+        void loadData(activeTab);
+      }
+    });
+    return unsubscribe;
+  }, [streamSource, activeTab, loadData, notification]);
 
   const handleOpen = (id: string) => {
     if (onOpenReceipt) {
@@ -179,44 +202,67 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
           updateProgress(item.id, { progressPercent: 100, status: "completed" });
         }
       } else {
+        let successCount = 0;
+        let failCount = 0;
         for (const item of items) {
-          const sha256 = await computeSha256(item.file);
-          const declaration: UploadAssetDeclaration = {
-            fileName: item.file.name,
-            contentType: item.file.type || "image/jpeg",
-            sizeBytes: item.file.size,
-            sha256,
-          };
+          try {
+            const sha256 = await computeSha256(item.file);
+            const declaration: UploadAssetDeclaration = {
+              fileName: item.file.name,
+              contentType: item.file.type || "image/jpeg",
+              sizeBytes: item.file.size,
+              sha256,
+            };
 
-          const idempotencyKey = `upload-single-${Date.now()}-${item.id}`;
-          updateProgress(item.id, { progressPercent: 10, status: "uploading" });
-          const manifest = await createUploadManifest([declaration], idempotencyKey);
-          const intent = manifest.intents[0];
+            const idempotencyKey = `upload-single-${Date.now()}-${item.id}`;
+            updateProgress(item.id, {
+              progressPercent: 5,
+              status: "uploading",
+              loadedBytes: 0,
+              totalBytes: item.file.size,
+            });
+            const manifest = await createUploadManifest([declaration], idempotencyKey);
+            const intent = manifest.intents[0];
 
-          await uploadAssetBinary(
-            manifest.receiptId,
-            intent.intentId,
-            item.file,
-            (loaded, total) => {
-              const percent = Math.min(Math.round((loaded / total) * 90), 90);
-              updateProgress(item.id, {
-                progressPercent: percent,
-                loadedBytes: loaded,
-                totalBytes: total,
-              });
-            },
-          );
-          updateProgress(item.id, { progressPercent: 95 });
-          await completeUpload(manifest.receiptId, intent.intentId);
-          updateProgress(item.id, { progressPercent: 100, status: "completed" });
+            await uploadAssetBinary(
+              manifest.receiptId,
+              intent.intentId,
+              item.file,
+              (loaded, total) => {
+                const percent = Math.min(Math.round((loaded / total) * 95), 95);
+                updateProgress(item.id, {
+                  progressPercent: percent,
+                  loadedBytes: loaded,
+                  totalBytes: total,
+                });
+              },
+            );
+            updateProgress(item.id, {
+              progressPercent: 98,
+              loadedBytes: item.file.size,
+              totalBytes: item.file.size,
+            });
+            await completeUpload(manifest.receiptId, intent.intentId);
+            updateProgress(item.id, { progressPercent: 100, status: "completed" });
+            successCount++;
+          } catch (err: any) {
+            failCount++;
+            updateProgress(item.id, {
+              status: "failed",
+              errorMessage: err?.message || "Tải lên thất bại",
+            });
+          }
+        }
+        if (successCount > 0) {
+          notification.showSuccess(`Đã tải lên thành công ${successCount} hóa đơn.`);
+          void loadData(activeTab);
+        }
+        if (failCount > 0) {
+          notification.showError(`${failCount} file tải lên thất bại. Vui lòng thử lại.`);
         }
       }
-
-      notification.showSuccess("Đã tải lên hóa đơn thành công! Đang tiến hành đọc dữ liệu.");
-      void loadData(activeTab);
     } catch (err: any) {
       notification.showError(err?.message || "Không thể tải lên hóa đơn. Vui lòng thử lại.");
-      throw err;
     }
   };
 
@@ -249,6 +295,15 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
   }, [activeTab, receipts, loadData, initialReceipts, isConnected]);
 
   const tabCounts = useMemo(() => {
+    if (statusCounts) {
+      return {
+        REVIEW_READY: statusCounts["REVIEW_READY"] ?? 0,
+        PROCESSING: statusCounts["PROCESSING"] ?? 0,
+        POSTED: statusCounts["POSTED"] ?? 0,
+        FAILED: statusCounts["FAILED"] ?? 0,
+        ALL: statusCounts["ALL"] ?? receipts.length,
+      };
+    }
     const counts: Record<TabKey, number> = {
       REVIEW_READY: 0,
       PROCESSING: 0,
@@ -263,7 +318,7 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
       }
     });
     return counts;
-  }, [receipts]);
+  }, [receipts, statusCounts]);
 
   const breadcrumbLabels = useMemo(
     () => ({

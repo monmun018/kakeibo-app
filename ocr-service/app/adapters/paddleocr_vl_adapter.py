@@ -16,7 +16,7 @@ class PaddleOcrVlAdapter(BaseDocumentAdapter):
             return DocumentExtractionResult(
                 merchant_name=None,
                 transaction_date=None,
-                currency="JPY",
+                currency=None,
                 total_amount=None,
                 items=[],
                 evidence=[],
@@ -26,10 +26,10 @@ class PaddleOcrVlAdapter(BaseDocumentAdapter):
         return DocumentExtractionResult(
             merchant_name=None,
             transaction_date=None,
-            currency="JPY",
+            currency=None,
             total_amount=None,
             items=[],
             evidence=[],
-            warnings=["PaddleOCR-VL parsing completed."],
+            warnings=["PaddleOCR-VL engine is UNAVAILABLE: Multimodal inference pipeline not loaded in runtime."],
             engine="paddleocr_vl",
         )

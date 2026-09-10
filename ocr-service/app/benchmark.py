@@ -18,14 +18,17 @@ logger = logging.getLogger(__name__)
 def _get_adapter(engine: str):
     try:
         if engine == "ppocr":
-            from app.adapters.ppocr_adapter import PpOcrAdapter
-            return PpOcrAdapter()
+            from app.adapters.ppocr_adapter import PpocrAdapter
+            return PpocrAdapter()
         elif engine == "paddleocr_vl":
             from app.adapters.paddleocr_vl_adapter import PaddleOcrVlAdapter
             return PaddleOcrVlAdapter()
-        elif engine == "gemini_vlm":
+        elif engine in ("gemini_vlm", "gemini"):
             from app.adapters.gemini_vlm_adapter import GeminiVlmAdapter
-            return GeminiVlmAdapter()
+            return GeminiVlmAdapter(
+                api_key=os.getenv("RECEIPT_OCR_GEMINI_API_KEY"),
+                model_name=os.getenv("RECEIPT_OCR_MODEL_NAME", "gemini-2.5-flash"),
+            )
     except Exception as e:
         logger.warning(f"Failed to initialize adapter {engine}: {e}")
     return None
@@ -99,7 +102,7 @@ def run_benchmark(
                     "transaction_date": result.transaction_date,
                     "total_amount": float(result.total_amount) if result.total_amount else None,
                     "currency": result.currency,
-                    "raw_text": result.warnings[0] if result.warnings else "",
+                    "raw_text": result.raw_text or "",
                 }
             except Exception as e:
                 logger.warning(f"Inference failed for {image_file.name}: {e}")
@@ -136,7 +139,7 @@ def main():
     parser.add_argument("--dataset", required=True, help="Directory containing annotated sample receipts")
     parser.add_argument(
         "--engine",
-        choices=["ppocr", "paddleocr_vl", "gemini"],
+        choices=["ppocr", "paddleocr_vl", "gemini_vlm", "gemini"],
         default="ppocr",
         help="OCR / VLM engine to benchmark",
     )

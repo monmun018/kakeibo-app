@@ -31,6 +31,9 @@ public interface ReceiptRepository {
       UUID cursorId,
       int limit);
 
+  java.util.Map<kakeibo.contexts.receipt.domain.model.ReceiptState, Long> countByStateForOwner(
+      UUID ownerId);
+
   Receipt save(Receipt receipt);
 
   void flush();

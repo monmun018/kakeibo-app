@@ -51,4 +51,9 @@ public interface ReceiptJpaRepository extends JpaRepository<ReceiptEntity, UUID>
       @Param("cursorCreatedAt") java.time.OffsetDateTime cursorCreatedAt,
       @Param("cursorId") UUID cursorId,
       @Param("limit") int limit);
+
+  @Query(
+      value = "SELECT state, count(*) FROM receipts WHERE owner_id = :ownerId GROUP BY state",
+      nativeQuery = true)
+  List<Object[]> countByStateForOwner(@Param("ownerId") UUID ownerId);
 }

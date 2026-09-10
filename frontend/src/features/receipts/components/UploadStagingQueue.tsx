@@ -103,13 +103,22 @@ export function UploadStagingQueue({
   return (
     <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4 shadow-sm">
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="Kéo thả hoặc nhấn để chọn tệp hóa đơn tải lên"
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
         onDragOver={(e) => {
           e.preventDefault();
           setIsDragging(true);
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
-        className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors cursor-pointer ${
+        className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] ${
           isDragging
             ? "border-[var(--color-primary)] bg-[var(--color-surface-hover)]"
             : "border-[var(--color-border-subtle)] hover:border-[var(--color-border-hover)] bg-[var(--color-surface-subtle)]"
@@ -194,27 +203,58 @@ export function UploadStagingQueue({
                     </span>
                   </div>
                   {item.status === "uploading" && (
-                    <div className="w-full bg-[var(--color-surface)] rounded-full h-1.5 overflow-hidden border border-[var(--color-border-subtle)]">
-                      <div
-                        className="bg-[var(--color-primary)] h-1.5 rounded-full transition-all duration-300"
-                        style={{ width: `${item.progressPercent}%` }}
-                      />
+                    <div className="mt-1 space-y-1">
+                      <div className="flex items-center justify-between text-[11px] text-[var(--color-text-secondary)]">
+                        <span>
+                          {item.progressPercent >= 100
+                            ? "Đang hoàn tất lưu trữ..."
+                            : item.loadedBytes > 0 && item.totalBytes > 0
+                              ? `${(item.loadedBytes / 1024).toFixed(0)} / ${(item.totalBytes / 1024).toFixed(0)} KB`
+                              : "Đang tải lên..."}
+                        </span>
+                        <span className="font-medium">{item.progressPercent}%</span>
+                      </div>
+                      <div className="w-full bg-[var(--color-surface)] rounded-full h-1.5 overflow-hidden border border-[var(--color-border-subtle)]">
+                        <div
+                          className="bg-[var(--color-primary)] h-1.5 rounded-full transition-all duration-300"
+                          style={{ width: `${item.progressPercent}%` }}
+                        />
+                      </div>
                     </div>
                   )}
                   {item.status === "failed" && item.errorMessage && (
                     <p className="text-xs text-rose-600 mt-1">{item.errorMessage}</p>
                   )}
                 </div>
-                {(item.status === "staged" || item.status === "failed") && (
-                  <button
-                    type="button"
-                    onClick={() => removeItem(item.id)}
-                    className="text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] p-1 rounded min-w-[44px] min-h-[44px] flex items-center justify-center"
-                    aria-label="Xóa file"
-                  >
-                    ✕
-                  </button>
-                )}
+                <div className="flex items-center gap-1">
+                  {item.status === "failed" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setItems((prev) =>
+                          prev.map((i) =>
+                            i.id === item.id
+                              ? { ...i, status: "staged", progressPercent: 0, errorMessage: undefined }
+                              : i,
+                          ),
+                        );
+                      }}
+                      className="text-xs text-[var(--color-primary)] hover:underline font-medium p-1 min-h-[44px] min-w-[44px] flex items-center justify-center"
+                    >
+                      Thử lại
+                    </button>
+                  )}
+                  {(item.status === "staged" || item.status === "failed") && (
+                    <button
+                      type="button"
+                      onClick={() => removeItem(item.id)}
+                      className="text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] p-1 rounded min-w-[44px] min-h-[44px] flex items-center justify-center"
+                      aria-label="Xóa file"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

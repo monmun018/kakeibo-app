@@ -32,7 +32,7 @@ class DocumentPipeline:
         name = (engine_name or "ppocr").lower()
         if name in {"paddleocr_vl", "vl"}:
             return self._paddle_vl
-        if name in {"gemini", "vlm"}:
+        if name in {"gemini", "gemini_vlm", "vlm"}:
             return self._gemini
         return self._ppocr
 

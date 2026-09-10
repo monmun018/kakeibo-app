@@ -410,10 +410,9 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
 
     String currency = textOrNull(payload.get("currency"));
     if (currency == null || currency.isBlank()) {
-      currency = "JPY";
-      warnings.add(
-          new WarningResult(
-              "CURRENCY_DEFAULTED", "Currency was not provided by Gemini; defaulted to JPY"));
+      currency = null;
+    } else {
+      currency = currency.toUpperCase();
     }
 
     BigDecimal confidence = decimalOrNull(payload.get("confidenceScore"));
@@ -430,7 +429,7 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
         parsedJson,
         textOrNull(payload.get("merchantName")),
         localDateOrNull(payload.get("purchasedAt")),
-        currency.toUpperCase(),
+        currency,
         decimalOrNull(payload.get("subtotal")),
         decimalOrNull(payload.get("tax")),
         decimalOrNull(payload.get("total")),

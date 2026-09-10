@@ -53,6 +53,30 @@ public class JpaReceiptRepository implements ReceiptRepository {
   }
 
   @Override
+  public java.util.Map<kakeibo.contexts.receipt.domain.model.ReceiptState, Long>
+      countByStateForOwner(UUID ownerId) {
+    java.util.Map<kakeibo.contexts.receipt.domain.model.ReceiptState, Long> counts =
+        new java.util.HashMap<>();
+    for (kakeibo.contexts.receipt.domain.model.ReceiptState s :
+        kakeibo.contexts.receipt.domain.model.ReceiptState.values()) {
+      counts.put(s, 0L);
+    }
+    java.util.List<Object[]> rows = jpaRepository.countByStateForOwner(ownerId);
+    for (Object[] row : rows) {
+      if (row != null && row.length >= 2 && row[0] != null) {
+        try {
+          kakeibo.contexts.receipt.domain.model.ReceiptState state =
+              kakeibo.contexts.receipt.domain.model.ReceiptState.valueOf(row[0].toString());
+          long count = ((Number) row[1]).longValue();
+          counts.put(state, count);
+        } catch (IllegalArgumentException ignored) {
+        }
+      }
+    }
+    return counts;
+  }
+
+  @Override
   public Receipt save(Receipt receipt) {
     Optional<ReceiptEntity> existingOpt = jpaRepository.findById(receipt.getId());
     ReceiptEntity saved;

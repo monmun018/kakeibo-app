@@ -226,8 +226,7 @@ public class ReceiptOrchestrationWorker {
     draft.setExtractionId(extractionId);
     draft.setMerchantName(extraction != null ? extraction.merchantName() : null);
     draft.setTransactionDate(extraction != null ? extraction.transactionDate() : null);
-    draft.setCurrency(
-        extraction != null && extraction.currency() != null ? extraction.currency() : "JPY");
+    draft.setCurrency(extraction != null ? extraction.currency() : null);
     draft.setTotalAmount(extraction != null ? extraction.totalAmount() : null);
     draft.setStatus("ACTIVE");
     draft.setValidationWarnings("[]");
@@ -302,5 +301,104 @@ public class ReceiptOrchestrationWorker {
             "receipt.review-ready",
             payloadJson);
     eventRepo.save(event);
+  }
+
+  /**
+   * Atomically verifies lease fencing and transitions receipt and run to FAILED state. If the lease
+   * expired or the run has been superseded or cancelled, the failure transition is fenced and
+   * skipped so obsolete worker threads cannot corrupt newer state.
+   *
+   * @param receiptId unique receipt identifier
+   * @param leaseToken worker lease token
+   * @param runId processing run identifier that failed
+   * @param errorMessage descriptive failure reason
+   * @return {@code true} if the run and receipt were marked failed under valid lease; {@code false}
+   *     if fenced
+   */
+  @Transactional
+  public boolean failRun(UUID receiptId, String leaseToken, UUID runId, String errorMessage) {
+    // Step 1: Query and verify active run lease fence with row-level pessimistic write lock
+    String fenceSql =
+        """
+        SELECT r.id AS receipt_id, r.owner_id, r.state AS receipt_state, r.active_run_id, r.version AS receipt_version,
+               run.id AS run_id, run.state AS run_state, run.lease_token, run.lease_expires_at
+        FROM receipts r
+        JOIN receipt_runs run ON r.active_run_id = run.id
+        WHERE r.id = ?
+        FOR UPDATE OF r, run
+        """;
+    List<Map<String, Object>> rows = jdbcTemplate.queryForList(fenceSql, receiptId);
+    if (rows.isEmpty()) {
+      log.warn("Cannot fail run {}: receipt or active run not found for {}", runId, receiptId);
+      return false;
+    }
+
+    Map<String, Object> row = rows.get(0);
+    UUID activeRunId = (UUID) row.get("active_run_id");
+    String receiptState = (String) row.get("receipt_state");
+    String runState = (String) row.get("run_state");
+    String activeLeaseToken = (String) row.get("lease_token");
+    Object expiresObj = row.get("lease_expires_at");
+    OffsetDateTime leaseExpiresAt = null;
+    if (expiresObj instanceof OffsetDateTime odt) {
+      leaseExpiresAt = odt;
+    } else if (expiresObj instanceof Timestamp ts) {
+      leaseExpiresAt = ts.toInstant().atOffset(ZoneOffset.UTC);
+    }
+
+    OffsetDateTime now = OffsetDateTime.now();
+    boolean isFenced =
+        runId != null && !runId.equals(activeRunId)
+            || !"PROCESSING".equals(receiptState)
+            || !"RUNNING".equals(runState)
+            || activeLeaseToken == null
+            || !activeLeaseToken.equals(leaseToken)
+            || leaseExpiresAt == null
+            || !leaseExpiresAt.isAfter(now);
+
+    if (isFenced) {
+      log.warn(
+          "Fenced failure transition for run {} on receipt {}: lease expired or run superseded",
+          runId,
+          receiptId);
+      return false;
+    }
+
+    // Step 2: Mark active run as FAILED
+    ReceiptRun run = runRepo.findById(activeRunId).orElseThrow();
+    run.setState(ReceiptRunState.FAILED);
+    run.setStage(ReceiptRunStage.FAILED);
+    run.setErrorMessage(errorMessage);
+    run.setFinishedAt(now);
+    run.setUpdatedAt(now);
+    runRepo.save(run);
+
+    // Step 3: Mark receipt as FAILED
+    Receipt receipt = receiptRepo.findById(receiptId).orElseThrow();
+    receipt.setState(ReceiptState.FAILED);
+    receipt.setUpdatedAt(now);
+    receiptRepo.save(receipt);
+
+    // Step 4: Record monotonic outbox event receipt.failed
+    UUID ownerId = (UUID) row.get("owner_id");
+    long receiptVersion = ((Number) row.get("receipt_version")).longValue();
+    long sequence = cursorService.allocateNextSequence(ownerId);
+    String sanitizedError = errorMessage != null ? errorMessage.replace("\"", "\\\"") : "";
+    String payloadJson =
+        String.format(
+            "{\"receiptId\":\"%s\",\"state\":\"FAILED\",\"runId\":\"%s\",\"error\":\"%s\",\"sequence\":%d}",
+            receiptId, runId, sanitizedError, sequence);
+    ReceiptEvent event =
+        new ReceiptEvent(
+            UUID.randomUUID(),
+            ownerId,
+            sequence,
+            receiptId,
+            receiptVersion + 1,
+            "receipt.failed",
+            payloadJson);
+    eventRepo.save(event);
+
+    return true;
   }
 }

@@ -50,7 +50,7 @@ class PpocrAdapter(BaseDocumentAdapter):
         # Step 3: Heuristic field extraction from detected lines
         merchant_name: Optional[str] = None
         transaction_date: Optional[str] = None
-        currency: Optional[str] = "JPY"
+        currency: Optional[str] = None
         total_amount: Optional[str] = None
         evidence: List[EvidenceItem] = []
         items: List[ExtractedLineItem] = []
@@ -96,7 +96,7 @@ class PpocrAdapter(BaseDocumentAdapter):
                 )
 
             # Currency check
-            if "¥" in text or "円" in text:
+            if "¥" in text or "円" in text or "JPY" in text:
                 currency = "JPY"
             elif "₫" in text or "VND" in text:
                 currency = "VND"
@@ -137,3 +137,8 @@ class PpocrAdapter(BaseDocumentAdapter):
             raw_text=raw_text_combined,
             engine="ppocr",
         )
+
+
+# Backward-compatible alias
+PpOcrAdapter = PpocrAdapter
+

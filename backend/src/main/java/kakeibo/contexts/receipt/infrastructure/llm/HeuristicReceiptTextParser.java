@@ -180,7 +180,7 @@ public class HeuristicReceiptTextParser implements ReceiptTextParser {
     if (text.contains("VND") || text.contains("₫")) {
       return "VND";
     }
-    return "JPY";
+    return null;
   }
 
   /** Scores completeness conservatively and caps heuristic confidence below full certainty. */

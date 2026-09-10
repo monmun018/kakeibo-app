@@ -29,6 +29,8 @@ import type {
 import { canRetryReceipt, formatProcessingStage, formatReceiptStatus, statusBadgeClass } from "./status";
 import { ReceiptImageViewer } from "./components/ReceiptImageViewer";
 import { ReceiptReviewForm } from "./components/ReceiptReviewForm";
+import { useReceiptEventStream } from "./hooks/useReceiptEventStream";
+import { useReceiptRealtime } from "../../providers/ReceiptRealtimeProvider";
 
 export function ReceiptDetailScreen() {
   const router = useRouter();
@@ -89,6 +91,29 @@ export function ReceiptDetailScreen() {
       active = false;
     };
   }, [loadReceipt, loadReferences, receiptId, t]);
+
+  const realtime = useReceiptRealtime();
+  const fallbackStream = useReceiptEventStream({ enabled: !realtime });
+  const streamSource = realtime || fallbackStream;
+
+  useEffect(() => {
+    if (!receiptId) return;
+    const unsubscribe = streamSource.subscribe((event) => {
+      if (event.type === "stream.reset" || event.receiptId === receiptId) {
+        if (
+          event.type === "receipt.review-ready" ||
+          event.type === "receipt.posted" ||
+          event.type === "receipt.failed" ||
+          event.type === "receipt.cancelled" ||
+          event.type === "draft.updated" ||
+          event.type === "stream.reset"
+        ) {
+          void loadReceipt();
+        }
+      }
+    });
+    return unsubscribe;
+  }, [streamSource, receiptId, loadReceipt]);
 
   const reviewDraft: ReceiptDraft | null = useMemo(() => {
     if (!draft) return null;

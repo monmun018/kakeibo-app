@@ -20,7 +20,7 @@ public class ReceiptDraft {
   private Long version;
   private String merchantName;
   private LocalDate transactionDate;
-  private String currency = "JPY";
+  private String currency;
   private BigDecimal totalAmount;
   private UUID accountId;
   private UUID categoryId;

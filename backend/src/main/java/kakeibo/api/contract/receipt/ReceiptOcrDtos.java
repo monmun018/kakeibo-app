@@ -90,7 +90,12 @@ public class ReceiptOcrDtos {
   public record RetryReceiptResponse(
       UUID receiptId, String receiptStatus, String processingStage, UUID jobId, int attemptNo) {}
 
-  public record ReceiptListResponse(List<ReceiptListItem> items, String nextCursor) {}
+  public record ReceiptListResponse(
+      List<ReceiptListItem> items, String nextCursor, Map<String, Long> statusCounts) {
+    public ReceiptListResponse(List<ReceiptListItem> items, String nextCursor) {
+      this(items, nextCursor, Map.of());
+    }
+  }
 
   public record ReceiptListItem(
       UUID receiptId,
@@ -101,7 +106,35 @@ public class ReceiptOcrDtos {
       String currencyPreview,
       String previewUrl,
       OffsetDateTime previewUrlExpiresAt,
-      boolean retryable) {}
+      boolean retryable,
+      LocalDate transactionDate,
+      String fileName,
+      UUID confirmedTransactionId) {
+    public ReceiptListItem(
+        UUID receiptId,
+        OffsetDateTime uploadedAt,
+        String receiptStatus,
+        String merchantPreview,
+        BigDecimal totalPreview,
+        String currencyPreview,
+        String previewUrl,
+        OffsetDateTime previewUrlExpiresAt,
+        boolean retryable) {
+      this(
+          receiptId,
+          uploadedAt,
+          receiptStatus,
+          merchantPreview,
+          totalPreview,
+          currencyPreview,
+          previewUrl,
+          previewUrlExpiresAt,
+          retryable,
+          null,
+          null,
+          null);
+    }
+  }
 
   public record ReceiptDetailResponse(
       UUID receiptId,

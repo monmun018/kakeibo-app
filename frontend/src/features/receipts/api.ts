@@ -18,7 +18,7 @@ export async function fetchReceipts(filter: ReceiptFilter = "REVIEW_READY"): Pro
   const query = filter === "ALL" ? "" : `?filter=${encodeURIComponent(filter)}`;
   const res = await bffRequest<any>(`/receipts${query}`);
   const list = Array.isArray(res) ? res : res && Array.isArray(res.items) ? res.items : [];
-  return list.map((item: any) => {
+  const mapped: any = list.map((item: any) => {
     const rawPreview = item.previewUrl || item.thumbnailUrl || null;
     return {
       id: item.receiptId || item.id,
@@ -40,6 +40,13 @@ export async function fetchReceipts(filter: ReceiptFilter = "REVIEW_READY"): Pro
       updatedAt: item.uploadedAt || item.updatedAt || new Date().toISOString(),
     };
   });
+  if (res && res.statusCounts) {
+    mapped.statusCounts = res.statusCounts;
+  }
+  if (res && res.nextCursor) {
+    mapped.nextCursor = res.nextCursor;
+  }
+  return mapped;
 }
 export function fetchReceiptDetail(id: string): Promise<ReceiptDetail> {
   return bffRequest(`/receipts/${encodeURIComponent(id)}`);

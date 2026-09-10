@@ -43,6 +43,14 @@ public final class ReceiptResultMapper {
 
   /** Maps one domain receipt aggregate to its compact history projection. */
   public ReceiptListItemResult toListItem(Receipt receipt, PreviewResult preview) {
+    return toListItem(receipt, preview, null, null);
+  }
+
+  /**
+   * Maps one domain receipt aggregate and associated asset/posting metadata to history projection.
+   */
+  public ReceiptListItemResult toListItem(
+      Receipt receipt, PreviewResult preview, String fileName, UUID confirmedTransactionId) {
     return new ReceiptListItemResult(
         receipt.getId(),
         receipt.getCreatedAt(),
@@ -52,7 +60,10 @@ public final class ReceiptResultMapper {
         receipt.getCurrencySummary(),
         preview != null ? preview.url() : null,
         preview != null ? preview.expiresAt() : null,
-        receipt.getState() == ReceiptState.FAILED);
+        receipt.getState() == ReceiptState.FAILED,
+        receipt.getTransactionDateSummary(),
+        fileName,
+        confirmedTransactionId);
   }
 
   /** Maps domain receipt, asset, draft, and run state to authoritative receipt detail result. */

@@ -1,15 +1,20 @@
 package kakeibo.contexts.receipt.application;
 
+import jakarta.annotation.PreDestroy;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.EvidenceItem;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.ExtractedItem;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.ReceiptExtractionResult;
+import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.RunLeaseFencedException;
 import kakeibo.contexts.receipt.application.port.ReceiptOcrPort;
 import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.DraftItemResult;
 import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.OcrProcessingResult;
@@ -19,28 +24,30 @@ import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParsedRec
 import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunStage;
-import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
-import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
  * Executes document understanding and OCR pipelines for a claimed {@link ReceiptRun}, driving the
- * execution through leased worker stages and finalizing draft persistence.
+ * execution through leased worker stages and finalizing draft persistence under heartbeat and fence
+ * guards.
  */
 @Service
 public class ReceiptRunExecutionService {
 
   private static final Logger log = LoggerFactory.getLogger(ReceiptRunExecutionService.class);
+  private static final long HEARTBEAT_INITIAL_DELAY_SECONDS = 20;
+  private static final long HEARTBEAT_INTERVAL_SECONDS = 20;
+  private static final int HEARTBEAT_POOL_SIZE = 2;
 
-  private final ReceiptRepository receiptRepo;
   private final ReceiptRunRepository runRepo;
   private final ReceiptAssetRepository assetRepo;
   private final ReceiptRunLeaseManager leaseManager;
   private final ReceiptOrchestrationWorker orchestrationWorker;
   private final ReceiptOcrPort ocr;
   private final ReceiptTextParserPort parser;
+  private final ScheduledExecutorService heartbeatScheduler;
 
   public ReceiptRunExecutionService(
       ReceiptRepository receiptRepo,
@@ -50,13 +57,26 @@ public class ReceiptRunExecutionService {
       ReceiptOrchestrationWorker orchestrationWorker,
       ReceiptOcrPort ocr,
       ReceiptTextParserPort parser) {
-    this.receiptRepo = receiptRepo;
     this.runRepo = runRepo;
     this.assetRepo = assetRepo;
     this.leaseManager = leaseManager;
     this.orchestrationWorker = orchestrationWorker;
     this.ocr = ocr;
     this.parser = parser;
+    this.heartbeatScheduler =
+        Executors.newScheduledThreadPool(
+            HEARTBEAT_POOL_SIZE,
+            r -> {
+              Thread t = new Thread(r, "receipt-run-heartbeat");
+              t.setDaemon(true);
+              return t;
+            });
+  }
+
+  /** Shuts down the periodic heartbeat background scheduler gracefully. */
+  @PreDestroy
+  public void shutdownScheduler() {
+    heartbeatScheduler.shutdownNow();
   }
 
   /**
@@ -83,8 +103,31 @@ public class ReceiptRunExecutionService {
       return;
     }
 
+    // Step 2: Schedule periodic heartbeat to retain lease during lengthy OCR/LLM inference
+    ScheduledFuture<?> heartbeatFuture =
+        heartbeatScheduler.scheduleAtFixedRate(
+            () -> {
+              try {
+                boolean renewed = leaseManager.heartbeat(receiptId, leaseToken);
+                if (!renewed) {
+                  log.warn(
+                      "Heartbeat failed for receipt {} with lease token {}: lease expired or superseded",
+                      receiptId,
+                      leaseToken);
+                }
+              } catch (Exception e) {
+                log.warn(
+                    "Exception during periodic heartbeat for receipt {}: {}",
+                    receiptId,
+                    e.getMessage());
+              }
+            },
+            HEARTBEAT_INITIAL_DELAY_SECONDS,
+            HEARTBEAT_INTERVAL_SECONDS,
+            TimeUnit.SECONDS);
+
     try {
-      // Step 2: Load receipt asset files
+      // Step 3: Load receipt asset files
       run.setStage(ReceiptRunStage.OCR_INFERENCE);
       runRepo.save(run);
       leaseManager.heartbeat(receiptId, leaseToken);
@@ -95,11 +138,11 @@ public class ReceiptRunExecutionService {
               .map(a -> new StoredReceiptFile(a.getFileName(), a.getMimeType(), a.getObjectKey()))
               .toList();
 
-      // Step 3: Run OCR document understanding outside database transaction
+      // Step 4: Run OCR document understanding outside database transaction
       OcrProcessingResult ocrResult = ocr.process(files);
       leaseManager.heartbeat(receiptId, leaseToken);
 
-      // Step 4: Run structured text parsing outside database transaction
+      // Step 5: Run structured text parsing outside database transaction
       run.setStage(ReceiptRunStage.STRUCTURING);
       runRepo.save(run);
 
@@ -116,11 +159,17 @@ public class ReceiptRunExecutionService {
       }
       leaseManager.heartbeat(receiptId, leaseToken);
 
-      // Step 5: Build extraction result
+      // Step 6: Build extraction result
       ReceiptExtractionResult extraction = buildExtractionResult(ocrResult, parsed);
 
-      // Step 6: Finalize run under lease fence
+      // Step 7: Finalize run under lease fence
       orchestrationWorker.finalizeRun(receiptId, leaseToken, extraction);
+    } catch (RunLeaseFencedException ex) {
+      log.warn(
+          "Receipt run {} on receipt {} was fenced (lease expired or superseded): {}",
+          runId,
+          receiptId,
+          ex.getMessage());
     } catch (Exception ex) {
       log.error(
           "Failed to execute receipt run {} on receipt {}: {}",
@@ -128,21 +177,9 @@ public class ReceiptRunExecutionService {
           receiptId,
           ex.getMessage(),
           ex);
-      run.setState(ReceiptRunState.FAILED);
-      run.setStage(ReceiptRunStage.FAILED);
-      run.setErrorMessage(ex.getMessage());
-      run.setFinishedAt(OffsetDateTime.now());
-      run.setUpdatedAt(OffsetDateTime.now());
-      runRepo.save(run);
-
-      receiptRepo
-          .findById(receiptId)
-          .ifPresent(
-              r -> {
-                r.setState(ReceiptState.FAILED);
-                r.setUpdatedAt(OffsetDateTime.now());
-                receiptRepo.save(r);
-              });
+      orchestrationWorker.failRun(receiptId, leaseToken, runId, ex.getMessage());
+    } finally {
+      heartbeatFuture.cancel(true);
     }
   }
 
@@ -150,7 +187,7 @@ public class ReceiptRunExecutionService {
       OcrProcessingResult ocrResult, ParsedReceiptResult parsed) {
     String merchant = null;
     LocalDate date = null;
-    String currency = "JPY";
+    String currency = null;
     BigDecimal total = null;
     List<ExtractedItem> items = new ArrayList<>();
     String rawText = ocrResult != null ? ocrResult.rawText() : null;
