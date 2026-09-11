@@ -1126,6 +1126,9 @@ public class ReceiptCommandService {
               throw new IdempotencyConflictException(
                   "Idempotency key was used for a different receipt: " + map.get("receiptId"));
             }
+            if (map != null && map.containsKey("version")) {
+              return reconstructDraftFromSnapshot(map);
+            }
           }
           return redesignedDraftRepo
               .findByReceiptId(receiptId)
@@ -1184,6 +1187,9 @@ public class ReceiptCommandService {
                 && !receiptId.toString().equals(map.get("receiptId").toString())) {
               throw new IdempotencyConflictException(
                   "Idempotency key was used for a different receipt: " + map.get("receiptId"));
+            }
+            if (map != null && map.containsKey("version")) {
+              return reconstructDraftFromSnapshot(map);
             }
           }
           return redesignedDraftRepo
@@ -1358,6 +1364,24 @@ public class ReceiptCommandService {
       responseMap.put("receiptId", receiptId.toString());
       responseMap.put("draftId", draft.getId().toString());
       responseMap.put("version", expectedVersion + 1);
+      responseMap.put("merchantName", saved.getMerchantName());
+      responseMap.put(
+          "transactionDate",
+          saved.getTransactionDate() != null ? saved.getTransactionDate().toString() : null);
+      responseMap.put("currency", saved.getCurrency());
+      responseMap.put(
+          "totalAmount", saved.getTotalAmount() != null ? saved.getTotalAmount().toString() : null);
+      responseMap.put(
+          "accountId", saved.getAccountId() != null ? saved.getAccountId().toString() : null);
+      responseMap.put(
+          "categoryId", saved.getCategoryId() != null ? saved.getCategoryId().toString() : null);
+      responseMap.put("note", saved.getNote());
+      responseMap.put("validationWarnings", saved.getValidationWarnings());
+      responseMap.put("status", saved.getStatus());
+      responseMap.put(
+          "createdAt", saved.getCreatedAt() != null ? saved.getCreatedAt().toString() : null);
+      responseMap.put(
+          "updatedAt", saved.getUpdatedAt() != null ? saved.getUpdatedAt().toString() : null);
       String responseJson = jsonCodec.write(responseMap);
       jdbcTemplate.update(
           """
@@ -1468,6 +1492,55 @@ public class ReceiptCommandService {
     }
     throw new IllegalStateException(
         "Unable to parse transactionId from stored_response: " + storedResponse);
+  }
+
+  /**
+   * Reconstructs a {@link ReceiptDraft} from an idempotently stored snapshot map.
+   *
+   * @param map JSON-deserialized snapshot map
+   * @return restored draft instance reflecting exact state at command execution
+   */
+  private ReceiptDraft reconstructDraftFromSnapshot(Map<String, Object> map) {
+    ReceiptDraft draft = new ReceiptDraft();
+    if (map.get("draftId") != null) {
+      draft.setId(UUID.fromString(map.get("draftId").toString()));
+    } else if (map.get("id") != null) {
+      draft.setId(UUID.fromString(map.get("id").toString()));
+    }
+    if (map.get("receiptId") != null) {
+      draft.setReceiptId(UUID.fromString(map.get("receiptId").toString()));
+    }
+    if (map.get("version") != null) {
+      draft.setVersion(((Number) map.get("version")).longValue());
+    }
+    draft.setMerchantName((String) map.get("merchantName"));
+    if (map.get("transactionDate") != null) {
+      draft.setTransactionDate(LocalDate.parse(map.get("transactionDate").toString()));
+    }
+    draft.setCurrency((String) map.get("currency"));
+    if (map.get("totalAmount") != null) {
+      draft.setTotalAmount(new BigDecimal(map.get("totalAmount").toString()));
+    }
+    if (map.get("accountId") != null) {
+      draft.setAccountId(UUID.fromString(map.get("accountId").toString()));
+    }
+    if (map.get("categoryId") != null) {
+      draft.setCategoryId(UUID.fromString(map.get("categoryId").toString()));
+    }
+    draft.setNote((String) map.get("note"));
+    if (map.get("validationWarnings") != null) {
+      draft.setValidationWarnings(map.get("validationWarnings").toString());
+    }
+    if (map.get("status") != null) {
+      draft.setStatus(map.get("status").toString());
+    }
+    if (map.get("createdAt") != null) {
+      draft.setCreatedAt(OffsetDateTime.parse(map.get("createdAt").toString()));
+    }
+    if (map.get("updatedAt") != null) {
+      draft.setUpdatedAt(OffsetDateTime.parse(map.get("updatedAt").toString()));
+    }
+    return draft;
   }
 
   /** Patch payload for debounced draft autosave updates. */

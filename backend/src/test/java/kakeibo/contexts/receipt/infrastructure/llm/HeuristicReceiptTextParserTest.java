@@ -57,4 +57,95 @@ class HeuristicReceiptTextParserTest {
     assertThat(result.purchasedAt()).isEqualTo(LocalDate.of(2025, 11, 29));
     assertThat(result.total()).isEqualTo(new BigDecimal("2650.00"));
   }
+
+  @Test
+  void detectsFullTotalWithoutSplittingDigits() {
+    String rawText =
+        """
+        Store Name
+        2026年09月11日（金）22:35
+        合計 1343
+        """;
+
+    ParsedReceiptResult result = parser.parse(rawText, new BigDecimal("0.90"));
+
+    assertThat(result.purchasedAt()).isEqualTo(LocalDate.of(2026, 9, 11));
+    assertThat(result.total()).isEqualTo(new BigDecimal("1343.00"));
+  }
+
+  @Test
+  void ignoresPointsWithSpaceAndPicksPaymentTotal() {
+    String rawText =
+        """
+        Store Name
+        2026-09-11
+        合計 6 P
+        iD支払 ￥1,343
+        """;
+
+    ParsedReceiptResult result = parser.parse(rawText, new BigDecimal("0.90"));
+
+    assertThat(result.total()).isEqualTo(new BigDecimal("1343.00"));
+  }
+
+  @Test
+  void ignoresAttachedPointsPicksPaymentTotal() {
+    String rawText =
+        """
+        Store Name
+        2026-09-11
+        合計 1000P
+        iD支払 ￥1,343
+        """;
+
+    ParsedReceiptResult result = parser.parse(rawText, new BigDecimal("0.90"));
+
+    assertThat(result.total()).isEqualTo(new BigDecimal("1343.00"));
+  }
+
+  @Test
+  void doesNotPickPointBalanceAsTotal() {
+    String rawText =
+        """
+        Store Name
+        2026-09-11
+        ポイント残高 999 P
+        商品 ￥138
+        """;
+
+    ParsedReceiptResult result = parser.parse(rawText, new BigDecimal("0.90"));
+
+    assertThat(result.total()).isNull();
+    assertThat(result.warnings()).anyMatch(w -> "TOTAL_NOT_FOUND".equals(w.code()));
+  }
+
+  @Test
+  void ignoresTenderAndChangeLines() {
+    String rawText =
+        """
+        Store Name
+        2026-09-11
+        お買上計 ￥1,343
+        お預り ￥2,000
+        お釣 ￥657
+        """;
+
+    ParsedReceiptResult result = parser.parse(rawText, new BigDecimal("0.90"));
+
+    assertThat(result.total()).isEqualTo(new BigDecimal("1343.00"));
+  }
+
+  @Test
+  void handlesFullWidthAndWhitespaceVariants() {
+    String rawText =
+        """
+        Store Name
+        2026-09-11
+        合　計　￥ 1,343
+        """;
+
+    ParsedReceiptResult result = parser.parse(rawText, new BigDecimal("0.90"));
+
+    assertThat(result.total()).isEqualTo(new BigDecimal("1343.00"));
+  }
 }

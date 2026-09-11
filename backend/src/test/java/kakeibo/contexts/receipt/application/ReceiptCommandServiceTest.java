@@ -480,6 +480,71 @@ class ReceiptCommandServiceTest {
   }
 
   @Test
+  void patchDraftReplaysStoredSnapshotWhenKeyReused() {
+    UpdateDraftPatchCommand patch =
+        new UpdateDraftPatchCommand(
+            "Lawson",
+            LocalDate.of(2026, 9, 11),
+            "JPY",
+            new BigDecimal("1343.00"),
+            null,
+            null,
+            null,
+            null);
+
+    when(jsonCodec.write(patch)).thenReturn("{\"merchantName\":\"Lawson\"}");
+
+    String requestHash;
+    try {
+      java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+      String input =
+          String.format("PATCH_DRAFT|%s|%d|%s", RECEIPT_ID, 1L, "{\"merchantName\":\"Lawson\"}");
+      byte[] hashBytes = digest.digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      requestHash = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(hashBytes);
+    } catch (Exception e) {
+      throw new RuntimeException(e);
+    }
+
+    Map<String, Object> snapshotMap = new java.util.LinkedHashMap<>();
+    snapshotMap.put("receiptId", RECEIPT_ID.toString());
+    snapshotMap.put("draftId", DRAFT_ID.toString());
+    snapshotMap.put("version", 2L);
+    snapshotMap.put("merchantName", "Lawson Old Snapshot");
+    snapshotMap.put("currency", "JPY");
+    snapshotMap.put("totalAmount", "1343.00");
+    snapshotMap.put("transactionDate", "2026-09-11");
+
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("receipt_commands"),
+            eq(USER_ID),
+            eq("idem-key-replay-1")))
+        .thenReturn(
+            List.of(
+                Map.of(
+                    "status",
+                    "SUCCEEDED",
+                    "command_type",
+                    "PATCH_DRAFT",
+                    "request_hash",
+                    requestHash,
+                    "stored_response",
+                    "{\"json\":\"stored\"}")));
+
+    when(jsonCodec.read(
+            eq("{\"json\":\"stored\"}"),
+            any(tools.jackson.core.type.TypeReference.class),
+            eq(null)))
+        .thenReturn(snapshotMap);
+
+    ReceiptDraft result = commands.patchDraft(RECEIPT_ID, USER_ID, 1L, patch, "idem-key-replay-1");
+
+    assertThat(result.getVersion()).isEqualTo(2L);
+    assertThat(result.getMerchantName()).isEqualTo("Lawson Old Snapshot");
+    assertThat(result.getTotalAmount()).isEqualTo(new BigDecimal("1343.00"));
+    verify(redesignedDraftRepo, never()).findByReceiptId(any());
+  }
+
+  @Test
   void confirmReceiptRejectsWhenCurrencyIsMissing() {
     UUID accountId = UUID.randomUUID();
     UUID categoryId = UUID.randomUUID();
