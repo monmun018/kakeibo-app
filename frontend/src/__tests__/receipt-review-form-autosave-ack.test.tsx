@@ -81,12 +81,46 @@ describe("ReceiptReviewForm B01 & B02 fixes", () => {
     expect(screen.queryByText(/Hóa đơn đã được cập nhật ở nơi khác/)).not.toBeInTheDocument();
   });
 
+  it("shows conflict banner when receiving remote draft with higher version while form is dirty", async () => {
+    const ref = React.createRef<ReceiptReviewFormHandle>();
+    const pendingSave = vi.fn().mockImplementation(() => new Promise(() => {}));
 
+    const { rerender } = render(
+      <ReceiptReviewForm
+        ref={ref}
+        draft={mockDraft}
+        accounts={accounts}
+        categories={categories}
+        onSaveDraft={pendingSave}
+        onConfirm={onConfirm}
+      />
+    );
+
+    const input = screen.getByDisplayValue("Store");
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.change(input, { target: { value: "Dirty Value" } });
+
+    expect(ref.current?.isDirty()).toBe(true);
+
+    rerender(
+      <ReceiptReviewForm
+        ref={ref}
+        draft={{ ...mockDraft, version: 2, merchantName: "Server Store" }}
+        accounts={accounts}
+        categories={categories}
+        onSaveDraft={onSaveDraft}
+        onConfirm={onConfirm}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Hóa đơn đã được cập nhật ở nơi khác/)).toBeInTheDocument();
+    });
+  });
 
   it('entering "-" into totalAmount does not mark dirty and safeLeave returns true immediately', async () => {
-    const user = userEvent.setup();
     const ref = React.createRef<ReceiptReviewFormHandle>();
-    
+
     render(
       <ReceiptReviewForm
         ref={ref}
@@ -103,9 +137,10 @@ describe("ReceiptReviewForm B01 & B02 fixes", () => {
     fireEvent.change(input, { target: { value: "-" } });
 
     expect(ref.current?.isDirty()).toBe(false);
-    
+
     const canLeave = await ref.current?.safeLeave();
     expect(canLeave).toBe(true);
     expect(onSaveDraft).not.toHaveBeenCalled();
   });
 });
+
