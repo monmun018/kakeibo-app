@@ -7,7 +7,7 @@ export interface UseReceiptAutosaveOptions {
   receiptId: string;
   initialVersion: number;
   onSave: (patch: ReceiptDraftPatch, version: number) => Promise<{ version: number }>;
-  onAutosaveAck?: (newVersion: number) => void;
+  onAutosaveAck?: (newVersion: number, ackRevision: number) => void;
   debounceMs?: number;
 }
 
@@ -17,6 +17,8 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const versionRef = useRef(initialVersion);
+  const localRevisionRef = useRef(0);
+  const inFlightRevisionRef = useRef(0);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const inFlightPromiseRef = useRef<Promise<{ version: number }> | null>(null);
   const queuedChangesRef = useRef<ReceiptDraftPatch>({});
@@ -65,6 +67,9 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
       return { version: versionRef.current };
     }
 
+    const currentRevision = localRevisionRef.current;
+    inFlightRevisionRef.current = currentRevision;
+
     // Reset queued changes and mark in-flight
     queuedChangesRef.current = {};
     activePatchRef.current = patchToSend;
@@ -83,10 +88,11 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
         // If more changes arrived while in-flight, save again immediately
         if (Object.keys(queuedChangesRef.current).length > 0) {
           setStatus("DIRTY");
+          onAutosaveAckRef.current?.(versionRef.current, currentRevision);
           return await executeSave();
         } else {
           setStatus("SAVED");
-          onAutosaveAckRef.current?.(versionRef.current);
+          onAutosaveAckRef.current?.(versionRef.current, currentRevision);
           return { version: versionRef.current };
         }
       } catch (err: any) {
@@ -114,6 +120,7 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
 
   const scheduleSave = useCallback(
     (patch: ReceiptDraftPatch) => {
+      localRevisionRef.current += 1;
       queuedChangesRef.current = {
         ...queuedChangesRef.current,
         ...patch,
@@ -153,6 +160,8 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
     versionRef.current = newVersion;
     queuedChangesRef.current = {};
     activePatchRef.current = {};
+    localRevisionRef.current = 0;
+    inFlightRevisionRef.current = 0;
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;

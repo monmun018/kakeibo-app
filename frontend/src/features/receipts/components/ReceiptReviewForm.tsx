@@ -62,6 +62,8 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
 
     const isDirtyRef = useRef(false);
     const baseVersionRef = useRef(draft.version);
+    const localRevisionRef = useRef(0);
+    const hasInvalidInputRef = useRef(false);
     const [remoteConflictDraft, setRemoteConflictDraft] = useState<ReceiptDraft | null>(null);
 
     // Suggested recent account only if it matches currency
@@ -73,9 +75,11 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
       }
     }, [accountId, recentAccount]);
 
-    const handleAutosaveAck = useCallback((newVersion: number) => {
-      isDirtyRef.current = false;
+    const handleAutosaveAck = useCallback((newVersion: number, ackRevision: number) => {
       baseVersionRef.current = newVersion;
+      if (ackRevision >= localRevisionRef.current && !hasInvalidInputRef.current) {
+        isDirtyRef.current = false;
+      }
       setRemoteConflictDraft(null);
     }, []);
 
@@ -92,7 +96,8 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         return;
       }
 
-      const isCurrentlyDirty = isDirtyRef.current || status === "DIRTY" || status === "SAVING";
+      const isCurrentlyDirty =
+        isDirtyRef.current || status === "DIRTY" || status === "SAVING" || hasInvalidInputRef.current;
 
       if (!isCurrentlyDirty) {
         // Clean form: synchronously update both fields and base version to maintain snapshot alignment
@@ -106,6 +111,8 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         setItems(draft.items || []);
         baseVersionRef.current = draft.version;
         resetVersion(draft.version);
+        localRevisionRef.current = 0;
+        hasInvalidInputRef.current = false;
         setRemoteConflictDraft(null);
       } else {
         // Dirty form: retain local edits and prompt user for reconciliation instead of overriding or silently bumping version
@@ -116,7 +123,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
     // Protect against accidental window closing/reload when unsaved edits exist (H02)
     useEffect(() => {
       const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-        if (isDirtyRef.current || status === "DIRTY" || status === "SAVING") {
+        if (isDirtyRef.current || status === "DIRTY" || status === "SAVING" || hasInvalidInputRef.current) {
           e.preventDefault();
           e.returnValue = "";
         }
@@ -138,6 +145,8 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
       baseVersionRef.current = remoteConflictDraft.version;
       resetVersion(remoteConflictDraft.version);
       isDirtyRef.current = false;
+      hasInvalidInputRef.current = false;
+      localRevisionRef.current = 0;
       setRemoteConflictDraft(null);
     };
 
@@ -149,41 +158,47 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
       if (confirmError) setConfirmError(null);
       if (showDiscardConfirm) setShowDiscardConfirm(false);
 
+      localRevisionRef.current += 1;
+      isDirtyRef.current = true;
+
       if (field === "merchantName") {
-        isDirtyRef.current = true;
         setMerchantName(value);
-        scheduleSave({ merchantName: value });
+        const patchVal = typeof value === "string" && !value.trim() ? null : value;
+        scheduleSave({ merchantName: patchVal });
       } else if (field === "transactionDate") {
-        isDirtyRef.current = true;
         setTransactionDate(value);
-        scheduleSave({ transactionDate: value });
+        const patchVal = typeof value === "string" && !value.trim() ? null : value;
+        scheduleSave({ transactionDate: patchVal });
       } else if (field === "currency") {
-        isDirtyRef.current = true;
         setCurrency(value);
-        scheduleSave({ currency: value });
+        const patchVal = typeof value === "string" && !value.trim() ? null : value;
+        scheduleSave({ currency: patchVal });
       } else if (field === "totalAmount") {
         setTotalAmount(value);
         const str = String(value).trim();
-        // Don't mark dirty or schedule save for incomplete/invalid numeric input
-        if (str === "" || str === "-" || str === "." || str === "-.") {
-          return; // Exit without setting isDirtyRef or scheduling save
-        }
-        isDirtyRef.current = true; // Only mark dirty for valid values
-        if (!isNaN(Number(str)) && Number(str) >= 0) {
+        if (str === "") {
+          // Cleared field sends null
+          hasInvalidInputRef.current = false;
+          scheduleSave({ totalAmount: null });
+        } else if (str === "-" || str === "." || str === "-." || isNaN(Number(str)) || Number(str) < 0) {
+          // Incomplete or invalid numeric input: mark invalid, defer network save, remain dirty
+          hasInvalidInputRef.current = true;
+        } else {
+          hasInvalidInputRef.current = false;
           scheduleSave({ totalAmount: str });
         }
       } else if (field === "accountId") {
-        isDirtyRef.current = true;
         setAccountId(value);
-        scheduleSave({ accountId: value });
+        const patchVal = typeof value === "string" && !value.trim() ? null : value;
+        scheduleSave({ accountId: patchVal });
       } else if (field === "categoryId") {
-        isDirtyRef.current = true;
         setCategoryId(value);
-        scheduleSave({ categoryId: value });
+        const patchVal = typeof value === "string" && !value.trim() ? null : value;
+        scheduleSave({ categoryId: patchVal });
       } else if (field === "note") {
-        isDirtyRef.current = true;
         setNote(value);
-        scheduleSave({ note: value });
+        const patchVal = typeof value === "string" && !value.trim() ? null : value;
+        scheduleSave({ note: patchVal });
       }
     };
 
@@ -192,6 +207,21 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         setIsSubmitting(true);
         setConfirmError(null);
         setShowDiscardConfirm(false);
+
+        if (status === "SAVING") {
+          setConfirmError("Đang lưu thay đổi, vui lòng đợi trong giây lát...");
+          return;
+        }
+
+        if (hasInvalidInputRef.current) {
+          setConfirmError("Dữ liệu không hợp lệ. Vui lòng kiểm tra lại số tiền.");
+          return;
+        }
+
+        if (status === "CONFLICT" || remoteConflictDraft) {
+          setConfirmError("Có xung đột dữ liệu. Vui lòng giải quyết trước khi ghi sổ.");
+          return;
+        }
 
         if (!currency || !currency.trim()) {
           setConfirmError("Vui lòng chọn loại tiền tệ");
@@ -242,13 +272,19 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
 
     const handleDiscardAndLeave = () => {
       isDirtyRef.current = false;
+      hasInvalidInputRef.current = false;
       onDefer?.();
     };
 
     useImperativeHandle(ref, () => ({
       safeLeave: async () => {
-        if (!isDirtyRef.current && status !== "DIRTY" && status !== "SAVING") {
+        if (!isDirtyRef.current && status !== "DIRTY" && status !== "SAVING" && !hasInvalidInputRef.current) {
           return true;
+        }
+        if (hasInvalidInputRef.current) {
+          setConfirmError("Dữ liệu nhập chưa hợp lệ, vui lòng kiểm tra lại trước khi rời đi.");
+          setShowDiscardConfirm(true);
+          return false;
         }
         try {
           setIsSubmitting(true);
@@ -267,7 +303,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           setIsSubmitting(false);
         }
       },
-      isDirty: () => isDirtyRef.current || status === "DIRTY" || status === "SAVING",
+      isDirty: () => isDirtyRef.current || status === "DIRTY" || status === "SAVING" || hasInvalidInputRef.current,
     }));
 
     const getStatusBadge = (s: AutosaveStatus) => {

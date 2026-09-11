@@ -118,7 +118,7 @@ describe("ReceiptReviewForm B01 & B02 fixes", () => {
     });
   });
 
-  it('entering "-" into totalAmount does not mark dirty and safeLeave returns true immediately', async () => {
+  it('entering "-" into totalAmount marks dirty, defers save, and blocks safeLeave to prevent silent loss', async () => {
     const ref = React.createRef<ReceiptReviewFormHandle>();
 
     render(
@@ -136,10 +136,13 @@ describe("ReceiptReviewForm B01 & B02 fixes", () => {
     const { fireEvent } = await import("@testing-library/react");
     fireEvent.change(input, { target: { value: "-" } });
 
-    expect(ref.current?.isDirty()).toBe(false);
+    expect(ref.current?.isDirty()).toBe(true);
 
     const canLeave = await ref.current?.safeLeave();
-    expect(canLeave).toBe(true);
+    expect(canLeave).toBe(false);
+    await waitFor(() => {
+      expect(screen.getByText(/Dữ liệu nhập chưa hợp lệ/)).toBeInTheDocument();
+    });
     expect(onSaveDraft).not.toHaveBeenCalled();
   });
 });
