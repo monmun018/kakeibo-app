@@ -824,6 +824,8 @@ public class ReceiptCommandService {
       if ("SUCCEEDED".equals(status)) {
         return extractTransactionId(receiptId, cmd.get("stored_response"));
       }
+      throw new ReceiptConflictException(
+          "Confirmation request is already in progress or failed for receipt " + receiptId);
     }
 
     // Step 2: Acquire pessimistic row locks in uniform order (receipts -> receipt_drafts)
@@ -870,16 +872,38 @@ public class ReceiptCommandService {
       if ("SUCCEEDED".equals(status)) {
         return extractTransactionId(receiptId, cmd.get("stored_response"));
       }
+      throw new ReceiptConflictException(
+          "Confirmation request is already in progress or failed for receipt " + receiptId);
     } else {
-      jdbcTemplate.update(
-          """
-          INSERT INTO receipt_commands (id, owner_id, idempotency_key, command_type, request_hash, status, created_at, updated_at)
-          VALUES (uuid_generate_v4(), ?, ?, 'CONFIRM_RECEIPT', ?, 'STARTED', NOW(), NOW())
-          ON CONFLICT (owner_id, idempotency_key) DO NOTHING
-          """,
-          ownerId,
-          idempotencyKey,
-          requestHash);
+      int inserted =
+          jdbcTemplate.update(
+              """
+              INSERT INTO receipt_commands (id, owner_id, idempotency_key, command_type, request_hash, status, created_at, updated_at)
+              VALUES (uuid_generate_v4(), ?, ?, 'CONFIRM_RECEIPT', ?, 'STARTED', NOW(), NOW())
+              ON CONFLICT (owner_id, idempotency_key) DO NOTHING
+              """,
+              ownerId,
+              idempotencyKey,
+              requestHash);
+      if (inserted == 0) {
+        List<Map<String, Object>> raceCmds =
+            jdbcTemplate.queryForList(fastPathSql, ownerId, idempotencyKey);
+        if (!raceCmds.isEmpty()) {
+          Map<String, Object> raceCmd = raceCmds.get(0);
+          String raceHash = (String) raceCmd.get("request_hash");
+          if (!requestHash.equals(raceHash)) {
+            throw new IdempotencyConflictException(
+                "Idempotency key reused with different request payload: " + idempotencyKey);
+          }
+          String raceStatus = (String) raceCmd.get("status");
+          if ("SUCCEEDED".equals(raceStatus)) {
+            return extractTransactionId(receiptId, raceCmd.get("stored_response"));
+          }
+        }
+        throw new ReceiptConflictException(
+            "Concurrent confirmation request in progress with the same idempotency key for receipt "
+                + receiptId);
+      }
     }
 
     // Step 4: Validate receipt is in REVIEW_READY state
@@ -1068,7 +1092,52 @@ public class ReceiptCommandService {
       long expectedVersion,
       UpdateDraftPatchCommand patch,
       String idempotencyKey) {
-    // Step 1: Acquire pessimistic row locks in uniform order (receipts -> receipt_drafts)
+    boolean hasIdempotency = idempotencyKey != null && !idempotencyKey.isBlank();
+    String requestHash =
+        hasIdempotency ? computeRequestHash(receiptId, expectedVersion, patch) : null;
+    String fastPathSql =
+        """
+        SELECT status, command_type, request_hash, stored_response
+        FROM receipt_commands
+        WHERE owner_id = ? AND idempotency_key = ?
+        """;
+
+    // Step 1: Fast-path idempotency check before acquiring locks
+    if (hasIdempotency) {
+      List<Map<String, Object>> existingCmds =
+          jdbcTemplate.queryForList(fastPathSql, ownerId, idempotencyKey);
+      if (!existingCmds.isEmpty()) {
+        Map<String, Object> cmd = existingCmds.get(0);
+        String existingHash = (String) cmd.get("request_hash");
+        if (requestHash != null && !requestHash.equals(existingHash)) {
+          throw new IdempotencyConflictException(
+              "Idempotency key reused with different request payload: " + idempotencyKey);
+        }
+        String status = (String) cmd.get("status");
+        if ("SUCCEEDED".equals(status)) {
+          Object storedResponse = cmd.get("stored_response");
+          if (storedResponse != null) {
+            Map<String, Object> map =
+                jsonCodec.read(
+                    storedResponse.toString(), new TypeReference<Map<String, Object>>() {}, null);
+            if (map != null
+                && map.get("receiptId") != null
+                && !receiptId.toString().equals(map.get("receiptId").toString())) {
+              throw new IdempotencyConflictException(
+                  "Idempotency key was used for a different receipt: " + map.get("receiptId"));
+            }
+          }
+          return redesignedDraftRepo
+              .findByReceiptId(receiptId)
+              .orElseThrow(
+                  () -> new NotFoundException("Draft not found for receipt: " + receiptId));
+        }
+        throw new ReceiptConflictException(
+            "Draft patch request is already in progress or failed for receipt " + receiptId);
+      }
+    }
+
+    // Step 2: Acquire pessimistic row locks in uniform order (receipts -> receipt_drafts)
     String lockSql =
         """
         SELECT r.id, r.owner_id, r.state, r.version,
@@ -1092,7 +1161,75 @@ public class ReceiptCommandService {
       throw new ReceiptConflictException("Cannot patch draft for receipt in state: " + stateStr);
     }
 
-    // Step 2: Fetch and verify draft version for optimistic concurrency
+    // Step 3: Double-checked idempotency check under row lock
+    if (hasIdempotency) {
+      List<Map<String, Object>> lockedCmds =
+          jdbcTemplate.queryForList(fastPathSql, ownerId, idempotencyKey);
+      if (!lockedCmds.isEmpty()) {
+        Map<String, Object> cmd = lockedCmds.get(0);
+        String existingHash = (String) cmd.get("request_hash");
+        if (requestHash != null && !requestHash.equals(existingHash)) {
+          throw new IdempotencyConflictException(
+              "Idempotency key reused with different request payload: " + idempotencyKey);
+        }
+        String status = (String) cmd.get("status");
+        if ("SUCCEEDED".equals(status)) {
+          Object storedResponse = cmd.get("stored_response");
+          if (storedResponse != null) {
+            Map<String, Object> map =
+                jsonCodec.read(
+                    storedResponse.toString(), new TypeReference<Map<String, Object>>() {}, null);
+            if (map != null
+                && map.get("receiptId") != null
+                && !receiptId.toString().equals(map.get("receiptId").toString())) {
+              throw new IdempotencyConflictException(
+                  "Idempotency key was used for a different receipt: " + map.get("receiptId"));
+            }
+          }
+          return redesignedDraftRepo
+              .findByReceiptId(receiptId)
+              .orElseThrow(
+                  () -> new NotFoundException("Draft not found for receipt: " + receiptId));
+        }
+        throw new ReceiptConflictException(
+            "Draft patch request is already in progress or failed for receipt " + receiptId);
+      } else {
+        int inserted =
+            jdbcTemplate.update(
+                """
+                INSERT INTO receipt_commands (id, owner_id, idempotency_key, command_type, request_hash, status, created_at, updated_at)
+                VALUES (uuid_generate_v4(), ?, ?, 'PATCH_DRAFT', ?, 'STARTED', NOW(), NOW())
+                ON CONFLICT (owner_id, idempotency_key) DO NOTHING
+                """,
+                ownerId,
+                idempotencyKey,
+                requestHash);
+        if (inserted == 0) {
+          List<Map<String, Object>> raceCmds =
+              jdbcTemplate.queryForList(fastPathSql, ownerId, idempotencyKey);
+          if (!raceCmds.isEmpty()) {
+            Map<String, Object> raceCmd = raceCmds.get(0);
+            String raceHash = (String) raceCmd.get("request_hash");
+            if (requestHash != null && !requestHash.equals(raceHash)) {
+              throw new IdempotencyConflictException(
+                  "Idempotency key reused with different request payload: " + idempotencyKey);
+            }
+            String raceStatus = (String) raceCmd.get("status");
+            if ("SUCCEEDED".equals(raceStatus)) {
+              return redesignedDraftRepo
+                  .findByReceiptId(receiptId)
+                  .orElseThrow(
+                      () -> new NotFoundException("Draft not found for receipt: " + receiptId));
+            }
+          }
+          throw new ReceiptConflictException(
+              "Concurrent draft patch in progress with the same idempotency key for receipt "
+                  + receiptId);
+        }
+      }
+    }
+
+    // Step 4: Fetch and verify draft version for optimistic concurrency
     long draftVersion = ((Number) lockedRow.get("draft_version")).longValue();
     if (draftVersion != expectedVersion) {
       throw new ReceiptConflictException(
@@ -1215,6 +1352,26 @@ public class ReceiptCommandService {
             payload);
     receiptEventRepo.save(event);
 
+    // Step 5: Record idempotency success in receipt_commands
+    if (hasIdempotency) {
+      Map<String, Object> responseMap = new LinkedHashMap<>();
+      responseMap.put("receiptId", receiptId.toString());
+      responseMap.put("draftId", draft.getId().toString());
+      responseMap.put("version", expectedVersion + 1);
+      String responseJson = jsonCodec.write(responseMap);
+      jdbcTemplate.update(
+          """
+          UPDATE receipt_commands
+          SET status = 'SUCCEEDED',
+              stored_response = ?::jsonb,
+              updated_at = NOW()
+          WHERE owner_id = ? AND idempotency_key = ?
+          """,
+          responseJson,
+          ownerId,
+          idempotencyKey);
+    }
+
     return saved;
   }
 
@@ -1278,6 +1435,19 @@ public class ReceiptCommandService {
       return Base64.getUrlEncoder().withoutPadding().encodeToString(hashBytes);
     } catch (Exception e) {
       throw new IllegalStateException("Failed to calculate request hash", e);
+    }
+  }
+
+  private String computeRequestHash(
+      UUID receiptId, long expectedVersion, UpdateDraftPatchCommand patch) {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      String input =
+          String.format("PATCH_DRAFT|%s|%d|%s", receiptId, expectedVersion, jsonCodec.write(patch));
+      byte[] hashBytes = digest.digest(input.getBytes(StandardCharsets.UTF_8));
+      return Base64.getUrlEncoder().withoutPadding().encodeToString(hashBytes);
+    } catch (Exception e) {
+      throw new IllegalStateException("Failed to calculate request hash for patch draft", e);
     }
   }
 

@@ -1,6 +1,7 @@
 package kakeibo.contexts.receipt;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -15,8 +16,11 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import kakeibo.bootstrap.KakeiboApplication;
 import kakeibo.contexts.receipt.application.ReceiptCommandService;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.IdempotencyConflictException;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.ReceiptConflictException;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftPatchCommand;
 import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
 import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptPostingJpaRepository;
@@ -196,6 +200,149 @@ class ReceiptPostingConcurrencyTest {
             Integer.class,
             fixture.receiptId());
     assertThat(postingCount).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("Two different receipts cannot use the same idempotency key")
+  void twoDifferentReceiptsCannotUseSameIdempotencyKey() {
+    ReadyReceiptFixture fixture1 = seedValidReadyReceiptFixture();
+    UUID ownerUuid = UUID.fromString(fixture1.ownerId());
+    ReadyReceiptFixture fixture2 =
+        seedAnotherReceiptForUser(ownerUuid, fixture1.accountId(), fixture1.categoryId());
+
+    String sharedKey = "cross-receipt-key-" + UUID.randomUUID();
+    ReceiptConfirmCommand cmd1 =
+        new ReceiptConfirmCommand(
+            "Store 1",
+            LocalDate.now(),
+            "JPY",
+            new BigDecimal("500.00"),
+            fixture1.accountId(),
+            fixture1.categoryId(),
+            "Note 1");
+
+    ReceiptConfirmCommand cmd2 =
+        new ReceiptConfirmCommand(
+            "Store 2",
+            LocalDate.now(),
+            "JPY",
+            new BigDecimal("600.00"),
+            fixture2.accountId(),
+            fixture2.categoryId(),
+            "Note 2");
+
+    // First confirm succeeds
+    UUID tx1 =
+        commandService.confirmReceipt(fixture1.receiptId(), fixture1.ownerId(), cmd1, sharedKey);
+    assertThat(tx1).isNotNull();
+
+    // Second confirm with same key for different receipt fails with IdempotencyConflictException
+    assertThatThrownBy(
+            () ->
+                commandService.confirmReceipt(
+                    fixture2.receiptId(), fixture2.ownerId(), cmd2, sharedKey))
+        .isInstanceOf(IdempotencyConflictException.class);
+
+    // Verify receipt 2 was NOT posted and remains in REVIEW_READY
+    String r2State =
+        jdbcTemplate.queryForObject(
+            "SELECT state FROM receipts WHERE id = ?", String.class, fixture2.receiptId());
+    assertThat(r2State).isEqualTo("REVIEW_READY");
+  }
+
+  @Test
+  @DisplayName("Patch draft replays stored response when idempotency key already succeeded")
+  void patchDraftReplaysWhenIdempotencyKeyAlreadySucceeded() {
+    ReadyReceiptFixture fixture = seedValidReadyReceiptFixture();
+    UUID ownerUuid = UUID.fromString(fixture.ownerId());
+    String patchKey = "patch-key-" + UUID.randomUUID();
+
+    UpdateDraftPatchCommand patch =
+        new UpdateDraftPatchCommand(
+            java.util.Set.of("merchantName"),
+            "Updated Merchant",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+
+    // Initial patch succeeds, version 1 -> 2
+    ReceiptDraft draft1 =
+        commandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch, patchKey);
+    assertThat(draft1.getVersion()).isEqualTo(2L);
+    assertThat(draft1.getMerchantName()).isEqualTo("Updated Merchant");
+
+    // Retrying the patch with the same key and expectedVersion=1 replays without version conflict
+    ReceiptDraft draft2 =
+        commandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch, patchKey);
+    assertThat(draft2.getVersion()).isEqualTo(2L);
+    assertThat(draft2.getMerchantName()).isEqualTo("Updated Merchant");
+  }
+
+  @Test
+  @DisplayName("Patch draft rejects when idempotency key reused with different payload")
+  void patchDraftRejectsWhenIdempotencyKeyReusedWithDifferentPayload() {
+    ReadyReceiptFixture fixture = seedValidReadyReceiptFixture();
+    UUID ownerUuid = UUID.fromString(fixture.ownerId());
+    String patchKey = "patch-key-mismatch-" + UUID.randomUUID();
+
+    UpdateDraftPatchCommand patch1 =
+        new UpdateDraftPatchCommand(
+            java.util.Set.of("merchantName"),
+            "Merchant A",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+
+    UpdateDraftPatchCommand patch2 =
+        new UpdateDraftPatchCommand(
+            java.util.Set.of("merchantName"),
+            "Merchant B",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+
+    commandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch1, patchKey);
+
+    assertThatThrownBy(
+            () -> commandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch2, patchKey))
+        .isInstanceOf(IdempotencyConflictException.class);
+  }
+
+  private ReadyReceiptFixture seedAnotherReceiptForUser(
+      UUID ownerUuid, UUID accountId, UUID categoryId) {
+    UUID receiptId = UUID.randomUUID();
+    UUID draftId = UUID.randomUUID();
+
+    jdbcTemplate.update(
+        "INSERT INTO receipts (id, owner_id, state, version, expected_asset_count, current_draft_id,"
+            + " created_at, updated_at) VALUES (?, ?, 'REVIEW_READY', 1, 1, ?, now(), now())",
+        receiptId,
+        ownerUuid,
+        draftId);
+
+    jdbcTemplate.update(
+        "INSERT INTO receipt_drafts (id, receipt_id, version, merchant_name, transaction_date,"
+            + " total_amount, currency, account_id, category_id, status, validation_warnings,"
+            + " created_at, updated_at) VALUES (?, ?, 1, 'Lawson', CURRENT_DATE, 1200.00, 'JPY', ?,"
+            + " ?, 'ACTIVE', '[]'::jsonb, now(), now())",
+        draftId,
+        receiptId,
+        accountId,
+        categoryId);
+
+    return new ReadyReceiptFixture(receiptId, ownerUuid.toString(), accountId, categoryId);
   }
 
   private ReadyReceiptFixture seedValidReadyReceiptFixture() {

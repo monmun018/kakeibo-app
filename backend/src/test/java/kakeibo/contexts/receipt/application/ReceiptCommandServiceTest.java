@@ -118,6 +118,30 @@ class ReceiptCommandServiceTest {
 
   @InjectMocks private ReceiptCommandService commands;
 
+  @org.junit.jupiter.api.BeforeEach
+  void setUpMocks() {
+    org.mockito.Mockito.lenient()
+        .when(
+            jdbcTemplate.queryForList(
+                org.mockito.ArgumentMatchers.contains("receipt_commands"),
+                any(UUID.class),
+                any(String.class)))
+        .thenReturn(List.of());
+    org.mockito.Mockito.lenient()
+        .when(
+            jdbcTemplate.update(
+                org.mockito.ArgumentMatchers.contains("receipt_commands"), any(), any(), any()))
+        .thenReturn(1);
+    org.mockito.Mockito.lenient()
+        .when(
+            jdbcTemplate.update(
+                org.mockito.ArgumentMatchers.contains("UPDATE receipt_commands"),
+                any(),
+                any(),
+                any()))
+        .thenReturn(1);
+  }
+
   @Test
   void registersValidatedUploadIntent() {
     when(configuration.maxFileSizeBytes()).thenReturn(10_000L);
