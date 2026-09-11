@@ -40,6 +40,7 @@ import { type CategoryOption, useCategories } from "../categories";
 import { updateTransactionWithSourceUnlock } from "./source-unlock";
 import { TransactionSourceBadge } from "./components/TransactionSourceBadge";
 import { ConvertedTransferBadge } from "./components/ConvertedTransferBadge";
+import { getTransaction } from "./api";
 import {
   useCreateTransactionMutation,
   useDeleteTransactionMutation,
@@ -381,12 +382,9 @@ export function TransactionsScreen() {
   const total = pageRes?.total ?? 0;
 
   useEffect(() => {
-    if (!highlightId || transactions.length === 0) return;
-    const target = transactions.find((t) => t.transactionId === highlightId);
-    if (target) {
-      setReviewTxn(target);
-      setReviewOpen(true);
-      setHighlightId("");
+    if (!highlightId) return;
+
+    const clearHighlightParam = () => {
       if (typeof window !== "undefined") {
         const sp = new URLSearchParams(window.location.search);
         if (sp.has("highlight")) {
@@ -395,8 +393,42 @@ export function TransactionsScreen() {
           router.replace(qs ? `/transactions?${qs}` : "/transactions", { scroll: false });
         }
       }
+    };
+
+    // Step 1: Check if target transaction is already in currently loaded page
+    const target = transactions.find((t) => t.transactionId === highlightId);
+    if (target) {
+      setReviewTxn(target);
+      setReviewOpen(true);
+      setHighlightId("");
+      clearHighlightParam();
+      return;
     }
-  }, [highlightId, transactions, router]);
+
+    // Step 2: Wait for page data to finish loading before falling back to API
+    if (loading) return;
+
+    // Step 3: Target is outside loaded page or filter; fetch directly by ID
+    let active = true;
+    getTransaction(highlightId)
+      .then((fetched) => {
+        if (!active) return;
+        setReviewTxn(fetched);
+        setReviewOpen(true);
+        setHighlightId("");
+        clearHighlightParam();
+      })
+      .catch(() => {
+        if (!active) return;
+        setHighlightId("");
+        clearHighlightParam();
+        notification.error("Không tìm thấy giao dịch hoặc không có quyền truy cập.");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [highlightId, transactions, loading, router, notification]);
 
   useEffect(() => {
     if (!reviewTxn) return;

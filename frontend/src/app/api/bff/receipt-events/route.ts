@@ -35,9 +35,14 @@ export async function GET(request: Request): Promise<Response> {
   upstreamHeaders.set("Authorization", `Bearer ${tokenSnapshot.accessToken}`);
   upstreamHeaders.set("Accept", "text/event-stream");
 
-  const lastEventId = request.headers.get("last-event-id");
+  const requestUrl = new URL(request.url);
+  const lastEventId =
+    request.headers.get("last-event-id") ||
+    requestUrl.searchParams.get("lastEventId") ||
+    requestUrl.searchParams.get("cursor");
   if (lastEventId) {
     upstreamHeaders.set("Last-Event-ID", lastEventId);
+    upstreamUrl.searchParams.set("lastEventId", lastEventId);
   }
 
   try {

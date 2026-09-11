@@ -56,6 +56,7 @@ class ApiEndpointContractTest {
           "GET /reports/monthly-summary",
           "GET /reports/net-worth",
           "GET /transactions",
+          "GET /transactions/{transactionId}",
           "GET /transactions/import/pdf/history",
           "GET /transactions/import/pdf/history/{id}",
           "GET /users/me",

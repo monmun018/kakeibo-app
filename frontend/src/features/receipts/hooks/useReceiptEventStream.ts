@@ -35,6 +35,8 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
   const seenEventsRef = useRef<Set<string>>(new Set());
   const seenOrderRef = useRef<string[]>([]);
 
+  const lastEventIdRef = useRef<string | null>(null);
+
   const onNotifyRef = useRef(onNotify);
   useEffect(() => {
     onNotifyRef.current = onNotify;
@@ -49,7 +51,12 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
 
   const handleIncomingEvent = useCallback(
     (event: ReceiptStreamEvent) => {
-      const { type, receiptId } = event;
+      const { type, receiptId, eventId } = event;
+
+      // Track cursor position for seamless reconnection replay
+      if (eventId) {
+        lastEventIdRef.current = eventId;
+      }
 
       // Event deduplication check using bounded memory set
       if (type !== "stream.reset") {
@@ -69,6 +76,7 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
       }
 
       if (type === "stream.reset") {
+        lastEventIdRef.current = null;
         queryClient?.invalidateQueries({ queryKey: ["receipts"] });
       } else if (type === "receipt.review-ready") {
         queryClient?.setQueryData(["receipts", "list"], (old: any) => {
@@ -177,12 +185,21 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
       return;
     }
 
-    const es = new EventSource("/api/bff/receipt-events");
+    const streamUrl = lastEventIdRef.current
+      ? `/api/bff/receipt-events?lastEventId=${encodeURIComponent(lastEventIdRef.current)}`
+      : "/api/bff/receipt-events";
+    const es = new EventSource(streamUrl);
     eventSourceRef.current = es;
 
     const onMessage = (event: MessageEvent) => {
+      if (event.lastEventId) {
+        lastEventIdRef.current = event.lastEventId;
+      }
       try {
         const parsed = parseReceiptStreamEvent(event.data);
+        if (parsed.eventId) {
+          lastEventIdRef.current = parsed.eventId;
+        }
         handleIncomingEvent(parsed);
       } catch {
         // Heartbeat comment or non-JSON stream ping
@@ -214,6 +231,7 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
     es.addEventListener("receipt.cancelled", onMessage);
     es.addEventListener("draft.updated", onMessage);
     es.addEventListener("stream.reset", () => {
+      lastEventIdRef.current = null;
       handleIncomingEvent({
         eventId: "reset-" + Date.now(),
         receiptId: null,
@@ -227,6 +245,10 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible" && !eventSourceRef.current && enabled) {
         retryCountRef.current = 0;
+        if (reconnectTimeoutRef.current) {
+          clearTimeout(reconnectTimeoutRef.current);
+          reconnectTimeoutRef.current = null;
+        }
         setReconnectTrigger((prev) => prev + 1);
       }
     };

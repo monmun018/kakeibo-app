@@ -142,6 +142,24 @@ public class TransactionController {
     return ResponseEntity.noContent().build();
   }
 
+  /**
+   * Retrieves a single transaction by ID for the authenticated owner.
+   *
+   * @param principal authenticated user principal
+   * @param transactionId unique identifier of the target transaction
+   * @return transaction projection details, or 404 if not found
+   */
+  @GetMapping("/{transactionId}")
+  public ResponseEntity<TransactionReadResponse> get(
+      @AuthenticationPrincipal UserPrincipal principal,
+      @PathVariable("transactionId") UUID transactionId) {
+    // Step 1: Query transaction projection scoped to authenticated user
+    TransactionReadItem item = transactionQueries.get(principal.id(), transactionId);
+
+    // Step 2: Map domain projection to read response DTO
+    return ResponseEntity.ok(toResponse(item));
+  }
+
   @GetMapping
   public ResponseEntity<PageResponse<TransactionReadResponse>> list(
       @AuthenticationPrincipal UserPrincipal principal,

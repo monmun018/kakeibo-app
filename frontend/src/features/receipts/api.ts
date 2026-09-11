@@ -122,9 +122,14 @@ export function uploadAssetBinary(
   intentId: string,
   file: File,
   onProgress?: (loaded: number, total: number) => void,
+  signal?: AbortSignal,
 ): Promise<{ receiptId: string; intentId: string; status: string }> {
   const formData = new FormData();
   formData.append("file", file);
+
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException("Aborted", "AbortError"));
+  }
 
   if (!onProgress || typeof XMLHttpRequest === "undefined") {
     return bffRequest(
@@ -132,6 +137,7 @@ export function uploadAssetBinary(
       {
         method: "POST",
         body: formData,
+        signal,
       },
     );
   }
@@ -143,6 +149,13 @@ export function uploadAssetBinary(
       `/api/bff/receipts/${encodeURIComponent(receiptId)}/assets/${encodeURIComponent(intentId)}/binary`,
     );
     xhr.setRequestHeader("Accept", "application/json");
+
+    if (signal) {
+      signal.addEventListener("abort", () => {
+        xhr.abort();
+        reject(new DOMException("Aborted", "AbortError"));
+      });
+    }
 
     if (xhr.upload) {
       xhr.upload.onprogress = (event) => {
@@ -169,6 +182,7 @@ export function uploadAssetBinary(
       }
     };
 
+    xhr.onabort = () => reject(new DOMException("Aborted", "AbortError"));
     xhr.onerror = () => reject(new Error("Network error during file upload"));
     xhr.send(formData);
   });

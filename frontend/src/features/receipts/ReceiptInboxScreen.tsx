@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { useI18n } from "../../components/i18n-provider";
@@ -20,6 +20,7 @@ import type { ReceiptFilter, ReceiptSummary, UploadAssetDeclaration } from "./mo
 import { ReceiptListItemCard } from "./components/ReceiptListItemCard";
 import { UploadStagingQueue, StagedUploadItem, ProgressUpdater } from "./components/UploadStagingQueue";
 import { useReceiptEventStream } from "./hooks/useReceiptEventStream";
+import { useReceiptUploadSession } from "./hooks/useReceiptUploadSession";
 import { useReceiptRealtime } from "../../providers/ReceiptRealtimeProvider";
 
 export interface ReceiptInboxScreenProps {
@@ -87,6 +88,7 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
   const router = useRouter();
   const { t } = useSafeI18n();
   const notification = useSafeNotification();
+  const uploadSession = useReceiptUploadSession();
 
   const [activeTab, setActiveTab] = useState<TabKey>("REVIEW_READY");
   const [receipts, setReceipts] = useState<any[]>(initialReceipts ?? []);
@@ -95,10 +97,12 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
+  const requestGenRef = useRef(0);
 
   const loadData = useCallback(
     async (tab: TabKey, silent = false) => {
       if (initialReceipts) return;
+      const currentGen = ++requestGenRef.current;
       try {
         if (!silent) {
           setLoading(true);
@@ -106,17 +110,24 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         setError("");
         const filterParam = (tab === "ALL" ? "ALL" : tab) as ReceiptFilter;
         const data = await fetchReceipts(filterParam);
+        if (currentGen !== requestGenRef.current) {
+          // Discard stale response from prior tab change or race condition
+          return;
+        }
+
         if (silent) {
           setReceipts((prev) => {
-            const updated = prev.map((item) => {
-              const fresh = data.find((r: any) => r.id === item.id);
-              return fresh || item;
-            });
-            const newItems = data.filter((r: any) => !prev.some((p) => p.id === r.id));
-            return [...newItems, ...updated];
+            const freshIds = new Set(data.map((r: any) => r.id));
+            // First page items: directly replace with fresh items matching current tab filter
+            // Subsequent items (loaded via handleLoadMore): retain only if not promoted to first page
+            const subsequentItems = prev.slice(data.length).filter((p: any) => !freshIds.has(p.id));
+            return [...data, ...subsequentItems];
           });
           if ((data as any).statusCounts) {
             setStatusCounts((data as any).statusCounts);
+          }
+          if (data.nextCursor !== undefined) {
+            setNextCursor(data.nextCursor || null);
           }
         } else {
           setReceipts(data);
@@ -126,11 +137,11 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
           }
         }
       } catch (err: any) {
-        if (!silent) {
+        if (currentGen === requestGenRef.current && !silent) {
           setError(err?.message || "Không thể tải danh sách hóa đơn");
         }
       } finally {
-        if (!silent) {
+        if (currentGen === requestGenRef.current && !silent) {
           setLoading(false);
         }
       }
@@ -158,6 +169,19 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         event.type === "receipt.cancelled" ||
         event.type === "stream.reset"
       ) {
+        // Immediate local reconciliation for receipts transitioning out of the active tab
+        if (event.receiptId) {
+          setReceipts((prev) => {
+            if (event.type === "receipt.posted" && activeTab === "REVIEW_READY") {
+              return prev.filter((r) => r.id !== event.receiptId);
+            }
+            if (event.type === "receipt.review-ready" && activeTab === "PROCESSING") {
+              return prev.filter((r) => r.id !== event.receiptId);
+            }
+            return prev;
+          });
+        }
+
         // Silently refresh data without duplicate toasts or full-screen spinner flash
         void loadData(activeTab, true /* silent */);
       }
@@ -449,6 +473,7 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         {/* Sticky upload queue section */}
         <UploadStagingQueue
           onUploadStart={handleUploadStart}
+          onCancelUpload={uploadSession.cancelUpload}
           compact={receipts.length > 0}
         />
 

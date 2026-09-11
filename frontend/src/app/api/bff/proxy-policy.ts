@@ -39,7 +39,8 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
     return normalizedMethod === "POST";
 
   if (exact(path, "transactions")) return normalizedMethod === "GET" || normalizedMethod === "POST";
-  if (path[0] === "transactions" && path.length === 2 && isId(path[1])) return normalizedMethod === "PATCH";
+  if (path[0] === "transactions" && path.length === 2 && isId(path[1]))
+    return normalizedMethod === "GET" || normalizedMethod === "PATCH";
   if (path[0] === "transactions" && path.length === 3 && isId(path[1]) && path[2] === "delete")
     return normalizedMethod === "POST";
   if (

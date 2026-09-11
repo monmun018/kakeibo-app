@@ -21,6 +21,7 @@ export interface UploadStagingQueueProps {
     sameReceipt: boolean,
     updateProgress: ProgressUpdater,
   ) => Promise<void> | void;
+  onCancelUpload?: () => void;
   onUploadComplete?: (receiptId: string) => void;
   disabled?: boolean;
   compact?: boolean;
@@ -28,6 +29,7 @@ export interface UploadStagingQueueProps {
 
 export function UploadStagingQueue({
   onUploadStart,
+  onCancelUpload,
   disabled = false,
   compact = false,
 }: UploadStagingQueueProps) {
@@ -71,7 +73,7 @@ export function UploadStagingQueue({
   const retryAllFailed = () => {
     setItems((prev) =>
       prev.map((i) =>
-        i.status === "failed"
+        i.status === "failed" || i.status === "cancelled"
           ? { ...i, status: "staged", progressPercent: 0, errorMessage: undefined }
           : i,
       ),
@@ -93,17 +95,22 @@ export function UploadStagingQueue({
 
     try {
       if (onUploadStart) {
-        await onUploadStart(staged, sameReceipt, updateProgress);
+        await onUploadStart(items, sameReceipt, updateProgress);
       }
-      // Preserve failed or uncompleted items, only remove completed items
+      // When completely successful, remove completed items
       setItems((prev) => prev.filter((i) => i.status !== "completed"));
     } catch (err: any) {
+      const isAbort = err?.name === "AbortError";
       setItems((prev) =>
         prev
-          .filter((i) => i.status !== "completed")
+          .filter((i) => (sameReceipt ? true : i.status !== "completed"))
           .map((i) =>
             i.status === "uploading"
-              ? { ...i, status: "failed" as const, errorMessage: err?.message || "Tải lên thất bại" }
+              ? {
+                  ...i,
+                  status: isAbort ? ("cancelled" as const) : ("failed" as const),
+                  errorMessage: isAbort ? "Đã hủy tải lên" : err?.message || "Tải lên thất bại",
+                }
               : i,
           ),
       );
@@ -250,7 +257,16 @@ export function UploadStagingQueue({
               <span>Cùng một hóa đơn (gộp nhiều trang/ảnh)</span>
             </label>
             <div className="flex items-center gap-2 w-full sm:w-auto">
-              {failedCount > 0 && (
+              {isSubmitting && onCancelUpload && (
+                <button
+                  type="button"
+                  onClick={onCancelUpload}
+                  className="px-3 py-1.5 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-500/10 border border-rose-300 transition-colors min-h-[44px]"
+                >
+                  Hủy tải lên
+                </button>
+              )}
+              {failedCount > 0 && !isSubmitting && (
                 <button
                   type="button"
                   onClick={retryAllFailed}
