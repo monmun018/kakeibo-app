@@ -189,3 +189,32 @@ def test_adapter_is_available_property():
     assert gemini.is_available is False
 
 
+def test_benchmark_adapter_returns_failed_status(tmp_path):
+    import json
+    from unittest.mock import MagicMock
+    from app.adapters.base import DocumentExtractionResult
+    from app.benchmark import run_benchmark
+
+    s_json = tmp_path / "sample.json"
+    s_json.write_text(json.dumps({"merchant": "Lawson", "total": "500"}), encoding="utf-8")
+    s_img = tmp_path / "sample.jpg"
+    s_img.write_bytes(b"dummy_image_data")
+
+    mock_adapter = MagicMock()
+    mock_adapter.is_available = True
+    mock_adapter.extract.return_value = DocumentExtractionResult(
+        status="FAILED",
+        error_message="OCR engine error: out of memory",
+        warnings=["OCR engine error: out of memory"],
+    )
+
+    res = run_benchmark(str(tmp_path), engine="ppocr", adapter=mock_adapter)
+    assert res["total_samples"] == 1
+    assert res["attempted_samples"] == 1
+    assert res["succeeded_samples"] == 0
+    assert res["failed_samples"] == 1
+    assert res["skipped_samples"] == 0
+    assert res["latency_p50_ms"] == 0.0
+    assert res["status"] == "ALL_FAILED"
+
+

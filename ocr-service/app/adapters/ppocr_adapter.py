@@ -39,23 +39,38 @@ class PpocrAdapter(BaseDocumentAdapter):
 
         # Step 2: Extract text lines and bounding boxes (real OCR or fallback)
         raw_lines: List[Tuple[str, List[int], float]] = []
+        status = "SUCCEEDED"
+        error_message: Optional[str] = None
         if self._engine is None:
+            status = "UNAVAILABLE"
             warnings.append("PP-OCR engine not loaded. Engine UNAVAILABLE. Evidence will be empty.")
         else:
             try:
-                # engine returns list of [box, (text, score)]
                 ocr_results = self._engine.ocr(image_bytes)
-                if ocr_results and isinstance(ocr_results[0], list):
+                from app.ocr_normalization import cluster_lines_with_details, normalize_prediction_entries
+                entries = normalize_prediction_entries(ocr_results, default_page=page_number)
+                if entries:
+                    _, _, line_details = cluster_lines_with_details(entries)
+                    for detail in line_details:
+                        b = detail["box"]
+                        raw_lines.append((
+                            detail["text"],
+                            [int(b[0]), int(b[1]), int(b[2]), int(b[3])],
+                            float(detail["score"]),
+                        ))
+                elif ocr_results and isinstance(ocr_results, list) and ocr_results and isinstance(ocr_results[0], list):
                     for line in ocr_results[0]:
-                        box_coords = line[0]  # [[x1, y1], [x2, y2], [x3, y3], [x4, y4]]
+                        box_coords = line[0]
                         text, score = line[1][0], float(line[1][1])
                         xs = [pt[0] for pt in box_coords]
                         ys = [pt[1] for pt in box_coords]
                         raw_lines.append((text, [int(min(ys)), int(min(xs)), int(max(ys)), int(max(xs))], score))
             except Exception as e:
+                status = "FAILED"
+                error_message = str(e)
                 warnings.append(f"OCR engine error: {e}")
 
-        if not raw_lines and self._engine is not None:
+        if not raw_lines and self._engine is not None and status != "FAILED":
             warnings.append("OCR detected no text lines in this image.")
 
         # Step 3: Heuristic field extraction from detected lines
@@ -106,7 +121,7 @@ class PpocrAdapter(BaseDocumentAdapter):
                 )
 
             # Currency check
-            if "¥" in text or "円" in text or "JPY" in text:
+            if "¥" in text or "￥" in text or "円" in text or "JPY" in text:
                 currency = "JPY"
             elif "₫" in text or "VND" in text:
                 currency = "VND"
@@ -146,6 +161,8 @@ class PpocrAdapter(BaseDocumentAdapter):
             warnings=warnings,
             raw_text=raw_text_combined,
             engine="ppocr",
+            status=status,
+            error_message=error_message,
         )
 
 

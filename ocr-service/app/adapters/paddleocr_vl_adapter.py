@@ -27,6 +27,7 @@ class PaddleOcrVlAdapter(BaseDocumentAdapter):
                 evidence=[],
                 warnings=["PaddleOCR-VL engine is UNAVAILABLE: Model weights not configured."],
                 engine="paddleocr_vl",
+                status="UNAVAILABLE",
             )
         return DocumentExtractionResult(
             merchant_name=None,
@@ -37,4 +38,5 @@ class PaddleOcrVlAdapter(BaseDocumentAdapter):
             evidence=[],
             warnings=["PaddleOCR-VL engine is UNAVAILABLE: Multimodal inference pipeline not loaded in runtime."],
             engine="paddleocr_vl",
+            status="UNAVAILABLE",
         )

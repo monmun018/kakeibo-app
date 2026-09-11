@@ -42,6 +42,7 @@ class GeminiVlmAdapter(BaseDocumentAdapter):
                 evidence=[],
                 warnings=["Gemini API key not configured. Engine UNAVAILABLE."],
                 engine="gemini_vlm",
+                status="UNAVAILABLE",
             )
 
         try:
@@ -108,6 +109,7 @@ class GeminiVlmAdapter(BaseDocumentAdapter):
                 evidence=evidence_items,
                 warnings=[],
                 engine="gemini_vlm",
+                status="SUCCEEDED",
             )
         except Exception as e:
             logger.error(f"Gemini VLM extraction error: {e}")
@@ -120,4 +122,6 @@ class GeminiVlmAdapter(BaseDocumentAdapter):
                 evidence=[],
                 warnings=[f"Gemini VLM error: {str(e)}"],
                 engine="gemini_vlm",
+                status="FAILED",
+                error_message=str(e),
             )

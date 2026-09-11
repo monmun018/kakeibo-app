@@ -126,7 +126,6 @@ def run_benchmark(
             skipped_samples += 1
             continue
 
-        attempted_samples += 1
         inference_succeeded = False
         pred_data = {}
         start_time = time.perf_counter()
@@ -136,15 +135,28 @@ def run_benchmark(
             result = adapter.extract(img_bytes)
             duration_ms = (time.perf_counter() - start_time) * 1000
 
-            # Step 3b: Classify result — engine UNAVAILABLE is NOT a success
-            has_unavailable = any(
+            # Step 3b: Classify result based on explicit status and warnings
+            result_status = getattr(result, "status", "SUCCEEDED")
+            is_unavailable = result_status == "UNAVAILABLE" or any(
                 "UNAVAILABLE" in (w or "").upper() or "NOT LOADED" in (w or "").upper()
                 for w in (result.warnings or [])
             )
-            if has_unavailable:
+            if is_unavailable:
                 skipped_samples += 1
-                attempted_samples -= 1  # Do not count as attempted inference
                 logger.warning(f"Engine unavailable for {image_file.name}: {result.warnings}")
+                continue
+
+            # Engine was available and attempted inference
+            attempted_samples += 1
+
+            is_failed = result_status == "FAILED" or any(
+                "OCR ENGINE ERROR" in (w or "").upper() or "ERROR:" in (w or "").upper()
+                for w in (result.warnings or [])
+            )
+            if is_failed:
+                failed_samples += 1
+                exact_matches.append(0.0)
+                logger.warning(f"Engine failed for {image_file.name}: {result.error_message or result.warnings}")
                 continue
 
             pred_data = {
@@ -158,8 +170,10 @@ def run_benchmark(
             succeeded_samples += 1
             latencies_ms.append(duration_ms)
         except Exception as e:
+            attempted_samples += 1
             failed_samples += 1
-            logger.warning(f"Inference failed for {image_file.name}: {e}")
+            exact_matches.append(0.0)
+            logger.warning(f"Inference threw exception for {image_file.name}: {e}")
 
         if inference_succeeded:
             acc = compute_field_accuracy(gt_data, pred_data)
@@ -169,8 +183,6 @@ def run_benchmark(
             pred_text = pred_data.get("raw_text", "")
             if ref_text:
                 cers.append(compute_cer(ref_text, pred_text))
-        else:
-            exact_matches.append(0.0)
 
     total_count = len(json_files)
     latencies_ms.sort()

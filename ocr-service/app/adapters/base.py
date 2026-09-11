@@ -72,6 +72,8 @@ class DocumentExtractionResult:
     warnings: List[str] = field(default_factory=list)
     raw_text: Optional[str] = None
     engine: Optional[str] = None
+    status: str = "SUCCEEDED"
+    error_message: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -84,6 +86,8 @@ class DocumentExtractionResult:
             "warnings": self.warnings,
             "rawText": self.raw_text,
             "engine": self.engine,
+            "status": self.status,
+            "errorMessage": self.error_message,
         }
 
 
