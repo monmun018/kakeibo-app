@@ -10,7 +10,7 @@ export type Crumb = {
   icon?: LucideIcon;
 };
 
-export function Breadcrumb({ items }: { items: Crumb[] }) {
+export function Breadcrumb({ items, onNavigate }: { items: Crumb[]; onNavigate?: (href: string) => void }) {
   if (!items.length) return null;
   return (
     <nav aria-label="Breadcrumb" className="mb-3">
@@ -20,13 +20,24 @@ export function Breadcrumb({ items }: { items: Crumb[] }) {
           return (
             <li key={`${item.label}-${index}`} className="inline-flex items-center gap-1">
               {item.href && !last ? (
-                <Link
-                  href={item.href}
-                  className="label-md inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-base)]"
-                >
-                  {item.icon ? <item.icon className="h-3.5 w-3.5" aria-hidden="true" /> : null}
-                  {item.label}
-                </Link>
+                onNavigate ? (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(item.href!)}
+                    className="label-md inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-base)]"
+                  >
+                    {item.icon ? <item.icon className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+                    {item.label}
+                  </button>
+                ) : (
+                  <Link
+                    href={item.href}
+                    className="label-md inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 transition hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-base)]"
+                  >
+                    {item.icon ? <item.icon className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+                    {item.label}
+                  </Link>
+                )
               ) : (
                 <span
                   className={

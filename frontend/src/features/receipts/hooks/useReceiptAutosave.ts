@@ -7,15 +7,12 @@ export interface UseReceiptAutosaveOptions {
   receiptId: string;
   initialVersion: number;
   onSave: (patch: ReceiptDraftPatch, version: number) => Promise<{ version: number }>;
+  onAutosaveAck?: (newVersion: number) => void;
   debounceMs?: number;
 }
 
-export function useReceiptAutosave({
-  receiptId,
-  initialVersion,
-  onSave,
-  debounceMs = 800,
-}: UseReceiptAutosaveOptions) {
+export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
+  const { receiptId, initialVersion, onSave, debounceMs = 800 } = options;
   const [status, setStatus] = useState<AutosaveStatus>("SAVED");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -24,6 +21,11 @@ export function useReceiptAutosave({
   const inFlightPromiseRef = useRef<Promise<{ version: number }> | null>(null);
   const queuedChangesRef = useRef<ReceiptDraftPatch>({});
   const activePatchRef = useRef<ReceiptDraftPatch>({});
+  
+  const onAutosaveAckRef = useRef(options.onAutosaveAck);
+  useEffect(() => {
+    onAutosaveAckRef.current = options.onAutosaveAck;
+  }, [options.onAutosaveAck]);
 
   // Sync version if initialVersion changes, guarding against desyncing dirty snapshots (H01)
   useEffect(() => {
@@ -84,6 +86,7 @@ export function useReceiptAutosave({
           return await executeSave();
         } else {
           setStatus("SAVED");
+          onAutosaveAckRef.current?.(versionRef.current);
           return { version: versionRef.current };
         }
       } catch (err: any) {

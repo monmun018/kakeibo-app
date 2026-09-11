@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useImperativeHandle, forwardRef } from "react";
+import React, { useState, useEffect, useRef, useImperativeHandle, forwardRef, useCallback } from "react";
 import type { ReceiptDraft, ReceiptSnapshot, ReceiptDraftItem } from "../model";
 import { useReceiptAutosave, AutosaveStatus } from "../hooks/useReceiptAutosave";
 
@@ -73,10 +73,17 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
       }
     }, [accountId, recentAccount]);
 
+    const handleAutosaveAck = useCallback((newVersion: number) => {
+      isDirtyRef.current = false;
+      baseVersionRef.current = newVersion;
+      setRemoteConflictDraft(null);
+    }, []);
+
     const { status, errorMessage, scheduleSave, flush, version, resetVersion } = useReceiptAutosave({
       receiptId: draft.receiptId,
       initialVersion: draft.version,
       onSave: onSaveDraft,
+      onAutosaveAck: handleAutosaveAck,
     });
 
     // Synchronize base snapshot and version safely when draft prop changes from server (H01)
@@ -141,33 +148,40 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
     const handleFieldChange = (field: keyof ReceiptSnapshot, value: any) => {
       if (confirmError) setConfirmError(null);
       if (showDiscardConfirm) setShowDiscardConfirm(false);
-      isDirtyRef.current = true;
 
       if (field === "merchantName") {
+        isDirtyRef.current = true;
         setMerchantName(value);
         scheduleSave({ merchantName: value });
       } else if (field === "transactionDate") {
+        isDirtyRef.current = true;
         setTransactionDate(value);
         scheduleSave({ transactionDate: value });
       } else if (field === "currency") {
+        isDirtyRef.current = true;
         setCurrency(value);
         scheduleSave({ currency: value });
       } else if (field === "totalAmount") {
         setTotalAmount(value);
         const str = String(value).trim();
-        if (str === "") {
-          scheduleSave({ totalAmount: null });
-        } else if (!isNaN(Number(str)) && Number(str) >= 0) {
+        // Don't mark dirty or schedule save for incomplete/invalid numeric input
+        if (str === "" || str === "-" || str === "." || str === "-.") {
+          return; // Exit without setting isDirtyRef or scheduling save
+        }
+        isDirtyRef.current = true; // Only mark dirty for valid values
+        if (!isNaN(Number(str)) && Number(str) >= 0) {
           scheduleSave({ totalAmount: str });
         }
-        // Incomplete decimal strings (e.g. "-") are held in local state without firing invalid values
       } else if (field === "accountId") {
+        isDirtyRef.current = true;
         setAccountId(value);
         scheduleSave({ accountId: value });
       } else if (field === "categoryId") {
+        isDirtyRef.current = true;
         setCategoryId(value);
         scheduleSave({ categoryId: value });
       } else if (field === "note") {
+        isDirtyRef.current = true;
         setNote(value);
         scheduleSave({ note: value });
       }

@@ -51,15 +51,19 @@ export function ReceiptDetailScreen() {
 
   const formRef = useRef<ReceiptReviewFormHandle>(null);
 
-  const handleBackToInbox = async () => {
-    if (formRef.current) {
-      const canLeave = await formRef.current.safeLeave();
-      if (canLeave) {
-        router.push("/tools/receipt-ocr");
+  const handleSafeNavigation = useCallback(
+    async (href: string) => {
+      if (formRef.current) {
+        const canLeave = await formRef.current.safeLeave();
+        if (!canLeave) return;
       }
-    } else {
-      router.push("/tools/receipt-ocr");
-    }
+      router.push(href);
+    },
+    [router],
+  );
+
+  const handleBackToInbox = async () => {
+    handleSafeNavigation("/tools/receipt-ocr");
   };
 
   const loadReferences = useCallback(async () => {
@@ -295,7 +299,13 @@ export function ReceiptDetailScreen() {
           </button>
           <button
             type="button"
-            onClick={() => void loadReceipt()}
+            onClick={async () => {
+              if (formRef.current) {
+                const canLeave = await formRef.current.safeLeave();
+                if (!canLeave) return;
+              }
+              void loadReceipt();
+            }}
             className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
           >
             {t("common.refresh")}
@@ -315,6 +325,7 @@ export function ReceiptDetailScreen() {
           },
           receiptId,
         )}
+        onNavigate={handleSafeNavigation}
       />
 
       {error && (
