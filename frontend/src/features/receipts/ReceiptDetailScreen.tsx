@@ -409,7 +409,9 @@ export function ReceiptDetailScreen() {
               {previewUrl && isImagePreview ? (
                 <ReceiptImageViewer
                   imageUrl={previewUrl}
-                  evidence={reviewDraft?.evidence || []}
+                  evidence={(reviewDraft?.evidence || []).filter(
+                    (e: any) => (e.boundingBox || e.bounding_box) != null,
+                  )}
                   activeField={activeField}
                   className="min-h-[520px]"
                 />
@@ -428,11 +430,24 @@ export function ReceiptDetailScreen() {
                       </div>
                     )}
                     {previewUrl && isPdfPreview && (
-                      <iframe
-                        src={previewUrl}
-                        title={receipt.file.fileName}
-                        className="h-[42rem] w-full rounded-xl border border-[var(--color-border-subtle)] bg-white"
-                      />
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs text-[var(--color-text-secondary)]">{receipt.file.fileName}</span>
+                          <a
+                            href={previewUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs font-semibold text-[var(--color-primary)] hover:underline inline-flex items-center gap-1"
+                          >
+                            Tải / Mở tệp PDF ↗
+                          </a>
+                        </div>
+                        <iframe
+                          src={previewUrl}
+                          title={receipt.file.fileName}
+                          className="h-[42rem] w-full rounded-xl border border-[var(--color-border-subtle)] bg-white"
+                        />
+                      </div>
                     )}
                     {previewUrl && !isImagePreview && !isPdfPreview && (
                       <a

@@ -22,6 +22,11 @@ class GeminiVlmAdapter(BaseDocumentAdapter):
         self._api_key = api_key
         self._model_name = model_name
 
+    @property
+    def is_available(self) -> bool:
+        """Check if Gemini API key is configured."""
+        return bool(self._api_key)
+
     def extract(self, image_bytes: bytes, **kwargs: Any) -> DocumentExtractionResult:
         """Call Gemini API with structured JSON output schema."""
         page_number = kwargs.get("page_number", 1)
@@ -35,7 +40,7 @@ class GeminiVlmAdapter(BaseDocumentAdapter):
                 total_amount=None,
                 items=[],
                 evidence=[],
-                warnings=["Gemini API key not configured."],
+                warnings=["Gemini API key not configured. Engine UNAVAILABLE."],
                 engine="gemini_vlm",
             )
 

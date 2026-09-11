@@ -20,9 +20,15 @@ class PpocrAdapter(BaseDocumentAdapter):
     def __init__(self, paddle_ocr_engine: Optional[Any] = None):
         self._engine = paddle_ocr_engine
 
+    @property
+    def is_available(self) -> bool:
+        """Check if underlying PaddleOCR engine is configured and ready."""
+        return self._engine is not None
+
     def extract(self, image_bytes: bytes, **kwargs: Any) -> DocumentExtractionResult:
         """Extract structured fields using OCR detection boxes and rule-based heuristics."""
         page_number = kwargs.get("page_number", 1)
+        warnings: List[str] = []
 
         # Step 1: Open image and read dimensions for coordinate normalization
         try:
@@ -33,7 +39,9 @@ class PpocrAdapter(BaseDocumentAdapter):
 
         # Step 2: Extract text lines and bounding boxes (real OCR or fallback)
         raw_lines: List[Tuple[str, List[int], float]] = []
-        if self._engine is not None:
+        if self._engine is None:
+            warnings.append("PP-OCR engine not loaded. Engine UNAVAILABLE. Evidence will be empty.")
+        else:
             try:
                 # engine returns list of [box, (text, score)]
                 ocr_results = self._engine.ocr(image_bytes)
@@ -44,8 +52,11 @@ class PpocrAdapter(BaseDocumentAdapter):
                         xs = [pt[0] for pt in box_coords]
                         ys = [pt[1] for pt in box_coords]
                         raw_lines.append((text, [int(min(ys)), int(min(xs)), int(max(ys)), int(max(xs))], score))
-            except Exception:
-                pass
+            except Exception as e:
+                warnings.append(f"OCR engine error: {e}")
+
+        if not raw_lines and self._engine is not None:
+            warnings.append("OCR detected no text lines in this image.")
 
         # Step 3: Heuristic field extraction from detected lines
         merchant_name: Optional[str] = None
@@ -54,7 +65,6 @@ class PpocrAdapter(BaseDocumentAdapter):
         total_amount: Optional[str] = None
         evidence: List[EvidenceItem] = []
         items: List[ExtractedLineItem] = []
-        warnings: List[str] = []
 
         date_pattern = re.compile(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})")
         amount_pattern = re.compile(r"(?:[¥$₫]\s*|\b)(\d{1,3}(?:[,\s]\d{3})*(?:\.\d{2})?|\d+)")

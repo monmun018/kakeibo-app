@@ -72,4 +72,32 @@ describe('ReceiptImageViewer', () => {
     );
     expect(screen.queryByTestId('evidence-box-transactionDate')).not.toBeInTheDocument();
   });
+
+  it('correctly handles snake_case bounding_box and ignores malformed coordinates', () => {
+    const mixedEvidence: any[] = [
+      {
+        id: 'ev-snake',
+        fieldPath: 'merchantName',
+        bounding_box: { ymin: 100, xmin: 200, ymax: 150, xmax: 600 },
+        extractedText: 'FamilyMart',
+      },
+      {
+        id: 'ev-invalid',
+        fieldPath: 'currency',
+        bounding_box: null,
+      },
+    ];
+    render(
+      <ReceiptImageViewer
+        imageUrl="/receipt-page1.jpg"
+        evidence={mixedEvidence}
+        activeField="merchantName"
+        currentPageNumber={1}
+      />
+    );
+    const box = screen.getByTestId('evidence-box-merchantName');
+    expect(box).toBeInTheDocument();
+    expect(box).toHaveStyle({ top: '10%', left: '20%' });
+  });
 });
+

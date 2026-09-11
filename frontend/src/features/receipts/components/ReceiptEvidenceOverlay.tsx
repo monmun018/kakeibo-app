@@ -20,9 +20,18 @@ export function ReceiptEvidenceOverlay({
   currentPageId,
   onSelectEvidence,
 }: ReceiptEvidenceOverlayProps) {
-  // Filter evidence strictly matching the active asset and page
+  // Filter evidence strictly matching the active asset, page, and having valid bounding box coords
   const matchingEvidence = evidence.filter((item) => {
-    if (!item.boundingBox) return false;
+    const box = item.boundingBox || (item as any).bounding_box;
+    if (!box) return false;
+    if (
+      typeof box.ymin !== "number" ||
+      typeof box.xmin !== "number" ||
+      typeof box.ymax !== "number" ||
+      typeof box.xmax !== "number"
+    ) {
+      return false;
+    }
     if (currentPageId && item.pageId) {
       if (item.pageId !== currentPageId) return false;
     }
@@ -38,9 +47,9 @@ export function ReceiptEvidenceOverlay({
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
       {matchingEvidence.map((item) => {
-        const box = item.boundingBox!;
+        const box = item.boundingBox || (item as any).bounding_box;
         const isActive = activeField && item.fieldPath === activeField;
-        if (!isActive) {
+        if (!isActive || !box) {
           return null; // Only render highlight for active field or when needed
         }
 

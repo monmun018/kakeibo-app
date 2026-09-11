@@ -101,3 +101,91 @@ def test_benchmark_sample_categorization_and_latency(tmp_path):
     assert res["latency_p95_ms"] > 0.0
     assert res["mean_latency_ms"] > 0.0
 
+
+def test_benchmark_engine_unavailable_status(tmp_path):
+    import json
+    from unittest.mock import MagicMock
+    from app.benchmark import run_benchmark
+
+    s_json = tmp_path / "sample.json"
+    s_json.write_text(json.dumps({"merchant": "Lawson", "total": "500"}), encoding="utf-8")
+    s_img = tmp_path / "sample.jpg"
+    s_img.write_bytes(b"dummy_image_data")
+
+    mock_adapter = MagicMock()
+    mock_adapter.is_available = False
+
+    res = run_benchmark(str(tmp_path), engine="paddleocr_vl", adapter=mock_adapter)
+    assert res["total_samples"] == 1
+    assert res["attempted_samples"] == 0
+    assert res["succeeded_samples"] == 0
+    assert res["failed_samples"] == 0
+    assert res["skipped_samples"] == 1
+    assert res["status"] == "ENGINE_UNAVAILABLE"
+
+
+def test_benchmark_engine_unavailable_from_warnings(tmp_path):
+    import json
+    from unittest.mock import MagicMock
+    from app.adapters.base import DocumentExtractionResult
+    from app.benchmark import run_benchmark
+
+    s_json = tmp_path / "sample.json"
+    s_json.write_text(json.dumps({"merchant": "Lawson", "total": "500"}), encoding="utf-8")
+    s_img = tmp_path / "sample.jpg"
+    s_img.write_bytes(b"dummy_image_data")
+
+    mock_adapter = MagicMock()
+    mock_adapter.is_available = True
+    mock_adapter.extract.return_value = DocumentExtractionResult(
+        merchant_name=None,
+        warnings=["PaddleOCR-VL engine is UNAVAILABLE: Model weights not configured."],
+    )
+
+    res = run_benchmark(str(tmp_path), engine="paddleocr_vl", adapter=mock_adapter)
+    assert res["total_samples"] == 1
+    assert res["attempted_samples"] == 0
+    assert res["succeeded_samples"] == 0
+    assert res["failed_samples"] == 0
+    assert res["skipped_samples"] == 1
+    assert res["status"] == "ENGINE_UNAVAILABLE"
+
+
+def test_benchmark_all_inference_failed(tmp_path):
+    import json
+    from unittest.mock import MagicMock
+    from app.benchmark import run_benchmark
+
+    s_json = tmp_path / "sample.json"
+    s_json.write_text(json.dumps({"merchant": "Lawson", "total": "500"}), encoding="utf-8")
+    s_img = tmp_path / "sample.jpg"
+    s_img.write_bytes(b"dummy_image_data")
+
+    mock_adapter = MagicMock()
+    mock_adapter.is_available = True
+    mock_adapter.extract.side_effect = RuntimeError("Fatal GPU crash")
+
+    res = run_benchmark(str(tmp_path), engine="ppocr", adapter=mock_adapter)
+    assert res["total_samples"] == 1
+    assert res["attempted_samples"] == 1
+    assert res["succeeded_samples"] == 0
+    assert res["failed_samples"] == 1
+    assert res["skipped_samples"] == 0
+    assert res["status"] == "ALL_FAILED"
+
+
+def test_adapter_is_available_property():
+    from app.adapters.ppocr_adapter import PpocrAdapter
+    from app.adapters.paddleocr_vl_adapter import PaddleOcrVlAdapter
+    from app.adapters.gemini_vlm_adapter import GeminiVlmAdapter
+
+    ppocr = PpocrAdapter(paddle_ocr_engine=None)
+    assert ppocr.is_available is False
+
+    pad_vl = PaddleOcrVlAdapter(model_path=None)
+    assert pad_vl.is_available is False
+
+    gemini = GeminiVlmAdapter(api_key=None)
+    assert gemini.is_available is False
+
+

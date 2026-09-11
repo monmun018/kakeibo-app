@@ -121,6 +121,11 @@ def run_benchmark(
             skipped_samples += 1
             continue
 
+        if hasattr(adapter, "is_available") and not adapter.is_available:
+            logger.warning(f"Skipping {gt_file.name}: adapter {engine} is not available")
+            skipped_samples += 1
+            continue
+
         attempted_samples += 1
         inference_succeeded = False
         pred_data = {}
@@ -130,6 +135,18 @@ def run_benchmark(
                 img_bytes = img_f.read()
             result = adapter.extract(img_bytes)
             duration_ms = (time.perf_counter() - start_time) * 1000
+
+            # Step 3b: Classify result — engine UNAVAILABLE is NOT a success
+            has_unavailable = any(
+                "UNAVAILABLE" in (w or "").upper() or "NOT LOADED" in (w or "").upper()
+                for w in (result.warnings or [])
+            )
+            if has_unavailable:
+                skipped_samples += 1
+                attempted_samples -= 1  # Do not count as attempted inference
+                logger.warning(f"Engine unavailable for {image_file.name}: {result.warnings}")
+                continue
+
             pred_data = {
                 "merchant_name": result.merchant_name,
                 "transaction_date": result.transaction_date,
@@ -173,7 +190,12 @@ def run_benchmark(
         "latency_p50_ms": latencies_ms[p50_idx] if succ_count > 0 else 0.0,
         "latency_p95_ms": latencies_ms[p95_idx] if succ_count > 0 else 0.0,
         "mean_latency_ms": sum(latencies_ms) / succ_count if succ_count > 0 else 0.0,
-        "status": "COMPLETED" if succeeded_samples > 0 else ("ALL_FAILED" if attempted_samples > 0 else "NO_SAMPLES"),
+        "status": (
+            "COMPLETED" if succeeded_samples > 0
+            else ("ENGINE_UNAVAILABLE" if skipped_samples > 0 and attempted_samples == 0
+            else ("ALL_FAILED" if attempted_samples > 0
+            else "NO_SAMPLES"))
+        ),
     }
 
 

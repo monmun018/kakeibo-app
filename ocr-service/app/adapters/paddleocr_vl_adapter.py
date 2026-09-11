@@ -10,6 +10,11 @@ class PaddleOcrVlAdapter(BaseDocumentAdapter):
     def __init__(self, model_path: Optional[str] = None):
         self._model_path = model_path
 
+    @property
+    def is_available(self) -> bool:
+        """Check if multimodal model path is configured."""
+        return self._model_path is not None
+
     def extract(self, image_bytes: bytes, **kwargs: Any) -> DocumentExtractionResult:
         """Extract structured entities from complex layout."""
         if not self._model_path:

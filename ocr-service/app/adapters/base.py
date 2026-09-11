@@ -90,6 +90,11 @@ class DocumentExtractionResult:
 class BaseDocumentAdapter(ABC):
     """Abstract base class implemented by all OCR and VLM model adapters."""
 
+    @property
+    def is_available(self) -> bool:
+        """Indicates whether the underlying inference engine or credentials are ready."""
+        return True
+
     @abstractmethod
     def extract(self, image_bytes: bytes, **kwargs: Any) -> DocumentExtractionResult:
         """Process image binary and return structured document extraction result."""
