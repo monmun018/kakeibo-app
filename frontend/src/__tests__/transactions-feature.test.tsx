@@ -1879,4 +1879,41 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     // Verify account filter chip is still present
     expect(screen.getByRole("button", { name: "Ví tiền mặt" })).toBeInTheDocument();
   });
+
+  it("opens review drawer when highlight param is present in URL", async () => {
+    window.history.pushState({}, "", "/transactions?highlight=txn-1");
+
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts")) {
+        return new Response(JSON.stringify(mockAccounts), { status: 200 });
+      }
+      if (url.includes("/api/bff/categories")) {
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      }
+      if (url.includes("/api/bff/transactions")) {
+        return new Response(
+          JSON.stringify({
+            items: mockTransactions,
+            page: 0,
+            size: 20,
+            total: mockTransactions.length,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTransactionsScreen();
+
+    // The review drawer opens automatically for txn-1, showing transaction details
+    await waitFor(() => {
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    window.history.pushState({}, "", "/transactions");
+  });
 });
+

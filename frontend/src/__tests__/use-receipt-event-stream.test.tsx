@@ -122,4 +122,56 @@ describe("useReceiptEventStream", () => {
 
     expect(subscriber).toHaveBeenCalledTimes(1);
   });
+
+  it("attempts reconnect with backoff when EventSource encounters an error", async () => {
+    vi.useFakeTimers();
+    let eventSourceInstanceCount = 0;
+    let latestEsInstance: any = null;
+
+    class MockEventSource {
+      url: string;
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onmessage: ((ev: any) => void) | null = null;
+      closed = false;
+
+      constructor(url: string) {
+        this.url = url;
+        eventSourceInstanceCount++;
+        latestEsInstance = this;
+      }
+
+      close() {
+        this.closed = true;
+      }
+
+      addEventListener() {}
+      removeEventListener() {}
+    }
+
+    vi.stubGlobal("EventSource", MockEventSource);
+
+    const { result } = renderHook(() => useReceiptEventStream({ enabled: true }));
+
+    expect(eventSourceInstanceCount).toBe(1);
+
+    // Trigger error on first instance
+    act(() => {
+      latestEsInstance.onerror?.();
+    });
+
+    expect(result.current.isConnected).toBe(false);
+    expect(latestEsInstance.closed).toBe(true);
+
+    // Fast-forward 1000ms (first backoff delay is 1s)
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(eventSourceInstanceCount).toBe(2);
+
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 });
+

@@ -99,11 +99,13 @@ export function UploadStagingQueue({
       setItems((prev) => prev.filter((i) => i.status !== "completed"));
     } catch (err: any) {
       setItems((prev) =>
-        prev.map((i) =>
-          i.status === "uploading"
-            ? { ...i, status: "failed", errorMessage: err?.message || "Tải lên thất bại" }
-            : i,
-        ),
+        prev
+          .filter((i) => i.status !== "completed")
+          .map((i) =>
+            i.status === "uploading"
+              ? { ...i, status: "failed" as const, errorMessage: err?.message || "Tải lên thất bại" }
+              : i,
+          ),
       );
     } finally {
       setIsSubmitting(false);
@@ -261,7 +263,7 @@ export function UploadStagingQueue({
               <button
                 type="button"
                 onClick={() => setItems([])}
-                disabled={activeCount > 0 || isSubmitting}
+                disabled={isSubmitting}
                 className="px-3 py-1.5 rounded-lg text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] border border-[var(--color-border-subtle)] transition-colors min-h-[44px]"
               >
                 Xóa hàng đợi

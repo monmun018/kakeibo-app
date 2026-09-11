@@ -168,6 +168,10 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
     [queryClient],
   );
 
+  const [reconnectTrigger, setReconnectTrigger] = useState(0);
+  const retryCountRef = useRef(0);
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
   useEffect(() => {
     if (!enabled || typeof window === "undefined" || typeof EventSource === "undefined") {
       return;
@@ -185,8 +189,24 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
       }
     };
 
-    es.onopen = () => setIsConnected(true);
-    es.onerror = () => setIsConnected(false);
+    es.onopen = () => {
+      setIsConnected(true);
+      retryCountRef.current = 0;
+    };
+
+    es.onerror = () => {
+      setIsConnected(false);
+      es.close();
+      eventSourceRef.current = null;
+      if (retryCountRef.current < 5) {
+        const delay = Math.min(1000 * Math.pow(2, retryCountRef.current), 30000);
+        retryCountRef.current += 1;
+        reconnectTimeoutRef.current = setTimeout(() => {
+          setReconnectTrigger((prev) => prev + 1);
+        }, delay);
+      }
+    };
+
     es.onmessage = onMessage;
     es.addEventListener("receipt.review-ready", onMessage);
     es.addEventListener("receipt.posted", onMessage);
@@ -204,12 +224,25 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
       });
     });
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && !eventSourceRef.current && enabled) {
+        retryCountRef.current = 0;
+        setReconnectTrigger((prev) => prev + 1);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
+      }
       es.close();
       eventSourceRef.current = null;
       setIsConnected(false);
     };
-  }, [enabled, handleIncomingEvent]);
+  }, [enabled, handleIncomingEvent, reconnectTrigger]);
 
   return { handleIncomingEvent, isConnected, subscribe };
 }

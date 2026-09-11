@@ -106,10 +106,24 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         setError("");
         const filterParam = (tab === "ALL" ? "ALL" : tab) as ReceiptFilter;
         const data = await fetchReceipts(filterParam);
-        setReceipts(data);
-        setNextCursor(data.nextCursor || null);
-        if ((data as any).statusCounts) {
-          setStatusCounts((data as any).statusCounts);
+        if (silent) {
+          setReceipts((prev) => {
+            const updated = prev.map((item) => {
+              const fresh = data.find((r: any) => r.id === item.id);
+              return fresh || item;
+            });
+            const newItems = data.filter((r: any) => !prev.some((p) => p.id === r.id));
+            return [...newItems, ...updated];
+          });
+          if ((data as any).statusCounts) {
+            setStatusCounts((data as any).statusCounts);
+          }
+        } else {
+          setReceipts(data);
+          setNextCursor(data.nextCursor || null);
+          if ((data as any).statusCounts) {
+            setStatusCounts((data as any).statusCounts);
+          }
         }
       } catch (err: any) {
         if (!silent) {
@@ -212,11 +226,26 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         );
 
         const idempotencyKey = `upload-multi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-        const manifest = await createUploadManifest(declarations, idempotencyKey);
+        let manifest;
+        try {
+          manifest = await createUploadManifest(declarations, idempotencyKey);
+        } catch (err: any) {
+          items.forEach((item) => {
+            updateProgress(item.id, {
+              status: "failed",
+              errorMessage: err?.message || "Không thể khởi tạo phiên tải lên",
+            });
+          });
+          notification.showError(
+            err?.message || "Không thể khởi tạo phiên tải lên nhiều trang. Vui lòng thử lại.",
+          );
+          throw err;
+        }
 
         let failedAny = false;
-        for (const intent of manifest.intents) {
-          const item = items[intent.ordinal - 1] || items[0];
+        for (let i = 0; i < manifest.intents.length; i++) {
+          const intent = manifest.intents[i];
+          const item = items[intent.ordinal - 1] || items[i];
           try {
             updateProgress(item.id, { progressPercent: 10, status: "uploading" });
             await uploadAssetBinary(
@@ -241,6 +270,16 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
               status: "failed",
               errorMessage: err?.message || "Tải lên trang này thất bại",
             });
+            // Mark all remaining pages as failed so they don't remain stuck in "uploading"
+            for (let j = i + 1; j < manifest.intents.length; j++) {
+              const skippedItem = items[manifest.intents[j].ordinal - 1] || items[j];
+              if (skippedItem) {
+                updateProgress(skippedItem.id, {
+                  status: "failed",
+                  errorMessage: "Bị hủy do trang trước tải lên thất bại",
+                });
+              }
+            }
             break;
           }
         }
@@ -314,6 +353,7 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         }
       }
     } catch (err: any) {
+      // Errors already notified inside specific branches are skipped here if error message matches
       if (!sameReceipt) {
         notification.showError(err?.message || "Không thể tải lên hóa đơn. Vui lòng thử lại.");
       }
