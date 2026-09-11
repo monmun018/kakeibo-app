@@ -264,14 +264,151 @@ def run_ocr(image_path: str) -> Any:
         return engine.ocr(image_path)
 
 
+def cluster_lines_by_y(entries: list[dict[str, Any]]) -> tuple[list[str], list[float]]:
+    """Cluster OCR bounding boxes into horizontal lines based on Y overlap and horizontal layout.
+
+    Boxes on the same line (e.g. item label on the left and price on the right) are grouped together
+    and sorted left-to-right by their X coordinates.
+    """
+    if not entries:
+        return [], []
+
+    # Step 1: Filter and normalize coordinate inputs
+    valid_entries: list[dict[str, Any]] = []
+    for entry in entries:
+        text = str(entry.get("text", "")).strip()
+        if not text:
+            continue
+
+        xmin = float(entry.get("xmin", entry.get("x", 0.0)))
+        ymin = float(entry.get("ymin", entry.get("y", 0.0)))
+        xmax = float(entry.get("xmax", xmin + 1.0))
+        ymax = float(entry.get("ymax", ymin + 1.0))
+        if xmax < xmin:
+            xmin, xmax = xmax, xmin
+        if ymax < ymin:
+            ymin, ymax = ymax, ymin
+
+        width = max(1.0, xmax - xmin)
+        height = max(1.0, ymax - ymin)
+        center_y = (ymin + ymax) / 2.0
+
+        score = entry.get("score")
+        if score is not None:
+            try:
+                score = float(score)
+            except (TypeError, ValueError):
+                score = None
+
+        valid_entries.append({
+            "text": text,
+            "score": score,
+            "xmin": xmin,
+            "ymin": ymin,
+            "xmax": xmax,
+            "ymax": ymax,
+            "width": width,
+            "height": height,
+            "center_y": center_y,
+        })
+
+    if not valid_entries:
+        return [], []
+
+    # Step 2: Sort entries top-to-bottom primarily by center_y, then xmin
+    sorted_entries = sorted(valid_entries, key=lambda item: (item["center_y"], item["xmin"]))
+
+    class LineCluster:
+        """Represents a horizontal text line cluster aggregating one or more bounding boxes."""
+
+        def __init__(self, first_box: dict[str, Any]) -> None:
+            self.boxes: list[dict[str, Any]] = [first_box]
+            self.ymin = first_box["ymin"]
+            self.ymax = first_box["ymax"]
+            self.center_y = first_box["center_y"]
+            self.avg_height = first_box["height"]
+
+        def can_add(self, box: dict[str, Any]) -> tuple[bool, float]:
+            """Determine if a bounding box belongs to this line cluster."""
+            # Vertical overlap calculation
+            overlap = max(0.0, min(self.ymax, box["ymax"]) - max(self.ymin, box["ymin"]))
+            min_height = min(self.avg_height, box["height"])
+            overlap_ratio = overlap / min_height if min_height > 0 else 0.0
+            center_distance = abs(self.center_y - box["center_y"])
+
+            # Must satisfy minimum vertical overlap (>= 40%) or close center alignment
+            min_overlap_ratio_threshold = 0.40
+            max_center_distance_factor = 0.55
+            if (
+                overlap_ratio < min_overlap_ratio_threshold
+                and center_distance > max_center_distance_factor * min_height
+            ):
+                return False, 0.0
+
+            # Horizontal collision check: boxes in the same line cannot overlap significantly horizontally
+            max_horizontal_overlap_ratio = 0.25
+            for existing in self.boxes:
+                h_overlap = max(0.0, min(existing["xmax"], box["xmax"]) - max(existing["xmin"], box["xmin"]))
+                h_min_width = min(existing["width"], box["width"])
+                if h_min_width > 0 and (h_overlap / h_min_width) > max_horizontal_overlap_ratio:
+                    return False, 0.0
+
+            # Higher vertical overlap and closer centers produce higher matching score
+            match_score = overlap_ratio - (center_distance / min_height) * 0.2
+            return True, match_score
+
+        def add(self, box: dict[str, Any]) -> None:
+            """Append a box and update cluster vertical bounds and running averages."""
+            self.boxes.append(box)
+            self.ymin = min(self.ymin, box["ymin"])
+            self.ymax = max(self.ymax, box["ymax"])
+            box_count = len(self.boxes)
+            self.center_y = sum(b["center_y"] for b in self.boxes) / box_count
+            self.avg_height = sum(b["height"] for b in self.boxes) / box_count
+
+    # Step 3: Cluster bounding boxes
+    clusters: list[LineCluster] = []
+    for box in sorted_entries:
+        best_cluster: LineCluster | None = None
+        best_score = -1.0
+        for cluster in clusters:
+            can_merge, score = cluster.can_add(box)
+            if can_merge and score > best_score:
+                best_score = score
+                best_cluster = cluster
+
+        if best_cluster is not None:
+            best_cluster.add(box)
+        else:
+            clusters.append(LineCluster(box))
+
+    # Step 4: Sort clusters top-to-bottom
+    clusters.sort(key=lambda c: c.center_y)
+
+    clustered_lines: list[str] = []
+    confidence_scores: list[float] = []
+
+    # Step 5: Format each cluster into a single text line sorted left-to-right
+    for cluster in clusters:
+        cluster.boxes.sort(key=lambda b: b["xmin"])
+        line_text = " ".join(b["text"] for b in cluster.boxes).strip()
+        if line_text:
+            clustered_lines.append(line_text)
+            box_scores = [b["score"] for b in cluster.boxes if b["score"] is not None]
+            if box_scores:
+                confidence_scores.append(sum(box_scores) / len(box_scores))
+
+    return clustered_lines, confidence_scores
+
+
 def normalize_ocr_output(raw_result: Any) -> tuple[list[str], list[float]]:
+    """Normalize raw OCR engine output into formatted text lines and confidence scores.
+
+    Applies Y-axis line clustering when bounding box coordinates are available.
+    """
     prediction_entries = normalize_prediction_entries(raw_result)
     if prediction_entries:
-        prediction_entries.sort(key=lambda item: (item["y"], item["x"]))
-        return (
-            [item["text"] for item in prediction_entries],
-            [item["score"] for item in prediction_entries if item["score"] is not None],
-        )
+        return cluster_lines_by_y(prediction_entries)
 
     text_lines: list[str] = []
     confidence_values: list[float] = []
@@ -321,61 +458,119 @@ def normalize_ocr_output(raw_result: Any) -> tuple[list[str], list[float]]:
 
 
 def normalize_prediction_entries(raw_result: Any) -> list[dict[str, Any]]:
-    if not isinstance(raw_result, list):
+    """Extract individual text boxes with coordinates and confidence scores from raw OCR results."""
+    if not isinstance(raw_result, (list, tuple)):
         return []
 
     entries: list[dict[str, Any]] = []
-    for prediction in raw_result:
-        if not isinstance(prediction, dict):
-            continue
 
-        texts = prediction.get("rec_texts")
-        scores = prediction.get("rec_scores")
-        boxes = prediction.get("rec_boxes")
-        if boxes is None:
-            boxes = prediction.get("dt_polys")
-        if not isinstance(texts, list):
-            continue
+    def extract_coords(box: Any) -> tuple[float, float, float, float] | None:
+        if box is None:
+            return None
+        try:
+            points = box.tolist() if hasattr(box, "tolist") else box
+            if not isinstance(points, (list, tuple)) or not points:
+                return None
+            if isinstance(points[0], (list, tuple)):
+                xs = [float(point[0]) for point in points if len(point) >= 2]
+                ys = [float(point[1]) for point in points if len(point) >= 2]
+                if xs and ys:
+                    return min(xs), min(ys), max(xs), max(ys)
+            elif len(points) >= 4:
+                x1, y1, x2, y2 = float(points[0]), float(points[1]), float(points[2]), float(points[3])
+                return min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)
+        except Exception:
+            pass
+        return None
 
-        for index, text in enumerate(texts):
-            if not isinstance(text, str):
-                continue
-            normalized = text.strip()
-            if not normalized:
-                continue
+    for item in raw_result:
+        # Case 1: Dict format (e.g. PaddleX OCRResult)
+        if isinstance(item, dict):
+            texts = item.get("rec_texts")
+            scores = item.get("rec_scores")
+            boxes = item.get("rec_boxes")
+            if boxes is None:
+                boxes = item.get("dt_polys")
+            if isinstance(texts, list):
+                for index, text in enumerate(texts):
+                    if not isinstance(text, str):
+                        continue
+                    normalized = text.strip()
+                    if not normalized:
+                        continue
 
-            score = None
-            if isinstance(scores, list) and index < len(scores):
-                try:
-                    score = float(scores[index])
-                except (TypeError, ValueError):
                     score = None
+                    if isinstance(scores, list) and index < len(scores):
+                        try:
+                            score = float(scores[index])
+                        except (TypeError, ValueError):
+                            score = None
 
-            x = float(index)
-            y = float(index)
-            if hasattr(boxes, "__len__") and index < len(boxes):
-                box = boxes[index]
-                try:
-                    points = box.tolist() if hasattr(box, "tolist") else box
-                    if isinstance(points, list) and points:
-                        if isinstance(points[0], list):
-                            xs = [float(point[0]) for point in points if len(point) >= 2]
-                            ys = [float(point[1]) for point in points if len(point) >= 2]
-                            if xs and ys:
-                                x = min(xs)
-                                y = min(ys)
-                        elif len(points) >= 4:
-                            x = float(points[0])
-                            y = float(points[1])
-                except Exception:
-                    pass
+                    coords = None
+                    if hasattr(boxes, "__len__") and index < len(boxes):
+                        coords = extract_coords(boxes[index])
 
-            entries.append({
-                "text": normalized,
-                "score": score,
-                "x": x,
-                "y": y,
-            })
+                    if coords:
+                        xmin, ymin, xmax, ymax = coords
+                    else:
+                        xmin = 0.0
+                        ymin = float(index * 20)
+                        xmax = 100.0
+                        ymax = float(index * 20 + 15)
+
+                    entries.append({
+                        "text": normalized,
+                        "score": score,
+                        "xmin": xmin,
+                        "ymin": ymin,
+                        "xmax": xmax,
+                        "ymax": ymax,
+                        "x": xmin,
+                        "y": ymin,
+                    })
+
+        # Case 2: List format from standard PaddleOCR (list of [box, (text, score)])
+        elif isinstance(item, (list, tuple)):
+            for line in item:
+                if (
+                    isinstance(line, (list, tuple))
+                    and len(line) >= 2
+                    and isinstance(line[1], (list, tuple))
+                    and len(line[1]) >= 1
+                ):
+                    text = line[1][0]
+                    if not isinstance(text, str):
+                        continue
+                    normalized = text.strip()
+                    if not normalized:
+                        continue
+
+                    score = None
+                    if len(line[1]) > 1:
+                        try:
+                            score = float(line[1][1])
+                        except (TypeError, ValueError):
+                            score = None
+
+                    coords = extract_coords(line[0])
+                    if coords:
+                        xmin, ymin, xmax, ymax = coords
+                    else:
+                        xmin = 0.0
+                        ymin = float(len(entries) * 20)
+                        xmax = 100.0
+                        ymax = float(len(entries) * 20 + 15)
+
+                    entries.append({
+                        "text": normalized,
+                        "score": score,
+                        "xmin": xmin,
+                        "ymin": ymin,
+                        "xmax": xmax,
+                        "ymax": ymax,
+                        "x": xmin,
+                        "y": ymin,
+                    })
 
     return entries
 

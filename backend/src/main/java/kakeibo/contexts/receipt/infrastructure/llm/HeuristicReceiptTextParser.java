@@ -23,7 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 public class HeuristicReceiptTextParser implements ReceiptTextParser {
 
   private static final Pattern DATE_ISO =
-      Pattern.compile("\\b(20\\d{2})[-/](\\d{1,2})[-/](\\d{1,2})\\b");
+      Pattern.compile("\\b(20\\d{2})[-/年](\\d{1,2})[-/月](\\d{1,2})日?\\b");
   private static final Pattern MONEY_PATTERN =
       Pattern.compile(
           "([¥￥$₫])?\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.\\d{1,2})?|[0-9]+(?:\\.\\d{1,2})?)");
@@ -118,14 +118,29 @@ public class HeuristicReceiptTextParser implements ReceiptTextParser {
 
   /** Prefers totals on semantic keyword lines before falling back to the largest amount. */
   private BigDecimal detectTotal(String text) {
+    // Step 1: Look for explicit total keywords
     BigDecimal totalByKeyword = detectByKeyword(text, List.of("total", "合計", "お買上計", "請求額"));
     if (totalByKeyword != null) {
       return totalByKeyword;
     }
 
+    // Step 2: Fall back to payment methods when total line is distorted or missing
+    BigDecimal paymentByKeyword = detectByKeyword(text, List.of("支払", "決済", "id支払", "現計", "電子マ"));
+    if (paymentByKeyword != null) {
+      return paymentByKeyword;
+    }
+
+    // Step 3: Fall back to highest monetary amount
     Matcher matcher = MONEY_PATTERN.matcher(text);
     BigDecimal max = null;
     while (matcher.find()) {
+      int end = matcher.end();
+      if (end < text.length()) {
+        char next = text.charAt(end);
+        if (next == 'P' || next == 'p' || next == '点' || next == '個' || next == '枚') {
+          continue;
+        }
+      }
       BigDecimal value = parseMoney(matcher.group(2));
       if (value == null) {
         continue;
@@ -144,9 +159,33 @@ public class HeuristicReceiptTextParser implements ReceiptTextParser {
       if (keywords.stream().noneMatch(lower::contains)) {
         continue;
       }
+
+      boolean hasCurrency =
+          line.contains("¥")
+              || line.contains("￥")
+              || line.contains("$")
+              || line.contains("₫")
+              || line.contains("円");
+      boolean isPointLine =
+          lower.contains("ポイント")
+              || lower.contains("ﾎﾟｲﾝﾄ")
+              || lower.contains("point")
+              || lower.contains("术外")
+              || lower.contains("ﾎﾟｲﾄ");
+      if (isPointLine && !hasCurrency) {
+        continue;
+      }
+
       Matcher m = MONEY_PATTERN.matcher(line);
       BigDecimal last = null;
       while (m.find()) {
+        int end = m.end();
+        if (end < line.length()) {
+          char next = line.charAt(end);
+          if (next == 'P' || next == 'p' || next == '点' || next == '個' || next == '枚') {
+            continue;
+          }
+        }
         BigDecimal value = parseMoney(m.group(2));
         if (value != null) {
           last = value;

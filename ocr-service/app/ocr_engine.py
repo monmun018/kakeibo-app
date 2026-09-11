@@ -35,25 +35,42 @@ def env_str(name: str) -> str | None:
 
 
 def ocr_engine_options(*, prefer_local_dirs: bool = True) -> dict[str, Any]:
-    detection_model_name = os.getenv("PADDLEOCR_TEXT_DETECTION_MODEL_NAME", DEFAULT_DETECTION_MODEL)
-    recognition_model_name = os.getenv("PADDLEOCR_TEXT_RECOGNITION_MODEL_NAME", DEFAULT_RECOGNITION_MODEL)
-    options = {
-        "lang": os.getenv("PADDLEOCR_LANG", "japan"),
+    lang = os.getenv("PADDLEOCR_LANG", "japan")
+    options: dict[str, Any] = {
+        "lang": lang,
         "device": os.getenv("PADDLEOCR_DEVICE", "cpu"),
         "use_doc_orientation_classify": env_bool("PADDLEOCR_USE_DOC_ORIENTATION_CLASSIFY", False),
         "use_doc_unwarping": env_bool("PADDLEOCR_USE_DOC_UNWARPING", False),
         "use_textline_orientation": env_bool("PADDLEOCR_USE_TEXTLINE_ORIENTATION", False),
-        "text_detection_model_name": detection_model_name,
-        "text_recognition_model_name": recognition_model_name,
     }
+
+    detection_model_name = env_str("PADDLEOCR_TEXT_DETECTION_MODEL_NAME")
+    recognition_model_name = env_str("PADDLEOCR_TEXT_RECOGNITION_MODEL_NAME")
+
+    # Guard: if recognition model is the Chinese mobile model but lang is Japanese/multilingual,
+    # ignore the Chinese model override so PaddleOCR uses the proper multilingual model
+    if recognition_model_name == "PP-OCRv5_mobile_rec" and lang in ("japan", "korean", "en"):
+        recognition_model_name = None
+        detection_model_name = None
+
+    if detection_model_name:
+        options["text_detection_model_name"] = detection_model_name
+    if recognition_model_name:
+        options["text_recognition_model_name"] = recognition_model_name
+
     if prefer_local_dirs:
         detection_model_dir = env_str("PADDLEOCR_TEXT_DETECTION_MODEL_DIR")
         recognition_model_dir = env_str("PADDLEOCR_TEXT_RECOGNITION_MODEL_DIR")
+        if recognition_model_dir and "PP-OCRv5_mobile_rec" in recognition_model_dir and lang in ("japan", "korean", "en"):
+            recognition_model_dir = None
+            detection_model_dir = None
+
         if detection_model_dir:
             options["text_detection_model_dir"] = detection_model_dir
         if recognition_model_dir:
             options["text_recognition_model_dir"] = recognition_model_dir
     return options
+
 
 
 def create_ocr_engine(*, prefer_local_dirs: bool = True) -> Any:

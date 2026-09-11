@@ -45,6 +45,8 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
           "合計",
           "小計",
           "税",
+          "支払",
+          "決済",
           "¥",
           "￥",
           "$",
@@ -347,7 +349,9 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
 
                 Rules:
                 - Preserve monetary values exactly as seen when possible.
-                - Use ISO date format YYYY-MM-DD when a purchase date is confidently present.
+                - Use ISO date format YYYY-MM-DD when a purchase date is confidently present (e.g. '2026年09月11日' -> '2026-09-11').
+                - Disambiguate loyalty reward points (P, pt, ポイント, ﾎﾟｲﾝﾄ, 术外) from monetary amounts (¥, ￥, 円, $). Reward points earned, used, or balances MUST NEVER be treated as the total amount or line item prices.
+                - Recognize payment lines (e.g. iD, PayPay, クレジット, 現金, 交通系IC, 支払) to cross-verify the total amount when '合計' is distorted by OCR noise (e.g. '合言十').
                 - If a field is uncertain, return null and add a warning.
                 - Do not invent line items that are not visible in OCR text.
                 - currency should be one of JPY, USD, VND when inferable; otherwise default to JPY and add warning.
