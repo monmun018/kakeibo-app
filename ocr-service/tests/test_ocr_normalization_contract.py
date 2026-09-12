@@ -39,6 +39,24 @@ def test_dict_format_normalization():
     assert pytest.approx(scores[0], 0.01) == 0.925
 
 
+def test_dict_page_number_none_uses_default_page():
+    """PaddleX may emit a null page number for a single image."""
+    raw_dict = {
+        "page_number": None,
+        "rec_texts": ["合計", "￥2,650"],
+        "rec_scores": [0.95, 0.90],
+        "rec_boxes": [
+            [10.0, 100.0, 80.0, 130.0],
+            [200.0, 102.0, 320.0, 128.0],
+        ],
+    }
+
+    entries = normalize_prediction_entries(raw_dict)
+
+    assert len(entries) == 2
+    assert all(entry["page_number"] == 1 for entry in entries)
+
+
 def test_legacy_list_format_normalization():
     # [[[[x1,y1],[x2,y2],[x3,y3],[x4,y4]], (text, score)]]
     raw_list = [

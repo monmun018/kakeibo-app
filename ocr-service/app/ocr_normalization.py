@@ -93,6 +93,16 @@ def _extract_coords(box: Any) -> Optional[Tuple[float, float, float, float]]:
     return None
 
 
+def _coerce_page_number(value: Any, default_page: int) -> int:
+    """Convert optional Paddle page metadata to a stable positive page number."""
+    if value is None:
+        return int(default_page)
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return int(default_page)
+
+
 def normalize_prediction_entries(raw_result: Any, default_page: int = 1) -> list[dict[str, Any]]:
     """Extract individual text boxes with coordinates and confidence scores from raw OCR results.
 
@@ -126,7 +136,10 @@ def normalize_prediction_entries(raw_result: Any, default_page: int = 1) -> list
             if boxes is None:
                 boxes = item.get("dt_polys")
 
-            item_page = int(item.get("page_number", item.get("page_index", page_num)))
+            page_value = item.get("page_number")
+            if page_value is None:
+                page_value = item.get("page_index")
+            item_page = _coerce_page_number(page_value, page_num)
 
             if isinstance(texts, list):
                 for index, text in enumerate(texts):
@@ -184,7 +197,10 @@ def normalize_prediction_entries(raw_result: Any, default_page: int = 1) -> list
             boxes = getattr(item, "rec_boxes", None)
             if boxes is None:
                 boxes = getattr(item, "dt_polys", None)
-            item_page = int(getattr(item, "page_number", page_num))
+            page_value = getattr(item, "page_number", None)
+            if page_value is None:
+                page_value = getattr(item, "page_index", None)
+            item_page = _coerce_page_number(page_value, page_num)
 
             for index, text in enumerate(texts):
                 if not isinstance(text, str):
