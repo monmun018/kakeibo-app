@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 public class ReceiptOcrProperties {
 
   private int maxFilesPerReceipt = 5;
-  private long maxFileSizeBytes = 3_500_000L;
+  private long maxFileSizeBytes = 10 * 1024 * 1024L;
   private List<String> allowedContentTypes =
       new ArrayList<>(List.of("image/jpeg", "image/png", "application/pdf"));
   private String storageRoot = "/tmp/kakeibo-receipts";

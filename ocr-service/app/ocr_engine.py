@@ -4,7 +4,7 @@ from typing import Any
 
 
 DEFAULT_MODEL_BASE_DIR = "/opt/kakeibo/.paddlex/official_models"
-DEFAULT_MAX_INPUT_BYTES = "3500000"
+DEFAULT_MAX_INPUT_BYTES = "10485760"
 DEFAULT_DETECTION_MODEL = "PP-OCRv6_small_det"
 DEFAULT_RECOGNITION_MODEL = "PP-OCRv6_small_rec"
 
@@ -132,4 +132,3 @@ def validate_runtime_model_dirs() -> None:
             raise RuntimeError(f"PaddleOCR runtime model directory does not exist: {path}")
         if not any(path.rglob("*")):
             raise RuntimeError(f"PaddleOCR runtime model directory is empty: {path}")
-
