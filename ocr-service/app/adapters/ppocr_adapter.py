@@ -31,6 +31,7 @@ class PpocrAdapter(BaseDocumentAdapter):
         warnings: List[str] = []
 
         # Step 1: Open image and read dimensions for coordinate normalization
+        image = None
         try:
             image = Image.open(io.BytesIO(image_bytes))
             width, height = image.size
@@ -46,7 +47,9 @@ class PpocrAdapter(BaseDocumentAdapter):
             warnings.append("PP-OCR engine not loaded. Engine UNAVAILABLE. Evidence will be empty.")
         else:
             try:
-                ocr_results = self._engine.ocr(image_bytes)
+                import numpy as np
+                image_input = np.array(image.convert("RGB")) if image is not None else image_bytes
+                ocr_results = self._engine.ocr(image_input)
                 from app.ocr_normalization import cluster_lines_with_details, normalize_prediction_entries
                 entries = normalize_prediction_entries(ocr_results, default_page=page_number)
                 if entries:
@@ -86,8 +89,8 @@ class PpocrAdapter(BaseDocumentAdapter):
         evidence: List[EvidenceItem] = []
         items: List[ExtractedLineItem] = []
 
-        date_pattern = re.compile(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})")
-        amount_pattern = re.compile(r"(?:[¥$₫]\s*|\b)(\d{1,3}(?:[,\s]\d{3})*(?:\.\d{2})?|\d+)")
+        date_pattern = re.compile(r"(\d{4})[年/\-.](\d{1,2})[月/\-.](\d{1,2})")
+        amount_pattern = re.compile(r"(?:[¥$₫￥]\s*|\b)(\d{1,3}(?:[,\s]\d{3})*(?:\.\d{2})?|\d+)")
 
         for idx, (text, box, source_box, score) in enumerate(raw_lines):
             norm_box = BoundingBox(
@@ -135,8 +138,8 @@ class PpocrAdapter(BaseDocumentAdapter):
             elif "$" in text or "USD" in text:
                 currency = "USD"
 
-            # Total amount check
-            if any(k in text for k in ["合計", "Total", "TOTAL", "Tổng", "AMOUNT", "小計"]):
+            # Total amount check (prioritize 合計 over 小計)
+            if any(k in text for k in ["合計", "Total", "TOTAL", "Tổng", "AMOUNT"]):
                 amt_match = amount_pattern.search(text)
                 if amt_match:
                     clean_amt = amt_match.group(1).replace(",", "").replace(" ", "")
@@ -151,6 +154,10 @@ class PpocrAdapter(BaseDocumentAdapter):
                                 confidence_score=score,
                             )
                         )
+            elif not total_amount and "小計" in text:
+                amt_match = amount_pattern.search(text)
+                if amt_match:
+                    total_amount = amt_match.group(1).replace(",", "").replace(" ", "")
 
         if not total_amount:
             warnings.append("Không thể tự động xác định tổng tiền thanh toán.")

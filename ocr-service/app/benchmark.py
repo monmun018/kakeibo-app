@@ -99,6 +99,8 @@ def run_benchmark(
     exact_matches: List[float] = []
     cers: List[float] = []
     latencies_ms: List[float] = []
+    field_counts: Dict[str, int] = {}
+    field_matched: Dict[str, int] = {}
 
     for gt_file in json_files:
         try:
@@ -176,7 +178,10 @@ def run_benchmark(
             logger.warning(f"Inference threw exception for {image_file.name}: {e}")
 
         if inference_succeeded:
-            acc = compute_field_accuracy(gt_data, pred_data)
+            eval_fields = [k for k in ["merchant_name", "transaction_date", "total_amount", "currency"] if k in gt_data]
+            if not eval_fields:
+                eval_fields = [k for k in gt_data.keys() if k != "raw_text"]
+            acc = compute_field_accuracy(gt_data, pred_data, fields=eval_fields if eval_fields else None)
             exact_matches.append(acc["exact_match_ratio"])
 
             ref_text = gt_data.get("raw_text", "")
@@ -184,11 +189,25 @@ def run_benchmark(
             if ref_text:
                 cers.append(compute_cer(ref_text, pred_text))
 
+            for f_name in ["merchant_name", "transaction_date", "total_amount", "currency"]:
+                if f_name in gt_data and gt_data[f_name] is not None:
+                    field_counts[f_name] = field_counts.get(f_name, 0) + 1
+                    gt_val = str(gt_data[f_name]).strip()
+                    pred_val = str(pred_data.get(f_name, "")).strip() if pred_data.get(f_name) is not None else ""
+                    if gt_val == pred_val:
+                        field_matched[f_name] = field_matched.get(f_name, 0) + 1
+
     total_count = len(json_files)
     latencies_ms.sort()
     succ_count = len(latencies_ms)
     p50_idx = int(succ_count * 0.5) if succ_count > 0 else 0
     p95_idx = min(int(succ_count * 0.95), succ_count - 1) if succ_count > 0 else 0
+
+    field_accuracy = {
+        f_name: round(field_matched.get(f_name, 0) / field_counts[f_name], 4)
+        if field_counts.get(f_name, 0) > 0 else 0.0
+        for f_name in ["merchant_name", "transaction_date", "total_amount", "currency"]
+    }
 
     return {
         "total_samples": total_count,
@@ -199,6 +218,7 @@ def run_benchmark(
         "engine": engine,
         "mean_exact_match": sum(exact_matches) / len(exact_matches) if exact_matches else 0.0,
         "mean_cer": sum(cers) / len(cers) if cers else 0.0,
+        "field_accuracy": field_accuracy,
         "latency_p50_ms": latencies_ms[p50_idx] if succ_count > 0 else 0.0,
         "latency_p95_ms": latencies_ms[p95_idx] if succ_count > 0 else 0.0,
         "mean_latency_ms": sum(latencies_ms) / succ_count if succ_count > 0 else 0.0,
