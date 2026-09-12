@@ -270,7 +270,8 @@ public class ReceiptJobProcessor {
         parsed.total(),
         parsed.items(),
         warnings,
-        confidence);
+        confidence,
+        ocrResult.evidence());
   }
 
   /**

@@ -32,6 +32,16 @@ export function ReceiptEvidenceOverlay({
     ) {
       return false;
     }
+    if (
+      box.ymin < 0 ||
+      box.xmin < 0 ||
+      box.ymax > 1000 ||
+      box.xmax > 1000 ||
+      box.ymax <= box.ymin ||
+      box.xmax <= box.xmin
+    ) {
+      return false;
+    }
     if (currentPageId && item.pageId) {
       if (item.pageId !== currentPageId) return false;
     }

@@ -3,6 +3,7 @@ package kakeibo.contexts.receipt.application;
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.BoundingBoxResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.DraftItemResult;
@@ -22,6 +23,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraftItem;
 import kakeibo.contexts.receipt.domain.model.ReceiptEvidence;
+import kakeibo.contexts.receipt.domain.model.ReceiptPage;
 import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
 import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
@@ -136,6 +138,22 @@ public final class ReceiptResultMapper {
       ReceiptDraft draft,
       List<ReceiptDraftItem> draftItems,
       List<ReceiptEvidence> evidenceList) {
+    return toDraftResult(receipt, draft, draftItems, evidenceList, List.of());
+  }
+
+  /** Maps draft evidence and joins each box to its persisted page and asset metadata. */
+  public ReceiptDraftResult toDraftResult(
+      Receipt receipt,
+      ReceiptDraft draft,
+      List<ReceiptDraftItem> draftItems,
+      List<ReceiptEvidence> evidenceList,
+      List<ReceiptPage> pages) {
+    Map<UUID, ReceiptPage> pagesById =
+        pages == null
+            ? Map.of()
+            : pages.stream()
+                .filter(page -> page != null && page.getId() != null)
+                .collect(java.util.stream.Collectors.toMap(ReceiptPage::getId, page -> page));
     List<DraftItemResult> items =
         draftItems != null
             ? draftItems.stream()
@@ -147,20 +165,7 @@ public final class ReceiptResultMapper {
             : List.of();
     List<ReceiptEvidenceResult> evidence =
         evidenceList != null
-            ? evidenceList.stream()
-                .map(
-                    e ->
-                        new ReceiptEvidenceResult(
-                            e.getId(),
-                            e.getFieldPath(),
-                            e.getPageId(),
-                            e.getBoxYmin() != null
-                                ? new BoundingBoxResult(
-                                    e.getBoxYmin(), e.getBoxXmin(), e.getBoxYmax(), e.getBoxXmax())
-                                : null,
-                            e.getExtractedText(),
-                            e.getConfidenceScore()))
-                .toList()
+            ? evidenceList.stream().map(e -> evidenceResult(e, pagesById)).toList()
             : List.of();
     return new ReceiptDraftResult(
         draft.getId(),
@@ -183,6 +188,28 @@ public final class ReceiptResultMapper {
         draft.getVersion() == null ? 1L : draft.getVersion(),
         draft.getUpdatedAt(),
         receipt.getState() == ReceiptState.REVIEW_READY);
+  }
+
+  /** Joins a persisted box to page metadata while preserving nulls for missing page joins. */
+  private ReceiptEvidenceResult evidenceResult(
+      ReceiptEvidence evidence, Map<UUID, ReceiptPage> pagesById) {
+    ReceiptPage page = pagesById.get(evidence.getPageId());
+    return new ReceiptEvidenceResult(
+        evidence.getId(),
+        evidence.getFieldPath(),
+        evidence.getPageId(),
+        page != null ? page.getAssetId() : null,
+        page != null ? page.getPageNumber() : null,
+        page != null ? page.getReceiptPageOrdinal() : null,
+        evidence.getBoxYmin() != null
+            ? new BoundingBoxResult(
+                evidence.getBoxYmin(),
+                evidence.getBoxXmin(),
+                evidence.getBoxYmax(),
+                evidence.getBoxXmax())
+            : null,
+        evidence.getExtractedText(),
+        evidence.getConfidenceScore());
   }
 
   /** Maps domain receipt and draft state to the editable draft query result without evidence. */

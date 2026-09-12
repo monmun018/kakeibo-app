@@ -6,6 +6,7 @@ from PIL import Image
 from unittest.mock import MagicMock
 
 from app.main import app, get_document_pipeline
+import app.main as main_module
 
 client = TestClient(app)
 
@@ -74,3 +75,32 @@ def test_process_endpoint_with_mock_engine():
         assert 0 <= box["xmin"] <= 1000
         assert 0 <= box["ymax"] <= 1000
         assert 0 <= box["xmax"] <= 1000
+
+
+def test_image_endpoint_returns_field_evidence_only_for_detector_boxes(monkeypatch):
+    monkeypatch.setattr(
+        main_module,
+        "run_ocr",
+        lambda _: [{
+            "rec_texts": ["Lawson Store", "2026-09-08", "合計 ¥1,280"],
+            "rec_scores": [0.98, 0.95, 0.99],
+            "rec_boxes": [
+                [10, 10, 200, 40],
+                [10, 50, 200, 80],
+                [10, 90, 200, 120],
+            ],
+        }],
+    )
+    response = main_module.process_ocr_request(
+        base64.b64decode(create_test_image_base64()),
+        "receipt.jpg",
+        "image/jpeg",
+        0.0,
+    )
+
+    assert {item.fieldPath for item in response.evidence} == {
+        "merchantName",
+        "transactionDate",
+        "totalAmount",
+    }
+    assert all(item.boundingBox.ymax > item.boundingBox.ymin for item in response.evidence)

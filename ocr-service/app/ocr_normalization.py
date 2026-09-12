@@ -170,7 +170,10 @@ def normalize_prediction_entries(raw_result: Any, default_page: int = 1) -> list
                         "height": height,
                         "center_y": center_y,
                         "page_number": item_page,
-                        "source_box": coords if coords else [xmin, ymin, xmax, ymax],
+                        # Keep source geometry separate from fallback coordinates used only for
+                        # line clustering. A missing detector box must never become evidence.
+                        "source_box": coords,
+                        "has_source_box": coords is not None,
                     })
                 return
 
@@ -224,7 +227,8 @@ def normalize_prediction_entries(raw_result: Any, default_page: int = 1) -> list
                     "height": height,
                     "center_y": center_y,
                     "page_number": item_page,
-                    "source_box": coords if coords else [xmin, ymin, xmax, ymax],
+                    "source_box": coords,
+                    "has_source_box": coords is not None,
                 })
             return
 
@@ -263,7 +267,8 @@ def normalize_prediction_entries(raw_result: Any, default_page: int = 1) -> list
                     "height": height,
                     "center_y": center_y,
                     "page_number": page_num,
-                    "source_box": coords if coords else [xmin, ymin, xmax, ymax],
+                    "source_box": coords,
+                    "has_source_box": coords is not None,
                 })
                 return
 
@@ -331,6 +336,9 @@ def cluster_lines_with_details(
             "center_y": center_y,
             "page_number": page_number,
             "source_box": entry.get("source_box"),
+            "has_source_box": bool(
+                entry.get("has_source_box", entry.get("source_box") is not None)
+            ),
         })
 
     if not valid_entries:
@@ -376,11 +384,28 @@ def cluster_lines_with_details(
             if avg_score is not None:
                 confidence_scores.append(avg_score)
 
+            source_boxes = [b.get("source_box") for b in cluster.boxes]
+            has_source_box = all(
+                b.get("has_source_box", b.get("source_box") is not None)
+                and b.get("source_box") is not None
+                for b in cluster.boxes
+            )
             line_details.append({
                 "text": line_text,
                 "score": avg_score,
                 "page_number": cluster.page_number,
                 "box": [cluster.ymin, cluster.xmin, cluster.ymax, cluster.xmax],
+                "source_box": (
+                    [
+                        min(float(box[1]) for box in source_boxes),
+                        min(float(box[0]) for box in source_boxes),
+                        max(float(box[3]) for box in source_boxes),
+                        max(float(box[2]) for box in source_boxes),
+                    ]
+                    if has_source_box
+                    else None
+                ),
+                "has_source_box": has_source_box,
                 "constituent_boxes": cluster.boxes,
             })
 

@@ -68,7 +68,7 @@ export function ReceiptImageViewer({
                 type="button"
                 onClick={() => onPageChange?.(Math.max(currentPageNumber - 1, 1))}
                 disabled={currentPageNumber <= 1}
-                className="p-1 rounded hover:bg-[var(--color-surface-hover)] disabled:opacity-30 min-w-[32px] min-h-[32px]"
+                className="p-1 rounded hover:bg-[var(--color-surface-hover)] disabled:opacity-30 min-w-[44px] min-h-[44px]"
                 aria-label="Trang trước"
               >
                 ◀
@@ -93,7 +93,7 @@ export function ReceiptImageViewer({
           <button
             type="button"
             onClick={handleZoomOut}
-            className="p-1.5 rounded-lg text-xs hover:bg-[var(--color-surface-hover)] text-[var(--color-text-primary)] border border-[var(--color-border-subtle)] min-w-[36px] min-h-[36px] flex items-center justify-center"
+            className="p-1.5 rounded-lg text-xs hover:bg-[var(--color-surface-hover)] text-[var(--color-text-primary)] border border-[var(--color-border-subtle)] min-w-[44px] min-h-[44px] flex items-center justify-center"
             title="Thu nhỏ"
           >
             -
@@ -104,7 +104,7 @@ export function ReceiptImageViewer({
           <button
             type="button"
             onClick={handleZoomIn}
-            className="p-1.5 rounded-lg text-xs hover:bg-[var(--color-surface-hover)] text-[var(--color-text-primary)] border border-[var(--color-border-subtle)] min-w-[36px] min-h-[36px] flex items-center justify-center"
+            className="p-1.5 rounded-lg text-xs hover:bg-[var(--color-surface-hover)] text-[var(--color-text-primary)] border border-[var(--color-border-subtle)] min-w-[44px] min-h-[44px] flex items-center justify-center"
             title="Phóng to"
           >
             +

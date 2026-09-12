@@ -4,8 +4,9 @@ import jakarta.annotation.PreDestroy;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -17,11 +18,14 @@ import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.ReceiptEx
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.RunLeaseFencedException;
 import kakeibo.contexts.receipt.application.port.ReceiptOcrPort;
 import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.DraftItemResult;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.EvidenceResult;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.OcrAuditMetadata;
 import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.OcrProcessingResult;
 import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.StoredReceiptFile;
 import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort;
 import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParsedReceiptResult;
 import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
+import kakeibo.contexts.receipt.domain.model.ReceiptPage;
 import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunStage;
 import org.slf4j.Logger;
@@ -43,6 +47,7 @@ public class ReceiptRunExecutionService {
 
   private final ReceiptRunRepository runRepo;
   private final ReceiptAssetRepository assetRepo;
+  private final ReceiptPageRepository pageRepo;
   private final ReceiptRunLeaseManager leaseManager;
   private final ReceiptOrchestrationWorker orchestrationWorker;
   private final ReceiptOcrPort ocr;
@@ -53,12 +58,14 @@ public class ReceiptRunExecutionService {
       ReceiptRepository receiptRepo,
       ReceiptRunRepository runRepo,
       ReceiptAssetRepository assetRepo,
+      ReceiptPageRepository pageRepo,
       ReceiptRunLeaseManager leaseManager,
       ReceiptOrchestrationWorker orchestrationWorker,
       ReceiptOcrPort ocr,
       ReceiptTextParserPort parser) {
     this.runRepo = runRepo;
     this.assetRepo = assetRepo;
+    this.pageRepo = pageRepo;
     this.leaseManager = leaseManager;
     this.orchestrationWorker = orchestrationWorker;
     this.ocr = ocr;
@@ -144,6 +151,8 @@ public class ReceiptRunExecutionService {
 
       // Step 4: Run OCR document understanding outside database transaction
       OcrProcessingResult ocrResult = ocr.process(files);
+      OcrAuditMetadata audit = ocr.auditMetadata(files);
+      List<ReceiptPage> pages = ensurePages(receiptId, assets, ocrResult);
       leaseManager.heartbeat(receiptId, leaseToken);
 
       // Step 5: Advance to structured text parsing stage under lease fence
@@ -168,7 +177,8 @@ public class ReceiptRunExecutionService {
       leaseManager.heartbeat(receiptId, leaseToken);
 
       // Step 6: Build extraction result
-      ReceiptExtractionResult extraction = buildExtractionResult(ocrResult, parsed);
+      ReceiptExtractionResult extraction =
+          buildExtractionResult(ocrResult, parsed, assets, pages, audit);
 
       // Step 7: Finalize run under lease fence
       orchestrationWorker.finalizeRun(receiptId, leaseToken, extraction);
@@ -192,7 +202,11 @@ public class ReceiptRunExecutionService {
   }
 
   private ReceiptExtractionResult buildExtractionResult(
-      OcrProcessingResult ocrResult, ParsedReceiptResult parsed) {
+      OcrProcessingResult ocrResult,
+      ParsedReceiptResult parsed,
+      List<ReceiptAsset> assets,
+      List<ReceiptPage> pages,
+      OcrAuditMetadata audit) {
     String merchant = null;
     LocalDate date = null;
     String currency = null;
@@ -237,11 +251,76 @@ public class ReceiptRunExecutionService {
       }
     }
 
-    // Do not fabricate bounding boxes or confidence scores when coordinates are absent
-    List<EvidenceItem> evidence = Collections.emptyList();
+    Map<String, ReceiptAsset> assetsByObjectKey = new HashMap<>();
+    for (ReceiptAsset asset : assets) {
+      if (asset.getObjectKey() != null) {
+        assetsByObjectKey.put(asset.getObjectKey(), asset);
+      }
+    }
+    Map<String, ReceiptPage> pagesByAssetAndNumber = new HashMap<>();
+    for (ReceiptPage page : pages) {
+      pagesByAssetAndNumber.put(page.getAssetId() + ":" + page.getPageNumber(), page);
+    }
+
+    List<EvidenceItem> evidence = new ArrayList<>();
+    if (ocrResult != null && ocrResult.evidence() != null) {
+      for (EvidenceResult source : ocrResult.evidence()) {
+        if (!hasUsableEvidence(source)) {
+          continue;
+        }
+        ReceiptAsset asset = assetsByObjectKey.get(source.sourceObjectKey());
+        if (asset == null) {
+          continue;
+        }
+        ReceiptPage page = pagesByAssetAndNumber.get(asset.getId() + ":" + source.pageNumber());
+        if (page == null) {
+          // Page identity is part of the grounding contract; do not persist an unanchored box.
+          continue;
+        }
+        evidence.add(
+            new EvidenceItem(
+                source.fieldPath(),
+                page.getId(),
+                source.ymin(),
+                source.xmin(),
+                source.ymax(),
+                source.xmax(),
+                source.extractedText(),
+                source.confidenceScore()));
+      }
+    }
+
+    List<String> warnings = new ArrayList<>();
+    if (ocrResult != null && ocrResult.warnings() != null) {
+      warnings.addAll(
+          ocrResult.warnings().stream()
+              .filter(w -> w != null && w.message() != null)
+              .map(
+                  w ->
+                      w.code() == null || w.code().isBlank()
+                          ? w.message()
+                          : w.code() + ": " + w.message())
+              .toList());
+    }
+    if (parsed != null && parsed.warnings() != null) {
+      warnings.addAll(
+          parsed.warnings().stream()
+              .filter(w -> w != null && w.message() != null)
+              .map(
+                  w ->
+                      w.code() == null || w.code().isBlank()
+                          ? w.message()
+                          : w.code() + ": " + w.message())
+              .toList());
+    }
+
+    String engineName =
+        audit != null && audit.engine() != null && !audit.engine().isBlank()
+            ? audit.engine()
+            : "unknown";
 
     return new ReceiptExtractionResult(
-        "paddleocr",
+        engineName,
         "1.0",
         merchant,
         date,
@@ -249,8 +328,84 @@ public class ReceiptRunExecutionService {
         total,
         items,
         evidence,
-        Collections.emptyList(),
+        warnings,
         rawText,
         structuredData);
+  }
+
+  /** Rejects unbounded or incomplete source geometry before it can reach the non-null DB boxes. */
+  private boolean hasUsableEvidence(EvidenceResult source) {
+    return source != null
+        && source.fieldPath() != null
+        && !source.fieldPath().isBlank()
+        && source.ymin() != null
+        && source.xmin() != null
+        && source.ymax() != null
+        && source.xmax() != null
+        && source.ymin() >= 0
+        && source.xmin() >= 0
+        && source.ymax() <= 1000
+        && source.xmax() <= 1000
+        && source.ymax() > source.ymin()
+        && source.xmax() > source.xmin();
+  }
+
+  /** Creates missing page identities from OCR page numbers without inventing evidence geometry. */
+  private List<ReceiptPage> ensurePages(
+      UUID receiptId, List<ReceiptAsset> assets, OcrProcessingResult ocrResult) {
+    List<ReceiptPage> existing = pageRepo.findByReceiptIdOrderByReceiptPageOrdinalAsc(receiptId);
+    Map<String, ReceiptPage> pagesByAssetAndNumber = new HashMap<>();
+    for (ReceiptPage page : existing) {
+      if (page.getAssetId() != null && page.getPageNumber() != null) {
+        pagesByAssetAndNumber.putIfAbsent(page.getAssetId() + ":" + page.getPageNumber(), page);
+      }
+    }
+    Map<String, Integer> maxPageByObjectKey = new HashMap<>();
+    for (ReceiptAsset asset : assets) {
+      maxPageByObjectKey.put(asset.getObjectKey(), 1);
+    }
+    if (ocrResult != null && ocrResult.evidence() != null) {
+      for (EvidenceResult evidence : ocrResult.evidence()) {
+        if (evidence != null && evidence.sourceObjectKey() != null && evidence.pageNumber() > 0) {
+          maxPageByObjectKey.merge(evidence.sourceObjectKey(), evidence.pageNumber(), Math::max);
+        }
+      }
+    }
+    int nextOrdinal =
+        existing.stream()
+                .map(ReceiptPage::getReceiptPageOrdinal)
+                .filter(java.util.Objects::nonNull)
+                .max(Integer::compareTo)
+                .orElse(0)
+            + 1;
+    List<ReceiptPage> created = new ArrayList<>();
+    for (ReceiptAsset asset : assets) {
+      int pageCount = maxPageByObjectKey.getOrDefault(asset.getObjectKey(), 1);
+      for (int pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
+        String key = asset.getId() + ":" + pageNumber;
+        if (pagesByAssetAndNumber.containsKey(key)) {
+          continue;
+        }
+        ReceiptPage page = new ReceiptPage();
+        page.setId(UUID.randomUUID());
+        page.setAssetId(asset.getId());
+        page.setReceiptId(receiptId);
+        page.setPageNumber(pageNumber);
+        page.setReceiptPageOrdinal(nextOrdinal++);
+        page.setPreviewKey(asset.getObjectKey());
+        page.setWidth(1000);
+        page.setHeight(1000);
+        page.setTransformRotation(0);
+        page.setCreatedAt(java.time.OffsetDateTime.now());
+        created.add(page);
+        pagesByAssetAndNumber.put(key, page);
+      }
+    }
+    if (!created.isEmpty()) {
+      pageRepo.saveAll(created);
+      existing = new ArrayList<>(existing);
+      existing.addAll(created);
+    }
+    return existing;
   }
 }

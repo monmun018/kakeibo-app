@@ -15,5 +15,27 @@ public interface ImageOcrAdapter {
 
   record ImageOcrAuditMetadata(String provider, String engine) {}
 
-  record ImageOcrResult(String text, BigDecimal confidenceScore, List<ImageOcrWarning> warnings) {}
+  /** One field-level source box returned by an image OCR endpoint. */
+  record ImageOcrEvidence(
+      String fieldPath,
+      int pageNumber,
+      Integer ymin,
+      Integer xmin,
+      Integer ymax,
+      Integer xmax,
+      String extractedText,
+      BigDecimal confidenceScore) {}
+
+  /** OCR text, confidence, warnings and optional source-grounded field evidence. */
+  record ImageOcrResult(
+      String text,
+      BigDecimal confidenceScore,
+      List<ImageOcrWarning> warnings,
+      List<ImageOcrEvidence> evidence) {
+
+    /** Keeps source compatibility for adapters that only return text. */
+    public ImageOcrResult(String text, BigDecimal confidenceScore, List<ImageOcrWarning> warnings) {
+      this(text, confidenceScore, warnings, List.of());
+    }
+  }
 }

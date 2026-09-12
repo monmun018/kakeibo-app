@@ -43,6 +43,7 @@ import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptDraftReposi
 import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptEventRepository;
 import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptEvidenceRepository;
 import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptExtractionRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptPageRepository;
 import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptRepository;
 import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptRunRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -79,6 +80,7 @@ class ReceiptOcrJobConsumerTest {
     JpaReceiptDraftItemRepository.class,
     JpaReceiptExtractionRepository.class,
     JpaReceiptEvidenceRepository.class,
+    JpaReceiptPageRepository.class,
     JpaReceiptEventRepository.class,
     ReceiptJsonCodec.class
   })

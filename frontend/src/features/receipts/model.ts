@@ -143,10 +143,10 @@ export interface BoundingBox {
 export interface ReceiptEvidenceItem {
   id: string;
   fieldPath: string;
-  pageId: string;
-  assetId: string;
-  pageNumber: number;
-  receiptPageOrdinal: number;
+  pageId?: string | null;
+  assetId?: string | null;
+  pageNumber?: number | null;
+  receiptPageOrdinal?: number | null;
   boundingBox: BoundingBox | null;
   extractedText: string | null;
   confidenceScore: number | null;

@@ -59,6 +59,7 @@ rsync_src.note
 GEMINI.md
 
 # Local runtime / generated artifacts
+frontend/artifacts/
 backend/bin/
 ocr-service/deploy/ocr.env
 deploy/nginx/runtime/

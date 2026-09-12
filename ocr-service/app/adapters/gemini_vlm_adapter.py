@@ -73,18 +73,37 @@ class GeminiVlmAdapter(BaseDocumentAdapter):
             evidence_items = []
             for ev in data.get("evidence", []):
                 box = ev.get("boundingBox", {})
+                if not isinstance(box, dict):
+                    continue
+                coordinates = (box.get("ymin"), box.get("xmin"), box.get("ymax"), box.get("xmax"))
+                if any(value is None for value in coordinates):
+                    # A model that cannot ground a field must leave it ungrounded rather than
+                    # receiving a fabricated full-page box or confidence score.
+                    continue
+                try:
+                    normalized_coordinates = tuple(int(value) for value in coordinates)
+                except (TypeError, ValueError):
+                    continue
+                ymin, xmin, ymax, xmax = normalized_coordinates
+                if not (0 <= ymin < ymax <= 1000 and 0 <= xmin < xmax <= 1000):
+                    continue
+                score = ev.get("confidenceScore")
+                try:
+                    confidence_score = float(score) if score is not None else None
+                except (TypeError, ValueError):
+                    confidence_score = None
                 evidence_items.append(
                     EvidenceItem(
                         field_path=ev.get("fieldPath", ""),
                         page_number=page_number,
                         bounding_box=BoundingBox(
-                            ymin=int(box.get("ymin", 0)),
-                            xmin=int(box.get("xmin", 0)),
-                            ymax=int(box.get("ymax", 1000)),
-                            xmax=int(box.get("xmax", 1000)),
+                            ymin=ymin,
+                            xmin=xmin,
+                            ymax=ymax,
+                            xmax=xmax,
                         ),
                         extracted_text=ev.get("extractedText"),
-                        confidence_score=0.95,
+                        confidence_score=confidence_score,
                     )
                 )
 

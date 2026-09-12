@@ -38,7 +38,7 @@ class PpocrAdapter(BaseDocumentAdapter):
             width, height = 1000, 1000
 
         # Step 2: Extract text lines and bounding boxes (real OCR or fallback)
-        raw_lines: List[Tuple[str, List[int], float]] = []
+        raw_lines: List[Tuple[str, List[int], Optional[List[int]], Optional[float]]] = []
         status = "SUCCEEDED"
         error_message: Optional[str] = None
         if self._engine is None:
@@ -53,10 +53,14 @@ class PpocrAdapter(BaseDocumentAdapter):
                     _, _, line_details = cluster_lines_with_details(entries)
                     for detail in line_details:
                         b = detail["box"]
+                        score = detail.get("score")
                         raw_lines.append((
                             detail["text"],
                             [int(b[0]), int(b[1]), int(b[2]), int(b[3])],
-                            float(detail["score"]),
+                            ([int(v) for v in detail["source_box"]]
+                             if detail.get("has_source_box") and detail.get("source_box")
+                             else None),
+                            float(score) if score is not None else None,
                         ))
                 elif ocr_results and isinstance(ocr_results, list) and ocr_results and isinstance(ocr_results[0], list):
                     for line in ocr_results[0]:
@@ -64,7 +68,8 @@ class PpocrAdapter(BaseDocumentAdapter):
                         text, score = line[1][0], float(line[1][1])
                         xs = [pt[0] for pt in box_coords]
                         ys = [pt[1] for pt in box_coords]
-                        raw_lines.append((text, [int(min(ys)), int(min(xs)), int(max(ys)), int(max(xs))], score))
+                        box = [int(min(ys)), int(min(xs)), int(max(ys)), int(max(xs))]
+                        raw_lines.append((text, box, box, score))
             except Exception as e:
                 status = "FAILED"
                 error_message = str(e)
@@ -84,7 +89,7 @@ class PpocrAdapter(BaseDocumentAdapter):
         date_pattern = re.compile(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})")
         amount_pattern = re.compile(r"(?:[¥$₫]\s*|\b)(\d{1,3}(?:[,\s]\d{3})*(?:\.\d{2})?|\d+)")
 
-        for idx, (text, box, score) in enumerate(raw_lines):
+        for idx, (text, box, source_box, score) in enumerate(raw_lines):
             norm_box = BoundingBox(
                 ymin=int((box[0] / height) * 1000) if height > 0 else 0,
                 xmin=int((box[1] / width) * 1000) if width > 0 else 0,
@@ -95,30 +100,32 @@ class PpocrAdapter(BaseDocumentAdapter):
             # First non-empty line at the top is typically the merchant name
             if not merchant_name and idx < 3 and len(text.strip()) > 2:
                 merchant_name = text.strip()
-                evidence.append(
-                    EvidenceItem(
-                        field_path="merchantName",
-                        page_number=page_number,
-                        bounding_box=norm_box,
-                        extracted_text=text,
-                        confidence_score=score,
+                if source_box is not None:
+                    evidence.append(
+                        EvidenceItem(
+                            field_path="merchantName",
+                            page_number=page_number,
+                            bounding_box=norm_box,
+                            extracted_text=text,
+                            confidence_score=score,
+                        )
                     )
-                )
 
             # Date check
             date_match = date_pattern.search(text)
             if not transaction_date and date_match:
                 y, m, d = date_match.group(1), date_match.group(2).zfill(2), date_match.group(3).zfill(2)
                 transaction_date = f"{y}-{m}-{d}"
-                evidence.append(
-                    EvidenceItem(
-                        field_path="transactionDate",
-                        page_number=page_number,
-                        bounding_box=norm_box,
-                        extracted_text=text,
-                        confidence_score=score,
+                if source_box is not None:
+                    evidence.append(
+                        EvidenceItem(
+                            field_path="transactionDate",
+                            page_number=page_number,
+                            bounding_box=norm_box,
+                            extracted_text=text,
+                            confidence_score=score,
+                        )
                     )
-                )
 
             # Currency check
             if "¥" in text or "￥" in text or "円" in text or "JPY" in text:
@@ -134,15 +141,16 @@ class PpocrAdapter(BaseDocumentAdapter):
                 if amt_match:
                     clean_amt = amt_match.group(1).replace(",", "").replace(" ", "")
                     total_amount = clean_amt
-                    evidence.append(
-                        EvidenceItem(
-                            field_path="totalAmount",
-                            page_number=page_number,
-                            bounding_box=norm_box,
-                            extracted_text=text,
-                            confidence_score=score,
+                    if source_box is not None:
+                        evidence.append(
+                            EvidenceItem(
+                                field_path="totalAmount",
+                                page_number=page_number,
+                                bounding_box=norm_box,
+                                extracted_text=text,
+                                confidence_score=score,
+                            )
                         )
-                    )
 
         if not total_amount:
             warnings.append("Không thể tự động xác định tổng tiền thanh toán.")
@@ -168,4 +176,3 @@ class PpocrAdapter(BaseDocumentAdapter):
 
 # Backward-compatible alias
 PpOcrAdapter = PpocrAdapter
-

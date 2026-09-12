@@ -133,3 +133,19 @@ def test_ppocr_adapter_legacy_list_support():
     assert result.merchant_name == "ローソン 渋谷店"
     assert result.total_amount == "1343"
     assert "合計 ￥1,343" in result.raw_text
+
+
+def test_ppocr_missing_boxes_do_not_create_synthetic_evidence():
+    """OCR text without source coordinates must remain usable without fake grounding."""
+    img_bytes = create_dummy_image_bytes(800, 1000)
+    mock_engine = MagicMock()
+    mock_engine.ocr.return_value = [{
+        "rec_texts": ["ローソン 渋谷店", "2026-09-11", "合計 ￥1,343"],
+        "rec_scores": [0.98, 0.96, 0.94],
+    }]
+
+    result = PpocrAdapter(paddle_ocr_engine=mock_engine).extract(img_bytes, page_number=1)
+
+    assert result.raw_text
+    assert result.merchant_name == "ローソン 渋谷店"
+    assert result.evidence == []

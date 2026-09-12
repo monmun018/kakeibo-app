@@ -99,5 +99,24 @@ describe('ReceiptImageViewer', () => {
     expect(box).toBeInTheDocument();
     expect(box).toHaveStyle({ top: '10%', left: '20%' });
   });
-});
 
+  it('does not render out-of-range or inverted source boxes', () => {
+    render(
+      <ReceiptImageViewer
+        imageUrl="/receipt-page1.jpg"
+        evidence={[
+          {
+            id: 'ev-out-of-range',
+            fieldPath: 'totalAmount',
+            boundingBox: { ymin: 900, xmin: 800, ymax: 1100, xmax: 700 },
+            extractedText: 'invalid',
+            confidenceScore: null,
+          },
+        ]}
+        activeField="totalAmount"
+        currentPageNumber={1}
+      />,
+    );
+    expect(screen.queryByTestId('evidence-box-totalAmount')).not.toBeInTheDocument();
+  });
+});

@@ -188,7 +188,7 @@ public class ReceiptOrchestrationWorker {
     receiptExtraction.setEngineName(
         extraction != null && extraction.engineName() != null
             ? extraction.engineName()
-            : "paddleocr");
+            : "unknown");
     receiptExtraction.setSchemaVersion(
         extraction != null && extraction.schemaVersion() != null
             ? extraction.schemaVersion()

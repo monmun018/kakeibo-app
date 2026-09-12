@@ -283,6 +283,24 @@ export function ReceiptDetailScreen() {
   );
   const isImagePreview = receipt?.preview?.contentType?.startsWith("image/");
   const isPdfPreview = receipt?.preview?.contentType === "application/pdf";
+  const viewerEvidence = useMemo(
+    () =>
+      (reviewDraft?.evidence || []).filter((item) => {
+        const box = item.boundingBox;
+        return (
+          box != null &&
+          box.ymin >= 0 &&
+          box.xmin >= 0 &&
+          box.ymax <= 1000 &&
+          box.xmax <= 1000 &&
+          box.ymax > box.ymin &&
+          box.xmax > box.xmin
+        );
+      }),
+    [reviewDraft?.evidence],
+  );
+  const viewerContext =
+    viewerEvidence.find((item) => item.fieldPath === activeField) || viewerEvidence[0];
 
   return (
     <ProtectedShell
@@ -409,10 +427,11 @@ export function ReceiptDetailScreen() {
               {previewUrl && isImagePreview ? (
                 <ReceiptImageViewer
                   imageUrl={previewUrl}
-                  evidence={(reviewDraft?.evidence || []).filter(
-                    (e: any) => (e.boundingBox || e.bounding_box) != null,
-                  )}
+                  evidence={viewerEvidence}
                   activeField={activeField}
+                  currentAssetId={viewerContext?.assetId || undefined}
+                  currentPageId={viewerContext?.pageId || undefined}
+                  currentPageNumber={viewerContext?.pageNumber || 1}
                   className="min-h-[520px]"
                 />
               ) : (

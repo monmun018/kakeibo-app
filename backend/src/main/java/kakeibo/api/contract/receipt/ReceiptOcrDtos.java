@@ -187,9 +187,23 @@ public class ReceiptOcrDtos {
       UUID id,
       String fieldPath,
       UUID pageId,
+      UUID assetId,
+      Integer pageNumber,
+      Integer receiptPageOrdinal,
       BoundingBoxDto boundingBox,
       String extractedText,
-      BigDecimal confidenceScore) {}
+      BigDecimal confidenceScore) {
+    /** Keeps source compatibility for clients constructing the original evidence envelope. */
+    public ReceiptEvidenceDto(
+        UUID id,
+        String fieldPath,
+        UUID pageId,
+        BoundingBoxDto boundingBox,
+        String extractedText,
+        BigDecimal confidenceScore) {
+      this(id, fieldPath, pageId, null, null, null, boundingBox, extractedText, confidenceScore);
+    }
+  }
 
   /** Bounding box coordinates normalized across 0-1000 coordinate space. */
   public record BoundingBoxDto(Integer ymin, Integer xmin, Integer ymax, Integer xmax) {}

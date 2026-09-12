@@ -2,6 +2,7 @@ import asyncio
 import base64
 import io
 import os
+import re
 import sys
 import tempfile
 import time
@@ -25,10 +26,14 @@ except ImportError:
     pass
 
 from app.ocr_engine import configure_runtime_environment, create_ocr_engine, env_bool, validate_runtime_model_dirs
-from app.ocr_normalization import cluster_lines_by_y, normalize_ocr_output, normalize_prediction_entries
+from app.ocr_normalization import (
+    cluster_lines_with_details,
+    normalize_ocr_output,
+    normalize_prediction_entries,
+)
 from app.pipeline import DocumentPipeline
 from app.s3_payload import download_s3_payload
-from app.schemas import ProcessRequest, ProcessResponse
+from app.schemas import BoundingBoxSchema, ProcessRequest, ProcessResponse
 
 
 configure_runtime_environment()
@@ -48,10 +53,21 @@ class ImageOcrRequest(BaseModel):
     key: str | None = Field(default=None, min_length=1)
 
 
+class ImageOcrEvidence(BaseModel):
+    """Field grounding returned by the legacy image endpoint."""
+
+    fieldPath: str
+    pageNumber: int = 1
+    boundingBox: BoundingBoxSchema
+    extractedText: str | None = None
+    confidenceScore: float | None = None
+
+
 class ImageOcrResponse(BaseModel):
     text: str
     confidenceScore: float
     warnings: list[OcrWarning] = Field(default_factory=list)
+    evidence: list[ImageOcrEvidence] = Field(default_factory=list)
 
 
 _startup_error: str | None = None
@@ -378,7 +394,10 @@ def process_ocr_request(
 
     try:
         normalize_started_at = time.perf_counter()
-        text_lines, confidence_values = normalize_ocr_output(raw_result)
+        entries = normalize_prediction_entries(raw_result)
+        text_lines, confidence_values, line_details = cluster_lines_with_details(entries)
+        if not text_lines:
+            text_lines, confidence_values = normalize_ocr_output(raw_result)
         normalize_elapsed_ms = (time.perf_counter() - normalize_started_at) * 1000
         warnings: list[OcrWarning] = []
         if not text_lines:
@@ -388,6 +407,7 @@ def process_ocr_request(
             ))
 
         confidence = sum(confidence_values) / len(confidence_values) if confidence_values else 0.0
+        evidence = build_image_evidence(line_details, processed_bytes)
         total_elapsed_ms = (time.perf_counter() - request_started_at) * 1000
         print(
             f"OCR request finished fileName={file_name} "
@@ -400,6 +420,7 @@ def process_ocr_request(
             text="\n".join(text_lines).strip(),
             confidenceScore=round(confidence, 4),
             warnings=warnings,
+            evidence=evidence,
         )
     except HTTPException:
         raise
@@ -411,6 +432,64 @@ def process_ocr_request(
         )
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Failed to normalize OCR output: {exc}") from exc
+
+
+def build_image_evidence(line_details: list[dict[str, Any]], image_bytes: bytes) -> list[ImageOcrEvidence]:
+    """Maps recognized fields to detector boxes, omitting grounding when source geometry is absent."""
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as image:
+            width, height = image.size
+    except Exception:
+        width, height = 1000, 1000
+
+    date_pattern = re.compile(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})")
+    amount_pattern = re.compile(r"(?:[¥$₫]\s*|\b)(\d{1,3}(?:[,\s]\d{3})*(?:\.\d{2})?|\d+)")
+    evidence: list[ImageOcrEvidence] = []
+    merchant_seen = False
+    date_seen = False
+    total_seen = False
+
+    for index, detail in enumerate(line_details):
+        source_box = detail.get("source_box")
+        text = str(detail.get("text", "")).strip()
+        if not source_box or not text:
+            continue
+        ymin, xmin, ymax, xmax = [float(value) for value in source_box]
+        box = BoundingBoxSchema(
+            ymin=max(0, min(1000, int(ymin / height * 1000))) if height else 0,
+            xmin=max(0, min(1000, int(xmin / width * 1000))) if width else 0,
+            ymax=max(0, min(1000, int(ymax / height * 1000))) if height else 1000,
+            xmax=max(0, min(1000, int(xmax / width * 1000))) if width else 1000,
+        )
+        score = detail.get("score")
+        if not merchant_seen and index < 3 and len(text) > 2:
+            evidence.append(ImageOcrEvidence(
+                fieldPath="merchantName",
+                pageNumber=int(detail.get("page_number", 1)),
+                boundingBox=box,
+                extractedText=text,
+                confidenceScore=score,
+            ))
+            merchant_seen = True
+        if not date_seen and date_pattern.search(text):
+            evidence.append(ImageOcrEvidence(
+                fieldPath="transactionDate",
+                pageNumber=int(detail.get("page_number", 1)),
+                boundingBox=box,
+                extractedText=text,
+                confidenceScore=score,
+            ))
+            date_seen = True
+        if not total_seen and any(keyword in text for keyword in ("合計", "Total", "TOTAL", "Tổng", "AMOUNT", "小計")) and amount_pattern.search(text):
+            evidence.append(ImageOcrEvidence(
+                fieldPath="totalAmount",
+                pageNumber=int(detail.get("page_number", 1)),
+                boundingBox=box,
+                extractedText=text,
+                confidenceScore=score,
+            ))
+            total_seen = True
+    return evidence
 
 
 warmup_ocr_engine()

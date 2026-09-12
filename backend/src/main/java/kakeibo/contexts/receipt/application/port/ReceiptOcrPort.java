@@ -26,6 +26,18 @@ public interface ReceiptOcrPort {
   /** Provider identity captured for processing audit and troubleshooting. */
   record OcrAuditMetadata(String provider, String engine) {}
 
+  /** Grounding emitted by OCR with its immutable source asset and page identity. */
+  record EvidenceResult(
+      String sourceObjectKey,
+      String fieldPath,
+      int pageNumber,
+      Integer ymin,
+      Integer xmin,
+      Integer ymax,
+      Integer xmax,
+      String extractedText,
+      BigDecimal confidenceScore) {}
+
   /** Complete OCR output used to build a reviewable receipt draft. */
   record OcrProcessingResult(
       String rawText,
@@ -39,5 +51,37 @@ public interface ReceiptOcrPort {
       BigDecimal total,
       List<DraftItemResult> items,
       List<WarningResult> warnings,
-      BigDecimal confidenceScore) {}
+      BigDecimal confidenceScore,
+      List<EvidenceResult> evidence) {
+
+    /** Keeps source compatibility for processors that have no grounding output. */
+    public OcrProcessingResult(
+        String rawText,
+        String rawLlmOutput,
+        String parsedJson,
+        String merchantName,
+        LocalDate purchasedAt,
+        String currency,
+        BigDecimal subtotal,
+        BigDecimal tax,
+        BigDecimal total,
+        List<DraftItemResult> items,
+        List<WarningResult> warnings,
+        BigDecimal confidenceScore) {
+      this(
+          rawText,
+          rawLlmOutput,
+          parsedJson,
+          merchantName,
+          purchasedAt,
+          currency,
+          subtotal,
+          tax,
+          total,
+          items,
+          warnings,
+          confidenceScore,
+          List.of());
+    }
+  }
 }

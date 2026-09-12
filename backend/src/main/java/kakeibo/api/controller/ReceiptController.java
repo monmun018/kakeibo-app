@@ -591,6 +591,9 @@ public class ReceiptController {
                             e.id(),
                             e.fieldPath(),
                             e.pageId(),
+                            e.assetId(),
+                            e.pageNumber(),
+                            e.receiptPageOrdinal(),
                             e.boundingBox() != null
                                 ? new BoundingBoxDto(
                                     e.boundingBox().ymin(),

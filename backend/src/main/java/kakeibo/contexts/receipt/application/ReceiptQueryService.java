@@ -21,6 +21,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraftItem;
 import kakeibo.contexts.receipt.domain.model.ReceiptEvidence;
+import kakeibo.contexts.receipt.domain.model.ReceiptPage;
 import kakeibo.contexts.receipt.domain.model.ReceiptPosting;
 import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
@@ -45,6 +46,7 @@ public class ReceiptQueryService {
   private final ReceiptDraftRepository receiptDraftRepository;
   private final ReceiptDraftItemRepository receiptDraftItemRepository;
   private final ReceiptEvidenceRepository receiptEvidenceRepository;
+  private final ReceiptPageRepository receiptPageRepository;
   private final ReceiptRunRepository receiptRunRepository;
   private final ReceiptPostingRepository receiptPostingRepository;
   private final ReceiptObjectStoragePort objectStorage;
@@ -180,9 +182,13 @@ public class ReceiptQueryService {
 
     // Step 4: Load grounded bounding box evidence
     List<ReceiptEvidence> evidenceList = receiptEvidenceRepository.findByReceiptId(receipt.getId());
+    List<ReceiptPage> pages =
+        receiptPageRepository == null
+            ? List.of()
+            : receiptPageRepository.findByReceiptIdOrderByReceiptPageOrdinalAsc(receipt.getId());
 
     // Step 5: Map draft result
-    return resultMapper.toDraftResult(receipt, draft, items, evidenceList);
+    return resultMapper.toDraftResult(receipt, draft, items, evidenceList, pages);
   }
 
   /** Issues short-lived preview access for an owned stored receipt. */
@@ -397,9 +403,24 @@ public class ReceiptQueryService {
       UUID id,
       String fieldPath,
       UUID pageId,
+      UUID assetId,
+      Integer pageNumber,
+      Integer receiptPageOrdinal,
       BoundingBoxResult boundingBox,
       String extractedText,
-      BigDecimal confidenceScore) {}
+      BigDecimal confidenceScore) {
+
+    /** Keeps source compatibility for callers that only have a page identifier. */
+    public ReceiptEvidenceResult(
+        UUID id,
+        String fieldPath,
+        UUID pageId,
+        BoundingBoxResult boundingBox,
+        String extractedText,
+        BigDecimal confidenceScore) {
+      this(id, fieldPath, pageId, null, null, null, boundingBox, extractedText, confidenceScore);
+    }
+  }
 
   /** Bounding box coordinates normalized across 0-1000 coordinate space. */
   public record BoundingBoxResult(Integer ymin, Integer xmin, Integer ymax, Integer xmax) {}

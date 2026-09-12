@@ -13,12 +13,15 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import kakeibo.contexts.receipt.application.ReceiptProcessingException;
+import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.EvidenceResult;
 import kakeibo.contexts.receipt.infrastructure.ReceiptProcessingProgress;
 import kakeibo.contexts.receipt.infrastructure.ocr.ImageOcrAdapter.ImageOcrAuditMetadata;
 import kakeibo.contexts.receipt.infrastructure.ocr.ImageOcrAdapter.ImageOcrResult;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -54,10 +57,13 @@ public class LocalOcrProcessor implements OcrProcessor {
   @Override
   public OcrProcessingResult process(List<StoredReceiptFile> files) {
     List<WarningResult> warnings = new ArrayList<>();
+    List<EvidenceResult> evidence = new ArrayList<>();
     StringBuilder combined = new StringBuilder();
 
     for (StoredReceiptFile file : files) {
-      String text = extractText(file, warnings);
+      FileExtraction extraction = extract(file, warnings);
+      String text = extraction.text();
+      evidence.addAll(extraction.evidence());
       if (text == null || text.isBlank()) {
         continue;
       }
@@ -120,7 +126,8 @@ public class LocalOcrProcessor implements OcrProcessor {
         total,
         List.of(),
         warnings,
-        confidence);
+        confidence,
+        evidence);
   }
 
   @Override
@@ -160,7 +167,7 @@ public class LocalOcrProcessor implements OcrProcessor {
   /**
    * Routes each stored file by media type and converts adapter failures to stable receipt errors.
    */
-  private String extractText(StoredReceiptFile file, List<WarningResult> warnings) {
+  private FileExtraction extract(StoredReceiptFile file, List<WarningResult> warnings) {
     byte[] data = objectStorage.read(file.objectKey());
     String contentType =
         file.contentType() == null ? "" : file.contentType().toLowerCase(Locale.ROOT);
@@ -173,10 +180,10 @@ public class LocalOcrProcessor implements OcrProcessor {
         data.length);
 
     if (contentType.contains("pdf") || fileName.endsWith(".pdf")) {
-      return extractPdfText(data);
+      return extractPdf(data, file.objectKey());
     }
     if (contentType.startsWith("text/") || fileName.endsWith(".txt")) {
-      return new String(data, StandardCharsets.UTF_8);
+      return new FileExtraction(new String(data, StandardCharsets.UTF_8), List.of());
     }
     if (contentType.startsWith("image/") || isImageByName(fileName)) {
       log.info(
@@ -189,17 +196,58 @@ public class LocalOcrProcessor implements OcrProcessor {
       for (var warning : result.warnings()) {
         warnings.add(new WarningResult(warning.code(), warning.message()));
       }
-      return result.text() == null ? "" : result.text();
+      List<EvidenceResult> evidence =
+          result.evidence() == null
+              ? List.of()
+              : result.evidence().stream()
+                  .filter(this::hasUsableEvidence)
+                  .map(
+                      ev ->
+                          new EvidenceResult(
+                              file.objectKey(),
+                              ev.fieldPath(),
+                              Math.max(1, ev.pageNumber()),
+                              ev.ymin(),
+                              ev.xmin(),
+                              ev.ymax(),
+                              ev.xmax(),
+                              ev.extractedText(),
+                              ev.confidenceScore()))
+                  .toList();
+      return new FileExtraction(result.text() == null ? "" : result.text(), evidence);
     }
 
     warnings.add(
         new WarningResult(
             "UNSUPPORTED_CONTENT_TYPE", "Unsupported file type for OCR: " + contentType));
-    return "";
+    return new FileExtraction("", List.of());
   }
 
-  /** Extracts text from every PDF page and rejects encrypted or unreadable documents. */
-  private String extractPdfText(byte[] data) {
+  /** Accepts only complete normalized boxes so absent coordinates cannot become synthetic data. */
+  private boolean hasUsableEvidence(ImageOcrAdapter.ImageOcrEvidence evidence) {
+    if (evidence == null
+        || evidence.fieldPath() == null
+        || evidence.fieldPath().isBlank()
+        || evidence.ymin() == null
+        || evidence.xmin() == null
+        || evidence.ymax() == null
+        || evidence.xmax() == null) {
+      return false;
+    }
+    return evidence.ymin() >= 0
+        && evidence.xmin() >= 0
+        && evidence.ymax() <= 1000
+        && evidence.xmax() <= 1000
+        && evidence.ymax() > evidence.ymin()
+        && evidence.xmax() > evidence.xmin();
+  }
+
+  private record FileExtraction(String text, List<EvidenceResult> evidence) {}
+
+  private record PdfLine(String text, int pageNumber, int ymin, int xmin, int ymax, int xmax) {}
+
+  /** Extracts text and page-grounded field evidence from every PDF page. */
+  private FileExtraction extractPdf(byte[] data, String sourceObjectKey) {
     try (PDDocument document = Loader.loadPDF(data)) {
       if (document.isEncrypted()) {
         throw new ReceiptProcessingException(
@@ -207,15 +255,125 @@ public class LocalOcrProcessor implements OcrProcessor {
             ReceiptProcessingProgress.STAGE_OCR_REQUESTING,
             ReceiptProcessingProgress.ERROR_PROCESSING_FAILED);
       }
-      PDFTextStripper stripper = new PDFTextStripper();
-      stripper.setSortByPosition(true);
-      return stripper.getText(document);
+      StringBuilder text = new StringBuilder();
+      List<PdfLine> lines = new ArrayList<>();
+      for (int pageNumber = 1; pageNumber <= document.getNumberOfPages(); pageNumber++) {
+        final int currentPageNumber = pageNumber;
+        PDPage page = document.getPage(pageNumber - 1);
+        float pageWidth = page.getMediaBox().getWidth();
+        float pageHeight = page.getMediaBox().getHeight();
+        List<PdfLine> pageLines = new ArrayList<>();
+        PDFTextStripper stripper =
+            new PDFTextStripper() {
+              @Override
+              protected void writeString(String line, List<TextPosition> positions)
+                  throws IOException {
+                if (line == null || line.isBlank() || positions == null || positions.isEmpty()) {
+                  return;
+                }
+                float minX = Float.MAX_VALUE;
+                float minY = Float.MAX_VALUE;
+                float maxX = 0;
+                float maxY = 0;
+                for (TextPosition position : positions) {
+                  minX = Math.min(minX, position.getXDirAdj());
+                  minY = Math.min(minY, position.getYDirAdj());
+                  maxX = Math.max(maxX, position.getXDirAdj() + position.getWidthDirAdj());
+                  maxY = Math.max(maxY, position.getYDirAdj() + position.getHeightDir());
+                }
+                pageLines.add(
+                    new PdfLine(
+                        line.trim(),
+                        currentPageNumber,
+                        normalizeCoordinate(minY, pageHeight),
+                        normalizeCoordinate(minX, pageWidth),
+                        normalizeCoordinate(maxY, pageHeight),
+                        normalizeCoordinate(maxX, pageWidth)));
+                super.writeString(line, positions);
+              }
+            };
+        stripper.setSortByPosition(true);
+        stripper.setStartPage(pageNumber);
+        stripper.setEndPage(pageNumber);
+        String pageText = stripper.getText(document);
+        if (text.length() > 0 && !pageText.isBlank()) {
+          text.append("\n");
+        }
+        text.append(pageText);
+        lines.addAll(pageLines);
+      }
+      return new FileExtraction(text.toString(), pdfEvidence(sourceObjectKey, lines));
     } catch (IOException ex) {
       throw new ReceiptProcessingException(
           "Failed to extract text from PDF",
           ReceiptProcessingProgress.STAGE_OCR_REQUESTING,
           ReceiptProcessingProgress.ERROR_PROCESSING_FAILED);
     }
+  }
+
+  /** Converts PDF points into the shared 0..1000 coordinate space. */
+  private int normalizeCoordinate(float value, float dimension) {
+    if (dimension <= 0) {
+      return 0;
+    }
+    return Math.max(0, Math.min(1000, Math.round(value / dimension * 1000)));
+  }
+
+  /** Assigns evidence only to fields whose source line and coordinates were both observed. */
+  private List<EvidenceResult> pdfEvidence(String sourceObjectKey, List<PdfLine> lines) {
+    List<EvidenceResult> evidence = new ArrayList<>();
+    boolean merchantSeen = false;
+    boolean dateSeen = false;
+    boolean totalSeen = false;
+    for (PdfLine line : lines) {
+      String value = line.text();
+      if (!merchantSeen && value.length() > 2) {
+        evidence.add(
+            new EvidenceResult(
+                sourceObjectKey,
+                "merchantName",
+                line.pageNumber(),
+                line.ymin(),
+                line.xmin(),
+                line.ymax(),
+                line.xmax(),
+                value,
+                null));
+        merchantSeen = true;
+      }
+      if (!dateSeen && DATE_ISO.matcher(value).find()) {
+        evidence.add(
+            new EvidenceResult(
+                sourceObjectKey,
+                "transactionDate",
+                line.pageNumber(),
+                line.ymin(),
+                line.xmin(),
+                line.ymax(),
+                line.xmax(),
+                value,
+                null));
+        dateSeen = true;
+      }
+      if (!totalSeen
+          && List.of("total", "合計", "お買上計", "請求額").stream()
+              .anyMatch(value.toLowerCase(Locale.ROOT)::contains)
+          && MONEY_PATTERN.matcher(value).find()) {
+        evidence.add(
+            new EvidenceResult(
+                sourceObjectKey,
+                "totalAmount",
+                line.pageNumber(),
+                line.ymin(),
+                line.xmin(),
+                line.ymax(),
+                line.xmax(),
+                value,
+                null));
+        totalSeen = true;
+      }
+    }
+    return evidence;
   }
 
   private String detectMerchant(String text) {
