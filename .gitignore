@@ -64,3 +64,4 @@ backend/bin/
 ocr-service/deploy/ocr.env
 deploy/nginx/runtime/
 runtime/tls/
+auth.json

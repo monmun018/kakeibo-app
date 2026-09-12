@@ -22,14 +22,14 @@ finished_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 cat > "$artifact_dir/manifest.md" <<EOF
 # Receipt OCR acceptance manifest
 
-- Source SHA: `$source_sha`
-- Started (UTC): `$started_at`
-- Finished (UTC): `$finished_at`
+- Source SHA: \`$source_sha\`
+- Started (UTC): \`$started_at\`
+- Finished (UTC): \`$finished_at\`
 - Result: **$status**
-- Browser report: `frontend/artifacts/receipt-ocr/playwright-report`
-- Test traces/screenshots: `frontend/artifacts/receipt-ocr/test-results`
-- Base URL: `${RECEIPT_OCR_BASE_URL:-http://localhost:3000}`
-- Fixture receipt: `${RECEIPT_OCR_RECEIPT_ID:-not supplied}`
+- Browser report: \`frontend/artifacts/receipt-ocr/playwright-report\`
+- Test traces/screenshots: \`frontend/artifacts/receipt-ocr/test-results\`
+- Base URL: \`${RECEIPT_OCR_BASE_URL:-http://localhost:3000}\`
+- Fixture receipt: \`${RECEIPT_OCR_RECEIPT_ID:-not supplied}\`
 
 The fixture ID and auth state must point to a receipt processed by the current source SHA. A
 missing fixture runs the browser shell check only; it does not prove an OCR worker execution.
