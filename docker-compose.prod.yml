@@ -103,15 +103,12 @@ services:
       JAVA_OPTS: ${JAVA_OPTS:-}
       SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: ${SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE:-10MB}
       SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: ${SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE:-12MB}
-      RECEIPT_OCR_IMAGE_ADAPTER: ${RECEIPT_OCR_IMAGE_ADAPTER:-lambda}
-      RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:?Set RECEIPT_OCR_IMAGE_ADAPTER_URL to the selected OCR /ocr/image endpoint}
+      RECEIPT_OCR_IMAGE_ADAPTER: ${RECEIPT_OCR_IMAGE_ADAPTER:-self-host}
+      RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:-http://172.18.0.1:18001/ocr/image}
       RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS: ${RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS:-30}
       RECEIPT_OCR_LAMBDA_S3_BUCKET: ${RECEIPT_OCR_LAMBDA_S3_BUCKET:-}
       RECEIPT_OCR_LAMBDA_S3_REGION: ${RECEIPT_OCR_LAMBDA_S3_REGION:-}
       RECEIPT_OCR_LAMBDA_S3_PREFIX: ${RECEIPT_OCR_LAMBDA_S3_PREFIX:-receipt-ocr/lambda-staging}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY}
-      AWS_REGION: ${AWS_REGION:-ap-southeast-1}
       RECEIPT_OCR_LLM_PROVIDER: ${RECEIPT_OCR_LLM_PROVIDER:-gemini}
       RECEIPT_OCR_LLM_MAX_INPUT_CHARS: ${RECEIPT_OCR_LLM_MAX_INPUT_CHARS:-8000}
       RECEIPT_OCR_GEMINI_API_KEY: ${RECEIPT_OCR_GEMINI_API_KEY:-}
@@ -143,6 +140,33 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
+    restart: unless-stopped
+
+  receipt-ocr-tunnel-relay:
+    image: ${OCR_TUNNEL_RELAY_IMAGE:-alpine:3.20}
+    network_mode: host
+    environment:
+      OCR_RELAY_PORT: ${OCR_RELAY_PORT:-18001}
+      OCR_RELAY_TARGET_PORT: ${OCR_RELAY_TARGET_PORT:-18000}
+      OCR_RELAY_BIND_ADDRESSES: ${OCR_RELAY_BIND_ADDRESSES:-172.18.0.1}
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        apk add --no-cache socat >/dev/null
+        pids=""
+        for bind_address in $${OCR_RELAY_BIND_ADDRESSES}; do
+          socat "TCP-LISTEN:$${OCR_RELAY_PORT},bind=$${bind_address},reuseaddr,fork" "TCP:127.0.0.1:$${OCR_RELAY_TARGET_PORT}" &
+          pids="$${pids} $$!"
+        done
+        for pid in $${pids}; do
+          wait "$${pid}"
+        done
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- -T 5 http://172.18.0.1:${OCR_RELAY_PORT:-18001}/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     restart: unless-stopped
 
   frontend:
