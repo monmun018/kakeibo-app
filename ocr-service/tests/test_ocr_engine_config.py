@@ -18,8 +18,8 @@ def test_default_model_names_japan(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("PADDLEOCR_LANG", "japan")
 
     det, rec = resolve_model_names("japan")
-    assert det == "PP-OCRv6_medium_det"
-    assert rec == "PP-OCRv6_medium_rec"
+    assert det == "PP-OCRv6_small_det"
+    assert rec == "PP-OCRv6_small_rec"
 
 
 def test_expected_model_names_no_key_error(monkeypatch: pytest.MonkeyPatch):
@@ -28,7 +28,7 @@ def test_expected_model_names_no_key_error(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("PADDLEOCR_LANG", "japan")
 
     models = expected_model_names()
-    assert models == ["PP-OCRv6_medium_det", "PP-OCRv6_medium_rec"]
+    assert models == ["PP-OCRv6_small_det", "PP-OCRv6_small_rec"]
 
 
 def test_env_overrides_respected(monkeypatch: pytest.MonkeyPatch):
@@ -50,12 +50,12 @@ def test_chinese_override_guarded_for_japan(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("PADDLEOCR_TEXT_RECOGNITION_MODEL_NAME", "PP-OCRv5_mobile_rec")
 
     det, rec = resolve_model_names("japan")
-    assert det == "PP-OCRv6_medium_det"
-    assert rec == "PP-OCRv6_medium_rec"
+    assert det == "PP-OCRv6_small_det"
+    assert rec == "PP-OCRv6_small_rec"
 
     options = ocr_engine_options()
-    assert options["text_detection_model_name"] == "PP-OCRv6_medium_det"
-    assert options["text_recognition_model_name"] == "PP-OCRv6_medium_rec"
+    assert options["text_detection_model_name"] == "PP-OCRv6_small_det"
+    assert options["text_recognition_model_name"] == "PP-OCRv6_small_rec"
 
 
 def test_validate_preloaded_models_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -64,10 +64,10 @@ def test_validate_preloaded_models_success(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setenv("PADDLEOCR_LANG", "japan")
 
     # Create dummy model directories matching expected model names
-    (tmp_path / "PP-OCRv6_medium_det").mkdir()
-    (tmp_path / "PP-OCRv6_medium_det" / "model.pdmodel").write_text("dummy")
-    (tmp_path / "PP-OCRv6_medium_rec").mkdir()
-    (tmp_path / "PP-OCRv6_medium_rec" / "model.pdmodel").write_text("dummy")
+    (tmp_path / "PP-OCRv6_small_det").mkdir()
+    (tmp_path / "PP-OCRv6_small_det" / "model.pdmodel").write_text("dummy")
+    (tmp_path / "PP-OCRv6_small_rec").mkdir()
+    (tmp_path / "PP-OCRv6_small_rec" / "model.pdmodel").write_text("dummy")
 
     validate_preloaded_models(base_dir=str(tmp_path))
 
@@ -78,10 +78,10 @@ def test_validate_preloaded_models_missing_raises(tmp_path: Path, monkeypatch: p
     monkeypatch.setenv("PADDLEOCR_LANG", "japan")
 
     # Only create detection model, recognition model missing
-    (tmp_path / "PP-OCRv6_medium_det").mkdir()
-    (tmp_path / "PP-OCRv6_medium_det" / "model.pdmodel").write_text("dummy")
+    (tmp_path / "PP-OCRv6_small_det").mkdir()
+    (tmp_path / "PP-OCRv6_small_det" / "model.pdmodel").write_text("dummy")
 
-    with pytest.raises(RuntimeError, match="PP-OCRv6_medium_rec"):
+    with pytest.raises(RuntimeError, match="PP-OCRv6_small_rec"):
         validate_preloaded_models(base_dir=str(tmp_path))
 
 

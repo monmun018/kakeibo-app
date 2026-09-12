@@ -49,9 +49,9 @@ def resolve_model_names(lang: str = "japan") -> tuple[str, str]:
         rec = None
 
     if not det:
-        det = "PP-OCRv6_medium_det" if lang in ("japan", "korean", "en") else "PP-OCRv5_mobile_det"
+        det = DEFAULT_DETECTION_MODEL if lang in ("japan", "korean", "en") else "PP-OCRv5_mobile_det"
     if not rec:
-        rec = "PP-OCRv6_medium_rec" if lang in ("japan", "korean", "en") else "PP-OCRv5_mobile_rec"
+        rec = DEFAULT_RECOGNITION_MODEL if lang in ("japan", "korean", "en") else "PP-OCRv5_mobile_rec"
 
     return det, rec
 

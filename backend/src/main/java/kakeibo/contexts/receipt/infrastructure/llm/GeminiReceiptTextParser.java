@@ -28,6 +28,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.json.JsonFactory;
+import tools.jackson.core.json.JsonReadFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -36,6 +39,25 @@ import tools.jackson.databind.ObjectMapper;
 public class GeminiReceiptTextParser implements ReceiptTextParser {
 
   private static final Logger log = LoggerFactory.getLogger(GeminiReceiptTextParser.class);
+
+  /** Maximum monetary amount supported by PostgreSQL NUMERIC(18, 2) (16 integer digits). */
+  static final BigDecimal MAX_SUPPORTED_AMOUNT = new BigDecimal("9999999999999999.99");
+
+  /** Maximum item quantity supported by PostgreSQL NUMERIC(10, 3) (7 integer digits). */
+  static final BigDecimal MAX_SUPPORTED_QTY = new BigDecimal("9999999.999");
+
+  /** Default decimal scale for monetary amounts. */
+  private static final int MONETARY_SCALE = 2;
+
+  /** Default decimal scale for quantities. */
+  private static final int QUANTITY_SCALE = 3;
+
+  /** Maximum string length allowed by Jackson stream constraints (50 MB). */
+  private static final int MAX_STREAM_STRING_LENGTH = 50_000_000;
+
+  /** Maximum number token length allowed by Jackson stream constraints (10,000 chars). */
+  private static final int MAX_STREAM_NUMBER_LENGTH = 10_000;
+
   private static final List<String> PRIORITY_KEYWORDS =
       List.of(
           "total",
@@ -76,13 +98,33 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
       ObjectMapper objectMapper,
       HeuristicReceiptTextParser heuristicParser) {
     this.properties = properties;
-    this.objectMapper = objectMapper;
+    this.objectMapper = createGeminiObjectMapper(objectMapper);
     this.heuristicParser = heuristicParser;
     this.httpClient =
         HttpClient.newBuilder()
             .version(Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(properties.getGeminiTimeoutSeconds()))
             .build();
+  }
+
+  /**
+   * Builds an ObjectMapper with resilient JSON parsing constraints and features for model outputs.
+   */
+  private static ObjectMapper createGeminiObjectMapper(ObjectMapper baseMapper) {
+    JsonFactory factory =
+        JsonFactory.builder()
+            .streamReadConstraints(
+                StreamReadConstraints.builder()
+                    .maxNumberLength(MAX_STREAM_NUMBER_LENGTH)
+                    .maxStringLength(MAX_STREAM_STRING_LENGTH)
+                    .build())
+            .enable(JsonReadFeature.ALLOW_TRAILING_COMMA)
+            .enable(JsonReadFeature.ALLOW_SINGLE_QUOTES)
+            .enable(JsonReadFeature.ALLOW_UNQUOTED_PROPERTY_NAMES)
+            .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS)
+            .enable(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS)
+            .build();
+    return new ObjectMapper(factory);
   }
 
   @Override
@@ -362,8 +404,8 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
         + rawText;
   }
 
-  /** Extracts the first usable candidate and rejects empty or structurally invalid responses. */
-  private String extractCandidateText(String responseBody) throws JacksonException {
+  /** Extracts candidate text and rejects empty or structurally invalid responses. */
+  String extractCandidateText(String responseBody) throws JacksonException {
     JsonNode root = objectMapper.readTree(responseBody);
     JsonNode candidates = root.path("candidates");
     if (!candidates.isArray() || candidates.isEmpty()) {
@@ -373,7 +415,14 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     if (!parts.isArray() || parts.isEmpty()) {
       throw new UnprocessableException("Gemini returned empty content");
     }
-    String text = parts.path(0).path("text").asString("");
+    StringBuilder textBuilder = new StringBuilder();
+    for (JsonNode part : parts) {
+      String partText = part.path("text").asString("");
+      if (!partText.isBlank()) {
+        textBuilder.append(partText);
+      }
+    }
+    String text = textBuilder.toString().trim();
     if (text.isBlank()) {
       throw new UnprocessableException("Gemini returned empty JSON payload");
     }
@@ -381,8 +430,9 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
   }
 
   /** Maps validated provider JSON to the application parser result and normalized warnings. */
-  private ParsedReceiptResult parsePayload(
+  ParsedReceiptResult parsePayload(
       JsonNode payload, String rawLlmOutput, BigDecimal ocrConfidenceScore) {
+    boolean overflowDetected = false;
     List<DraftItemResult> items = new ArrayList<>();
     JsonNode itemsNode = payload.path("items");
     if (itemsNode.isArray()) {
@@ -391,12 +441,25 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
         if (name == null || name.isBlank()) {
           continue;
         }
-        items.add(
-            new DraftItemResult(
-                name,
-                decimalOrNull(item.get("qty")),
-                decimalOrNull(item.get("unitPrice")),
-                decimalOrNull(item.get("amount"))));
+        JsonNode qtyNode = item.get("qty");
+        BigDecimal qty = decimalOrNull(qtyNode, MAX_SUPPORTED_QTY, QUANTITY_SCALE);
+        if (qtyNode != null && !qtyNode.isNull() && qty == null) {
+          overflowDetected = true;
+        }
+
+        JsonNode unitPriceNode = item.get("unitPrice");
+        BigDecimal unitPrice = decimalOrNull(unitPriceNode, MAX_SUPPORTED_AMOUNT, MONETARY_SCALE);
+        if (unitPriceNode != null && !unitPriceNode.isNull() && unitPrice == null) {
+          overflowDetected = true;
+        }
+
+        JsonNode amountNode = item.get("amount");
+        BigDecimal amount = decimalOrNull(amountNode, MAX_SUPPORTED_AMOUNT, MONETARY_SCALE);
+        if (amountNode != null && !amountNode.isNull() && amount == null) {
+          overflowDetected = true;
+        }
+
+        items.add(new DraftItemResult(name, qty, unitPrice, amount));
       }
     }
 
@@ -419,7 +482,32 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
       currency = currency.toUpperCase();
     }
 
-    BigDecimal confidence = decimalOrNull(payload.get("confidenceScore"));
+    JsonNode subtotalNode = payload.get("subtotal");
+    BigDecimal subtotal = decimalOrNull(subtotalNode, MAX_SUPPORTED_AMOUNT, MONETARY_SCALE);
+    if (subtotalNode != null && !subtotalNode.isNull() && subtotal == null) {
+      overflowDetected = true;
+    }
+
+    JsonNode taxNode = payload.get("tax");
+    BigDecimal tax = decimalOrNull(taxNode, MAX_SUPPORTED_AMOUNT, MONETARY_SCALE);
+    if (taxNode != null && !taxNode.isNull() && tax == null) {
+      overflowDetected = true;
+    }
+
+    JsonNode totalNode = payload.get("total");
+    BigDecimal total = decimalOrNull(totalNode, MAX_SUPPORTED_AMOUNT, MONETARY_SCALE);
+    if (totalNode != null && !totalNode.isNull() && total == null) {
+      overflowDetected = true;
+    }
+
+    if (overflowDetected) {
+      warnings.add(
+          new WarningResult(
+              "NUMBER_OVERFLOW",
+              "One or more extracted numeric fields exceeded database limits and were omitted"));
+    }
+
+    BigDecimal confidence = decimalOrNull(payload.get("confidenceScore"), BigDecimal.ONE, 4);
     if (confidence == null) {
       confidence = deriveConfidence(ocrConfidenceScore, warnings, payload);
     } else {
@@ -434,9 +522,9 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
         textOrNull(payload.get("merchantName")),
         localDateOrNull(payload.get("purchasedAt")),
         currency,
-        decimalOrNull(payload.get("subtotal")),
-        decimalOrNull(payload.get("tax")),
-        decimalOrNull(payload.get("total")),
+        subtotal,
+        tax,
+        total,
         items,
         warnings,
         confidence);
@@ -464,15 +552,32 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     return score.max(BigDecimal.ZERO).min(BigDecimal.ONE).setScale(4, RoundingMode.HALF_UP);
   }
 
-  /** Removes optional Markdown fences without attempting to repair arbitrary generated prose. */
-  private String sanitizeJsonPayload(String text) {
+  /**
+   * Sanitizes model output by stripping markdown fences and surrounding prose, extracting the
+   * outermost JSON object.
+   *
+   * @param text raw candidate text from model
+   * @return extracted JSON substring
+   */
+  String sanitizeJsonPayload(String text) {
+    if (text == null) {
+      return "{}";
+    }
     String value = text.trim();
-    if (value.startsWith("```")) {
-      int firstLine = value.indexOf('\n');
+    // Step 1: Strip outer markdown code block if present anywhere
+    int firstFence = value.indexOf("```");
+    if (firstFence != -1) {
+      int fenceContentStart = value.indexOf('\n', firstFence);
       int lastFence = value.lastIndexOf("```");
-      if (firstLine > -1 && lastFence > firstLine) {
-        value = value.substring(firstLine + 1, lastFence).trim();
+      if (fenceContentStart != -1 && lastFence > fenceContentStart) {
+        value = value.substring(fenceContentStart + 1, lastFence).trim();
       }
+    }
+    // Step 2: Extract substring between outermost JSON braces to drop preamble/postscript prose
+    int firstBrace = value.indexOf('{');
+    int lastBrace = value.lastIndexOf('}');
+    if (firstBrace != -1 && lastBrace > firstBrace) {
+      value = value.substring(firstBrace, lastBrace + 1).trim();
     }
     return value;
   }
@@ -497,15 +602,52 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     }
   }
 
-  private BigDecimal decimalOrNull(JsonNode node) {
+  /**
+   * Safely parses a decimal value from a JSON node with scale and overflow limits.
+   *
+   * @param node JSON node representing a number or string
+   * @param maxAllowed maximum allowed magnitude before treating as overflow
+   * @param scale target decimal scale
+   * @return normalized BigDecimal or null
+   */
+  BigDecimal decimalOrNull(JsonNode node, BigDecimal maxAllowed, int scale) {
     if (node == null || node.isNull()) {
       return null;
     }
     try {
-      return new BigDecimal(node.asString()).setScale(2, RoundingMode.HALF_UP);
+      BigDecimal val;
+      if (node.isNumber()) {
+        val = node.decimalValue();
+      } else {
+        String raw = node.asString("").trim();
+        if (raw.isEmpty()) {
+          return null;
+        }
+        // Step 1: Clean currency symbols, commas, and trailing characters
+        String cleaned = raw.replaceAll("[^0-9.-]", "");
+        if (cleaned.isEmpty() || cleaned.equals("-") || cleaned.equals(".")) {
+          return null;
+        }
+        val = new BigDecimal(cleaned);
+      }
+      val = val.setScale(scale, RoundingMode.HALF_UP);
+      // Step 2: Guard against number overflow beyond database precision
+      if (maxAllowed != null && val.abs().compareTo(maxAllowed) > 0) {
+        log.warn(
+            "Extracted numeric value exceeds database limits ({} > {}), omitting field",
+            val,
+            maxAllowed);
+        return null;
+      }
+      return val;
     } catch (Exception ex) {
+      log.warn("Failed to parse decimal value from node: {}", ex.getMessage());
       return null;
     }
+  }
+
+  BigDecimal decimalOrNull(JsonNode node) {
+    return decimalOrNull(node, MAX_SUPPORTED_AMOUNT, MONETARY_SCALE);
   }
 
   private String writeJson(Object value) {
@@ -514,5 +656,14 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     } catch (JacksonException ex) {
       throw new IllegalStateException("Failed to serialize Gemini payload", ex);
     }
+  }
+
+  ObjectMapper objectMapperForTesting() {
+    return this.objectMapper;
+  }
+
+  ParsedReceiptResult fallbackToHeuristicForTesting(
+      String rawText, BigDecimal ocrConfidenceScore, String reason) {
+    return fallbackToHeuristic(rawText, ocrConfidenceScore, reason);
   }
 }

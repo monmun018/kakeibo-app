@@ -27,6 +27,7 @@ except ImportError:
 
 from app.ocr_engine import configure_runtime_environment, create_ocr_engine, env_bool, validate_runtime_model_dirs
 from app.ocr_normalization import (
+    cluster_lines_by_y,
     cluster_lines_with_details,
     normalize_ocr_output,
     normalize_prediction_entries,
