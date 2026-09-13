@@ -31,6 +31,7 @@ export function ReceiptImageViewer({
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -40,6 +41,26 @@ export function ReceiptImageViewer({
     setScale(1);
     setPosition({ x: 0, y: 0 });
   };
+
+  const handleExitFullscreen = () => {
+    setIsFullscreen(false);
+    if (activeField) {
+      setTimeout(() => {
+        const el = document.getElementById(`field-${activeField}`);
+        el?.focus();
+      }, 50);
+    }
+  };
+
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isFullscreen) {
+        handleExitFullscreen();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isFullscreen, activeField]);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     if (scale <= 1) return;
@@ -58,7 +79,13 @@ export function ReceiptImageViewer({
   const handleMouseUp = () => setIsDragging(false);
 
   return (
-    <div className={`relative flex flex-col h-full bg-[var(--color-surface-subtle)] rounded-xl border border-[var(--color-border-subtle)] overflow-hidden select-none ${className}`}>
+    <div
+      className={`relative flex flex-col h-full bg-[var(--color-surface-subtle)] overflow-hidden select-none ${
+        isFullscreen
+          ? "fixed inset-0 z-50 rounded-none bg-slate-900/95"
+          : `rounded-xl border border-[var(--color-border-subtle)] ${className}`
+      }`}
+    >
       {/* Top toolbar */}
       <div className="flex items-center justify-between px-4 py-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface)] z-10">
         <div className="flex items-center gap-2">
@@ -117,6 +144,20 @@ export function ReceiptImageViewer({
           >
             Reset
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (isFullscreen) {
+                handleExitFullscreen();
+              } else {
+                setIsFullscreen(true);
+              }
+            }}
+            className="p-1.5 ml-1 rounded-lg text-xs hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)] border border-[var(--color-border-subtle)] min-w-[44px] min-h-[36px] flex items-center justify-center gap-1 font-medium"
+            title={isFullscreen ? "Thoát toàn màn hình (Esc)" : "Xem toàn màn hình"}
+          >
+            {isFullscreen ? "✕ Đóng" : "⛶ Toàn màn hình"}
+          </button>
         </div>
       </div>
 
@@ -140,7 +181,9 @@ export function ReceiptImageViewer({
           <img
             src={imageUrl}
             alt={`Trang ${currentPageNumber}`}
-            className="max-w-full max-h-[70vh] object-contain rounded shadow-sm block"
+            className={`max-w-full object-contain rounded shadow-sm block ${
+              isFullscreen ? "max-h-[85vh]" : "max-h-[70vh]"
+            }`}
             draggable={false}
           />
           <ReceiptEvidenceOverlay

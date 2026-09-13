@@ -66,6 +66,48 @@ export function ReceiptDetailScreen() {
     handleSafeNavigation("/tools/receipt-ocr");
   };
 
+  // Intercept browser back/forward (popstate) and any link clicks while form is dirty
+  useEffect(() => {
+    const handlePopState = async () => {
+      if (formRef.current?.isDirty()) {
+        window.history.pushState(null, "", window.location.href);
+        const canLeave = await formRef.current.safeLeave();
+        if (canLeave) {
+          router.push("/tools/receipt-ocr");
+        }
+      }
+    };
+
+    const handleDocumentClick = async (e: MouseEvent) => {
+      if (!formRef.current?.isDirty()) return;
+
+      const target = e.target as HTMLElement | null;
+      const anchor = target?.closest("a");
+      if (!anchor) return;
+
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("#") || anchor.target === "_blank" || anchor.hasAttribute("download")) {
+        return;
+      }
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const canLeave = await formRef.current.safeLeave();
+      if (canLeave) {
+        router.push(href);
+      }
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    document.addEventListener("click", handleDocumentClick, true);
+
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      document.removeEventListener("click", handleDocumentClick, true);
+    };
+  }, [router]);
+
   const loadReferences = useCallback(async () => {
     const [accountItems, categoryItems] = await Promise.all([listAccounts(), listCategories()]);
     setAccounts(accountItems);
@@ -367,48 +409,58 @@ export function ReceiptDetailScreen() {
                   {t("receiptOcr.detail.session.eyebrow")}
                 </p>
                 <h1 className="mt-2 text-2xl font-semibold text-slate-900">{receipt.file.fileName}</h1>
-                <p className="mt-2 font-mono text-xs text-slate-500">{receipt.receiptId}</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {t("receiptOcr.detail.meta.uploadedAt")}:{" "}
+                  {receipt.uploadedAt ? new Date(receipt.uploadedAt).toLocaleString(lang) : "—"}
+                </p>
               </div>
-              <div
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(receipt.receiptStatus, receipt.retryable)}`}
-              >
-                {formatReceiptStatus(receipt.receiptStatus, t)}
+              <div className="flex flex-col items-end gap-2">
+                <div
+                  className={`rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(receipt.receiptStatus, receipt.retryable)}`}
+                >
+                  {formatReceiptStatus(receipt.receiptStatus, t)}
+                </div>
+                {receipt.confirmedTransactionId && (
+                  <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                    {t("receiptOcr.detail.meta.transaction")}: {receipt.confirmedTransactionId}
+                  </span>
+                )}
               </div>
             </div>
 
-            <dl className="mt-6 grid gap-3 text-sm text-slate-700 md:grid-cols-2 xl:grid-cols-4">
-              <div>
-                <dt className="text-slate-500">{t("receiptOcr.detail.meta.processingStage")}</dt>
-                <dd className="font-semibold">{formatProcessingStage(receipt.processingStage, t)}</dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">{t("receiptOcr.detail.meta.uploadedAt")}</dt>
-                <dd className="font-semibold">
-                  {receipt.uploadedAt ? new Date(receipt.uploadedAt).toLocaleString(lang) : "—"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">{t("receiptOcr.detail.meta.latestJob")}</dt>
-                <dd className="font-semibold">
-                  {receipt.latestJob
-                    ? `${receipt.latestJob.jobStatus} / #${receipt.latestJob.attemptNo}`
-                    : "—"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">{t("receiptOcr.detail.meta.transaction")}</dt>
-                <dd className="font-semibold">{receipt.confirmedTransactionId || "—"}</dd>
-              </div>
-            </dl>
+            <details className="group mt-4 pt-3 border-t border-slate-100 text-xs">
+              <summary className="cursor-pointer font-medium text-slate-500 hover:text-slate-700 list-none flex items-center gap-1.5 select-none">
+                <span>Chi tiết kỹ thuật</span>
+                <span className="transition-transform duration-200 group-open:rotate-180">▾</span>
+              </summary>
+              <dl className="mt-3 grid gap-3 text-xs text-slate-700 sm:grid-cols-2 lg:grid-cols-3 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                <div>
+                  <dt className="text-slate-400">ID hóa đơn</dt>
+                  <dd className="font-mono break-all text-slate-600 font-semibold">{receipt.receiptId}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-400">{t("receiptOcr.detail.meta.processingStage")}</dt>
+                  <dd className="font-semibold text-slate-700">{formatProcessingStage(receipt.processingStage, t)}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-400">{t("receiptOcr.detail.meta.latestJob")}</dt>
+                  <dd className="font-semibold text-slate-700">
+                    {receipt.latestJob
+                      ? `${receipt.latestJob.jobStatus} / #${receipt.latestJob.attemptNo}`
+                      : "—"}
+                  </dd>
+                </div>
+              </dl>
+            </details>
 
             {receipt.error && (
-              <div className="mt-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
                 {[receipt.error.code, receipt.error.message].filter(Boolean).join(" — ")}
               </div>
             )}
 
             {canRetryReceipt(receipt.receiptStatus, receipt.retryable) && (
-              <div className="mt-6">
+              <div className="mt-4">
                 <button
                   type="button"
                   onClick={() => void handleRetry()}

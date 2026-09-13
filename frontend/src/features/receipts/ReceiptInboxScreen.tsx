@@ -477,6 +477,19 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
           compact={receipts.length > 0}
         />
 
+        {streamSource.isExhausted && (
+          <div className="flex items-center justify-between p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800">
+            <span>Mất kết nối nhận cập nhật thời gian thực sau nhiều lần thử lại.</span>
+            <button
+              type="button"
+              onClick={() => streamSource.reconnect()}
+              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold transition-colors shrink-0"
+            >
+              Kết nối lại
+            </button>
+          </div>
+        )}
+
         {/* Filter navigation */}
         <div className="border-b border-[var(--color-border-subtle)]">
           <nav className="flex space-x-2 sm:space-x-4 overflow-x-auto pb-px" aria-label="Bộ lọc trạng thái">

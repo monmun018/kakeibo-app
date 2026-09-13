@@ -213,6 +213,11 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           return;
         }
 
+        if (status === "ERROR") {
+          setConfirmError("Không thể ghi sổ khi chưa lưu được dữ liệu nháp mới nhất. Vui lòng thử lại.");
+          return;
+        }
+
         if (hasInvalidInputRef.current) {
           setConfirmError("Dữ liệu không hợp lệ. Vui lòng kiểm tra lại số tiền.");
           return;
@@ -225,6 +230,21 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
 
         if (!currency || !currency.trim()) {
           setConfirmError("Vui lòng chọn loại tiền tệ");
+          return;
+        }
+
+        if (!accountId || !accountId.trim()) {
+          setConfirmError("Vui lòng chọn tài khoản chi trả");
+          return;
+        }
+
+        if (!transactionDate || !transactionDate.trim()) {
+          setConfirmError("Vui lòng chọn ngày mua");
+          return;
+        }
+
+        if (!totalAmount || !totalAmount.trim() || isNaN(Number(totalAmount)) || Number(totalAmount) <= 0) {
+          setConfirmError("Vui lòng nhập tổng số tiền hợp lệ (> 0)");
           return;
         }
 
@@ -420,6 +440,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             </button>
           </div>
           <input
+            id="field-merchantName"
             type="text"
             value={merchantName}
             disabled={isSubmitting}
@@ -433,7 +454,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         {/* Total Amount */}
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-sm font-medium text-[var(--color-text-primary)]">
+            <label htmlFor="field-totalAmount" className="text-sm font-medium text-[var(--color-text-primary)]">
               Tổng tiền *
             </label>
             <button
@@ -446,6 +467,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             </button>
           </div>
           <input
+            id="field-totalAmount"
             type="text"
             value={totalAmount}
             disabled={isSubmitting}
@@ -459,11 +481,12 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         {/* Currency */}
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-sm font-medium text-[var(--color-text-primary)]">
+            <label htmlFor="field-currency" className="text-sm font-medium text-[var(--color-text-primary)]">
               Tiền tệ *
             </label>
           </div>
           <select
+            id="field-currency"
             value={currency}
             disabled={isSubmitting}
             onChange={(e) => handleFieldChange("currency", e.target.value)}
@@ -480,7 +503,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         {/* Transaction Date */}
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-sm font-medium text-[var(--color-text-primary)]">
+            <label htmlFor="field-transactionDate" className="text-sm font-medium text-[var(--color-text-primary)]">
               Ngày mua *
             </label>
             <button
@@ -493,6 +516,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             </button>
           </div>
           <input
+            id="field-transactionDate"
             type="date"
             value={transactionDate}
             disabled={isSubmitting}
@@ -505,7 +529,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         {/* Account Selection */}
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-sm font-medium text-[var(--color-text-primary)]">
+            <label htmlFor="field-accountId" className="text-sm font-medium text-[var(--color-text-primary)]">
               Tài khoản chi trả *
             </label>
             {recentAccount?.id === accountId && (
@@ -515,6 +539,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             )}
           </div>
           <select
+            id="field-accountId"
             value={accountId}
             disabled={isSubmitting}
             onChange={(e) => handleFieldChange("accountId", e.target.value)}
@@ -532,11 +557,12 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         {/* Category Selection */}
         <div className="sm:col-span-2">
           <div className="flex items-center justify-between mb-1">
-            <label className="text-sm font-medium text-[var(--color-text-primary)]">
+            <label htmlFor="field-categoryId" className="text-sm font-medium text-[var(--color-text-primary)]">
               Danh mục chi tiêu
             </label>
           </div>
           <select
+            id="field-categoryId"
             value={categoryId}
             disabled={isSubmitting}
             onChange={(e) => handleFieldChange("categoryId", e.target.value)}
@@ -553,10 +579,11 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
 
         {/* Note */}
         <div className="sm:col-span-2">
-          <label className="block text-sm font-medium text-[var(--color-text-primary)] mb-1">
+          <label htmlFor="field-note" className="block text-sm font-medium text-[var(--color-text-primary)] mb-1">
             Ghi chú
           </label>
           <input
+            id="field-note"
             type="text"
             value={note}
             disabled={isSubmitting}

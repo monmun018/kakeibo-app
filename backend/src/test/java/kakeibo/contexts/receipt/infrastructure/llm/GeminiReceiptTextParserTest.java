@@ -298,4 +298,25 @@ class GeminiReceiptTextParserTest {
         .anyMatch(
             w -> "LLM_FALLBACK".equals(w.code()) && w.message().contains("Malformed JSON test"));
   }
+
+  @Test
+  void handlesNullOrUnknownCurrencyWithWarning() {
+    String json =
+        """
+        {
+          "merchantName": "Mysterious Store",
+          "purchasedAt": "2026-09-12",
+          "currency": null,
+          "total": 500.00
+        }
+        """;
+
+    tools.jackson.databind.JsonNode node = objectMapper.readTree(json);
+    ParsedReceiptResult result = parser.parsePayload(node, json, new BigDecimal("0.85"));
+
+    assertThat(result.merchantName()).isEqualTo("Mysterious Store");
+    assertThat(result.currency()).isNull();
+    assertThat(result.total()).isEqualTo(new BigDecimal("500.00"));
+    assertThat(result.warnings()).anyMatch(w -> "CURRENCY_UNKNOWN".equals(w.code()));
+  }
 }

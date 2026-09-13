@@ -331,13 +331,13 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
   private String buildRequestBody(String rawText) {
     Map<String, Object> schema = new LinkedHashMap<>();
     schema.put("type", "OBJECT");
-    schema.put("required", List.of("merchantName", "currency", "items", "warnings"));
+    schema.put("required", List.of("merchantName", "items", "warnings"));
     schema.put(
         "properties",
         Map.of(
             "merchantName", Map.of("type", "STRING", "nullable", true),
             "purchasedAt", Map.of("type", "STRING", "nullable", true),
-            "currency", Map.of("type", "STRING"),
+            "currency", Map.of("type", "STRING", "nullable", true),
             "subtotal", Map.of("type", "NUMBER", "nullable", true),
             "tax", Map.of("type", "NUMBER", "nullable", true),
             "total", Map.of("type", "NUMBER", "nullable", true),
@@ -393,10 +393,12 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
                 - Preserve monetary values exactly as seen when possible.
                 - Use ISO date format YYYY-MM-DD when a purchase date is confidently present (e.g. '2026年09月11日' -> '2026-09-11').
                 - Disambiguate loyalty reward points (P, pt, ポイント, ﾎﾟｲﾝﾄ, 术外) from monetary amounts (¥, ￥, 円, $). Reward points earned, used, or balances MUST NEVER be treated as the total amount or line item prices.
-                - Recognize payment lines (e.g. iD, PayPay, クレジット, 現金, 交通系IC, 支払) to cross-verify the total amount when '合計' is distorted by OCR noise (e.g. '合言十').
+                - Disambiguate tender and change (お預り, お預かり, 現金, お釣, おつり, 釣銭) from the total amount. Cash given by customer or change returned MUST NEVER be reported as total or subtotal.
+                - Recognize payment lines (e.g. iD, PayPay, クレジット, 交通系IC, 支払) to cross-verify the total amount when '合計' is distorted by OCR noise (e.g. '合言十').
+                - Clearly distinguish total (合計, お買上計, 支払総額) from subtotal (小計), tax (内消費税, 税), and quantity (数量, 点数).
                 - If a field is uncertain, return null and add a warning.
                 - Do not invent line items that are not visible in OCR text.
-                - currency should be one of JPY, USD, VND when inferable; otherwise default to JPY and add warning.
+                - currency should be one of JPY, USD, VND (or standard 3-letter currency code) when inferable from symbols (¥, ￥, 円, $, ₫) or text; if currency cannot be determined confidently, return null and add warning with code 'CURRENCY_UNKNOWN'. Never default to JPY when currency is missing.
                 - confidenceScore must be between 0 and 1.
 
                 OCR text:
@@ -476,10 +478,15 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     }
 
     String currency = textOrNull(payload.get("currency"));
-    if (currency == null || currency.isBlank()) {
+    if (currency == null || currency.isBlank() || "UNKNOWN".equalsIgnoreCase(currency)) {
       currency = null;
+      if (warnings.stream().noneMatch(w -> "CURRENCY_UNKNOWN".equalsIgnoreCase(w.code()))) {
+        warnings.add(
+            new WarningResult(
+                "CURRENCY_UNKNOWN", "Currency could not be determined confidently from receipt"));
+      }
     } else {
-      currency = currency.toUpperCase();
+      currency = currency.toUpperCase(java.util.Locale.ROOT);
     }
 
     JsonNode subtotalNode = payload.get("subtotal");

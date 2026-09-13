@@ -90,7 +90,9 @@ class PpocrAdapter(BaseDocumentAdapter):
         items: List[ExtractedLineItem] = []
 
         date_pattern = re.compile(r"(\d{4})[年/\-.](\d{1,2})[月/\-.](\d{1,2})")
-        amount_pattern = re.compile(r"(?:[¥$₫￥]\s*|\b)(\d{1,3}(?:[,\s]\d{3})*(?:\.\d{2})?|\d+)")
+        amount_pattern = re.compile(
+            r"(?<!\d)(?:[¥$₫￥]\s*)?((?:\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.\d{1,2})?)(?!\d)"
+        )
 
         for idx, (text, box, source_box, score) in enumerate(raw_lines):
             norm_box = BoundingBox(

@@ -916,6 +916,10 @@ public class ReceiptCommandService {
     if (command.totalAmount() == null || command.totalAmount().compareTo(BigDecimal.ZERO) <= 0) {
       throw new IllegalArgumentException("Total amount must be greater than zero");
     }
+    if (command.totalAmount().scale() > 2) {
+      throw new IllegalArgumentException(
+          "Total amount exceeds supported scale of 2 decimal places");
+    }
     if (command.receiptDate() == null) {
       throw new IllegalArgumentException("Receipt date is required");
     }
@@ -929,6 +933,13 @@ public class ReceiptCommandService {
       throw new IllegalArgumentException("Currency is required");
     }
 
+    String snapshotCurrency = command.currency().trim().toUpperCase(Locale.ROOT);
+    if ("JPY".equalsIgnoreCase(snapshotCurrency)
+        && command.totalAmount().stripTrailingZeros().scale() > 0) {
+      throw new IllegalArgumentException(
+          "Currency JPY does not support fractional decimal amounts");
+    }
+
     // Step 5b: Validate account ownership and currency compatibility
     List<Map<String, Object>> accountRows =
         jdbcTemplate.queryForList(
@@ -939,12 +950,21 @@ public class ReceiptCommandService {
       throw new NotFoundException("Account not found: " + command.accountId());
     }
     String accountCurrency = (String) accountRows.get(0).get("currency");
-    String snapshotCurrency = command.currency().trim().toUpperCase(Locale.ROOT);
     if (!accountCurrency.equalsIgnoreCase(snapshotCurrency)) {
       throw new IllegalArgumentException(
           String.format(
               "Currency mismatch between receipt snapshot (%s) and account (%s)",
               snapshotCurrency, accountCurrency));
+    }
+
+    // Step 5c: Validate category ownership
+    List<Map<String, Object>> categoryRows =
+        jdbcTemplate.queryForList(
+            "SELECT id FROM categories WHERE id = ? AND (user_id = ? OR user_id IS NULL)",
+            command.categoryId(),
+            ownerId);
+    if (categoryRows.isEmpty()) {
+      throw new NotFoundException("Category not found: " + command.categoryId());
     }
 
     // Step 6: Post transaction to Canonical Ledger
@@ -1222,6 +1242,23 @@ public class ReceiptCommandService {
             }
             String raceStatus = (String) raceCmd.get("status");
             if ("SUCCEEDED".equals(raceStatus)) {
+              Object storedResponse = raceCmd.get("stored_response");
+              if (storedResponse != null) {
+                Map<String, Object> map =
+                    jsonCodec.read(
+                        storedResponse.toString(),
+                        new TypeReference<Map<String, Object>>() {},
+                        null);
+                if (map != null
+                    && map.get("receiptId") != null
+                    && !receiptId.toString().equals(map.get("receiptId").toString())) {
+                  throw new IdempotencyConflictException(
+                      "Idempotency key was used for a different receipt: " + map.get("receiptId"));
+                }
+                if (map != null && map.containsKey("version")) {
+                  return reconstructDraftFromSnapshot(map);
+                }
+              }
               return redesignedDraftRepo
                   .findByReceiptId(receiptId)
                   .orElseThrow(

@@ -6,6 +6,10 @@ source_sha="$(git -C "$repo_root" rev-parse HEAD)"
 artifact_dir="${RECEIPT_OCR_ARTIFACT_DIR:-$repo_root/docs/30_operations/receipt-ocr-validation/$source_sha}"
 mkdir -p "$artifact_dir"
 
+if [[ -z "${RECEIPT_OCR_AUTH_STATE:-}" && -f "$repo_root/auth.json" ]]; then
+  export RECEIPT_OCR_AUTH_STATE="$repo_root/auth.json"
+fi
+
 status="PASS"
 started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 if ! (

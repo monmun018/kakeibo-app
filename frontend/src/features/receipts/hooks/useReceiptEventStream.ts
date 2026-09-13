@@ -177,8 +177,23 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
   );
 
   const [reconnectTrigger, setReconnectTrigger] = useState(0);
+  const [isExhausted, setIsExhausted] = useState(false);
   const retryCountRef = useRef(0);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const reconnect = useCallback(() => {
+    retryCountRef.current = 0;
+    setIsExhausted(false);
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close();
+      eventSourceRef.current = null;
+    }
+    setReconnectTrigger((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
     if (!enabled || typeof window === "undefined" || typeof EventSource === "undefined") {
@@ -208,6 +223,7 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
 
     es.onopen = () => {
       setIsConnected(true);
+      setIsExhausted(false);
       retryCountRef.current = 0;
     };
 
@@ -221,6 +237,8 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
         reconnectTimeoutRef.current = setTimeout(() => {
           setReconnectTrigger((prev) => prev + 1);
         }, delay);
+      } else {
+        setIsExhausted(true);
       }
     };
 
@@ -243,13 +261,18 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
     });
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible" && !eventSourceRef.current && enabled) {
-        retryCountRef.current = 0;
-        if (reconnectTimeoutRef.current) {
-          clearTimeout(reconnectTimeoutRef.current);
-          reconnectTimeoutRef.current = null;
+      if (document.visibilityState === "visible") {
+        // Reconcile query cache to pick up any events that occurred while backgrounded
+        queryClient?.invalidateQueries({ queryKey: ["receipts"] });
+        if (!eventSourceRef.current && enabled) {
+          retryCountRef.current = 0;
+          setIsExhausted(false);
+          if (reconnectTimeoutRef.current) {
+            clearTimeout(reconnectTimeoutRef.current);
+            reconnectTimeoutRef.current = null;
+          }
+          setReconnectTrigger((prev) => prev + 1);
         }
-        setReconnectTrigger((prev) => prev + 1);
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -264,7 +287,7 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
       eventSourceRef.current = null;
       setIsConnected(false);
     };
-  }, [enabled, handleIncomingEvent, reconnectTrigger]);
+  }, [enabled, handleIncomingEvent, queryClient, reconnectTrigger]);
 
-  return { handleIncomingEvent, isConnected, subscribe };
+  return { handleIncomingEvent, isConnected, isExhausted, reconnect, subscribe };
 }
