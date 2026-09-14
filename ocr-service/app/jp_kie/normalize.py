@@ -33,19 +33,31 @@ _PHONE_NUMBER_RE = re.compile(r"^\+?0\d{1,4}[-\s]?\d{1,4}[-\s]?\d{3,4}$")
 _TAX_INVOICE_RE = re.compile(r"^T\d{13}$")
 _POSTAL_CODE_RE = re.compile(r"^[〒\s]?\d{3}[-\s]\d{4}$")
 
+# Regex for amounts accompanied by explicit currency symbols
+_CURRENCY_AMOUNT_RE = re.compile(
+    r"([-▲△−]?\s*[¥￥$]\s*[-▲△−]?\s*(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)|[-▲△−]?\s*(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*円)"
+)
+# Regex for standalone amounts
+_STANDALONE_AMOUNT_RE = re.compile(
+    r"(?<![a-zA-Z0-9])([-▲△−]?\s*(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?))(?![a-zA-Z0-9])"
+)
+
 
 def parse_and_normalize_amount(text: str) -> Optional[str]:
     """
     Parse monetary amount from Japanese text token or line.
 
     Handles:
-    - Currency symbols: ¥, ￥, 円, \\, etc.
+    - Currency symbols: ¥, ￥, 円, \\, etc. (prioritized to avoid item codes like 'A-1 ¥2,000')
     - Thousand separators: 1,500 -> 1500
+    - Whole numbers without commas: 1000 -> 1000
     - Negative amounts / discounts: ▲100, △100, -100
     - Decimals: 1343.0 -> 1343 (standardizes whole yen to integer string)
 
     Rejects:
     - Phone numbers, postal codes, invoice registration numbers, pure dates/times.
+    - Does NOT flip positive amounts negative due to unanchored hyphens elsewhere on line.
+    - Does NOT let tax rate percentages (10%, 8%) shadow monetary amounts.
     """
     if not text:
         return None
@@ -55,26 +67,31 @@ def parse_and_normalize_amount(text: str) -> Optional[str]:
         return None
 
     # Reject text containing obvious non-monetary markers
-    if _PHONE_PREFIX_RE.search(clean) or _TAX_INVOICE_RE.search(clean) or _POSTAL_CODE_RE.search(clean):
+    if _PHONE_PREFIX_RE.search(clean) or _PHONE_NUMBER_RE.search(clean) or _TAX_INVOICE_RE.search(clean):
         return None
 
-    # Discard tax rate percentages e.g. "10%", "8%"
-    if re.fullmatch(r"^\d{1,2}\s*%$", clean):
+    # Discard tax rate percentages e.g. "10%", "8%" so they do not shadow actual monetary amounts
+    clean_no_pct = re.sub(r"\d{1,2}\s*%", " ", clean)
+
+    # 1. First priority: amounts explicitly accompanied by currency symbols
+    match = _CURRENCY_AMOUNT_RE.search(clean_no_pct)
+    if match:
+        matched_token = match.group(1).strip()
+        is_negative = bool(re.search(r"[-▲△−]", matched_token))
+        num_str = re.sub(r"[^\d.]", "", matched_token)
+    else:
+        # 2. Second priority: standalone amounts (strip receipt labels and affixes)
+        stripped = re.sub(r"[¥￥円\\税込税抜合計小計お預りお買上計総額*＊:：\[\]\(\)]", " ", clean_no_pct)
+        match = _STANDALONE_AMOUNT_RE.search(stripped)
+        if not match:
+            return None
+        matched_token = match.group(1).strip()
+        is_negative = bool(re.search(r"^[-▲△−]", matched_token))
+        num_str = re.sub(r"[^\d.]", "", matched_token)
+
+    if not num_str:
         return None
 
-    # Look for negative indicator
-    is_negative = bool(re.search(r"[-▲△−]", clean))
-
-    # Strip currency symbols and common decorative affixes
-    stripped = re.sub(r"[¥￥円\\税込税抜合計小計お預りお買上計総額*＊:：\[\]\(\)]", " ", clean)
-
-    # Search for numeric patterns with optional commas and optional decimal
-    # e.g. 1,500 or 1500 or 1,343.50
-    match = re.search(r"(?<!\w)([-▲△−]?\s*\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)(?!\w)", stripped)
-    if not match:
-        return None
-
-    num_str = match.group(1).replace(",", "").replace(" ", "").replace("▲", "-").replace("△", "-").replace("−", "-")
     try:
         dec = Decimal(num_str)
         if is_negative and dec > 0:
@@ -91,20 +108,20 @@ def parse_and_normalize_amount(text: str) -> Optional[str]:
         return None
 
 
-# Regex patterns for Japanese receipt date extraction
-# 1. Gregorian YYYY-MM-DD: 2023年10月15日, 2023/10/15, 2023.10.15, 2023-10-15
+# Regex patterns for Japanese receipt date extraction with whitespace tolerance
+# 1. Gregorian YYYY-MM-DD: 2023年 10月 15日, 2023 / 10 / 15, 2023.10.15, 2023-10-15
 _GREGORIAN_4DIGIT_RE = re.compile(
-    r"(?<!\d)(20\d{2}|19\d{2})[年\/\.\-](\d{1,2})[月\/\.\-](\d{1,2})日?"
+    r"(?<!\d)(20\d{2}|19\d{2})\s*[年\/\.\-]\s*(\d{1,2})\s*[月\/\.\-]\s*(\d{1,2})\s*日?"
 )
 
-# 2. Gregorian 2-digit YY-MM-DD: '23/10/15, 23.10.15, 23年10月15日
+# 2. Gregorian 2-digit YY-MM-DD: '23/10/15, 23. 10. 15, 23年 10月 15日
 _GREGORIAN_2DIGIT_RE = re.compile(
-    r"(?<!\d)(?:\'|\`|‘)?(\d{2})[年\/\.\-](\d{1,2})[月\/\.\-](\d{1,2})日?"
+    r"(?<!\d)(?:\'|\`|‘)?(\d{2})\s*[年\/\.\-]\s*(\d{1,2})\s*[月\/\.\-]\s*(\d{1,2})\s*日?"
 )
 
 # 3. Japanese Era (Reiwa: 令和/令/R, Heisei: 平成/平/H, Showa: 昭和/昭/S)
 _ERA_DATE_RE = re.compile(
-    r"(?<!\w)(令和|令|R|平成|平|H|昭和|昭|S)\s*(\d{1,2}|元)[年\/\.\-](\d{1,2})[月\/\.\-](\d{1,2})日?",
+    r"(?<!\w)(令和|令|R|平成|平|H|昭和|昭|S)\s*(\d{1,2}|元)\s*[年\/\.\-]\s*(\d{1,2})\s*[月\/\.\-]\s*(\d{1,2})\s*日?",
     re.IGNORECASE,
 )
 
@@ -124,7 +141,7 @@ def parse_and_normalize_date(text: str) -> Optional[str]:
 
     Strict rules:
     1. Rejects telephone numbers (e.g. 03-1234-5678, 090-XXXX-XXXX).
-    2. Supports Gregorian (2023/10/15, 2023年10月15日, 23/10/15).
+    2. Supports Gregorian (2023/10/15, 2023年 10月 15日, 23/10/15).
     3. Supports Japanese Eras: Reiwa (令和/令/R), Heisei (平成/平/H), Showa (昭和/昭/S).
        - 令和元年 = 2019, 令和5年 = 2023 (2018 + N)
        - 平成元年 = 1989, 平成30年 = 2018 (1988 + N)
@@ -144,11 +161,10 @@ def parse_and_normalize_date(text: str) -> Optional[str]:
 
     # Fast phone number rejection: 0X-XXXX-XXXX or 0XX-XXX-XXXX
     if re.search(r"\b0\d{1,3}[-\s]\d{2,4}[-\s]\d{3,4}\b", clean):
-        # Only reject if there is no explicit date marker ('年', '日', '令和', '平成')
         if not re.search(r"[年月日]|令和|平成", clean):
             return None
 
-    # Check Japanese Era pattern first (e.g. 令和5年10月15日, R5.10.15)
+    # Check Japanese Era pattern first (e.g. 令和5年 10月 15日, R5.10.15)
     era_match = _ERA_DATE_RE.search(clean)
     if era_match:
         era_name = era_match.group(1).upper()
@@ -168,7 +184,7 @@ def parse_and_normalize_date(text: str) -> Optional[str]:
 
         return _validate_calendar_date(year, month, day)
 
-    # Check 4-digit Gregorian (e.g. 2023年10月15日, 2023/10/15)
+    # Check 4-digit Gregorian (e.g. 2023年 10月 15日, 2023 / 10 / 15)
     g4_match = _GREGORIAN_4DIGIT_RE.search(clean)
     if g4_match:
         year = int(g4_match.group(1))
@@ -176,19 +192,15 @@ def parse_and_normalize_date(text: str) -> Optional[str]:
         day = int(g4_match.group(3))
         return _validate_calendar_date(year, month, day)
 
-    # Check 2-digit Gregorian with explicit delimiters (e.g. 23/10/15, 23年10月15日)
-    # Require explicit year symbol or '/' or '.' delimiter
+    # Check 2-digit Gregorian with explicit delimiters (e.g. 23/10/15, 23. 10. 15)
     g2_match = _GREGORIAN_2DIGIT_RE.search(clean)
     if g2_match:
         yy = int(g2_match.group(1))
         month = int(g2_match.group(2))
         day = int(g2_match.group(3))
-        # Map 00-49 to 2000-2049, 50-99 to 1950-1999
         year = 2000 + yy if yy < 50 else 1900 + yy
         return _validate_calendar_date(year, month, day)
 
-    # If no year was found (e.g. 10月15日), return None to uphold invariant:
-    # Do not invent the current year!
     return None
 
 
@@ -209,12 +221,7 @@ def normalize_merchant_name(text: str) -> str:
         return ""
 
     clean = normalize_nfkc(text)
-    # Remove leading/trailing decorative stars, dashes, colons
     clean = re.sub(r"^[\*\s\-_=:\#]+|[\*\s\-_=:\#]+$", "", clean)
-
-    # Remove pure boilerplate heading if present
     clean = _BOILERPLATE_WORDS_RE.sub("", clean).strip()
-
-    # Collapse multiple spaces
     clean = re.sub(r"\s+", " ", clean)
     return clean.strip()

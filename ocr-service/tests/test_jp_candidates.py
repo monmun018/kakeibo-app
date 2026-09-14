@@ -3,7 +3,12 @@
 import inspect
 import pytest
 
-from app.jp_kie.contracts import FieldCandidate, OcrDocument, OcrPolygon
+from app.jp_kie.contracts import (
+    FieldCandidate,
+    OcrDocument,
+    OcrPolygon,
+    transform_box_1000,
+)
 from app.jp_kie.normalize import (
     normalize_nfkc,
     parse_and_normalize_amount,
@@ -45,10 +50,37 @@ def test_candidates_always_include_null():
         assert null_cands[0].polygon_ids == []
 
 
+def test_amount_normalization_polarity_and_tax_percentages():
+    """
+    Verify amount normalization:
+    1. Hyphens in store/item names do NOT make positive amounts negative.
+    2. Negative signs attached to discounts ARE preserved as negative.
+    3. Tax percentages (10%, 8%) do NOT shadow actual monetary amounts.
+    """
+    # 1. Unanchored hyphens must not flip polarity
+    assert parse_and_normalize_amount("セブン-イレブン ¥1,500") == "1500"
+    assert parse_and_normalize_amount("A-1 ¥2,000") == "2000"
+    assert parse_and_normalize_amount("CD-101 ¥500") == "500"
+
+    # 2. Attached signs
+    assert parse_and_normalize_amount("値引 -¥100") == "-100"
+    assert parse_and_normalize_amount("値引 ▲100") == "-100"
+    assert parse_and_normalize_amount("割引 △50") == "-50"
+
+    # 3. Tax percentages do not shadow monetary amounts
+    assert parse_and_normalize_amount("内消費税等 (10%) ¥100") == "100"
+    assert parse_and_normalize_amount("8%対象 ¥500") == "500"
+    assert parse_and_normalize_amount("10%対象 ¥1,000") == "1000"
+    assert parse_and_normalize_amount("内消費税等 (8%) ¥40") == "40"
+
+
 def test_hard_negatives_total_amount():
     """
     Receipt with total, subtotal, change, cash tendered, points, discount, and tax lines.
-    Candidate generator must identify all amount candidates while preserving context labels.
+    Candidate generator must:
+    1. Identify all amount candidates while preserving context labels.
+    2. Rank the true total (合計 ¥1,540) above cash tendered (お預り ¥10,000).
+    3. NOT steal cash tendered in a spurious neighbor pairing.
     """
     polygons = [
         OcrPolygon(polygon_id="p1", text="小計 ¥1,000", box_1000=(500, 100, 540, 900), confidence=0.95),
@@ -74,16 +106,22 @@ def test_hard_negatives_total_amount():
 
     # Total must be among candidates
     assert "1540" in norm_values
-
-    # Subtotal and cash tendered and change must also be extracted as candidates for ranker to evaluate
     assert "1000" in norm_values
     assert "10000" in norm_values
     assert "8460" in norm_values
+    assert "100" in norm_values
+    assert "500" in norm_values
 
-    # Find total candidate and verify its context metadata
-    total_cand = next(c for c in candidates if c.normalized_value == "1540")
-    assert "p6" in total_cand.polygon_ids
-    assert total_cand.metadata.get("has_total_keyword") is True
+    # Candidate 0 must be the actual total (合計 ¥1,540), NOT cash tendered
+    assert candidates[0].normalized_value == "1540"
+    assert candidates[0].polygon_ids == ["p6"]
+    assert candidates[0].metadata.get("has_total_keyword") is True
+
+    # Find cash tendered and verify it retains change/tendered metadata and is NOT tagged as total
+    tendered_cand = next(c for c in candidates if c.normalized_value == "10000")
+    assert tendered_cand.polygon_ids == ["p7"]
+    assert tendered_cand.metadata.get("has_change_keyword") is True
+    assert tendered_cand.metadata.get("has_total_keyword") is False
 
 
 def test_split_label_and_value_across_columns_or_lines():
@@ -103,8 +141,8 @@ def test_split_label_and_value_across_columns_or_lines():
     candidates = generate_candidates(doc, "totalAmount")
     val_cands = [c for c in candidates if c.normalized_value == "12800"]
     assert len(val_cands) >= 1
-    # Check that it associates with the label polygon or context
     assert "p_val" in val_cands[0].polygon_ids
+    assert val_cands[0].metadata.get("has_total_keyword") is True
 
 
 def test_phone_number_not_confused_with_date():
@@ -138,23 +176,30 @@ def test_phone_number_not_confused_with_date():
 
 
 def test_date_normalization_reiwa_heisei_gregorian():
-    """Test full coverage of Japanese eras, delimiters, and calendar validations."""
-    # Gregorian
+    """Test full coverage of Japanese eras, delimiters, whitespace tolerance, and calendar validations."""
+    # Gregorian with standard and whitespace variations
     assert parse_and_normalize_date("2023年10月15日") == "2023-10-15"
+    assert parse_and_normalize_date("2023年 10月 15日") == "2023-10-15"
     assert parse_and_normalize_date("2023/10/15") == "2023-10-15"
+    assert parse_and_normalize_date("2023 / 10 / 15") == "2023-10-15"
     assert parse_and_normalize_date("2023.10.15") == "2023-10-15"
+    assert parse_and_normalize_date("2023. 10. 15") == "2023-10-15"
     assert parse_and_normalize_date("2023-10-15") == "2023-10-15"
     assert parse_and_normalize_date("23/10/15") == "2023-10-15"
+    assert parse_and_normalize_date("23. 10. 15") == "2023-10-15"
 
     # Reiwa (令5 = 2018 + 5 = 2023)
     assert parse_and_normalize_date("令和5年10月15日") == "2023-10-15"
+    assert parse_and_normalize_date("令和5年 10月 15日") == "2023-10-15"
     assert parse_and_normalize_date("令05年10月15日") == "2023-10-15"
     assert parse_and_normalize_date("R5.10.15") == "2023-10-15"
+    assert parse_and_normalize_date("R5 . 10 . 15") == "2023-10-15"
     assert parse_and_normalize_date("R05/10/15") == "2023-10-15"
     assert parse_and_normalize_date("令和元年5月1日") == "2019-05-01"
 
     # Heisei (平30 = 1988 + 30 = 2018)
     assert parse_and_normalize_date("平成30年4月1日") == "2018-04-01"
+    assert parse_and_normalize_date("平成30年 4月 1日") == "2018-04-01"
     assert parse_and_normalize_date("H30.4.1") == "2018-04-01"
     assert parse_and_normalize_date("平成元年1月8日") == "1989-01-08"
 
@@ -196,6 +241,64 @@ def test_merchant_name_candidates_and_filtering():
     # Boilerplate alone must NOT be a valid merchant name
     assert "** 領収書 **" not in norm_values
     assert not any("T1234567890123" in v for v in norm_values)
+
+
+def test_golden_box_transform_exif_and_resize():
+    """
+    Golden test: Bounding box transformation after EXIF orientation (rotation/transposition)
+    and image resize scaling strictly preserves polygon ID and maps correctly to [0, 1000] space.
+    """
+    # 1. Test EXIF Orientation 6 (90 degrees CW rotation, common on portrait smartphone receipts)
+    # Original image: W=1000, H=2000. Box on original at x in [100, 300], y in [200, 400]
+    raw_poly = [[100, 200], [300, 200], [300, 400], [100, 400]]
+    # After 90 deg CW: (x, y) -> (H - y, x). Dimensions swap: W'=2000, H'=1000
+    # x' in [2000 - 400, 2000 - 200] = [1600, 1800]
+    # y' in [100, 300]
+    # Normalized box_1000:
+    # ymin = 100/1000 * 1000 = 100, ymax = 300/1000 * 1000 = 300
+    # xmin = 1600/2000 * 1000 = 800, xmax = 1800/2000 * 1000 = 900
+    box_1000, trans_w, trans_h = transform_box_1000(raw_poly, width=1000, height=2000, exif_orientation=6)
+    assert trans_w == 2000
+    assert trans_h == 1000
+    assert box_1000 == (100, 800, 300, 900)
+
+    # 2. Test EXIF Orientation 8 (270 degrees CW rotation)
+    # (x, y) -> (y, W - x). Dimensions swap: W'=2000, H'=1000
+    box_8, w8, h8 = transform_box_1000(raw_poly, width=1000, height=2000, exif_orientation=8)
+    assert w8 == 2000
+    assert h8 == 1000
+    # x' in [200, 400], y' in [1000 - 300, 1000 - 100] = [700, 900]
+    # ymin = 700/1000 * 1000 = 700, ymax = 900/1000 * 1000 = 900
+    # xmin = 200/2000 * 1000 = 100, xmax = 400/2000 * 1000 = 200
+    assert box_8 == (700, 100, 900, 200)
+
+    # 3. Test Resize Scaling Invariance:
+    # Scaling image from 1000x2000 to 2000x4000 (2x) yields exact same normalized box_1000
+    scaled_poly = [[pt[0] * 2, pt[1] * 2] for pt in raw_poly]
+    box_scaled, _, _ = transform_box_1000(scaled_poly, width=2000, height=4000, exif_orientation=1)
+    box_orig, _, _ = transform_box_1000(raw_poly, width=1000, height=2000, exif_orientation=1)
+    assert box_scaled == box_orig == (100, 100, 200, 300)
+
+    # 4. Verify OcrDocument.from_ocr_output preserves polygon ID mapping through EXIF transform
+    doc = OcrDocument.from_ocr_output(
+        image_id="img_exif_test",
+        polygons=[
+            {
+                "polygon_id": "poly_exif_golden",
+                "polygon": raw_poly,
+                "text": "合計 ¥1,343",
+                "confidence": 0.97,
+            }
+        ],
+        image_width=1000,
+        image_height=2000,
+        exif_orientation=6,
+    )
+    candidates = generate_candidates(doc, "totalAmount")
+    cand = next(c for c in candidates if c.normalized_value == "1343")
+    assert cand.polygon_ids == ["poly_exif_golden"]
+    assert cand.bounding_box == (100, 800, 300, 900)
+    assert cand.confidence == 0.97
 
 
 def test_box_and_nfkc_preserves_polygon_mapping():
@@ -240,7 +343,6 @@ def test_feature_extraction_invariants():
 
     for cand in candidates:
         feats = extract_candidate_features(cand, doc, candidates)
-        # Verify no data leakage in feature keys
         assert "image_id" not in feats
         assert "store_name" not in feats
         assert "split" not in feats
@@ -257,7 +359,6 @@ def test_feature_extraction_invariants():
             assert feats["is_confidence_missing"] == 0.0
             assert feats["ocr_confidence"] == cand.confidence
         elif not cand.is_null:
-            # If candidate confidence is None, missing flag is 1.0
             assert feats["is_confidence_missing"] == 1.0
 
 
@@ -282,6 +383,5 @@ def test_dev_candidate_recall_gate():
     res_total = compute_candidate_recall(records, "totalAmount", max_candidates=30)
     res_date = compute_candidate_recall(records, "transactionDate", max_candidates=30)
 
-    # Gate requirement from plan: recall on total and date must achieve >= 98%
     assert res_total["recall"] >= 0.98, f"Total recall {res_total['recall']:.3f} below 98% gate!"
     assert res_date["recall"] >= 0.98, f"Date recall {res_date['recall']:.3f} below 98% gate!"

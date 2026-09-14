@@ -8,7 +8,70 @@ and candidate extractions.
 from __future__ import annotations
 
 import dataclasses
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+
+def transform_box_1000(
+    points: Sequence[Sequence[float]],
+    width: int,
+    height: int,
+    exif_orientation: int = 1,
+) -> Tuple[Tuple[int, int, int, int], int, int]:
+    """
+    Transform raw pixel polygon points into normalized [0, 1000] box_1000 coordinates,
+    accounting for EXIF orientation transpositions and rotations.
+
+    Args:
+        points: List of [x, y] coordinates in original pixel space.
+        width: Original image pixel width.
+        height: Original image pixel height.
+        exif_orientation: Standard EXIF orientation (1=Normal, 3=180 deg, 6=90 deg CW, 8=270 deg CW).
+
+    Returns:
+        ((ymin, xmin, ymax, xmax), transformed_width, transformed_height)
+    """
+    w = max(width, 1)
+    h = max(height, 1)
+
+    transformed_points: List[Tuple[float, float]] = []
+    final_w, final_h = w, h
+
+    for pt in points:
+        if not isinstance(pt, (list, tuple)) or len(pt) < 2:
+            continue
+        x, y = float(pt[0]), float(pt[1])
+
+        if exif_orientation == 3:
+            # 180 degrees
+            tx, ty = w - x, h - y
+            final_w, final_h = w, h
+        elif exif_orientation == 6:
+            # 90 degrees CW: (x, y) -> (H - y, x), dimensions swapped
+            tx, ty = h - y, x
+            final_w, final_h = h, w
+        elif exif_orientation == 8:
+            # 270 degrees CW: (x, y) -> (y, W - x), dimensions swapped
+            tx, ty = y, w - x
+            final_w, final_h = h, w
+        else:
+            # Normal (orientation 1 or unrecognized)
+            tx, ty = x, y
+            final_w, final_h = w, h
+
+        transformed_points.append((tx, ty))
+
+    if not transformed_points:
+        return (0, 0, 1000, 1000), final_w, final_h
+
+    xs = [p[0] for p in transformed_points]
+    ys = [p[1] for p in transformed_points]
+
+    ymin = max(0, min(1000, int((min(ys) / final_h) * 1000)))
+    xmin = max(0, min(1000, int((min(xs) / final_w) * 1000)))
+    ymax = max(0, min(1000, int((max(ys) / final_h) * 1000)))
+    xmax = max(0, min(1000, int((max(xs) / final_w) * 1000)))
+
+    return (ymin, xmin, ymax, xmax), final_w, final_h
 
 
 @dataclasses.dataclass
@@ -68,13 +131,15 @@ class OcrDocument:
         image_width: int = 1000,
         image_height: int = 1000,
         raw_text: Optional[str] = None,
+        exif_orientation: int = 1,
     ) -> OcrDocument:
-        """Create OcrDocument from raw OCR engine output dictionaries."""
+        """Create OcrDocument from raw OCR engine output dictionaries with EXIF handling."""
         parsed_polys: List[OcrPolygon] = []
         full_text_lines: List[str] = []
 
         w = max(image_width, 1)
         h = max(image_height, 1)
+        effective_w, effective_h = w, h
 
         for idx, p in enumerate(polygons):
             poly_id = str(p.get("polygon_id") or p.get("id") or f"p{idx}")
@@ -86,13 +151,16 @@ class OcrDocument:
                 except (ValueError, TypeError):
                     conf = None
 
-            # Determine box_1000
+            # Determine box_1000 with EXIF transform if pixel points provided
             box_1000: Tuple[int, int, int, int]
-            if "box_1000" in p and isinstance(p["box_1000"], (list, tuple)) and len(p["box_1000"]) == 4:
+            if "polygon" in p and isinstance(p["polygon"], (list, tuple)) and len(p["polygon"]) >= 4:
+                box_1000, effective_w, effective_h = transform_box_1000(
+                    p["polygon"], w, h, exif_orientation=exif_orientation
+                )
+            elif "box_1000" in p and isinstance(p["box_1000"], (list, tuple)) and len(p["box_1000"]) == 4:
                 b = p["box_1000"]
                 box_1000 = (int(b[0]), int(b[1]), int(b[2]), int(b[3]))
             elif "box" in p and isinstance(p["box"], dict):
-                # {ymin, xmin, ymax, xmax}
                 b = p["box"]
                 box_1000 = (
                     int(b.get("ymin", 0)),
@@ -100,19 +168,6 @@ class OcrDocument:
                     int(b.get("ymax", 1000)),
                     int(b.get("xmax", 1000)),
                 )
-            elif "polygon" in p and isinstance(p["polygon"], (list, tuple)) and len(p["polygon"]) >= 4:
-                # Pixel points [[x, y], ...]
-                pts = p["polygon"]
-                xs = [pt[0] for pt in pts if isinstance(pt, (list, tuple)) and len(pt) >= 2]
-                ys = [pt[1] for pt in pts if isinstance(pt, (list, tuple)) and len(pt) >= 2]
-                if xs and ys:
-                    ymin = max(0, min(1000, int((min(ys) / h) * 1000)))
-                    xmin = max(0, min(1000, int((min(xs) / w) * 1000)))
-                    ymax = max(0, min(1000, int((max(ys) / h) * 1000)))
-                    xmax = max(0, min(1000, int((max(xs) / w) * 1000)))
-                    box_1000 = (ymin, xmin, ymax, xmax)
-                else:
-                    box_1000 = (0, 0, 1000, 1000)
             else:
                 box_1000 = (0, 0, 1000, 1000)
 
@@ -131,8 +186,8 @@ class OcrDocument:
         doc_text = raw_text if raw_text is not None else "\n".join(full_text_lines)
         return cls(
             image_id=str(image_id),
-            width=w,
-            height=h,
+            width=effective_w,
+            height=effective_h,
             polygons=parsed_polys,
             raw_text=doc_text,
         )
@@ -143,12 +198,14 @@ class OcrDocument:
         meta = data.get("image_metadata", {})
         width = int(meta.get("width") or 1000)
         height = int(meta.get("height") or 1000)
+        exif_orientation = int(meta.get("exif_orientation") or 1)
         return cls.from_ocr_output(
             image_id=data.get("image_id", "unknown"),
             polygons=data.get("polygons", []),
             image_width=width,
             image_height=height,
             raw_text=data.get("raw_text"),
+            exif_orientation=exif_orientation,
         )
 
 

@@ -57,8 +57,9 @@ def _generate_total_candidates(ocr_doc: OcrDocument, max_candidates: int = 30) -
     candidates: List[FieldCandidate] = []
     seen_keys: Set[Tuple[str, str]] = set()
 
-    # Pass 1: Line-by-line amount extraction
     polygons = ocr_doc.polygons
+
+    # Pass 1: Line-by-line amount extraction
     for idx, poly in enumerate(polygons):
         text = poly.text
         if not text:
@@ -101,11 +102,23 @@ def _generate_total_candidates(ocr_doc: OcrDocument, max_candidates: int = 30) -
                     )
                 )
 
-        # Pass 2: Label in poly[idx], amount in adjacent poly[idx+1] or poly on same horizontal band
-        if has_total:
+        # Pass 2: Label-only polygon (parsed_amount is None, has_total is True).
+        # Pair with adjacent polygon (e.g. amount on right column or line above/below).
+        # Invariant: Never pair if current line already has an amount (prevent stealing cash tendered).
+        if has_total and parsed_amount is None:
             for neighbor_idx in (idx - 1, idx + 1):
                 if 0 <= neighbor_idx < len(polygons):
                     neighbor = polygons[neighbor_idx]
+                    neighbor_clean = normalize_nfkc(neighbor.text)
+
+                    # Do NOT pair if neighbor has conflicting negative keywords (e.g. お預り, 小計)
+                    if (
+                        _check_keywords(neighbor_clean, _SUBTOTAL_KEYWORDS)
+                        or _check_keywords(neighbor_clean, _CHANGE_TENDERED_KEYWORDS)
+                        or _check_keywords(neighbor_clean, _TAX_KEYWORDS)
+                    ):
+                        continue
+
                     n_amount = parse_and_normalize_amount(neighbor.text)
                     if n_amount is not None:
                         key = (n_amount, neighbor.polygon_id)
@@ -136,11 +149,18 @@ def _generate_total_candidates(ocr_doc: OcrDocument, max_candidates: int = 30) -
                                 )
                             )
 
-    # Sort candidates by total keyword presence, then by vertical position (totals usually in lower half)
-    def _cand_priority(c: FieldCandidate) -> Tuple[int, int]:
-        has_kw = 1 if c.metadata.get("has_total_keyword") else 0
+    # Sort candidates: total keyword prioritized, negative keywords (change, subtotal) penalized
+    def _cand_priority(c: FieldCandidate) -> Tuple[int, int, int]:
+        has_total = 1 if c.metadata.get("has_total_keyword") else 0
+        has_negative_kw = 1 if (
+            c.metadata.get("has_subtotal_keyword")
+            or c.metadata.get("has_change_keyword")
+            or c.metadata.get("has_tax_keyword")
+            or c.metadata.get("has_discount_keyword")
+            or c.metadata.get("has_point_keyword")
+        ) else 0
         y_center = c.metadata.get("y_center", 0)
-        return (-has_kw, -y_center)
+        return (-has_total, has_negative_kw, -y_center)
 
     candidates.sort(key=_cand_priority)
     candidates = candidates[:max_candidates]
@@ -228,9 +248,12 @@ def _generate_merchant_candidates(ocr_doc: OcrDocument, max_candidates: int = 30
     candidates: List[FieldCandidate] = []
     seen_merchants: Set[str] = set()
 
+    # Sort polygons by vertical coordinate first to ensure reliable top-of-receipt ordering
+    sorted_polys = sorted(ocr_doc.polygons, key=lambda p: (p.box_1000[0], p.box_1000[1]))
+
     # Filter clean header polygons (top 15 polygons or box y < 550)
     clean_header_polys: List[Tuple[str, OcrPolygon]] = []
-    for p in ocr_doc.polygons[:15]:
+    for p in sorted_polys[:15]:
         if p.box_1000[0] > 550:
             continue
         norm_val = normalize_merchant_name(p.text)
@@ -268,7 +291,6 @@ def _generate_merchant_candidates(ocr_doc: OcrDocument, max_candidates: int = 30
         for j in range(i + 1, min(i + 4, n)):
             c1, p1 = clean_header_polys[i]
             c2, p2 = clean_header_polys[j]
-            # Try both orderings (Brand Branch vs Branch Brand)
             combos = [(f"{c1} {c2}", [p1, p2])]
             if _STORE_SUFFIX_RE.search(c1) or not _STORE_SUFFIX_RE.search(c2):
                 combos.append((f"{c2} {c1}", [p2, p1]))
@@ -334,7 +356,6 @@ def _generate_merchant_candidates(ocr_doc: OcrDocument, max_candidates: int = 30
                 )
             )
 
-    # Sort merchant candidates: store suffix prioritized, early line index prioritized
     def _merch_priority(c: FieldCandidate) -> Tuple[int, int]:
         has_suf = 1 if c.metadata.get("has_store_suffix") else 0
         line_idx = c.metadata.get("line_index", 99)
@@ -343,7 +364,6 @@ def _generate_merchant_candidates(ocr_doc: OcrDocument, max_candidates: int = 30
     candidates.sort(key=_merch_priority)
     candidates = candidates[:max_candidates]
 
-    # Explicit NULL candidate
     null_cand = FieldCandidate(
         candidate_id="cand_merchantName_null",
         field="merchantName",
@@ -379,7 +399,6 @@ def generate_candidates(
     elif field in ("merchantName", "store_name"):
         return _generate_merchant_candidates(ocr_doc, max_candidates=max_candidates)
     else:
-        # Generic fallback candidate generator: includes NULL candidate
         return [
             FieldCandidate(
                 candidate_id=f"cand_{field}_null",
