@@ -92,23 +92,23 @@ class JpLocalOcrProcessorTest {
           },
           "regions": [
             {
-              "regionId": "reg_1",
+              "id": "reg_1",
               "page": 1,
-              "box_1000": [100, 200, 150, 600],
+              "box": {"ymin": 100, "xmin": 200, "ymax": 150, "xmax": 600},
               "text": "セブン-イレブン 渋谷店",
               "confidence": 0.98
             },
             {
-              "regionId": "reg_2",
+              "id": "reg_2",
               "page": 1,
-              "box_1000": [200, 200, 230, 500],
+              "box": {"ymin": 200, "xmin": 200, "ymax": 230, "xmax": 500},
               "text": "2023年10月15日",
               "confidence": 0.99
             },
             {
-              "regionId": "reg_3",
+              "id": "reg_3",
               "page": 1,
-              "box_1000": [500, 300, 550, 700],
+              "box": {"ymin": 500, "xmin": 300, "ymax": 550, "xmax": 700},
               "text": "合計 ¥1,280",
               "confidence": 0.97
             }
@@ -160,6 +160,13 @@ class JpLocalOcrProcessorTest {
       assertThat(result.warnings()).isEmpty();
       assertThat(result.confidenceScore()).isGreaterThan(BigDecimal.valueOf(0.9));
 
+      // Verify modelVersion and metadata preserved in structuredDataJson
+      JsonNode parsedNode = objectMapper.readTree(result.parsedJson());
+      assertThat(parsedNode.get("modelVersion").asString()).isEqualTo("catboost-20260914");
+      assertThat(parsedNode.get("profile").asString()).isEqualTo("jp-receipt-v1");
+      assertThat(parsedNode.get("schemaVersion").asString()).isEqualTo("2.0");
+      assertThat(parsedNode.get("extractionStatus").asString()).isEqualTo("OK");
+
       // Verify evidence grounding
       assertThat(result.evidence()).hasSize(3);
       EvidenceResult evMerchant =
@@ -174,6 +181,60 @@ class JpLocalOcrProcessorTest {
       assertThat(evMerchant.ymax()).isEqualTo(150);
       assertThat(evMerchant.xmax()).isEqualTo(600);
       assertThat(evMerchant.extractedText()).isEqualTo("セブン-イレブン 渋谷店");
+    }
+  }
+
+  @Test
+  @DisplayName("Backward compatibility: supports box_1000 coordinate array and regionId alias")
+  void backwardCompatibilityBox1000AndRegionIdAlias() throws Exception {
+    String responseJson =
+        """
+        {
+          "schemaVersion": "2.0",
+          "profile": "jp-receipt-v1",
+          "extractionStatus": "OK",
+          "modelVersion": "catboost-legacy",
+          "fields": {
+            "totalAmount": {
+              "value": "999",
+              "source": "local_model",
+              "confidence": 0.99,
+              "regionIds": ["legacy_reg"]
+            }
+          },
+          "regions": [
+            {
+              "regionId": "legacy_reg",
+              "page": 1,
+              "box_1000": [300, 400, 350, 600],
+              "text": "999円",
+              "confidence": 0.99
+            }
+          ],
+          "warnings": [],
+          "rawText": "999円"
+        }
+        """;
+
+    try (TestHttpServer server =
+        TestHttpServer.start(exchange -> respond(exchange, 200, responseJson))) {
+
+      ReceiptOcrProperties properties = new ReceiptOcrProperties();
+      properties.setLocalProcessUrl(server.url());
+      InMemoryObjectStorage storage = new InMemoryObjectStorage();
+      storage.put("obj-legacy", createDummyJpeg());
+
+      JpLocalOcrProcessor processor = new JpLocalOcrProcessor(storage, properties, objectMapper);
+      StoredReceiptFile file = new StoredReceiptFile("rec.jpg", "image/jpeg", "obj-legacy");
+
+      OcrProcessingResult result = processor.process(List.of(file));
+
+      assertThat(result.evidence()).hasSize(1);
+      EvidenceResult ev = result.evidence().get(0);
+      assertThat(ev.ymin()).isEqualTo(300);
+      assertThat(ev.xmin()).isEqualTo(400);
+      assertThat(ev.ymax()).isEqualTo(350);
+      assertThat(ev.xmax()).isEqualTo(600);
     }
   }
 

@@ -51,7 +51,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class ReceiptRunExecutionJpLocalTest {
 
-  @Mock private ReceiptRepository receiptRepo;
   @Mock private ReceiptRunRepository runRepo;
   @Mock private ReceiptAssetRepository assetRepo;
   @Mock private ReceiptPageRepository pageRepo;
@@ -76,14 +75,7 @@ class ReceiptRunExecutionJpLocalTest {
 
     service =
         new ReceiptRunExecutionService(
-            receiptRepo,
-            runRepo,
-            assetRepo,
-            pageRepo,
-            leaseManager,
-            orchestrationWorker,
-            ocr,
-            parser);
+            runRepo, assetRepo, pageRepo, leaseManager, orchestrationWorker, ocr, parser);
   }
 
   @Test

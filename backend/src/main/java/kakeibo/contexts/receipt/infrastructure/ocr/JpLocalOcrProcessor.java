@@ -1,6 +1,8 @@
 package kakeibo.contexts.receipt.infrastructure.ocr;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -17,6 +19,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -345,15 +348,26 @@ public class JpLocalOcrProcessor implements OcrProcessor {
     BigDecimal totalAmount = extractDecimalValue(fields, "totalAmount");
     String currency = extractCurrency(fields);
 
-    // Grounding: Map field regionIds to normalized box_1000 coordinates
+    // Grounding: Map field regionIds to normalized box coordinates
     List<EvidenceResult> evidence = extractEvidence(fields, response.regions(), sourceObjectKey);
 
     BigDecimal confidenceScore = computeAggregateConfidence(fields);
 
     String rawText = response.rawText() == null ? "" : response.rawText();
+
+    // Preserve full extraction envelope including modelVersion and profile in structuredDataJson
+    Map<String, Object> structuredData = new LinkedHashMap<>();
+    structuredData.put("schemaVersion", SCHEMA_VERSION_2);
+    structuredData.put("profile", response.profile() != null ? response.profile() : JP_PROFILE);
+    if (response.modelVersion() != null) {
+      structuredData.put("modelVersion", response.modelVersion());
+    }
+    structuredData.put("extractionStatus", status);
+    structuredData.put("fields", fields);
+
     String parsedJson;
     try {
-      parsedJson = objectMapper.writeValueAsString(fields);
+      parsedJson = objectMapper.writeValueAsString(structuredData);
     } catch (JacksonException ex) {
       parsedJson = "{}";
     }
@@ -391,8 +405,8 @@ public class JpLocalOcrProcessor implements OcrProcessor {
 
     Map<String, OcrRegionV2> regionById =
         regions.stream()
-            .filter(r -> r.regionId() != null)
-            .collect(Collectors.toMap(OcrRegionV2::regionId, r -> r, (first, second) -> first));
+            .filter(r -> r != null && r.resolveId() != null)
+            .collect(Collectors.toMap(OcrRegionV2::resolveId, r -> r, (first, second) -> first));
 
     List<EvidenceResult> results = new ArrayList<>();
     for (Map.Entry<String, ExtractedFieldV2> entry : fields.entrySet()) {
@@ -404,20 +418,21 @@ public class JpLocalOcrProcessor implements OcrProcessor {
 
       for (String regId : field.regionIds()) {
         OcrRegionV2 region = regionById.get(regId);
-        if (region != null
-            && region.box_1000() != null
-            && region.box_1000().size() == BOUNDING_BOX_COORDINATE_COUNT) {
-          int ymin = region.box_1000().get(INDEX_YMIN);
-          int xmin = region.box_1000().get(INDEX_XMIN);
-          int ymax = region.box_1000().get(INDEX_YMAX);
-          int xmax = region.box_1000().get(INDEX_XMAX);
-          int page =
-              region.page() != null && region.page() > 0 ? region.page() : CANONICAL_PAGE_NUMBER;
-          BigDecimal conf = region.confidence() != null ? region.confidence() : field.confidence();
+        if (region != null) {
+          Integer ymin = region.resolveYmin();
+          Integer xmin = region.resolveXmin();
+          Integer ymax = region.resolveYmax();
+          Integer xmax = region.resolveXmax();
+          if (ymin != null && xmin != null && ymax != null && xmax != null) {
+            int page =
+                region.page() != null && region.page() > 0 ? region.page() : CANONICAL_PAGE_NUMBER;
+            BigDecimal conf =
+                region.confidence() != null ? region.confidence() : field.confidence();
 
-          results.add(
-              new EvidenceResult(
-                  sourceObjectKey, fieldPath, page, ymin, xmin, ymax, xmax, region.text(), conf));
+            results.add(
+                new EvidenceResult(
+                    sourceObjectKey, fieldPath, page, ymin, xmin, ymax, xmax, region.text(), conf));
+          }
         }
       }
     }
@@ -559,8 +574,66 @@ public class JpLocalOcrProcessor implements OcrProcessor {
   record ExtractedFieldV2(
       String value, String source, BigDecimal confidence, List<String> regionIds) {}
 
+  /** Bounding box coordinates normalized to [0, 1000]. */
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  record BoundingBoxV2(
+      @JsonProperty("ymin") Integer ymin,
+      @JsonProperty("xmin") Integer xmin,
+      @JsonProperty("ymax") Integer ymax,
+      @JsonProperty("xmax") Integer xmax) {}
+
   /** OCR token/box region geometry in Schema v2 response. */
   @JsonIgnoreProperties(ignoreUnknown = true)
   record OcrRegionV2(
-      String regionId, Integer page, List<Integer> box_1000, String text, BigDecimal confidence) {}
+      @JsonAlias({"regionId", "id"}) String id,
+      Integer page,
+      BoundingBoxV2 box,
+      @JsonProperty("box_1000") List<Integer> box_1000,
+      String text,
+      BigDecimal confidence) {
+
+    public String resolveId() {
+      return id;
+    }
+
+    public Integer resolveYmin() {
+      if (box != null && box.ymin() != null) {
+        return box.ymin();
+      }
+      if (box_1000 != null && box_1000.size() == BOUNDING_BOX_COORDINATE_COUNT) {
+        return box_1000.get(INDEX_YMIN);
+      }
+      return null;
+    }
+
+    public Integer resolveXmin() {
+      if (box != null && box.xmin() != null) {
+        return box.xmin();
+      }
+      if (box_1000 != null && box_1000.size() == BOUNDING_BOX_COORDINATE_COUNT) {
+        return box_1000.get(INDEX_XMIN);
+      }
+      return null;
+    }
+
+    public Integer resolveYmax() {
+      if (box != null && box.ymax() != null) {
+        return box.ymax();
+      }
+      if (box_1000 != null && box_1000.size() == BOUNDING_BOX_COORDINATE_COUNT) {
+        return box_1000.get(INDEX_YMAX);
+      }
+      return null;
+    }
+
+    public Integer resolveXmax() {
+      if (box != null && box.xmax() != null) {
+        return box.xmax();
+      }
+      if (box_1000 != null && box_1000.size() == BOUNDING_BOX_COORDINATE_COUNT) {
+        return box_1000.get(INDEX_XMAX);
+      }
+      return null;
+    }
+  }
 }

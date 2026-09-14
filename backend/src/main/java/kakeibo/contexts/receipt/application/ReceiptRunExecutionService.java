@@ -45,7 +45,6 @@ public class ReceiptRunExecutionService {
   private static final long HEARTBEAT_INTERVAL_SECONDS = 20;
   private static final int HEARTBEAT_POOL_SIZE = 1;
 
-  private final ReceiptRepository receiptRepo;
   private final ReceiptRunRepository runRepo;
   private final ReceiptAssetRepository assetRepo;
   private final ReceiptPageRepository pageRepo;
@@ -56,7 +55,6 @@ public class ReceiptRunExecutionService {
   private final ScheduledExecutorService heartbeatScheduler;
 
   public ReceiptRunExecutionService(
-      ReceiptRepository receiptRepo,
       ReceiptRunRepository runRepo,
       ReceiptAssetRepository assetRepo,
       ReceiptPageRepository pageRepo,
@@ -64,7 +62,6 @@ public class ReceiptRunExecutionService {
       ReceiptOrchestrationWorker orchestrationWorker,
       ReceiptOcrPort ocr,
       ReceiptTextParserPort parser) {
-    this.receiptRepo = receiptRepo;
     this.runRepo = runRepo;
     this.assetRepo = assetRepo;
     this.pageRepo = pageRepo;
