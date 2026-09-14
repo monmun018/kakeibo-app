@@ -203,6 +203,38 @@ def en_us_receipt_fixture() -> dict:
 
 
 @pytest.fixture
+def unknown_unclassifiable_receipt_fixture() -> dict:
+    """Unknown, degraded, or unclassifiable receipt yielding NEEDS_REVIEW without external fallback."""
+    return {
+        "schemaVersion": "2.0",
+        "profile": "jp-receipt-v1",
+        "extractionStatus": "NEEDS_REVIEW",
+        "modelVersion": "jp-kie-v1",
+        "fields": {},
+        "regions": [
+            {
+                "id": "p1-r1",
+                "page": 1,
+                "box": {"ymin": 200, "xmin": 150, "ymax": 250, "xmax": 400},
+                "text": "??? ### ~~~",
+                "confidence": 0.25,
+            }
+        ],
+        "pages": [{"pageNumber": 1, "width": 800, "height": 1000}],
+        "warnings": [
+            "LOW_CONFIDENCE: Document text is degraded and unclassifiable; yields NEEDS_REVIEW."
+        ],
+        "rawText": "??? ### ~~~",
+        "capabilities": {
+            "supportedMimeTypes": ["image/jpeg", "image/png"],
+            "maxPages": 1,
+            "supportedFields": ["merchantName", "transactionDate", "totalAmount", "currency"],
+            "allowsExternalAiFallback": False,
+        },
+    }
+
+
+@pytest.fixture
 def conflicting_foreign_currency_fixture() -> dict:
     """Receipt evaluated under JP profile but exhibiting conflicting foreign currency ($ / USD)."""
     return {
@@ -268,81 +300,127 @@ def conflicting_foreign_currency_fixture() -> dict:
 def test_valid_jp_receipt_contract(valid_jp_receipt_fixture):
     """A valid JP receipt satisfies ProcessResponseV2 schema and contract constraints."""
     response = ProcessResponseV2.model_validate(valid_jp_receipt_fixture)
-    validated = validate_jp_profile_contract(response)
 
-    assert validated.schemaVersion == "2.0"
-    assert validated.profile == "jp-receipt-v1"
-    assert validated.extractionStatus == ExtractionStatus.OK
-    assert validated.modelVersion == "jp-kie-v1"
-    assert "merchantName" in validated.fields
-    assert "transactionDate" in validated.fields
-    assert "totalAmount" in validated.fields
-    assert "currency" in validated.fields
+    assert response.schemaVersion == "2.0"
+    assert response.profile == "jp-receipt-v1"
+    assert response.extractionStatus == ExtractionStatus.OK
+    assert response.modelVersion == "jp-kie-v1"
+    assert "merchantName" in response.fields
+    assert "transactionDate" in response.fields
+    assert "totalAmount" in response.fields
+    assert "currency" in response.fields
 
     # Verify currency provenance
-    currency_field = validated.fields["currency"]
+    currency_field = response.fields["currency"]
     assert currency_field.value == "JPY"
     assert currency_field.source in (FieldSource.PROFILE_DEFAULT, FieldSource.OCR_EVIDENCE)
 
     # Core trained fields in V1 have region evidence
-    assert len(validated.fields["merchantName"].regionIds) > 0
-    assert len(validated.fields["transactionDate"].regionIds) > 0
-    assert len(validated.fields["totalAmount"].regionIds) > 0
+    assert len(response.fields["merchantName"].regionIds) > 0
+    assert len(response.fields["transactionDate"].regionIds) > 0
+    assert len(response.fields["totalAmount"].regionIds) > 0
+
+    # Verify validate_jp_profile_contract also accepts raw dict
+    direct_validated = validate_jp_profile_contract(valid_jp_receipt_fixture)
+    assert direct_validated.extractionStatus == ExtractionStatus.OK
 
 
 def test_jp_latin_brand_receipt_accepted(jp_latin_brand_receipt_fixture):
     """JP receipt with Latin brand (e.g. Starbucks) is accepted as JP profile, not rejected."""
     response = ProcessResponseV2.model_validate(jp_latin_brand_receipt_fixture)
-    validated = validate_jp_profile_contract(response)
 
-    assert validated.profile == "jp-receipt-v1"
-    assert validated.extractionStatus == ExtractionStatus.OK
-    assert validated.fields["merchantName"].value == "STARBUCKS COFFEE JAPAN"
-    assert validated.fields["currency"].value == "JPY"
-    assert validated.fields["currency"].source == FieldSource.OCR_EVIDENCE
+    assert response.profile == "jp-receipt-v1"
+    assert response.extractionStatus == ExtractionStatus.OK
+    assert response.fields["merchantName"].value == "STARBUCKS COFFEE JAPAN"
+    assert response.fields["currency"].value == "JPY"
+    assert response.fields["currency"].source == FieldSource.OCR_EVIDENCE
 
 
 def test_vi_vn_receipt_yields_unsupported_locale_and_no_fallback(vi_vn_receipt_fixture):
     """Vietnamese receipt yields UNSUPPORTED_LOCALE and must not trigger cloud/parser fallback."""
     response = ProcessResponseV2.model_validate(vi_vn_receipt_fixture)
-    validated = validate_jp_profile_contract(response)
 
-    assert validated.extractionStatus == ExtractionStatus.UNSUPPORTED_LOCALE
-    assert validated.profile == "jp-receipt-v1"
+    assert response.extractionStatus == ExtractionStatus.UNSUPPORTED_LOCALE
+    assert response.profile == "jp-receipt-v1"
     # No fallback allowed in jp-local
-    assert validated.capabilities is not None
-    assert validated.capabilities.allowsExternalAiFallback is False
+    assert response.capabilities is not None
+    assert response.capabilities.allowsExternalAiFallback is False
     # Model version is None because local JP KIE model did not run
-    assert validated.modelVersion is None
+    assert response.modelVersion is None
 
 
 def test_en_us_receipt_yields_unsupported_locale_and_no_fallback(en_us_receipt_fixture):
     """US/English receipt yields UNSUPPORTED_LOCALE and strictly forbids remote fallback."""
     response = ProcessResponseV2.model_validate(en_us_receipt_fixture)
-    validated = validate_jp_profile_contract(response)
 
-    assert validated.extractionStatus == ExtractionStatus.UNSUPPORTED_LOCALE
-    assert validated.profile == "jp-receipt-v1"
-    assert validated.capabilities.allowsExternalAiFallback is False
-    assert validated.modelVersion is None
+    assert response.extractionStatus == ExtractionStatus.UNSUPPORTED_LOCALE
+    assert response.profile == "jp-receipt-v1"
+    assert response.capabilities.allowsExternalAiFallback is False
+    assert response.modelVersion is None
 
 
-def test_conflicting_foreign_currency_triggers_review():
+def test_unknown_receipt_yields_needs_review_without_fallback(
+    unknown_unclassifiable_receipt_fixture,
+):
+    """Unknown or degraded unclassifiable receipt yields NEEDS_REVIEW without external fallback."""
+    response = ProcessResponseV2.model_validate(unknown_unclassifiable_receipt_fixture)
+
+    assert response.extractionStatus in (ExtractionStatus.NEEDS_REVIEW, ExtractionStatus.FAILED)
+    assert response.profile == "jp-receipt-v1"
+    assert response.capabilities is not None
+    assert response.capabilities.allowsExternalAiFallback is False
+
+
+def test_conflicting_foreign_currency_triggers_review(conflicting_foreign_currency_fixture):
     """Foreign currency conflicting with JPY in JP profile must trigger NEEDS_REVIEW or UNSUPPORTED_LOCALE."""
+    # Under NEEDS_REVIEW, conflicting foreign currency is validly reported
+    response = ProcessResponseV2.model_validate(conflicting_foreign_currency_fixture)
+    assert response.extractionStatus == ExtractionStatus.NEEDS_REVIEW
+    assert response.fields["currency"].value == "USD"
+    assert response.fields["currency"].source == FieldSource.OCR_EVIDENCE
+
     # If extractionStatus was set to OK with USD, contract validation must fail
-    invalid_ok_payload = {
+    invalid_ok_payload = dict(conflicting_foreign_currency_fixture)
+    invalid_ok_payload["extractionStatus"] = "OK"
+    with pytest.raises(ValueError, match="Conflicting foreign currency 'USD'"):
+        ProcessResponseV2.model_validate(invalid_ok_payload)
+
+
+def test_invalid_field_source_rejected():
+    """Arbitrary or disallowed field source strings (e.g. gemini_cloud) are rejected by enum validation."""
+    with pytest.raises(ValidationError):
+        ExtractedFieldV2(value="100", source="gemini_cloud")
+
+
+def test_invalid_currency_source_fails_contract():
+    """Currency field in jp-receipt-v1 must have valid source provenance (profile_default, ocr_evidence, rule)."""
+    payload = {
+        "schemaVersion": "2.0",
+        "profile": "jp-receipt-v1",
+        "extractionStatus": "NEEDS_REVIEW",
+        "modelVersion": "jp-kie-v1",
+        "fields": {
+            "currency": {"value": "JPY", "source": "fallback", "regionIds": []},
+        },
+    }
+    with pytest.raises(ValueError, match="Invalid currency source"):
+        ProcessResponseV2.model_validate(payload)
+
+
+def test_missing_core_fields_fails_successful_jp_extraction():
+    """ExtractionStatus OK in jp-receipt-v1 requires all core fields (merchantName, transactionDate, totalAmount)."""
+    payload = {
         "schemaVersion": "2.0",
         "profile": "jp-receipt-v1",
         "extractionStatus": "OK",
         "modelVersion": "jp-kie-v1",
         "fields": {
-            "totalAmount": {"value": "50.00", "source": "local_model", "regionIds": []},
-            "currency": {"value": "USD", "source": "ocr_evidence", "regionIds": []},
+            "merchantName": {"value": "セブン-イレブン", "source": "local_model", "regionIds": ["p1-r1"]},
+            # Missing transactionDate and totalAmount
         },
     }
-    with pytest.raises(ValueError, match="Conflicting foreign currency 'USD'"):
-        response = ProcessResponseV2.model_validate(invalid_ok_payload)
-        validate_jp_profile_contract(response)
+    with pytest.raises(ValueError, match="core fields"):
+        ProcessResponseV2.model_validate(payload)
 
 
 def test_missing_model_version_fails_successful_jp_extraction():
@@ -353,12 +431,14 @@ def test_missing_model_version_fails_successful_jp_extraction():
         "extractionStatus": "OK",
         "modelVersion": None,  # Missing modelVersion
         "fields": {
+            "merchantName": {"value": "セブン-イレブン 渋谷店", "source": "local_model", "regionIds": ["p1-r1"]},
+            "transactionDate": {"value": "2026-09-14", "source": "local_model", "regionIds": ["p1-r2"]},
             "totalAmount": {"value": "1343", "source": "local_model", "regionIds": ["p1-r3"]},
+            "currency": {"value": "JPY", "source": "profile_default", "regionIds": []},
         },
     }
     with pytest.raises(ValueError, match="modelVersion"):
-        response = ProcessResponseV2.model_validate(payload)
-        validate_jp_profile_contract(response)
+        ProcessResponseV2.model_validate(payload)
 
 
 def test_missing_profile_fails_successful_jp_extraction():
@@ -369,12 +449,14 @@ def test_missing_profile_fails_successful_jp_extraction():
         "extractionStatus": "OK",
         "modelVersion": "jp-kie-v1",
         "fields": {
+            "merchantName": {"value": "セブン-イレブン 渋谷店", "source": "local_model", "regionIds": ["p1-r1"]},
+            "transactionDate": {"value": "2026-09-14", "source": "local_model", "regionIds": ["p1-r2"]},
             "totalAmount": {"value": "1343", "source": "local_model", "regionIds": ["p1-r3"]},
+            "currency": {"value": "JPY", "source": "profile_default", "regionIds": []},
         },
     }
     with pytest.raises(ValueError, match="profile"):
-        response = ProcessResponseV2.model_validate(payload)
-        validate_jp_profile_contract(response)
+        ProcessResponseV2.model_validate(payload)
 
 
 def test_schema_v1_cannot_satisfy_jp_model_contract():

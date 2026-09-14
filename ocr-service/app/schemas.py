@@ -98,7 +98,7 @@ class FieldSource(str, Enum):
 
 class ExtractedFieldV2(BaseModel):
     value: Optional[str] = None
-    source: str = FieldSource.LOCAL_MODEL.value
+    source: FieldSource = FieldSource.LOCAL_MODEL
     confidence: Optional[float] = Field(None, ge=0.0, le=1.0)
     regionIds: List[str] = Field(default_factory=list)
 
@@ -168,22 +168,44 @@ def validate_jp_profile_contract(
                 "modelVersion (e.g. 'jp-kie-v1') is required for successful JP model extraction."
             )
 
-    # Constraint: In jp-receipt-v1 profile, foreign currencies conflicting with JPY cannot be OK
     if response.profile == "jp-receipt-v1":
+        # Constraint: Validate currency source provenance and detect foreign currency conflicts
         currency_field = response.fields.get("currency")
-        if currency_field and currency_field.value:
-            currency_code = currency_field.value.strip().upper()
-            if currency_code not in ("JPY", "JP¥", "円"):
-                if response.extractionStatus == ExtractionStatus.OK:
-                    raise ValueError(
-                        f"Conflicting foreign currency '{currency_field.value}' "
-                        "cannot have extractionStatus OK in jp-receipt-v1 profile; "
-                        "must be NEEDS_REVIEW or UNSUPPORTED_LOCALE."
-                    )
+        if currency_field:
+            if currency_field.source not in (
+                FieldSource.PROFILE_DEFAULT,
+                FieldSource.OCR_EVIDENCE,
+                FieldSource.RULE,
+            ):
+                raise ValueError(
+                    f"Invalid currency source '{currency_field.source}' for jp-receipt-v1; "
+                    "expected 'profile_default', 'ocr_evidence', or 'rule'."
+                )
+            if currency_field.value:
+                currency_code = currency_field.value.strip().upper()
+                if currency_code not in ("JPY", "JP¥", "円"):
+                    if response.extractionStatus == ExtractionStatus.OK:
+                        raise ValueError(
+                            f"Conflicting foreign currency '{currency_field.value}' "
+                            "cannot have extractionStatus OK in jp-receipt-v1 profile; "
+                            "must be NEEDS_REVIEW or UNSUPPORTED_LOCALE."
+                        )
 
-    # Constraint: When profile is jp-receipt-v1, external AI fallback is strictly forbidden
-    if response.profile == "jp-receipt-v1" and response.capabilities:
-        if response.capabilities.allowsExternalAiFallback:
+        # Constraint: Successful extraction under jp-receipt-v1 requires core fields with extracted values
+        if response.extractionStatus == ExtractionStatus.OK:
+            required_core_fields = ("merchantName", "transactionDate", "totalAmount")
+            missing_fields = [
+                field_name
+                for field_name in required_core_fields
+                if field_name not in response.fields or not response.fields[field_name].value
+            ]
+            if missing_fields:
+                raise ValueError(
+                    f"ExtractionStatus OK in jp-receipt-v1 requires core fields with values, missing: {missing_fields}"
+                )
+
+        # Constraint: When profile is jp-receipt-v1, external AI fallback is strictly forbidden
+        if response.capabilities and response.capabilities.allowsExternalAiFallback:
             raise ValueError(
                 "jp-receipt-v1 profile strictly forbids external AI fallback."
             )
