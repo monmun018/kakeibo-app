@@ -566,6 +566,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         NEEDS_REVIEW: "Low confidence extraction — please verify all fields before confirming.",
         MULTI_PAGE_UNSUPPORTED: "Multi-page receipts are not supported (page 1 only was processed).",
         currencyDefaulted: "Currency set to JPY by default — confirm if correct",
+        reviewNotice: "Review notes:",
       },
       status: {
         processingStage: {
@@ -2007,6 +2008,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         NEEDS_REVIEW: "信頼度が低い抽出です — 確定前にすべての項目を確認してください。",
         MULTI_PAGE_UNSUPPORTED: "複数ページのレシートには対応していません（1ページ目のみ処理されました）。",
         currencyDefaulted: "通貨はデフォルトでJPYに設定されています — 正しいか確認してください",
+        reviewNotice: "確認事項:",
       },
       status: {
         processingStage: {
@@ -3433,6 +3435,7 @@ export const translations: Record<Locale, Record<string, any>> = {
         NEEDS_REVIEW: "Trích xuất độ tin cậy thấp — vui lòng kiểm tra lại tất cả các trường trước khi xác nhận.",
         MULTI_PAGE_UNSUPPORTED: "Hóa đơn nhiều trang chưa được hỗ trợ (chỉ xử lý trang 1).",
         currencyDefaulted: "Tiền tệ được đặt mặc định là JPY — vui lòng xác nhận lại nếu cần",
+        reviewNotice: "Lưu ý kiểm tra:",
       },
       status: {
         processingStage: {

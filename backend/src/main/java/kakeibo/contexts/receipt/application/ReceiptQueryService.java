@@ -455,6 +455,16 @@ public class ReceiptQueryService {
   /** Identifies an owned receipt for which preview access should be issued. */
   public record GetPreviewQuery(UUID userId, UUID receiptId) {}
 
+  /** Returns the active OCR processing mode. */
+  public String processingMode() {
+    return configuration.processingMode();
+  }
+
+  /** Returns the active OCR profile. */
+  public String profile() {
+    return configuration.profile();
+  }
+
   /** Private preview payload returned after scoped token validation. */
   public record PreviewContentResult(byte[] bytes, String contentType, String fileName) {}
 }

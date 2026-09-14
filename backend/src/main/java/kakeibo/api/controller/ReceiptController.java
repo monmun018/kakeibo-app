@@ -134,7 +134,9 @@ public class ReceiptController {
             ReceiptUploadIntentService.MAX_FILE_SIZE_BYTES,
             MAX_PAGES_PER_RECEIPT,
             MAX_RECEIPTS_PER_BATCH,
-            SUPPORTED_MIME_TYPES));
+            SUPPORTED_MIME_TYPES,
+            receiptQueries.processingMode(),
+            receiptQueries.profile()));
   }
 
   /** Declares a multi-asset upload manifest and allocates presigned staging upload URLs. */

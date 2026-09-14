@@ -124,7 +124,8 @@ services:
     restart: unless-stopped
 
   receipt-ocr:
-    image: ${RECEIPT_OCR_IMAGE:-kakeibo/receipt-ocr:prod}
+    # Production deployment pins immutable release version for rollback stability (see jp-local-acceptance.md)
+    image: ${RECEIPT_OCR_IMAGE:-kakeibo/receipt-ocr:1.0.0-jp}
     container_name: kakeibo-receipt-ocr
     profiles:
       - ocr

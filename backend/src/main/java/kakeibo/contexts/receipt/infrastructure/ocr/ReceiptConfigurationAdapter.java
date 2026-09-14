@@ -40,4 +40,14 @@ public class ReceiptConfigurationAdapter implements ReceiptConfigurationPort {
   public int processingTimeoutMinutes() {
     return properties.getProcessingTimeoutMinutes();
   }
+
+  @Override
+  public String processingMode() {
+    return properties.getProcessingMode();
+  }
+
+  @Override
+  public String profile() {
+    return properties.getProfile();
+  }
 }

@@ -18,7 +18,23 @@ public class ReceiptOcrDtos {
       long maxFileBytes,
       int maxPagesPerReceipt,
       int maxReceiptsPerBatch,
-      List<String> supportedMimeTypes) {}
+      List<String> supportedMimeTypes,
+      String processingMode,
+      String profile) {
+    public ReceiptCapabilitiesResponse(
+        long maxFileBytes,
+        int maxPagesPerReceipt,
+        int maxReceiptsPerBatch,
+        List<String> supportedMimeTypes) {
+      this(
+          maxFileBytes,
+          maxPagesPerReceipt,
+          maxReceiptsPerBatch,
+          supportedMimeTypes,
+          "legacy",
+          "legacy");
+    }
+  }
 
   public record UploadManifestRequest(
       @NotNull @Valid List<AssetDeclarationRequest> assets, Boolean allowDuplicate) {}

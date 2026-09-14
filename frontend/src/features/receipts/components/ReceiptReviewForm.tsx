@@ -3,28 +3,7 @@
 import React, { useState, useEffect, useRef, useImperativeHandle, forwardRef, useCallback } from "react";
 import type { ReceiptDraft, ReceiptSnapshot, ReceiptDraftItem } from "../model";
 import { useReceiptAutosave, AutosaveStatus } from "../hooks/useReceiptAutosave";
-import { useI18n } from "../../../components/i18n-provider";
-import { translations } from "../../../i18n/translations";
-
-function useSafeI18n() {
-  try {
-    return useI18n();
-  } catch {
-    return {
-      lang: "en" as const,
-      t: (key: string) => {
-        const parts = key.split(".");
-        let curr: any = translations.en;
-        for (const p of parts) {
-          curr = curr?.[p];
-        }
-        return typeof curr === "string" ? curr : key;
-      },
-      setLang: () => {},
-      locales: ["vi", "en", "ja"],
-    };
-  }
-}
+import { useOptionalI18n } from "../../../components/i18n-provider";
 
 export interface AccountOption {
   id: string;
@@ -69,7 +48,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
     },
     ref,
   ) {
-    const { t } = useSafeI18n();
+    const { t } = useOptionalI18n();
     const [merchantName, setMerchantName] = useState(draft.merchantName || "");
     const [transactionDate, setTransactionDate] = useState(draft.transactionDate || "");
     const [currency, setCurrency] = useState(draft.currency || "");
@@ -437,15 +416,23 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
 
       {draft.validationWarnings && draft.validationWarnings.length > 0 && (() => {
         // Categorize warnings into known codes and remainder
-        const hasUnsupportedLocale = draft.validationWarnings.includes("UNSUPPORTED_LOCALE");
-        const hasNeedsReview = draft.validationWarnings.includes("NEEDS_REVIEW");
-        const hasMultiPage = draft.validationWarnings.some((w) =>
-          w === "MULTI_PAGE_UNSUPPORTED" || w.includes("MULTI_PAGE_UNSUPPORTED"),
+        const hasUnsupportedLocale = draft.validationWarnings.some(
+          (w) => w === "UNSUPPORTED_LOCALE" || w.includes("UNSUPPORTED_LOCALE"),
         );
-        const knownCodes = new Set(["UNSUPPORTED_LOCALE", "NEEDS_REVIEW", "MULTI_PAGE_UNSUPPORTED"]);
-        const remainingWarnings = draft.validationWarnings.filter(
-          (w) => !knownCodes.has(w) && !w.includes("MULTI_PAGE_UNSUPPORTED"),
+        const hasNeedsReview = draft.validationWarnings.some(
+          (w) => w === "NEEDS_REVIEW" || w.includes("NEEDS_REVIEW"),
         );
+        const hasMultiPage = draft.validationWarnings.some(
+          (w) => w === "MULTI_PAGE_UNSUPPORTED" || w.includes("MULTI_PAGE_UNSUPPORTED"),
+        );
+        const isRecognized = (w: string) =>
+          w === "UNSUPPORTED_LOCALE" ||
+          w.includes("UNSUPPORTED_LOCALE") ||
+          w === "NEEDS_REVIEW" ||
+          w.includes("NEEDS_REVIEW") ||
+          w === "MULTI_PAGE_UNSUPPORTED" ||
+          w.includes("MULTI_PAGE_UNSUPPORTED");
+        const remainingWarnings = draft.validationWarnings.filter((w) => !isRecognized(w));
         return (
           <div className="space-y-2">
             {/* UNSUPPORTED_LOCALE: distinct amber banner — no retry button */}
@@ -471,7 +458,9 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             {/* Remaining unrecognised warnings */}
             {remainingWarnings.length > 0 && (
               <div className="p-3 rounded-lg bg-[var(--color-surface-subtle)] border border-[var(--color-border-subtle)] text-xs text-[var(--color-text-muted)] space-y-1">
-                <span className="font-semibold text-[var(--color-text-secondary)]">Lưu ý kiểm tra:</span>
+                <span className="font-semibold text-[var(--color-text-secondary)]">
+                  {t("receiptOcr.warnings.reviewNotice") || "Lưu ý kiểm tra:"}
+                </span>
                 <ul className="list-disc list-inside space-y-0.5">
                   {remainingWarnings.map((w, i) => (
                     <li key={i}>{w}</li>

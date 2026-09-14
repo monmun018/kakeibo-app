@@ -16,6 +16,14 @@ vi.mock("next/navigation", () => ({
 // Mock api
 vi.mock("../features/receipts/api", () => ({
   fetchReceipts: vi.fn(),
+  fetchReceiptCapabilities: vi.fn().mockResolvedValue({
+    maxFileBytes: 10485760,
+    maxPagesPerReceipt: 1,
+    maxReceiptsPerBatch: 10,
+    supportedMimeTypes: ["image/jpeg", "image/png"],
+    processingMode: "jp-local",
+    profile: "jp-receipt-v1",
+  }),
   retryReceipt: vi.fn(),
   createUploadManifest: vi.fn(),
   uploadAssetBinary: vi.fn(),

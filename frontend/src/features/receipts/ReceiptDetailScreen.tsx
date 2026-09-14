@@ -201,7 +201,9 @@ export function ReceiptDetailScreen() {
         amount: item.amount != null ? String(item.amount) : null,
       })),
       evidence: draft.evidence || [],
-      validationWarnings: (draft.warnings || []).map((w) => w.message || w.code),
+      validationWarnings: (draft.warnings || []).map((w) =>
+        w.code && w.code !== "MODEL_WARNING" ? w.code : w.message || w.code,
+      ),
     };
   }, [draft]);
 

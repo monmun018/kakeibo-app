@@ -219,6 +219,8 @@ export interface ReceiptCapabilities {
   maxPagesPerReceipt: number;
   maxReceiptsPerBatch: number;
   supportedMimeTypes: string[];
+  processingMode?: string | null;
+  profile?: string | null;
 }
 export interface UploadAssetDeclaration {
   fileName: string;
