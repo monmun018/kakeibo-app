@@ -1,0 +1,182 @@
+"""
+Candidate Ranker and Prediction Scoring for Japanese KIE (Task 5).
+
+Wraps per-field CatBoost ranking models and calibration logic with robust
+fallback to baseline heuristics when weights are uninitialized.
+
+Invariants:
+1. Feature vector alignment: input features are deterministically aligned to feature_names.
+2. Confidence calibration: raw ranking margin scores are calibrated to [0.0, 1.0].
+3. Abstain decision: if top-scoring candidate has calibrated confidence below threshold
+   or if NULL candidate wins, ranker explicitly abstains.
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+
+from app.jp_kie.contracts import FieldCandidate
+
+logger = logging.getLogger(__name__)
+
+
+def _default_rule_score(cand: FieldCandidate, feat: Dict[str, float], field: str) -> float:
+    """Deterministic heuristic rule scoring used when CatBoost model weights are not loaded."""
+    if cand.is_null:
+        return 0.0
+
+    score = 0.5
+    if field in ("totalAmount", "total_amount"):
+        if feat.get("has_total_keyword"):
+            score += 2.0
+        if feat.get("has_subtotal_keyword"):
+            score -= 1.5
+        if feat.get("has_change_keyword"):
+            score -= 2.0
+        if feat.get("has_tax_keyword"):
+            score -= 1.0
+        if feat.get("is_largest_amount"):
+            score += 0.5
+    elif field in ("transactionDate", "date"):
+        if feat.get("has_date_keyword"):
+            score += 2.0
+        if feat.get("norm_ymin", 1.0) < 0.35:
+            score += 0.5
+    elif field in ("merchantName", "store_name"):
+        if feat.get("has_store_suffix"):
+            score += 1.5
+        if feat.get("norm_line_index", 1.0) < 0.25:
+            score += 1.0
+        if feat.get("is_multi_line"):
+            score += 0.5
+
+    return score
+
+
+class JpFieldRanker:
+    """
+    Per-field CatBoost candidate ranker and confidence estimator.
+    """
+
+    def __init__(
+        self,
+        field: str,
+        model_path: Optional[Union[Path, str]] = None,
+        feature_names: Optional[List[str]] = None,
+        threshold: float = 0.50,
+        calibrator_params: Optional[Dict[str, float]] = None,
+    ) -> None:
+        self.field = field
+        self.feature_names = feature_names or []
+        self.threshold = threshold
+        self.calibrator_params = calibrator_params or {"scale": 1.0, "bias": 0.0}
+        self.model = None
+
+        if model_path:
+            self.load_model(model_path)
+
+    def load_model(self, model_path: Union[Path, str]) -> None:
+        """Load trained CatBoost model from file."""
+        target = Path(model_path)
+        if not target.exists():
+            raise FileNotFoundError(f"CatBoost model file not found: {target}")
+
+        try:
+            from catboost import CatBoostRanker
+            model = CatBoostRanker()
+            model.load_model(str(target))
+            self.model = model
+            logger.info("Loaded CatBoostRanker for field '%s' from %s", self.field, target)
+        except Exception as ex:
+            logger.warning("Could not load CatBoostRanker for '%s': %s", self.field, ex)
+            self.model = None
+
+    def predict_candidates(
+        self,
+        candidates: Sequence[FieldCandidate],
+        feature_dicts: Sequence[Dict[str, float]],
+    ) -> List[float]:
+        """
+        Compute raw ranking scores for a list of candidate feature rows.
+        """
+        if not candidates or not feature_dicts:
+            return []
+
+        if self.model is not None and self.feature_names:
+            try:
+                # Construct tabular rows ordered strictly by self.feature_names
+                matrix: List[List[float]] = []
+                for fd in feature_dicts:
+                    row = [float(fd.get(fn, 0.0)) for fn in self.feature_names]
+                    matrix.append(row)
+                raw_preds = self.model.predict(matrix)
+                return [float(p) for p in raw_preds]
+            except Exception as ex:
+                logger.warning("CatBoost prediction error for '%s', falling back to rule scoring: %s", self.field, ex)
+
+        # Fallback heuristic rule scoring
+        return [
+            _default_rule_score(c, fd, self.field)
+            for c, fd in zip(candidates, feature_dicts)
+        ]
+
+    def calibrate_score(self, raw_score: float) -> float:
+        """Calibrate raw score to probability in [0.0, 1.0]."""
+        scale = float(self.calibrator_params.get("scale", 1.0))
+        bias = float(self.calibrator_params.get("bias", 0.0))
+        z = scale * raw_score + bias
+        # Numerically stable sigmoid
+        if z < -50.0:
+            return 0.0
+        if z > 50.0:
+            return 1.0
+        import math
+        return 1.0 / (1.0 + math.exp(-z))
+
+    def select_best(
+        self,
+        candidates: Sequence[FieldCandidate],
+        raw_scores: Sequence[float],
+    ) -> Tuple[FieldCandidate, float]:
+        """
+        Select best candidate based on calibrated confidence and decision threshold.
+        If the winning candidate is below threshold or is NULL, returns the NULL candidate.
+        """
+        if not candidates or not raw_scores:
+            null_cand = FieldCandidate(
+                candidate_id=f"cand_{self.field}_null",
+                field=self.field,
+                raw_text="",
+                normalized_value=None,
+                is_null=True,
+            )
+            return null_cand, 0.0
+
+        calibrated_scores = [self.calibrate_score(s) for s in raw_scores]
+
+        best_idx = 0
+        best_score = calibrated_scores[0]
+        for i in range(1, len(calibrated_scores)):
+            if calibrated_scores[i] > best_score:
+                best_score = calibrated_scores[i]
+                best_idx = i
+
+        chosen_candidate = candidates[best_idx]
+
+        # If chosen candidate is NULL or below threshold, abstain
+        if chosen_candidate.is_null or best_score < self.threshold:
+            # Find or create NULL candidate
+            null_cand = next((c for c in candidates if c.is_null), None)
+            if null_cand is None:
+                null_cand = FieldCandidate(
+                    candidate_id=f"cand_{self.field}_null",
+                    field=self.field,
+                    raw_text="",
+                    normalized_value=None,
+                    is_null=True,
+                )
+            return null_cand, best_score
+
+        return chosen_candidate, best_score
