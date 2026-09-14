@@ -222,18 +222,30 @@ public class ReceiptOrchestrationWorker {
     }
 
     // Step 4: Persist ReceiptDraft and Draft Items
-    UUID draftId = UUID.randomUUID();
-    ReceiptDraft draft = new ReceiptDraft();
-    draft.setId(draftId);
-    draft.setReceiptId(receiptId);
+    ReceiptDraft existingDraft = draftRepo.findByReceiptId(receiptId).orElse(null);
+    UUID draftId;
+    ReceiptDraft draft;
+    if (existingDraft == null) {
+      draftId = UUID.randomUUID();
+      draft = new ReceiptDraft();
+      draft.setId(draftId);
+      draft.setReceiptId(receiptId);
+      draft.setCreatedAt(now);
+    } else {
+      draftId = existingDraft.getId();
+      draft = existingDraft;
+      draftItemRepo.deleteByDraftId(draftId);
+    }
     draft.setExtractionId(extractionId);
     draft.setMerchantName(extraction != null ? extraction.merchantName() : null);
     draft.setTransactionDate(extraction != null ? extraction.transactionDate() : null);
     draft.setCurrency(extraction != null ? extraction.currency() : null);
     draft.setTotalAmount(extraction != null ? extraction.totalAmount() : null);
     draft.setStatus("ACTIVE");
-    draft.setValidationWarnings("[]");
-    draft.setCreatedAt(now);
+    draft.setValidationWarnings(
+        extraction != null && extraction.warnings() != null
+            ? jsonCodec.write(extraction.warnings())
+            : "[]");
     draft.setUpdatedAt(now);
     draftRepo.save(draft);
 

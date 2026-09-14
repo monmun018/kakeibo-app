@@ -42,6 +42,10 @@ public class ReceiptOcrProperties {
   private String lambdaS3Bucket = "";
   private String lambdaS3Region = "";
   private String lambdaS3Prefix = "receipt-ocr/lambda-staging";
+  private String processingMode = "legacy";
+  private String profile = "jp-receipt-v1";
+  private String localProcessUrl = "";
+  private int localProcessTimeoutSeconds = 45;
 
   public int getMaxFilesPerReceipt() {
     return maxFilesPerReceipt;
@@ -297,5 +301,37 @@ public class ReceiptOcrProperties {
 
   public void setLambdaS3Prefix(String lambdaS3Prefix) {
     this.lambdaS3Prefix = lambdaS3Prefix;
+  }
+
+  public String getProcessingMode() {
+    return processingMode;
+  }
+
+  public void setProcessingMode(String processingMode) {
+    this.processingMode = processingMode;
+  }
+
+  public String getProfile() {
+    return profile;
+  }
+
+  public void setProfile(String profile) {
+    this.profile = profile;
+  }
+
+  public String getLocalProcessUrl() {
+    return localProcessUrl;
+  }
+
+  public void setLocalProcessUrl(String localProcessUrl) {
+    this.localProcessUrl = localProcessUrl;
+  }
+
+  public int getLocalProcessTimeoutSeconds() {
+    return localProcessTimeoutSeconds;
+  }
+
+  public void setLocalProcessTimeoutSeconds(int localProcessTimeoutSeconds) {
+    this.localProcessTimeoutSeconds = localProcessTimeoutSeconds;
   }
 }

@@ -118,11 +118,17 @@ public class ReceiptJobProcessor {
         OcrProcessingResult ocrResult = ocr.process(files);
         metrics.recordStageDuration("ocr", ocrSample);
         setStage(session, job, JOB_RUNNING, STAGE_OCR_DONE, utcNow());
-        setStage(session, job, JOB_RUNNING, STAGE_AI_PARSING, utcNow());
-        TimerHandle parseSample = metrics.startTimer();
-        ParsedReceiptResult parsed = parser.parse(ocrResult.rawText(), ocrResult.confidenceScore());
-        metrics.recordStageDuration("ai_parse", parseSample);
-        OcrProcessingResult merged = mergeResults(ocrResult, parsed);
+        boolean isSelfStructured =
+            (ocr != null && ocr.isSelfStructured())
+                || (ocrResult != null && ocrResult.isStructured());
+        ParsedReceiptResult parsed = null;
+        if (!isSelfStructured && parser != null) {
+          setStage(session, job, JOB_RUNNING, STAGE_AI_PARSING, utcNow());
+          TimerHandle parseSample = metrics.startTimer();
+          parsed = parser.parse(ocrResult.rawText(), ocrResult.confidenceScore());
+          metrics.recordStageDuration("ai_parse", parseSample);
+        }
+        OcrProcessingResult merged = parsed != null ? mergeResults(ocrResult, parsed) : ocrResult;
         setStage(session, job, JOB_RUNNING, STAGE_AI_DONE, utcNow());
         setStage(session, job, JOB_RUNNING, STAGE_DRAFT_SAVING, utcNow());
         TimerHandle draftSample = metrics.startTimer();

@@ -43,8 +43,9 @@ public class ReceiptRunExecutionService {
   private static final Logger log = LoggerFactory.getLogger(ReceiptRunExecutionService.class);
   private static final long HEARTBEAT_INITIAL_DELAY_SECONDS = 20;
   private static final long HEARTBEAT_INTERVAL_SECONDS = 20;
-  private static final int HEARTBEAT_POOL_SIZE = 2;
+  private static final int HEARTBEAT_POOL_SIZE = 1;
 
+  private final ReceiptRepository receiptRepo;
   private final ReceiptRunRepository runRepo;
   private final ReceiptAssetRepository assetRepo;
   private final ReceiptPageRepository pageRepo;
@@ -63,6 +64,7 @@ public class ReceiptRunExecutionService {
       ReceiptOrchestrationWorker orchestrationWorker,
       ReceiptOcrPort ocr,
       ReceiptTextParserPort parser) {
+    this.receiptRepo = receiptRepo;
     this.runRepo = runRepo;
     this.assetRepo = assetRepo;
     this.pageRepo = pageRepo;
@@ -164,7 +166,11 @@ public class ReceiptRunExecutionService {
       }
 
       ParsedReceiptResult parsed = null;
-      if (parser != null && ocrResult != null && ocrResult.rawText() != null) {
+      boolean isSelfStructured =
+          (ocr != null && ocr.isSelfStructured())
+              || (ocrResult != null && ocrResult.isStructured());
+
+      if (!isSelfStructured && parser != null && ocrResult != null && ocrResult.rawText() != null) {
         try {
           parsed = parser.parse(ocrResult.rawText(), ocrResult.confidenceScore());
         } catch (Exception ex) {
@@ -319,9 +325,16 @@ public class ReceiptRunExecutionService {
             ? audit.engine()
             : "unknown";
 
+    String schemaVersion =
+        ocrResult != null
+                && ocrResult.schemaVersion() != null
+                && !ocrResult.schemaVersion().isBlank()
+            ? ocrResult.schemaVersion()
+            : "1.0";
+
     return new ReceiptExtractionResult(
         engineName,
-        "1.0",
+        schemaVersion,
         merchant,
         date,
         currency,

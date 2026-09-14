@@ -244,4 +244,66 @@ class ReceiptJobProcessorTest {
 
     verify(receiptEvents, never()).appendReadyForReview(any());
   }
+
+  @Test
+  void selfStructuredOcrBypassesSecondaryAiParser() {
+    ReceiptSession session = new ReceiptSession();
+    session.setId(RECEIPT_ID);
+    session.setUserId(USER_ID);
+    session.setReceiptStatus(STATUS_PROCESSING);
+    session.setOriginalFileName("jp-receipt.jpg");
+    session.setOriginalContentType("image/jpeg");
+    session.setObjectKey("receipts/jp.jpg");
+    ReceiptProcessingJob job = new ReceiptProcessingJob();
+    job.setId(JOB_ID);
+    job.setReceipt(session);
+    job.setJobStatus(JOB_QUEUED);
+    job.setQueuedAt(OffsetDateTime.parse("2026-09-14T00:00:00Z"));
+    ObservationHandle observation = org.mockito.Mockito.mock(ObservationHandle.class);
+    ScopeHandle scope = org.mockito.Mockito.mock(ScopeHandle.class);
+    TimerHandle timer = org.mockito.Mockito.mock(TimerHandle.class);
+
+    OcrProcessingResult structuredOcr =
+        new OcrProcessingResult(
+            "セブン-イレブン 1280円",
+            null,
+            "{\"merchantName\":{\"value\":\"セブン-イレブン\"}}",
+            "セブン-イレブン",
+            LocalDate.of(2023, 10, 15),
+            "JPY",
+            null,
+            null,
+            new BigDecimal("1280"),
+            List.of(),
+            List.of(),
+            new BigDecimal("0.96"),
+            List.of(),
+            "2.0");
+
+    when(receiptJobs.findForUpdate(JOB_ID)).thenReturn(Optional.of(job));
+    when(objectStorage.exists("receipts/jp.jpg")).thenReturn(true);
+    when(metrics.openProcessingObservation(RECEIPT_ID, JOB_ID)).thenReturn(observation);
+    when(observation.openScope()).thenReturn(scope);
+    when(metrics.startTimer()).thenReturn(timer);
+    when(ocr.auditMetadata(any()))
+        .thenReturn(new OcrAuditMetadata("jp-local", "ppocr+catboost-kie"));
+    when(parser.auditMetadata()).thenReturn(new ParserAuditMetadata("none", "none", "none"));
+    when(auditTrail.capture(any(), any()))
+        .thenReturn(
+            new ProcessingSnapshot("jp-local", "ppocr+catboost-kie", "none", "none", "none"));
+    when(ocr.process(any())).thenReturn(structuredOcr);
+    when(receiptDrafts.findByReceiptId(RECEIPT_ID)).thenReturn(Optional.empty());
+    when(jsonCodec.write(any())).thenReturn("[]");
+    when(receiptDrafts.save(any()))
+        .thenAnswer(invocation -> invocation.getArgument(0, ReceiptDraft.class));
+    when(uuidGenerator.generate()).thenReturn(EVENT_ID);
+
+    processor.process(JOB_ID);
+
+    // Parser must NEVER be called in self-structured Schema v2
+    verify(parser, never()).parse(any(), any());
+    assertThat(session.getReceiptStatus()).isEqualTo(STATUS_READY_FOR_REVIEW);
+    assertThat(session.getMerchantPreview()).isEqualTo("セブン-イレブン");
+    assertThat(job.getJobStatus()).isEqualTo(JOB_SUCCEEDED);
+  }
 }

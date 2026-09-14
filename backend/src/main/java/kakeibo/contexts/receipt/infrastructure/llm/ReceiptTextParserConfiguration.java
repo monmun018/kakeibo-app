@@ -15,6 +15,16 @@ public class ReceiptTextParserConfiguration {
       ReceiptOcrProperties properties,
       HeuristicReceiptTextParser heuristicReceiptTextParser,
       GeminiReceiptTextParser geminiReceiptTextParser) {
+    String mode =
+        properties.getProcessingMode() == null
+            ? "legacy"
+            : properties.getProcessingMode().trim().toLowerCase(Locale.ROOT);
+    if ("jp-local".equals(mode) || "jp".equals(mode)) {
+      // In JP mode, text parser is bypassed and never invoked. Heuristic parser is returned as a
+      // safe local fallback without requiring Gemini API credentials.
+      return heuristicReceiptTextParser;
+    }
+
     String provider =
         properties.getLlmProvider() == null
             ? "heuristic"
