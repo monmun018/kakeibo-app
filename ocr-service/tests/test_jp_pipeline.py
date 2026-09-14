@@ -1,0 +1,238 @@
+"""Tests for FastAPI jp-receipt-v1 pipeline integration, Schema v2 contracts, and safety invariants."""
+
+import base64
+import io
+import pytest
+from unittest.mock import MagicMock, patch
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.main import app, get_document_pipeline
+from app.jp_kie.contracts import OcrDocument, OcrPolygon
+from app.jp_kie.extractor import JpReceiptExtractor
+from app.pipeline import DocumentPipeline
+from app.schemas import ExtractionStatus, ProcessRequest, ProcessResponse, ProcessResponseV2
+
+client = TestClient(app)
+
+
+def create_mock_image_base64() -> str:
+    img = Image.new("RGB", (300, 500), color=(255, 255, 255))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    return base64.b64encode(buf.getvalue()).decode("utf-8")
+
+
+def test_jp_pipeline_successful_extraction_v2():
+    """Valid Japanese receipt with profile='jp-receipt-v1' produces validated Schema v2 response."""
+    pipeline = get_document_pipeline()
+    mock_engine = MagicMock()
+    mock_engine.ocr.return_value = [
+        [
+            [[[10, 10], [200, 10], [200, 40], [10, 40]], ("セブン-イレブン 渋谷店", 0.98)],
+            [[[10, 50], [200, 50], [200, 80], [10, 80]], ("2023年10月15日 12:30", 0.96)],
+            [[[10, 90], [200, 90], [200, 120], [10, 120]], ("合計 ¥1,540", 0.99)],
+        ]
+    ]
+    pipeline._ppocr._engine = mock_engine
+
+    req_payload = {
+        "imageBase64": create_mock_image_base64(),
+        "profile": "jp-receipt-v1",
+        "engine": "ppocr",
+        "pageNumber": 1,
+    }
+    response = client.post("/process", json=req_payload)
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["schemaVersion"] == "2.0"
+    assert data["profile"] == "jp-receipt-v1"
+    assert data["extractionStatus"] in ("OK", "NEEDS_REVIEW")
+    assert "fields" in data
+
+    fields = data["fields"]
+    assert "merchantName" in fields
+    assert "セブン-イレブン" in (fields["merchantName"]["value"] or "")
+    assert "transactionDate" in fields
+    assert fields["transactionDate"]["value"] == "2023-10-15"
+    assert "totalAmount" in fields
+    assert fields["totalAmount"]["value"] == "1540"
+
+    # Currency provenance
+    assert "currency" in fields
+    assert fields["currency"]["value"] == "JPY"
+    assert fields["currency"]["source"] == "ocr_evidence"
+
+    # Capabilities assert no external AI
+    caps = data["capabilities"]
+    assert caps["allowsExternalAiFallback"] is False
+    assert caps["maxPages"] == 1
+
+
+def test_jp_pipeline_single_page_limitation():
+    """Requesting pageNumber > 1 under jp-receipt-v1 must fail with single-page violation."""
+    req_payload = {
+        "imageBase64": create_mock_image_base64(),
+        "profile": "jp-receipt-v1",
+        "pageNumber": 2,
+    }
+    response = client.post("/process", json=req_payload)
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["schemaVersion"] == "2.0"
+    assert data["extractionStatus"] == "FAILED"
+    assert data["modelVersion"] is None
+    assert any("maxPages=1" in w for w in data["warnings"])
+
+
+def test_jp_pipeline_unsupported_locale_vietnamese():
+    """Vietnamese receipt yields UNSUPPORTED_LOCALE and never invokes remote fallback."""
+    pipeline = get_document_pipeline()
+    mock_engine = MagicMock()
+    mock_engine.ocr.return_value = [
+        [
+            [[[10, 10], [200, 10], [200, 40], [10, 40]], ("HÓA ĐƠN BÁN HÀNG", 0.98)],
+            [[[10, 50], [200, 50], [200, 80], [10, 80]], ("CÀ PHÊ TRUNG NGUYÊN", 0.96)],
+            [[[10, 90], [200, 90], [200, 120], [10, 120]], ("Ngày: 14/09/2026", 0.95)],
+            [[[10, 130], [200, 130], [200, 160], [10, 160]], ("Tổng tiền: 120.000 đ", 0.99)],
+        ]
+    ]
+    pipeline._ppocr._engine = mock_engine
+
+    with patch.object(pipeline._gemini, "extract") as mock_gemini:
+        req_payload = {
+            "imageBase64": create_mock_image_base64(),
+            "profile": "jp-receipt-v1",
+        }
+        response = client.post("/process", json=req_payload)
+        assert response.status_code == 200
+        data = response.json()
+
+        assert data["schemaVersion"] == "2.0"
+        assert data["extractionStatus"] == "UNSUPPORTED_LOCALE"
+        assert data["modelVersion"] is None
+        assert data["fields"] == {}
+        assert any("Vietnamese receipt detected" in w for w in data["warnings"])
+        # Assert Gemini was NEVER invoked
+        mock_gemini.assert_not_called()
+
+
+def test_jp_pipeline_unsupported_locale_english():
+    """Pure English receipt without Japanese markers yields UNSUPPORTED_LOCALE."""
+    pipeline = get_document_pipeline()
+    mock_engine = MagicMock()
+    mock_engine.ocr.return_value = [
+        [
+            [[[10, 10], [200, 10], [200, 40], [10, 40]], ("WALMART SUPERCENTER", 0.98)],
+            [[[10, 50], [200, 50], [200, 80], [10, 80]], ("09/14/2026", 0.95)],
+            [[[10, 90], [200, 90], [200, 120], [10, 120]], ("TOTAL $45.20", 0.99)],
+        ]
+    ]
+    pipeline._ppocr._engine = mock_engine
+
+    req_payload = {
+        "imageBase64": create_mock_image_base64(),
+        "profile": "jp-receipt-v1",
+    }
+    response = client.post("/process", json=req_payload)
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["schemaVersion"] == "2.0"
+    assert data["extractionStatus"] == "UNSUPPORTED_LOCALE"
+    assert data["modelVersion"] is None
+    assert data["fields"] == {}
+    assert any("English/foreign receipt detected" in w for w in data["warnings"])
+
+
+def test_jp_pipeline_model_missing_or_corrupted_fails_gracefully():
+    """Uninitialized or corrupted model returns FAILED and NEVER returns OK with empty fields."""
+    pipeline = get_document_pipeline()
+    original_extractor = pipeline._jp_extractor
+    try:
+        # Simulate broken extractor
+        broken_extractor = MagicMock()
+        broken_extractor.is_ready = False
+        pipeline._jp_extractor = broken_extractor
+
+        req_payload = {
+            "imageBase64": create_mock_image_base64(),
+            "profile": "jp-receipt-v1",
+        }
+        response = client.post("/process", json=req_payload)
+        assert response.status_code == 200
+        data = response.json()
+
+        assert data["schemaVersion"] == "2.0"
+        assert data["extractionStatus"] == "FAILED"
+        assert data["modelVersion"] is None
+        assert data["fields"] == {}
+    finally:
+        pipeline._jp_extractor = original_extractor
+
+
+def test_jp_pipeline_ocr_failure_fails_gracefully():
+    """OCR failure or empty detection returns FAILED with explicit warning."""
+    pipeline = get_document_pipeline()
+    mock_engine = MagicMock()
+    mock_engine.ocr.side_effect = RuntimeError("PaddleOCR CUDA out of memory")
+    pipeline._ppocr._engine = mock_engine
+
+    req_payload = {
+        "imageBase64": create_mock_image_base64(),
+        "profile": "jp-receipt-v1",
+    }
+    response = client.post("/process", json=req_payload)
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["schemaVersion"] == "2.0"
+    assert data["extractionStatus"] == "FAILED"
+    assert data["modelVersion"] is None
+    assert any("OCR engine failed" in w for w in data["warnings"])
+
+
+def test_jp_pipeline_never_calls_remote_gemini_even_if_requested():
+    """Even if engine='gemini' is passed, profile='jp-receipt-v1' routes strictly through local PP-OCR."""
+    pipeline = get_document_pipeline()
+    with patch.object(pipeline._gemini, "extract") as mock_gemini:
+        req_payload = {
+            "imageBase64": create_mock_image_base64(),
+            "profile": "jp-receipt-v1",
+            "engine": "gemini",
+        }
+        response = client.post("/process", json=req_payload)
+        assert response.status_code == 200
+        data = response.json()
+
+        assert data["schemaVersion"] == "2.0"
+        mock_gemini.assert_not_called()
+
+
+def test_jp_pipeline_legacy_mode_compatibility():
+    """When profile is omitted, pipeline returns legacy Schema v1 ProcessResponse."""
+    req_payload = {
+        "imageBase64": create_mock_image_base64(),
+        "engine": "ppocr",
+    }
+    response = client.post("/process", json=req_payload)
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["schemaVersion"] == "1.0"
+    assert "evidence" in data
+    assert "warnings" in data
+
+
+def test_health_readiness_reports_jp_model_status():
+    """Health check reports UP, engine READY, and jpKieModel status."""
+    response = client.get("/health")
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["status"] == "UP"
+    assert data["engine"] == "READY"
+    assert "jpKieModel" in data
+    assert "jpKieModelVersion" in data

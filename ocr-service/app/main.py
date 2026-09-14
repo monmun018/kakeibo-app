@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
-from typing import Any
+from typing import Any, Union
 
 from fastapi import FastAPI, HTTPException, Request
 from mangum import Mangum
@@ -34,7 +34,8 @@ from app.ocr_normalization import (
 )
 from app.pipeline import DocumentPipeline
 from app.s3_payload import download_s3_payload
-from app.schemas import BoundingBoxSchema, ProcessRequest, ProcessResponse
+from app.schemas import BoundingBoxSchema, ProcessRequest, ProcessResponse, ProcessResponseV2
+
 
 
 configure_runtime_environment()
@@ -116,14 +117,19 @@ def warmup_ocr_engine() -> None:
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+def health() -> dict[str, Any]:
     if _startup_error:
         raise HTTPException(status_code=503, detail=f"OCR engine warmup failed: {_startup_error}")
+    pipeline = get_document_pipeline()
+    jp_ready = bool(pipeline._jp_extractor and pipeline._jp_extractor.is_ready)
+    jp_version = pipeline._jp_extractor.artifact.artifact_version if pipeline._jp_extractor else "none"
     return {
         "status": "UP",
         "engine": "READY",
         "maxConcurrentRequests": str(get_max_concurrent_requests()),
         "threadPoolWorkers": str(get_threadpool_workers()),
+        "jpKieModel": "READY" if jp_ready else "UNAVAILABLE",
+        "jpKieModelVersion": jp_version,
     }
 
 
@@ -142,8 +148,8 @@ def get_document_pipeline() -> DocumentPipeline:
     return _pipeline
 
 
-@app.post("/process", response_model=ProcessResponse)
-async def process_document(request: ProcessRequest) -> ProcessResponse:
+@app.post("/process", response_model=Union[ProcessResponseV2, ProcessResponse])
+async def process_document(request: ProcessRequest) -> Union[ProcessResponseV2, ProcessResponse]:
     semaphore = get_request_semaphore()
     queue_timeout_seconds = get_queue_timeout_seconds()
     try:
@@ -166,6 +172,7 @@ async def process_document(request: ProcessRequest) -> ProcessResponse:
         )
     finally:
         semaphore.release()
+
 
 
 @app.post("/ocr/image", response_model=ImageOcrResponse)

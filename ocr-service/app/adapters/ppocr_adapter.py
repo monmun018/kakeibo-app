@@ -25,6 +25,85 @@ class PpocrAdapter(BaseDocumentAdapter):
         """Check if underlying PaddleOCR engine is configured and ready."""
         return self._engine is not None
 
+    def extract_ocr_document(
+        self,
+        image_bytes: bytes,
+        image_id: str = "receipt",
+    ) -> Tuple[Optional[Any], List[str]]:
+        """
+        Run OCR detection and recognition, normalizing detected bounding boxes to [0, 1000]
+        and returning an OcrDocument ready for KIE feature extraction and candidate generation.
+        """
+        warnings: List[str] = []
+        if self._engine is None:
+            return None, ["PP-OCR engine not loaded or unavailable."]
+
+        try:
+            image = Image.open(io.BytesIO(image_bytes))
+            width, height = image.size
+        except Exception:
+            width, height = 1000, 1000
+            image = None
+
+        try:
+            import numpy as np
+            image_input = np.array(image.convert("RGB")) if image is not None else image_bytes
+            ocr_results = self._engine.ocr(image_input)
+
+            from app.ocr_normalization import cluster_lines_with_details, normalize_prediction_entries
+            from app.jp_kie.contracts import OcrDocument, OcrPolygon
+
+            polygons: List[OcrPolygon] = []
+            entries = normalize_prediction_entries(ocr_results, default_page=1)
+            if entries:
+                _, _, line_details = cluster_lines_with_details(entries)
+                for idx, detail in enumerate(line_details):
+                    b = detail["box"]
+                    ymin_1000 = int(max(0, min(1000, round((b[0] / height) * 1000)))) if height > 0 else 0
+                    xmin_1000 = int(max(0, min(1000, round((b[1] / width) * 1000)))) if width > 0 else 0
+                    ymax_1000 = int(max(0, min(1000, round((b[2] / height) * 1000)))) if height > 0 else 1000
+                    xmax_1000 = int(max(0, min(1000, round((b[3] / width) * 1000)))) if width > 0 else 1000
+                    score = float(detail.get("score") or 0.95)
+                    polygons.append(
+                        OcrPolygon(
+                            polygon_id=f"p{idx+1}",
+                            text=str(detail["text"]),
+                            box_1000=(ymin_1000, xmin_1000, ymax_1000, xmax_1000),
+                            confidence=score,
+                        )
+                    )
+            elif ocr_results and isinstance(ocr_results, list) and ocr_results and isinstance(ocr_results[0], list):
+                for idx, line in enumerate(ocr_results[0]):
+                    box_coords = line[0]
+                    text, score = str(line[1][0]), float(line[1][1])
+                    xs = [pt[0] for pt in box_coords]
+                    ys = [pt[1] for pt in box_coords]
+                    ymin_1000 = int(max(0, min(1000, round((min(ys) / height) * 1000)))) if height > 0 else 0
+                    xmin_1000 = int(max(0, min(1000, round((min(xs) / width) * 1000)))) if width > 0 else 0
+                    ymax_1000 = int(max(0, min(1000, round((max(ys) / height) * 1000)))) if height > 0 else 1000
+                    xmax_1000 = int(max(0, min(1000, round((max(xs) / width) * 1000)))) if width > 0 else 1000
+                    polygons.append(
+                        OcrPolygon(
+                            polygon_id=f"p{idx+1}",
+                            text=text,
+                            box_1000=(ymin_1000, xmin_1000, ymax_1000, xmax_1000),
+                            confidence=score,
+                        )
+                    )
+
+            raw_text = "\n".join(p.text for p in polygons if p.text)
+            doc = OcrDocument(
+                image_id=image_id,
+                width=width,
+                height=height,
+                polygons=polygons,
+                raw_text=raw_text,
+            )
+            return doc, warnings
+        except Exception as e:
+            return None, [f"OCR engine extraction failed: {e}"]
+
+
     def extract(self, image_bytes: bytes, **kwargs: Any) -> DocumentExtractionResult:
         """Extract structured fields using OCR detection boxes and rule-based heuristics."""
         page_number = kwargs.get("page_number", 1)

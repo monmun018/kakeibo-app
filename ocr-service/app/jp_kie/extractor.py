@@ -39,20 +39,51 @@ class JpReceiptExtractor:
         self,
         artifact: Optional[JpKieArtifact] = None,
         artifact_dir: Optional[Union[Path, str]] = None,
+        allow_unweighted: bool = False,
     ) -> None:
+        self.is_corrupt = False
+        self.corruption_error: Optional[str] = None
+        self.allow_unweighted = allow_unweighted
+
+        target_dir: Optional[Path] = None
         if artifact is not None:
             self.artifact = artifact
-        elif artifact_dir is not None and Path(artifact_dir).exists():
-            self.artifact = JpKieArtifact.load(artifact_dir, verify_checksum=True)
+            target_dir = Path(artifact_dir) if artifact_dir else None
+        elif artifact_dir is not None:
+            target_dir = Path(artifact_dir)
+            if target_dir.exists():
+                try:
+                    self.artifact = JpKieArtifact.load(target_dir, verify_checksum=True)
+                except Exception as ex:
+                    logger.error("Failed to load artifact from %s: %s", target_dir, ex)
+                    self.artifact = JpKieArtifact()
+                    self.is_corrupt = True
+                    self.corruption_error = str(ex)
+            else:
+                self.artifact = JpKieArtifact()
+                self.is_corrupt = True
+                self.corruption_error = f"Artifact directory not found: {target_dir}"
         else:
-            self.artifact = JpKieArtifact()
+            # Try default artifact path
+            default_dir = Path(__file__).resolve().parent.parent.parent / "artifacts" / "jp-kie-v1"
+            if default_dir.exists() and (default_dir / "artifact_manifest.json").exists():
+                target_dir = default_dir
+                try:
+                    self.artifact = JpKieArtifact.load(default_dir, verify_checksum=True)
+                except Exception as ex:
+                    logger.error("Failed to load default artifact from %s: %s", default_dir, ex)
+                    self.artifact = JpKieArtifact()
+                    self.is_corrupt = True
+                    self.corruption_error = str(ex)
+            else:
+                self.artifact = JpKieArtifact()
 
         # Initialize ranker for each core field
         self.rankers: Dict[str, JpFieldRanker] = {}
         for field in CORE_FIELDS:
             model_path = None
-            if artifact_dir:
-                m_file = Path(artifact_dir) / f"model_{field}.cbm"
+            if target_dir and not self.is_corrupt:
+                m_file = target_dir / f"model_{field}.cbm"
                 if m_file.exists():
                     model_path = m_file
 
@@ -67,14 +98,116 @@ class JpReceiptExtractor:
                 calibrator_params=calib,
             )
 
+    @property
+    def is_ready(self) -> bool:
+        """Check if extractor is ready (unweighted allowed if configured or models loaded without corruption)."""
+        if self.is_corrupt:
+            return False
+        has_models = all(r.model is not None for r in self.rankers.values())
+        return has_models or self.allow_unweighted
+
+
     def extract(self, ocr_doc: OcrDocument) -> Dict[str, Any]:
         """
         Extract structured fields, geometry, confidence, and provenance from an OCR document.
         """
+        # 1. Check model readiness: corrupted or uninitialized models must fail explicitly
+        if not self.is_ready:
+            return {
+                "schemaVersion": "2.0",
+                "profile": self.artifact.profile,
+                "extractionStatus": "FAILED",
+                "modelVersion": None,
+                "fields": {},
+                "regions": [],
+                "pages": [{"pageNumber": 1, "width": ocr_doc.width, "height": ocr_doc.height}],
+                "warnings": ["JP KIE model weights not loaded or corrupted."],
+                "rawText": ocr_doc.raw_text,
+                "capabilities": {
+                    "supportedMimeTypes": ["image/jpeg", "image/png"],
+                    "maxPages": 1,
+                    "supportedFields": list(CORE_FIELDS) + ["currency"],
+                    "allowsExternalAiFallback": False,
+                },
+            }
+
+        # 2. Check OCR failure or empty detection
+        if not ocr_doc.polygons or not (ocr_doc.raw_text or "").strip():
+            return {
+                "schemaVersion": "2.0",
+                "profile": self.artifact.profile,
+                "extractionStatus": "FAILED",
+                "modelVersion": None,
+                "fields": {},
+                "regions": [],
+                "pages": [{"pageNumber": 1, "width": ocr_doc.width, "height": ocr_doc.height}],
+                "warnings": ["OCR detected no text lines in this image."],
+                "rawText": "",
+                "capabilities": {
+                    "supportedMimeTypes": ["image/jpeg", "image/png"],
+                    "maxPages": 1,
+                    "supportedFields": list(CORE_FIELDS) + ["currency"],
+                    "allowsExternalAiFallback": False,
+                },
+            }
+
+        # 3. Unsupported locale detection (Vietnamese or foreign English receipts without Japanese text)
+        raw_text = ocr_doc.raw_text or ""
+        vi_keywords = ["hóa đơn", "hoa don", "tổng tiền", "tong tien", "ngày", "ngay", "cà phê", "ca phe", "thành tiền", "thanh tien"]
+        vi_chars_re = re.compile(r"[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]", re.IGNORECASE)
+        jp_chars_re = re.compile(r"[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]")
+        has_jp = bool(jp_chars_re.search(raw_text)) or any(s in raw_text for s in ("¥", "￥", "円"))
+
+        # Vietnamese check
+        if vi_chars_re.search(raw_text) or any(kw in raw_text.lower() for kw in vi_keywords):
+            return {
+                "schemaVersion": "2.0",
+                "profile": self.artifact.profile,
+                "extractionStatus": "UNSUPPORTED_LOCALE",
+                "modelVersion": None,
+                "fields": {},
+                "regions": [],
+                "pages": [{"pageNumber": 1, "width": ocr_doc.width, "height": ocr_doc.height}],
+                "warnings": [
+                    "UNSUPPORTED_LOCALE: Vietnamese receipt detected. jp-receipt-v1 only supports Japan receipts."
+                ],
+                "rawText": raw_text,
+                "capabilities": {
+                    "supportedMimeTypes": ["image/jpeg", "image/png"],
+                    "maxPages": 1,
+                    "supportedFields": list(CORE_FIELDS) + ["currency"],
+                    "allowsExternalAiFallback": False,
+                },
+            }
+
+        # Pure English/foreign check (no Japanese kana/kanji and has foreign currency or English receipt indicators)
+        en_indicators = ["invoice", "walmart", "target", "subtotal", "total $", "cash tender", "change due", "sales tax"]
+        has_en = any(ind in raw_text.lower() for ind in en_indicators) or bool(re.search(r"(\$|USD|EUR|€)", raw_text))
+        if not has_jp and has_en:
+            return {
+                "schemaVersion": "2.0",
+                "profile": self.artifact.profile,
+                "extractionStatus": "UNSUPPORTED_LOCALE",
+                "modelVersion": None,
+                "fields": {},
+                "regions": [],
+                "pages": [{"pageNumber": 1, "width": ocr_doc.width, "height": ocr_doc.height}],
+                "warnings": [
+                    "UNSUPPORTED_LOCALE: English/foreign receipt detected. jp-receipt-v1 only supports Japan receipts."
+                ],
+                "rawText": raw_text,
+                "capabilities": {
+                    "supportedMimeTypes": ["image/jpeg", "image/png"],
+                    "maxPages": 1,
+                    "supportedFields": list(CORE_FIELDS) + ["currency"],
+                    "allowsExternalAiFallback": False,
+                },
+            }
+
         fields: Dict[str, Any] = {}
         warnings: List[str] = []
 
-        # 1. Extract core fields via candidate generation + ranker scoring
+        # 4. Extract core fields via candidate generation + ranker scoring
         for field in CORE_FIELDS:
             candidates = generate_candidates(ocr_doc, field=field, max_candidates=30)
             feat_rows, _ = extract_candidate_dataset_rows(ocr_doc, candidates)
@@ -98,7 +231,7 @@ class JpReceiptExtractor:
                     "regionIds": list(best_cand.polygon_ids),
                 }
 
-        # 2. Extract currency and verify currency provenance
+        # 5. Extract currency and verify currency provenance
         currency_val = "JPY"
         currency_source = "profile_default"
         currency_region_ids: List[str] = []
@@ -129,7 +262,7 @@ class JpReceiptExtractor:
             "regionIds": currency_region_ids,
         }
 
-        # 3. Determine extractionStatus
+        # 6. Determine extractionStatus
         has_all_core = all(
             fields.get(f) and fields[f].get("value")
             for f in CORE_FIELDS
@@ -142,7 +275,7 @@ class JpReceiptExtractor:
         else:
             status = "NEEDS_REVIEW"
 
-        # 4. Map regions for Schema v2
+        # 7. Map regions for Schema v2
         regions = [
             {
                 "id": p.polygon_id,
@@ -176,3 +309,4 @@ class JpReceiptExtractor:
                 "allowsExternalAiFallback": False,
             },
         }
+
