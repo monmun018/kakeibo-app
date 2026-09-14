@@ -412,16 +412,53 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         </div>
       )}
 
-      {draft.validationWarnings && draft.validationWarnings.length > 0 && (
-        <div className="p-3 rounded-lg bg-[var(--color-surface-subtle)] border border-[var(--color-border-subtle)] text-xs text-[var(--color-text-muted)] space-y-1">
-          <span className="font-semibold text-[var(--color-text-secondary)]">Lưu ý kiểm tra:</span>
-          <ul className="list-disc list-inside space-y-0.5">
-            {draft.validationWarnings.map((w, i) => (
-              <li key={i}>{w}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {draft.validationWarnings && draft.validationWarnings.length > 0 && (() => {
+        // Categorize warnings into known codes and remainder
+        const hasUnsupportedLocale = draft.validationWarnings.includes("UNSUPPORTED_LOCALE");
+        const hasNeedsReview = draft.validationWarnings.includes("NEEDS_REVIEW");
+        const hasMultiPage = draft.validationWarnings.some((w) =>
+          w === "MULTI_PAGE_UNSUPPORTED" || w.includes("MULTI_PAGE_UNSUPPORTED"),
+        );
+        const knownCodes = new Set(["UNSUPPORTED_LOCALE", "NEEDS_REVIEW", "MULTI_PAGE_UNSUPPORTED"]);
+        const remainingWarnings = draft.validationWarnings.filter(
+          (w) => !knownCodes.has(w) && !w.includes("MULTI_PAGE_UNSUPPORTED"),
+        );
+        return (
+          <div className="space-y-2">
+            {/* UNSUPPORTED_LOCALE: distinct amber banner — no retry button */}
+            {hasUnsupportedLocale && (
+              <div className="p-3 rounded-lg bg-amber-100 border border-amber-200 text-xs text-amber-800">
+                <span className="font-semibold">
+                  This receipt is not in a supported format (Japanese only). Please enter the details manually.
+                </span>
+              </div>
+            )}
+            {/* NEEDS_REVIEW: amber notice */}
+            {hasNeedsReview && (
+              <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800">
+                Low confidence extraction — please verify all fields before confirming.
+              </div>
+            )}
+            {/* MULTI_PAGE_UNSUPPORTED: muted notice */}
+            {hasMultiPage && (
+              <div className="p-3 rounded-lg bg-[var(--color-surface-subtle)] border border-[var(--color-border-subtle)] text-xs text-[var(--color-text-muted)]">
+                Multi-page receipts are not supported (page 1 only was processed).
+              </div>
+            )}
+            {/* Remaining unrecognised warnings */}
+            {remainingWarnings.length > 0 && (
+              <div className="p-3 rounded-lg bg-[var(--color-surface-subtle)] border border-[var(--color-border-subtle)] text-xs text-[var(--color-text-muted)] space-y-1">
+                <span className="font-semibold text-[var(--color-text-secondary)]">Lưu ý kiểm tra:</span>
+                <ul className="list-disc list-inside space-y-0.5">
+                  {remainingWarnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {/* Merchant Name */}
@@ -498,6 +535,13 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             <option value="VND">VND (₫)</option>
             <option value="USD">USD ($)</option>
           </select>
+          {/* Currency provenance note: shown when JPY is set but no evidence item covers the currency field */}
+          {currency === "JPY" &&
+            !draft.evidence?.some((ev) => ev.fieldPath === "currency") && (
+              <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                Currency set to JPY by default — confirm if correct
+              </p>
+            )}
         </div>
 
         {/* Transaction Date */}

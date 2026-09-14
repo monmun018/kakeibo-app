@@ -97,6 +97,13 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
+  const [jpBannerDismissed, setJpBannerDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("kakeibo.receipt.jpCapabilityBannerDismissed") === "1";
+    } catch {
+      return false;
+    }
+  });
   const requestGenRef = useRef(0);
 
   const loadData = useCallback(
@@ -397,6 +404,15 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     [notification, loadData, activeTab],
   );
 
+  const handleDismissJpBanner = useCallback(() => {
+    try {
+      localStorage.setItem("kakeibo.receipt.jpCapabilityBannerDismissed", "1");
+    } catch {
+      // localStorage unavailable; dismiss only for this session
+    }
+    setJpBannerDismissed(true);
+  }, []);
+
   useEffect(() => {
     if (initialReceipts) return;
     const hasProcessing = receipts.some(
@@ -470,7 +486,22 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
           </div>
         </div>
 
-        {/* Sticky upload queue section */}
+        {/* JP capability scope banner — non-sticky, dismissible, persisted in localStorage */}
+        {!jpBannerDismissed && (
+          <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 text-xs text-[var(--color-text-secondary)]">
+            <span>{t("receiptOcr.capabilities.jpOnlyBanner")}</span>
+            <button
+              type="button"
+              aria-label={t("receiptOcr.capabilities.dismissBanner")}
+              onClick={handleDismissJpBanner}
+              className="shrink-0 text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {/* Upload queue section */}
         <UploadStagingQueue
           onUploadStart={handleUploadStart}
           onCancelUpload={uploadSession.cancelUpload}

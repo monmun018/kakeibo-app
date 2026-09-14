@@ -557,6 +557,16 @@ export const translations: Record<Locale, Record<string, any>> = {
           retryReceipt: "Failed to retry receipt.",
         },
       },
+      capabilities: {
+        jpOnlyBanner: "Supported: Japanese receipts. Vietnamese / English receipts not yet supported.",
+        dismissBanner: "Dismiss",
+      },
+      warnings: {
+        UNSUPPORTED_LOCALE: "Unsupported receipt format. Please enter details manually.",
+        NEEDS_REVIEW: "Low confidence extraction — please verify all fields.",
+        MULTI_PAGE_UNSUPPORTED: "Multi-page receipts not supported — page 1 only was processed.",
+        currencyDefaulted: "JPY set as default — confirm currency if needed.",
+      },
       status: {
         processingStage: {
           QUEUED: "Queued",
@@ -1988,6 +1998,16 @@ export const translations: Record<Locale, Record<string, any>> = {
           retryReceipt: "レシートの再試行に失敗しました。",
         },
       },
+      capabilities: {
+        jpOnlyBanner: "対応: 日本語レシート。ベトナム語 / 英語レシートは未対応です。",
+        dismissBanner: "閉じる",
+      },
+      warnings: {
+        UNSUPPORTED_LOCALE: "未対応のレシート形式です。手動で入力してください。",
+        NEEDS_REVIEW: "信頼度が低い抽出です — すべての項目を確認してください。",
+        MULTI_PAGE_UNSUPPORTED: "複数ページのレシートには対応していません — 1ページ目のみ処理されました。",
+        currencyDefaulted: "JPYがデフォルト設定されています — 必要に応じて通貨を確認してください。",
+      },
       status: {
         processingStage: {
           QUEUED: "キュー待ち",
@@ -3403,6 +3423,16 @@ export const translations: Record<Locale, Record<string, any>> = {
           confirmDraft: "Không xác nhận được bản nháp.",
           retryReceipt: "Không thử lại được hóa đơn.",
         },
+      },
+      capabilities: {
+        jpOnlyBanner: "Hỗ trợ: Hóa đơn tiếng Nhật. Hóa đơn VN/EN chưa được hỗ trợ.",
+        dismissBanner: "Đóng",
+      },
+      warnings: {
+        UNSUPPORTED_LOCALE: "Định dạng hóa đơn chưa được hỗ trợ. Vui lòng nhập tay.",
+        NEEDS_REVIEW: "Trích xuất độ tin cậy thấp — vui lòng xác nhận tất cả các trường.",
+        MULTI_PAGE_UNSUPPORTED: "Hóa đơn nhiều trang chưa được hỗ trợ — chỉ trang 1 được xử lý.",
+        currencyDefaulted: "JPY được đặt mặc định — vui lòng xác nhận nếu cần.",
       },
       status: {
         processingStage: {
