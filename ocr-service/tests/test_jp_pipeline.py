@@ -23,6 +23,17 @@ def create_mock_image_base64() -> str:
     return base64.b64encode(buf.getvalue()).decode("utf-8")
 
 
+@pytest.fixture(autouse=True)
+def restore_pipeline_state():
+    """Prevent test state pollution by restoring DocumentPipeline internal state after each test."""
+    pipeline = get_document_pipeline()
+    orig_ppocr_engine = getattr(pipeline._ppocr, "_engine", None)
+    orig_jp_extractor = pipeline._jp_extractor
+    yield
+    pipeline._ppocr._engine = orig_ppocr_engine
+    pipeline._jp_extractor = orig_jp_extractor
+
+
 def test_jp_pipeline_successful_extraction_v2():
     """Valid Japanese receipt with profile='jp-receipt-v1' produces validated Schema v2 response."""
     pipeline = get_document_pipeline()
@@ -150,27 +161,22 @@ def test_jp_pipeline_unsupported_locale_english():
 def test_jp_pipeline_model_missing_or_corrupted_fails_gracefully():
     """Uninitialized or corrupted model returns FAILED and NEVER returns OK with empty fields."""
     pipeline = get_document_pipeline()
-    original_extractor = pipeline._jp_extractor
-    try:
-        # Simulate broken extractor
-        broken_extractor = MagicMock()
-        broken_extractor.is_ready = False
-        pipeline._jp_extractor = broken_extractor
+    broken_extractor = MagicMock()
+    broken_extractor.is_ready = False
+    pipeline._jp_extractor = broken_extractor
 
-        req_payload = {
-            "imageBase64": create_mock_image_base64(),
-            "profile": "jp-receipt-v1",
-        }
-        response = client.post("/process", json=req_payload)
-        assert response.status_code == 200
-        data = response.json()
+    req_payload = {
+        "imageBase64": create_mock_image_base64(),
+        "profile": "jp-receipt-v1",
+    }
+    response = client.post("/process", json=req_payload)
+    assert response.status_code == 200
+    data = response.json()
 
-        assert data["schemaVersion"] == "2.0"
-        assert data["extractionStatus"] == "FAILED"
-        assert data["modelVersion"] is None
-        assert data["fields"] == {}
-    finally:
-        pipeline._jp_extractor = original_extractor
+    assert data["schemaVersion"] == "2.0"
+    assert data["extractionStatus"] == "FAILED"
+    assert data["modelVersion"] is None
+    assert data["fields"] == {}
 
 
 def test_jp_pipeline_ocr_failure_fails_gracefully():
@@ -194,9 +200,51 @@ def test_jp_pipeline_ocr_failure_fails_gracefully():
     assert any("OCR engine failed" in w for w in data["warnings"])
 
 
+def test_jp_pipeline_low_confidence_abstains_and_yields_needs_review():
+    """When candidates have low confidence or text is degraded, returns NEEDS_REVIEW with null values and no remote call."""
+    pipeline = get_document_pipeline()
+    mock_engine = MagicMock()
+    # Degraded Japanese text with no recognizable total or date
+    mock_engine.ocr.return_value = [
+        [
+            [[[10, 10], [200, 10], [200, 40], [10, 40]], ("レシート (不明瞭)", 0.35)],
+            [[[10, 50], [200, 50], [200, 80], [10, 80]], ("*** 店舗 ***", 0.40)],
+        ]
+    ]
+    pipeline._ppocr._engine = mock_engine
+
+    with patch.object(pipeline._gemini, "extract") as mock_gemini:
+        req_payload = {
+            "imageBase64": create_mock_image_base64(),
+            "profile": "jp-receipt-v1",
+            "pageNumber": 1,
+        }
+        response = client.post("/process", json=req_payload)
+        assert response.status_code == 200
+        data = response.json()
+
+        assert data["schemaVersion"] == "2.0"
+        assert data["extractionStatus"] == "NEEDS_REVIEW"
+        assert data["modelVersion"] is not None
+        assert "fields" in data
+        assert data["fields"]["totalAmount"]["value"] is None
+        assert data["fields"]["transactionDate"]["value"] is None
+        mock_gemini.assert_not_called()
+
+
 def test_jp_pipeline_never_calls_remote_gemini_even_if_requested():
     """Even if engine='gemini' is passed, profile='jp-receipt-v1' routes strictly through local PP-OCR."""
     pipeline = get_document_pipeline()
+    mock_engine = MagicMock()
+    mock_engine.ocr.return_value = [
+        [
+            [[[10, 10], [200, 10], [200, 40], [10, 40]], ("ローソン 目黒店", 0.98)],
+            [[[10, 50], [200, 50], [200, 80], [10, 80]], ("2023年11月20日", 0.95)],
+            [[[10, 90], [200, 90], [200, 120], [10, 120]], ("合計 ¥850", 0.99)],
+        ]
+    ]
+    pipeline._ppocr._engine = mock_engine
+
     with patch.object(pipeline._gemini, "extract") as mock_gemini:
         req_payload = {
             "imageBase64": create_mock_image_base64(),
@@ -208,11 +256,22 @@ def test_jp_pipeline_never_calls_remote_gemini_even_if_requested():
         data = response.json()
 
         assert data["schemaVersion"] == "2.0"
+        assert data["extractionStatus"] in ("OK", "NEEDS_REVIEW")
+        assert data["fields"]["totalAmount"]["value"] == "850"
         mock_gemini.assert_not_called()
 
 
 def test_jp_pipeline_legacy_mode_compatibility():
     """When profile is omitted, pipeline returns legacy Schema v1 ProcessResponse."""
+    pipeline = get_document_pipeline()
+    mock_engine = MagicMock()
+    mock_engine.ocr.return_value = [
+        [
+            [[[10, 10], [200, 10], [200, 40], [10, 40]], ("STORE", 0.98)],
+        ]
+    ]
+    pipeline._ppocr._engine = mock_engine
+
     req_payload = {
         "imageBase64": create_mock_image_base64(),
         "engine": "ppocr",
@@ -228,11 +287,12 @@ def test_jp_pipeline_legacy_mode_compatibility():
 
 def test_health_readiness_reports_jp_model_status():
     """Health check reports UP, engine READY, and jpKieModel status."""
-    response = client.get("/health")
-    assert response.status_code == 200
-    data = response.json()
+    with patch("app.main._startup_error", None):
+        response = client.get("/health")
+        assert response.status_code == 200
+        data = response.json()
 
-    assert data["status"] == "UP"
-    assert data["engine"] == "READY"
-    assert "jpKieModel" in data
-    assert "jpKieModelVersion" in data
+        assert data["status"] == "UP"
+        assert data["engine"] == "READY"
+        assert "jpKieModel" in data
+        assert "jpKieModelVersion" in data

@@ -182,7 +182,7 @@ class JpReceiptExtractor:
 
         # Pure English/foreign check (no Japanese kana/kanji and has foreign currency or English receipt indicators)
         en_indicators = ["invoice", "walmart", "target", "subtotal", "total $", "cash tender", "change due", "sales tax"]
-        has_en = any(ind in raw_text.lower() for ind in en_indicators) or bool(re.search(r"(\$|USD|EUR|€)", raw_text))
+        has_en = any(ind in raw_text.lower() for ind in en_indicators) or bool(re.search(r"(\$|\bUSD\b|\bEUR\b|€)", raw_text, re.IGNORECASE))
         if not has_jp and has_en:
             return {
                 "schemaVersion": "2.0",
@@ -243,7 +243,7 @@ class JpReceiptExtractor:
         for p in ocr_doc.polygons:
             text = p.text or ""
             # Check foreign currency conflicts
-            if re.search(r"(\$|USD|EUR|€|VND|₫|AUD)", text, re.IGNORECASE):
+            if re.search(r"(\$|\bUSD\b|\bEUR\b|€|\bVND\b|₫|\bAUD\b)", text, re.IGNORECASE):
                 foreign_currency_detected = True
                 foreign_currency_name = text.strip()
                 break

@@ -58,14 +58,13 @@ class DocumentPipeline:
     def _init_jp_extractor(self) -> None:
         """Initialize Japanese KIE extractor with locked artifact bundle."""
         try:
-            if self._artifact_dir and self._artifact_dir.exists():
-                self._jp_extractor = JpReceiptExtractor(artifact_dir=self._artifact_dir)
+            self._jp_extractor = JpReceiptExtractor(artifact_dir=self._artifact_dir)
+            if self._jp_extractor.is_ready:
                 logger.info("Initialized JpReceiptExtractor from %s", self._artifact_dir)
             else:
-                self._jp_extractor = JpReceiptExtractor()
-                logger.warning("Artifact dir %s not found; initialized unweighted JpReceiptExtractor", self._artifact_dir)
+                logger.warning("JpReceiptExtractor initialized from %s but is not ready", self._artifact_dir)
         except Exception as ex:
-            logger.error("Failed to load JpReceiptExtractor: %s", ex)
+            logger.error("Failed to load JpReceiptExtractor from %s: %s", self._artifact_dir, ex)
             self._jp_extractor = None
 
     def select_adapter(self, engine_name: Optional[str]) -> BaseDocumentAdapter:
