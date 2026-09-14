@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import React from "react";
+import { I18nProvider } from "../components/i18n-provider";
 import { ReceiptReviewForm } from "../features/receipts/components/ReceiptReviewForm";
 import type { ReceiptDraft } from "../features/receipts/model";
 
@@ -177,5 +178,58 @@ describe("ReceiptReviewForm — JP warning banner rendering", () => {
     expect(
       screen.queryByText(/currency set to jpy by default/i),
     ).not.toBeInTheDocument();
+  });
+
+  it("renders localized Vietnamese warning when lang is vi", () => {
+    localStorage.setItem("lang", "vi");
+    const draft: ReceiptDraft = {
+      ...baseDraft,
+      validationWarnings: ["UNSUPPORTED_LOCALE", "NEEDS_REVIEW"],
+    };
+
+    render(
+      <I18nProvider>
+        <ReceiptReviewForm
+          draft={draft}
+          accounts={mockAccounts}
+          categories={mockCategories}
+          onSaveDraft={vi.fn().mockResolvedValue({ version: 1 })}
+          onConfirm={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(
+      screen.getByText(/chỉ hỗ trợ tiếng nhật/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/trích xuất độ tin cậy thấp/i),
+    ).toBeInTheDocument();
+    localStorage.removeItem("lang");
+  });
+
+  it("renders localized Japanese warning when lang is ja", () => {
+    localStorage.setItem("lang", "ja");
+    const draft: ReceiptDraft = {
+      ...baseDraft,
+      validationWarnings: ["UNSUPPORTED_LOCALE"],
+    };
+
+    render(
+      <I18nProvider>
+        <ReceiptReviewForm
+          draft={draft}
+          accounts={mockAccounts}
+          categories={mockCategories}
+          onSaveDraft={vi.fn().mockResolvedValue({ version: 1 })}
+          onConfirm={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(
+      screen.getByText(/日本語のみ対応/i),
+    ).toBeInTheDocument();
+    localStorage.removeItem("lang");
   });
 });

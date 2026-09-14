@@ -558,14 +558,14 @@ export const translations: Record<Locale, Record<string, any>> = {
         },
       },
       capabilities: {
-        jpOnlyBanner: "Supported: Japanese receipts. Vietnamese / English receipts not yet supported.",
+        jpOnlyBanner: "Supported: Japanese receipts (jp-receipt-v1). Vietnamese / English receipts not yet supported.",
         dismissBanner: "Dismiss",
       },
       warnings: {
-        UNSUPPORTED_LOCALE: "Unsupported receipt format. Please enter details manually.",
-        NEEDS_REVIEW: "Low confidence extraction — please verify all fields.",
-        MULTI_PAGE_UNSUPPORTED: "Multi-page receipts not supported — page 1 only was processed.",
-        currencyDefaulted: "JPY set as default — confirm currency if needed.",
+        UNSUPPORTED_LOCALE: "This receipt is not in a supported format (Japanese only). Please enter the details manually.",
+        NEEDS_REVIEW: "Low confidence extraction — please verify all fields before confirming.",
+        MULTI_PAGE_UNSUPPORTED: "Multi-page receipts are not supported (page 1 only was processed).",
+        currencyDefaulted: "Currency set to JPY by default — confirm if correct",
       },
       status: {
         processingStage: {
@@ -1999,14 +1999,14 @@ export const translations: Record<Locale, Record<string, any>> = {
         },
       },
       capabilities: {
-        jpOnlyBanner: "対応: 日本語レシート。ベトナム語 / 英語レシートは未対応です。",
+        jpOnlyBanner: "対応: 日本語レシート（jp-receipt-v1）。ベトナム語 / 英語レシートは未対応です。",
         dismissBanner: "閉じる",
       },
       warnings: {
-        UNSUPPORTED_LOCALE: "未対応のレシート形式です。手動で入力してください。",
-        NEEDS_REVIEW: "信頼度が低い抽出です — すべての項目を確認してください。",
-        MULTI_PAGE_UNSUPPORTED: "複数ページのレシートには対応していません — 1ページ目のみ処理されました。",
-        currencyDefaulted: "JPYがデフォルト設定されています — 必要に応じて通貨を確認してください。",
+        UNSUPPORTED_LOCALE: "未対応のレシート形式です（日本語のみ対応）。手動で入力してください。",
+        NEEDS_REVIEW: "信頼度が低い抽出です — 確定前にすべての項目を確認してください。",
+        MULTI_PAGE_UNSUPPORTED: "複数ページのレシートには対応していません（1ページ目のみ処理されました）。",
+        currencyDefaulted: "通貨はデフォルトでJPYに設定されています — 正しいか確認してください",
       },
       status: {
         processingStage: {
@@ -3425,14 +3425,14 @@ export const translations: Record<Locale, Record<string, any>> = {
         },
       },
       capabilities: {
-        jpOnlyBanner: "Hỗ trợ: Hóa đơn tiếng Nhật. Hóa đơn VN/EN chưa được hỗ trợ.",
+        jpOnlyBanner: "Hỗ trợ: Hóa đơn tiếng Nhật (jp-receipt-v1). Hóa đơn VN/EN chưa được hỗ trợ.",
         dismissBanner: "Đóng",
       },
       warnings: {
-        UNSUPPORTED_LOCALE: "Định dạng hóa đơn chưa được hỗ trợ. Vui lòng nhập tay.",
-        NEEDS_REVIEW: "Trích xuất độ tin cậy thấp — vui lòng xác nhận tất cả các trường.",
-        MULTI_PAGE_UNSUPPORTED: "Hóa đơn nhiều trang chưa được hỗ trợ — chỉ trang 1 được xử lý.",
-        currencyDefaulted: "JPY được đặt mặc định — vui lòng xác nhận nếu cần.",
+        UNSUPPORTED_LOCALE: "Hóa đơn không thuộc định dạng được hỗ trợ (chỉ hỗ trợ tiếng Nhật). Vui lòng nhập thông tin thủ công.",
+        NEEDS_REVIEW: "Trích xuất độ tin cậy thấp — vui lòng kiểm tra lại tất cả các trường trước khi xác nhận.",
+        MULTI_PAGE_UNSUPPORTED: "Hóa đơn nhiều trang chưa được hỗ trợ (chỉ xử lý trang 1).",
+        currencyDefaulted: "Tiền tệ được đặt mặc định là JPY — vui lòng xác nhận lại nếu cần",
       },
       status: {
         processingStage: {

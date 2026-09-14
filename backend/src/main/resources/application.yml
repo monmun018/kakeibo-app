@@ -141,6 +141,10 @@ receipt:
     lambda-s3-bucket: ${RECEIPT_OCR_LAMBDA_S3_BUCKET:}
     lambda-s3-region: ${RECEIPT_OCR_LAMBDA_S3_REGION:}
     lambda-s3-prefix: ${RECEIPT_OCR_LAMBDA_S3_PREFIX:receipt-ocr/lambda-staging}
+    processing-mode: ${RECEIPT_OCR_PROCESSING_MODE:legacy}
+    profile: ${RECEIPT_OCR_PROFILE:jp-receipt-v1}
+    local-process-url: ${RECEIPT_OCR_LOCAL_PROCESS_URL:}
+    local-process-timeout-seconds: ${RECEIPT_OCR_LOCAL_PROCESS_TIMEOUT_SECONDS:45}
 
 management:
   endpoints:

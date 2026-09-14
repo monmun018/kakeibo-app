@@ -3,6 +3,28 @@
 import React, { useState, useEffect, useRef, useImperativeHandle, forwardRef, useCallback } from "react";
 import type { ReceiptDraft, ReceiptSnapshot, ReceiptDraftItem } from "../model";
 import { useReceiptAutosave, AutosaveStatus } from "../hooks/useReceiptAutosave";
+import { useI18n } from "../../../components/i18n-provider";
+import { translations } from "../../../i18n/translations";
+
+function useSafeI18n() {
+  try {
+    return useI18n();
+  } catch {
+    return {
+      lang: "en" as const,
+      t: (key: string) => {
+        const parts = key.split(".");
+        let curr: any = translations.en;
+        for (const p of parts) {
+          curr = curr?.[p];
+        }
+        return typeof curr === "string" ? curr : key;
+      },
+      setLang: () => {},
+      locales: ["vi", "en", "ja"],
+    };
+  }
+}
 
 export interface AccountOption {
   id: string;
@@ -47,6 +69,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
     },
     ref,
   ) {
+    const { t } = useSafeI18n();
     const [merchantName, setMerchantName] = useState(draft.merchantName || "");
     const [transactionDate, setTransactionDate] = useState(draft.transactionDate || "");
     const [currency, setCurrency] = useState(draft.currency || "");
@@ -429,20 +452,20 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             {hasUnsupportedLocale && (
               <div className="p-3 rounded-lg bg-amber-100 border border-amber-200 text-xs text-amber-800">
                 <span className="font-semibold">
-                  This receipt is not in a supported format (Japanese only). Please enter the details manually.
+                  {t("receiptOcr.warnings.UNSUPPORTED_LOCALE")}
                 </span>
               </div>
             )}
             {/* NEEDS_REVIEW: amber notice */}
             {hasNeedsReview && (
               <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800">
-                Low confidence extraction — please verify all fields before confirming.
+                {t("receiptOcr.warnings.NEEDS_REVIEW")}
               </div>
             )}
             {/* MULTI_PAGE_UNSUPPORTED: muted notice */}
             {hasMultiPage && (
               <div className="p-3 rounded-lg bg-[var(--color-surface-subtle)] border border-[var(--color-border-subtle)] text-xs text-[var(--color-text-muted)]">
-                Multi-page receipts are not supported (page 1 only was processed).
+                {t("receiptOcr.warnings.MULTI_PAGE_UNSUPPORTED")}
               </div>
             )}
             {/* Remaining unrecognised warnings */}
@@ -539,7 +562,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           {currency === "JPY" &&
             !draft.evidence?.some((ev) => ev.fieldPath === "currency") && (
               <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                Currency set to JPY by default — confirm if correct
+                {t("receiptOcr.warnings.currencyDefaulted")}
               </p>
             )}
         </div>
