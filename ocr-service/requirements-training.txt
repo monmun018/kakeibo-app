@@ -1,0 +1,8 @@
+# Training and dataset preparation dependencies for JP KIE
+-r requirements.txt
+catboost>=1.2.10
+scikit-learn>=1.4.0
+datasets>=2.18.0
+huggingface-hub>=0.20.0
+numpy>=1.26.0
+pandas>=2.2.0

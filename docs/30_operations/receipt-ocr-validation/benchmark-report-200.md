@@ -47,7 +47,7 @@
 
 ## 5. Cách tái lập (Reproducibility)
 
-1. Tải 200 mẫu hóa đơn từ Hugging Face:
+1. Tải 200 mẫu hóa đơn từ Hugging Face (dùng cho benchmark thăm dò ban đầu):
    ```bash
    python3 scripts/download-jawildtext-benchmark.py --count 200 --output-dir ocr-service/data/benchmark_jawildtext_200
    ```
@@ -55,3 +55,11 @@
    ```bash
    python3 -m app.benchmark --dataset ocr-service/data/benchmark_jawildtext_200 --engine ppocr
    ```
+
+> [!IMPORTANT]
+> **Lưu ý giao thức huấn luyện (Training Protocol Notice):**
+> Bộ 200 mẫu tải từ `download-jawildtext-benchmark.py` là bộ benchmark thăm dò rút gọn (đã gán `currency: JPY` và bỏ polygon IDs). Bộ 200 mẫu này được ghi nhận vào Exposure Registry là tập "đã tiếp xúc".
+> Đối với quy trình chuẩn bị dữ liệu huấn luyện và chia split sạch bảo vệ rò rỉ dữ liệu (không chứa synthetic currency, giữ nguyên polygon IDs, loại trừ nhóm đã tiếp xúc khỏi blind test), sử dụng script quy chuẩn:
+> ```bash
+> python3 scripts/prepare-jawildtext-jp.py --output ocr-service/data/jp-receipt
+> ```

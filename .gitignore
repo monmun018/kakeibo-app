@@ -40,7 +40,11 @@ __pycache__/
 .venv/
 venv/
 *.egg-info/
-ocr-service/data/
+ocr-service/data/*
+!ocr-service/data/.gitkeep
+ocr-service/artifacts/
+*.catboost
+catboost_info/
 
 # Logs
 *.log

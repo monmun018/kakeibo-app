@@ -1,3 +1,14 @@
+"""
+Exploratory benchmark download script for 200 Japanese receipts from JaWildText.
+
+WARNING / PROTOCOL NOTICE:
+This script was used for the initial 200-sample exploratory benchmark. It simplifies
+records by hardcoding `currency: "JPY"` and dropping polygon IDs and detailed line items.
+DO NOT use the output of this script for supervised KIE training!
+For canonical dataset preparation, full structure preservation, and clean group-disjoint
+split protocols, use `scripts/prepare-jawildtext-jp.py`.
+"""
+
 import concurrent.futures
 import json
 import os
