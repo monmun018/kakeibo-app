@@ -54,33 +54,93 @@ class PlattCalibrator:
         )
 
     @classmethod
-    def fit(cls, scores: Sequence[float], labels: Sequence[int], max_iter: int = 100) -> PlattCalibrator:
+    def fit(
+        cls,
+        scores: Sequence[float],
+        labels: Sequence[int],
+        l2_reg: float = 1e-3,
+        max_iter: int = 150,
+    ) -> PlattCalibrator:
         """
-        Fit scale and bias via simple gradient descent / logistic regression on binary targets.
+        Fit scale (A) and bias (B) via regularized logistic regression with Platt's target smoothing:
+        t_+ = (N_+ + 1) / (N_+ + 2)
+        t_- = 1 / (N_- + 2)
+
+        This prevents divergence and overfitting when classes are separable or class balance is extreme.
         """
         if len(scores) == 0 or len(labels) == 0 or len(scores) != len(labels):
             return cls(scale=1.0, bias=0.0)
 
-        # Initialize
+        num_pos = sum(1 for y in labels if y > 0)
+        num_neg = len(labels) - num_pos
+
+        t_pos = (num_pos + 1.0) / (num_pos + 2.0)
+        t_neg = 1.0 / (num_neg + 2.0)
+
+        targets = [t_pos if y > 0 else t_neg for y in labels]
+        n = float(len(scores))
+
+        # Try scipy optimizer first for fast, exact convergence
+        try:
+            from scipy.optimize import minimize
+            import numpy as np
+
+            s_arr = np.array(scores, dtype=np.float64)
+            t_arr = np.array(targets, dtype=np.float64)
+
+            def loss_and_grad(params: np.ndarray) -> Tuple[float, np.ndarray]:
+                scale_val, bias_val = params[0], params[1]
+                z = scale_val * s_arr + bias_val
+                # Stable log-loss calculation
+                # p = 1 / (1 + exp(-z))
+                # loss = - [ t * log(p) + (1 - t) * log(1 - p) ]
+                # log(p) = -log1p(exp(-z)) = z - softplus(z)
+                # log(1-p) = -softplus(z)
+                softplus_z = np.logaddexp(0.0, z)
+                loss_vec = -(t_arr * z - softplus_z)
+                total_loss = np.sum(loss_vec) + 0.5 * l2_reg * (scale_val ** 2)
+
+                # Gradient
+                p_arr = 1.0 / (1.0 + np.exp(-np.clip(z, -50.0, 50.0)))
+                diff = p_arr - t_arr
+                grad_scale = np.sum(diff * s_arr) + l2_reg * scale_val
+                grad_bias = np.sum(diff)
+                return float(total_loss), np.array([grad_scale, grad_bias], dtype=np.float64)
+
+            res = minimize(
+                loss_and_grad,
+                x0=np.array([1.0, 0.0], dtype=np.float64),
+                jac=True,
+                method="L-BFGS-B",
+                options={"maxiter": max_iter},
+            )
+            if res.success:
+                return cls(scale=float(res.x[0]), bias=float(res.x[1]))
+        except Exception:
+            pass
+
+        # Fallback to regularized gradient descent
         scale = 1.0
         bias = 0.0
         lr = 0.05
-        n = float(len(scores))
 
         for _ in range(max_iter):
             grad_scale = 0.0
             grad_bias = 0.0
-            for s, y in zip(scores, labels):
-                target = 1.0 if y > 0 else 0.0
+            for s, t in zip(scores, targets):
                 p = _sigmoid(scale * s + bias)
-                diff = p - target
+                diff = p - t
                 grad_scale += diff * s
                 grad_bias += diff
 
-            scale -= lr * (grad_scale / n)
-            bias -= lr * (grad_bias / n)
+            grad_scale = (grad_scale / n) + l2_reg * scale
+            grad_bias = grad_bias / n
+
+            scale -= lr * grad_scale
+            bias -= lr * grad_bias
 
         return cls(scale=scale, bias=bias)
+
 
 
 def tune_decision_threshold(

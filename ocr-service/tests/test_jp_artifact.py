@@ -5,25 +5,51 @@ from pathlib import Path
 import tempfile
 import pytest
 
+from catboost import CatBoostRanker, Pool
 from app.jp_kie.artifact import JpKieArtifact
+from app.jp_kie.contracts import FieldCandidate
+from app.jp_kie.ranker import JpFieldRanker
 
 
 def test_artifact_save_and_load_roundtrip():
-    """Artifact save and load round-trip preserves all configurations, checksums, and thresholds."""
+    """Artifact save and load round-trip preserves all configurations, checksums, and model predictions."""
     with tempfile.TemporaryDirectory() as tmpdir:
         art_dir = Path(tmpdir) / "test_artifact"
         art_dir.mkdir(parents=True, exist_ok=True)
 
-        # Create dummy model weights
-        (art_dir / "model_totalAmount.cbm").write_bytes(b"mock_total_weights_data")
+        # Train a real minimal CatBoost ranker to verify prediction preservation
+        pool = Pool(
+            data=[[0.1, 0.2], [0.3, 0.4], [0.5, 0.6], [0.7, 0.8]],
+            label=[1, 0, 1, 0],
+            group_id=[0, 0, 1, 1],
+        )
+        cat_model = CatBoostRanker(iterations=10, depth=2, loss_function="PairLogit", random_seed=42)
+        cat_model.fit(pool, verbose=False)
+        total_model_path = art_dir / "model_totalAmount.cbm"
+        cat_model.save_model(str(total_model_path))
+
+        # Dummy model weights for remaining fields
         (art_dir / "model_transactionDate.cbm").write_bytes(b"mock_date_weights_data")
         (art_dir / "model_merchantName.cbm").write_bytes(b"mock_merchant_weights_data")
+
+        # Generate predictions before save
+        test_cands = [
+            FieldCandidate(candidate_id="c1", field="totalAmount", raw_text="100", normalized_value="100"),
+            FieldCandidate(candidate_id="c2", field="totalAmount", raw_text="200", normalized_value="200"),
+        ]
+        test_feats = [{"f1": 0.25, "f2": 0.35}, {"f1": 0.65, "f2": 0.75}]
+        ranker_before = JpFieldRanker(
+            field="totalAmount",
+            model_path=total_model_path,
+            feature_names=["f1", "f2"],
+        )
+        scores_before = ranker_before.predict_candidates(test_cands, test_feats)
 
         artifact = JpKieArtifact(
             artifact_version="jp-kie-v1",
             profile="jp-receipt-v1",
             feature_schema_version="v1",
-            feature_names=["norm_ymin", "norm_xmin", "char_length", "ocr_confidence"],
+            feature_names=["f1", "f2"],
             candidate_version="v1",
             normalizer_version="v1",
             ocr_engine="ppocr",
@@ -42,7 +68,7 @@ def test_artifact_save_and_load_roundtrip():
         artifact.save(art_dir)
         assert (art_dir / "artifact_manifest.json").exists()
 
-        # Load back
+        # Load back and verify metadata + checksums
         loaded = JpKieArtifact.load(art_dir, verify_checksum=True)
         assert loaded.artifact_version == "jp-kie-v1"
         assert loaded.profile == "jp-receipt-v1"
@@ -50,6 +76,16 @@ def test_artifact_save_and_load_roundtrip():
         assert loaded.thresholds["totalAmount"] == 0.65
         assert loaded.ocr_engine == "ppocr"
         assert len(loaded.model_checksums) == 3
+
+        # Verify predictions after round-trip are numerically identical
+        ranker_after = JpFieldRanker(
+            field="totalAmount",
+            model_path=art_dir / "model_totalAmount.cbm",
+            feature_names=loaded.feature_names,
+        )
+        scores_after = ranker_after.predict_candidates(test_cands, test_feats)
+        assert scores_before == pytest.approx(scores_after, abs=1e-6)
+
 
 
 def test_artifact_checksum_verification_failure():

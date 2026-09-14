@@ -55,6 +55,45 @@ def _default_rule_score(cand: FieldCandidate, feat: Dict[str, float], field: str
     return score
 
 
+def select_baseline_candidate(
+    candidates: Sequence[FieldCandidate],
+    features: Sequence[Dict[str, float]],
+    field: str,
+) -> Tuple[FieldCandidate, float]:
+    """
+    Select best candidate using deterministic heuristic rule scoring.
+    Used as the baseline comparator for model evaluation.
+    """
+    if not candidates or not features:
+        null_cand = FieldCandidate(
+            candidate_id=f"cand_{field}_null",
+            field=field,
+            raw_text="",
+            normalized_value=None,
+            is_null=True,
+        )
+        return null_cand, 0.0
+
+    scores = [_default_rule_score(c, f, field) for c, f in zip(candidates, features)]
+    best_idx = max(range(len(scores)), key=lambda i: scores[i])
+    best_cand = candidates[best_idx]
+    best_score = scores[best_idx]
+
+    if best_cand.is_null or best_score <= 0.0:
+        null_cand = next((c for c in candidates if c.is_null), None)
+        if null_cand is None:
+            null_cand = FieldCandidate(
+                candidate_id=f"cand_{field}_null",
+                field=field,
+                raw_text="",
+                normalized_value=None,
+                is_null=True,
+            )
+        return null_cand, best_score
+
+    return best_cand, best_score
+
+
 class JpFieldRanker:
     """
     Per-field CatBoost candidate ranker and confidence estimator.

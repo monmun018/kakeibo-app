@@ -722,3 +722,29 @@ def ingest_jawildtext(
                             logger.warning("Could not save image %s: %s", img_file, e)
 
     return manifest, records
+
+
+def load_split_records(manifest_path: Path, split_name: str) -> List[ReceiptDataRecord]:
+    """Load ReceiptDataRecord items for a specific split from manifest parent directory."""
+    records: List[ReceiptDataRecord] = []
+    base_dir = manifest_path.parent
+    split_dir = base_dir / split_name
+
+    if split_dir.exists():
+        for jf in sorted(split_dir.glob("*.json")):
+            with open(jf, "r", encoding="utf-8") as f:
+                records.append(ReceiptDataRecord.from_dict(json.load(f)))
+        logger.info("Loaded %d records from split directory '%s'", len(records), split_dir)
+        return records
+
+    # Fallback: parse manifest records directly if embedded
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        manifest = json.load(f)
+
+    for item in manifest.get("records", []):
+        if item.get("split") == split_name:
+            records.append(ReceiptDataRecord.from_dict(item))
+
+    logger.info("Loaded %d records for split '%s' from manifest", len(records), split_name)
+    return records
+

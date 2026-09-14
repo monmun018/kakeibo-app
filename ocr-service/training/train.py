@@ -19,18 +19,22 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from catboost import CatBoostRanker, Pool
 
+from sklearn.model_selection import GroupKFold
+
 from app.jp_kie.artifact import JpKieArtifact
 from app.jp_kie.candidates import generate_candidates
 from app.jp_kie.contracts import FieldCandidate, OcrDocument
 from app.jp_kie.features import extract_candidate_dataset_rows, FEATURE_SCHEMA_VERSION
 from training.calibrate import PlattCalibrator, tune_decision_threshold
-from training.data import ReceiptDataRecord, to_unlabeled_ocr_input
+from training.data import ReceiptDataRecord, to_unlabeled_ocr_input, DEFAULT_JAWILDTEXT_REVISION, load_split_records
+from training.evaluate import evaluate_split
 from training.labels import align_labels, _extract_gt_field_info
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 CORE_FIELDS = ("totalAmount", "transactionDate", "merchantName")
+DEFAULT_OCR_MODEL_HASH = "ch_PP-OCRv6_server_infer"
 
 
 def get_current_git_commit() -> str:
@@ -52,30 +56,6 @@ def get_current_git_commit() -> str:
                 return content
         return "55198d1aeb26aa6e31bc49f1cb1d320d49dee64b"
 
-
-def load_split_records(manifest_path: Path, split_name: str) -> List[ReceiptDataRecord]:
-    """Load ReceiptDataRecord items for a specific split from manifest parent directory."""
-    records: List[ReceiptDataRecord] = []
-    base_dir = manifest_path.parent
-    split_dir = base_dir / split_name
-
-    if split_dir.exists():
-        for jf in sorted(split_dir.glob("*.json")):
-            with open(jf, "r", encoding="utf-8") as f:
-                records.append(ReceiptDataRecord.from_dict(json.load(f)))
-        logger.info("Loaded %d records from split directory '%s'", len(records), split_dir)
-        return records
-
-    # Fallback: parse manifest records directly if embedded
-    with open(manifest_path, "r", encoding="utf-8") as f:
-        manifest = json.load(f)
-
-    for item in manifest.get("records", []):
-        if item.get("split") == split_name:
-            records.append(ReceiptDataRecord.from_dict(item))
-
-    logger.info("Loaded %d records for split '%s' from manifest", len(records), split_name)
-    return records
 
 
 def build_ranking_dataset(
@@ -115,6 +95,74 @@ def build_ranking_dataset(
     return all_rows, all_labels, all_groups, feature_names
 
 
+def compute_oof_top1_predictions(
+    train_records: Sequence[ReceiptDataRecord],
+    field: str,
+    seed: int = 42,
+    n_splits: int = 5,
+    iterations: int = 200,
+    depth: int = 4,
+    learning_rate: float = 0.05,
+) -> Tuple[List[float], List[int]]:
+    """
+    Compute grouped out-of-fold top-1 candidate predictions on training split.
+    Uses GroupKFold by store/layout cluster to prevent data leakage across folds.
+    """
+    logger.info("Computing %d-fold Grouped Out-of-Fold calibration for '%s'...", n_splits, field)
+    groups = [rec.group_id if rec.group_id else f"rec_{rec.image_id}" for rec in train_records]
+    unique_groups = list(set(groups))
+    n_splits = min(n_splits, len(unique_groups))
+    if n_splits <= 1:
+        return [], []
+
+    gkf = GroupKFold(n_splits=n_splits)
+    oof_top1_scores: List[float] = []
+    oof_top1_labels: List[int] = []
+
+    records_arr = list(train_records)
+    for fold, (train_idx, val_idx) in enumerate(gkf.split(records_arr, groups=groups)):
+        fold_train = [records_arr[i] for i in train_idx]
+        fold_val = [records_arr[i] for i in val_idx]
+
+        X_tr, y_tr, g_tr, _ = build_ranking_dataset(fold_train, field)
+        X_val, y_val, g_val, _ = build_ranking_dataset(fold_val, field)
+
+        if not X_tr or not X_val:
+            continue
+
+        pool_tr = Pool(data=X_tr, label=y_tr, group_id=g_tr)
+        model = CatBoostRanker(
+            loss_function="PairLogit",
+            iterations=iterations,
+            depth=depth,
+            learning_rate=learning_rate,
+            random_seed=seed + fold,
+            verbose=False,
+        )
+        model.fit(pool_tr, verbose=False)
+
+        val_preds = model.predict(X_val)
+
+        # Collect top-1 predicted candidate per group in validation fold
+        grp_scores: Dict[int, List[float]] = {}
+        grp_labels: Dict[int, List[int]] = {}
+        for p, y, g in zip(val_preds, y_val, g_val):
+            grp_scores.setdefault(g, []).append(float(p))
+            grp_labels.setdefault(g, []).append(y)
+
+        for g, scores in grp_scores.items():
+            labels = grp_labels[g]
+            b_idx = max(range(len(scores)), key=lambda i: scores[i])
+            oof_top1_scores.append(scores[b_idx])
+            oof_top1_labels.append(1 if labels[b_idx] > 0 else 0)
+
+    logger.info(
+        "Field '%s' OOF Top-1 collected %d samples (positives=%d, negatives=%d)",
+        field, len(oof_top1_scores), sum(oof_top1_labels), len(oof_top1_labels) - sum(oof_top1_labels)
+    )
+    return oof_top1_scores, oof_top1_labels
+
+
 def train_field_ranker(
     train_records: Sequence[ReceiptDataRecord],
     val_records: Sequence[ReceiptDataRecord],
@@ -126,11 +174,28 @@ def train_field_ranker(
     learning_rate: float = 0.05,
 ) -> Tuple[str, float, Dict[str, float], List[str]]:
     """
-    Train CatBoost ranker for a field, calibrate confidence, tune threshold, and save weights.
+    Train CatBoost ranker for a field, calibrate confidence via grouped out-of-fold,
+    tune threshold, and save weights.
     Returns (model_filename, tuned_threshold, calibrator_dict, feature_names).
     """
     logger.info("=== Training Ranker for '%s' (seed=%d, depth=%d, iters=%d) ===", field, seed, depth, iterations)
 
+    # 1. Grouped Out-of-fold calibration on train split
+    oof_scores, oof_labels = compute_oof_top1_predictions(
+        train_records,
+        field=field,
+        seed=seed,
+        n_splits=5,
+        iterations=min(200, iterations),
+        depth=depth,
+        learning_rate=learning_rate,
+    )
+    if oof_scores:
+        calibrator = PlattCalibrator.fit(oof_scores, oof_labels)
+    else:
+        calibrator = PlattCalibrator(scale=1.0, bias=0.0)
+
+    # 2. Train production model on full training split
     X_train, y_train, groups_train, feat_names = build_ranking_dataset(train_records, field)
     X_val, y_val, groups_val, _ = build_ranking_dataset(val_records, field)
 
@@ -153,25 +218,7 @@ def train_field_ranker(
     model_path = output_dir / model_filename
     ranker.save_model(str(model_path))
 
-    # Out-of-fold calibration on train group top-1 predictions
-    train_preds = ranker.predict(X_train)
-    group_scores_tr: Dict[int, List[float]] = {}
-    group_labels_tr: Dict[int, List[int]] = {}
-    for p, y, g in zip(train_preds, y_train, groups_train):
-        group_scores_tr.setdefault(g, []).append(float(p))
-        group_labels_tr.setdefault(g, []).append(y)
-
-    top1_scores_tr: List[float] = []
-    top1_correct_tr: List[int] = []
-    for g, scores in group_scores_tr.items():
-        labels = group_labels_tr[g]
-        b_idx = max(range(len(scores)), key=lambda i: scores[i])
-        top1_scores_tr.append(scores[b_idx])
-        top1_correct_tr.append(1 if labels[b_idx] > 0 else 0)
-
-    calibrator = PlattCalibrator.fit(top1_scores_tr, top1_correct_tr)
-
-    # Tune decision threshold on validation set
+    # 3. Tune decision threshold on validation set using the calibrated ranker
     if X_val:
         val_preds = ranker.predict(X_val)
         group_scores_val: Dict[int, List[float]] = {}
@@ -251,14 +298,14 @@ def main() -> int:
         if not feature_names:
             feature_names = f_names
 
-    # Build locked artifact container
+    # Build initial locked artifact container
     artifact = JpKieArtifact(
         artifact_version="jp-kie-v1",
         profile="jp-receipt-v1",
         feature_schema_version=FEATURE_SCHEMA_VERSION,
         feature_names=feature_names,
         ocr_engine="ppocr",
-        ocr_model_hash="ch_PP-OCRv6_server_xx1",
+        ocr_model_hash=DEFAULT_OCR_MODEL_HASH,
         split_fingerprint_sha256=manifest_meta.get("fingerprint_sha256", ""),
         git_commit=get_current_git_commit(),
         thresholds=thresholds,
@@ -278,9 +325,53 @@ def main() -> int:
     )
 
     artifact.save(out_dir)
-    logger.info("Artifact successfully created and locked at %s", out_dir)
+
+    # Evaluate dev split to populate model card with true evaluation metrics and runtime costs
+    if val_records:
+        logger.info("Evaluating validation split to populate model card metrics and runtime costs...")
+        eval_results = evaluate_split(val_records, out_dir)
+        artifact.model_card = {
+            "model_name": "jp-receipt-catboost-ranker",
+            "model_version": "jp-kie-v1",
+            "profile": "jp-receipt-v1",
+            "market": "JP",
+            "locale": "ja-JP",
+            "dataset_revision": DEFAULT_JAWILDTEXT_REVISION,
+            "split_fingerprint_sha256": manifest_meta.get("fingerprint_sha256", ""),
+            "git_commit": get_current_git_commit(),
+            "ocr_engine": "ppocr",
+            "ocr_model_hash": DEFAULT_OCR_MODEL_HASH,
+            "training_samples": len(train_records),
+            "validation_samples": len(val_records),
+            "supported_fields": list(CORE_FIELDS) + ["currency"],
+            "limitations": "Strictly single-page Japanese receipts. External AI fallback forbidden.",
+            "hyperparameters": {
+                "loss_function": "PairLogit",
+                "iterations": args.iterations,
+                "depth": args.depth,
+                "learning_rate": args.learning_rate,
+                "calibration": "5-fold grouped out-of-fold Platt scaling with Bayesian target smoothing",
+            },
+            "evaluation_metrics_dev": {
+                "candidate_recalls": eval_results["candidate_recalls"],
+                "field_accuracies": eval_results["field_accuracies"],
+                "joint_accuracy": eval_results["joint_accuracy"],
+                "high_confidence_stats": eval_results["high_confidence_stats"],
+            },
+            "baseline_comparison_dev": {
+                "baseline_field_accuracies": eval_results["baseline_accuracies"],
+                "baseline_joint_accuracy": eval_results["baseline_joint_accuracy"],
+                "paired_summary": eval_results["paired_summary"],
+            },
+            "measured_runtime_costs": eval_results["runtime_costs"],
+            "license": "Internal Proprietary",
+        }
+        artifact.save(out_dir)
+
+    logger.info("Artifact successfully created, evaluated, and locked at %s", out_dir)
     return 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
+
