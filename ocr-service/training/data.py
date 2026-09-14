@@ -716,7 +716,8 @@ def ingest_jawildtext(
                     img_file = split_dir / rec.filename
                     if not img_file.exists():
                         try:
-                            img_obj.save(img_file, format="JPEG", quality=95)
+                            save_img = img_obj.convert("RGB") if getattr(img_obj, "mode", "RGB") != "RGB" else img_obj
+                            save_img.save(img_file, format="JPEG", quality=95)
                         except Exception as e:
                             logger.warning("Could not save image %s: %s", img_file, e)
 
