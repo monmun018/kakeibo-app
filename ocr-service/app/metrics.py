@@ -7,11 +7,12 @@ Refined per JP receipt plan (Task 3):
 3. Merchant NFKC normalization and whitespace canonicalization.
 4. Standard CER (Levenshtein distance / reference length) without artificial 1.0 truncation.
 5. Strict accounting: unknown/absent ground truth reported separately.
-6. Error classification taxonomy: OCR_MISS, CANDIDATE_MISS, RANKING_MISS, NORMALIZATION_ERROR, EVIDENCE_ERROR.
+6. Error classification taxonomy: OCR_MISS, CANDIDATE_MISS, RANKING_MISS, NORMALIZATION_ERROR, EVIDENCE_ERROR, TIMEOUT, ENGINE_FAILURE.
 """
 
 from decimal import Decimal, InvalidOperation
 from enum import Enum
+import datetime
 import re
 from typing import Any, Dict, List, Optional
 import unicodedata
@@ -29,17 +30,17 @@ class ExtractionErrorType(str, Enum):
 
 
 def parse_decimal_amount(val: Any) -> Optional[Decimal]:
-    """Parse a monetary value into a canonical Decimal, or None if invalid or absent."""
+    """Parse a monetary value into a canonical Decimal, or None if invalid or absent.
+
+    Avoids regex manipulation of dots to preserve proper decimal precision.
+    """
     if val is None:
         return None
     raw = str(val).strip()
     if not raw:
         return None
-    # Remove currency symbols and formatting punctuation
+    # Remove currency symbols and formatting commas/spaces
     clean = re.sub(r"[¥￥円$\s,]", "", raw)
-    # Handle European decimal dot notation if pattern matches 1.343 (3 decimals in JPY context treated as thousands)
-    if re.match(r"^\d{1,3}\.\d{3}$", clean):
-        clean = clean.replace(".", "")
     try:
         return Decimal(clean)
     except (InvalidOperation, ValueError):
@@ -64,7 +65,7 @@ def compare_monetary_amount(expected: Any, actual: Any) -> bool:
 
 
 def parse_iso_date(val: Any) -> Optional[str]:
-    """Parse date string into ISO YYYY-MM-DD format."""
+    """Parse date string into ISO YYYY-MM-DD format with strict calendar validation."""
     if val is None:
         return None
     raw = str(val).strip()
@@ -74,7 +75,6 @@ def parse_iso_date(val: Any) -> Optional[str]:
     m = re.search(r"(\d{4})[年/\-.](\d{1,2})[月/\-.](\d{1,2})", raw)
     if m:
         try:
-            import datetime
             year = int(m.group(1))
             month = int(m.group(2))
             day = int(m.group(3))
@@ -240,3 +240,67 @@ def compute_cer(reference: str, hypothesis: str) -> float:
 
     distance = dp[len_ref][len_hyp]
     return distance / len_ref
+
+
+def classify_extraction_error(
+    field_name: str,
+    gt_val: Any,
+    pred_val: Any,
+    raw_ocr_text: str = "",
+    candidates: Optional[List[Any]] = None,
+    evidence_valid: bool = True,
+    is_timeout: bool = False,
+    is_engine_error: bool = False,
+) -> Optional[ExtractionErrorType]:
+    """Classify an extraction failure into the standard error taxonomy.
+
+    Returns None if the extraction was successful.
+    """
+    if is_timeout:
+        return ExtractionErrorType.TIMEOUT
+    if is_engine_error:
+        return ExtractionErrorType.ENGINE_FAILURE
+
+    # Check if field matched successfully
+    is_match = False
+    if field_name in ("total_amount", "total", "tax_amount", "tax"):
+        is_match = compare_monetary_amount(gt_val, pred_val)
+    elif field_name in ("transaction_date", "date"):
+        is_match = compare_iso_date(gt_val, pred_val)
+    elif field_name in ("merchant_name", "store_name", "merchant"):
+        is_match = compare_merchant_name(gt_val, pred_val)
+    else:
+        is_match = (str(gt_val).strip() == str(pred_val).strip())
+
+    if is_match:
+        if not evidence_valid:
+            return ExtractionErrorType.EVIDENCE_ERROR
+        return None  # Success, no error
+
+    # Diagnosis of failure
+    gt_str = str(gt_val).strip() if gt_val is not None else ""
+    if not gt_str:
+        return None
+
+    # Step 1: Check if the ground truth string appears in raw OCR output
+    # Normalize both for search
+    norm_gt = normalize_merchant_name(gt_str) if field_name in ("merchant_name", "store_name") else gt_str.replace(" ", "")
+    norm_ocr = normalize_merchant_name(raw_ocr_text) if field_name in ("merchant_name", "store_name") else raw_ocr_text.replace(" ", "")
+
+    if norm_gt and norm_gt not in norm_ocr:
+        # Ground truth was not transcribed by OCR
+        return ExtractionErrorType.OCR_MISS
+
+    # Step 2: OCR found the text. Did candidate generation pick it up?
+    if candidates is not None:
+        candidate_strs = [str(c).strip() for c in candidates]
+        if gt_str not in candidate_strs and norm_gt not in [normalize_merchant_name(c) for c in candidate_strs]:
+            return ExtractionErrorType.CANDIDATE_MISS
+        # Candidate was present, but ranking selected wrong candidate
+        return ExtractionErrorType.RANKING_MISS
+
+    # Step 3: Check normalization mismatch (e.g. date format unparsed or currency format error)
+    if pred_val is not None and str(pred_val).strip():
+        return ExtractionErrorType.NORMALIZATION_ERROR
+
+    return ExtractionErrorType.CANDIDATE_MISS

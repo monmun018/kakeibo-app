@@ -9,7 +9,13 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List
 
-from app.metrics import compute_cer, compute_field_accuracy, compute_total_discrepancy
+from app.metrics import (
+    ExtractionErrorType,
+    classify_extraction_error,
+    compute_cer,
+    compute_field_accuracy,
+    compute_total_discrepancy,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -101,6 +107,9 @@ def run_benchmark(
     latencies_ms: List[float] = []
     field_counts: Dict[str, int] = {}
     field_matched: Dict[str, int] = {}
+    field_error_counts: Dict[str, Dict[str, int]] = {
+        f: {} for f in ["merchant_name", "transaction_date", "total_amount", "currency"]
+    }
 
     for gt_file in json_files:
         try:
@@ -159,6 +168,13 @@ def run_benchmark(
                 failed_samples += 1
                 exact_matches.append(0.0)
                 logger.warning(f"Engine failed for {image_file.name}: {result.error_message or result.warnings}")
+                # Count towards denominator for present fields, attributing failure error
+                for f_name in ["merchant_name", "transaction_date", "total_amount", "currency"]:
+                    if gt_data.get(f_name) is not None:
+                        field_counts[f_name] = field_counts.get(f_name, 0) + 1
+                        field_error_counts[f_name][ExtractionErrorType.ENGINE_FAILURE.value] = (
+                            field_error_counts[f_name].get(ExtractionErrorType.ENGINE_FAILURE.value, 0) + 1
+                        )
                 continue
 
             pred_data = {
@@ -176,6 +192,14 @@ def run_benchmark(
             failed_samples += 1
             exact_matches.append(0.0)
             logger.warning(f"Inference threw exception for {image_file.name}: {e}")
+            # Count towards denominator for present fields, attributing exception
+            for f_name in ["merchant_name", "transaction_date", "total_amount", "currency"]:
+                if gt_data.get(f_name) is not None:
+                    field_counts[f_name] = field_counts.get(f_name, 0) + 1
+                    field_error_counts[f_name][ExtractionErrorType.ENGINE_FAILURE.value] = (
+                        field_error_counts[f_name].get(ExtractionErrorType.ENGINE_FAILURE.value, 0) + 1
+                    )
+            continue
 
         if inference_succeeded:
             eval_fields = [k for k in ["merchant_name", "transaction_date", "total_amount", "currency"] if k in gt_data]
@@ -192,10 +216,18 @@ def run_benchmark(
             for f_name in ["merchant_name", "transaction_date", "total_amount", "currency"]:
                 if f_name in gt_data and gt_data[f_name] is not None:
                     field_counts[f_name] = field_counts.get(f_name, 0) + 1
-                    gt_val = str(gt_data[f_name]).strip()
-                    pred_val = str(pred_data.get(f_name, "")).strip() if pred_data.get(f_name) is not None else ""
-                    if gt_val == pred_val:
+                    # Use domain-specific accuracy from compute_field_accuracy
+                    if acc["field_details"].get(f_name) is True:
                         field_matched[f_name] = field_matched.get(f_name, 0) + 1
+                    else:
+                        err_type = classify_extraction_error(
+                            field_name=f_name,
+                            gt_val=gt_data.get(f_name),
+                            pred_val=pred_data.get(f_name),
+                            raw_ocr_text=pred_text,
+                        )
+                        err_key = err_type.value if err_type else "MISMATCH"
+                        field_error_counts[f_name][err_key] = field_error_counts[f_name].get(err_key, 0) + 1
 
     total_count = len(json_files)
     latencies_ms.sort()
@@ -219,6 +251,8 @@ def run_benchmark(
         "mean_exact_match": sum(exact_matches) / len(exact_matches) if exact_matches else 0.0,
         "mean_cer": sum(cers) / len(cers) if cers else 0.0,
         "field_accuracy": field_accuracy,
+        "field_counts": field_counts,
+        "error_breakdown": field_error_counts,
         "latency_p50_ms": latencies_ms[p50_idx] if succ_count > 0 else 0.0,
         "latency_p95_ms": latencies_ms[p95_idx] if succ_count > 0 else 0.0,
         "mean_latency_ms": sum(latencies_ms) / succ_count if succ_count > 0 else 0.0,

@@ -282,3 +282,112 @@ def test_benchmark_adapter_returns_failed_status(tmp_path):
     assert res["status"] == "ALL_FAILED"
 
 
+def test_benchmark_failed_and_timeout_included_in_field_counts(tmp_path):
+    import json
+    from unittest.mock import MagicMock
+    from app.benchmark import run_benchmark
+
+    # Create 2 samples with total_amount and merchant_name
+    s1_json = tmp_path / "sample1.json"
+    s1_json.write_text(json.dumps({"merchant_name": "Store A", "total_amount": "1000"}), encoding="utf-8")
+    s1_img = tmp_path / "sample1.jpg"
+    s1_img.write_bytes(b"img1")
+
+    s2_json = tmp_path / "sample2.json"
+    s2_json.write_text(json.dumps({"merchant_name": "Store B", "total_amount": "2000"}), encoding="utf-8")
+    s2_img = tmp_path / "sample2.jpg"
+    s2_img.write_bytes(b"img2")
+
+    mock_adapter = MagicMock()
+    mock_adapter.is_available = True
+    # Sample 1 succeeds, Sample 2 throws exception (failure/timeout)
+    def fake_extract(image_bytes):
+        from app.adapters.base import DocumentExtractionResult
+        if image_bytes == b"img1":
+            return DocumentExtractionResult(
+                merchant_name="Store A",
+                total_amount=1000.0,
+                raw_text="Store A 1000",
+            )
+        raise TimeoutError("OCR execution timed out")
+
+    mock_adapter.extract.side_effect = fake_extract
+
+    res = run_benchmark(str(tmp_path), engine="ppocr", adapter=mock_adapter)
+    assert res["attempted_samples"] == 2
+    assert res["succeeded_samples"] == 1
+    assert res["failed_samples"] == 1
+
+    # Invariant: Failed/timed out sample MUST be counted in denominator for present fields
+    assert res["field_counts"]["total_amount"] == 2
+    assert res["field_counts"]["merchant_name"] == 2
+    # 1 matched out of 2 attempted -> 50%
+    assert res["field_accuracy"]["total_amount"] == 0.5
+    assert res["field_accuracy"]["merchant_name"] == 0.5
+    assert res["error_breakdown"]["total_amount"]["ENGINE_FAILURE"] == 1
+
+
+def test_classify_extraction_error_breakdown():
+    from app.metrics import ExtractionErrorType, classify_extraction_error
+
+    # Timeout
+    assert classify_extraction_error("total", "1000", None, is_timeout=True) == ExtractionErrorType.TIMEOUT
+
+    # OCR Miss: target text not anywhere in raw OCR
+    assert classify_extraction_error(
+        "merchant_name", "セブンイレブン", None, raw_ocr_text="ローソン 新宿店"
+    ) == ExtractionErrorType.OCR_MISS
+
+    # Candidate Miss: OCR read the text, but candidates did not include it
+    assert classify_extraction_error(
+        "total_amount", "1500", "1200", raw_ocr_text="合計 1500 小計 1200", candidates=["1200", "300"]
+    ) == ExtractionErrorType.CANDIDATE_MISS
+
+    # Ranking Miss: Candidate included it, but prediction chose wrong candidate
+    assert classify_extraction_error(
+        "total_amount", "1500", "1200", raw_ocr_text="合計 1500 小計 1200", candidates=["1500", "1200"]
+    ) == ExtractionErrorType.RANKING_MISS
+
+    # Normalization Error: wrong format extracted
+    assert classify_extraction_error(
+        "total_amount", "1500", "invalid_amount", raw_ocr_text="合計 1500"
+    ) == ExtractionErrorType.NORMALIZATION_ERROR
+
+
+def test_ocr_cache_compound_keying(tmp_path):
+    from training.ocr_cache import OcrCache, OcrCacheEntry
+
+    cache = OcrCache(cache_file=tmp_path / "cache.jsonl")
+    entry_v1 = OcrCacheEntry(
+        image_id="img1",
+        image_sha256="hash123",
+        ocr_engine="ppocr",
+        model_names=["PP-OCRv6_small_det"],
+        device="gpu",
+        polygons=[],
+        raw_text="text v1",
+        latency_ms=10.0,
+        preprocessing_version="v1",
+    )
+    entry_v2 = OcrCacheEntry(
+        image_id="img1",
+        image_sha256="hash123",
+        ocr_engine="ppocr",
+        model_names=["PP-OCRv6_small_det"],
+        device="gpu",
+        polygons=[],
+        raw_text="text v2",
+        latency_ms=12.0,
+        preprocessing_version="v2",
+    )
+    cache.put(entry_v1)
+    cache.put(entry_v2)
+
+    # Distinguishes v1 from v2
+    assert cache.get("hash123", "ppocr", "v1").raw_text == "text v1"
+    assert cache.get("hash123", "ppocr", "v2").raw_text == "text v2"
+    # Unknown engine returns None
+    assert cache.get("hash123", "other_engine", "v1") is None
+
+
+
