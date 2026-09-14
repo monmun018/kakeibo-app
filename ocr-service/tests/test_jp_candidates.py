@@ -73,6 +73,11 @@ def test_amount_normalization_polarity_and_tax_percentages():
     assert parse_and_normalize_amount("10%対象 ¥1,000") == "1000"
     assert parse_and_normalize_amount("内消費税等 (8%) ¥40") == "40"
 
+    # 4. Postal codes are rejected and do not parse as amounts
+    assert parse_and_normalize_amount("〒123-4567") is None
+    assert parse_and_normalize_amount("123-4567") is None
+    assert parse_and_normalize_amount("〒 100-0001") is None
+
 
 def test_hard_negatives_total_amount():
     """

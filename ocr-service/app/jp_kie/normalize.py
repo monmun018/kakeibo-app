@@ -31,7 +31,7 @@ def normalize_nfkc(text: Optional[str]) -> str:
 _PHONE_PREFIX_RE = re.compile(r"(?i)\b(tel|fax|電話|お問合|問合|コールセンター)\b")
 _PHONE_NUMBER_RE = re.compile(r"^\+?0\d{1,4}[-\s]?\d{1,4}[-\s]?\d{3,4}$")
 _TAX_INVOICE_RE = re.compile(r"^T\d{13}$")
-_POSTAL_CODE_RE = re.compile(r"^[〒\s]?\d{3}[-\s]\d{4}$")
+_POSTAL_CODE_RE = re.compile(r"(?:〒\s*\d{3}[-\s]\d{4}|^\d{3}[-\s]\d{4}$)")
 
 # Regex for amounts accompanied by explicit currency symbols
 _CURRENCY_AMOUNT_RE = re.compile(
@@ -67,7 +67,12 @@ def parse_and_normalize_amount(text: str) -> Optional[str]:
         return None
 
     # Reject text containing obvious non-monetary markers
-    if _PHONE_PREFIX_RE.search(clean) or _PHONE_NUMBER_RE.search(clean) or _TAX_INVOICE_RE.search(clean):
+    if (
+        _PHONE_PREFIX_RE.search(clean)
+        or _PHONE_NUMBER_RE.search(clean)
+        or _TAX_INVOICE_RE.search(clean)
+        or _POSTAL_CODE_RE.search(clean)
+    ):
         return None
 
     # Discard tax rate percentages e.g. "10%", "8%" so they do not shadow actual monetary amounts
