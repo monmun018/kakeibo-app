@@ -7,10 +7,74 @@ def test_compute_field_accuracy():
     acc = compute_field_accuracy(ground_truth, predictions)
     assert acc["exact_match_ratio"] == 1.0
 
+
+def test_monetary_decimal_equivalence_regression():
+    # 1343 == 1343.0 and formatting characters
+    gt = {"total": "1343"}
+    pred = {"total": "1343.0"}
+    acc = compute_field_accuracy(gt, pred)
+    assert acc["exact_match_ratio"] == 1.0
+    assert acc["field_details"]["total"] is True
+
+    # Comma and yen sign handled
+    gt2 = {"total": "¥ 1,343"}
+    pred2 = {"total": "1343"}
+    assert compute_field_accuracy(gt2, pred2)["exact_match_ratio"] == 1.0
+
+
+def test_missing_is_not_equal_to_zero_regression():
+    # None (missing) must NEVER match 0
+    gt = {"total": None}
+    pred = {"total": "0"}
+    acc = compute_field_accuracy(gt, pred)
+    assert acc["exact_match_ratio"] == 0.0
+    assert "total" in acc["unknown_gt_fields"]
+
+    gt2 = {"total": "0"}
+    pred2 = {"total": None}
+    acc2 = compute_field_accuracy(gt2, pred2)
+    assert acc2["exact_match_ratio"] == 0.0
+    assert acc2["field_details"]["total"] is False
+
+
+def test_iso_date_canonical_comparison():
+    gt = {"date": "2026年9月14日"}
+    pred = {"date": "2026-09-14"}
+    acc = compute_field_accuracy(gt, pred)
+    assert acc["exact_match_ratio"] == 1.0
+
+    # Invalid calendar date rejects
+    gt_inv = {"date": "2026-02-31"}
+    pred_inv = {"date": "2026-02-31"}
+    acc_inv = compute_field_accuracy(gt_inv, pred_inv)
+    assert acc_inv["exact_match_ratio"] == 0.0
+
+
+def test_merchant_nfkc_normalization():
+    gt = {"merchant": "Ｓｅｖｅｎ－Ｅｌｅｖｅｎ  渋谷店"}
+    pred = {"merchant": "seven-eleven 渋谷店"}
+    acc = compute_field_accuracy(gt, pred)
+    assert acc["exact_match_ratio"] == 1.0
+
+
+def test_cer_uncapped_levenshtein():
+    from app.metrics import compute_cer
+    # Hypothesis is much longer than reference and totally wrong
+    ref = "abc"
+    hyp = "xyz12345"
+    cer = compute_cer(ref, hyp)
+    assert cer > 1.0  # Not truncated to 1.0
+
+
 def test_compute_total_discrepancy():
     diff = compute_total_discrepancy(expected="1500", actual="1400")
     assert diff["discrepancy_amount"] == 100.0
     assert diff["is_exact_match"] is False
+
+    # Discrepancy with None
+    diff_none = compute_total_discrepancy(expected=None, actual="100")
+    assert diff_none["discrepancy_amount"] is None
+    assert diff_none["is_exact_match"] is False
 
 
 def test_compute_field_accuracy_empty_keys():
