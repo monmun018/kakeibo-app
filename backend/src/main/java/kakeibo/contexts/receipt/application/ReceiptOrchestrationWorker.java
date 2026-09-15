@@ -244,7 +244,11 @@ public class ReceiptOrchestrationWorker {
     draft.setStatus("ACTIVE");
     draft.setValidationWarnings(
         extraction != null && extraction.warnings() != null
-            ? jsonCodec.write(extraction.warnings())
+            ? jsonCodec.write(
+                extraction.warnings().stream()
+                    .filter(java.util.Objects::nonNull)
+                    .map(ReceiptResultMapper::warningFromText)
+                    .toList())
             : "[]");
     draft.setUpdatedAt(now);
     draftRepo.save(draft);

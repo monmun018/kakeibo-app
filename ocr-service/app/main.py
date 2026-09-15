@@ -123,6 +123,8 @@ def health() -> dict[str, Any]:
     pipeline = get_document_pipeline()
     jp_ready = bool(pipeline._jp_extractor and pipeline._jp_extractor.is_ready)
     jp_version = pipeline._jp_extractor.artifact.artifact_version if pipeline._jp_extractor else "none"
+    if os.getenv("RECEIPT_OCR_PROCESSING_MODE", "legacy").strip().lower() == "jp-local" and not jp_ready:
+        raise HTTPException(status_code=503, detail="JP KIE model is not ready")
     return {
         "status": "UP",
         "engine": "READY",

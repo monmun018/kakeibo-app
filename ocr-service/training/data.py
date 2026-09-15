@@ -65,7 +65,7 @@ class ReceiptDataRecord:
     - filename: image filename (e.g. 0001.jpg)
     - subset: dataset subset (e.g. receipt_kie)
     - fields: full dictionary of field annotations with polygon_ids and raw values
-    - polygons: full list of detected/annotated text polygons with IDs, coordinates, text
+    - polygons: ground truth annotation polygons, NEVER recognizer output
     - image_metadata: resolution, format, mode
     - group_id: layout/store cluster ID for group-disjoint splitting
     - exposure: 'exposed' (used in exploratory benchmark) or 'unexposed'
@@ -82,6 +82,9 @@ class ReceiptDataRecord:
     exposure: str = "unexposed"
     split: Optional[str] = None
     image_path: Optional[str] = None
+    # Independent normalized OCR document for small offline fixtures only.
+    # Image-backed records always require a pinned OCR cache.
+    ocr_document: Optional[Dict[str, Any]] = None
 
     def __post_init__(self) -> None:
         self.image_id = str(self.image_id)
@@ -101,6 +104,7 @@ class ReceiptDataRecord:
             "fields": self.fields,
             "polygons": self.polygons,
             "image_metadata": self.image_metadata,
+            "ocr_document": self.ocr_document,
         }
 
     @classmethod
@@ -117,6 +121,7 @@ class ReceiptDataRecord:
             exposure=data.get("exposure", "unexposed"),
             split=data.get("split"),
             image_path=data.get("image_path"),
+            ocr_document=data.get("ocr_document"),
         )
 
 
@@ -190,28 +195,15 @@ def validate_record(record: ReceiptDataRecord) -> None:
 
 
 def to_unlabeled_ocr_input(record: ReceiptDataRecord) -> Dict[str, Any]:
-    """
-    Produce an unlabeled OCR document view suitable as input for candidate generation
-    or feature extraction.
-
-    Guarantees strict isolation: ALL ground truth fields and label annotations
-    are stripped away, preventing data leakage into candidate/feature pipelines.
-    """
+    """Expose explicitly supplied fixture OCR; never reinterpret annotation text as OCR."""
+    if record.ocr_document is None or record.image_path:
+        raise ValueError("Pinned OCR required; generate it with python -m training.ocr_cache")
+    doc = record.ocr_document
     return {
         "image_id": record.image_id,
-        "filename": record.filename,
-        "subset": record.subset,
-        "polygons": [
-            {
-                "polygon_id": p.get("polygon_id"),
-                "polygon": p.get("polygon"),
-                "text": p.get("text"),
-                "direction": p.get("direction"),
-            }
-            for p in record.polygons
-        ],
-        "image_metadata": dict(record.image_metadata),
-        "image_path": record.image_path,
+        "polygons": [dict(p) for p in doc["polygons"]],
+        "raw_text": doc.get("raw_text"),
+        "image_metadata": {"width": doc["width"], "height": doc["height"]},
     }
 
 
@@ -725,26 +717,54 @@ def ingest_jawildtext(
 
 
 def load_split_records(manifest_path: Path, split_name: str) -> List[ReceiptDataRecord]:
-    """Load ReceiptDataRecord items for a specific split from manifest parent directory."""
-    records: List[ReceiptDataRecord] = []
-    base_dir = manifest_path.parent
-    split_dir = base_dir / split_name
+    """Load only manifest members, rejecting inconsistent or overlapping assignments.
 
-    if split_dir.exists():
-        for jf in sorted(split_dir.glob("*.json")):
-            with open(jf, "r", encoding="utf-8") as f:
-                records.append(ReceiptDataRecord.from_dict(json.load(f)))
-        logger.info("Loaded %d records from split directory '%s'", len(records), split_dir)
-        return records
-
-    # Fallback: parse manifest records directly if embedded
+    Reseeding may leave files in old split directories. They remain on disk but
+    are never considered members of the new manifest.
+    """
     with open(manifest_path, "r", encoding="utf-8") as f:
         manifest = json.load(f)
+    splits = manifest.get("splits")
+    if not isinstance(splits, dict) or split_name not in splits:
+        raise ValueError(f"Missing split membership in manifest: {split_name}")
+    seen_ids: Set[str] = set()
+    group_splits: Dict[str, str] = {}
+    for split, members in splits.items():
+        if split not in DEFAULT_SPLIT_RATIOS:
+            raise ValueError(f"Invalid manifest split: {split}")
+        for member in members:
+            image_id = str(member["image_id"])
+            group = member.get("group_id")
+            if image_id in seen_ids or not group:
+                raise ValueError(f"Duplicate image or missing group in manifest: {image_id}")
+            seen_ids.add(image_id)
+            if group in group_splits and group_splits[group] != split:
+                raise ValueError(f"Manifest group spans splits: {group}")
+            group_splits[group] = split
+            mapping = manifest.get("group_mappings", {}).get(group)
+            if mapping is not None and (
+                mapping.get("split") != split
+                or image_id not in {str(v) for v in mapping.get("member_image_ids", [])}
+            ):
+                raise ValueError(f"Manifest group membership mismatch: {image_id}")
+            if split == "blind_test" and (
+                member.get("exposure") == "exposed"
+                or (mapping and mapping.get("has_exposed"))
+            ):
+                raise ValueError(f"Exposed group in blind_test manifest: {group}")
 
-    for item in manifest.get("records", []):
-        if item.get("split") == split_name:
-            records.append(ReceiptDataRecord.from_dict(item))
-
-    logger.info("Loaded %d records for split '%s' from manifest", len(records), split_name)
+    records: List[ReceiptDataRecord] = []
+    for member in splits[split_name]:
+        filename = member["filename"]
+        if Path(filename).name != filename:
+            raise ValueError(f"Unsafe manifest filename: {filename}")
+        path = manifest_path.parent / split_name / f"{Path(filename).stem}.json"
+        with path.open(encoding="utf-8") as f:
+            rec = ReceiptDataRecord.from_dict(json.load(f))
+        for key in ("image_id", "filename", "group_id", "exposure"):
+            if getattr(rec, key) != member.get(key):
+                raise ValueError(f"Record {key} disagrees with manifest: {path}")
+        if rec.split != split_name:
+            raise ValueError(f"Record split disagrees with manifest: {path}")
+        records.append(rec)
     return records
-

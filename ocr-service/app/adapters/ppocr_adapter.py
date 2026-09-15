@@ -54,22 +54,31 @@ class PpocrAdapter(BaseDocumentAdapter):
             from app.jp_kie.contracts import OcrDocument, OcrPolygon
 
             polygons: List[OcrPolygon] = []
+            text_lines: List[str] = []
             entries = normalize_prediction_entries(ocr_results, default_page=1)
             if entries:
-                _, _, line_details = cluster_lines_with_details(entries)
+                text_lines, _, line_details = cluster_lines_with_details(entries)
                 for idx, detail in enumerate(line_details):
-                    b = detail["box"]
+                    # Clustering may invent coordinates for ordering text-only OCR.
+                    # Those coordinates are never detector evidence or KIE features.
+                    if not detail.get("has_source_box") or detail.get("source_box") is None:
+                        warnings.append("OCR_GEOMETRY_MISSING: text retained without field evidence.")
+                        continue
+                    b = detail["source_box"]
                     ymin_1000 = int(max(0, min(1000, round((b[0] / height) * 1000)))) if height > 0 else 0
                     xmin_1000 = int(max(0, min(1000, round((b[1] / width) * 1000)))) if width > 0 else 0
                     ymax_1000 = int(max(0, min(1000, round((b[2] / height) * 1000)))) if height > 0 else 1000
                     xmax_1000 = int(max(0, min(1000, round((b[3] / width) * 1000)))) if width > 0 else 1000
-                    score = float(detail.get("score") or 0.95)
+                    score = detail.get("score")
+                    if any(box.get("score") is None for box in detail["constituent_boxes"]):
+                        score = None
                     polygons.append(
                         OcrPolygon(
                             polygon_id=f"p{idx+1}",
                             text=str(detail["text"]),
                             box_1000=(ymin_1000, xmin_1000, ymax_1000, xmax_1000),
-                            confidence=score,
+                            confidence=float(score) if score is not None else None,
+                            line_index=len(polygons),
                         )
                     )
             elif ocr_results and isinstance(ocr_results, list) and ocr_results and isinstance(ocr_results[0], list):
@@ -88,10 +97,11 @@ class PpocrAdapter(BaseDocumentAdapter):
                             text=text,
                             box_1000=(ymin_1000, xmin_1000, ymax_1000, xmax_1000),
                             confidence=score,
+                            line_index=len(polygons),
                         )
                     )
 
-            raw_text = "\n".join(p.text for p in polygons if p.text)
+            raw_text = "\n".join(text_lines or [p.text for p in polygons if p.text])
             doc = OcrDocument(
                 image_id=image_id,
                 width=width,

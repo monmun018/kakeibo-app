@@ -26,7 +26,8 @@ from app.jp_kie.candidates import generate_candidates
 from app.jp_kie.contracts import FieldCandidate, OcrDocument
 from app.jp_kie.features import extract_candidate_dataset_rows, FEATURE_SCHEMA_VERSION
 from training.calibrate import PlattCalibrator, tune_decision_threshold
-from training.data import ReceiptDataRecord, to_unlabeled_ocr_input, DEFAULT_JAWILDTEXT_REVISION, load_split_records
+from training.data import ReceiptDataRecord, load_split_records
+from training.ocr_cache import OcrCache, load_ocr_document, load_pinned_cache, identity_sha256
 from training.evaluate import evaluate_split
 from training.labels import align_labels, _extract_gt_field_info
 
@@ -34,7 +35,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 CORE_FIELDS = ("totalAmount", "transactionDate", "merchantName")
-DEFAULT_OCR_MODEL_HASH = "ch_PP-OCRv6_server_infer"
 
 
 def get_current_git_commit() -> str:
@@ -54,13 +54,16 @@ def get_current_git_commit() -> str:
                     if ref_p.exists():
                         return ref_p.read_text().strip()
                 return content
-        return "55198d1aeb26aa6e31bc49f1cb1d320d49dee64b"
+        return "unknown"
 
 
 
 def build_ranking_dataset(
     records: Sequence[ReceiptDataRecord],
     field: str,
+    *,
+    cache: Optional[OcrCache] = None,
+    root: Optional[Path] = None,
 ) -> Tuple[List[List[float]], List[int], List[int], List[str]]:
     """
     Build tabular ranking dataset for CatBoost:
@@ -74,15 +77,14 @@ def build_ranking_dataset(
     group_counter = 0
 
     for rec in records:
-        unlabeled = to_unlabeled_ocr_input(rec)
-        doc = OcrDocument.from_unlabeled_input(unlabeled)
+        doc = load_ocr_document(rec, cache, root)
 
         candidates = generate_candidates(doc, field=field, max_candidates=30)
         feat_rows, f_names = extract_candidate_dataset_rows(doc, candidates)
         if not feature_names and f_names:
             feature_names = f_names
 
-        alignment = align_labels(candidates, rec.fields, field=field)
+        alignment = align_labels(candidates, rec.to_dict(), field=field, ocr_document=doc)
 
         for feat_dict, rel in zip(feat_rows, alignment.relevance_scores):
             row = [float(feat_dict.get(fn, 0.0)) for fn in feature_names]
@@ -103,6 +105,9 @@ def compute_oof_top1_predictions(
     iterations: int = 200,
     depth: int = 4,
     learning_rate: float = 0.05,
+    *,
+    cache: Optional[OcrCache] = None,
+    root: Optional[Path] = None,
 ) -> Tuple[List[float], List[int]]:
     """
     Compute grouped out-of-fold top-1 candidate predictions on training split.
@@ -124,8 +129,8 @@ def compute_oof_top1_predictions(
         fold_train = [records_arr[i] for i in train_idx]
         fold_val = [records_arr[i] for i in val_idx]
 
-        X_tr, y_tr, g_tr, _ = build_ranking_dataset(fold_train, field)
-        X_val, y_val, g_val, _ = build_ranking_dataset(fold_val, field)
+        X_tr, y_tr, g_tr, _ = build_ranking_dataset(fold_train, field, cache=cache, root=root)
+        X_val, y_val, g_val, _ = build_ranking_dataset(fold_val, field, cache=cache, root=root)
 
         if not X_tr or not X_val:
             continue
@@ -172,6 +177,9 @@ def train_field_ranker(
     iterations: int = 300,
     depth: int = 4,
     learning_rate: float = 0.05,
+    *,
+    cache: Optional[OcrCache] = None,
+    root: Optional[Path] = None,
 ) -> Tuple[str, float, Dict[str, float], List[str]]:
     """
     Train CatBoost ranker for a field, calibrate confidence via grouped out-of-fold,
@@ -189,6 +197,8 @@ def train_field_ranker(
         iterations=min(200, iterations),
         depth=depth,
         learning_rate=learning_rate,
+        cache=cache,
+        root=root,
     )
     if oof_scores:
         calibrator = PlattCalibrator.fit(oof_scores, oof_labels)
@@ -196,8 +206,8 @@ def train_field_ranker(
         calibrator = PlattCalibrator(scale=1.0, bias=0.0)
 
     # 2. Train production model on full training split
-    X_train, y_train, groups_train, feat_names = build_ranking_dataset(train_records, field)
-    X_val, y_val, groups_val, _ = build_ranking_dataset(val_records, field)
+    X_train, y_train, groups_train, feat_names = build_ranking_dataset(train_records, field, cache=cache, root=root)
+    X_val, y_val, groups_val, _ = build_ranking_dataset(val_records, field, cache=cache, root=root)
 
     train_pool = Pool(data=X_train, label=y_train, group_id=groups_train)
     val_pool = Pool(data=X_val, label=y_val, group_id=groups_val) if X_val else None
@@ -250,8 +260,10 @@ def train_field_ranker(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Train Japanese Receipt KIE CatBoost Ranker")
     parser.add_argument("--manifest", type=str, default="data/jp-receipt/split_manifest.json", help="Path to split manifest")
-    parser.add_argument("--split", type=str, default="train", help="Training split name")
-    parser.add_argument("--validation-split", type=str, default="dev", help="Validation split name")
+    parser.add_argument("--split", choices=("train",), default="train", help="Training split name")
+    parser.add_argument("--validation-split", choices=("dev",), default="dev", help="Validation split name")
+    parser.add_argument("--ocr-cache", required=True, help="Runtime OCR JSONL cache")
+    parser.add_argument("--ocr-identity", required=True, help="Pinned OCR identity JSON")
     parser.add_argument("--output", type=str, default="artifacts/jp-kie-v1", help="Output artifact directory")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
     parser.add_argument("--iterations", type=int, default=300, help="Max CatBoost iterations")
@@ -259,6 +271,7 @@ def main() -> int:
     parser.add_argument("--learning-rate", type=float, default=0.05, help="Learning rate")
 
     args = parser.parse_args()
+    cache = load_pinned_cache(args.ocr_cache, args.ocr_identity)
 
     manifest_path = Path(args.manifest)
     if not manifest_path.exists():
@@ -292,6 +305,8 @@ def main() -> int:
             iterations=args.iterations,
             depth=args.depth,
             learning_rate=args.learning_rate,
+            cache=cache,
+            root=manifest_path.parent,
         )
         thresholds[field] = thresh
         calibrators[field] = calib
@@ -305,7 +320,7 @@ def main() -> int:
         feature_schema_version=FEATURE_SCHEMA_VERSION,
         feature_names=feature_names,
         ocr_engine="ppocr",
-        ocr_model_hash=DEFAULT_OCR_MODEL_HASH,
+        ocr_model_hash=identity_sha256(cache.identity),
         split_fingerprint_sha256=manifest_meta.get("fingerprint_sha256", ""),
         git_commit=get_current_git_commit(),
         thresholds=thresholds,
@@ -321,6 +336,7 @@ def main() -> int:
             "validation_samples": len(val_records),
             "split_fingerprint_sha256": manifest_meta.get("fingerprint_sha256", ""),
             "license": "Internal Proprietary",
+            "ocr_identity": cache.identity,
         },
     )
 
@@ -329,18 +345,19 @@ def main() -> int:
     # Evaluate dev split to populate model card with true evaluation metrics and runtime costs
     if val_records:
         logger.info("Evaluating validation split to populate model card metrics and runtime costs...")
-        eval_results = evaluate_split(val_records, out_dir)
+        eval_results = evaluate_split(val_records, out_dir, cache=cache, root=manifest_path.parent)
         artifact.model_card = {
             "model_name": "jp-receipt-catboost-ranker",
             "model_version": "jp-kie-v1",
             "profile": "jp-receipt-v1",
             "market": "JP",
             "locale": "ja-JP",
-            "dataset_revision": DEFAULT_JAWILDTEXT_REVISION,
+            "dataset_revision": manifest_meta.get("revision", "unknown"),
             "split_fingerprint_sha256": manifest_meta.get("fingerprint_sha256", ""),
             "git_commit": get_current_git_commit(),
             "ocr_engine": "ppocr",
-            "ocr_model_hash": DEFAULT_OCR_MODEL_HASH,
+            "ocr_model_hash": identity_sha256(cache.identity),
+            "ocr_identity": cache.identity,
             "training_samples": len(train_records),
             "validation_samples": len(val_records),
             "supported_fields": list(CORE_FIELDS) + ["currency"],
@@ -374,4 +391,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-

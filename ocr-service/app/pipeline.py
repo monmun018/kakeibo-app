@@ -1,19 +1,17 @@
 """Document processing pipeline for decode, rotation, engine dispatch, and schema validation."""
 
 import base64
-import io
 import logging
 import os
 from pathlib import Path
 from typing import Any, Optional, Union
-from PIL import Image, ImageOps
 
 from app.adapters.base import BaseDocumentAdapter, DocumentExtractionResult
 from app.adapters.ppocr_adapter import PpocrAdapter
 from app.adapters.paddleocr_vl_adapter import PaddleOcrVlAdapter
 from app.adapters.gemini_vlm_adapter import GeminiVlmAdapter
-from app.jp_kie.artifact import JpKieArtifact
 from app.jp_kie.extractor import JpReceiptExtractor
+from app.image_preprocessing import normalize_document_image
 from app.s3_payload import download_s3_payload
 from app.schemas import (
     ExtractionStatus,
@@ -100,11 +98,7 @@ class DocumentPipeline:
         # Step 3: Auto-orientation via EXIF
         if image_bytes:
             try:
-                img = Image.open(io.BytesIO(image_bytes))
-                img = ImageOps.exif_transpose(img)
-                buffer = io.BytesIO()
-                img.save(buffer, format="JPEG")
-                image_bytes = buffer.getvalue()
+                image_bytes = normalize_document_image(image_bytes)
             except Exception as e:
                 logger.warning(f"Failed to normalize EXIF orientation: {e}")
 
@@ -162,4 +156,3 @@ class DocumentPipeline:
             raw_result.setdefault("warnings", []).extend(ocr_warnings)
 
         return ProcessResponseV2.model_validate(raw_result)
-

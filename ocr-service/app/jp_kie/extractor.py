@@ -23,7 +23,7 @@ from app.jp_kie.artifact import JpKieArtifact
 from app.jp_kie.candidates import generate_candidates
 from app.jp_kie.contracts import FieldCandidate, OcrDocument
 from app.jp_kie.features import extract_candidate_dataset_rows
-from app.jp_kie.ranker import JpFieldRanker
+from app.jp_kie.ranker import JpFieldRanker, JpRankerPredictionError
 
 logger = logging.getLogger(__name__)
 
@@ -141,8 +141,12 @@ class JpReceiptExtractor:
                 "fields": {},
                 "regions": [],
                 "pages": [{"pageNumber": 1, "width": ocr_doc.width, "height": ocr_doc.height}],
-                "warnings": ["OCR detected no text lines in this image."],
-                "rawText": "",
+                "warnings": [
+                    "OCR_GEOMETRY_MISSING: Recognized text has no detector evidence."
+                    if (ocr_doc.raw_text or "").strip()
+                    else "OCR detected no text lines in this image."
+                ],
+                "rawText": ocr_doc.raw_text,
                 "capabilities": {
                     "supportedMimeTypes": ["image/jpeg", "image/png"],
                     "maxPages": 1,
@@ -158,8 +162,13 @@ class JpReceiptExtractor:
         jp_chars_re = re.compile(r"[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]")
         has_jp = bool(jp_chars_re.search(raw_text)) or any(s in raw_text for s in ("¥", "￥", "円"))
 
-        # Vietnamese check
-        if vi_chars_re.search(raw_text) or any(kw in raw_text.lower() for kw in vi_keywords):
+        # Accented Latin brands (e.g. Café) are not sufficient evidence of a
+        # Vietnamese receipt, especially when Japanese receipt text is present.
+        vi_receipt_markers = ("hóa đơn", "hoa don", "tổng tiền", "tong tien", "thành tiền", "thanh tien")
+        has_vi_receipt_marker = any(kw in raw_text.lower() for kw in vi_receipt_markers)
+        if has_vi_receipt_marker or (not has_jp and (
+            vi_chars_re.search(raw_text) or any(kw in raw_text.lower() for kw in vi_keywords)
+        )):
             return {
                 "schemaVersion": "2.0",
                 "profile": self.artifact.profile,
@@ -213,7 +222,29 @@ class JpReceiptExtractor:
             feat_rows, _ = extract_candidate_dataset_rows(ocr_doc, candidates)
 
             ranker = self.rankers[field]
-            raw_scores = ranker.predict_candidates(candidates, feat_rows)
+            try:
+                raw_scores = ranker.predict_candidates(candidates, feat_rows)
+            except JpRankerPredictionError:
+                # Never return partial fields or calibrate heuristic substitutes
+                # with the failed model's probability mapping.
+                logger.exception("JP ranker failed for field %s", field)
+                return {
+                    "schemaVersion": "2.0",
+                    "profile": self.artifact.profile,
+                    "extractionStatus": "FAILED",
+                    "modelVersion": self.artifact.artifact_version,
+                    "fields": {},
+                    "regions": [],
+                    "pages": [{"pageNumber": 1, "width": ocr_doc.width, "height": ocr_doc.height}],
+                    "warnings": [f"JP_MODEL_PREDICTION_FAILED: Cannot extract {field}."],
+                    "rawText": ocr_doc.raw_text,
+                    "capabilities": {
+                        "supportedMimeTypes": ["image/jpeg", "image/png"],
+                        "maxPages": 1,
+                        "supportedFields": list(CORE_FIELDS) + ["currency"],
+                        "allowsExternalAiFallback": False,
+                    },
+                }
             best_cand, conf = ranker.select_best(candidates, raw_scores)
 
             if best_cand.is_null or not best_cand.normalized_value:
@@ -309,4 +340,3 @@ class JpReceiptExtractor:
                 "allowsExternalAiFallback": False,
             },
         }
-

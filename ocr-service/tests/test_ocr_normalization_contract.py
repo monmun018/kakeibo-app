@@ -101,6 +101,16 @@ def test_multi_page_isolation():
     assert details[1]["page_number"] == 2
 
 
+def test_two_line_legacy_page_is_not_mistaken_for_one_detection():
+    raw = [[
+        [[[10, 10], [200, 10], [200, 40], [10, 40]], ("レシート", 0.35)],
+        [[[10, 50], [200, 50], [200, 80], [10, 80]], ("店舗", 0.40)],
+    ]]
+    entries = normalize_prediction_entries(raw)
+    assert [e["text"] for e in entries] == ["レシート", "店舗"]
+    assert all(e["has_source_box"] for e in entries)
+
+
 def test_ppocr_adapter_dict_support():
     img_bytes = create_dummy_image_bytes(800, 1000)
     mock_engine = MagicMock()

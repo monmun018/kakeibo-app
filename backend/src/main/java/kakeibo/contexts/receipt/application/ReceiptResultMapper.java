@@ -311,9 +311,38 @@ public final class ReceiptResultMapper {
         STATUS_READY_FOR_REVIEW.equals(draft.getReceipt().getReceiptStatus()));
   }
 
-  /** Reads persisted warning JSON defensively for client projections. */
+  /** Reads structured warnings, accepting legacy string arrays without losing warning codes. */
   public List<WarningResult> readWarnings(String warningsJson) {
-    return jsonCodec.read(warningsJson, new TypeReference<List<WarningResult>>() {}, List.of());
+    // Step 1: Preserve the structured contract used by current drafts.
+    List<WarningResult> warnings =
+        jsonCodec.read(warningsJson, new TypeReference<List<WarningResult>>() {}, null);
+    if (warnings != null) {
+      return warnings;
+    }
+
+    // Step 2: Recover strings written by older orchestration workers.
+    List<String> legacyWarnings =
+        jsonCodec.read(warningsJson, new TypeReference<List<String>>() {}, List.of());
+    return legacyWarnings == null
+        ? List.of()
+        : legacyWarnings.stream()
+            .filter(java.util.Objects::nonNull)
+            .map(ReceiptResultMapper::warningFromText)
+            .toList();
+  }
+
+  /**
+   * Reverses execution's {@code CODE: message} format at the first separator. Only an uppercase
+   * machine-code prefix is split; uncoded prose retains its full message and a null code.
+   */
+  static WarningResult warningFromText(String warning) {
+    String separator = ": ";
+    int codeEnd = warning.indexOf(separator);
+    if (codeEnd > 0 && warning.substring(0, codeEnd).matches("[A-Z][A-Z0-9_]*")) {
+      return new WarningResult(
+          warning.substring(0, codeEnd), warning.substring(codeEnd + separator.length()));
+    }
+    return new WarningResult(null, warning);
   }
 
   /** Maps session processing attribution, omitting an entirely empty attribution set. */

@@ -1,4 +1,5 @@
 from catboost import Pool
+from app.jp_kie.artifact import JpKieArtifact
 from app.jp_kie.contracts import FieldCandidate, OcrDocument, OcrPolygon
 from app.jp_kie.ranker import JpFieldRanker, select_baseline_candidate
 from app.jp_kie.extractor import JpReceiptExtractor
@@ -32,6 +33,15 @@ def test_ranker_query_groups_do_not_mix_receipts():
         ],
     )
 
+    # Explicit recognizer outputs in this grouping fixture, independent of GT.
+    for rec, amount in ((rec1, "1500"), (rec2, "3200")):
+        rec.fields = {"total_amount": amount}
+        rec.ocr_document = {
+            "width": 1000, "height": 1000,
+            "raw_text": f"合計 ¥{amount}",
+            "polygons": [{"polygon_id": "ocr-total", "text": f"合計 ¥{amount}",
+                          "box_1000": [700, 100, 740, 800], "confidence": 0.9}],
+        }
     X, y, groups, feat_names = build_ranking_dataset([rec1, rec2], "totalAmount")
 
     # 1. Verification of disjoint groups
@@ -99,7 +109,7 @@ def test_extractor_end_to_end_schema_v2():
         raw_text="セブン-イレブン 渋谷店\n2023年10月15日\n合計 ¥1,540",
     )
 
-    extractor = JpReceiptExtractor()
+    extractor = JpReceiptExtractor(artifact=JpKieArtifact(), allow_unweighted=True)
     result = extractor.extract(doc)
 
     assert "fields" in result

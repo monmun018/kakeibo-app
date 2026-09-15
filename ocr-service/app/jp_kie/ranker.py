@@ -1,8 +1,8 @@
 """
 Candidate Ranker and Prediction Scoring for Japanese KIE (Task 5).
 
-Wraps per-field CatBoost ranking models and calibration logic with robust
-fallback to baseline heuristics when weights are uninitialized.
+Wraps per-field CatBoost ranking models and calibration logic. Unweighted
+rankers use baseline heuristics; loaded model prediction failures are explicit.
 
 Invariants:
 1. Feature vector alignment: input features are deterministically aligned to feature_names.
@@ -20,6 +20,10 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 from app.jp_kie.contracts import FieldCandidate
 
 logger = logging.getLogger(__name__)
+
+
+class JpRankerPredictionError(RuntimeError):
+    """A loaded ranker cannot score candidates; callers must fail extraction."""
 
 
 def _default_rule_score(cand: FieldCandidate, feat: Dict[str, float], field: str) -> float:
@@ -139,11 +143,18 @@ class JpFieldRanker:
     ) -> List[float]:
         """
         Compute raw ranking scores for a list of candidate feature rows.
+
+        Raise JpRankerPredictionError if a loaded model lacks its feature schema
+        or prediction fails. Heuristic scores are only for unweighted rankers.
         """
         if not candidates or not feature_dicts:
             return []
 
-        if self.model is not None and self.feature_names:
+        if self.model is not None:
+            if not self.feature_names:
+                raise JpRankerPredictionError(
+                    f"Missing feature schema for loaded ranker '{self.field}'"
+                )
             try:
                 # Construct tabular rows ordered strictly by self.feature_names
                 matrix: List[List[float]] = []
@@ -153,9 +164,11 @@ class JpFieldRanker:
                 raw_preds = self.model.predict(matrix)
                 return [float(p) for p in raw_preds]
             except Exception as ex:
-                logger.warning("CatBoost prediction error for '%s', falling back to rule scoring: %s", self.field, ex)
+                raise JpRankerPredictionError(
+                    f"CatBoost prediction failed for '{self.field}': {ex}"
+                ) from ex
 
-        # Fallback heuristic rule scoring
+        # Explicit unweighted baseline scoring
         return [
             _default_rule_score(c, fd, self.field)
             for c, fd in zip(candidates, feature_dicts)
@@ -180,8 +193,10 @@ class JpFieldRanker:
         raw_scores: Sequence[float],
     ) -> Tuple[FieldCandidate, float]:
         """
-        Select best candidate based on calibrated confidence and decision threshold.
-        If the winning candidate is below threshold or is NULL, returns the NULL candidate.
+        Select the highest raw score, then calibrate only that winner's confidence.
+        Calibration estimates winner correctness and must not reorder candidates.
+        If the winner is below threshold or is NULL, return the NULL candidate
+        with the original winner's calibrated confidence.
         """
         if not candidates or not raw_scores:
             null_cand = FieldCandidate(
@@ -193,15 +208,8 @@ class JpFieldRanker:
             )
             return null_cand, 0.0
 
-        calibrated_scores = [self.calibrate_score(s) for s in raw_scores]
-
-        best_idx = 0
-        best_score = calibrated_scores[0]
-        for i in range(1, len(calibrated_scores)):
-            if calibrated_scores[i] > best_score:
-                best_score = calibrated_scores[i]
-                best_idx = i
-
+        best_idx = max(range(len(raw_scores)), key=lambda i: raw_scores[i])
+        best_score = self.calibrate_score(raw_scores[best_idx])
         chosen_candidate = candidates[best_idx]
 
         # If chosen candidate is NULL or below threshold, abstain

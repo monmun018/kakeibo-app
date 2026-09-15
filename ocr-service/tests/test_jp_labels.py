@@ -53,7 +53,12 @@ def test_align_labels_exact_match_with_evidence():
         }
     }
 
-    result = align_labels(candidates, annotations, "totalAmount")
+    annotations["polygons"] = [{"polygon_id": "p2", "box_1000": [700, 100, 800, 900]}]
+    doc = OcrDocument("fixture", 1000, 1000, [
+        OcrPolygon("p1", "小計 ¥1,000", (600, 100, 650, 900)),
+        OcrPolygon("p2", "合計 ¥1,540", (700, 100, 800, 900)),
+    ])
+    result = align_labels(candidates, annotations, "totalAmount", ocr_document=doc)
     assert isinstance(result, CandidateLabelAlignmentResult)
     assert result.has_positive_match is True
     assert result.matched_candidate_id == "c1"
@@ -103,7 +108,12 @@ def test_align_labels_disambiguate_identical_values():
         }
     }
 
-    result = align_labels(candidates, annotations, "totalAmount")
+    annotations["polygons"] = [{"polygon_id": "p_tot", "box_1000": [700, 100, 800, 900]}]
+    doc = OcrDocument("fixture", 1000, 1000, [
+        OcrPolygon("p_sub", "小計 ¥1,000", (600, 100, 650, 900)),
+        OcrPolygon("p_tot", "合計 ¥1,000", (700, 100, 800, 900)),
+    ])
+    result = align_labels(candidates, annotations, "totalAmount", ocr_document=doc)
     assert result.has_positive_match is True
     assert result.matched_candidate_id == "c_total"
     relevances = {c.candidate_id: rel for c, rel in zip(candidates, result.relevance_scores)}

@@ -93,13 +93,18 @@ def test_no_synthetic_currency_ground_truth_enforced() -> None:
 
 def test_unlabeled_ocr_input_strips_all_annotations() -> None:
     rec = _make_mock_record("sample_kie", store_name="FamilyMart", total_amount="1500")
+    rec.ocr_document = {
+        "width": 800, "height": 1200,
+        "polygons": [{"polygon_id": "ocr-0", "text": "Recognized content",
+                      "box_1000": [10, 10, 30, 100], "confidence": None}],
+    }
     unlabeled = to_unlabeled_ocr_input(rec)
 
     # Must retain OCR geometric/textual features
     assert unlabeled["image_id"] == "sample_kie"
-    assert len(unlabeled["polygons"]) == 5
-    assert unlabeled["polygons"][0]["polygon_id"] == "p_0"
-    assert unlabeled["polygons"][0]["text"] == "Line 0 content"
+    assert len(unlabeled["polygons"]) == 1
+    assert unlabeled["polygons"][0]["polygon_id"] == "ocr-0"
+    assert unlabeled["polygons"][0]["text"] == "Recognized content"
 
     # Must NOT contain any field annotations or targets
     assert "fields" not in unlabeled

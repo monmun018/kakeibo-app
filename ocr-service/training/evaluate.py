@@ -27,7 +27,8 @@ from app.metrics import (
     compare_iso_date,
     compare_merchant_name,
 )
-from training.data import ReceiptDataRecord, to_unlabeled_ocr_input, load_split_records
+from training.data import ReceiptDataRecord, load_split_records
+from training.ocr_cache import OcrCache, load_ocr_document, load_pinned_cache, identity_sha256
 from training.labels import compute_candidate_recall, _extract_gt_field_info
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -53,12 +54,17 @@ def is_field_correct(field: str, expected: Any, actual: Any) -> bool:
 def evaluate_split(
     records: List[ReceiptDataRecord],
     artifact_dir: Path,
+    *,
+    cache: Optional[OcrCache] = None,
+    root: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """
     Evaluate trained ranker extractor against ground truth and baseline heuristics.
     Measures accuracy, latency, candidate recall, and paired performance deltas.
     """
     artifact = JpKieArtifact.load(artifact_dir, verify_checksum=True)
+    if cache is not None and (not cache.identity or artifact.ocr_model_hash != identity_sha256(cache.identity)):
+        raise ValueError("Artifact OCR identity differs from the pinned evaluation cache")
     extractor = JpReceiptExtractor(artifact_dir=artifact_dir)
 
     field_totals: Dict[str, int] = {f: 0 for f in CORE_FIELDS}
@@ -80,8 +86,7 @@ def evaluate_split(
     latencies_ms: List[float] = []
 
     for rec in records:
-        unlabeled = to_unlabeled_ocr_input(rec)
-        doc = OcrDocument.from_unlabeled_input(unlabeled)
+        doc = load_ocr_document(rec, cache, root)
 
         t0 = time.perf_counter()
         extracted = extractor.extract(doc)
@@ -151,7 +156,7 @@ def evaluate_split(
     # Candidate recalls
     recalls = {}
     for field in CORE_FIELDS:
-        rec_stats = compute_candidate_recall(records, field, max_candidates=30)
+        rec_stats = compute_candidate_recall(records, field, max_candidates=30, cache=cache, root=root)
         recalls[field] = rec_stats["recall"]
 
     field_accs_model = {
@@ -210,6 +215,7 @@ def evaluate_split(
             for f in CORE_FIELDS
         },
         "runtime_costs": {
+            "scope": "kie_only_from_cached_ocr_excludes_image_ocr_and_io",
             "p50_latency_ms": round(p50_lat, 2),
             "p90_latency_ms": round(p90_lat, 2),
             "p95_latency_ms": round(p95_lat, 2),
@@ -225,8 +231,11 @@ def main() -> int:
     parser.add_argument("--manifest", type=str, default="data/jp-receipt/split_manifest.json", help="Path to split manifest")
     parser.add_argument("--split", type=str, default="dev", help="Evaluation split name")
     parser.add_argument("--artifact", type=str, default="artifacts/jp-kie-v1", help="Artifact directory to evaluate")
+    parser.add_argument("--ocr-cache", required=True, help="Runtime OCR JSONL cache")
+    parser.add_argument("--ocr-identity", required=True, help="Pinned OCR identity JSON")
 
     args = parser.parse_args()
+    cache = load_pinned_cache(args.ocr_cache, args.ocr_identity)
 
     manifest_path = Path(args.manifest)
     artifact_dir = Path(args.artifact)
@@ -245,7 +254,7 @@ def main() -> int:
         return 1
 
     logger.info("Evaluating artifact %s on %d samples of split '%s'...", artifact_dir, len(records), args.split)
-    results = evaluate_split(records, artifact_dir)
+    results = evaluate_split(records, artifact_dir, cache=cache, root=manifest_path.parent)
 
     print("\n" + "=" * 70)
     print(f"JAPANESE KIE EVALUATION REPORT ({args.split.upper()} SPLIT)")
@@ -282,7 +291,7 @@ def main() -> int:
         print(f"  - {f:16s}: Precision = {hc['precision'] * 100:.2f}%, Coverage = {hc['coverage'] * 100:.2f}% ({hc['count']})")
 
     rc = results["runtime_costs"]
-    print("\n5. MEASURED RUNTIME INFERENCE LATENCY & THROUGHPUT:")
+    print("\n5. KIE-ONLY LATENCY & THROUGHPUT (cached OCR; excludes image OCR and I/O):")
     print(f"  - p50 Latency : {rc['p50_latency_ms']:.2f} ms")
     print(f"  - p90 Latency : {rc['p90_latency_ms']:.2f} ms")
     print(f"  - p95 Latency : {rc['p95_latency_ms']:.2f} ms")
@@ -300,4 +309,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-

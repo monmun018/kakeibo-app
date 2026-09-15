@@ -5,7 +5,10 @@
 This runbook covers the acceptance testing, rollout gating, and rollback procedure for the
 **JP KIE local mode** (`jp-local`) of the receipt OCR pipeline. In this mode the Spring backend
 delegates extraction to the FastAPI OCR service (`ocr-service`) running on mun-pc, which uses a
-trained KIE artifact stored at `artifacts/jp-kie-v1/` inside the container.
+trained KIE artifact mounted read-only at `JP_KIE_ARTIFACT_DIR` inside the container.
+Train/evaluate require real-image OCR with a pinned cache; see
+[training procedure](../../../ocr-service/training/README.md). Automated tests do not
+establish 95% accuracy or replace this live acceptance checklist.
 
 ---
 
@@ -17,7 +20,7 @@ trained KIE artifact stored at `artifacts/jp-kie-v1/` inside the container.
 |-----------|-------------|
 | Spring backend | `RECEIPT_OCR_PROCESSING_MODE=jp-local` set in environment |
 | OCR service | Running on host, accessible at `RECEIPT_OCR_LOCAL_PROCESS_URL` |
-| KIE artifact | Baked into OCR container image at `artifacts/jp-kie-v1/` |
+| KIE artifact | Verified bundle mounted read-only through `docker-compose.jp-local.yml` |
 | Test images | At least one JP receipt image and one VN/EN receipt image |
 
 ### 1.2 Activate JP Local Mode
@@ -41,9 +44,9 @@ RECEIPT_OCR_PROFILE=jp-receipt-v1
 For docker-compose local development:
 
 ```bash
-RECEIPT_OCR_PROCESSING_MODE=jp-local \
-RECEIPT_OCR_LOCAL_PROCESS_URL=http://receipt-ocr:8000/process \
-docker compose up backend receipt-ocr
+export JP_KIE_ARTIFACT_HOST_DIR=/srv/kakeibo/models/jp-kie-v1
+docker compose -f docker-compose.yml -f docker-compose.jp-local.yml --profile ocr config --quiet
+docker compose -f docker-compose.yml -f docker-compose.jp-local.yml --profile ocr up -d
 ```
 
 ### 1.3 Verify OCR Service Capabilities Endpoint
@@ -53,6 +56,8 @@ curl http://localhost:8000/capabilities | jq .
 ```
 
 Expected response includes `"jp-receipt-v1"` in the `profiles` list and `"ja"` in `supportedLocales`.
+Check `/health` as well: JP-local must return 503 if its KIE bundle is unavailable.
+The overlay sets the backend route and OCR artifact path; standard images do not include a KIE bundle.
 
 ---
 
@@ -128,16 +133,20 @@ Comparison period: minimum 50 JP receipt uploads or 7 days of shadow traffic, wh
 
 If the JP local extraction causes regressions:
 
-1. **Immediate**: set `RECEIPT_OCR_PROCESSING_MODE=legacy` in the backend environment and redeploy.
-   - No database migration required; the backend falls back to the previous pipeline immediately.
-2. **Preserve artifact**: the prior KIE artifact backup is stored alongside `artifacts/jp-kie-v1/` in the container image. Do NOT delete it until the new artifact has passed full acceptance.
-3. **Do NOT fall back to Gemini/VN/EN extraction silently** — if the local artifact is unavailable or corrupt, surface the failure as `UNSUPPORTED_LOCALE` or `EXTRACTION_FAILED` and prompt manual entry.
+1. Point `JP_KIE_ARTIFACT_HOST_DIR` at the previous verified versioned bundle and recreate the OCR service with the JP-local overlay.
+2. Preserve prior bundles on the host until the new artifact passes acceptance; there is no automatic in-image backup.
+3. **Do NOT fall back to Gemini/VN/EN extraction silently** — if no verified artifact is available, surface `FAILED` and prompt manual entry. Model failures are not `UNSUPPORTED_LOCALE`.
 4. Re-enable JP local mode only after a replacement artifact passes the full acceptance suite above.
 
 ```bash
-# Rollback: revert to legacy mode immediately
-RECEIPT_OCR_PROCESSING_MODE=legacy docker compose up -d backend
+# Rollback to a previous verified bundle
+export JP_KIE_ARTIFACT_HOST_DIR=/srv/kakeibo/models/jp-kie-previous
+docker compose -f docker-compose.prod.yml -f docker-compose.jp-local.yml --profile ocr up -d receipt-ocr
 ```
+
+Returning to legacy is a separate explicit operational choice. Omit the JP-local
+overlay and configure the legacy provider deliberately; merely exporting `legacy`
+does not override the overlay's fixed mode.
 
 ---
 
@@ -157,5 +166,5 @@ RECEIPT_OCR_PROCESSING_MODE=legacy docker compose up -d backend
 ## 7. Security & Privacy Notes
 
 - Receipt images are **not** logged or stored beyond the processing pipeline. Raw OCR text is **not** logged by default.
-- The KIE artifact is baked into the container image at build time from `training.train` output. It is **never** auto-downloaded at runtime from an external source.
-- The artifact digest is pinned in the CI/CD build and must be verified before production deployment.
+- The KIE artifact is mounted read-only from verified `training.train` output. It is **never** auto-downloaded at runtime.
+- Record and verify the artifact digest and OCR identity before production deployment; readiness alone does not establish model accuracy or runtime/training OCR identity equivalence.

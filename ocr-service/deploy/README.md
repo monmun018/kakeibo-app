@@ -72,23 +72,36 @@ self-hosted OCR service, bypassing the Gemini LLM path.
 
 ### Artifact Location
 
-The trained KIE artifact is baked into the container image at build time from `training.train` output
-and stored at:
+The standard images contain the OCR application and Paddle weights, **not** the trained KIE
+bundle. Prepare and verify the output of `training.train` separately. The directory must contain
+`artifact_manifest.json` and all three `model_*.cbm` files with matching checksums.
+
+Use the JP-local overlay with an existing absolute bundle directory on the Docker host:
 
 ```
-artifacts/jp-kie-v1/
+export JP_KIE_ARTIFACT_HOST_DIR=/srv/kakeibo/models/jp-kie-v1
+docker compose -f docker-compose.prod.yml -f docker-compose.jp-local.yml --profile ocr config --quiet
+docker compose -f docker-compose.prod.yml -f docker-compose.jp-local.yml --profile ocr up -d
 ```
 
-inside the container (mounted at `/opt/kakeibo/artifacts/jp-kie-v1` by the image entrypoint).
+For development, replace `docker-compose.prod.yml` with `docker-compose.yml`. Supply the normal
+application secrets/configuration as usual; the overlay does not supply credentials. These are
+deployment instructions, not a statement that an artifact has been trained or accepted.
 
-**Do not override the artifact path at runtime unless explicitly swapping to a new artifact.**
-The artifact is never auto-downloaded from an external source at container startup.
+The overlay enables `jp-local` in the backend, routes it to `http://receipt-ocr:8000/process`,
+and bind-mounts the bundle read-only at `/opt/kakeibo/artifacts/jp-kie-v1`. It sets
+`JP_KIE_ARTIFACT_DIR` to that container path. Missing source directories are not silently created.
+In JP-local mode `/health` returns 503 when the model is unavailable; legacy OCR health is unchanged.
+For a standalone process, set `JP_KIE_ARTIFACT_DIR` to its visible bundle directory and
+`RECEIPT_OCR_PROCESSING_MODE=jp-local` to enable the readiness gate. The artifact is never
+auto-downloaded at startup. Choose a versioned directory; do not mutate a live bundle in place.
 
 ### Rollback
 
-1. Set `RECEIPT_OCR_PROCESSING_MODE=legacy` in the backend environment and redeploy.
-2. Keep the previous artifact backup alongside `artifacts/jp-kie-v1/` in the image until the new
-   artifact has passed full acceptance testing (see `docs/30_operations/receipt-ocr-validation/jp-local-acceptance.md`).
-3. Do NOT fall back to Gemini/VN/EN extraction silently — if the artifact is unavailable, surface
-   the failure as `UNSUPPORTED_LOCALE` or `EXTRACTION_FAILED` and allow manual entry.
-
+1. Point `JP_KIE_ARTIFACT_HOST_DIR` at the previous verified bundle and recreate the OCR service.
+2. Keep the previous versioned bundle until acceptance is complete (see
+   `docs/30_operations/receipt-ocr-validation/jp-local-acceptance.md`).
+3. If there is no verified bundle, disable extraction and allow manual entry. A model failure is
+   `FAILED`, not `UNSUPPORTED_LOCALE`; never switch to Gemini/VN/EN silently. Returning to legacy
+   is a separate explicit operational choice: omit the JP-local overlay and configure the legacy
+   provider deliberately rather than changing only an environment variable overridden by the overlay.

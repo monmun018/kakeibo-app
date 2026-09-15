@@ -251,7 +251,8 @@ def normalize_prediction_entries(raw_result: Any, default_page: int = 1) -> list
         # Case 3: Legacy PaddleOCR format [[box, (text, score)], ...]
         if isinstance(item, (list, tuple)):
             # If item is [[box, (text, score)]], i.e. nested list representing lines
-            if len(item) == 2 and isinstance(item[1], (list, tuple)) and len(item[1]) >= 1:
+            if (len(item) == 2 and isinstance(item[1], (list, tuple))
+                    and len(item[1]) >= 1 and isinstance(item[1][0], str)):
                 coords = _extract_coords(item[0])
                 text = str(item[1][0]).strip()
                 if not text:

@@ -19,7 +19,7 @@ import dataclasses
 import logging
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from app.jp_kie.contracts import FieldCandidate
+from app.jp_kie.contracts import FieldCandidate, OcrDocument, transform_box_1000
 from app.metrics import (
     compare_monetary_amount,
     compare_iso_date,
@@ -100,16 +100,19 @@ def align_labels(
     candidates: Sequence[FieldCandidate],
     annotations: Dict[str, Any],
     field: str,
+    *,
+    ocr_document: Optional[OcrDocument] = None,
 ) -> CandidateLabelAlignmentResult:
     """
     Align a pool of candidates with ground truth annotations to generate ranker labels.
 
     Relevance mapping:
     - 2: Exact value match AND polygon overlap with ground truth evidence.
-    - 1: Exact value match without polygon overlap (or positive NULL when GT absent/missed).
+    - 1: Exact value match when GT has no evidence (or positive NULL when GT absent/missed).
     - 0: Negative / incorrect candidate.
     """
     gt_val, gt_poly_ids = _extract_gt_field_info(annotations, field)
+    evidence_matches = _aligned_ocr_ids(annotations, gt_poly_ids, ocr_document)
 
     null_cand_idx: Optional[int] = None
     for idx, c in enumerate(candidates):
@@ -145,7 +148,10 @@ def align_labels(
         if _is_value_match(c.normalized_value, gt_val, field):
             # Check polygon overlap
             cand_poly_set = {str(pid) for pid in c.polygon_ids}
-            has_poly_overlap = bool(gt_poly_ids and (cand_poly_set & gt_poly_ids))
+            has_poly_overlap = bool(cand_poly_set & evidence_matches)
+            # Unknown or non-overlapping evidence must remain a miss, even if IDs coincide.
+            if gt_poly_ids and not has_poly_overlap:
+                continue
 
             # Graded relevance: 2 for value+polygon match, 1 for value-only match
             rel = 2 if has_poly_overlap else 1
@@ -188,10 +194,59 @@ def align_labels(
     )
 
 
+def _aligned_ocr_ids(annotations: Dict[str, Any], gt_ids: Set[str], doc: Optional[OcrDocument]) -> Set[str]:
+    """Match value annotations to OCR lines by coverage and vertical alignment.
+
+    The two ID namespaces are unrelated. Missing coordinates or unresolved IDs
+    never become page-sized evidence. Only explicit source geometry is used.
+    A clustered line can be wider than the annotated value: require >=50% of
+    GT area covered and >=50% vertical IoU, not horizontal/full-box IoU.
+    """
+    if not gt_ids or doc is None:
+        return set()
+    meta = annotations.get("image_metadata", {})
+    boxes = []
+    for p in annotations.get("polygons", []):
+        pid = p.get("polygon_id", p.get("id"))
+        if pid is None or str(pid) not in gt_ids:
+            continue
+        box = p.get("box_1000")
+        points = p.get("polygon")
+        if points is not None:
+            if (not meta.get("width") or not meta.get("height")
+                    or not isinstance(points, (list, tuple)) or len(points) < 4
+                    or any(not isinstance(pt, (list, tuple)) or len(pt) != 2 for pt in points)):
+                continue
+            try:
+                box, _, _ = transform_box_1000(points, meta["width"], meta["height"],
+                                              exif_orientation=meta.get("exif_orientation", 1))
+            except (ValueError, TypeError, OverflowError):
+                continue
+        if (isinstance(box, (list, tuple)) and len(box) == 4
+                and all(isinstance(v, (int, float)) and 0 <= v <= 1000 for v in box)
+                and box[0] < box[2] and box[1] < box[3]):
+            boxes.append(box)
+    matched = set()
+    for p in doc.polygons:
+        a = p.box_1000
+        for b in boxes:
+            vertical_overlap = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+            vertical_union = max(a[2], b[2]) - min(a[0], b[0])
+            intersection = vertical_overlap * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+            gt_area = (b[2] - b[0]) * (b[3] - b[1])
+            if (gt_area > 0 and intersection / gt_area >= 0.5
+                    and vertical_union > 0 and vertical_overlap / vertical_union >= 0.5):
+                matched.add(p.polygon_id)
+    return matched
+
+
 def compute_candidate_recall(
     records: Sequence[Any],
     field: str,
     max_candidates: Optional[int] = 30,
+    *,
+    cache: Any = None,
+    root: Any = None,
 ) -> Dict[str, Any]:
     """
     Evaluate candidate recall for a field over a sequence of receipt records.
@@ -203,8 +258,8 @@ def compute_candidate_recall(
     3. Analyzes candidate set sizes (min, max, avg).
     """
     from app.jp_kie.candidates import generate_candidates
-    from app.jp_kie.contracts import OcrDocument
-    from training.data import to_unlabeled_ocr_input, ReceiptDataRecord
+    from training.data import ReceiptDataRecord
+    from training.ocr_cache import load_ocr_document
 
     total_with_gt = 0
     recalled = 0
@@ -226,8 +281,7 @@ def compute_candidate_recall(
         total_with_gt += 1
 
         # Strip ground truth to create isolated unlabeled input
-        unlabeled = to_unlabeled_ocr_input(rec)
-        ocr_doc = OcrDocument.from_unlabeled_input(unlabeled)
+        ocr_doc = load_ocr_document(rec, cache, root)
 
         # Generate candidates without access to GT
         kwargs = {}
@@ -237,7 +291,7 @@ def compute_candidate_recall(
         cand_counts.append(len(candidates))
 
         # Align with ground truth
-        alignment = align_labels(candidates, rec.fields, field)
+        alignment = align_labels(candidates, rec.to_dict(), field, ocr_document=ocr_doc)
         if alignment.has_positive_match:
             recalled += 1
         elif alignment.is_candidate_miss:

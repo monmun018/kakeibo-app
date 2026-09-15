@@ -29,6 +29,9 @@ def restore_pipeline_state():
     pipeline = get_document_pipeline()
     orig_ppocr_engine = getattr(pipeline._ppocr, "_engine", None)
     orig_jp_extractor = pipeline._jp_extractor
+    # Exercise orchestration with a deliberate deterministic test extractor;
+    # production must still reject absent artifacts (covered separately below).
+    pipeline._jp_extractor = JpReceiptExtractor(allow_unweighted=True)
     yield
     pipeline._ppocr._engine = orig_ppocr_engine
     pipeline._jp_extractor = orig_jp_extractor
@@ -296,3 +299,40 @@ def test_health_readiness_reports_jp_model_status():
         assert data["engine"] == "READY"
         assert "jpKieModel" in data
         assert "jpKieModelVersion" in data
+
+
+def test_jp_readiness_rejects_missing_model(monkeypatch):
+    monkeypatch.setenv("RECEIPT_OCR_PROCESSING_MODE", "jp-local")
+    pipeline = get_document_pipeline()
+    pipeline._jp_extractor = JpReceiptExtractor(artifact_dir="/missing/jp-kie-artifact")
+    with patch("app.main._startup_error", None):
+        response = client.get("/health")
+    assert response.status_code == 503
+
+
+def test_legacy_health_does_not_require_jp_artifact(monkeypatch):
+    monkeypatch.setenv("RECEIPT_OCR_PROCESSING_MODE", "legacy")
+    pipeline = get_document_pipeline()
+    pipeline._jp_extractor = JpReceiptExtractor(artifact_dir="/missing/jp-kie-artifact")
+    with patch("app.main._startup_error", None):
+        response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["jpKieModel"] == "UNAVAILABLE"
+
+
+def test_jp_png_alpha_exif_uses_oriented_pixels():
+    """Unsupported JPEG color modes must not discard the orientation transform."""
+    img = Image.new("RGBA", (300, 500), color=(255, 255, 255, 255))
+    exif = Image.Exif()
+    exif[274] = 6  # EXIF orientation: rotate 90 degrees clockwise.
+    buffer = io.BytesIO()
+    img.save(buffer, format="PNG", exif=exif)
+    pipeline = get_document_pipeline()
+    engine = MagicMock()
+    engine.ocr.return_value = []
+    pipeline._ppocr._engine = engine
+    client.post("/process", json={
+        "profile": "jp-receipt-v1",
+        "imageBase64": base64.b64encode(buffer.getvalue()).decode(),
+    })
+    assert engine.ocr.call_args.args[0].shape == (300, 500, 3)
