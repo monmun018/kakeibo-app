@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -119,6 +120,32 @@ class TransactionCommandServiceTest {
   }
 
   @Test
+  void recordEntryRechecksIdempotencyAfterLockingTheAccount() {
+    Dependencies dependencies = dependencies();
+    TransactionCommandResult replay = new TransactionCommandResult(TRANSACTION_ID, "record-2", NOW);
+    when(dependencies.commandLog.normalizeCommandKey("record-2")).thenReturn("record-2");
+    when(dependencies.commandLog.existingResult(USER_ID, "record-2")).thenReturn(null, replay);
+
+    TransactionCommandResult actual =
+        dependencies.service.recordEntry(
+            new RecordEntryCommand(
+                USER_ID,
+                "record-2",
+                ACCOUNT_ID,
+                CATEGORY_ID,
+                TransactionType.EXPENSE,
+                new BigDecimal("1200"),
+                Currency.JPY,
+                LocalDate.of(2026, 8, 12),
+                "lunch"));
+
+    assertThat(actual).isEqualTo(replay);
+    verify(dependencies.commandLog, times(2)).existingResult(USER_ID, "record-2");
+    verify(dependencies.transactions, never()).save(any(Transaction.class));
+    verify(dependencies.balances, never()).apply(any(), any());
+  }
+
+  @Test
   void updateEntryResolvesCategoryTypeAndBothAccountCurrenciesBeforeUpdating() {
     Dependencies dependencies = dependencies();
     Transaction current =
@@ -201,6 +228,43 @@ class TransactionCommandServiceTest {
 
     assertThat(actual).isEqualTo(TRANSACTION_ID);
     org.mockito.Mockito.verifyNoInteractions(dependencies.sources, dependencies.balances);
+  }
+
+  @Test
+  void importedRecordingRechecksIdempotencyAfterLockingTheAccount() {
+    Dependencies dependencies = dependencies();
+    Transaction existing =
+        Transaction.reconstitute(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            Currency.JPY,
+            null,
+            null,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1200"), Currency.JPY),
+            LocalDate.of(2026, 8, 12),
+            "Mercari",
+            null,
+            PostingStatus.POSTED,
+            false,
+            "mail:replay",
+            NOW,
+            NOW,
+            null);
+    when(dependencies.transactions.findByIdempotencyKey(USER_ID, "mail:replay"))
+        .thenReturn(Optional.empty(), Optional.of(existing));
+    when(dependencies.writeFacts.lockOwned(USER_ID, ACCOUNT_ID, CATEGORY_ID))
+        .thenReturn(
+            new TransactionWriteFacts(ACCOUNT_ID, Currency.JPY, CATEGORY_ID, CategoryType.EXPENSE));
+
+    UUID actual = dependencies.service.recordImportedTransaction(importedCommand("mail:replay"));
+
+    assertThat(actual).isEqualTo(TRANSACTION_ID);
+    verify(dependencies.transactions, never()).save(any(Transaction.class));
+    verify(dependencies.balances, never()).apply(any(), any());
   }
 
   @Test
@@ -404,7 +468,7 @@ class TransactionCommandServiceTest {
     verify(dependencies.accounts).requireOwned(USER_ID, ACCOUNT_ID);
     verify(dependencies.categories).findOwned(USER_ID, CATEGORY_ID);
     verify(dependencies.writeFacts).lockOwned(USER_ID, ACCOUNT_ID, CATEGORY_ID);
-    verify(dependencies.transactions).findByIdempotencyKey(USER_ID, "statement:1");
+    verify(dependencies.transactions, times(2)).findByIdempotencyKey(USER_ID, "statement:1");
     verify(dependencies.transactions, never()).save(any(Transaction.class));
     org.mockito.Mockito.verifyNoInteractions(dependencies.sources, dependencies.balances);
   }

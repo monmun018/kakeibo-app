@@ -6,8 +6,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import java.util.UUID;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.transaction.domain.TransactionWriteFacts;
 import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
@@ -37,6 +39,9 @@ class JpaTransactionWriteFactRepositoryTest {
         .thenReturn(java.util.Collections.singletonList(new Object[] {accountId, "JPY", null}));
     when(categoryQuery.getResultList())
         .thenReturn(java.util.Collections.singletonList(new Object[] {categoryId, "EXPENSE"}));
+    AccountEntity managedAccount = new AccountEntity();
+    managedAccount.setId(accountId);
+    when(entityManager.find(AccountEntity.class, accountId)).thenReturn(managedAccount);
 
     TransactionWriteFacts facts =
         new JpaTransactionWriteFactRepository(entityManager)
@@ -47,6 +52,7 @@ class JpaTransactionWriteFactRepositoryTest {
             new TransactionWriteFacts(accountId, Currency.JPY, categoryId, CategoryType.EXPENSE));
     verify(entityManager).createNativeQuery(accountSql);
     verify(entityManager).createNativeQuery(categorySql);
+    verify(entityManager).refresh(managedAccount, LockModeType.PESSIMISTIC_WRITE);
   }
 
   @Test

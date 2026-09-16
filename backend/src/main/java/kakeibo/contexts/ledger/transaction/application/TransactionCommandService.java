@@ -87,6 +87,10 @@ public class TransactionCommandService
     }
 
     lockAccounts(command.userId(), command.accountId());
+    existing = commandLog.existingResult(command.userId(), commandKey);
+    if (existing != null) {
+      return existing;
+    }
     WalletAccount account = accounts.requireOwned(command.userId(), command.accountId());
     if (account.isArchived()) {
       throw new AccountArchivedException(account.id());
@@ -126,6 +130,10 @@ public class TransactionCommandService
     }
 
     lockAccounts(command.userId(), command.fromAccountId(), command.toAccountId());
+    existing = commandLog.existingResult(command.userId(), commandKey);
+    if (existing != null) {
+      return existing;
+    }
     WalletAccount fromAccount = accounts.requireOwned(command.userId(), command.fromAccountId());
     WalletAccount toAccount = accounts.requireOwned(command.userId(), command.toAccountId());
     if (fromAccount.isArchived()) {
@@ -174,6 +182,10 @@ public class TransactionCommandService
         current.toAccountId(),
         command.accountId(),
         command.toAccountId());
+    existing = commandLog.existingResult(command.userId(), commandKey);
+    if (existing != null) {
+      return existing;
+    }
 
     WalletAccount currentAccount = accounts.requireOwned(command.userId(), current.accountId());
     if (currentAccount.isArchived()) {
@@ -411,6 +423,9 @@ public class TransactionCommandService
             .findActive(command.userId(), command.transactionId())
             .orElseThrow(() -> new NotFoundException("Transaction not found"));
     lockAccounts(command.userId(), current.accountId(), current.toAccountId());
+    if (commandLog.existingResult(command.userId(), commandKey) != null) {
+      return;
+    }
     WalletAccount currentAccount = accounts.requireOwned(command.userId(), current.accountId());
     if (currentAccount.isArchived()) {
       throw new AccountArchivedException(currentAccount.id());
@@ -448,6 +463,15 @@ public class TransactionCommandService
         command.acceptedAt() != null ? command.acceptedAt() : OffsetDateTime.now(clock);
     TransactionWriteFacts facts =
         writeFacts.lockOwned(command.userId(), command.accountId(), command.categoryId());
+    if (command.idempotencyKey() != null) {
+      Transaction existing =
+          transactions
+              .findByIdempotencyKey(command.userId(), command.idempotencyKey())
+              .orElse(null);
+      if (existing != null) {
+        return existing.id();
+      }
+    }
     return persistImportedTransaction(command, acceptedAt, facts);
   }
 
@@ -469,6 +493,15 @@ public class TransactionCommandService
         command.acceptedAt() != null ? command.acceptedAt() : OffsetDateTime.now(clock);
     TransactionWriteFacts facts =
         writeFacts.lockOwned(command.userId(), command.accountId(), command.categoryId());
+    if (command.idempotencyKey() != null) {
+      Transaction existing =
+          transactions
+              .findByIdempotencyKey(command.userId(), command.idempotencyKey())
+              .orElse(null);
+      if (existing != null) {
+        return existing.id();
+      }
+    }
     TransactionType type =
         facts.categoryType() == CategoryType.INCOME
             ? TransactionType.INCOME

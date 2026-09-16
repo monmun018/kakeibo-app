@@ -1,10 +1,12 @@
 package kakeibo.contexts.ledger.transaction.infrastructure.persistence;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import java.util.List;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.application.AccountArchivedException;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.transaction.domain.TransactionWriteFactRepository;
 import kakeibo.contexts.ledger.transaction.domain.TransactionWriteFacts;
 import kakeibo.sharedkernel.application.NotFoundException;
@@ -37,6 +39,7 @@ public class JpaTransactionWriteFactRepository implements TransactionWriteFactRe
     if (account[2] != null) {
       throw new AccountArchivedException();
     }
+    refreshManagedAccount((UUID) account[0]);
     Object[] category =
         categoryId == null
             ? null
@@ -59,5 +62,13 @@ public class JpaTransactionWriteFactRepository implements TransactionWriteFactRe
       throw new NotFoundException(notFoundMessage);
     }
     return (Object[]) rows.getFirst();
+  }
+
+  /** Refreshes an account already loaded by an outer workflow after the row lock is acquired. */
+  private void refreshManagedAccount(UUID accountId) {
+    AccountEntity managedAccount = entityManager.find(AccountEntity.class, accountId);
+    if (managedAccount != null) {
+      entityManager.refresh(managedAccount, LockModeType.PESSIMISTIC_WRITE);
+    }
   }
 }
