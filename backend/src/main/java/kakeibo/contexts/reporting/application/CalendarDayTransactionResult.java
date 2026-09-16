@@ -3,12 +3,12 @@ package kakeibo.contexts.reporting.application;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
-import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
+import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.sharedkernel.domain.Currency;
 
 public record CalendarDayTransactionResult(
     UUID transactionId,
-    ReadTransactionType type,
+    TransactionType type,
     UUID accountId,
     String accountName,
     UUID toAccountId,
@@ -19,4 +19,7 @@ public record CalendarDayTransactionResult(
     Currency currency,
     LocalDate txnDate,
     String note,
-    String postingStatus) {}
+    String postingStatus,
+    String originKind,
+    String originAccountName,
+    String originTransferDirection) {}

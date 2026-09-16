@@ -3,6 +3,7 @@ package kakeibo.api.controller;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
+import kakeibo.api.contract.reporting.ReportingDtos.BaseCategorySummary;
 import kakeibo.api.contract.reporting.ReportingDtos.CalendarDayResponse;
 import kakeibo.api.contract.reporting.ReportingDtos.CalendarDayTransaction;
 import kakeibo.api.contract.reporting.ReportingDtos.CalendarMonthResponse;
@@ -14,16 +15,24 @@ import kakeibo.api.contract.reporting.ReportingDtos.MonthlySummaryResponse;
 import kakeibo.api.contract.reporting.ReportingDtos.NetWorthAccount;
 import kakeibo.api.contract.reporting.ReportingDtos.NetWorthResponse;
 import kakeibo.api.contract.reporting.ReportingDtos.TopCategory;
-import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
+import kakeibo.api.contract.transactions.TransactionTypeDto;
+import kakeibo.api.mapper.CategoryTypeMapper;
+import kakeibo.api.mapper.CurrencyMapper;
+import kakeibo.api.mapper.TransactionTypeMapper;
+import kakeibo.contexts.ledger.transaction.domain.TransactionType;
+import kakeibo.contexts.reporting.application.BaseCategorySummaryResult;
 import kakeibo.contexts.reporting.application.CalendarDayResult;
 import kakeibo.contexts.reporting.application.CalendarDayTransactionResult;
 import kakeibo.contexts.reporting.application.CalendarMonthResult;
+import kakeibo.contexts.reporting.application.CalendarQueryService;
+import kakeibo.contexts.reporting.application.CashflowQueryService;
 import kakeibo.contexts.reporting.application.CashflowRangeResult;
 import kakeibo.contexts.reporting.application.CategorySummaryResult;
 import kakeibo.contexts.reporting.application.CurrencySummaryResult;
+import kakeibo.contexts.reporting.application.MonthlySummaryQueryService;
 import kakeibo.contexts.reporting.application.MonthlySummaryResult;
+import kakeibo.contexts.reporting.application.NetWorthQueryService;
 import kakeibo.contexts.reporting.application.NetWorthResult;
-import kakeibo.contexts.reporting.application.ReportingApplicationService;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -37,10 +46,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/reports")
 public class ReportingController {
 
-  private final ReportingApplicationService reportingApplicationService;
+  private final MonthlySummaryQueryService monthlySummaryQueryService;
+  private final CalendarQueryService calendarQueryService;
+  private final NetWorthQueryService netWorthQueryService;
+  private final CashflowQueryService cashflowQueryService;
 
-  public ReportingController(ReportingApplicationService reportingApplicationService) {
-    this.reportingApplicationService = reportingApplicationService;
+  public ReportingController(
+      MonthlySummaryQueryService monthlySummaryQueryService,
+      CalendarQueryService calendarQueryService,
+      NetWorthQueryService netWorthQueryService,
+      CashflowQueryService cashflowQueryService) {
+    this.monthlySummaryQueryService = monthlySummaryQueryService;
+    this.calendarQueryService = calendarQueryService;
+    this.netWorthQueryService = netWorthQueryService;
+    this.cashflowQueryService = cashflowQueryService;
   }
 
   @GetMapping("/monthly-summary")
@@ -48,7 +67,7 @@ public class ReportingController {
       @AuthenticationPrincipal UserPrincipal principal,
       @RequestParam("month") @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
     return ResponseEntity.ok(
-        toResponse(reportingApplicationService.monthlySummary(principal.id(), month)));
+        toResponse(monthlySummaryQueryService.monthlySummary(principal.id(), month)));
   }
 
   @GetMapping("/calendar-month")
@@ -60,7 +79,7 @@ public class ReportingController {
       @RequestParam(name = "type", required = false) String type) {
     return ResponseEntity.ok(
         toResponse(
-            reportingApplicationService.calendarMonth(
+            calendarQueryService.calendarMonth(
                 principal.id(), month, accountId, categoryId, normalizeType(type))));
   }
 
@@ -73,14 +92,14 @@ public class ReportingController {
       @RequestParam(name = "type", required = false) String type) {
     return ResponseEntity.ok(
         toResponse(
-            reportingApplicationService.calendarDay(
+            calendarQueryService.calendarDay(
                 principal.id(), date, accountId, categoryId, normalizeType(type))));
   }
 
   @GetMapping("/net-worth")
   public ResponseEntity<NetWorthResponse> netWorth(
       @AuthenticationPrincipal UserPrincipal principal) {
-    return ResponseEntity.ok(toResponse(reportingApplicationService.netWorth(principal.id())));
+    return ResponseEntity.ok(toResponse(netWorthQueryService.netWorth(principal.id())));
   }
 
   @GetMapping("/cashflow-range")
@@ -89,14 +108,14 @@ public class ReportingController {
       @RequestParam("from") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
       @RequestParam("to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
     return ResponseEntity.ok(
-        toResponse(reportingApplicationService.cashflowRange(principal.id(), from, to)));
+        toResponse(cashflowQueryService.cashflowRange(principal.id(), from, to)));
   }
 
-  private ReadTransactionType normalizeType(String raw) {
+  private TransactionType normalizeType(String raw) {
     if (raw == null || raw.isBlank()) {
       return null;
     }
-    return ReadTransactionType.of(raw);
+    return TransactionTypeMapper.toDomain(TransactionTypeDto.of(raw));
   }
 
   private MonthlySummaryResponse toResponse(MonthlySummaryResult result) {
@@ -104,12 +123,22 @@ public class ReportingController {
         result.summaries().stream().map(this::toResponse).toList(),
         result.baseCurrency(),
         result.totalIncomeInBase(),
-        result.totalExpenseInBase());
+        result.totalExpenseInBase(),
+        result.categoryRankingInBase().stream().map(this::toResponse).toList());
+  }
+
+  private BaseCategorySummary toResponse(BaseCategorySummaryResult result) {
+    return new BaseCategorySummary(
+        result.categoryId(),
+        result.categoryName(),
+        result.color(),
+        result.totalInBase(),
+        result.share());
   }
 
   private CurrencySummary toResponse(CurrencySummaryResult result) {
     return new CurrencySummary(
-        result.currency(),
+        CurrencyMapper.toDto(result.currency()),
         result.incomeTotal(),
         result.expenseTotal(),
         result.balance(),
@@ -117,7 +146,11 @@ public class ReportingController {
   }
 
   private CategorySummary toResponse(CategorySummaryResult result) {
-    return new CategorySummary(result.categoryId(), result.name(), result.type(), result.total());
+    return new CategorySummary(
+        result.categoryId(),
+        result.name(),
+        CategoryTypeMapper.toDto(result.type()),
+        result.total());
   }
 
   private CalendarMonthResponse toResponse(CalendarMonthResult result) {
@@ -161,7 +194,7 @@ public class ReportingController {
   private CalendarDayTransaction toResponse(CalendarDayTransactionResult result) {
     return new CalendarDayTransaction(
         result.transactionId(),
-        result.type(),
+        TransactionTypeMapper.toRead(result.type()),
         result.accountId(),
         result.accountName(),
         result.toAccountId(),
@@ -169,10 +202,13 @@ public class ReportingController {
         result.categoryId(),
         result.categoryName(),
         result.amount(),
-        result.currency(),
+        CurrencyMapper.toDto(result.currency()),
         result.txnDate(),
         result.note(),
-        result.postingStatus());
+        result.postingStatus(),
+        result.originKind(),
+        result.originAccountName(),
+        result.originTransferDirection());
   }
 
   private NetWorthResponse toResponse(NetWorthResult result) {

@@ -1,0 +1,251 @@
+package kakeibo.contexts.dataportability.backup.application;
+
+import com.github.f4b6a3.uuid.UuidCreator;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Path;
+import java.time.OffsetDateTime;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import kakeibo.contexts.dataportability.backup.domain.RestoreSession;
+import kakeibo.contexts.dataportability.backup.domain.RestoreSessionRepository;
+import kakeibo.contexts.dataportability.backup.domain.RestoreStatus;
+import kakeibo.contexts.dataportability.backup.domain.RestoreStrategy;
+import kakeibo.contexts.dataportability.backup.infrastructure.BackupRestoreExecutor;
+import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader;
+import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.ParsedBackupArchive;
+import kakeibo.contexts.dataportability.shared.infrastructure.ExportFileStorage;
+import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
+
+/** Application service orchestrating backup ZIP upload, validation, and database restoration. */
+@Service
+public class RestoreCommandService {
+
+  private static final int DEFAULT_TTL_HOURS = 24;
+
+  private final RestoreSessionRepository restoreSessions;
+  private final ExportFileStorage fileStorage;
+  private final JsonBackupReader backupReader;
+  private final BackupRestoreExecutor restoreExecutor;
+  private final ObjectMapper objectMapper;
+  private final ApplicationEventPublisher eventPublisher;
+  private final BankSourceRegistryPort sourceRegistry;
+
+  /** Constructs the restore command service. */
+  public RestoreCommandService(
+      RestoreSessionRepository restoreSessions,
+      ExportFileStorage fileStorage,
+      JsonBackupReader backupReader,
+      BackupRestoreExecutor restoreExecutor,
+      ObjectMapper objectMapper,
+      ApplicationEventPublisher eventPublisher,
+      BankSourceRegistryPort sourceRegistry) {
+    this.restoreSessions = restoreSessions;
+    this.fileStorage = fileStorage;
+    this.backupReader = backupReader;
+    this.restoreExecutor = restoreExecutor;
+    this.objectMapper = objectMapper;
+    this.eventPublisher = eventPublisher;
+    this.sourceRegistry = sourceRegistry;
+  }
+
+  /**
+   * Uploads and validates a backup ZIP archive, persisting it temporarily for review.
+   *
+   * @param userId the user performing the restore
+   * @param filename the uploaded file name
+   * @param zipBytes the binary content of the ZIP archive
+   * @return preview information extracted from the archive manifest
+   */
+  @Transactional
+  public RestorePreviewResult uploadAndPreview(UUID userId, String filename, byte[] zipBytes) {
+    if (zipBytes == null || zipBytes.length == 0) {
+      throw new IllegalArgumentException("Backup archive content cannot be empty");
+    }
+
+    UUID sessionId = UuidCreator.getTimeOrderedEpoch();
+    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime expiresAt = now.plusHours(DEFAULT_TTL_HOURS);
+
+    // Step 1: Validate ZIP integrity and extract manifest & entity counts
+    ParsedBackupArchive archive;
+    try (ByteArrayInputStream bais = new ByteArrayInputStream(zipBytes)) {
+      archive = backupReader.read(bais);
+    } catch (Exception ex) {
+      throw new IllegalArgumentException("Invalid backup archive: " + ex.getMessage(), ex);
+    }
+
+    // Step 2: Persist raw ZIP payload to storage for subsequent commit
+    Path rawPath = fileStorage.resolvePath(sessionId, "backup.zip");
+    try (OutputStream os = fileStorage.openOutputStream(rawPath)) {
+      os.write(zipBytes);
+    } catch (IOException ex) {
+      throw new IllegalStateException("Failed to persist backup payload file", ex);
+    }
+
+    // Step 3: Serialize manifest and preview JSON
+    String manifestJson = serializeJson(archive.manifest());
+    String previewJson =
+        serializeJson(
+            new RestorePreviewResult(
+                sessionId,
+                archive.manifest().schemaVersion(),
+                archive.manifest().appVersion(),
+                archive.manifest().exportedAt(),
+                archive.manifest().accountCount(),
+                archive.manifest().categoryCount(),
+                archive.manifest().transactionCount(),
+                archive.manifest().budgetCount(),
+                archive.manifest().checksumSha256()));
+
+    // Step 4: Create and persist restore session
+    RestoreSession session =
+        new RestoreSession(
+            sessionId,
+            userId,
+            null,
+            RestoreStatus.VALIDATED,
+            manifestJson,
+            previewJson,
+            rawPath.toString(),
+            null,
+            now,
+            null,
+            expiresAt);
+    restoreSessions.save(session);
+
+    return new RestorePreviewResult(
+        sessionId,
+        archive.manifest().schemaVersion(),
+        archive.manifest().appVersion(),
+        archive.manifest().exportedAt(),
+        archive.manifest().accountCount(),
+        archive.manifest().categoryCount(),
+        archive.manifest().transactionCount(),
+        archive.manifest().budgetCount(),
+        archive.manifest().checksumSha256());
+  }
+
+  /**
+   * Executes the restore commitment using the selected strategy (CLEAN_RESTORE or MERGE).
+   *
+   * @param userId the user executing the restore
+   * @param sessionId the validated restore session ID
+   * @param strategy the restoration strategy to apply
+   * @return execution outcome counters
+   */
+  @Transactional
+  public RestoreCommitResult commitRestore(UUID userId, UUID sessionId, RestoreStrategy strategy) {
+    if (strategy == null) {
+      throw new IllegalArgumentException("Restore strategy is required");
+    }
+
+    RestoreSession session =
+        restoreSessions
+            .findByIdAndUserId(sessionId, userId)
+            .orElseThrow(
+                () -> new IllegalArgumentException("Restore session not found: " + sessionId));
+
+    if (session.status() != RestoreStatus.VALIDATED) {
+      throw new IllegalStateException(
+          "Restore session is not in VALIDATED state. Current: " + session.status());
+    }
+
+    if (session.filePath() == null) {
+      throw new IllegalStateException("Restore payload file is missing for session: " + sessionId);
+    }
+
+    // Step 1: Open stored ZIP file and parse archive
+    ParsedBackupArchive archive;
+    try (InputStream is = fileStorage.openInputStream(session.filePath())) {
+      archive = backupReader.read(is);
+    } catch (Exception ex) {
+      session = session.markFailed(ex.getMessage(), OffsetDateTime.now());
+      restoreSessions.save(session);
+      throw new IllegalStateException("Failed to read backup archive: " + ex.getMessage(), ex);
+    }
+
+    // Step 2: Snapshot exact Mongo document versions that predate a clean restore. The bounded
+    // intent prevents a delayed retry from deleting later imports. A database unique index is the
+    // final concurrency guard for simultaneous clean restores by the same user.
+    Map<String, String> cleanupSourceDocumentVersions = Map.of();
+    if (strategy == RestoreStrategy.CLEAN_RESTORE) {
+      if (restoreSessions.existsCleanupPendingByUserId(userId)) {
+        throw new IllegalStateException(
+            "RESTORE_CLEANUP_PENDING: Previous clean restore cleanup is still in progress");
+      }
+      Set<String> preservedSourceDocumentRefs = new HashSet<>();
+      archive.transactions().stream()
+          .map(transaction -> transaction.source())
+          .filter(source -> source != null && source.sourceDocumentRef() != null)
+          .forEach(source -> preservedSourceDocumentRefs.add(source.sourceDocumentRef()));
+      Map<String, String> existingSourceDocumentVersions =
+          sourceRegistry.findSourceDocumentVersionsByUserId(userId);
+      Map<String, String> staleSourceDocumentVersions =
+          new LinkedHashMap<>(existingSourceDocumentVersions);
+      staleSourceDocumentVersions.keySet().removeAll(preservedSourceDocumentRefs);
+      cleanupSourceDocumentVersions = Map.copyOf(staleSourceDocumentVersions);
+    }
+
+    // Step 3: Execute restoration strategy via infrastructure executor
+    RestoreCommitResult result;
+    if (strategy == RestoreStrategy.CLEAN_RESTORE) {
+      result = restoreExecutor.executeCleanRestore(userId, archive);
+    } else {
+      result = restoreExecutor.executeMergeRestore(userId, archive);
+    }
+
+    // Step 4: Clean restores retain their archive until Mongo cleanup succeeds. Publishing inside
+    // the transaction lets the listener run only after PostgreSQL commits; the persisted pending
+    // state also lets the scheduled retry recover from process or Mongo failures.
+    RestoreSession updated =
+        strategy == RestoreStrategy.CLEAN_RESTORE
+            ? session.markCleanupPending(strategy, cleanupSourceDocumentVersions)
+            : session.markCommitted(strategy, OffsetDateTime.now());
+    restoreSessions.save(updated);
+    if (strategy == RestoreStrategy.CLEAN_RESTORE) {
+      eventPublisher.publishEvent(new RestoreSourceCleanupRequested(sessionId));
+    }
+
+    return result;
+  }
+
+  private String serializeJson(Object obj) {
+    try {
+      return objectMapper.writeValueAsString(obj);
+    } catch (Exception ex) {
+      return "{}";
+    }
+  }
+
+  /** Carries validated backup archive metadata for UI preview. */
+  public record RestorePreviewResult(
+      UUID sessionId,
+      String schemaVersion,
+      String appVersion,
+      OffsetDateTime exportedAt,
+      int accountCount,
+      int categoryCount,
+      int transactionCount,
+      int budgetCount,
+      String checksumSha256) {}
+
+  /** Carries counts of records restored during commit. */
+  public record RestoreCommitResult(
+      int accountsRestored,
+      int categoriesRestored,
+      int transactionsRestored,
+      int budgetsRestored) {}
+
+  /** Requests post-commit cleanup of stale immutable source documents for a clean restore. */
+  public record RestoreSourceCleanupRequested(UUID sessionId) {}
+}

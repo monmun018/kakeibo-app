@@ -11,8 +11,7 @@ class ReceiptJsonPersistenceMappingTest {
 
   @Test
   void receiptDraftJsonColumns_useJsonJdbcBinding() throws Exception {
-    assertJsonBinding(ReceiptDraftEntity.class, "itemsJson");
-    assertJsonBinding(ReceiptDraftEntity.class, "warningsJson");
+    assertJsonBinding(ReceiptDraftEntity.class, "validationWarnings");
   }
 
   @Test

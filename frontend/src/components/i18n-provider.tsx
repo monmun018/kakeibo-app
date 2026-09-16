@@ -15,7 +15,9 @@ const STORAGE_KEY = "lang";
 
 function resolveKey(lang: Locale, key: string): string | undefined {
   const dict = translations[lang];
-  return key.split(".").reduce<any>((acc, part) => (acc && acc[part] !== undefined ? acc[part] : undefined), dict);
+  return key
+    .split(".")
+    .reduce<any>((acc, part) => (acc && acc[part] !== undefined ? acc[part] : undefined), dict);
 }
 
 export function translate(lang: Locale, key: string, params?: Record<string, string | number>) {
@@ -72,4 +74,17 @@ export function useI18n() {
     throw new Error("useI18n must be used within I18nProvider");
   }
   return ctx;
+}
+
+export function useOptionalI18n(): I18nContextValue {
+  const ctx = useContext(I18nContext);
+  if (ctx) {
+    return ctx;
+  }
+  return {
+    lang: defaultLocale,
+    setLang: () => {},
+    t: (key: string, params?: Record<string, string | number>) => translate(defaultLocale, key, params),
+    locales: Object.keys(translations) as Locale[],
+  };
 }

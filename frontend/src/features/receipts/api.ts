@@ -1,0 +1,339 @@
+import { bffRequest } from "../../lib/bff-request";
+import type {
+  ReceiptCapabilities,
+  ReceiptDetail,
+  ReceiptDraft,
+  ReceiptDraftPatch,
+  ReceiptFilter,
+  ReceiptSnapshot,
+  ReceiptSummary,
+  UploadAssetDeclaration,
+  UploadIntentResponse,
+} from "./model";
+
+export function fetchReceiptCapabilities(): Promise<ReceiptCapabilities> {
+  return bffRequest("/receipts/capabilities");
+}
+export interface ReceiptPageResponse {
+  items: ReceiptSummary[];
+  nextCursor: string | null;
+  statusCounts?: Record<string, number>;
+}
+
+export type ReceiptListResult = ReceiptSummary[] & {
+  nextCursor?: string | null;
+  statusCounts?: Record<string, number>;
+};
+
+export async function fetchReceipts(
+  filter: ReceiptFilter = "REVIEW_READY",
+  cursor?: string | null,
+  limit?: number,
+): Promise<ReceiptListResult> {
+  const params = new URLSearchParams();
+  if (filter && filter !== "ALL") {
+    params.set("filter", filter);
+  }
+  if (cursor) {
+    params.set("cursor", cursor);
+  }
+  if (limit) {
+    params.set("limit", String(limit));
+  }
+  const query = params.toString() ? `?${params.toString()}` : "";
+  const res = await bffRequest<any>(`/receipts${query}`);
+  const list = Array.isArray(res) ? res : res && Array.isArray(res.items) ? res.items : [];
+  const mapped: any = list.map((item: any) => {
+    const rawPreview = item.previewUrl || item.thumbnailUrl || null;
+    return {
+      id: item.receiptId || item.id,
+      status: item.receiptStatus || item.status,
+      version: item.version ?? 1,
+      fileName: item.fileName || "Hóa đơn",
+      merchantName: item.merchantPreview || item.merchantName || null,
+      totalAmount:
+        item.totalPreview != null
+          ? String(item.totalPreview)
+          : item.totalAmount != null
+            ? String(item.totalAmount)
+            : null,
+      currency: item.currencyPreview || item.currency || null,
+      transactionDate: item.transactionDate || null,
+      thumbnailUrl: rawPreview ? toReceiptBffUrl(rawPreview) : null,
+      transactionId: item.confirmedTransactionId || item.transactionId || null,
+      createdAt: item.uploadedAt || item.createdAt || new Date().toISOString(),
+      updatedAt: item.uploadedAt || item.updatedAt || new Date().toISOString(),
+    };
+  });
+  if (res && res.statusCounts) {
+    mapped.statusCounts = res.statusCounts;
+  }
+  if (res && res.nextCursor) {
+    mapped.nextCursor = res.nextCursor;
+  }
+  return mapped;
+}
+export function fetchReceiptDetail(id: string): Promise<ReceiptDetail> {
+  return bffRequest(`/receipts/${encodeURIComponent(id)}`);
+}
+export function patchReceiptDraft(
+  id: string,
+  version: number,
+  patch: ReceiptDraftPatch,
+  key: string,
+): Promise<ReceiptDraft> {
+  return bffRequest(`/receipts/${encodeURIComponent(id)}/draft`, {
+    method: "PATCH",
+    headers: { "X-Expected-Version": String(version), "X-Idempotency-Key": key },
+    json: patch,
+  });
+}
+export function confirmReceipt(
+  id: string,
+  version: number,
+  snapshot: ReceiptSnapshot,
+  key: string,
+): Promise<{ transactionId: string }> {
+  return bffRequest(`/receipts/${encodeURIComponent(id)}/confirm`, {
+    method: "POST",
+    headers: { "X-Expected-Version": String(version), "X-Idempotency-Key": key },
+    json: snapshot,
+  });
+}
+export function createUploadManifest(
+  assets: UploadAssetDeclaration[],
+  key: string,
+  allowDuplicate = false,
+): Promise<UploadIntentResponse> {
+  return bffRequest("/receipts/upload-manifest", {
+    method: "POST",
+    headers: { "X-Idempotency-Key": key },
+    json: { assets, allowDuplicate },
+  });
+}
+export function completeUpload(receiptId: string, intentId: string): Promise<ReceiptSummary> {
+  return bffRequest(
+    `/receipts/${encodeURIComponent(receiptId)}/assets/${encodeURIComponent(intentId)}/complete`,
+    { method: "POST" },
+  );
+}
+export function uploadAssetBinary(
+  receiptId: string,
+  intentId: string,
+  file: File,
+  onProgress?: (loaded: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<{ receiptId: string; intentId: string; status: string }> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException("Aborted", "AbortError"));
+  }
+
+  if (!onProgress || typeof XMLHttpRequest === "undefined") {
+    return bffRequest(
+      `/receipts/${encodeURIComponent(receiptId)}/assets/${encodeURIComponent(intentId)}/binary`,
+      {
+        method: "POST",
+        body: formData,
+        signal,
+      },
+    );
+  }
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      "POST",
+      `/api/bff/receipts/${encodeURIComponent(receiptId)}/assets/${encodeURIComponent(intentId)}/binary`,
+    );
+    xhr.setRequestHeader("Accept", "application/json");
+
+    if (signal) {
+      signal.addEventListener("abort", () => {
+        xhr.abort();
+        reject(new DOMException("Aborted", "AbortError"));
+      });
+    }
+
+    if (xhr.upload) {
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          onProgress(event.loaded, event.total);
+        }
+      };
+    }
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          resolve({ receiptId, intentId, status: "UPLOADED" });
+        }
+      } else {
+        try {
+          const errJson = JSON.parse(xhr.responseText);
+          reject(new Error(errJson.message || `Upload failed with status ${xhr.status}`));
+        } catch {
+          reject(new Error(`Upload failed with status ${xhr.status}`));
+        }
+      }
+    };
+
+    xhr.onabort = () => reject(new DOMException("Aborted", "AbortError"));
+    xhr.onerror = () => reject(new Error("Network error during file upload"));
+    xhr.send(formData);
+  });
+}
+export function cancelReceipt(receiptId: string, key: string): Promise<ReceiptSummary> {
+  return bffRequest(`/receipts/${encodeURIComponent(receiptId)}/cancel`, {
+    method: "POST",
+    headers: { "X-Idempotency-Key": key },
+  });
+}
+import type {
+  ConfirmDraftInput,
+  ConfirmDraftResponse,
+  ListReceiptsParams,
+  ReceiptDetailResponse,
+  ReceiptDraftResponse,
+  ReceiptListResponse,
+  RegisterUploadInput,
+  RegisterUploadResponse,
+  RetryReceiptResponse,
+  UpdateDraftInput,
+  UploadBinaryResponse,
+} from "./model";
+
+export async function listReceipts(params?: ListReceiptsParams): Promise<ReceiptListResponse> {
+  const searchParams = new URLSearchParams();
+  const limit = params?.limit ?? 20;
+  searchParams.set("limit", String(limit));
+  if (params?.cursor) {
+    searchParams.set("cursor", params.cursor);
+  }
+  return bffRequest<ReceiptListResponse>(`/receipts?${searchParams.toString()}`);
+}
+
+export async function registerReceiptUpload(input: RegisterUploadInput): Promise<RegisterUploadResponse> {
+  return bffRequest<RegisterUploadResponse>("/receipts/uploads/register", {
+    method: "POST",
+    json: input,
+  });
+}
+
+export async function uploadReceiptBinary(uploadUrl: string, file: File): Promise<UploadBinaryResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const cleanPath = uploadUrl.startsWith("/api/bff") ? uploadUrl.slice(8) : uploadUrl;
+  return bffRequest<UploadBinaryResponse>(cleanPath, {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function getReceipt(receiptId: string): Promise<ReceiptDetailResponse> {
+  return bffRequest<ReceiptDetailResponse>(`/receipts/${encodeURIComponent(receiptId)}`);
+}
+
+export async function getReceiptDraft(receiptId: string): Promise<ReceiptDraftResponse> {
+  return bffRequest<ReceiptDraftResponse>(`/receipts/${encodeURIComponent(receiptId)}/draft`);
+}
+
+export async function updateReceiptDraft(
+  draftId: string,
+  input: UpdateDraftInput,
+): Promise<ReceiptDraftResponse> {
+  return bffRequest<ReceiptDraftResponse>(`/drafts/${encodeURIComponent(draftId)}`, {
+    method: "PATCH",
+    json: input,
+  });
+}
+
+export async function retryReceipt(receiptId: string): Promise<RetryReceiptResponse> {
+  return bffRequest<RetryReceiptResponse>(`/receipts/${encodeURIComponent(receiptId)}/retry`, {
+    method: "POST",
+  });
+}
+
+export async function confirmReceiptDraft(
+  draftId: string,
+  input: ConfirmDraftInput,
+  idempotencyKey?: string,
+): Promise<ConfirmDraftResponse> {
+  const headers: Record<string, string> = {};
+  if (idempotencyKey) {
+    headers["Idempotency-Key"] = idempotencyKey;
+  }
+  return bffRequest<ConfirmDraftResponse>(`/drafts/${encodeURIComponent(draftId)}/confirm`, {
+    method: "POST",
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
+    json: input,
+  });
+}
+
+export function toReceiptBffUrl(path: string): string {
+  const parsed = new URL(path, "http://backend.local");
+  const pathname = parsed.pathname.startsWith("/api/") ? parsed.pathname.slice(4) : parsed.pathname;
+  const normalized = pathname.startsWith("/") ? pathname : `/${pathname}`;
+  return `/api/bff${normalized}${parsed.search}${parsed.hash}`;
+}
+
+export const toBffUrl = toReceiptBffUrl;
+
+export function getOrCreateIdempotencyKey(currentKey: string, generator: () => string): string {
+  return currentKey || generator();
+}
+
+export function generateIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random()}`;
+}
+
+export async function requestJson<T>(path: string, _t?: unknown, options?: RequestInit): Promise<T> {
+  const { body, headers, method } = options ?? {};
+  const headerObj: Record<string, string> = {};
+  if (headers) {
+    new Headers(headers).forEach((v, k) => {
+      headerObj[k] = v;
+    });
+  }
+
+  const cleanPath = path.startsWith("/api/bff") ? path.slice(8) : path;
+
+  if (body instanceof FormData) {
+    return bffRequest<T>(cleanPath, {
+      method,
+      headers: Object.keys(headerObj).length > 0 ? headerObj : undefined,
+      body,
+    });
+  }
+
+  let jsonPayload: unknown = undefined;
+  if (typeof body === "string") {
+    try {
+      jsonPayload = JSON.parse(body);
+    } catch {
+      // not JSON string
+    }
+  }
+
+  if (jsonPayload !== undefined) {
+    return bffRequest<T>(cleanPath, {
+      method,
+      headers: Object.keys(headerObj).length > 0 ? headerObj : undefined,
+      json: jsonPayload,
+    });
+  }
+
+  return bffRequest<T>(cleanPath, {
+    method,
+    headers: Object.keys(headerObj).length > 0 ? headerObj : undefined,
+    body: body as BodyInit,
+  });
+}

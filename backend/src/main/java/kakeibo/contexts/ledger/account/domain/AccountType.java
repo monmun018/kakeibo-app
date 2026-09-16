@@ -1,7 +1,5 @@
 package kakeibo.contexts.ledger.account.domain;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.Arrays;
 import java.util.Locale;
 
@@ -17,7 +15,6 @@ public enum AccountType {
     this.value = value;
   }
 
-  @JsonCreator
   public static AccountType of(String raw) {
     if (raw == null || raw.isBlank()) {
       throw new IllegalArgumentException("account type is required");
@@ -32,7 +29,6 @@ public enum AccountType {
                     "account type must be one of cash, bank, card, ewallet"));
   }
 
-  @JsonValue
   public String value() {
     return value;
   }

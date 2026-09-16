@@ -39,3 +39,4 @@
 - [Vận hành hệ thống](../30_operations/README.md)
 - [Bản đồ tài liệu](../00_overview/document-map.md)
 - [Thiết kế đích cho giao dịch](backend/transactions-target-design.md)
+- [Quy tắc đặt tên package và class backend](../40_standards/backend/package-and-class-naming-policy.md)

@@ -1,0 +1,104 @@
+package kakeibo.contexts.identity.passwordreset.application;
+
+import com.github.f4b6a3.uuid.UuidCreator;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import kakeibo.contexts.identity.auth.application.PasswordHasher;
+import kakeibo.contexts.identity.passwordreset.application.PasswordResetTokenRepository.PasswordResetTokenRecord;
+import kakeibo.contexts.identity.user.domain.IdentityUser;
+import kakeibo.contexts.identity.user.domain.IdentityUserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Coordinates forgot-password token issuance and password-reset consumption. */
+@Service
+public class PasswordResetCommandService {
+
+  private final IdentityUserRepository users;
+  private final PasswordResetTokenRepository tokens;
+  private final PasswordHasher passwordHasher;
+  private final boolean exposeResetToken;
+  private final Clock clock;
+
+  /** Creates the production workflow with the configured reset-token exposure behavior. */
+  @Autowired
+  public PasswordResetCommandService(
+      IdentityUserRepository users,
+      PasswordResetTokenRepository tokens,
+      PasswordHasher passwordHasher,
+      @Value("${app.security.password-reset.expose-token:false}") boolean exposeResetToken) {
+    this(users, tokens, passwordHasher, exposeResetToken, Clock.systemUTC());
+  }
+
+  /** Provides a deterministic time source for expiry boundary verification. */
+  PasswordResetCommandService(
+      IdentityUserRepository users,
+      PasswordResetTokenRepository tokens,
+      PasswordHasher passwordHasher,
+      boolean exposeResetToken,
+      Clock clock) {
+    this.users = users;
+    this.tokens = tokens;
+    this.passwordHasher = passwordHasher;
+    this.exposeResetToken = exposeResetToken;
+    this.clock = clock;
+  }
+
+  /** Expires prior tokens and creates a one-hour token without revealing unknown emails. */
+  @Transactional
+  public ForgotPasswordResult forgotPassword(ForgotPasswordCommand command) {
+    var maybeUser = users.findByEmail(command.email());
+    if (maybeUser.isEmpty()) {
+      return new ForgotPasswordResult(null);
+    }
+    IdentityUser user = maybeUser.get();
+    OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    tokens.expireOld(user.id(), now);
+    String token = UuidCreator.getTimeOrderedEpoch().toString();
+    tokens.save(new PasswordResetTokenRecord(null, user.id(), token, now.plusHours(1), false, now));
+    return new ForgotPasswordResult(exposeResetToken ? token : null);
+  }
+
+  /** Consumes a live reset token, replaces the password hash, and marks the token used. */
+  @Transactional
+  public void resetPassword(ResetPasswordCommand command) {
+    PasswordResetTokenRecord token =
+        tokens
+            .findByToken(command.token())
+            .orElseThrow(() -> new IllegalArgumentException("Invalid reset token"));
+    OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    if (token.used() || token.expiresAt().isBefore(now)) {
+      throw new IllegalArgumentException("Reset token expired or used");
+    }
+    IdentityUser user =
+        users
+            .findById(token.userId())
+            .orElseThrow(() -> new IllegalArgumentException("User not found"));
+    users.save(
+        new IdentityUser(
+            user.id(),
+            user.email(),
+            user.name(),
+            passwordHasher.hash(command.newPassword()),
+            user.googleSubject(),
+            user.role(),
+            user.baseCurrency(),
+            user.createdAt(),
+            now));
+    tokens.save(
+        new PasswordResetTokenRecord(
+            token.id(), token.userId(), token.token(), token.expiresAt(), true, token.createdAt()));
+  }
+
+  /** Email submitted to the enumeration-safe forgot-password workflow. */
+  public record ForgotPasswordCommand(String email) {}
+
+  /** Reset token and replacement password. */
+  public record ResetPasswordCommand(String token, String newPassword) {}
+
+  /** Optional development-only token exposure result. */
+  public record ForgotPasswordResult(String resetToken) {}
+}

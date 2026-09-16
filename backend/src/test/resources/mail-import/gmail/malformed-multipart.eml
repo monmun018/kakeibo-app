@@ -1,0 +1,13 @@
+From: sender@example.test
+To: recipient@example.test
+Subject: Synthetic malformed multipart fixture
+Date: Sat, 09 Aug 2026 09:01:00 +0000
+Message-ID: <fixture-malformed-multipart-001@example.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="fixture-declared-boundary"
+
+--fixture-different-boundary
+Content-Type: text/plain; charset=UTF-8
+
+This body intentionally does not use the declared multipart boundary.
+--fixture-different-boundary--

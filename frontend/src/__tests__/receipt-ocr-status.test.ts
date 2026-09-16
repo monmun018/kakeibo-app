@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { canRetryReceipt, formatProcessingStage, formatReceiptStatus } from "../app/(protected)/tools/receipt-ocr/status";
+import { canRetryReceipt, formatProcessingStage, formatReceiptStatus } from "../features/receipts/status";
 
 const t = (key: string) =>
   (
-    {
+    ({
       "receiptOcr.status.processingStage.AI_PARSING": "Parsing receipt",
       "receiptOcr.status.receiptStatus.READY_FOR_REVIEW": "Ready for review",
-    } as Record<string, string>
+    }) as Record<string, string>
   )[key] ?? key;
 
 describe("receipt OCR status helpers", () => {

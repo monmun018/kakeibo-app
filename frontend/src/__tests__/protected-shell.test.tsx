@@ -5,12 +5,16 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
+import { NotificationProvider } from "../components/notification-provider";
 import { ProtectedShell } from "../components/protected-shell";
 import { AppShell } from "../components/app-shell";
+import { QueryProvider } from "../components/query-provider";
+import { getQueryClient } from "../lib/query-client";
 import { DashboardClient } from "../features/analytics/components/DashboardClient";
 
 let mockPathname = "/dashboard";
 const replaceMock = vi.fn();
+const { navigateToLoginMock } = vi.hoisted(() => ({ navigateToLoginMock: vi.fn() }));
 
 vi.mock("next/link", () => ({
   default: ({
@@ -31,6 +35,8 @@ vi.mock("next/navigation", () => ({
     refresh: vi.fn(),
   }),
 }));
+
+vi.mock("../lib/bff-navigation", () => ({ navigateToLogin: navigateToLoginMock }));
 
 vi.mock("recharts", () => ({
   Area: () => null,
@@ -66,8 +72,12 @@ vi.mock("recharts", () => ({
 
 describe("ProtectedShell", () => {
   beforeEach(() => {
+    const qc = getQueryClient();
+    qc.clear();
+    qc.setDefaultOptions({ queries: { retry: false } });
     mockPathname = "/dashboard";
     replaceMock.mockReset();
+    navigateToLoginMock.mockReset();
     localStorage.clear();
     document.cookie = "sidebar-collapsed=; Path=/; Max-Age=0";
     vi.stubGlobal(
@@ -133,7 +143,7 @@ describe("ProtectedShell", () => {
     );
 
     await waitFor(() => expect(screen.getByText("Body")).toBeInTheDocument());
-    expect(screen.getByRole("link", { name: /import & ocr/i })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /tools|công cụ/i })).toHaveAttribute("aria-current", "page");
   });
 
   it("logs out through the BFF without reading browser tokens", async () => {
@@ -155,7 +165,7 @@ describe("ProtectedShell", () => {
       headers: { "Content-Type": "application/json" },
       body: "{}",
     });
-    expect(replaceMock).toHaveBeenCalledWith("/");
+    expect(navigateToLoginMock).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -262,7 +272,12 @@ describe("ProtectedShell", () => {
 
     const collapseButton = await screen.findByRole("button", { name: /collapse sidebar/i });
     const collapseTooltip = screen.getByRole("tooltip", { name: /collapse sidebar/i });
-    expect(collapseTooltip).toHaveClass("invisible", "opacity-0", "group-hover:visible", "group-focus-visible:visible");
+    expect(collapseTooltip).toHaveClass(
+      "invisible",
+      "opacity-0",
+      "group-hover:visible",
+      "group-focus-visible:visible",
+    );
     await user.click(collapseButton);
 
     expect(localStorage.getItem("sidebar-collapsed")).toBe("1");
@@ -272,7 +287,12 @@ describe("ProtectedShell", () => {
     expect(within(expandButton).getByTestId("sidebar-expand-icon")).toBeInTheDocument();
     expect(expandButton.className).not.toContain("-right-");
     const expandTooltip = screen.getByRole("tooltip", { name: /expand sidebar/i });
-    expect(expandTooltip).toHaveClass("invisible", "opacity-0", "group-hover:visible", "group-focus-visible:visible");
+    expect(expandTooltip).toHaveClass(
+      "invisible",
+      "opacity-0",
+      "group-hover:visible",
+      "group-focus-visible:visible",
+    );
     expect(within(expandButton).getByTestId("sidebar-expand-icon")).toHaveClass(
       "opacity-0",
       "group-hover:opacity-100",
@@ -348,9 +368,9 @@ describe("ProtectedShell", () => {
         baseCurrency: "VND",
         days: [{ date: "2026-07-01", income: 0, expense: 100, net: -100 }],
       },
-      "/api/bff/budgets": { items: [] },
+      "/api/bff/budgets": [],
       "/api/bff/transactions": { items: [], page: 0, size: 6, total: 0 },
-      "/api/bff/categories": { items: [] },
+      "/api/bff/categories": [],
     };
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -363,11 +383,15 @@ describe("ProtectedShell", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <I18nProvider>
-        <AppShell>
-          <DashboardClient />
-        </AppShell>
-      </I18nProvider>,
+      <QueryProvider>
+        <I18nProvider>
+          <NotificationProvider>
+            <AppShell>
+              <DashboardClient />
+            </AppShell>
+          </NotificationProvider>
+        </I18nProvider>
+      </QueryProvider>,
     );
 
     expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
@@ -407,9 +431,9 @@ describe("ProtectedShell", () => {
         baseCurrency: "VND",
         days: [{ date: "2026-07-01", income: 0, expense: 100, net: -100 }],
       },
-      "/api/bff/budgets": { items: [] },
+      "/api/bff/budgets": [],
       "/api/bff/transactions": { items: [], page: 0, size: 6, total: 0 },
-      "/api/bff/categories": { items: [] },
+      "/api/bff/categories": [],
     };
     vi.stubGlobal(
       "fetch",
@@ -421,11 +445,15 @@ describe("ProtectedShell", () => {
     );
 
     render(
-      <I18nProvider>
-        <AppShell>
-          <DashboardClient />
-        </AppShell>
-      </I18nProvider>,
+      <QueryProvider>
+        <I18nProvider>
+          <NotificationProvider>
+            <AppShell>
+              <DashboardClient />
+            </AppShell>
+          </NotificationProvider>
+        </I18nProvider>
+      </QueryProvider>,
     );
 
     await waitFor(() => expect(screen.getAllByTestId("responsive-chart")).toHaveLength(1));
@@ -449,11 +477,15 @@ describe("ProtectedShell", () => {
     );
 
     render(
-      <I18nProvider>
-        <AppShell>
-          <DashboardClient />
-        </AppShell>
-      </I18nProvider>,
+      <QueryProvider>
+        <I18nProvider>
+          <NotificationProvider>
+            <AppShell>
+              <DashboardClient />
+            </AppShell>
+          </NotificationProvider>
+        </I18nProvider>
+      </QueryProvider>,
     );
 
     expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
@@ -471,11 +503,15 @@ describe("ProtectedShell", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { status })));
 
     render(
-      <I18nProvider>
-        <AppShell>
-          <DashboardClient />
-        </AppShell>
-      </I18nProvider>,
+      <QueryProvider>
+        <I18nProvider>
+          <NotificationProvider>
+            <AppShell>
+              <DashboardClient />
+            </AppShell>
+          </NotificationProvider>
+        </I18nProvider>
+      </QueryProvider>,
     );
 
     await waitFor(() => expect(screen.getByText("Unable to load dashboard")).toBeInTheDocument());
@@ -485,8 +521,8 @@ describe("ProtectedShell", () => {
 
   it("starts content at the viewport top and reserves mobile navigation space", () => {
     const source = readFileSync(join(process.cwd(), "src/components/app-shell.tsx"), "utf8");
-    expect(source).toContain("bottom-[calc(72px+env(safe-area-inset-bottom))] top-0");
-    expect(source).toContain("lg:bottom-0");
+    expect(source).toContain("pb-24");
+    expect(source).toContain("pt-4");
     expect(source).not.toContain("top-[72px]");
   });
 });

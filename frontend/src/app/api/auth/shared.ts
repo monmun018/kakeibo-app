@@ -3,11 +3,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 
 import type { TokenSet } from "../../../auth/auth-types";
-import {
-  SESSION_COOKIE_NAME,
-  isValidSessionId,
-  sessionCookieOptions,
-} from "../../../auth/cookie";
+import { SESSION_COOKIE_NAME, isValidSessionId, sessionCookieOptions } from "../../../auth/cookie";
 import { sessionService } from "../../../auth/session-service";
 import { assertSameOriginMutation } from "../security";
 import { JSON_BODY_LIMIT, readBoundedBody } from "../bff/body-limits";
@@ -15,7 +11,7 @@ import { readAuthConfig } from "../../../auth/config";
 
 type PrivateAuthResponse = TokenSet & { userId: string };
 
-const cookieOptions = () => sessionCookieOptions("production");
+const cookieOptions = () => sessionCookieOptions("production", process.env.APP_ORIGIN);
 const PRIVATE_NO_STORE = "private, no-store";
 
 export function withPrivateNoStore<T extends Response>(response: T): T {
@@ -40,7 +36,8 @@ export function configuredAppOrigin(): string | null {
       parsed.username ||
       parsed.password ||
       (configured !== parsed.origin && configured !== `${parsed.origin}/`)
-    ) return null;
+    )
+      return null;
     return parsed.origin;
   } catch {
     return null;
@@ -56,11 +53,14 @@ export function authMutationRejection(request: Request): NextResponse | null {
 }
 
 export function sessionIdFrom(request: Request): string | null {
-  const raw = request.headers.get("cookie")
-    ?.split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${SESSION_COOKIE_NAME}=`))
-    ?.slice(SESSION_COOKIE_NAME.length + 1);
+  const parts =
+    request.headers
+      .get("cookie")
+      ?.split(";")
+      .map((part) => part.trim()) || [];
+  const found = parts.find((part) => part.startsWith(`${SESSION_COOKIE_NAME}=`));
+  if (!found) return null;
+  const raw = found.split("=").slice(1).join("=");
   return isValidSessionId(raw) ? raw : null;
 }
 
@@ -75,16 +75,20 @@ function privateAuthResponse(value: unknown): value is PrivateAuthResponse {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
   return (
-    typeof candidate.userId === "string" && candidate.userId.length > 0 &&
-    typeof candidate.accessToken === "string" && candidate.accessToken.length > 0 &&
-    typeof candidate.refreshToken === "string" && candidate.refreshToken.length > 0 &&
+    typeof candidate.userId === "string" &&
+    candidate.userId.length > 0 &&
+    typeof candidate.accessToken === "string" &&
+    candidate.accessToken.length > 0 &&
+    typeof candidate.refreshToken === "string" &&
+    candidate.refreshToken.length > 0 &&
     typeof candidate.accessTokenExpiresAt === "number" &&
     Number.isSafeInteger(candidate.accessTokenExpiresAt) &&
     candidate.accessTokenExpiresAt > Date.now() &&
     typeof candidate.refreshTokenExpiresAt === "number" &&
     Number.isSafeInteger(candidate.refreshTokenExpiresAt) &&
     candidate.refreshTokenExpiresAt >= candidate.accessTokenExpiresAt &&
-    typeof candidate.familyId === "string" && candidate.familyId.length > 0 &&
+    typeof candidate.familyId === "string" &&
+    candidate.familyId.length > 0 &&
     Number.isSafeInteger(candidate.refreshTokenGeneration) &&
     (candidate.refreshTokenGeneration as number) >= 0 &&
     Number.isSafeInteger(candidate.idleExpiresAt) &&
@@ -95,7 +99,11 @@ function privateAuthResponse(value: unknown): value is PrivateAuthResponse {
   );
 }
 
-function privateRequest(request: Request, operation: "register" | "login" | "google", value: unknown): unknown {
+function privateRequest(
+  request: Request,
+  operation: "register" | "login" | "google",
+  value: unknown,
+): unknown {
   if (!value || typeof value !== "object") return value;
   const input = value as Record<string, unknown>;
   if (operation === "login") {
@@ -104,12 +112,13 @@ function privateRequest(request: Request, operation: "register" | "login" | "goo
   if (operation === "google") {
     return { idToken: input.idToken, locale: input.locale };
   }
-  const name = typeof input.name === "string"
-    ? input.name
-    : [input.firstName, input.lastName]
-        .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
-        .map((part) => part.trim())
-        .join(" ");
+  const name =
+    typeof input.name === "string"
+      ? input.name
+      : [input.firstName, input.lastName]
+          .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+          .map((part) => part.trim())
+          .join(" ");
   const clientIdentifier = request.headers.get("x-real-ip")?.trim() || "unknown";
   if (clientIdentifier === "unknown") {
     console.warn("Registration client identifier unavailable; using shared unknown rate-limit bucket");
@@ -144,23 +153,33 @@ async function publicAuthError(upstream: Response): Promise<NextResponse | null>
   const code = candidate.code;
   if (code === "VALIDATION_ERROR" && upstream.status === 400) {
     const details = candidate.details;
-    const fields = details && typeof details === "object"
-      ? (details as Record<string, unknown>).fields
-      : undefined;
-    const safeFields = fields && typeof fields === "object"
-      ? Object.fromEntries(Object.entries(fields as Record<string, unknown>).flatMap(([field, value]) => {
-          if (!value || typeof value !== "object") return [];
-          const violation = value as Record<string, unknown>;
-          if (typeof violation.messageKey !== "string") return [];
-          return [[field, {
-            messageKey: violation.messageKey,
-            ...(typeof violation.constraint === "string" ? { constraint: violation.constraint } : {}),
-          }]];
-        }))
-      : {};
-    return privateJson({
-      error: { code, message: "Validation failed", details: { fields: safeFields } },
-    }, 400);
+    const fields =
+      details && typeof details === "object" ? (details as Record<string, unknown>).fields : undefined;
+    const safeFields =
+      fields && typeof fields === "object"
+        ? Object.fromEntries(
+            Object.entries(fields as Record<string, unknown>).flatMap(([field, value]) => {
+              if (!value || typeof value !== "object") return [];
+              const violation = value as Record<string, unknown>;
+              if (typeof violation.messageKey !== "string") return [];
+              return [
+                [
+                  field,
+                  {
+                    messageKey: violation.messageKey,
+                    ...(typeof violation.constraint === "string" ? { constraint: violation.constraint } : {}),
+                  },
+                ],
+              ];
+            }),
+          )
+        : {};
+    return privateJson(
+      {
+        error: { code, message: "Validation failed", details: { fields: safeFields } },
+      },
+      400,
+    );
   }
   if (typeof code !== "string" || !(code in AUTH_ERROR_CONTRACTS)) return null;
   const contract = AUTH_ERROR_CONTRACTS[code as keyof typeof AUTH_ERROR_CONTRACTS];
@@ -170,10 +189,15 @@ async function publicAuthError(upstream: Response): Promise<NextResponse | null>
   let retryAfterSeconds: number | undefined;
   if (code === "AUTH_RATE_LIMITED") {
     const details = candidate.details;
-    const candidateRetryAfter = details && typeof details === "object"
-      ? (details as Record<string, unknown>).retryAfterSeconds
-      : undefined;
-    if (typeof candidateRetryAfter === "number" && Number.isSafeInteger(candidateRetryAfter) && candidateRetryAfter > 0) {
+    const candidateRetryAfter =
+      details && typeof details === "object"
+        ? (details as Record<string, unknown>).retryAfterSeconds
+        : undefined;
+    if (
+      typeof candidateRetryAfter === "number" &&
+      Number.isSafeInteger(candidateRetryAfter) &&
+      candidateRetryAfter > 0
+    ) {
       retryAfterSeconds = candidateRetryAfter;
       publicError.details = { retryAfterSeconds };
     }
@@ -254,5 +278,7 @@ export async function authenticate(
 export function privateAuthConfig(): { backendUrl: string; secret: string; timeoutMs: number } | null {
   const backendUrl = process.env.INTERNAL_API_BASE_URL?.replace(/\/+$/, "");
   const secret = process.env.BFF_SHARED_SECRET;
-  return backendUrl && secret ? { backendUrl, secret, timeoutMs: readAuthConfig().backendRequestTimeoutMs } : null;
+  return backendUrl && secret
+    ? { backendUrl, secret, timeoutMs: readAuthConfig().backendRequestTimeoutMs }
+    : null;
 }

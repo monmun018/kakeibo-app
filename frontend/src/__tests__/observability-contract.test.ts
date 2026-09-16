@@ -10,21 +10,25 @@ const read = (relativePath: string) => {
 };
 
 function serviceBlock(compose: string, service: string): string {
-  const match = compose.match(new RegExp(`^  ${service}:\\n[\\s\\S]*?(?=^  [a-zA-Z0-9_-]+:\\n|^volumes:\\n|^networks:\\n|\\Z)`, "m"));
+  const match = compose.match(
+    new RegExp(`^  ${service}:\\n[\\s\\S]*?(?=^  [a-zA-Z0-9_-]+:\\n|^volumes:\\n|^networks:\\n|\\Z)`, "m"),
+  );
   return match?.[0] ?? "";
 }
 
 function readJson(relativePath: string): Record<string, unknown> {
   const content = read(relativePath);
-  return content ? JSON.parse(content) as Record<string, unknown> : {};
+  return content ? (JSON.parse(content) as Record<string, unknown>) : {};
 }
 
 function collectExpressions(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(collectExpressions);
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    return [typeof record.expr === "string" ? record.expr : "", ...Object.values(record).flatMap(collectExpressions)]
-      .filter(Boolean);
+    return [
+      typeof record.expr === "string" ? record.expr : "",
+      ...Object.values(record).flatMap(collectExpressions),
+    ].filter(Boolean);
   }
   return [];
 }

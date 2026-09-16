@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { I18nProvider } from "../components/i18n-provider";
+import { QueryProvider } from "../components/query-provider";
+import { getQueryClient } from "../lib/query-client";
 import SettingsPage from "../app/(protected)/settings/page";
 
 vi.mock("../components/protected-shell", () => ({
@@ -15,20 +16,37 @@ vi.mock("../components/notification-provider", () => ({
 
 describe("Settings capability states", () => {
   beforeEach(() => {
+    const qc = getQueryClient();
+    qc.clear();
+    qc.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } });
     localStorage.clear();
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ baseCurrency: "VND" }), { status: 200 })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ baseCurrency: "VND" }), { status: 200 })),
+    );
   });
 
   it("keeps supported preferences active and unsupported capabilities inert", async () => {
-    const user = userEvent.setup();
-    render(<I18nProvider><SettingsPage /></I18nProvider>);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    render(
+      <QueryProvider>
+        <I18nProvider>
+          <SettingsPage />
+        </I18nProvider>
+      </QueryProvider>,
+    );
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
 
     expect(screen.getByRole("button", { name: /base currency|tiền tệ cơ sở/i })).toBeEnabled();
     expect(screen.getByRole("button", { name: /^language|ngôn ngữ/i })).toBeEnabled();
-    expect(screen.getByRole("switch", { name: /dark theme|giao diện tối/i })).toBeEnabled();
-    expect(screen.getByRole("link", { name: /manage profile|quản lý hồ sơ/i })).toHaveAttribute("href", "/profile");
-    expect(screen.getByRole("link", { name: /change password|đổi mật khẩu/i })).toHaveAttribute("href", "/profile");
+    expect(screen.queryByRole("switch", { name: /dark theme|giao diện tối/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /manage profile|quản lý hồ sơ/i })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
+    expect(screen.getByRole("link", { name: /change password|đổi mật khẩu/i })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
 
     const unfinished = [
       /Budget limit alerts|Cảnh báo vượt ngân sách/i,
@@ -48,9 +66,6 @@ describe("Settings capability states", () => {
       expect(within(row as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
       expect(within(row as HTMLElement).queryByRole("switch")).not.toBeInTheDocument();
     }
-
-    await user.click(screen.getByRole("switch", { name: /dark theme|giao diện tối/i }));
-    expect(document.documentElement).toHaveClass("dark");
   });
 
   it("contains no fake destructive, export, premium, or global-save implementation", () => {

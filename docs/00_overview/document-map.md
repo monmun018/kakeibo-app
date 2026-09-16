@@ -21,6 +21,7 @@
 - [Receipt OCR](../10_product/workflows/receipt-ocr.md)
 - [Roadmap và phạm vi tương lai](../10_product/roadmap/roadmap-and-future-scope.md)
 - [Đề xuất redesign Receipt OCR](../10_product/roadmap/receipt-ocr-redesign-proposal.md)
+- [Thiết kế UI/UX ngân hàng liên kết](../10_product/proposals/bank-integration-ui-ux-design.md)
 
 ### Kỹ thuật và kiến trúc
 
@@ -34,6 +35,7 @@
 - [Dashboard actionable overview](../20_engineering/frontend/dashboard-actionable-overview-spec.md)
 - [API import giao dịch](../20_engineering/api/transaction-import-api.md)
 - [API và xử lý Receipt OCR](../20_engineering/api/receipt-ocr-api-and-processing.md)
+- [Receipt OCR End-to-End Redesign](../20_engineering/backend/receipt-ocr-end-to-end-redesign.md)
 
 ### Vận hành và tiêu chuẩn
 

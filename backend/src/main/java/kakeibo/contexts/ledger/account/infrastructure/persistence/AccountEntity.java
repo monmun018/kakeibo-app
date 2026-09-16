@@ -1,28 +1,33 @@
 package kakeibo.contexts.ledger.account.infrastructure.persistence;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.UuidGenerator;
 
+/** JPA representation of an account row in the accounts table. */
 @Getter
 @Setter
 @NoArgsConstructor
 @Entity
 @Table(name = "accounts")
 public class AccountEntity {
+  @jakarta.persistence.Version
+  @Column(name = "row_version", nullable = false)
+  private long rowVersion;
 
   @Id
-  @GeneratedValue(strategy = GenerationType.AUTO)
+  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
   private UUID id;
 
   @Column(name = "user_id", nullable = false)
@@ -57,4 +62,11 @@ public class AccountEntity {
 
   @Column(name = "updated_at", nullable = false)
   private OffsetDateTime updatedAt;
+
+  @Column(name = "provider_code")
+  @Convert(converter = AccountProviderConverter.class)
+  private AccountProvider provider;
+
+  @Column(name = "archived_at")
+  private OffsetDateTime archivedAt;
 }

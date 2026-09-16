@@ -1,0 +1,390 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage:
+  tools/agy-worker run --input REQUEST.json --worker-command PROVIDER --logs-dir DIR
+EOF
+}
+
+fail() {
+    echo "agy-worker: $*" >&2
+    exit 2
+}
+
+if [[ "$#" -eq 0 || "$1" == "--help" || "$1" == "-h" ]]; then
+    usage
+    exit 0
+fi
+
+[[ "$1" == "run" ]] || fail "only the 'run' operation is supported"
+shift
+
+input_path=""
+worker_command=""
+logs_dir=""
+while [[ "$#" -gt 0 ]]; do
+    case "$1" in
+        --input)
+            [[ "$#" -ge 2 ]] || fail "--input requires a value"
+            input_path="$2"
+            shift 2
+            ;;
+        --worker-command)
+            [[ "$#" -ge 2 ]] || fail "--worker-command requires a value"
+            worker_command="$2"
+            shift 2
+            ;;
+        --logs-dir)
+            [[ "$#" -ge 2 ]] || fail "--logs-dir requires a value"
+            logs_dir="$2"
+            shift 2
+            ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        *)
+            fail "unknown argument: $1"
+            ;;
+    esac
+done
+
+[[ -n "$input_path" ]] || fail "--input is required"
+[[ -n "$worker_command" ]] || fail "--worker-command is required; provider lookup is disabled"
+[[ -n "$logs_dir" ]] || fail "--logs-dir is required"
+[[ "$worker_command" = /* ]] || fail "--worker-command must be an absolute executable file"
+[[ -f "$worker_command" && -x "$worker_command" ]] || fail "--worker-command must be an absolute executable file"
+
+input_path="$(python3 - "$input_path" <<'PY'
+import os
+import sys
+
+candidate = os.path.abspath(sys.argv[1])
+if not os.path.isfile(candidate):
+    raise SystemExit("agy-worker: input file does not exist: " + candidate)
+print(candidate)
+PY
+)" || exit 2
+
+python3 - "$input_path" <<'PY'
+import json
+import os
+import re
+import sys
+
+request_path = sys.argv[1]
+try:
+    with open(request_path, encoding="utf-8") as request_file:
+        request = json.load(request_file)
+except (OSError, json.JSONDecodeError) as error:
+    raise SystemExit(f"agy-worker: invalid request JSON: {error}")
+
+if not isinstance(request, dict):
+    raise SystemExit("agy-worker: request must be a JSON object")
+
+operation = request.get("operation")
+if not isinstance(operation, str) or not operation:
+    raise SystemExit("agy-worker: request requires operation")
+if operation not in {"implement", "fix", "review"}:
+    raise SystemExit(f"agy-worker: unsupported operation: {operation}")
+
+task = request.get("task")
+if not isinstance(task, str) or not task.strip():
+    raise SystemExit("agy-worker: request requires a non-empty task")
+
+workspace = request.get("workspace")
+if not isinstance(workspace, str) or not workspace:
+    raise SystemExit("agy-worker: request requires workspace")
+if not os.path.isabs(workspace) or not os.path.isdir(workspace):
+    raise SystemExit("agy-worker: workspace must be an absolute existing directory")
+
+secret_key = re.compile(
+    r"(?:token|password|secret|api[_-]?key|authorization|private[_-]?key|credential)",
+    re.IGNORECASE,
+)
+credential_patterns = (
+    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----", re.DOTALL),
+    re.compile(r"(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)"),
+    re.compile(r"(?:AKIA|ASIA)[A-Z0-9]{16}"),
+    re.compile(r"Bearer\s+[^\s]+", re.IGNORECASE),
+)
+
+
+def reject_credentials(value, path="request"):
+    if isinstance(value, dict):
+        for key, nested_value in value.items():
+            if not isinstance(key, str):
+                raise SystemExit("agy-worker: request object keys must be strings")
+            if secret_key.search(key):
+                raise SystemExit(f"agy-worker: secret-like request key is not allowed: {path}.{key}")
+            reject_credentials(nested_value, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, nested_value in enumerate(value):
+            reject_credentials(nested_value, f"{path}[{index}]")
+    elif isinstance(value, str) and any(pattern.search(value) for pattern in credential_patterns):
+        raise SystemExit(f"agy-worker: credential-like request value is not allowed: {path}")
+
+
+reject_credentials(request)
+
+if "acceptanceCriteria" in request and not isinstance(request["acceptanceCriteria"], list):
+    raise SystemExit("agy-worker: acceptanceCriteria must be an array")
+if "timeoutMs" in request and (
+    not isinstance(request["timeoutMs"], (int, float))
+    or isinstance(request["timeoutMs"], bool)
+    or request["timeoutMs"] <= 0
+):
+    raise SystemExit("agy-worker: timeoutMs must be positive")
+if "metadata" in request and not isinstance(request["metadata"], dict):
+    raise SystemExit("agy-worker: metadata must be an object")
+PY
+
+logs_dir="$(python3 - "$logs_dir" <<'PY'
+import os
+import sys
+
+path = os.path.abspath(sys.argv[1])
+os.makedirs(path, exist_ok=True)
+if not os.path.isdir(path):
+    raise SystemExit("agy-worker: logs directory is not a directory: " + path)
+print(path)
+PY
+)" || exit 2
+export AGY_WORKER_LOGS_DIR="$logs_dir"
+export AGY_WORKER_INPUT="$input_path"
+
+exec python3 - "$worker_command" "$input_path" "${logs_dir:-}" <<'PY'
+import os
+import re
+import signal
+import subprocess
+import sys
+import json
+
+TIMED_OUT_EXIT_CODE = 124
+TERMINATION_GRACE_SECONDS = 1
+PROCESS_GROUP_EXISTENCE_SIGNAL = 0  # Signal 0 checks whether a PGID still has members.
+CANCELLATION_SIGNALS = (signal.SIGINT, signal.SIGTERM)
+cancellation_in_progress = False
+
+PEM_PRIVATE_KEY = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+    re.DOTALL,
+)
+BEARER_TOKEN = re.compile(r"Bearer\s+[^\s]+", re.IGNORECASE)
+GITHUB_TOKEN = re.compile(r"(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)")
+AWS_ACCESS_KEY = re.compile(r"(?:AKIA|ASIA)[A-Z0-9]{16}")
+SECRET_KEY_VALUE = re.compile(
+    r"(?i)([\"']?[A-Za-z0-9_.-]*(?:token|password|secret|api[_-]?key|"
+    r"authorization|private[_-]?key|credential)[A-Za-z0-9_.-]*[\"']?\s*[:=]\s*[\"']?)([^\"'\s,}\]]+)([\"']?)"
+)
+
+
+def redact(text):
+    """Remove common credential forms before output is forwarded or logged."""
+    redacted = PEM_PRIVATE_KEY.sub("[REDACTED PEM PRIVATE KEY]", text)
+    redacted = BEARER_TOKEN.sub("Bearer [REDACTED]", redacted)
+    redacted = GITHUB_TOKEN.sub("[REDACTED GITHUB TOKEN]", redacted)
+    redacted = AWS_ACCESS_KEY.sub("[REDACTED AWS ACCESS KEY]", redacted)
+    return SECRET_KEY_VALUE.sub(r"\1[REDACTED]\3", redacted)
+
+
+def write_logs(logs_directory, stdout, stderr):
+    """Persist already-redacted provider streams for the current run."""
+    with open(os.path.join(logs_directory, "provider.stdout.log"), "w", encoding="utf-8") as stdout_log:
+        stdout_log.write(stdout)
+    with open(os.path.join(logs_directory, "provider.stderr.log"), "w", encoding="utf-8") as stderr_log:
+        stderr_log.write(stderr)
+
+
+class WorkerCancellation(Exception):
+    """Signal that the wrapper must cancel and clean up the provider."""
+
+    def __init__(self, signal_number):
+        super().__init__(signal_number)
+        self.signal_number = signal_number
+
+
+def signal_process_group(process_group_id, signal_number):
+    """Send a signal to the captured provider process group if it still exists."""
+    try:
+        os.killpg(process_group_id, signal_number)
+    except ProcessLookupError:
+        pass
+
+
+def process_group_exists(process_group_id):
+    """Return whether the captured process group still contains a process."""
+    try:
+        os.killpg(process_group_id, PROCESS_GROUP_EXISTENCE_SIGNAL)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def kill_surviving_process_group(process_group_id):
+    """Force-kill descendants that outlive the provider leader."""
+    if process_group_exists(process_group_id):
+        signal_process_group(process_group_id, signal.SIGKILL)
+
+
+def prepare_process_group_cleanup():
+    """Block repeated cancellation and ignore it during group cleanup."""
+    signal.pthread_sigmask(signal.SIG_BLOCK, CANCELLATION_SIGNALS)
+    for cancellation_signal in CANCELLATION_SIGNALS:
+        signal.signal(cancellation_signal, signal.SIG_IGN)
+
+
+def terminate_process_group(
+    provider_process, process_group_id, initial_signal=signal.SIGTERM
+):
+    """Stop the provider group and collect its output using bounded waits."""
+    # Step 1: Ask the complete provider group to terminate gracefully.
+    signal_process_group(process_group_id, initial_signal)
+    try:
+        raw_stdout, raw_stderr = provider_process.communicate(
+            timeout=TERMINATION_GRACE_SECONDS
+        )
+        # The provider may close its pipes before its descendants exit.
+        kill_surviving_process_group(process_group_id)
+        return raw_stdout, raw_stderr
+    except subprocess.TimeoutExpired as first_timeout:
+        # Step 2: Force-kill the same captured group; never rediscover the PGID
+        # after its leader may already have exited.
+        signal_process_group(process_group_id, signal.SIGKILL)
+        try:
+            raw_stdout, raw_stderr = provider_process.communicate(
+                timeout=TERMINATION_GRACE_SECONDS
+            )
+            kill_surviving_process_group(process_group_id)
+            return raw_stdout, raw_stderr
+        except subprocess.TimeoutExpired as final_timeout:
+            # Step 3: Do not wait forever if a detached descendant still owns a
+            # pipe. Preserve the output captured by communicate and close the
+            # wrapper's pipe handles before the bounded reap attempt.
+            stdout = final_timeout.output or first_timeout.output or b""
+            stderr = final_timeout.stderr or first_timeout.stderr or b""
+            if provider_process.stdout is not None:
+                provider_process.stdout.close()
+            if provider_process.stderr is not None:
+                provider_process.stderr.close()
+            try:
+                provider_process.wait(timeout=TERMINATION_GRACE_SECONDS)
+            except subprocess.TimeoutExpired:
+                pass
+            return stdout, stderr
+
+
+def handle_wrapper_signal(signal_number, _frame):
+    """Interrupt provider collection so the caller can perform group cleanup."""
+    global cancellation_in_progress
+    if cancellation_in_progress:
+        return
+    cancellation_in_progress = True
+    raise WorkerCancellation(signal_number)
+
+
+def restore_provider_signal_mask():
+    """Unblock wrapper cancellation signals before the provider is executed."""
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, CANCELLATION_SIGNALS)
+
+
+provider = sys.argv[1]
+request_path = sys.argv[2]
+logs_dir = sys.argv[3]
+environment = os.environ.copy()
+with open(request_path, encoding="utf-8") as request_file:
+    request = json.load(request_file)
+
+timeout_ms = request.get("timeoutMs")
+timeout_seconds = timeout_ms / 1000 if timeout_ms is not None else None
+provider_process = None
+process_group_id = None
+previous_signal_handlers = {}
+handlers_installed = False
+signals_blocked = False
+cleanup_signals_blocked = False
+timeout_message = None
+cancellation_message = None
+cancellation_signal_number = None
+
+try:
+    # Step 1: Block cancellation while the provider and its process group become
+    # observable; this closes the startup window before handlers are ready.
+    previous_signal_handlers = {
+        cancellation_signal: signal.getsignal(cancellation_signal)
+        for cancellation_signal in CANCELLATION_SIGNALS
+    }
+    signal.pthread_sigmask(signal.SIG_BLOCK, CANCELLATION_SIGNALS)
+    signals_blocked = True
+    for cancellation_signal in CANCELLATION_SIGNALS:
+        signal.signal(cancellation_signal, handle_wrapper_signal)
+    handlers_installed = True
+
+    # Step 2: Spawn the provider and capture its group before unblocking signals.
+    provider_process = subprocess.Popen(
+        [provider, request_path],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=environment,
+        start_new_session=True,
+        preexec_fn=restore_provider_signal_mask,
+    )
+    process_group_id = os.getpgid(provider_process.pid)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, CANCELLATION_SIGNALS)
+    signals_blocked = False
+
+    # Step 3: Collect normal provider output under the configured deadline.
+    try:
+        raw_stdout, raw_stderr = provider_process.communicate(timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        # Step 4: Timeout cleanup uses the stable process-group ID from spawn.
+        prepare_process_group_cleanup()
+        cleanup_signals_blocked = True
+        raw_stdout, raw_stderr = terminate_process_group(
+            provider_process, process_group_id
+        )
+        timeout_message = f"agy-worker: provider timed out after {timeout_ms} ms\n"
+except WorkerCancellation as cancellation:
+    # Step 5: Handle cancellation from startup, collection, or the transition
+    # between them after the provider group is known.
+    cancellation_signal_number = cancellation.signal_number
+    prepare_process_group_cleanup()
+    cleanup_signals_blocked = True
+    if provider_process is not None and process_group_id is not None:
+        raw_stdout, raw_stderr = terminate_process_group(
+            provider_process, process_group_id, cancellation_signal_number
+        )
+    else:
+        raw_stdout, raw_stderr = b"", b""
+    cancellation_message = (
+        "agy-worker: wrapper cancelled by "
+        f"{signal.Signals(cancellation_signal_number).name}\n"
+    )
+finally:
+    if cleanup_signals_blocked or signals_blocked:
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, CANCELLATION_SIGNALS)
+        cleanup_signals_blocked = False
+        signals_blocked = False
+    if handlers_installed:
+        for cancellation_signal in CANCELLATION_SIGNALS:
+            signal.signal(
+                cancellation_signal, previous_signal_handlers[cancellation_signal]
+            )
+
+stdout = redact(raw_stdout.decode("utf-8", errors="replace"))
+stderr = redact(raw_stderr.decode("utf-8", errors="replace"))
+write_logs(logs_dir, stdout, stderr)
+
+sys.stdout.write(stdout)
+sys.stderr.write(stderr)
+if timeout_message is not None:
+    sys.stderr.write(timeout_message)
+    sys.exit(TIMED_OUT_EXIT_CODE)
+if cancellation_message is not None:
+    sys.stderr.write(cancellation_message)
+    sys.exit(128 + cancellation_signal_number)
+sys.exit(provider_process.returncode)
+PY

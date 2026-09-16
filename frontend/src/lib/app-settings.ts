@@ -11,8 +11,11 @@ export function loadAppSettings(): AppSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") as Partial<AppSettings> | null;
     return {
-      preferredCurrency: typeof raw?.preferredCurrency === "string" ? raw.preferredCurrency : defaultSettings.preferredCurrency,
-      theme: raw?.theme === "dark" ? "dark" : "light",
+      preferredCurrency:
+        typeof raw?.preferredCurrency === "string"
+          ? raw.preferredCurrency
+          : defaultSettings.preferredCurrency,
+      theme: "light",
     };
   } catch {
     return defaultSettings;
@@ -23,7 +26,7 @@ export function saveAppSettings(next: AppSettings) {
   if (typeof window !== "undefined") localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
 }
 
-export function applyThemeToDocument(theme: ThemeMode) {
+export function applyThemeToDocument(_theme?: ThemeMode) {
   if (typeof document === "undefined") return;
-  document.documentElement.classList.toggle("dark", theme === "dark");
+  document.documentElement.classList.remove("dark");
 }

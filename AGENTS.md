@@ -14,7 +14,7 @@
 
 ## Coding Style & Naming Conventions
 - Java: 4-space indent, package `kakeibo.*`, prefer constructor injection and Spring stereotypes. Keep bounded-context and layer boundaries clear under `contexts/*` and shared cross-cutting concerns under `platform`/`sharedkernel`.
-- Java Javadoc:
+- Java Javadoc & Code Comments:
   - Every public class, interface, enum, and record must have Javadoc describing the responsibility, abstraction, or boundary the type owns.
   - Every non-trivial public/protected method and constructor must have Javadoc describing the contract callers need to know.
   - Package-private/private methods and constructors require Javadoc when they contain business rules, side effects, transaction/locking, concurrency, non-obvious mapping, or orchestration that needs explanation.
@@ -22,6 +22,8 @@
   - Use `@param`, `@return`, and `@throws` only when they provide information the signature/type system does not already express.
   - An override whose contract is unchanged may use `{@inheritDoc}` or omit Javadoc when the supertype contract is complete.
   - Obvious getters/setters/accessors, Lombok-generated members, and record accessors need no separate Javadoc unless they add a contract.
+  - Structured Step-by-Step Flow: For non-trivial business logic, parsing pipelines, multi-step validation, orchestration workflows, or state machines, break the execution path into clearly commented, numbered steps (`// Step 1: ...`, `// Step 2: ...`, etc.) to enhance readability and make complex code intuitive for reviewers and pair agents.
+  - Eliminate Magic Numbers & Literals: Avoid unexplained numeric literals, regex capture group indices (such as `group(1)`, `group(2)`), bitwise constants, or status codes. Assign them to descriptively named local variables and provide explicit comments documenting their semantic meaning and format (e.g. `String yearGroup = matcher.group(1); // Group 1: Year (YYYY)`).
 - TypeScript/React: 2-space indent, PascalCase components/types, camelCase state/handlers. Mark client components with `"use client"`. Favor typed helpers and Tailwind utilities.
 - Frontend typography rule: keep desktop sidebar/navigation labels at 14px by default, with 15-16px reserved for touch-first navigation or explicit accessibility modes. Reserve 18px+ text for page titles, prominent values, or intentional hero/header hierarchy.
 - Frontend notification rule: use `NotificationProvider` / `useNotification()` for transient success and informational feedback. Keep inline alerts only for field/form validation, section-scoped load/save failures, or persistent recovery states that must stay attached to the current screen region.
@@ -44,3 +46,24 @@
 - Flyway is enabled; always ship migration files with schema changes.
 - Frontend: use `frontend/.env.local` for `NEXT_PUBLIC_API_BASE_URL`; never commit tokens or secrets.
 - Jenkins owns build and deployment orchestration; `docker-compose.yml` and `docker-compose.prod.yml` remain the checked-in runtime manifests.
+
+## Cross-provider orchestration
+
+Before non-trivial implementation work, read and follow `./AGENT-RULES.md`.
+
+Project-specific rules in this `AGENTS.md` remain authoritative for architecture,
+conventions, testing, and repository-specific constraints.
+
+Use the GitHub Issue and Kakeibo Project item as the workflow source of truth:
+set the Project item to `In progress` before coding, record progress on the Issue,
+open a PR with `Closes #<issue-number>`, set the item to `In review` when review
+is requested, and confirm
+the merged Issue/Project state is closed/`Done`. Log every milestone and material
+change on the corresponding Issue; Issue #106 is the current workflow record.
+
+Use `AGENT-RULES.md` for Codex ↔ optional worker orchestration behavior. Direct
+Codex implementation and native skills are valid alternatives to the optional
+`tools/agy-worker` path. Before requesting review or merge, check the PR links
+the Issue, includes the required closing syntax, states verification results,
+and calls out migrations, configuration changes, and remaining risks. The
+`Require Closes issue reference` workflow check must pass before merge.

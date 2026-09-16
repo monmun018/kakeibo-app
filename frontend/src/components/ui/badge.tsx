@@ -8,7 +8,8 @@ type Props = HTMLAttributes<HTMLSpanElement> & {
 };
 
 const toneClasses: Record<BadgeTone, string> = {
-  neutral: "border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]",
+  neutral:
+    "border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]",
   primary: "border-[var(--color-primary-200)] bg-[var(--color-primary-50)] text-[var(--color-primary-900)]",
   success: "border-[var(--color-success-200)] bg-[var(--color-success-50)] text-[var(--color-success-900)]",
   warning: "border-[var(--color-accent-200)] bg-[var(--color-accent-50)] text-[var(--color-accent-900)]",

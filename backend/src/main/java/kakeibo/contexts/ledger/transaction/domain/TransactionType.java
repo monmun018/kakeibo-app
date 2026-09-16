@@ -1,5 +1,6 @@
 package kakeibo.contexts.ledger.transaction.domain;
 
+/** Identifies the canonical business direction and shape of a Ledger transaction. */
 public enum TransactionType {
   OPENING_BALANCE,
   INCOME,
@@ -7,6 +8,7 @@ public enum TransactionType {
   TRANSFER,
   ADJUSTMENT;
 
+  /** Parses a case-insensitive canonical type, returning {@code null} for missing legacy values. */
   public static TransactionType fromString(String raw) {
     if (raw == null || raw.isBlank()) {
       return null;
@@ -18,6 +20,7 @@ public enum TransactionType {
     }
   }
 
+  /** Indicates whether the transaction affects only its primary account. */
   public boolean isSingleWallet() {
     return this != TRANSFER;
   }

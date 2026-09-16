@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getOrCreateIdempotencyKey, requestJson, toBffUrl } from "../app/(protected)/tools/receipt-ocr/api";
+import { getOrCreateIdempotencyKey, requestJson, toBffUrl } from "../features/receipts/api";
 
 const t = (key: string) => key;
 
@@ -47,22 +47,29 @@ describe("receipt OCR BFF requests", () => {
   });
 
   it("preserves idempotency headers across a 503 and subsequent recovery", async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }), { status: 503 }))
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }), { status: 503 }),
+      )
       .mockResolvedValueOnce(new Response(JSON.stringify({ transactionId: "txn-1" })));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(requestJson("/drafts/d1/confirm", t, {
-      method: "POST",
-      headers: { "Idempotency-Key": "idem-1" },
-      body: "{}",
-    })).rejects.toThrow();
+    await expect(
+      requestJson("/drafts/d1/confirm", t, {
+        method: "POST",
+        headers: { "Idempotency-Key": "idem-1" },
+        body: "{}",
+      }),
+    ).rejects.toThrow();
 
-    await expect(requestJson<{ transactionId: string }>("/drafts/d1/confirm", t, {
-      method: "POST",
-      headers: { "Idempotency-Key": "idem-1" },
-      body: "{}",
-    })).resolves.toEqual({ transactionId: "txn-1" });
+    await expect(
+      requestJson<{ transactionId: string }>("/drafts/d1/confirm", t, {
+        method: "POST",
+        headers: { "Idempotency-Key": "idem-1" },
+        body: "{}",
+      }),
+    ).resolves.toEqual({ transactionId: "txn-1" });
 
     const headers = fetchMock.mock.calls[0][1].headers as Headers;
     expect(headers.get("Idempotency-Key")).toBe("idem-1");
@@ -77,14 +84,17 @@ describe("receipt OCR BFF requests", () => {
 
 describe("product tools source audit", () => {
   const root = resolve(process.cwd(), "src/app/(protected)");
-  const walk = (directory: string): string[] => readdirSync(resolve(root, directory), { withFileTypes: true }).flatMap((entry) => {
-    const relative = `${directory}/${entry.name}`;
-    return entry.isDirectory() ? walk(relative) : /\.[jt]sx?$/.test(entry.name) ? [relative] : [];
-  });
+  const walk = (directory: string): string[] =>
+    readdirSync(resolve(root, directory), { withFileTypes: true }).flatMap((entry) => {
+      const relative = `${directory}/${entry.name}`;
+      return entry.isDirectory() ? walk(relative) : /\.[jt]sx?$/.test(entry.name) ? [relative] : [];
+    });
   const files = [...walk("tools"), ...walk("import")].sort();
 
   it.each(files)("uses no browser token management in %s", (file) => {
     const source = readFileSync(resolve(root, file), "utf8");
-    expect(source).not.toMatch(/auth-client|getAccessToken|refreshAuth|authHeaders|Authorization|Bearer\s|NEXT_PUBLIC_API_BASE_URL/);
+    expect(source).not.toMatch(
+      /auth-client|getAccessToken|refreshAuth|authHeaders|Authorization|Bearer\s|NEXT_PUBLIC_API_BASE_URL/,
+    );
   });
 });

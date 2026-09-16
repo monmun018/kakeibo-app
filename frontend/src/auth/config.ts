@@ -16,10 +16,7 @@ type AuthEnvironment = Record<string, string | undefined>;
 // deadline. One second leaves room for scheduling, Redis, and cleanup latency.
 export const REFRESH_LOCK_SAFETY_MARGIN_MS = 1_000;
 export function refreshLockLeaseMs(refreshRequestTimeoutMs: number): number {
-  return validateMilliseconds(
-    "refresh lock lease",
-    refreshRequestTimeoutMs + REFRESH_LOCK_SAFETY_MARGIN_MS,
-  );
+  return validateMilliseconds("refresh lock lease", refreshRequestTimeoutMs + REFRESH_LOCK_SAFETY_MARGIN_MS);
 }
 
 const validateMilliseconds = (name: string, milliseconds: number): number => {
@@ -29,20 +26,12 @@ const validateMilliseconds = (name: string, milliseconds: number): number => {
   return milliseconds;
 };
 
-const secondsToMilliseconds = (
-  name: string,
-  value: string | undefined,
-  fallback: number,
-): number => {
+const secondsToMilliseconds = (name: string, value: string | undefined, fallback: number): number => {
   const seconds = value === undefined ? fallback : Number(value);
   return validateMilliseconds(name, seconds * 1_000);
 };
 
-const positiveMilliseconds = (
-  name: string,
-  value: string | undefined,
-  fallback: number,
-): number => {
+const positiveMilliseconds = (name: string, value: string | undefined, fallback: number): number => {
   const milliseconds = value === undefined ? fallback : Number(value);
   return validateMilliseconds(name, milliseconds);
 };
@@ -60,9 +49,7 @@ const validRedisUrl = (value: string | undefined): string => {
   return value;
 };
 
-export function readAuthConfig(
-  environment: AuthEnvironment = process.env,
-): AuthConfig {
+export function readAuthConfig(environment: AuthEnvironment = process.env): AuthConfig {
   const driver = environment.SESSION_STORE_DRIVER ?? "memory";
   if (driver !== "memory" && driver !== "redis") {
     throw new Error("SESSION_STORE_DRIVER must be either memory or redis");

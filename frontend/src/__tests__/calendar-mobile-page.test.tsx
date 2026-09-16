@@ -3,6 +3,30 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CalendarPage from "../app/(protected)/calendar/page";
 
+import { QueryProvider } from "../components/query-provider";
+import { AppShell } from "../components/app-shell";
+import { getQueryClient } from "../lib/query-client";
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/calendar",
+  useRouter: () => ({
+    replace: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
 vi.mock("../components/protected-shell", () => ({
   ProtectedShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
@@ -10,35 +34,36 @@ vi.mock("../components/protected-shell", () => ({
 vi.mock("../components/i18n-provider", () => ({
   useI18n: (() => {
     const translations: Record<string, string> = {
-        "calendar.title": "Calendar",
-        "calendar.actions.prev": "Previous month",
-        "calendar.actions.next": "Next month",
-        "calendar.actions.today": "Today",
-        "calendar.actions.add": "Add transaction",
-        "calendar.actions.edit": "Edit",
-        "calendar.actions.delete": "Delete",
-        "calendar.actions.dismiss": "Dismiss",
-        "calendar.actions.dragToAnotherDay": "Drag to another day",
-        "calendar.filters.allTypes": "All types",
-        "calendar.filters.allAccounts": "All accounts",
-        "calendar.filters.allCategories": "All categories",
-        "calendar.filters.clear": "Clear",
-        "calendar.type.expense": "Expense",
-        "calendar.type.income": "Income",
-        "calendar.type.transfer": "Transfer",
-        "calendar.labels.txns": "transactions",
-        "calendar.labels.income": "Income",
-        "calendar.labels.expense": "Expense",
-        "calendar.labels.transfer": "Transfer",
-        "calendar.labels.net": "Net",
-        "calendar.labels.uncategorized": "Uncategorized",
-        "calendar.labels.noTransactions": "No transactions",
-        "calendar.loading.day": "Loading day",
-        "calendar.loading.month": "Loading calendar",
-        "calendar.hint.doubleClick": "Double click a day",
-        "calendar.view.month": "Month",
-        "calendar.view.week": "Week",
-        "calendar.view.day": "Day",
+      "calendar.title": "Calendar",
+      "nav.addTransaction": "Add transaction",
+      "calendar.actions.prev": "Previous month",
+      "calendar.actions.next": "Next month",
+      "calendar.actions.today": "Today",
+      "calendar.actions.add": "Add transaction",
+      "calendar.actions.edit": "Edit",
+      "calendar.actions.delete": "Delete",
+      "calendar.actions.dismiss": "Dismiss",
+      "calendar.actions.dragToAnotherDay": "Drag to another day",
+      "calendar.filters.allTypes": "All types",
+      "calendar.filters.allAccounts": "All accounts",
+      "calendar.filters.allCategories": "All categories",
+      "calendar.filters.clear": "Clear",
+      "calendar.type.expense": "Expense",
+      "calendar.type.income": "Income",
+      "calendar.type.transfer": "Transfer",
+      "calendar.labels.txns": "transactions",
+      "calendar.labels.income": "Income",
+      "calendar.labels.expense": "Expense",
+      "calendar.labels.transfer": "Transfer",
+      "calendar.labels.net": "Net",
+      "calendar.labels.uncategorized": "Uncategorized",
+      "calendar.labels.noTransactions": "No transactions",
+      "calendar.loading.day": "Loading day",
+      "calendar.loading.month": "Loading calendar",
+      "calendar.hint.doubleClick": "Double click a day",
+      "calendar.view.month": "Month",
+      "calendar.view.week": "Week",
+      "calendar.view.day": "Day",
     };
     const t = (key: string) => translations[key] || key;
     return () => ({ lang: "en", t });
@@ -58,6 +83,9 @@ function dateKey(date: Date) {
 
 describe("Calendar mobile month flow", () => {
   beforeEach(() => {
+    const qc = getQueryClient();
+    qc.clear();
+    qc.setDefaultOptions({ queries: { retry: false } });
     localStorage.clear();
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
@@ -83,23 +111,25 @@ describe("Calendar mobile month flow", () => {
         const url = String(input);
         let payload: unknown;
         if (url.includes("/api/bff/accounts")) {
-          payload = { items: [{ id: "account-1", name: "Wallet", currency: "JPY" }] };
+          payload = [{ id: "account-1", name: "Wallet", currency: "JPY" }];
         } else if (url.includes("/api/bff/categories")) {
-          payload = { items: [] };
+          payload = [];
         } else if (url.includes("/api/bff/reports/calendar-month")) {
           payload = {
             month: targetKey.slice(0, 7),
-            days: [{
-              date: targetKey,
-              incomeTotal: 1_500,
-              expenseTotal: 4_800,
-              net: -3_300,
-              incomeCount: 2,
-              expenseCount: 3,
-              transferCount: 0,
-              transactionCount: 5,
-              topCategories: [],
-            }],
+            days: [
+              {
+                date: targetKey,
+                incomeTotal: 1_500,
+                expenseTotal: 4_800,
+                net: -3_300,
+                incomeCount: 2,
+                expenseCount: 3,
+                transferCount: 0,
+                transactionCount: 5,
+                topCategories: [],
+              },
+            ],
           };
         } else if (url.includes("/api/bff/reports/calendar-day")) {
           payload = {
@@ -121,18 +151,28 @@ describe("Calendar mobile month flow", () => {
     );
   });
 
+  function renderCalendar() {
+    return render(
+      <QueryProvider>
+        <AppShell>
+          <CalendarPage />
+        </AppShell>
+      </QueryProvider>,
+    );
+  }
+
   it("passes exact mobile activity into an accessible day cell and opens full day detail", async () => {
     const user = userEvent.setup();
     const now = new Date();
     const target = new Date(now.getFullYear(), now.getMonth(), 12);
     const monthName = target.toLocaleDateString("en-US", { month: "long" });
-    render(<CalendarPage />);
+    renderCalendar();
 
     const day = await screen.findByRole("button", {
       name: new RegExp(`${monthName} 12.*3 Expense.*2 Income`),
     });
-    expect(day).toHaveTextContent("↓3 ¥4.8k");
-    expect(day).toHaveTextContent("↑2 ¥1.5k");
+    expect(day).toHaveTextContent("↓ ¥4,800");
+    expect(day).toHaveTextContent("↑ ¥1,500");
 
     await user.click(day);
 
@@ -141,7 +181,7 @@ describe("Calendar mobile month flow", () => {
   });
 
   it("keeps the seven-column month grid shrinkable without horizontal scrolling", async () => {
-    render(<CalendarPage />);
+    renderCalendar();
 
     const grid = await waitFor(() => {
       const element = document.querySelector('[data-ui="calendar-month-grid"]');

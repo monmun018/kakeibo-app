@@ -2,11 +2,15 @@ export type ApiErrorPayload = {
   error?: {
     code?: string;
     message?: string;
+    serverMessage?: string;
     details?: { fields?: Record<string, unknown>; [key: string]: unknown };
+    fields?: Record<string, unknown>;
   };
   code?: string;
   message?: string;
+  serverMessage?: string;
   details?: { fields?: Record<string, unknown>; [key: string]: unknown };
+  fields?: Record<string, unknown>;
 };
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -29,18 +33,29 @@ export function parseApiError(payload: unknown): ParsedApiError {
 
   const body = (isRecord(payload.error) ? payload.error : payload) as ApiErrorPayload["error"];
   const code = typeof body?.code === "string" ? body.code : undefined;
-  const serverMessage = typeof body?.message === "string" ? body.message.trim() : "";
+  const serverMessage =
+    typeof body?.serverMessage === "string"
+      ? body.serverMessage.trim()
+      : typeof body?.message === "string"
+        ? body.message.trim()
+        : "";
   const details = isRecord(body?.details) ? body.details : {};
-  const rawFields = isRecord(details.fields) ? details.fields : {};
-  const fields = Object.fromEntries(Object.entries(rawFields).map(([field, violation]) => {
-    if (!isRecord(violation) || typeof violation.messageKey !== "string") {
-      return [field, { messageKey: "apiErrors.validation.invalid" }];
-    }
-    const params = isRecord(violation.params)
-      ? Object.fromEntries(Object.entries(violation.params).filter(([, value]) => typeof value === "string" || typeof value === "number"))
-      : undefined;
-    return [field, { messageKey: violation.messageKey, params }];
-  }));
+  const rawFields = isRecord(details.fields) ? details.fields : isRecord(body?.fields) ? body.fields : {};
+  const fields = Object.fromEntries(
+    Object.entries(rawFields).map(([field, violation]) => {
+      if (!isRecord(violation) || typeof violation.messageKey !== "string") {
+        return [field, { messageKey: "apiErrors.validation.invalid" }];
+      }
+      const params = isRecord(violation.params)
+        ? Object.fromEntries(
+            Object.entries(violation.params).filter(
+              ([, value]) => typeof value === "string" || typeof value === "number",
+            ),
+          )
+        : undefined;
+      return [field, { messageKey: violation.messageKey, params }];
+    }),
+  );
 
   return { code, serverMessage, details, fields };
 }
@@ -61,7 +76,12 @@ export function presentApiError(payload: unknown, t: Translate) {
   const fieldSummary = Object.entries(parsed.fields)
     .map(([field, violation]) => {
       const label = translatedOrFallback(t, `apiErrors.fields.${field}`, "apiErrors.fields.unknown");
-      const message = translatedOrFallback(t, violation.messageKey, "apiErrors.validation.invalid", violation.params);
+      const message = translatedOrFallback(
+        t,
+        violation.messageKey,
+        "apiErrors.validation.invalid",
+        violation.params,
+      );
       return `${label}: ${message}`;
     })
     .join("; ");

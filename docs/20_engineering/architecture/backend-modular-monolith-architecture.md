@@ -4,7 +4,7 @@
 
 ## Mục đích
 
-Tài liệu này ghi lại rationale của hướng modular monolith trước đây: một deployment Spring Boot, được chia theo bounded context và bảo vệ bằng Hexagonal boundaries. Command và Query được tách theo trách nhiệm; việc tách này không đồng nghĩa với event sourcing hoặc bắt buộc có hai database.
+Tài liệu này ghi lại rationale của hướng modular monolith trước đây: một deployment Spring Boot, được chia theo bounded context và tổ chức theo mô hình pragmatic Layered DDD + CQRS. Command và Query được tách theo trách nhiệm; việc tách này không đồng nghĩa với event sourcing hoặc bắt buộc có hai database. Kiến trúc Hexagonal chỉ còn được đề cập như bối cảnh lịch sử hoặc ranh giới hẹp cho adapter công nghệ bên thứ ba.
 
 ## Sơ đồ tổng quan
 
@@ -17,22 +17,23 @@ Tài liệu này ghi lại rationale của hướng modular monolith trước đ
               │                           │
               │  identity, ledger,        │
               │  imports, receipt,        │
-              │  reporting               │
+              │  reporting, notifications,│
+              │  dataportability          │
               └─────────────┬─────────────┘
                             │
-                Hexagonal boundaries
-                inbound / application /
-                  domain / outbound
+            Pragmatic Layered DDD + CQRS
+             api / application / domain /
+                  infrastructure
                             │
                ┌────────────┴────────────┐
                │                         │
           Command side               Query side
                │                         │
-       Application use case         Query handler
+       TransactionCommandService     TransactionQueryService
                │                         │
-          Domain model              Read port
+          Domain model             QueryRepository
                │                         │
-       Repository/ports             Projection
+          Repository                Projection
                │                         │
           Write model               Read model
                │
@@ -54,13 +55,13 @@ Tài liệu này ghi lại rationale của hướng modular monolith trước đ
 ## Ranh giới chính
 
 - `api` sở hữu HTTP contract, controller và mapping ở delivery boundary.
-- `contexts/*/application` sở hữu use case, command/query, result và port cần thiết để hoàn thành use case.
+- `contexts/*/application` sở hữu use case, command/query, result và contract cần thiết để hoàn thành use case.
 - `contexts/*/domain` sở hữu business state, invariant, policy và domain event; không phụ thuộc Spring Data hoặc JPA.
-- `contexts/*/infrastructure` triển khai port cho database, OCR, object storage, messaging và observability.
+- `contexts/*/infrastructure` triển khai persistence repository và adapter cho database, OCR, object storage, messaging và observability.
 - `platform` chứa cơ chế dùng chung mang tính kỹ thuật như security và outbox publisher; không sở hữu nghiệp vụ của context.
 - `sharedkernel` chỉ chứa primitive thực sự được chia sẻ và ổn định.
 
-Port hướng vào application: application định nghĩa nhu cầu, infrastructure phụ thuộc vào contract đó để cung cấp adapter. Application không import adapter, JPA entity hoặc Spring Data repository.
+Giao tiếp hướng vào application: application định nghĩa nhu cầu, infrastructure phụ thuộc vào contract đó để cung cấp triển khai. Application không import infrastructure adapter cụ thể, JPA entity hoặc Spring Data repository.
 
 ## Ví dụ Command: tạo transaction
 
@@ -71,19 +72,19 @@ POST /transactions
 TransactionController
         │  Request DTO → RecordEntryCommand
         ▼
-CanonicalTransactionApplicationService
+TransactionCommandService
         │  ownership / category / idempotency checks
         ▼
 Transaction domain operation
         │
         ▼
-Transaction write port
+TransactionRepository
         │
         ▼
 Một database transaction
   ├── persist transaction
   ├── update ledger state bắt buộc
-  └── append outbox event
+  └── append outbox event (nếu có)
         │
         ▼
 COMMIT → HTTP 201 Created
@@ -104,10 +105,10 @@ GET /transactions
 TransactionController
         │  HTTP filters → ListTransactionsQuery
         ▼
-ListTransactionsQueryHandler
+TransactionQueryService
         │
         ▼
-TransactionReadPort
+TransactionQueryRepository
         │
         ▼
 SQL / read projection
@@ -116,7 +117,7 @@ SQL / read projection
 Application result → API response
 ```
 
-Query không đi qua RabbitMQ. List/detail đọc đồng bộ để bảo đảm read-your-writes cho dữ liệu vừa commit. CQRS ở đây là tách model và đường xử lý đọc/ghi khi có ích; read port vẫn có thể dùng cùng PostgreSQL và chỉ dùng projection riêng khi nhu cầu truy vấn yêu cầu.
+Query không đi qua RabbitMQ. List/detail đọc đồng bộ để bảo đảm read-your-writes cho dữ liệu vừa commit. CQRS ở đây là tách model và đường xử lý đọc/ghi khi có ích; read query repository vẫn có thể dùng cùng PostgreSQL và chỉ dùng projection riêng khi nhu cầu truy vấn yêu cầu.
 
 ## Event và Outbox
 
@@ -143,15 +144,26 @@ Consumer của context khác → idempotent side effect
 - Integration event là contract xuyên process/context và cần version ổn định.
 - Outbox loại bỏ khoảng trống giữa commit business data và publish message bằng cách lưu cả hai trong cùng transaction.
 - Consumer không được dùng để né transaction đồng bộ của command chính; consumer xử lý projection, notification hoặc side effect có thể trễ.
+- Phân phối event qua topic exchange dùng chung `kakeibo.domain-events` (`DOMAIN_EVENTS_EXCHANGE`), điều hướng các routing key: `ledger.budget-impact.#`, `receipt.review.#`, `mail.candidate.#`, `export.job.#`, và `budget.threshold.#`.
 
-## Receipt là mẫu Hexagonal đã triển khai
+## Context Notifications và mô hình Projection
 
-`receipt.application.workflow` điều phối upload, OCR, draft, confirm, retry và query. Workflow chỉ dùng receipt domain model cùng các port do application sở hữu. Các adapter tương ứng nằm trong infrastructure:
+`contexts/notifications` là một read projection độc lập, lưu trữ dữ liệu bền vững trong PostgreSQL:
+- Phân tách theo tài khoản (`account-scoped`) và bảo đảm idempotency qua khóa duy nhất tại database `UNIQUE (user_id, deduplication_key)`.
+- Nhận event từ `kakeibo.domain-events` qua queue `kakeibo.notifications.projection` (bao gồm `receipt.review.ready.v1`, `mail.candidate.ready.v1`, `export.job.completed.v1`, `export.job.failed.v1`, `budget.threshold.reached.v1`).
+- Notifications không sở hữu logic tính toán ngân sách hay số dư; Budget context hoàn toàn sở hữu việc đánh giá ngưỡng 80%/100% trước khi phát event.
+- Thời gian lưu trữ (retention) mặc định là 90 ngày thông qua cấu hình `NOTIFICATION_RETENTION_DAYS`, được dọn dẹp định kỳ theo batch với điều kiện cutoff nghiêm ngặt (`created_at < cutoff`).
+- Frontend tách biệt việc polling số lượng chưa đọc (`GET /notifications/unread-count`, chu kỳ ~60s) với việc nạp danh sách phân trang chỉ khi người dùng mở drawer (`GET /notifications`).
+- Các tính năng mở rộng như push notifications, email, SMS, và notification preferences theo category được giữ trong phạm vi tương lai (future scope).
 
-- persistence adapter map `ReceiptSession`, `ReceiptProcessingJob`, `ReceiptDraft`, correction và confirm request sang JPA entity;
-- OCR, parser và object-storage adapter implement application capability port;
+## Context Receipt và mô hình layer
+
+`contexts/receipt` điều phối upload, OCR, draft, confirm, retry và query. Workflow sử dụng receipt domain model và các contract do application/domain sở hữu. Các adapter công nghệ tương ứng nằm trong infrastructure:
+
+- persistence mapping `ReceiptSession`, `ReceiptProcessingJob`, `ReceiptDraft`, correction và confirm request sang JPA entity;
+- OCR, parser và object-storage adapter triển khai application capability interface;
 - preview-token, metrics và outbox adapter che giấu JWT, Micrometer và persistence representation;
-- `ReceiptOcrApplicationService` là façade ổn định cho controller, consumer và scheduled job.
+- Các use case/command service của Receipt làm ranh giới ổn định cho controller, consumer và scheduled job.
 
 Schema, endpoint, state machine và RabbitMQ contract không đổi trong refactor này.
 

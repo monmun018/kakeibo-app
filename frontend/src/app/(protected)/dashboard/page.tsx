@@ -1,5 +1,10 @@
-import { DashboardClient } from "../../../features/analytics/components/DashboardClient";
+import { Suspense } from "react";
+import { DashboardClient, DashboardSkeleton } from "../../../features/analytics";
 
 export default function DashboardPage() {
-  return <DashboardClient />;
+  return (
+    <Suspense fallback={<DashboardSkeleton />}>
+      <DashboardClient />
+    </Suspense>
+  );
 }

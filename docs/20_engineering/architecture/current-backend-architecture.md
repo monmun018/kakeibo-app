@@ -4,7 +4,7 @@
 
 ## Mục đích
 - Mô tả backend đúng như trạng thái hiện tại trong repository.
-- Làm rõ phần tiến triển DDD/hexagonal đã đạt được và các khu vực còn chưa đồng đều.
+- Làm rõ cấu trúc pragmatic Layered DDD + CQRS đã chuẩn hóa.
 
 ## Phạm vi
 - Cấu trúc package backend
@@ -13,10 +13,10 @@
 - Tóm tắt debt ở mức cao
 
 ## Tóm tắt
-- Backend là một Spring Boot monolith với packaging theo bounded context.
+- Backend là một Spring Boot monolith với packaging theo bounded context và tổ chức pragmatic Layered DDD + CQRS.
 - Các feature tài chính được gom vào bounded context `ledger`; `identity`, `imports`, `receipt`, và `reporting` là các module ngang hàng.
-- Giao tiếp xuyên context đi qua application contract; JPA entity không tham chiếu `UserEntity` hoặc persistence model của context khác.
-- `receipt` đã đảo dependency theo Hexagonal: workflow thuộc application và chỉ dùng domain model/application port; JPA, OCR, parser, storage, metrics, token và outbox nằm sau infrastructure adapter.
+- Giao tiếp xuyên context đi qua application contract công khai; JPA entity không tham chiếu `UserEntity` hoặc persistence model của context khác.
+- `receipt` đã chuyển sang kiến trúc Layered DDD: workflow thuộc application và chỉ dùng domain model/contract; JPA, OCR, parser, storage, metrics, token và outbox nằm ở infrastructure (với adapter cho công nghệ bên thứ ba).
 - Command ghi business state đồng bộ; Query đọc đồng bộ. Event/outbox chỉ vận chuyển side effect chấp nhận eventual consistency.
 
 ## Cấu trúc package
@@ -44,15 +44,15 @@ kakeibo
   - `application`
   - `domain`
   - `infrastructure`
-- Phần lớn context cũng công khai `application.port` làm ranh giới outbound.
+- Các context công khai application contract để phục vụ giao tiếp xuyên ranh giới.
 
 ## Đánh giá chất lượng hiện tại
 
 ### Hướng dependency
 - `ledger` không phụ thuộc `reporting`, `imports`, hoặc `receipt`.
-- `reporting` đọc ledger qua application ports và không import repository/entity của ledger.
-- `imports` và `receipt.application.workflow` có thể điều phối application service của ledger/reporting, nhưng chỉ sở hữu persistence model của chính mình.
-- `receipt.application` không phụ thuộc `receipt.infrastructure`, JPA hoặc Spring Data; infrastructure implement các capability port do application sở hữu.
+- `reporting` đọc ledger qua application/domain contract và không import persistence model hoặc repository/entity của ledger.
+- `imports` và `receipt` có thể điều phối command service của ledger (`TransactionCommands`), nhưng chỉ sở hữu persistence model của chính mình.
+- `receipt.application` không phụ thuộc `receipt.infrastructure`, JPA hoặc Spring Data; infrastructure triển khai các capability contract mà application/domain yêu cầu.
 - Quan hệ database xuyên context dùng các cột UUID scalar; schema vật lý và khóa ngoại hiện hữu không đổi.
 
 ## Guardrail kiến trúc

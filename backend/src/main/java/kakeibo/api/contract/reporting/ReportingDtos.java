@@ -4,9 +4,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import kakeibo.contexts.ledger.transaction.domain.ReadTransactionType;
-import kakeibo.sharedkernel.domain.CategoryType;
-import kakeibo.sharedkernel.domain.Currency;
+import kakeibo.api.contract.categories.CategoryTypeDto;
+import kakeibo.api.contract.common.CurrencyDto;
+import kakeibo.api.contract.transactions.TransactionTypeDto;
 
 public class ReportingDtos {
 
@@ -14,17 +14,34 @@ public class ReportingDtos {
       List<CurrencySummary> summaries,
       String baseCurrency,
       BigDecimal totalIncomeInBase,
-      BigDecimal totalExpenseInBase) {}
+      BigDecimal totalExpenseInBase,
+      List<BaseCategorySummary> categoryRankingInBase) {}
+
+  /**
+   * Aggregated expense category summary in the user's base currency.
+   *
+   * @param categoryId unique identifier of the category
+   * @param categoryName display name of the category
+   * @param color visual hex color representation of the category
+   * @param totalInBase aggregated expense amount converted to user's base currency
+   * @param share fraction of total base-currency expenses attributed to this category
+   */
+  public record BaseCategorySummary(
+      UUID categoryId,
+      String categoryName,
+      String color,
+      BigDecimal totalInBase,
+      BigDecimal share) {}
 
   public record CurrencySummary(
-      Currency currency,
+      CurrencyDto currency,
       BigDecimal incomeTotal,
       BigDecimal expenseTotal,
       BigDecimal balance,
       List<CategorySummary> byCategory) {}
 
   public record CategorySummary(
-      String categoryId, String name, CategoryType type, BigDecimal total) {}
+      String categoryId, String name, CategoryTypeDto type, BigDecimal total) {}
 
   public record CalendarMonthResponse(String month, List<CalendarDayAggregate> days) {}
 
@@ -56,7 +73,7 @@ public class ReportingDtos {
 
   public record CalendarDayTransaction(
       UUID id,
-      ReadTransactionType type,
+      TransactionTypeDto type,
       UUID accountId,
       String accountName,
       UUID toAccountId,
@@ -64,10 +81,13 @@ public class ReportingDtos {
       UUID categoryId,
       String categoryName,
       BigDecimal amount,
-      Currency currency,
+      CurrencyDto currency,
       LocalDate txnDate,
       String note,
-      String postingStatus) {}
+      String postingStatus,
+      String originKind,
+      String originAccountName,
+      String originTransferDirection) {}
 
   public record NetWorthResponse(
       String baseCurrency, BigDecimal total, List<NetWorthAccount> accounts) {}

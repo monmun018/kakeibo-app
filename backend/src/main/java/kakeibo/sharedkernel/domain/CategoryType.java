@@ -1,7 +1,5 @@
 package kakeibo.sharedkernel.domain;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.Arrays;
 import java.util.Locale;
 
@@ -15,7 +13,6 @@ public enum CategoryType {
     this.value = value;
   }
 
-  @JsonCreator
   public static CategoryType of(String raw) {
     if (raw == null || raw.isBlank()) {
       throw new IllegalArgumentException("category type is required");
@@ -27,7 +24,6 @@ public enum CategoryType {
         .orElseThrow(() -> new IllegalArgumentException("category type must be income or expense"));
   }
 
-  @JsonValue
   public String value() {
     return value;
   }

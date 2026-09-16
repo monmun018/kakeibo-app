@@ -4,13 +4,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
-import kakeibo.sharedkernel.domain.CategoryType;
 
 public class CategoryDtos {
 
   public record CreateCategoryRequest(
       @NotBlank @Size(max = 100) String name,
-      @NotNull CategoryType type,
+      @NotNull CategoryTypeDto type,
       UUID parentId,
       Integer sortOrder,
       @Size(max = 64) String icon,
@@ -18,7 +17,7 @@ public class CategoryDtos {
 
   public record UpdateCategoryRequest(
       @Size(max = 100) String name,
-      CategoryType type,
+      CategoryTypeDto type,
       UUID parentId,
       Integer sortOrder,
       @Size(max = 64) String icon,
@@ -28,7 +27,7 @@ public class CategoryDtos {
       UUID id,
       UUID userId,
       String name,
-      CategoryType type,
+      CategoryTypeDto type,
       UUID parentId,
       Integer sortOrder,
       String icon,

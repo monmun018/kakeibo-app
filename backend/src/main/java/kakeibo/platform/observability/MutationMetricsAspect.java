@@ -4,16 +4,22 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
-import kakeibo.contexts.imports.EncryptedPdfException;
-import kakeibo.contexts.imports.ParseFailureException;
-import kakeibo.contexts.imports.UnsupportedFormatException;
-import kakeibo.contexts.imports.application.ImportConflictException;
+import kakeibo.contexts.imports.mail.application.MailImportAccountCurrencyMismatchException;
+import kakeibo.contexts.imports.mail.application.MailImportInvalidCandidateReviewException;
+import kakeibo.contexts.imports.statement.application.ImportConflictException;
+import kakeibo.contexts.imports.statement.domain.EncryptedPdfException;
+import kakeibo.contexts.imports.statement.domain.ParseFailureException;
+import kakeibo.contexts.imports.statement.domain.UnsupportedFormatException;
+import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
+import kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException;
+import kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.application.UnprocessableException;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 @Aspect
@@ -64,8 +70,26 @@ public class MutationMetricsAspect {
     if (throwable instanceof ImportConflictException) {
       return "IMPORT_CONFLICT";
     }
+    if (throwable instanceof AccountHasTransactionsException) {
+      return "ACCOUNT_HAS_TRANSACTIONS";
+    }
+    if (throwable instanceof CategoryHasTransactionsException) {
+      return "CATEGORY_HAS_TRANSACTIONS";
+    }
+    if (throwable instanceof AccountCurrencyCannotChangeException) {
+      return "ACCOUNT_CURRENCY_CANNOT_CHANGE";
+    }
+    if (throwable instanceof MailImportAccountCurrencyMismatchException) {
+      return "MAIL_IMPORT_ACCOUNT_CURRENCY_MISMATCH";
+    }
+    if (throwable instanceof MailImportInvalidCandidateReviewException) {
+      return "MAIL_IMPORT_INVALID_CANDIDATE_REVIEW";
+    }
     if (throwable instanceof ConflictException) {
       return "CONFLICT";
+    }
+    if (throwable instanceof DataIntegrityViolationException) {
+      return "DATA_CONFLICT";
     }
     if (throwable instanceof IllegalArgumentException) {
       return "BAD_REQUEST";

@@ -3,8 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CalendarDayCell,
   type CalendarDayCellAggregate,
-} from "../components/calendar/CalendarDayCell";
-import { formatCalendarCompactAmount } from "../lib/calendar-compact-amount";
+} from "../features/calendar/components/CalendarDayCell";
 
 const baseAggregate: CalendarDayCellAggregate = {
   incomeTotal: 0,
@@ -31,7 +30,6 @@ function renderCell(
     isTopExpense: false,
     isIncomePositive: false,
     isDragOver: false,
-    locale: "en-US",
     currency: "JPY",
     ariaLabel: "July 12, 3 expenses, 2 incomes",
     addLabel: "Add transaction",
@@ -45,15 +43,6 @@ function renderCell(
   };
   return { ...render(<CalendarDayCell {...props} />), props };
 }
-
-describe("calendar compact amount", () => {
-  it("uses deterministic lower-case compact suffixes", () => {
-    expect(formatCalendarCompactAmount(980, "ja-JP", "JPY")).toBe("¥980");
-    expect(formatCalendarCompactAmount(4_800, "en-US", "JPY")).toBe("¥4.8k");
-    expect(formatCalendarCompactAmount(120_000, "en-US", "JPY")).toBe("¥120k");
-    expect(formatCalendarCompactAmount(1_500_000, "en-US")).toBe("1.5m");
-  });
-});
 
 describe("CalendarDayCell shared presentation", () => {
   it("shows only the day for an empty date", () => {
@@ -74,10 +63,10 @@ describe("CalendarDayCell shared presentation", () => {
     });
     const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(content).toHaveTextContent("↓3 ¥4.8k");
+    expect(content).toHaveTextContent("↓ ¥4,800");
   });
 
-  it("shows income count without amount for an income-only date", () => {
+  it("shows income count and amount for an income-only date", () => {
     const { container } = renderCell({
       ...baseAggregate,
       incomeTotal: 1_500,
@@ -87,8 +76,7 @@ describe("CalendarDayCell shared presentation", () => {
     });
     const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(content).toHaveTextContent("↑2");
-    expect(content).not.toHaveTextContent("1.5k");
+    expect(content).toHaveTextContent("↑ ¥1,500");
   });
 
   it("shows one compact summary at every breakpoint", () => {
@@ -104,12 +92,15 @@ describe("CalendarDayCell shared presentation", () => {
     });
     const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(content).toHaveTextContent("↓3 ¥4.8k");
-    expect(content).toHaveTextContent("↑2 ¥1.5k");
+    expect(content).toHaveTextContent("↓ ¥4,800");
+    expect(content).toHaveTextContent("↑ ¥1,500");
     expect(content).not.toHaveTextContent("-3,300");
     expect(content).not.toHaveTextContent("5 transactions");
     expect(within(content).queryByLabelText("Food")).not.toBeInTheDocument();
-    expect(within(content).getByRole("button", { name: "Add transaction" })).toHaveClass("hidden", "md:inline-flex");
+    expect(within(content).getByRole("button", { name: "Add transaction" })).toHaveClass(
+      "hidden",
+      "md:inline-flex",
+    );
     expect(container.querySelector('[data-ui="calendar-day-mobile"]')).not.toBeInTheDocument();
     expect(container.querySelector('[data-ui="calendar-day-desktop"]')).not.toBeInTheDocument();
   });
@@ -122,7 +113,7 @@ describe("CalendarDayCell shared presentation", () => {
     });
     const content = container.querySelector('[data-ui="calendar-day-content"]') as HTMLElement;
 
-    expect(content).toHaveTextContent("↔2");
+    expect(content).toHaveTextContent("↔");
   });
 
   it("keeps all interactions on the accessible outer cell", () => {
@@ -149,4 +140,24 @@ describe("CalendarDayCell shared presentation", () => {
     expect(onDragLeave).toHaveBeenCalledTimes(1);
     expect(onDrop).toHaveBeenCalledTimes(1);
   });
+
+  it("applies bottom-left corner radius when isBottomLeft is true", () => {
+    const { container } = renderCell(baseAggregate, { isBottomLeft: true });
+    const cell = container.firstElementChild as HTMLElement;
+    expect(cell).toHaveClass("rounded-bl-[17px]");
+  });
+
+  it("applies bottom-right corner radius when isBottomRight is true", () => {
+    const { container } = renderCell(baseAggregate, { isBottomRight: true });
+    const cell = container.firstElementChild as HTMLElement;
+    expect(cell).toHaveClass("rounded-br-[17px]");
+  });
+
+  it("removes outer borders for edge cells on last row and last col", () => {
+    const { container } = renderCell(baseAggregate, { isLastRow: true, isLastCol: true });
+    const cell = container.firstElementChild as HTMLElement;
+    expect(cell).toHaveClass("border-b-0");
+    expect(cell).toHaveClass("border-r-0");
+  });
 });
+

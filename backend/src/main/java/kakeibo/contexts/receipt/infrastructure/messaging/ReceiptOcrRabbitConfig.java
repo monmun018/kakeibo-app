@@ -4,6 +4,7 @@ import java.util.Map;
 import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptOcrProperties;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.FanoutExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
@@ -14,6 +15,13 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class ReceiptOcrRabbitConfig {
+
+  public static final String RECEIPT_EVENTS_FANOUT = "receipt.events.fanout";
+
+  @Bean
+  FanoutExchange receiptEventsFanoutExchange() {
+    return new FanoutExchange(RECEIPT_EVENTS_FANOUT, true, false);
+  }
 
   @Bean
   TopicExchange receiptOcrExchange(ReceiptOcrProperties properties) {

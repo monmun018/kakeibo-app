@@ -6,6 +6,7 @@ import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
+import { QueryProvider } from "../components/query-provider";
 
 const mocks = vi.hoisted(() => ({
   cookieValue: undefined as string | undefined,
@@ -19,11 +20,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => {
-      const value = name === "__Host-kakeibo_session"
-        ? mocks.cookieValue
-        : name === "sidebar-collapsed"
-          ? mocks.sidebarValue
-          : undefined;
+      const value =
+        name === "kakeibo_session"
+          ? mocks.cookieValue
+          : name === "sidebar-collapsed"
+            ? mocks.sidebarValue
+            : undefined;
       return value ? { value } : undefined;
     },
   }),
@@ -36,8 +38,15 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("../auth/session-service", () => ({ sessionService: { read: mocks.read } }));
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
-    <a href={href} {...props}>{children}</a>,
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
 }));
 
 describe("protected server layout", () => {
@@ -58,18 +67,24 @@ describe("protected server layout", () => {
   it("redirects malformed and stale cookies through the trusted expiry endpoint", async () => {
     const { default: ProtectedLayout } = await import("../app/(protected)/layout");
     mocks.cookieValue = "short";
-    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow("REDIRECT:/api/auth/session-expired");
+    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow(
+      "REDIRECT:/api/auth/session-expired",
+    );
 
     mocks.cookieValue = "A".repeat(43);
     mocks.read.mockResolvedValueOnce(null);
-    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow("REDIRECT:/api/auth/session-expired");
+    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow(
+      "REDIRECT:/api/auth/session-expired",
+    );
   });
 
   it("redirects Redis failure to the trusted 503 handler before rendering AppShell", async () => {
     const { default: ProtectedLayout } = await import("../app/(protected)/layout");
     mocks.cookieValue = "A".repeat(43);
     mocks.read.mockRejectedValueOnce(new Error("redis unavailable"));
-    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow("REDIRECT:/api/auth/session-unavailable");
+    await expect(ProtectedLayout({ children: <div /> })).rejects.toThrow(
+      "REDIRECT:/api/auth/session-unavailable",
+    );
     expect(mocks.redirect).toHaveBeenCalledOnce();
   });
 
@@ -80,17 +95,31 @@ describe("protected server layout", () => {
     mocks.read.mockResolvedValueOnce({ userId: "user-1" });
     const view = await ProtectedLayout({ children: <div>Loading child</div> });
 
-    const rendered = render(<I18nProvider>{view}</I18nProvider>);
+    const rendered = render(
+      <QueryProvider>
+        <I18nProvider>{view}</I18nProvider>
+      </QueryProvider>,
+    );
     expect(screen.getAllByTestId("app-shell")).toHaveLength(1);
     expect(screen.getByText("Loading child")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /collapse sidebar/i }));
 
+    const childrenArray = React.Children.toArray(
+      (view as React.ReactElement<{ children: React.ReactNode }>).props.children,
+    );
+    const appShellElement = childrenArray[0] as React.ReactElement<{ children: React.ReactNode }>;
+    const otherChildren = childrenArray.slice(1);
     const contentView = React.cloneElement(
       view as React.ReactElement<{ children: React.ReactNode }>,
       {},
-      <div>Loaded child</div>,
+      React.cloneElement(appShellElement, {}, <div>Loaded child</div>),
+      ...otherChildren,
     );
-    rendered.rerender(<I18nProvider>{contentView}</I18nProvider>);
+    rendered.rerender(
+      <QueryProvider>
+        <I18nProvider>{contentView}</I18nProvider>
+      </QueryProvider>,
+    );
     expect(screen.getByText("Loaded child")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /expand sidebar/i })).toBeInTheDocument();
     expect(screen.getAllByTestId("app-shell")).toHaveLength(1);
@@ -103,7 +132,11 @@ describe("protected server layout", () => {
     mocks.read.mockResolvedValueOnce({ userId: "user-1" });
 
     const view = await ProtectedLayout({ children: <div>Dashboard</div> });
-    render(<I18nProvider>{view}</I18nProvider>);
+    render(
+      <QueryProvider>
+        <I18nProvider>{view}</I18nProvider>
+      </QueryProvider>,
+    );
 
     expect(screen.getByRole("button", { name: /expand sidebar/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /collapse sidebar/i })).not.toBeInTheDocument();
@@ -116,14 +149,22 @@ describe("protected server layout", () => {
     localStorage.setItem("sidebar-collapsed", "1");
 
     const view = await ProtectedLayout({ children: <div>Dashboard</div> });
-    const serverHtml = renderToString(<I18nProvider>{view}</I18nProvider>);
+    const serverHtml = renderToString(
+      <QueryProvider>
+        <I18nProvider>{view}</I18nProvider>
+      </QueryProvider>,
+    );
     expect(serverHtml).toContain('data-sidebar-ready="false"');
     expect(serverHtml).toContain("lg:invisible");
     expect(serverHtml).toContain("transition-none");
     expect(serverHtml).toContain("--sidebar-transition-duration:0ms");
     expect(serverHtml).not.toContain('class="app-shell-bg h-screen overflow-hidden invisible"');
 
-    render(<I18nProvider>{view}</I18nProvider>);
+    render(
+      <QueryProvider>
+        <I18nProvider>{view}</I18nProvider>
+      </QueryProvider>,
+    );
     const expandButton = screen.getByRole("button", { name: /expand sidebar/i });
     expect(expandButton.closest("aside")).toHaveClass("transition-none");
     expect(document.cookie).toContain("sidebar-collapsed=1");
@@ -139,7 +180,11 @@ describe("protected server layout", () => {
 
     try {
       const view = await ProtectedLayout({ children: <div>Dashboard</div> });
-      render(<I18nProvider>{view}</I18nProvider>);
+      render(
+        <QueryProvider>
+          <I18nProvider>{view}</I18nProvider>
+        </QueryProvider>,
+      );
       expect(screen.getByTestId("app-shell").closest("[data-sidebar-ready]")).toHaveAttribute(
         "data-sidebar-ready",
         "true",
@@ -157,7 +202,18 @@ describe("protected server layout", () => {
   });
 
   it("keeps all protected product routes in the route group", () => {
-    for (const route of ["dashboard", "transactions", "accounts", "categories", "budgets", "calendar", "profile", "settings", "tools", "import"]) {
+    for (const route of [
+      "dashboard",
+      "transactions",
+      "accounts",
+      "categories",
+      "budgets",
+      "calendar",
+      "profile",
+      "settings",
+      "tools",
+      "import",
+    ]) {
       expect(() => readFileSync(join(process.cwd(), "src/app/(protected)", route, "page.tsx"))).not.toThrow();
     }
   });

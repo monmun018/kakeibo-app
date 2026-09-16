@@ -3,5 +3,10 @@ mangum
 paddleocr
 python-multipart
 Pillow
+pillow-heif
 uvicorn
 boto3
+catboost>=1.2.10
+scipy>=1.11.0
+numpy>=1.26.0
+

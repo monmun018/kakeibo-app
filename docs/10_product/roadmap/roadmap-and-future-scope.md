@@ -8,7 +8,7 @@
 - Cố ý không đưa chi tiết triển khai kỹ thuật.
 
 ## Mốc nền hiện tại
-- Sản phẩm monolith-first với identity, ledger, budgets, reporting, PDF import, và receipt OCR ở mức một phần.
+- Sản phẩm monolith-first với identity, ledger, budgets, reporting, PDF import, receipt OCR ở mức một phần, và hộp thư thông báo in-app bền vững (PostgreSQL-backed, account-scoped, event-projected inbox với 90-day retention).
 
 ## Phạm vi ngắn hạn
 - Cải thiện chất lượng import và UX.
@@ -26,7 +26,7 @@
 - Chia sẻ hộ gia đình với role phong phú hơn.
 - Savings goals.
 - Tích hợp ứng dụng di động.
-- Workflow thông báo.
+- Kênh thông báo mở rộng (push notification, email, SMS) và tùy chọn cấu hình thông báo (per-category notification preferences).
 - Nâng cấp OCR nâng cao và tinh chỉnh model/provider.
 
 ## Giả định

@@ -12,6 +12,20 @@ services:
       - db_data:/var/lib/postgresql/data
     restart: unless-stopped
 
+  mongo:
+    image: mongo:7.0
+    container_name: kakeibo-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
     container_name: kakeibo-rabbitmq
@@ -48,11 +62,16 @@ services:
     container_name: kakeibo-backend
     depends_on:
       - db
+      - mongo
       - rabbitmq
+    volumes:
+      - receipt_data:/tmp/kakeibo-receipts
     environment:
       DB_URL: jdbc:postgresql://db:5432/kakeibo
       DB_USER: kakeibo
       DB_PASSWORD: kakeibo
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DATABASE: kakeibo
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: kakeibo
@@ -64,12 +83,17 @@ services:
       AUTH_TOKEN_ENCRYPTION_KEY: ${AUTH_TOKEN_ENCRYPTION_KEY:?Set AUTH_TOKEN_ENCRYPTION_KEY to a base64-encoded 32-byte key}
       AUTH_TOKEN_ENCRYPTION_KEY_VERSION: ${AUTH_TOKEN_ENCRYPTION_KEY_VERSION:-v1}
       BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:-change-me-dev-bff-secret}
+      MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS: ${MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS:-mail.google.com,accounts.google.com}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       RECEIPT_OCR_IMAGE_ADAPTER: ${RECEIPT_OCR_IMAGE_ADAPTER:-noop}
       RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:-http://receipt-ocr:8000/ocr/image}
       RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS: ${RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS:-30}
+      RECEIPT_OCR_PROCESSING_MODE: ${RECEIPT_OCR_PROCESSING_MODE:-legacy}
+      RECEIPT_OCR_PROFILE: ${RECEIPT_OCR_PROFILE:-jp-receipt-v1}
+      RECEIPT_OCR_LOCAL_PROCESS_URL: ${RECEIPT_OCR_LOCAL_PROCESS_URL:-}
+      RECEIPT_OCR_LOCAL_PROCESS_TIMEOUT_SECONDS: ${RECEIPT_OCR_LOCAL_PROCESS_TIMEOUT_SECONDS:-45}
     ports:
-      - "8080:8080"
+      - "${BACKEND_PORT:-8088}:8080"
     restart: unless-stopped
 
   receipt-ocr:
@@ -100,10 +124,12 @@ services:
       redis:
         condition: service_healthy
     environment:
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
       INTERNAL_API_BASE_URL: http://backend:8080
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
       BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:-change-me-dev-bff-secret}
+      MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS: ${MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS:-mail.google.com,accounts.google.com}
       SESSION_STORE_DRIVER: ${SESSION_STORE_DRIVER:-redis}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       ACCESS_TOKEN_REFRESH_SKEW_SECONDS: ${ACCESS_TOKEN_REFRESH_SKEW_SECONDS:-60}
@@ -115,4 +141,6 @@ services:
 
 volumes:
   db_data:
+  mongo_data:
   rabbitmq_data:
+  receipt_data:

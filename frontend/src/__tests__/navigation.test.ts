@@ -17,16 +17,12 @@ describe("navigation information architecture", () => {
       "budgets",
       "accounts",
     ]);
-    expect(secondaryDesktopNavItems.map(({ id }) => id)).toEqual(["categories", "tools"]);
-    expect(utilityDesktopNavItems.map(({ id }) => id)).toEqual(["settings", "profile"]);
+    expect(secondaryDesktopNavItems.map(({ id }) => id)).toEqual(["tools", "bank-integration"]);
+    expect(utilityDesktopNavItems.map(({ id }) => id)).toEqual(["settings"]);
   });
 
   it("exposes the mobile tabs, add actions, and more destinations", () => {
-    expect(primaryMobileNavItems.map(({ id }) => id)).toEqual([
-      "dashboard",
-      "transactions",
-      "calendar",
-    ]);
+    expect(primaryMobileNavItems.map(({ id }) => id)).toEqual(["dashboard", "transactions", "calendar"]);
     expect(mobileAddItems.map(({ href }) => href)).toEqual([
       "/transactions/new",
       "/tools/receipt-ocr",
@@ -35,10 +31,16 @@ describe("navigation information architecture", () => {
     expect(moreMobileNavItems.map(({ id }) => id)).toEqual([
       "accounts",
       "budgets",
-      "categories",
       "tools",
+      "bank-integration",
       "settings",
-      "profile",
     ]);
+  });
+
+  it("defines bank integration navigation linking to /banks", () => {
+    const bankNav = secondaryDesktopNavItems.find(({ id }) => id === "bank-integration");
+    expect(bankNav).toBeDefined();
+    expect(bankNav?.href).toBe("/banks");
+    expect(bankNav?.children).toBeUndefined();
   });
 });

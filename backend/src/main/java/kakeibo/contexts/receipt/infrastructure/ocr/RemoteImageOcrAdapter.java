@@ -1,6 +1,7 @@
 package kakeibo.contexts.receipt.infrastructure.ocr;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.github.f4b6a3.uuid.UuidCreator;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -13,7 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptProcessingException;
 import kakeibo.contexts.receipt.infrastructure.ReceiptProcessingProgress;
 import kakeibo.contexts.receipt.infrastructure.ocr.LambdaOcrS3Storage.StagedObject;
@@ -147,7 +147,7 @@ public class RemoteImageOcrAdapter implements ImageOcrAdapter {
   /** Calls the self-hosted/remote OCR endpoint using an in-memory multipart request. */
   private ImageOcrResult recognizeViaMultipart(
       byte[] imageBytes, String fileName, String contentType) {
-    String boundary = "----KakeiboOcrBoundary" + UUID.randomUUID();
+    String boundary = "----KakeiboOcrBoundary" + UuidCreator.getTimeOrderedEpoch();
     byte[] requestBody = buildMultipartBody(boundary, imageBytes, fileName, contentType);
 
     HttpRequest request =
@@ -242,6 +242,24 @@ public class RemoteImageOcrAdapter implements ImageOcrAdapter {
             ? List.of()
             : payload.warnings().stream()
                 .map(it -> new ImageOcrWarning(it.code(), it.message()))
+                .toList(),
+        payload.evidence() == null
+            ? List.of()
+            : payload.evidence().stream()
+                .filter(it -> it.boundingBox() != null)
+                .map(
+                    it -> {
+                      RemoteImageOcrBoundingBox box = it.boundingBox();
+                      return new ImageOcrEvidence(
+                          it.fieldPath(),
+                          it.pageNumber() == null ? 1 : it.pageNumber(),
+                          box.ymin(),
+                          box.xmin(),
+                          box.ymax(),
+                          box.xmax(),
+                          it.extractedText(),
+                          it.confidenceScore());
+                    })
                 .toList());
   }
 
@@ -302,10 +320,24 @@ public class RemoteImageOcrAdapter implements ImageOcrAdapter {
 
   @JsonIgnoreProperties(ignoreUnknown = true)
   record RemoteImageOcrResponse(
-      String text, BigDecimal confidenceScore, List<RemoteImageOcrWarning> warnings) {}
+      String text,
+      BigDecimal confidenceScore,
+      List<RemoteImageOcrWarning> warnings,
+      List<RemoteImageOcrEvidence> evidence) {}
 
   @JsonIgnoreProperties(ignoreUnknown = true)
   record RemoteImageOcrWarning(String code, String message) {}
+
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  record RemoteImageOcrEvidence(
+      String fieldPath,
+      Integer pageNumber,
+      RemoteImageOcrBoundingBox boundingBox,
+      String extractedText,
+      BigDecimal confidenceScore) {}
+
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  record RemoteImageOcrBoundingBox(Integer ymin, Integer xmin, Integer ymax, Integer xmax) {}
 
   record LambdaS3ImageOcrRequest(
       String s3Uri, String bucket, String key, String fileName, String contentType) {}

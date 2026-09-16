@@ -9,6 +9,7 @@ import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntit
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.UuidGenerator;
 
 @Getter
 @Setter
@@ -18,7 +19,7 @@ import lombok.Setter;
 public class BudgetEntity {
 
   @Id
-  @GeneratedValue(strategy = GenerationType.AUTO)
+  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
   private UUID id;
 
   @Column(name = "user_id", nullable = false)

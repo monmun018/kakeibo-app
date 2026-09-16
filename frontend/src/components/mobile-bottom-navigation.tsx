@@ -2,12 +2,14 @@
 
 import { Dialog, Transition } from "@headlessui/react";
 import {
+  Bell,
   CalendarDays,
   ChartPie,
   CreditCard,
   Ellipsis,
   FileStack,
   House,
+  Landmark,
   List,
   Plus,
   ScanSearch,
@@ -28,6 +30,7 @@ import {
   type NavItem,
 } from "../lib/navigation";
 import { useI18n } from "./i18n-provider";
+import { useNotificationCenter } from "./notification-center/notification-center-provider";
 
 type OpenSheet = "add" | "more" | null;
 
@@ -43,6 +46,7 @@ function NavigationIcon({ icon, className = "h-5 w-5" }: { icon: NavItem["icon"]
   if (icon === "importPdf") return <FileStack className={className} aria-hidden="true" />;
   if (icon === "receiptOcr") return <ScanSearch className={className} aria-hidden="true" />;
   if (icon === "newTransaction") return <Plus className={className} aria-hidden="true" />;
+  if (icon === "bank") return <Landmark className={className} aria-hidden="true" />;
   return <Wrench className={className} aria-hidden="true" />;
 }
 
@@ -107,8 +111,11 @@ function BottomSheet({
             leaveFrom="translate-y-0"
             leaveTo="translate-y-full"
           >
-            <Dialog.Panel className="w-full rounded-t-[22px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-raised)]">
-              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--color-border-strong)]" aria-hidden="true" />
+            <Dialog.Panel className="app-shell-bottom-sheet-panel w-full rounded-t-[22px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-raised)]">
+              <div
+                className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--color-border-strong)]"
+                aria-hidden="true"
+              />
               <div className="flex items-center justify-between gap-3">
                 <Dialog.Title className="title-lg text-[var(--color-text-strong)]">{title}</Dialog.Title>
                 <button
@@ -131,6 +138,7 @@ function BottomSheet({
 
 export function MobileBottomNavigation({ pathname }: { pathname: string }) {
   const { t } = useI18n();
+  const { unreadCount, toggleOpen } = useNotificationCenter();
   const [openSheet, setOpenSheet] = useState<OpenSheet>(null);
   const homeItem = primaryMobileNavItems.find((item) => item.id === "dashboard");
   const transactionsItem = primaryMobileNavItems.find((item) => item.id === "transactions");
@@ -163,7 +171,7 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
     <>
       <nav
         aria-label={t("shell.mobileNavigation")}
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(20,33,29,0.06)] lg:hidden"
+        className="app-shell-mobile-navigation fixed inset-x-0 bottom-0 z-40 border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(20,33,29,0.06)] lg:hidden"
       >
         <div className="mx-auto grid h-[72px] max-w-lg grid-cols-5 gap-1">
           {renderRouteItem(homeItem, t("nav.home"))}
@@ -174,7 +182,7 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
             className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-[12px] px-1 py-1 text-[11px] font-bold text-[var(--brand-strong)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
             aria-expanded={openSheet === "add"}
           >
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[var(--shadow-button-primary)]">
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-primary-800)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)]">
               <Plus className="h-5 w-5" aria-hidden="true" />
             </span>
             <span>{t("shell.add")}</span>
@@ -183,12 +191,17 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
           <button
             type="button"
             onClick={() => setOpenSheet("more")}
-            className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-[12px] px-1 py-1.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
+            className={`relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-[12px] px-1 py-1.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
               moreActive ? "text-[var(--brand-strong)]" : "text-[var(--color-text-muted)]"
             }`}
             aria-expanded={openSheet === "more"}
           >
-            <Ellipsis className="h-5 w-5" aria-hidden="true" />
+            <div className="relative inline-flex items-center justify-center">
+              <Ellipsis className="h-5 w-5" aria-hidden="true" />
+              {unreadCount > 0 ? (
+                <span className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-[var(--color-error-500)]" />
+              ) : null}
+            </div>
             <span>{t("shell.more")}</span>
           </button>
         </div>
@@ -209,11 +222,28 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
         ))}
       </BottomSheet>
 
-      <BottomSheet
-        open={openSheet === "more"}
-        title={t("shell.more")}
-        onClose={() => setOpenSheet(null)}
-      >
+      <BottomSheet open={openSheet === "more"} title={t("shell.more")} onClose={() => setOpenSheet(null)}>
+        <button
+          type="button"
+          onClick={() => {
+            setOpenSheet(null);
+            toggleOpen();
+          }}
+          className="flex min-h-12 w-full items-center justify-between gap-3 rounded-[14px] px-3 py-2.5 text-[14px] font-semibold text-[var(--color-text-base)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+        >
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+              <Bell className="h-[18px] w-[18px]" />
+            </span>
+            <span>{t("notifications.title") || "Thông báo"}</span>
+          </div>
+          {unreadCount > 0 ? (
+            <span className="flex h-5 items-center justify-center rounded-full bg-[var(--color-error-500)] px-2 text-xs font-bold text-white shadow-xs">
+              {unreadCount}
+            </span>
+          ) : null}
+        </button>
+
         {moreMobileNavItems.map((item) => (
           <SheetLink
             key={item.id}

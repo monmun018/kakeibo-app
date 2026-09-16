@@ -4,11 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import kakeibo.api.controller.GlobalExceptionHandler;
 import kakeibo.api.error.ApiErrorResponse;
-import kakeibo.contexts.identity.application.AuthEmailAlreadyRegisteredException;
-import kakeibo.contexts.identity.application.AuthGoogleFailedException;
-import kakeibo.contexts.identity.application.AuthInvalidCredentialsException;
-import kakeibo.contexts.identity.application.AuthRateLimitedException;
-import kakeibo.contexts.imports.application.ImportConflictException;
+import kakeibo.contexts.identity.auth.application.AuthEmailAlreadyRegisteredException;
+import kakeibo.contexts.identity.auth.application.AuthGoogleFailedException;
+import kakeibo.contexts.identity.auth.application.AuthInvalidCredentialsException;
+import kakeibo.contexts.identity.auth.application.AuthRateLimitedException;
+import kakeibo.contexts.imports.mail.application.MailImportAccountCurrencyMismatchException;
+import kakeibo.contexts.imports.mail.application.MailImportInvalidCandidateReviewException;
+import kakeibo.contexts.imports.statement.application.ImportConflictException;
+import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.application.UnprocessableException;
@@ -42,12 +45,96 @@ class GlobalErrorContractTest {
   }
 
   @Test
+  void account_has_transactions_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleAccountHasTransactions(new AccountHasTransactionsException(), request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("ACCOUNT_HAS_TRANSACTIONS");
+    assertThat(response.getBody().error().message()).isEqualTo("Account has existing transactions");
+  }
+
+  @Test
+  void category_has_transactions_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleCategoryHasTransactions(
+            new kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException(),
+            request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("CATEGORY_HAS_TRANSACTIONS");
+    assertThat(response.getBody().error().message())
+        .isEqualTo("Category has existing transactions");
+  }
+
+  @Test
+  void data_integrity_violation_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleDataIntegrityViolation(
+            new org.springframework.dao.DataIntegrityViolationException("foreign key violation"),
+            request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("DATA_CONFLICT");
+    assertThat(response.getBody().error().message())
+        .isEqualTo(
+            "Cannot complete operation because the data is still referenced by other records.");
+  }
+
+  @Test
+  void account_currency_cannot_change_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleAccountCurrencyCannotChange(
+            new kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException(),
+            request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().error().code()).isEqualTo("ACCOUNT_CURRENCY_CANNOT_CHANGE");
+    assertThat(response.getBody().error().message())
+        .isEqualTo("Wallet currency cannot change after transactions exist");
+  }
+
+  @Test
   void import_conflict_contract_is_locked() {
     ResponseEntity<ApiErrorResponse> response =
         handler.handleImportConflict(new ImportConflictException("duplicate"), request);
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     assertThat(response.getBody()).isNotNull();
     assertThat(response.getBody().error().code()).isEqualTo("IMPORT_CONFLICT");
+  }
+
+  @Test
+  void mail_import_currency_mismatch_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleMailImportAccountCurrencyMismatch(
+            new MailImportAccountCurrencyMismatchException(
+                new IllegalArgumentException("implementation detail")),
+            request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    assertThat(response.getBody())
+        .isEqualTo(
+            ApiErrorResponse.of(
+                "MAIL_IMPORT_ACCOUNT_CURRENCY_MISMATCH", "Mail import request failed"));
+  }
+
+  @Test
+  void invalid_mail_candidate_review_contract_is_locked() {
+    ResponseEntity<ApiErrorResponse> response =
+        handler.handleMailImportInvalidCandidateReview(
+            new MailImportInvalidCandidateReviewException(
+                new IllegalArgumentException("implementation detail")),
+            request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    assertThat(response.getBody())
+        .isEqualTo(
+            ApiErrorResponse.of(
+                "MAIL_IMPORT_INVALID_CANDIDATE_REVIEW", "Mail import request failed"));
   }
 
   @Test

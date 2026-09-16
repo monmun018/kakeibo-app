@@ -13,7 +13,10 @@ export function useIsPhone() {
     const detect = () => {
       const ua = typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
       const uaPhone = /mobile|iphone|android|phone|ipod/.test(ua);
-      const widthMatch = typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false;
+      const widthMatch =
+        typeof window !== "undefined" && typeof window.matchMedia === "function"
+          ? window.matchMedia("(max-width: 767px)").matches
+          : false;
       setIsPhone(uaPhone || widthMatch);
     };
 

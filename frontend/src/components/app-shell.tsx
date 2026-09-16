@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CalendarDays,
   ChartPie,
+  ChevronDown,
   CreditCard,
   FileStack,
+  Landmark,
   LayoutGrid,
   List,
   LogOut,
@@ -29,6 +31,10 @@ import {
 } from "../lib/navigation";
 import { MobileBottomNavigation } from "./mobile-bottom-navigation";
 import { sidebarPreferenceCookie, SIDEBAR_PREFERENCE_KEY } from "../lib/sidebar-preference";
+import { NotificationBell } from "./notification-center/NotificationBell";
+import { useHeaderStore } from "../stores/header-store";
+import { clearQueryCache } from "../lib/query-client";
+import { navigateToLogin } from "../lib/bff-navigation";
 
 export type AppShellPageMetadata = {
   title: string;
@@ -58,7 +64,7 @@ function persistSidebarPreference(collapsed: boolean) {
 function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-[14px] bg-[linear-gradient(135deg,var(--color-primary-800)_0%,var(--color-primary-500)_100%)] text-white shadow-[0_8px_18px_rgba(29,140,112,0.22)] ${
+      className={`inline-flex items-center justify-center rounded-[14px] bg-[var(--color-primary-800)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] ${
         compact ? "h-9 w-9 text-[16px]" : "h-10 w-10 text-[18px]"
       }`}
     >
@@ -179,6 +185,7 @@ function NavIcon({
   if (icon === "profile") return <UserRound className={cls} aria-hidden="true" strokeWidth={1.9} />;
   if (icon === "importPdf") return <FileStack className={cls} aria-hidden="true" strokeWidth={1.9} />;
   if (icon === "receiptOcr") return <ScanSearch className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  if (icon === "bank") return <Landmark className={cls} aria-hidden="true" strokeWidth={1.9} />;
   return <Wrench className={cls} aria-hidden="true" strokeWidth={1.9} />;
 }
 
@@ -193,7 +200,84 @@ function SidebarNavItem({
   collapsed: boolean;
   label: string;
 }) {
+  const { t } = useI18n();
   const active = isNavItemActive(pathname, item);
+  const hasChildren = Boolean(item.children && item.children.length > 0);
+  const [open, setOpen] = useState(() => active);
+
+  useEffect(() => {
+    if (active) {
+      setOpen(true);
+    }
+  }, [active]);
+
+  if (hasChildren && !collapsed) {
+    return (
+      <div className="flex flex-col">
+        <div className="flex items-center">
+          <Link
+            href={item.href}
+            onClick={() => setOpen(true)}
+            className={`app-sidebar-link relative z-10 flex-1 ${active ? "app-sidebar-link-active" : ""}`}
+            aria-current={active ? "page" : undefined}
+            title={label}
+          >
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center">
+              <NavIcon icon={item.icon} active={active} className="h-[18px] w-[18px]" />
+            </span>
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setOpen((prev) => !prev);
+              }}
+              className="ml-auto inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[rgba(0,0,0,0.05)] hover:text-[var(--color-text-strong)]"
+              aria-label={open ? "Collapse submenu" : "Expand submenu"}
+            >
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? "rotate-0" : "-rotate-90"}`}
+              />
+            </button>
+          </Link>
+        </div>
+
+        {open && item.children ? (
+          <div className="mt-1 space-y-1 pl-7">
+            {item.children.map((child) => {
+              const childActive =
+                pathname === child.href ||
+                (child.startsWith ? pathname.startsWith(child.startsWith) : false) ||
+                (child.matchPaths ? child.matchPaths.some((p) => pathname === p || pathname.startsWith(`${p}/`)) : false);
+              const childLabel = t(child.labelKey);
+
+              return (
+                <Link
+                  key={child.id}
+                  href={child.href}
+                  className={`flex items-center gap-2.5 rounded-[12px] px-3 py-2 text-[13.5px] font-medium transition-[background-color,color] ${
+                    childActive
+                      ? "bg-[rgba(218,244,235,0.78)] text-[var(--brand-strong)] font-semibold"
+                      : "text-[var(--color-text-muted)] hover:bg-[rgba(218,244,235,0.4)] hover:text-[var(--color-text-strong)]"
+                  }`}
+                  aria-current={childActive ? "page" : undefined}
+                  title={childLabel}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${
+                      childActive ? "bg-[var(--brand-strong)]" : "bg-[var(--color-text-muted)] opacity-50"
+                    }`}
+                  />
+                  <span className="truncate">{childLabel}</span>
+                </Link>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <Link
@@ -274,7 +358,8 @@ function Sidebar({
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-30 hidden h-full flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] lg:flex ${
+      data-testid="app-shell-sidebar"
+      className={`app-shell-sidebar z-30 hidden h-full shrink-0 flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] lg:flex ${
         collapsed ? "w-[76px]" : "w-[260px]"
       } ${ready ? "" : "lg:invisible"} ${
         transitionsEnabled ? "transition-[width] duration-300 ease-out" : "transition-none"
@@ -287,7 +372,11 @@ function Sidebar({
         collapseLabel={t("shell.collapseSidebar")}
       />
 
-      <div className={`flex-1 overflow-y-auto ${collapsed ? "px-2 py-5" : "px-4 py-5"}`}>
+      <div className={`flex-1 overflow-y-auto ${collapsed ? "px-2 py-4" : "px-4 py-4"}`}>
+        <div className={`mb-3 flex flex-col gap-2 ${collapsed ? "items-center" : ""}`}>
+          <NotificationBell collapsed={collapsed} />
+        </div>
+
         <nav className="space-y-1.5" aria-label={t("shell.primaryNavigation")}>
           {primaryItems.map((item) => (
             <SidebarNavItem
@@ -357,37 +446,27 @@ export function AppShellContent({
   showContentHeader: boolean;
   children: ReactNode;
 }) {
-  const scrollRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (!scrollRef.current) return;
-    scrollRef.current.scrollTop = 0;
-    scrollRef.current.scrollLeft = 0;
-  }, [pathname]);
+  if (hideContentHeader) {
+    return <>{children}</>;
+  }
 
   return (
-    <main
-      ref={scrollRef}
-      className="fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] top-0 overflow-y-auto px-4 pb-6 pt-5 transition-[left] duration-[var(--sidebar-transition-duration)] ease-out md:px-5 lg:bottom-0 lg:left-[var(--sidebar-width)] lg:px-6 lg:pt-6"
-    >
-      <div className="mx-auto max-w-[1680px] space-y-5">
-        {!hideContentHeader && ((showContentHeader && description) || actions) ? (
-          <section className="app-card px-5 py-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="min-w-0">
-                <h1 className="title-lg text-[var(--color-text-strong)]">{title}</h1>
-                {description ? (
-                  <p className="body-md mt-2 max-w-3xl text-[var(--color-text-muted)]">{description}</p>
-                ) : null}
-              </div>
-              {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+    <div className="mx-auto w-full max-w-7xl space-y-4">
+      {(showContentHeader && description) || actions ? (
+        <section className="app-card px-5 py-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0">
+              <h1 className="title-lg text-[var(--color-text-strong)]">{title}</h1>
+              {description ? (
+                <p className="body-md mt-2 max-w-3xl text-[var(--color-text-muted)]">{description}</p>
+              ) : null}
             </div>
-          </section>
-        ) : null}
-
-        {children}
-      </div>
-    </main>
+            {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+          </div>
+        </section>
+      ) : null}
+      {children}
+    </div>
   );
 }
 
@@ -410,9 +489,17 @@ function ShellFrame({
   logout: () => void;
   logoutPending: boolean;
 }) {
+  const headerTitle = useHeaderStore((s) => s.title);
+  const headerControls = useHeaderStore((s) => s.controls);
+  const headerActions = useHeaderStore((s) => s.actions);
+  const headerHidden = useHeaderStore((s) => s.hidden);
+
+  const hasHeaderContent = Boolean(headerTitle || headerControls || headerActions);
+
   return (
     <div
-      className="app-shell-bg h-screen overflow-hidden"
+      data-testid="app-shell-root"
+      className="app-shell-bg flex h-screen overflow-hidden"
       data-sidebar-ready={sidebarReady}
       style={
         {
@@ -435,14 +522,40 @@ function ShellFrame({
       />
 
       <div
-        className={`h-screen min-w-0 lg:ml-[var(--sidebar-width)] ${
+        data-testid="app-shell-content-column"
+        className={`app-shell-frame flex h-full min-w-0 flex-1 flex-col overflow-hidden border-0 ${
           sidebarReady ? "" : "lg:invisible"
-        } ${
-          sidebarTransitionsEnabled ? "transition-[margin] duration-300 ease-out" : "transition-none"
         }`}
       >
-        {children}
+        {!headerHidden && hasHeaderContent ? (
+          <header
+            data-testid="app-shell-top-header"
+            className="app-shell-header sticky top-0 z-20 flex h-[72px] shrink-0 items-center border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/85 backdrop-blur-md transition-colors"
+          >
+            <div className="mx-auto flex w-full max-w-7xl items-center justify-between">
+              <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
+                <h1 className="shrink-0 whitespace-nowrap text-lg font-bold tracking-normal text-[var(--color-text-strong)] sm:text-2xl">
+                  {headerTitle}
+                </h1>
+                {headerControls ? (
+                  <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">{headerControls}</div>
+                ) : null}
+              </div>
+              {headerActions ? (
+                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">{headerActions}</div>
+              ) : null}
+            </div>
+          </header>
+        ) : null}
+
+        <main
+          data-testid="app-shell"
+          className="app-shell-main flex-1 min-w-0 overflow-y-auto pb-24 pt-4 md:pb-12 lg:pb-12"
+        >
+          <div className="mx-auto max-w-[1680px]">{children}</div>
+        </main>
       </div>
+
       <MobileBottomNavigation pathname={pathname} />
     </div>
   );
@@ -457,7 +570,6 @@ export function AppShell({
   initialSidebarCollapsed?: boolean;
   initialSidebarPreferenceKnown?: boolean;
 }) {
-  const router = useRouter();
   const pathname = usePathname();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
   const [sidebarReady, setSidebarReady] = useState(initialSidebarPreferenceKnown);
@@ -501,8 +613,8 @@ export function AppShell({
         body: "{}",
       });
       if (!response.ok) return;
-      router.replace("/");
-      router.refresh();
+      clearQueryCache();
+      navigateToLogin();
     } catch {
       // Keep the current shell usable when logout could not be confirmed.
     } finally {
@@ -520,7 +632,7 @@ export function AppShell({
       logout={logout}
       logoutPending={logoutPending}
     >
-      <div data-testid="app-shell">{children}</div>
+      {children}
     </ShellFrame>
   );
 }

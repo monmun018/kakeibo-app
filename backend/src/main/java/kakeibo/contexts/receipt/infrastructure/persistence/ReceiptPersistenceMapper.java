@@ -140,18 +140,12 @@ public class ReceiptPersistenceMapper {
 
   /** Reconstructs an editable draft, including optimistic version and raw audit references. */
   public ReceiptDraft toModel(ReceiptDraftEntity entity) {
-    ReceiptDraft model = new ReceiptDraft();
-    model.setId(entity.getId());
-    model.setReceipt(toModel(entity.getReceipt()));
-    model.setMerchantName(entity.getMerchantName());
-    model.setPurchasedAt(entity.getPurchasedAt());
-    model.setCurrency(entity.getCurrency());
+    ReceiptDraft model = ReceiptEntityMapper.toDomain(entity);
+    if (entity.getReceipt() != null) {
+      model.setReceipt(toModel(entity.getReceipt()));
+    }
     model.setSubtotal(entity.getSubtotal());
     model.setTax(entity.getTax());
-    model.setTotal(entity.getTotal());
-    model.setCategoryId(entity.getCategoryId());
-    model.setWarningsJson(entity.getWarningsJson());
-    model.setItemsJson(entity.getItemsJson());
     model.setConfidenceScore(entity.getConfidenceScore());
     model.setOcrProvider(entity.getOcrProvider());
     model.setOcrEngine(entity.getOcrEngine());
@@ -160,40 +154,32 @@ public class ReceiptPersistenceMapper {
     model.setParserPromptVersion(entity.getParserPromptVersion());
     model.setRawOcrTextRef(entity.getRawOcrTextRef());
     model.setRawAiOutputRef(entity.getRawAiOutputRef());
-    model.setDraftStatus(entity.getDraftStatus());
-    model.setVersion(entity.getVersion());
-    model.setCreatedAt(entity.getCreatedAt());
-    model.setUpdatedAt(entity.getUpdatedAt());
+    model.setItemsJson(entity.getItemsJson());
     return model;
   }
 
   /** Copies draft state while preserving the managed entity selected by the persistence adapter. */
   public ReceiptDraftEntity updateEntity(
       ReceiptDraft model, ReceiptDraftEntity entity, ReceiptSessionEntity receipt) {
-    entity.setId(model.getId());
-    entity.setReceipt(receipt);
-    entity.setMerchantName(model.getMerchantName());
-    entity.setPurchasedAt(model.getPurchasedAt());
-    entity.setCurrency(model.getCurrency());
-    entity.setSubtotal(model.getSubtotal());
-    entity.setTax(model.getTax());
-    entity.setTotal(model.getTotal());
-    entity.setCategoryId(model.getCategoryId());
-    entity.setWarningsJson(model.getWarningsJson());
-    entity.setItemsJson(model.getItemsJson());
-    entity.setConfidenceScore(model.getConfidenceScore());
-    entity.setOcrProvider(model.getOcrProvider());
-    entity.setOcrEngine(model.getOcrEngine());
-    entity.setParserProvider(model.getParserProvider());
-    entity.setParserModel(model.getParserModel());
-    entity.setParserPromptVersion(model.getParserPromptVersion());
-    entity.setRawOcrTextRef(model.getRawOcrTextRef());
-    entity.setRawAiOutputRef(model.getRawAiOutputRef());
-    entity.setDraftStatus(model.getDraftStatus());
-    entity.setVersion(model.getVersion());
-    entity.setCreatedAt(model.getCreatedAt());
-    entity.setUpdatedAt(model.getUpdatedAt());
-    return entity;
+    ReceiptDraftEntity converted = ReceiptEntityMapper.toEntity(model);
+    if (entity != null && entity.getVersion() != null) {
+      converted.setVersion(entity.getVersion());
+    } else {
+      converted.setVersion(model.getVersion());
+    }
+    converted.setReceipt(receipt);
+    converted.setSubtotal(model.getSubtotal());
+    converted.setTax(model.getTax());
+    converted.setConfidenceScore(model.getConfidenceScore());
+    converted.setOcrProvider(model.getOcrProvider());
+    converted.setOcrEngine(model.getOcrEngine());
+    converted.setParserProvider(model.getParserProvider());
+    converted.setParserModel(model.getParserModel());
+    converted.setParserPromptVersion(model.getParserPromptVersion());
+    converted.setRawOcrTextRef(model.getRawOcrTextRef());
+    converted.setRawAiOutputRef(model.getRawAiOutputRef());
+    converted.setItemsJson(model.getItemsJson());
+    return converted;
   }
 
   /** Reconstructs correction history with its source/target versions and owned associations. */

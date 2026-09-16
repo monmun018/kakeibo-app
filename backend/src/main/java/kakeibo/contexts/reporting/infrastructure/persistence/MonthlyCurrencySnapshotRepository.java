@@ -58,9 +58,11 @@ public interface MonthlyCurrencySnapshotRepository
                         FROM transactions t
                         WHERE t.user_id = :userId
                           AND t.deleted_at IS NULL
+                          AND (t.origin_kind IS NULL OR t.origin_kind != 'account_deletion_transfer')
                           AND t.txn_date >= :fromDate
                           AND t.txn_date < :toDate
                     ) ledger
+
                     GROUP BY ledger.user_id, ledger.currency
                     ON CONFLICT (user_id, snapshot_month, currency)
                     DO UPDATE SET

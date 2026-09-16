@@ -3,8 +3,6 @@ package kakeibo.contexts.ledger.transaction.infrastructure.persistence;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -25,10 +23,11 @@ import lombok.Setter;
 @Entity
 @Table(name = "transactions")
 public class TransactionEntity {
+  @jakarta.persistence.Version
+  @Column(name = "row_version", nullable = false)
+  private long rowVersion;
 
-  @Id
-  @GeneratedValue(strategy = GenerationType.AUTO)
-  private UUID id;
+  @Id private UUID id;
 
   @Column(name = "user_id", nullable = false)
   private UUID userId;
@@ -80,4 +79,27 @@ public class TransactionEntity {
 
   @Column(name = "updated_at", nullable = false)
   private OffsetDateTime updatedAt;
+
+  @Column(name = "origin_kind", length = 64)
+  private String originKind = "regular";
+
+  @Column(name = "origin_account_id")
+  private UUID originAccountId;
+
+  @Column(name = "origin_account_name", length = 100)
+  private String originAccountName;
+
+  @Column(name = "origin_transfer_direction", length = 16)
+  private String originTransferDirection;
+
+  @Column(name = "origin_operation_id")
+  private UUID originOperationId;
+
+  @Column(name = "origin_converted_at")
+  private OffsetDateTime originConvertedAt;
+
+  /** Applies the storage default to normal transactions and legacy backup rows. */
+  public void setOriginKind(String originKind) {
+    this.originKind = originKind == null ? "regular" : originKind;
+  }
 }

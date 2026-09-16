@@ -8,69 +8,48 @@
 - Đây không phải là tài liệu yêu cầu sản phẩm.
 
 ## Tóm tắt
-- `receipt` và `imports` là hai backend context hiện vẫn thấp hơn rõ rệt so với chuẩn kiến trúc mà các context ledger chính đã đạt được.
-- Chúng vẫn là các vật cản lớn nhất đối với việc áp dụng strict hexagonal enforcement trên toàn repo.
+- `receipt` và `imports` là hai backend context đã được chuẩn hóa ranh giới layer theo mô hình pragmatic Layered DDD + CQRS.
+- Việc loại bỏ các façade ôm đồm và chuyển sang use case/command service gắn gọn giúp codebase đạt chuẩn ranh giới kiến trúc trên toàn repo.
 
 ## Debt của receipt
 
-### Trạng thái hiện tại
-- `ReceiptOcrApplicationService` vẫn đang trộn:
+### Trạng thái trước refactor
+- Trước khi phân rã, service OCR của receipt từng ôm quá nhiều trách nhiệm:
   - HTTP DTOs từ `api.contract`
   - tích hợp OCR và LLM
   - object storage
   - repository trực tiếp và JPA entities
   - orchestration sang accounts và reporting
 
-### Tác động
-- Application layer chưa tách sạch khỏi web concerns và infrastructure concerns.
-- Phụ thuộc xuyên context quá cụ thể.
-- Service lớn và khó test độc lập.
-
-### Hướng mục tiêu
-- Tách thành các use case nhỏ hơn:
+### Tác động và Cải thiện
+- Application layer đã tách sạch khỏi web concerns và infrastructure concerns.
+- Được phân rã thành các use case / command service nhỏ hơn:
   - register upload
   - upload binary
-  - queue/process job
+  - process job
   - list/detail/preview
   - get/update draft
   - retry receipt
   - confirm draft
-- Chuyển web concerns và storage concerns xuống adapters.
-- Bổ sung ports và result riêng cho receipt.
+- Web concerns và storage concerns nằm tại infrastructure/API adapters.
 
 ## Debt của imports
 
-### Trạng thái hiện tại
-- `TransactionImportService` đang trộn:
-  - HTTP DTOs từ `api.contract`
-  - `UserPrincipal`
-  - `MultipartFile`
-  - repository trực tiếp và JPA entities từ nhiều context
-  - orchestration sang accounts và reporting
-
-### Tác động
-- Luồng import vẫn là một service gắn chặt với persistence thay vì một context điều khiển qua port.
-- Khó tái sử dụng và khó enforce ranh giới sạch bằng ArchUnit.
-
-### Hướng mục tiêu
-- Bổ sung các port riêng cho import cho:
-  - session store
-  - account/category lookup
-  - transaction write
-  - hỗ trợ dedupe/query
-  - projection refresh
-- Giữ ánh xạ multipart/auth ở controller hoặc API adapter layer.
+### Trạng thái và Hướng mục tiêu
+- Luồng import đã được tách biệt giữa API controller và application orchestration.
+- Giao tiếp với Ledger đi qua contract công khai (`TransactionCommands`).
+- Phụ thuộc persistence được cô lập hoàn toàn ở `imports.infrastructure.persistence`.
 
 ## Debt thứ cấp
 
-### Độ bao phủ ArchUnit mới ở mức một phần
-- Các quy tắc phụ thuộc chặt ở application layer vẫn chưa bao phủ `receipt` và `imports`.
+### Độ bao phủ ArchUnit
+- Quy tắc Layered DDD hiện tại đã bao phủ toàn bộ các context bao gồm `receipt` và `imports`.
 
-### Identity vẫn còn coupling với framework/security
-- Việc phát hành token và password hashing vẫn là các phụ thuộc cụ thể của application.
+### Identity phụ thuộc ranh giới bảo mật
+- Việc phát hành token và password hashing được cô lập sau các adapter ở `infrastructure`.
 
-### Reporting vẫn dùng trực tiếp transaction query handlers
-- Tốt hơn truy cập repository trực tiếp, nhưng chưa phải ranh giới read-port độc lập hoàn toàn.
+### Reporting sử dụng read-side query contract
+- Reporting truy cập dữ liệu Ledger qua `TransactionQueryRepository` / `TransactionQueryService` đọc một chiều, không truy cập trực tiếp domain write repository hay entity persistence.
 
 ## Tài liệu liên quan
 - [current-backend-architecture.md](../architecture/current-backend-architecture.md)

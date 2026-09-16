@@ -1,0 +1,276 @@
+package kakeibo.contexts.receipt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import kakeibo.contexts.receipt.application.ReceiptReadyForReviewV1;
+import kakeibo.contexts.receipt.application.ReceiptRepository;
+import kakeibo.contexts.receipt.application.ReceiptUploadIntentService;
+import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.AssetDeclaration;
+import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.ReceiptUploadManifest;
+import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
+import kakeibo.contexts.receipt.domain.model.Receipt;
+import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptObjectStorage;
+import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptOcrProperties;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptAssetRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptRunRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptUploadIntentRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+
+@SpringBootTest(classes = ReceiptUploadIntentTest.TestConfig.class)
+class ReceiptUploadIntentTest {
+
+  static class CapturingReceiptEventOutboxPort implements ReceiptEventOutboxPort {
+    final List<JobQueuedEvent> queuedJobs = new CopyOnWriteArrayList<>();
+    final List<ReceiptReadyForReviewV1> reviewEvents = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void appendJobQueued(JobQueuedEvent event) {
+      queuedJobs.add(event);
+    }
+
+    @Override
+    public void appendReadyForReview(ReceiptReadyForReviewV1 event) {
+      reviewEvents.add(event);
+    }
+  }
+
+  @SpringBootConfiguration
+  @EnableAutoConfiguration(exclude = {RabbitAutoConfiguration.class})
+  @Import({
+    ReceiptUploadIntentService.class,
+    ReceiptObjectStorage.class,
+    ReceiptOcrProperties.class,
+    JpaReceiptRepository.class,
+    JpaReceiptUploadIntentRepository.class,
+    JpaReceiptAssetRepository.class,
+    JpaReceiptRunRepository.class
+  })
+  static class TestConfig {
+    @Bean
+    public CapturingReceiptEventOutboxPort capturingReceiptEventOutboxPort() {
+      return new CapturingReceiptEventOutboxPort();
+    }
+  }
+
+  @Autowired private ReceiptUploadIntentService intentService;
+
+  @Autowired private ReceiptRepository receiptRepo;
+
+  @Autowired private CapturingReceiptEventOutboxPort outboxPort;
+
+  @Autowired private ReceiptObjectStorage objectStorage;
+
+  @BeforeEach
+  void setUp() {
+    outboxPort.queuedJobs.clear();
+    outboxPort.reviewEvents.clear();
+  }
+
+  @Test
+  @DisplayName("Stores binary asset in staging storage and promotes to target key upon completion")
+  void storesBinaryAssetInStagingStorageAndPromotesToTargetKey() {
+    String ownerId = "owner-" + UUID.randomUUID();
+    List<AssetDeclaration> items =
+        List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024L));
+    ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+    UUID receiptId = manifest.receiptId();
+    UUID intentId = manifest.intents().get(0).intentId();
+
+    byte[] content = "test-image-binary-content".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    intentService.storeStagingAsset(ownerId, receiptId, intentId, content);
+
+    // Complete upload
+    intentService.completeAssetUpload(ownerId, receiptId, intentId);
+
+    Receipt after = receiptRepo.findById(receiptId).orElseThrow();
+    assertThat(after.getState()).isEqualTo(ReceiptState.PROCESSING);
+  }
+
+  @Test
+  @DisplayName("Rejects intent exceeding maximum file size (10 MiB)")
+  void rejectsIntentExceedingMaximumFileSize() {
+    long twelveMegabytes = 12 * 1024 * 1024L;
+    List<AssetDeclaration> items =
+        List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", twelveMegabytes));
+    assertThatThrownBy(() -> intentService.registerReceiptUploadManifest("owner-1", items))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("File size exceeds maximum limit of 10 MiB");
+  }
+
+  @Test
+  @DisplayName("Transitions to PROCESSING only when all assets are completed")
+  void multiAssetOnlyTransitionsToProcessingWhenAllAssetsAreCompleted() {
+    String ownerId = "owner-" + UUID.randomUUID();
+    List<AssetDeclaration> items =
+        List.of(
+            new AssetDeclaration("front.jpg", "image/jpeg", 1024L),
+            new AssetDeclaration("back.jpg", "image/jpeg", 2048L));
+    ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+    UUID receiptId = manifest.receiptId();
+
+    // Complete asset 2 first (out of order completion)
+    UUID intent2 = manifest.intents().get(1).intentId();
+    intentService.completeAssetUpload(ownerId, receiptId, intent2);
+
+    Receipt afterOne = receiptRepo.findById(receiptId).orElseThrow();
+    assertThat(afterOne.getState()).isEqualTo(ReceiptState.UPLOADING);
+    assertThat(afterOne.getActiveRunId()).isNull();
+
+    // Complete asset 1
+    UUID intent1 = manifest.intents().get(0).intentId();
+    intentService.completeAssetUpload(ownerId, receiptId, intent1);
+
+    Receipt afterBoth = receiptRepo.findById(receiptId).orElseThrow();
+    assertThat(afterBoth.getState()).isEqualTo(ReceiptState.PROCESSING);
+    assertThat(afterBoth.getActiveRunId()).isNotNull();
+  }
+
+  @Test
+  @DisplayName("Concurrent asset completions do not race and get stuck in UPLOADING")
+  void concurrentAssetCompletionsDoNotGetStuckInUploading() throws Exception {
+    String ownerId = "owner-" + UUID.randomUUID();
+    List<AssetDeclaration> items =
+        List.of(
+            new AssetDeclaration("page1.jpg", "image/jpeg", 1024L),
+            new AssetDeclaration("page2.jpg", "image/jpeg", 2048L));
+    ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+    UUID receiptId = manifest.receiptId();
+    UUID intent1 = manifest.intents().get(0).intentId();
+    UUID intent2 = manifest.intents().get(1).intentId();
+
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    CountDownLatch startLatch = new CountDownLatch(1);
+
+    Future<?> f1 =
+        pool.submit(
+            () -> {
+              startLatch.await();
+              intentService.completeAssetUpload(ownerId, receiptId, intent1);
+              return null;
+            });
+    Future<?> f2 =
+        pool.submit(
+            () -> {
+              startLatch.await();
+              intentService.completeAssetUpload(ownerId, receiptId, intent2);
+              return null;
+            });
+
+    startLatch.countDown();
+    f1.get(10, TimeUnit.SECONDS);
+    f2.get(10, TimeUnit.SECONDS);
+    pool.shutdown();
+
+    Receipt receipt = receiptRepo.findById(receiptId).orElseThrow();
+    assertThat(receipt.getState()).isEqualTo(ReceiptState.PROCESSING);
+    assertThat(receipt.getActiveRunId()).isNotNull();
+  }
+
+  @Test
+  @DisplayName("Missing asset does not transition to PROCESSING")
+  void missingAssetDoesNotEnqueueProcessingRun() {
+    String ownerId = "owner-" + UUID.randomUUID();
+    List<AssetDeclaration> items =
+        List.of(
+            new AssetDeclaration("page1.jpg", "image/jpeg", 1024L),
+            new AssetDeclaration("page2.jpg", "image/jpeg", 1024L));
+    ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+    UUID receiptId = manifest.receiptId();
+
+    // Complete only page 1, never complete page 2
+    intentService.completeAssetUpload(ownerId, receiptId, manifest.intents().get(0).intentId());
+
+    Receipt receipt = receiptRepo.findById(receiptId).orElseThrow();
+    assertThat(receipt.getState()).isEqualTo(ReceiptState.UPLOADING);
+    assertThat(receipt.getActiveRunId()).isNull();
+  }
+
+  @Test
+  @DisplayName(
+      "Enqueues background processing job to transactional outbox when all assets completed")
+  void enqueuesBackgroundProcessingJobToTransactionalOutboxWhenAllAssetsCompleted() {
+    String ownerId = "owner-" + UUID.randomUUID();
+    List<AssetDeclaration> items =
+        List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024L));
+    ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+    UUID receiptId = manifest.receiptId();
+    UUID intentId = manifest.intents().get(0).intentId();
+
+    intentService.completeAssetUpload(ownerId, receiptId, intentId);
+
+    Receipt receipt = receiptRepo.findById(receiptId).orElseThrow();
+    assertThat(receipt.getState()).isEqualTo(ReceiptState.PROCESSING);
+    assertThat(receipt.getActiveRunId()).isNotNull();
+
+    assertThat(outboxPort.queuedJobs).hasSize(1);
+    ReceiptEventOutboxPort.JobQueuedEvent job = outboxPort.queuedJobs.get(0);
+    assertThat(job.receiptId()).isEqualTo(receiptId);
+    assertThat(job.jobId()).isEqualTo(receipt.getActiveRunId());
+    assertThat(job.attemptNo()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("Idempotent replay of completed asset succeeds without accessing staging")
+  void idempotentReplayOfCompletedAssetSucceedsWithoutAccessingStaging() {
+    String ownerId = "owner-" + UUID.randomUUID();
+    List<AssetDeclaration> items =
+        List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024L));
+    ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+    UUID receiptId = manifest.receiptId();
+    UUID intentId = manifest.intents().get(0).intentId();
+
+    // First completion
+    intentService.completeAssetUpload(ownerId, receiptId, intentId);
+
+    Receipt receiptAfterFirst = receiptRepo.findById(receiptId).orElseThrow();
+    assertThat(receiptAfterFirst.getState()).isEqualTo(ReceiptState.PROCESSING);
+    int queuedJobsCount = outboxPort.queuedJobs.size();
+
+    // Replay / retry of already completed asset (even if staging is cleaned/empty)
+    intentService.completeAssetUpload(ownerId, receiptId, intentId);
+
+    // State remains unchanged and no duplicate job enqueued
+    Receipt receiptAfterReplay = receiptRepo.findById(receiptId).orElseThrow();
+    assertThat(receiptAfterReplay.getState()).isEqualTo(ReceiptState.PROCESSING);
+    assertThat(outboxPort.queuedJobs).hasSize(queuedJobsCount);
+  }
+
+  @Test
+  @DisplayName("Rejects completion when intent does not belong to receipt")
+  void rejectsCompletionWhenIntentBelongsToDifferentReceipt() {
+    String ownerId = "owner-" + UUID.randomUUID();
+    ReceiptUploadManifest manifest1 =
+        intentService.registerReceiptUploadManifest(
+            ownerId, List.of(new AssetDeclaration("r1.jpg", "image/jpeg", 1024L)));
+    ReceiptUploadManifest manifest2 =
+        intentService.registerReceiptUploadManifest(
+            ownerId, List.of(new AssetDeclaration("r2.jpg", "image/jpeg", 1024L)));
+
+    UUID receiptId1 = manifest1.receiptId();
+    UUID intentId2 = manifest2.intents().get(0).intentId();
+
+    assertThatThrownBy(() -> intentService.completeAssetUpload(ownerId, receiptId1, intentId2))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("does not belong to receipt");
+  }
+}

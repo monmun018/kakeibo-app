@@ -1,6 +1,5 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../../tailwind.config.ts";
 
 :root {
   color-scheme: light;
@@ -22,6 +21,17 @@
   --color-text-base: #404643;
   --color-text-muted: #66706a;
   --color-text-inverse: #ffffff;
+
+  /* Semantic UI Aliases for components */
+  --color-primary: var(--color-primary-700);
+  --color-primary-hover: var(--color-primary-800);
+  --color-primary-contrast: var(--color-text-inverse);
+  --color-surface: var(--color-surface-default);
+  --color-surface-hover: var(--color-surface-muted);
+  --color-surface-subtle: var(--color-surface-soft);
+  --color-border-hover: var(--color-border-strong);
+  --color-text-primary: var(--color-text-strong);
+  --color-text-secondary: var(--color-text-base);
 
   --color-primary-950: #0f4d3f;
   --color-primary-900: #12614f;
@@ -115,12 +125,18 @@
   --space-7: 28px;
   --space-8: 32px;
 
+  --font-plus-jakarta-sans:
+    "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-inter: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-be-vietnam-pro: "Be Vietnam Pro", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-noto-sans-jp: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+
   --font-sans:
-    var(--font-plus-jakarta-sans), var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
+    "Plus Jakarta Sans", "Be Vietnam Pro", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, sans-serif;
   --font-display:
-    var(--font-plus-jakarta-sans), var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
+    "Plus Jakarta Sans", "Be Vietnam Pro", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, sans-serif;
   --tracking-tightest: -0.04em;
   --tracking-tight: -0.03em;
   --tracking-medium: -0.02em;
@@ -144,35 +160,6 @@
   --success-soft: var(--color-success-100);
   --danger-soft: var(--color-error-100);
   --shadow-elevated: var(--shadow-raised);
-}
-
-html.dark {
-  color-scheme: dark;
-
-  --color-bg-canvas: #0f1412;
-  --color-bg-subtle: #141b18;
-  --color-bg-emphasis: #1a2320;
-
-  --color-surface-default: #121816;
-  --color-surface-muted: #0f1412;
-  --color-surface-raised: #18201d;
-  --color-surface-soft: #1c2622;
-
-  --color-border-subtle: rgba(255, 255, 255, 0.08);
-  --color-border-default: rgba(255, 255, 255, 0.12);
-  --color-border-strong: rgba(255, 255, 255, 0.18);
-
-  --color-text-strong: rgba(255, 255, 255, 0.92);
-  --color-text-base: rgba(255, 255, 255, 0.78);
-  --color-text-muted: rgba(255, 255, 255, 0.58);
-  --color-text-inverse: #0f1412;
-
-  --shadow-soft: 0 2px 10px rgba(0, 0, 0, 0.35);
-  --shadow-card: 0 6px 22px rgba(0, 0, 0, 0.38);
-  --shadow-raised: 0 10px 34px rgba(0, 0, 0, 0.46);
-  --shadow-button-secondary: 0 8px 24px rgba(0, 0, 0, 0.35);
-
-  --focus-ring: rgba(87, 200, 169, 0.35);
 }
 
 * {
@@ -213,19 +200,78 @@ html[lang="en"] {
 
 body {
   @apply min-h-screen antialiased;
-  background:
-    radial-gradient(circle at top left, rgba(218, 244, 235, 0.55), transparent 28%),
-    radial-gradient(circle at top right, rgba(251, 245, 223, 0.45), transparent 22%),
-    linear-gradient(180deg, #f8f9f5 0%, var(--color-bg-canvas) 18%, var(--color-bg-canvas) 100%);
+  background: var(--color-bg-canvas);
   color: var(--color-text-strong);
   font-family: inherit;
 }
 
-html.dark body {
-  background:
-    radial-gradient(circle at top left, rgba(44, 184, 150, 0.18), transparent 30%),
-    radial-gradient(circle at top right, rgba(221, 191, 66, 0.12), transparent 24%),
-    linear-gradient(180deg, rgba(15, 20, 18, 0.6) 0%, var(--color-bg-canvas) 22%, var(--color-bg-canvas) 100%);
+.app-shell-frame,
+.app-shell-sidebar {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.app-shell-header,
+.app-shell-main {
+  padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+}
+
+.app-shell-mobile-navigation {
+  padding-left: calc(0.5rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(0.5rem + env(safe-area-inset-right, 0px));
+}
+
+.app-shell-bottom-sheet-panel {
+  padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+}
+
+.calendar-mobile-review-header {
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+  padding-right: max(1rem, calc(1rem + env(safe-area-inset-right, 0px)));
+  padding-bottom: 0.75rem;
+  padding-left: max(1rem, calc(1rem + env(safe-area-inset-left, 0px)));
+}
+
+.calendar-mobile-review-content {
+  padding-top: 1rem;
+  padding-right: max(1rem, calc(1rem + env(safe-area-inset-right, 0px)));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(1rem, calc(1rem + env(safe-area-inset-left, 0px)));
+}
+
+.public-page-shell {
+  padding-top: max(3rem, env(safe-area-inset-top, 0px));
+  padding-right: max(1rem, calc(1rem + env(safe-area-inset-right, 0px)));
+  padding-bottom: max(3rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(1rem, calc(1rem + env(safe-area-inset-left, 0px)));
+}
+
+@media (min-width: 640px) {
+  .app-shell-header,
+  .app-shell-main {
+    padding-left: calc(1.5rem + env(safe-area-inset-left, 0px));
+    padding-right: calc(1.5rem + env(safe-area-inset-right, 0px));
+  }
+
+  .public-page-shell {
+    padding-right: max(1.5rem, calc(1.5rem + env(safe-area-inset-right, 0px)));
+    padding-left: max(1.5rem, calc(1.5rem + env(safe-area-inset-left, 0px)));
+  }
+
+  .calendar-mobile-review-content {
+    padding-top: 1.5rem;
+    padding-right: max(1.5rem, calc(1.5rem + env(safe-area-inset-right, 0px)));
+    padding-left: max(1.5rem, calc(1.5rem + env(safe-area-inset-left, 0px)));
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-shell-header,
+  .app-shell-main {
+    padding-left: calc(2rem + env(safe-area-inset-left, 0px));
+    padding-right: calc(2rem + env(safe-area-inset-right, 0px));
+  }
 }
 
 button,
@@ -235,13 +281,15 @@ select {
   font: inherit;
 }
 
-a {
-  @apply font-semibold;
-  color: var(--color-primary-800);
-}
+@layer base {
+  a {
+    @apply font-semibold;
+    color: var(--color-primary-800);
+  }
 
-a:hover {
-  color: var(--color-primary-900);
+  a:hover {
+    color: var(--color-primary-900);
+  }
 }
 
 code {
@@ -257,9 +305,7 @@ code {
 
 @layer components {
   .app-shell-bg {
-    background:
-      radial-gradient(circle at top left, rgba(218, 244, 235, 0.42), transparent 24%),
-      radial-gradient(circle at top right, rgba(251, 245, 223, 0.35), transparent 18%), var(--color-bg-canvas);
+    background: var(--color-bg-canvas);
   }
 
   .app-surface {
@@ -281,14 +327,14 @@ code {
 
   .app-panel {
     @apply rounded-[18px];
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(252, 252, 250, 0.96) 100%);
+    background: var(--color-surface-raised);
     border: 1px solid var(--color-border-default);
     box-shadow: var(--shadow-raised);
   }
 
   .app-card {
     @apply rounded-[18px];
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(252, 252, 251, 0.96) 100%);
+    background: var(--color-surface-default);
     border: 1px solid var(--color-border-default);
     box-shadow: var(--shadow-card);
   }
@@ -302,7 +348,7 @@ code {
 
   .dashboard-panel {
     @apply rounded-[14px];
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(252, 252, 250, 0.97) 100%);
+    background: var(--color-surface-default);
     border: 1px solid var(--color-border-default);
     box-shadow: var(--shadow-card);
   }
@@ -371,8 +417,8 @@ code {
   }
 
   .app-shell-frame {
-    border: 1px solid rgba(192, 199, 195, 0.9);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(252, 252, 250, 0.9) 100%);
+    border: 1px solid var(--color-border-default);
+    background: var(--color-surface-default);
     box-shadow:
       0 8px 22px rgba(15, 23, 42, 0.05),
       0 2px 6px rgba(15, 23, 42, 0.035);
@@ -402,11 +448,11 @@ code {
   }
 
   .app-shell-icon-button {
-    @apply inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--color-border-default)] bg-white text-[var(--color-text-base)] shadow-[var(--shadow-soft)] transition;
+    @apply inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-base)] shadow-[var(--shadow-soft)] transition;
   }
 
   .app-shell-icon-button:hover {
-    background: var(--color-surface-muted);
+    background: var(--color-surface-raised);
     color: var(--color-text-strong);
   }
 
@@ -416,12 +462,7 @@ code {
   }
 
   .app-hero-shell {
-    background: linear-gradient(
-      135deg,
-      var(--color-primary-950) 0%,
-      var(--color-primary-800) 62%,
-      var(--color-primary-500) 100%
-    );
+    background: var(--color-primary-900);
     box-shadow: 0 10px 28px rgba(15, 77, 63, 0.16);
   }
 
@@ -434,13 +475,13 @@ code {
   .app-soft-chip {
     @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold;
     border: 1px solid var(--color-border-default);
-    background: rgba(255, 255, 255, 0.88);
+    background: var(--color-surface-raised);
     color: var(--color-text-base);
   }
 
   .app-section-card {
     @apply rounded-[16px];
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(250, 251, 249, 0.96) 100%);
+    background: var(--color-surface-default);
     border: 1px solid var(--color-border-default);
     box-shadow: var(--shadow-card);
   }
@@ -448,21 +489,19 @@ code {
   .app-empty-card {
     @apply rounded-[14px];
     border: 1px dashed var(--color-border-strong);
-    background: linear-gradient(180deg, rgba(247, 248, 247, 0.92) 0%, rgba(255, 255, 255, 0.92) 100%);
+    background: var(--color-surface-muted);
   }
 
   .soft-outline-card {
-    border: 1px solid rgba(192, 199, 195, 0.9);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(250, 251, 249, 0.96) 100%);
-    box-shadow:
-      0 4px 16px rgba(15, 23, 42, 0.045),
-      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    border: 1px solid var(--color-border-default);
+    background: var(--color-surface-default);
+    box-shadow: var(--shadow-card);
   }
 
   .mint-pill {
-    background: linear-gradient(180deg, rgba(218, 244, 235, 0.92) 0%, rgba(233, 249, 242, 0.92) 100%);
-    border: 1px solid rgba(135, 211, 186, 0.9);
-    color: var(--color-primary-900);
+    background: rgba(44, 184, 150, 0.12);
+    border: 1px solid rgba(87, 200, 169, 0.35);
+    color: var(--color-primary-700);
   }
 
   .display-lg {

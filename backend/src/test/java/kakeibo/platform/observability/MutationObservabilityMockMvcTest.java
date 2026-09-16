@@ -13,8 +13,9 @@ import java.time.Instant;
 import java.util.UUID;
 import kakeibo.api.controller.AuthController;
 import kakeibo.api.controller.GlobalExceptionHandler;
-import kakeibo.contexts.identity.application.AuthApplicationService;
-import kakeibo.contexts.identity.application.AuthApplicationService.AuthResult;
+import kakeibo.contexts.identity.auth.application.AuthCommandService;
+import kakeibo.contexts.identity.auth.application.AuthCommandService.AuthResult;
+import kakeibo.contexts.identity.passwordreset.application.PasswordResetCommandService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
@@ -25,17 +26,22 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class MutationObservabilityMockMvcTest {
 
   private MockMvc mockMvc;
-  private AuthApplicationService authApplicationService;
+  private AuthCommandService authCommandService;
   private SimpleMeterRegistry meterRegistry;
   private HttpObservabilityProperties observabilityProperties;
 
   @BeforeEach
   void setUp() {
-    authApplicationService = org.mockito.Mockito.mock(AuthApplicationService.class);
+    authCommandService = org.mockito.Mockito.mock(AuthCommandService.class);
     meterRegistry = new SimpleMeterRegistry();
     observabilityProperties = new HttpObservabilityProperties();
 
-    AuthController target = new AuthController(authApplicationService, 604800, false);
+    AuthController target =
+        new AuthController(
+            authCommandService,
+            org.mockito.Mockito.mock(PasswordResetCommandService.class),
+            604800,
+            false);
     AspectJProxyFactory factory = new AspectJProxyFactory(target);
     factory.addAspect(new MutationMetricsAspect(meterRegistry));
     AuthController proxied = factory.getProxy();
@@ -49,7 +55,7 @@ class MutationObservabilityMockMvcTest {
 
   @Test
   void loginSuccessAddsRequestIdHeaderAndRecordsSuccessMetric() throws Exception {
-    when(authApplicationService.login(any()))
+    when(authCommandService.login(any()))
         .thenReturn(
             new AuthResult(
                 UUID.fromString("00000000-0000-0000-0000-000000000001"),
@@ -90,7 +96,7 @@ class MutationObservabilityMockMvcTest {
 
   @Test
   void loginBadRequestRecordsErrorMetric() throws Exception {
-    when(authApplicationService.login(any()))
+    when(authCommandService.login(any()))
         .thenThrow(new IllegalArgumentException("Invalid credentials"));
 
     mockMvc

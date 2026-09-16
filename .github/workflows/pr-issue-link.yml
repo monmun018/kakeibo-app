@@ -1,0 +1,34 @@
+name: Validate pull request issue link
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-issue-link:
+    name: Require Closes issue reference
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate pull request body
+        env:
+          PULL_REQUEST_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          closes_issue_pattern = re.compile(r"(?i)(?<!\w)closes\s+#([1-9][0-9]*)\b")
+          pull_request_body = os.environ.get("PULL_REQUEST_BODY", "")
+
+          if closes_issue_pattern.search(pull_request_body) is None:
+              print(
+                  "ERROR: pull request body must contain at least one exact "
+                  "case-insensitive 'Closes #<positive-number>' reference.",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+          PY

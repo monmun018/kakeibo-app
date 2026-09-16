@@ -28,6 +28,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.json.JsonFactory;
+import tools.jackson.core.json.JsonReadFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -36,6 +39,25 @@ import tools.jackson.databind.ObjectMapper;
 public class GeminiReceiptTextParser implements ReceiptTextParser {
 
   private static final Logger log = LoggerFactory.getLogger(GeminiReceiptTextParser.class);
+
+  /** Maximum monetary amount supported by PostgreSQL NUMERIC(18, 2) (16 integer digits). */
+  static final BigDecimal MAX_SUPPORTED_AMOUNT = new BigDecimal("9999999999999999.99");
+
+  /** Maximum item quantity supported by PostgreSQL NUMERIC(10, 3) (7 integer digits). */
+  static final BigDecimal MAX_SUPPORTED_QTY = new BigDecimal("9999999.999");
+
+  /** Default decimal scale for monetary amounts. */
+  private static final int MONETARY_SCALE = 2;
+
+  /** Default decimal scale for quantities. */
+  private static final int QUANTITY_SCALE = 3;
+
+  /** Maximum string length allowed by Jackson stream constraints (50 MB). */
+  private static final int MAX_STREAM_STRING_LENGTH = 50_000_000;
+
+  /** Maximum number token length allowed by Jackson stream constraints (10,000 chars). */
+  private static final int MAX_STREAM_NUMBER_LENGTH = 10_000;
+
   private static final List<String> PRIORITY_KEYWORDS =
       List.of(
           "total",
@@ -45,6 +67,8 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
           "合計",
           "小計",
           "税",
+          "支払",
+          "決済",
           "¥",
           "￥",
           "$",
@@ -53,19 +77,54 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
           "vnd",
           "₫");
 
+  private static final int MAX_REQUEST_ATTEMPTS =
+      2; // Initial attempt + 1 retry for transient 503/429
+  private static final long RETRY_BACKOFF_MS = 1000L; // 1 second delay between retry attempts
+
   private final ReceiptOcrProperties properties;
   private final ObjectMapper objectMapper;
   private final HttpClient httpClient;
+  private final HeuristicReceiptTextParser heuristicParser;
 
-  /** Builds a bounded HTTP client from receipt parser configuration. */
-  public GeminiReceiptTextParser(ReceiptOcrProperties properties, ObjectMapper objectMapper) {
+  /**
+   * Builds a bounded HTTP client from receipt parser configuration with heuristic fallback support.
+   *
+   * @param properties receipt OCR configuration properties
+   * @param objectMapper JSON object mapper
+   * @param heuristicParser fallback heuristic parser for resiliency against provider outages
+   */
+  public GeminiReceiptTextParser(
+      ReceiptOcrProperties properties,
+      ObjectMapper objectMapper,
+      HeuristicReceiptTextParser heuristicParser) {
     this.properties = properties;
-    this.objectMapper = objectMapper;
+    this.objectMapper = createGeminiObjectMapper(objectMapper);
+    this.heuristicParser = heuristicParser;
     this.httpClient =
         HttpClient.newBuilder()
             .version(Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(properties.getGeminiTimeoutSeconds()))
             .build();
+  }
+
+  /**
+   * Builds an ObjectMapper with resilient JSON parsing constraints and features for model outputs.
+   */
+  private static ObjectMapper createGeminiObjectMapper(ObjectMapper baseMapper) {
+    JsonFactory factory =
+        JsonFactory.builder()
+            .streamReadConstraints(
+                StreamReadConstraints.builder()
+                    .maxNumberLength(MAX_STREAM_NUMBER_LENGTH)
+                    .maxStringLength(MAX_STREAM_STRING_LENGTH)
+                    .build())
+            .enable(JsonReadFeature.ALLOW_TRAILING_COMMA)
+            .enable(JsonReadFeature.ALLOW_SINGLE_QUOTES)
+            .enable(JsonReadFeature.ALLOW_UNQUOTED_PROPERTY_NAMES)
+            .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS)
+            .enable(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS)
+            .build();
+    return new ObjectMapper(factory);
   }
 
   @Override
@@ -77,42 +136,83 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
           ReceiptProcessingProgress.ERROR_PROCESSING_FAILED);
     }
 
+    // Step 1: Validate API key; fall back gracefully to heuristic parser if absent
     String apiKey = properties.getGeminiApiKey() == null ? "" : properties.getGeminiApiKey().trim();
     if (apiKey.isEmpty()) {
-      throw new ReceiptProcessingException(
-          "Gemini API key is missing for receipt parsing",
-          ReceiptProcessingProgress.STAGE_LLM_REQUESTING,
-          ReceiptProcessingProgress.ERROR_LLM_REQUEST_FAILED);
+      log.warn("Gemini API key is missing for receipt parsing, falling back to heuristic parser");
+      return fallbackToHeuristic(rawText, ocrConfidenceScore, "Gemini API key is unconfigured");
     }
 
+    // Step 2: Prepare prompt and request specification
     String preparedText = prepareRawTextForModel(rawText);
-
-    HttpRequest request =
-        HttpRequest.newBuilder()
-            .uri(buildUri(apiKey))
-            .version(Version.HTTP_1_1)
-            .timeout(Duration.ofSeconds(properties.getGeminiTimeoutSeconds()))
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(buildRequestBody(preparedText)))
-            .build();
-
+    HttpRequest request;
     try {
-      log.info(
-          "Calling Gemini receipt parser model={} endpoint={} rawChars={} preparedChars={}",
-          properties.getModelName(),
-          properties.getGeminiEndpoint(),
-          rawText.length(),
-          preparedText.length());
-      HttpResponse<String> response =
-          httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-      if (response.statusCode() >= 400) {
-        log.warn("Gemini returned error status={} body={}", response.statusCode(), response.body());
-        throw new ReceiptProcessingException(
-            "Gemini request failed with status " + response.statusCode(),
-            ReceiptProcessingProgress.STAGE_LLM_REQUESTING,
-            ReceiptProcessingProgress.ERROR_LLM_REQUEST_FAILED);
+      request =
+          HttpRequest.newBuilder()
+              .uri(buildUri(apiKey))
+              .version(Version.HTTP_1_1)
+              .timeout(Duration.ofSeconds(properties.getGeminiTimeoutSeconds()))
+              .header("Content-Type", "application/json")
+              .header("Accept", "application/json")
+              .POST(HttpRequest.BodyPublishers.ofString(buildRequestBody(preparedText)))
+              .build();
+    } catch (IllegalArgumentException ex) {
+      log.warn("Invalid Gemini URI endpoint configuration: {}", ex.getMessage());
+      return fallbackToHeuristic(
+          rawText, ocrConfidenceScore, "Invalid Gemini endpoint configuration");
+    }
+
+    // Step 3: Execute remote call with bounded retry for transient provider overload (503 / 429)
+    HttpResponse<String> response = null;
+    for (int attempt = 1; attempt <= MAX_REQUEST_ATTEMPTS; attempt++) {
+      try {
+        log.info(
+            "Calling Gemini receipt parser (attempt={}) model={} endpoint={} rawChars={} preparedChars={}",
+            attempt,
+            properties.getModelName(),
+            properties.getGeminiEndpoint(),
+            rawText.length(),
+            preparedText.length());
+        response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 503 || response.statusCode() == 429) {
+          log.warn(
+              "Gemini returned transient status={} on attempt={}", response.statusCode(), attempt);
+          if (attempt < MAX_REQUEST_ATTEMPTS) {
+            Thread.sleep(RETRY_BACKOFF_MS);
+            continue;
+          }
+        }
+        break;
+      } catch (IOException ex) {
+        log.warn("Gemini connection error on attempt={}: {}", attempt, ex.getMessage());
+        if (attempt < MAX_REQUEST_ATTEMPTS) {
+          try {
+            Thread.sleep(RETRY_BACKOFF_MS);
+          } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            break;
+          }
+          continue;
+        }
+      } catch (InterruptedException ex) {
+        Thread.currentThread().interrupt();
+        return fallbackToHeuristic(rawText, ocrConfidenceScore, "Gemini request was interrupted");
       }
+    }
+
+    // Step 4: Evaluate provider response status and fall back on non-2xx
+    if (response == null || response.statusCode() >= 400) {
+      int statusCode = response != null ? response.statusCode() : 0;
+      String errorBody = response != null ? response.body() : "No response";
+      log.warn(
+          "Gemini parsing failed with status={}, falling back to heuristic parser: {}",
+          statusCode,
+          errorBody);
+      return fallbackToHeuristic(rawText, ocrConfidenceScore, "Gemini returned HTTP " + statusCode);
+    }
+
+    // Step 5: Parse and validate JSON structure from model candidates
+    try {
       log.info(
           "Gemini response received status={} bodyLength={}",
           response.statusCode(),
@@ -120,23 +220,39 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
       String llmText = extractCandidateText(response.body());
       JsonNode payload = objectMapper.readTree(sanitizeJsonPayload(llmText));
       return parsePayload(payload, llmText, ocrConfidenceScore);
-    } catch (IOException ex) {
-      throw new ReceiptProcessingException(
-          "Gemini response could not be parsed",
-          ReceiptProcessingProgress.STAGE_LLM_RESPONSE_PARSING,
-          ReceiptProcessingProgress.ERROR_LLM_RESPONSE_PARSE_FAILED);
-    } catch (InterruptedException ex) {
-      Thread.currentThread().interrupt();
-      throw new ReceiptProcessingException(
-          "Gemini request was interrupted",
-          ReceiptProcessingProgress.STAGE_LLM_REQUESTING,
-          ReceiptProcessingProgress.ERROR_LLM_REQUEST_FAILED);
-    } catch (IllegalArgumentException ex) {
-      throw new ReceiptProcessingException(
-          "Gemini endpoint configuration is invalid",
-          ReceiptProcessingProgress.STAGE_LLM_REQUESTING,
-          ReceiptProcessingProgress.ERROR_LLM_REQUEST_FAILED);
+    } catch (Exception ex) {
+      log.warn(
+          "Failed to parse Gemini response payload, falling back to heuristic parser: {}",
+          ex.getMessage());
+      return fallbackToHeuristic(
+          rawText, ocrConfidenceScore, "Invalid Gemini JSON response: " + ex.getMessage());
     }
+  }
+
+  /**
+   * Executes deterministic heuristic extraction as a fallback when Gemini is unavailable, appending
+   * a diagnostic warning to the resulting receipt draft.
+   */
+  private ParsedReceiptResult fallbackToHeuristic(
+      String rawText, BigDecimal ocrConfidenceScore, String reason) {
+    log.info("Executing heuristic fallback parser for receipt text due to: {}", reason);
+    ParsedReceiptResult heuristicResult = heuristicParser.parse(rawText, ocrConfidenceScore);
+    List<WarningResult> warnings = new ArrayList<>(heuristicResult.warnings());
+    warnings.add(
+        new WarningResult(
+            "LLM_FALLBACK", "Extracted via deterministic heuristic fallback (" + reason + ")"));
+    return new ParsedReceiptResult(
+        heuristicResult.rawLlmOutput(),
+        heuristicResult.parsedJson(),
+        heuristicResult.merchantName(),
+        heuristicResult.purchasedAt(),
+        heuristicResult.currency(),
+        heuristicResult.subtotal(),
+        heuristicResult.tax(),
+        heuristicResult.total(),
+        heuristicResult.items(),
+        warnings,
+        heuristicResult.confidenceScore());
   }
 
   @Override
@@ -152,7 +268,7 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
             : properties.getGeminiEndpoint().trim().replaceAll("/+$", "");
     String model =
         properties.getModelName() == null || properties.getModelName().isBlank()
-            ? "gemini-2.5-flash"
+            ? "gemini-3.5-flash-lite"
             : properties.getModelName().trim();
     String encodedKey = URLEncoder.encode(apiKey, StandardCharsets.UTF_8);
     return URI.create(base + "/" + model + ":generateContent?key=" + encodedKey);
@@ -215,13 +331,13 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
   private String buildRequestBody(String rawText) {
     Map<String, Object> schema = new LinkedHashMap<>();
     schema.put("type", "OBJECT");
-    schema.put("required", List.of("merchantName", "currency", "items", "warnings"));
+    schema.put("required", List.of("merchantName", "items", "warnings"));
     schema.put(
         "properties",
         Map.of(
             "merchantName", Map.of("type", "STRING", "nullable", true),
             "purchasedAt", Map.of("type", "STRING", "nullable", true),
-            "currency", Map.of("type", "STRING"),
+            "currency", Map.of("type", "STRING", "nullable", true),
             "subtotal", Map.of("type", "NUMBER", "nullable", true),
             "tax", Map.of("type", "NUMBER", "nullable", true),
             "total", Map.of("type", "NUMBER", "nullable", true),
@@ -275,10 +391,14 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
 
                 Rules:
                 - Preserve monetary values exactly as seen when possible.
-                - Use ISO date format YYYY-MM-DD when a purchase date is confidently present.
+                - Use ISO date format YYYY-MM-DD when a purchase date is confidently present (e.g. '2026年09月11日' -> '2026-09-11').
+                - Disambiguate loyalty reward points (P, pt, ポイント, ﾎﾟｲﾝﾄ, 术外) from monetary amounts (¥, ￥, 円, $). Reward points earned, used, or balances MUST NEVER be treated as the total amount or line item prices.
+                - Disambiguate tender and change (お預り, お預かり, 現金, お釣, おつり, 釣銭) from the total amount. Cash given by customer or change returned MUST NEVER be reported as total or subtotal.
+                - Recognize payment lines (e.g. iD, PayPay, クレジット, 交通系IC, 支払) to cross-verify the total amount when '合計' is distorted by OCR noise (e.g. '合言十').
+                - Clearly distinguish total (合計, お買上計, 支払総額) from subtotal (小計), tax (内消費税, 税), and quantity (数量, 点数).
                 - If a field is uncertain, return null and add a warning.
                 - Do not invent line items that are not visible in OCR text.
-                - currency should be one of JPY, USD, VND when inferable; otherwise default to JPY and add warning.
+                - currency should be one of JPY, USD, VND (or standard 3-letter currency code) when inferable from symbols (¥, ￥, 円, $, ₫) or text; if currency cannot be determined confidently, return null and add warning with code 'CURRENCY_UNKNOWN'. Never default to JPY when currency is missing.
                 - confidenceScore must be between 0 and 1.
 
                 OCR text:
@@ -286,8 +406,8 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
         + rawText;
   }
 
-  /** Extracts the first usable candidate and rejects empty or structurally invalid responses. */
-  private String extractCandidateText(String responseBody) throws JacksonException {
+  /** Extracts candidate text and rejects empty or structurally invalid responses. */
+  String extractCandidateText(String responseBody) throws JacksonException {
     JsonNode root = objectMapper.readTree(responseBody);
     JsonNode candidates = root.path("candidates");
     if (!candidates.isArray() || candidates.isEmpty()) {
@@ -297,7 +417,14 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     if (!parts.isArray() || parts.isEmpty()) {
       throw new UnprocessableException("Gemini returned empty content");
     }
-    String text = parts.path(0).path("text").asString("");
+    StringBuilder textBuilder = new StringBuilder();
+    for (JsonNode part : parts) {
+      String partText = part.path("text").asString("");
+      if (!partText.isBlank()) {
+        textBuilder.append(partText);
+      }
+    }
+    String text = textBuilder.toString().trim();
     if (text.isBlank()) {
       throw new UnprocessableException("Gemini returned empty JSON payload");
     }
@@ -305,8 +432,9 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
   }
 
   /** Maps validated provider JSON to the application parser result and normalized warnings. */
-  private ParsedReceiptResult parsePayload(
+  ParsedReceiptResult parsePayload(
       JsonNode payload, String rawLlmOutput, BigDecimal ocrConfidenceScore) {
+    boolean overflowDetected = false;
     List<DraftItemResult> items = new ArrayList<>();
     JsonNode itemsNode = payload.path("items");
     if (itemsNode.isArray()) {
@@ -315,12 +443,25 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
         if (name == null || name.isBlank()) {
           continue;
         }
-        items.add(
-            new DraftItemResult(
-                name,
-                decimalOrNull(item.get("qty")),
-                decimalOrNull(item.get("unitPrice")),
-                decimalOrNull(item.get("amount"))));
+        JsonNode qtyNode = item.get("qty");
+        BigDecimal qty = decimalOrNull(qtyNode, MAX_SUPPORTED_QTY, QUANTITY_SCALE);
+        if (qtyNode != null && !qtyNode.isNull() && qty == null) {
+          overflowDetected = true;
+        }
+
+        JsonNode unitPriceNode = item.get("unitPrice");
+        BigDecimal unitPrice = decimalOrNull(unitPriceNode, MAX_SUPPORTED_AMOUNT, MONETARY_SCALE);
+        if (unitPriceNode != null && !unitPriceNode.isNull() && unitPrice == null) {
+          overflowDetected = true;
+        }
+
+        JsonNode amountNode = item.get("amount");
+        BigDecimal amount = decimalOrNull(amountNode, MAX_SUPPORTED_AMOUNT, MONETARY_SCALE);
+        if (amountNode != null && !amountNode.isNull() && amount == null) {
+          overflowDetected = true;
+        }
+
+        items.add(new DraftItemResult(name, qty, unitPrice, amount));
       }
     }
 
@@ -337,14 +478,43 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     }
 
     String currency = textOrNull(payload.get("currency"));
-    if (currency == null || currency.isBlank()) {
-      currency = "JPY";
-      warnings.add(
-          new WarningResult(
-              "CURRENCY_DEFAULTED", "Currency was not provided by Gemini; defaulted to JPY"));
+    if (currency == null || currency.isBlank() || "UNKNOWN".equalsIgnoreCase(currency)) {
+      currency = null;
+      if (warnings.stream().noneMatch(w -> "CURRENCY_UNKNOWN".equalsIgnoreCase(w.code()))) {
+        warnings.add(
+            new WarningResult(
+                "CURRENCY_UNKNOWN", "Currency could not be determined confidently from receipt"));
+      }
+    } else {
+      currency = currency.toUpperCase(java.util.Locale.ROOT);
     }
 
-    BigDecimal confidence = decimalOrNull(payload.get("confidenceScore"));
+    JsonNode subtotalNode = payload.get("subtotal");
+    BigDecimal subtotal = decimalOrNull(subtotalNode, MAX_SUPPORTED_AMOUNT, MONETARY_SCALE);
+    if (subtotalNode != null && !subtotalNode.isNull() && subtotal == null) {
+      overflowDetected = true;
+    }
+
+    JsonNode taxNode = payload.get("tax");
+    BigDecimal tax = decimalOrNull(taxNode, MAX_SUPPORTED_AMOUNT, MONETARY_SCALE);
+    if (taxNode != null && !taxNode.isNull() && tax == null) {
+      overflowDetected = true;
+    }
+
+    JsonNode totalNode = payload.get("total");
+    BigDecimal total = decimalOrNull(totalNode, MAX_SUPPORTED_AMOUNT, MONETARY_SCALE);
+    if (totalNode != null && !totalNode.isNull() && total == null) {
+      overflowDetected = true;
+    }
+
+    if (overflowDetected) {
+      warnings.add(
+          new WarningResult(
+              "NUMBER_OVERFLOW",
+              "One or more extracted numeric fields exceeded database limits and were omitted"));
+    }
+
+    BigDecimal confidence = decimalOrNull(payload.get("confidenceScore"), BigDecimal.ONE, 4);
     if (confidence == null) {
       confidence = deriveConfidence(ocrConfidenceScore, warnings, payload);
     } else {
@@ -358,10 +528,10 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
         parsedJson,
         textOrNull(payload.get("merchantName")),
         localDateOrNull(payload.get("purchasedAt")),
-        currency.toUpperCase(),
-        decimalOrNull(payload.get("subtotal")),
-        decimalOrNull(payload.get("tax")),
-        decimalOrNull(payload.get("total")),
+        currency,
+        subtotal,
+        tax,
+        total,
         items,
         warnings,
         confidence);
@@ -389,15 +559,32 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     return score.max(BigDecimal.ZERO).min(BigDecimal.ONE).setScale(4, RoundingMode.HALF_UP);
   }
 
-  /** Removes optional Markdown fences without attempting to repair arbitrary generated prose. */
-  private String sanitizeJsonPayload(String text) {
+  /**
+   * Sanitizes model output by stripping markdown fences and surrounding prose, extracting the
+   * outermost JSON object.
+   *
+   * @param text raw candidate text from model
+   * @return extracted JSON substring
+   */
+  String sanitizeJsonPayload(String text) {
+    if (text == null) {
+      return "{}";
+    }
     String value = text.trim();
-    if (value.startsWith("```")) {
-      int firstLine = value.indexOf('\n');
+    // Step 1: Strip outer markdown code block if present anywhere
+    int firstFence = value.indexOf("```");
+    if (firstFence != -1) {
+      int fenceContentStart = value.indexOf('\n', firstFence);
       int lastFence = value.lastIndexOf("```");
-      if (firstLine > -1 && lastFence > firstLine) {
-        value = value.substring(firstLine + 1, lastFence).trim();
+      if (fenceContentStart != -1 && lastFence > fenceContentStart) {
+        value = value.substring(fenceContentStart + 1, lastFence).trim();
       }
+    }
+    // Step 2: Extract substring between outermost JSON braces to drop preamble/postscript prose
+    int firstBrace = value.indexOf('{');
+    int lastBrace = value.lastIndexOf('}');
+    if (firstBrace != -1 && lastBrace > firstBrace) {
+      value = value.substring(firstBrace, lastBrace + 1).trim();
     }
     return value;
   }
@@ -422,15 +609,52 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     }
   }
 
-  private BigDecimal decimalOrNull(JsonNode node) {
+  /**
+   * Safely parses a decimal value from a JSON node with scale and overflow limits.
+   *
+   * @param node JSON node representing a number or string
+   * @param maxAllowed maximum allowed magnitude before treating as overflow
+   * @param scale target decimal scale
+   * @return normalized BigDecimal or null
+   */
+  BigDecimal decimalOrNull(JsonNode node, BigDecimal maxAllowed, int scale) {
     if (node == null || node.isNull()) {
       return null;
     }
     try {
-      return new BigDecimal(node.asString()).setScale(2, RoundingMode.HALF_UP);
+      BigDecimal val;
+      if (node.isNumber()) {
+        val = node.decimalValue();
+      } else {
+        String raw = node.asString("").trim();
+        if (raw.isEmpty()) {
+          return null;
+        }
+        // Step 1: Clean currency symbols, commas, and trailing characters
+        String cleaned = raw.replaceAll("[^0-9.-]", "");
+        if (cleaned.isEmpty() || cleaned.equals("-") || cleaned.equals(".")) {
+          return null;
+        }
+        val = new BigDecimal(cleaned);
+      }
+      val = val.setScale(scale, RoundingMode.HALF_UP);
+      // Step 2: Guard against number overflow beyond database precision
+      if (maxAllowed != null && val.abs().compareTo(maxAllowed) > 0) {
+        log.warn(
+            "Extracted numeric value exceeds database limits ({} > {}), omitting field",
+            val,
+            maxAllowed);
+        return null;
+      }
+      return val;
     } catch (Exception ex) {
+      log.warn("Failed to parse decimal value from node: {}", ex.getMessage());
       return null;
     }
+  }
+
+  BigDecimal decimalOrNull(JsonNode node) {
+    return decimalOrNull(node, MAX_SUPPORTED_AMOUNT, MONETARY_SCALE);
   }
 
   private String writeJson(Object value) {
@@ -439,5 +663,14 @@ public class GeminiReceiptTextParser implements ReceiptTextParser {
     } catch (JacksonException ex) {
       throw new IllegalStateException("Failed to serialize Gemini payload", ex);
     }
+  }
+
+  ObjectMapper objectMapperForTesting() {
+    return this.objectMapper;
+  }
+
+  ParsedReceiptResult fallbackToHeuristicForTesting(
+      String rawText, BigDecimal ocrConfidenceScore, String reason) {
+    return fallbackToHeuristic(rawText, ocrConfidenceScore, reason);
   }
 }

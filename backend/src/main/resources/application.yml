@@ -25,9 +25,14 @@ spring:
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASSWORD:guest}
     virtual-host: ${RABBITMQ_VHOST:/}
+    publisher-confirm-type: correlated
     listener:
       simple:
         missing-queues-fatal: false
+
+# The generated frontend client follows the authenticated BFF surface, not direct auth/internal endpoints.
+springdoc:
+  paths-to-exclude: /auth/**,/internal/**,/health/**,/actuator/**,/v3/api-docs/**
 
 kakeibo:
   fx:
@@ -39,6 +44,38 @@ kakeibo:
       EUR: 27000
 
 app:
+  domain-events:
+    exchange: ${DOMAIN_EVENTS_EXCHANGE:kakeibo.domain-events}
+    notification-queue: ${NOTIFICATION_EVENTS_QUEUE:kakeibo.notifications.projection}
+    budget-queue: ${BUDGET_EVENTS_QUEUE:kakeibo.budget.transaction-events}
+    dead-letter-exchange: ${DOMAIN_EVENTS_DLX:kakeibo.domain-events.dlx}
+    dead-letter-queue: ${DOMAIN_EVENTS_DLQ:kakeibo.domain-events.dlq}
+    outbox-poll-ms: ${DOMAIN_EVENTS_OUTBOX_POLL_MS:2000}
+    outbox-max-retries: ${DOMAIN_EVENTS_OUTBOX_MAX_RETRIES:25}
+    publish-confirm-timeout-ms: ${DOMAIN_EVENTS_PUBLISH_CONFIRM_TIMEOUT_MS:5000}
+  mail-import:
+    enabled: ${MAIL_IMPORT_ENABLED:false}
+    mailbox-address: ${MAIL_IMPORT_MAILBOX_ADDRESS:}
+    oauth-client-id: ${MAIL_IMPORT_OAUTH_CLIENT_ID:}
+    oauth-client-secret: ${MAIL_IMPORT_OAUTH_CLIENT_SECRET:}
+    oauth-refresh-token: ${MAIL_IMPORT_OAUTH_REFRESH_TOKEN:}
+    verification-allowed-hosts: ${MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS:mail.google.com,mail-settings.google.com,accounts.google.com}
+  bank-imports:
+    mongo:
+      uri: ${MONGODB_URI:mongodb://localhost:27017}
+      database: ${MONGODB_DATABASE:kakeibo}
+      username: ${MONGODB_USER:}
+      password: ${MONGODB_PASSWORD:}
+      auth-source: ${MONGODB_AUTH_SOURCE:admin}
+      connect-timeout-ms: ${MONGODB_CONNECT_TIMEOUT:5000}
+      socket-timeout-ms: ${MONGODB_SOCKET_TIMEOUT:10000}
+      reservation-lease-seconds: ${BANK_SOURCE_RESERVATION_LEASE_SECONDS:300}
+      reconciliation-batch-size: ${BANK_SOURCE_RECONCILIATION_BATCH_SIZE:100}
+      reconciliation-delay-ms: ${BANK_SOURCE_RECONCILIATION_DELAY_MS:60000}
+  notifications:
+    retention-days: ${NOTIFICATION_RETENTION_DAYS:90}
+    cleanup-cron: ${NOTIFICATION_CLEANUP_CRON:0 15 3 * * *}
+    cleanup-batch-size: ${NOTIFICATION_CLEANUP_BATCH_SIZE:500}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
   observability:
@@ -55,7 +92,7 @@ app:
       access-expiration-seconds: ${JWT_EXP_SECONDS:3600}
       refresh-expiration-seconds: ${JWT_REFRESH_EXP_SECONDS:604800}
     refresh-token:
-      encryption-key: ${AUTH_TOKEN_ENCRYPTION_KEY}
+      encryption-key: ${AUTH_TOKEN_ENCRYPTION_KEY:c29tZS1kZXYtZW5jcnlwdGlvbi1rZXktMzItYnl0ZXM=}
       encryption-key-version: ${AUTH_TOKEN_ENCRYPTION_KEY_VERSION:v1}
       idle-expiration-seconds: ${AUTH_REFRESH_IDLE_EXP_SECONDS:86400}
       absolute-expiration-seconds: ${AUTH_REFRESH_ABSOLUTE_EXP_SECONDS:604800}
@@ -73,7 +110,7 @@ app:
 receipt:
   ocr:
     max-files-per-receipt: ${RECEIPT_OCR_MAX_FILES_PER_RECEIPT:5}
-    max-file-size-bytes: ${RECEIPT_OCR_MAX_FILE_SIZE_BYTES:3500000}
+    max-file-size-bytes: ${RECEIPT_OCR_MAX_FILE_SIZE_BYTES:10485760}
     allowed-content-types: ${RECEIPT_OCR_ALLOWED_CONTENT_TYPES:image/jpeg,image/png,application/pdf}
     storage-root: ${RECEIPT_OCR_STORAGE_ROOT:/tmp/kakeibo-receipts}
     max-parse-retries: ${RECEIPT_OCR_MAX_PARSE_RETRIES:2}
@@ -91,7 +128,7 @@ receipt:
     routing-key: ${RECEIPT_OCR_ROUTING_KEY:receipt.ocr.process}
     outbox-poll-ms: ${RECEIPT_OCR_OUTBOX_POLL_MS:2000}
     outbox-max-retries: ${RECEIPT_OCR_OUTBOX_MAX_RETRIES:25}
-    model-name: ${RECEIPT_OCR_MODEL_NAME:gemini-2.5-flash}
+    model-name: ${RECEIPT_OCR_MODEL_NAME:gemini-3.5-flash-lite}
     prompt-version: ${RECEIPT_OCR_PROMPT_VERSION:v1}
     llm-provider: ${RECEIPT_OCR_LLM_PROVIDER:heuristic}
     llm-max-input-chars: ${RECEIPT_OCR_LLM_MAX_INPUT_CHARS:8000}
@@ -104,6 +141,10 @@ receipt:
     lambda-s3-bucket: ${RECEIPT_OCR_LAMBDA_S3_BUCKET:}
     lambda-s3-region: ${RECEIPT_OCR_LAMBDA_S3_REGION:}
     lambda-s3-prefix: ${RECEIPT_OCR_LAMBDA_S3_PREFIX:receipt-ocr/lambda-staging}
+    processing-mode: ${RECEIPT_OCR_PROCESSING_MODE:legacy}
+    profile: ${RECEIPT_OCR_PROFILE:jp-receipt-v1}
+    local-process-url: ${RECEIPT_OCR_LOCAL_PROCESS_URL:}
+    local-process-timeout-seconds: ${RECEIPT_OCR_LOCAL_PROCESS_TIMEOUT_SECONDS:45}
 
 management:
   endpoints:

@@ -1,5 +1,9 @@
 export function navigateToLogin() {
-  window.location.assign("/");
+  window.location.replace("/");
+}
+
+export function navigateToAuthenticatedApp() {
+  window.location.replace("/transactions/new");
 }
 
 export function navigateToSessionExpired() {

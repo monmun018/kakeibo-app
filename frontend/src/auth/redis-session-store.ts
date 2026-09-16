@@ -211,10 +211,10 @@ export class RedisSessionStore implements SessionStore, RefreshLockStore {
     expectedVersion: number,
     proposedId: string,
   ): Promise<PrepareRotationResult> {
-    const result = await this.client.eval(PREPARE_ROTATION, {
+    const result = (await this.client.eval(PREPARE_ROTATION, {
       keys: [this.sessionKey(sessionId)],
       arguments: [String(expectedVersion), proposedId, String(Date.now())],
-    }) as [number, string];
+    })) as [number, string];
     if (Number(result[0]) === 2) {
       return { status: "prepared", rotationRequestId: String(result[1]) };
     }

@@ -22,6 +22,7 @@ Thumbs.db
 # Node/JS (frontend)
 node_modules/
 .next/
+next-env.d.ts
 .turbo/
 .vercel/
 dist/
@@ -39,6 +40,11 @@ __pycache__/
 .venv/
 venv/
 *.egg-info/
+ocr-service/data/*
+!ocr-service/data/.gitkeep
+ocr-service/artifacts/
+*.catboost
+catboost_info/
 
 # Logs
 *.log
@@ -58,7 +64,9 @@ rsync_src.note
 GEMINI.md
 
 # Local runtime / generated artifacts
+frontend/artifacts/
 backend/bin/
 ocr-service/deploy/ocr.env
 deploy/nginx/runtime/
 runtime/tls/
+auth.json
