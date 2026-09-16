@@ -1,10 +1,12 @@
 # Sơ Đồ Package Và Context Của Backend
 
+> **Trạng thái: reference snapshot.** Layout dưới đây phản ánh một thời điểm của source tree và không bắt buộc mọi feature dùng cùng layer. Quyết định kiến trúc mới phải theo [Thiết kế backend dài hạn](../architecture/backend-long-term-design.md) và [checklist thay đổi kiến trúc](../../40_standards/backend/architecture-change-checklist.md).
+
 ## Mục đích
-- Ghi lại layout package backend canonical và các ranh giới ownership.
+- Ghi lại layout package backend và các ranh giới ownership tại thời điểm tài liệu được cập nhật.
 
 ## Phạm vi
-- Tập trung vào tổ chức code và ranh giới trách nhiệm.
+- Tập trung vào tổ chức code và ranh giới trách nhiệm tại thời điểm tài liệu được cập nhật.
 - Không lặp lại ngữ nghĩa nghiệp vụ hay chi tiết deployment.
 
 ## Layout package backend

@@ -1,5 +1,7 @@
 # Thiết Kế Ledger Và Transactions
 
+> **Trạng thái: historical/reference.** File này mô tả các quyết định ledger-first cũ và chỉ giữ giá trị truy vết. Dùng [transactions-target-design.md](transactions-target-design.md) cho transaction target design và [Thiết kế backend dài hạn](../architecture/backend-long-term-design.md) cho nguyên tắc kiến trúc chung.
+
 ## Mục đích
 - Tổng hợp các quyết định thiết kế kỹ thuật quan trọng xoay quanh kiến trúc ledger-first hiện tại và phần lõi transactions.
 - Tài liệu này chủ yếu mô tả current state / legacy direction, không phải target state sau refactor.
@@ -51,9 +53,6 @@
 ## Lưu ý vận hành
 - Việc hardening rollout đầy đủ và bằng chứng reconciliation vẫn chưa được khép kín hoàn toàn trong checklist thực thi cũ.
 - Vẫn còn khoảng trống test quanh integration, idempotency, concurrency, và độ tin cậy của migration.
-
-## TODO
-- Xác nhận xem checklist tác vụ cũ nên chỉ giữ ở archive hay được chuyển thành engineering runbook đang hoạt động ở nơi khác.
 
 ## Tài liệu liên quan
 - [ledger-rules.md](../../10_product/business-rules/ledger-rules.md)

@@ -23,8 +23,16 @@
 ## Thứ tự đọc
 1. [system-overview.md](architecture/system-overview.md)
 2. [current-backend-architecture.md](architecture/current-backend-architecture.md)
-3. [dashboard-actionable-overview-spec.md](frontend/dashboard-actionable-overview-spec.md)
-4. Đọc thêm backend/API khi cần.
+3. [backend-long-term-design.md](architecture/backend-long-term-design.md)
+4. [dashboard-actionable-overview-spec.md](frontend/dashboard-actionable-overview-spec.md)
+5. Đọc thêm backend/API khi cần.
+
+## Quyền hạn tài liệu backend
+
+- `architecture/current-backend-architecture.md` mô tả code đang có.
+- `architecture/backend-long-term-design.md` mô tả quyết định đích và là nguồn chuẩn cho thay đổi kiến trúc mới.
+- Tài liệu package tree hoặc thiết kế feature cụ thể chỉ là reference nếu không ghi rõ khác đi.
+- Trước khi đổi boundary, đọc [checklist thay đổi kiến trúc backend](../40_standards/backend/architecture-change-checklist.md).
 
 ## Tài liệu liên quan
 - [Sản phẩm và nghiệp vụ](../10_product/README.md)

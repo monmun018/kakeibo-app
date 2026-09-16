@@ -1,6 +1,7 @@
 package kakeibo.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -10,6 +11,10 @@ import com.tngtech.archunit.lang.ArchRule;
 /** Enforces pragmatic layered boundaries, context isolation, and dependency direction. */
 @AnalyzeClasses(packages = "kakeibo", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureRulesTest {
+
+  @ArchTest
+  static final ArchRule context_domain_slices_are_free_of_cycles =
+      slices().matching("kakeibo.contexts.(*)..domain..").should().beFreeOfCycles();
 
   @ArchTest
   static final ArchRule no_legacy_packages_left =
@@ -298,4 +303,16 @@ class ArchitectureRulesTest {
           .should()
           .dependOnClassesThat()
           .resideInAPackage("kakeibo.contexts.notifications..");
+
+  @ArchTest
+  static final ArchRule account_domain_does_not_depend_on_other_ledger_feature_domains =
+      noClasses()
+          .that()
+          .resideInAPackage("kakeibo.contexts.ledger.account.domain..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "kakeibo.contexts.ledger.transaction.domain..",
+              "kakeibo.contexts.ledger.category.domain..",
+              "kakeibo.contexts.ledger.budget.domain..");
 }
