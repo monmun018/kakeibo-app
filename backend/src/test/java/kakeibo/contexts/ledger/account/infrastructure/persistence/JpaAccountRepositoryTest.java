@@ -83,8 +83,8 @@ class JpaAccountRepositoryTest {
   @Test
   void lockAccountsForUpdateUsesDeterministicOrderAndOwnershipFilter() {
     UUID userId = UUID.randomUUID();
-    UUID firstId = UUID.randomUUID();
-    UUID secondId = UUID.randomUUID();
+    UUID firstId = UUID.fromString("00000000-0000-7000-8000-000000000001");
+    UUID secondId = UUID.fromString("00000000-0000-7000-8000-000000000002");
     Query query = mock(Query.class);
     String sql =
         "SELECT id FROM accounts WHERE user_id = :userId AND id IN (:ids) ORDER BY id FOR UPDATE";
