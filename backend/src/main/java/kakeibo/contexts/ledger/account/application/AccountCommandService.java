@@ -204,6 +204,7 @@ public class AccountCommandService {
     if (command.targetBalance() == null) {
       throw new IllegalArgumentException("targetBalance is required");
     }
+    accounts.lockAccountsForUpdate(command.userId(), List.of(command.accountId()));
     applyBalanceAdjustment(
         command.userId(), command.accountId(), command.targetBalance(), command.note());
     return accounts.requireOwned(command.userId(), command.accountId());
@@ -512,7 +513,6 @@ public class AccountCommandService {
   /** Records the delta required to reach a target balance, unless no adjustment is needed. */
   private void applyBalanceAdjustment(
       UUID userId, UUID accountId, BigDecimal targetBalance, String note) {
-    accounts.lockAccountsForUpdate(userId, List.of(accountId));
     WalletAccount account = accounts.requireOwned(userId, accountId);
     if (account.isArchived()) {
       throw new AccountArchivedException();

@@ -27,8 +27,8 @@ public interface AccountRepository {
   WalletAccount save(WalletAccount account);
 
   /**
-   * Locks account rows for update in deterministic sorted order to prevent concurrent mutations and
-   * deadlocks.
+   * Locks account rows for update in deterministic sorted order, refreshing managed snapshots so
+   * concurrent balance mutations cannot be overwritten by stale state.
    */
   void lockAccountsForUpdate(UUID userId, List<UUID> accountIds);
 

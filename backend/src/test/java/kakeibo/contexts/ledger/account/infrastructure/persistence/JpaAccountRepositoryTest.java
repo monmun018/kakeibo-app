@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -90,12 +91,17 @@ class JpaAccountRepositoryTest {
     when(entityManager.createNativeQuery(sql)).thenReturn(query);
     when(query.setParameter("userId", userId)).thenReturn(query);
     when(query.setParameter("ids", List.of(firstId, secondId))).thenReturn(query);
+    when(query.getResultList()).thenReturn(List.of(firstId));
+    AccountEntity managed = new AccountEntity();
+    managed.setId(firstId);
+    when(entityManager.find(AccountEntity.class, firstId)).thenReturn(managed);
 
     repository.lockAccountsForUpdate(userId, List.of(secondId, firstId, firstId));
 
     verify(query).setParameter("userId", userId);
     verify(query).setParameter("ids", List.of(firstId, secondId));
     verify(query).getResultList();
+    verify(entityManager).refresh(managed, LockModeType.PESSIMISTIC_WRITE);
   }
 
   @Test

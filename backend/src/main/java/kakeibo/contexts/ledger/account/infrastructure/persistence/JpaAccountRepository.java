@@ -1,6 +1,7 @@
 package kakeibo.contexts.ledger.account.infrastructure.persistence;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.domain.AccountRepository;
@@ -88,12 +89,19 @@ public class JpaAccountRepository implements AccountRepository {
       return;
     }
     List<UUID> sortedIds = accountIds.stream().sorted().distinct().toList();
-    entityManager
-        .createNativeQuery(
-            "SELECT id FROM accounts WHERE user_id = :userId AND id IN (:ids) ORDER BY id FOR UPDATE")
-        .setParameter("userId", userId)
-        .setParameter("ids", sortedIds)
-        .getResultList();
+    List<?> lockedIds =
+        entityManager
+            .createNativeQuery(
+                "SELECT id FROM accounts WHERE user_id = :userId AND id IN (:ids) ORDER BY id FOR UPDATE")
+            .setParameter("userId", userId)
+            .setParameter("ids", sortedIds)
+            .getResultList();
+    for (Object rawId : lockedIds) {
+      AccountEntity entity = entityManager.find(AccountEntity.class, rawId);
+      if (entity != null) {
+        entityManager.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
+      }
+    }
   }
 
   @Override
