@@ -40,9 +40,12 @@ export function ActionMenu({ items, align = "right", className }: Props) {
         leaveTo="transform opacity-0 scale-95"
       >
         <Menu.Items
+          anchor={{
+            to: align === "right" ? "bottom end" : "bottom start",
+            gap: 4,
+          }}
           className={cn(
-            "absolute z-50 mt-1 min-w-[160px] origin-top rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-1 shadow-[var(--shadow-raised)] focus:outline-none",
-            align === "right" ? "right-0" : "left-0",
+            "z-50 min-w-[160px] rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-1 shadow-[var(--shadow-raised)] focus:outline-none",
           )}
         >
           {items.map((item, index) => {

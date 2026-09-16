@@ -509,7 +509,7 @@ export function BudgetsScreen() {
                 event.preventDefault();
                 void handleSaveCategory(row.categoryId);
               }}
-              className={`overflow-hidden rounded-[18px] border bg-[var(--color-surface-default)] p-4 shadow-[var(--shadow-soft)] transition ${
+              className={`rounded-[18px] border bg-[var(--color-surface-default)] p-4 shadow-[var(--shadow-soft)] transition ${
                 isHighlighted
                   ? "border-[var(--color-success-300)] ring-2 ring-[var(--color-success-100)]"
                   : "border-[var(--color-border-subtle)]"
@@ -691,7 +691,7 @@ export function BudgetsScreen() {
             {t("budgetsPage.unbudgetedSection")} ({unbudgetedRows.length})
           </h2>
 
-          <div className="divide-y divide-[var(--color-border-subtle)] overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
+          <div className="divide-y divide-[var(--color-border-subtle)] rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
             {unbudgetedRows.map((row) => {
               const CategoryIcon = getCategoryIcon(row.categoryIcon);
               return (
