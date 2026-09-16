@@ -114,6 +114,6 @@ git add docs backend/src/test/java/kakeibo/architecture/ArchitectureRulesTest.ja
 git commit -m "refactor(backend): establish area-aware architecture contract"
 ```
 
-- [ ] **Step 4: Push the branch and create a PR linked to issue #146.**
+- [x] **Step 4: Push the branch and create a PR linked to issue #146.**
 
 PR body must state that this is phase 1, list validation commands, and leave runtime balance/locking and package migration as follow-up work.
