@@ -4,7 +4,7 @@ from typing import Any
 
 
 DEFAULT_MODEL_BASE_DIR = "/opt/kakeibo/.paddlex/official_models"
-DEFAULT_MAX_INPUT_BYTES = "3500000"
+DEFAULT_MAX_INPUT_BYTES = "10485760"
 DEFAULT_DETECTION_MODEL = "PP-OCRv6_small_det"
 DEFAULT_RECOGNITION_MODEL = "PP-OCRv6_small_rec"
 
@@ -34,21 +34,48 @@ def env_str(name: str) -> str | None:
     return raw.strip()
 
 
+def resolve_model_names(lang: str = "japan") -> tuple[str, str]:
+    """Resolve detection and recognition model names based on environment and target language.
+
+    Applies safety guards against hardcoded Chinese models when Japanese/multilingual is selected.
+    """
+    det = env_str("PADDLEOCR_TEXT_DETECTION_MODEL_NAME")
+    rec = env_str("PADDLEOCR_TEXT_RECOGNITION_MODEL_NAME")
+
+    # Guard: if recognition model is the Chinese mobile model but lang is Japanese/multilingual,
+    # ignore the Chinese model override so PaddleOCR uses the proper multilingual model
+    if rec == "PP-OCRv5_mobile_rec" and lang in ("japan", "korean", "en"):
+        det = None
+        rec = None
+
+    if not det:
+        det = DEFAULT_DETECTION_MODEL if lang in ("japan", "korean", "en") else "PP-OCRv5_mobile_det"
+    if not rec:
+        rec = DEFAULT_RECOGNITION_MODEL if lang in ("japan", "korean", "en") else "PP-OCRv5_mobile_rec"
+
+    return det, rec
+
+
 def ocr_engine_options(*, prefer_local_dirs: bool = True) -> dict[str, Any]:
-    detection_model_name = os.getenv("PADDLEOCR_TEXT_DETECTION_MODEL_NAME", DEFAULT_DETECTION_MODEL)
-    recognition_model_name = os.getenv("PADDLEOCR_TEXT_RECOGNITION_MODEL_NAME", DEFAULT_RECOGNITION_MODEL)
-    options = {
-        "lang": os.getenv("PADDLEOCR_LANG", "japan"),
+    lang = os.getenv("PADDLEOCR_LANG", "japan")
+    det_name, rec_name = resolve_model_names(lang)
+    options: dict[str, Any] = {
+        "lang": lang,
         "device": os.getenv("PADDLEOCR_DEVICE", "cpu"),
         "use_doc_orientation_classify": env_bool("PADDLEOCR_USE_DOC_ORIENTATION_CLASSIFY", False),
         "use_doc_unwarping": env_bool("PADDLEOCR_USE_DOC_UNWARPING", False),
         "use_textline_orientation": env_bool("PADDLEOCR_USE_TEXTLINE_ORIENTATION", False),
-        "text_detection_model_name": detection_model_name,
-        "text_recognition_model_name": recognition_model_name,
+        "text_detection_model_name": det_name,
+        "text_recognition_model_name": rec_name,
     }
+
     if prefer_local_dirs:
         detection_model_dir = env_str("PADDLEOCR_TEXT_DETECTION_MODEL_DIR")
         recognition_model_dir = env_str("PADDLEOCR_TEXT_RECOGNITION_MODEL_DIR")
+        if recognition_model_dir and "PP-OCRv5_mobile_rec" in recognition_model_dir and lang in ("japan", "korean", "en"):
+            recognition_model_dir = None
+            detection_model_dir = None
+
         if detection_model_dir:
             options["text_detection_model_dir"] = detection_model_dir
         if recognition_model_dir:
@@ -64,7 +91,7 @@ def create_ocr_engine(*, prefer_local_dirs: bool = True) -> Any:
 
 
 def expected_model_names() -> list[str]:
-    options = ocr_engine_options()
+    options = ocr_engine_options(prefer_local_dirs=False)
     return [
         str(options["text_detection_model_name"]),
         str(options["text_recognition_model_name"]),
@@ -95,10 +122,9 @@ def validate_preloaded_models(base_dir: str | None = None) -> None:
 
 
 def validate_runtime_model_dirs() -> None:
-    for model_dir in (
-        env_str("PADDLEOCR_TEXT_DETECTION_MODEL_DIR"),
-        env_str("PADDLEOCR_TEXT_RECOGNITION_MODEL_DIR"),
-    ):
+    options = ocr_engine_options(prefer_local_dirs=True)
+    for key in ("text_detection_model_dir", "text_recognition_model_dir"):
+        model_dir = options.get(key)
         if model_dir is None:
             continue
         path = Path(model_dir)

@@ -40,6 +40,7 @@ import { type CategoryOption, useCategories } from "../categories";
 import { updateTransactionWithSourceUnlock } from "./source-unlock";
 import { TransactionSourceBadge } from "./components/TransactionSourceBadge";
 import { ConvertedTransferBadge } from "./components/ConvertedTransferBadge";
+import { getTransaction } from "./api";
 import {
   useCreateTransactionMutation,
   useDeleteTransactionMutation,
@@ -103,7 +104,7 @@ function getCompatibleCategoryId(
 }
 
 function parseUrlState(searchParams: { get(name: string): string | null; has(name: string): boolean }) {
-  const recognizedKeys = ["from", "to", "accountId", "categoryId", "type", "query", "page", "size"];
+  const recognizedKeys = ["from", "to", "accountId", "categoryId", "type", "query", "page", "size", "highlight"];
   const hasRecognizedKey = recognizedKeys.some((key) => searchParams.has(key));
   if (!hasRecognizedKey) {
     return null;
@@ -118,6 +119,7 @@ function parseUrlState(searchParams: { get(name: string): string | null; has(nam
   const rawCategoryId = searchParams.get("categoryId") || "";
   const categoryId = type === "transfer" ? "" : rawCategoryId;
   const query = searchParams.get("query") || "";
+  const highlight = searchParams.get("highlight") || "";
 
   const rawPage = searchParams.get("page");
   const parsedPage = rawPage ? parseInt(rawPage, 10) : 0;
@@ -152,6 +154,7 @@ function parseUrlState(searchParams: { get(name: string): string | null; has(nam
     query,
     page,
     size,
+    highlight,
   };
 }
 
@@ -212,6 +215,7 @@ export function TransactionsScreen() {
         activeAccountId: urlDerived.accountId,
         activeCategoryId: urlDerived.categoryId,
         historyQuery: urlDerived.query,
+        highlight: urlDerived.highlight,
       };
     }
     const saved = navigationState.getFilters<{
@@ -238,9 +242,11 @@ export function TransactionsScreen() {
       activeAccountId: saved?.activeAccountId || "",
       activeCategoryId: saved?.activeCategoryId || "",
       historyQuery: saved?.historyQuery || "",
+      highlight: "",
     };
   }, []);
 
+  const [highlightId, setHighlightId] = useState(initialValues.highlight || "");
   const [page, setPage] = useState(initialValues.page);
   const [pageSize, setPageSize] = useState(initialValues.pageSize);
   const [activeFilterChoice, setActiveFilterChoice] = useState<"all" | "1m" | "3m" | "custom">(
@@ -376,6 +382,63 @@ export function TransactionsScreen() {
   const total = pageRes?.total ?? 0;
 
   useEffect(() => {
+    if (!highlightId) return;
+
+    const clearHighlightParam = () => {
+      if (typeof window !== "undefined") {
+        const sp = new URLSearchParams(window.location.search);
+        if (sp.has("highlight")) {
+          sp.delete("highlight");
+          const qs = sp.toString();
+          router.replace(qs ? `/transactions?${qs}` : "/transactions", { scroll: false });
+        }
+      }
+    };
+
+    // Step 1: Check if target transaction is already in currently loaded page
+    const target = transactions.find((t) => t.transactionId === highlightId);
+    if (target) {
+      setReviewTxn(target);
+      setReviewOpen(true);
+      setHighlightId("");
+      clearHighlightParam();
+      return;
+    }
+
+    // Step 2: Wait for page data to finish loading before falling back to API
+    if (loading) return;
+
+    // Step 3: Target is outside loaded page or filter; fetch directly by ID
+    let active = true;
+    getTransaction(highlightId)
+      .then((fetched) => {
+        if (!active) return;
+        setReviewTxn(fetched);
+        setReviewOpen(true);
+        setHighlightId("");
+        clearHighlightParam();
+      })
+      .catch(() => {
+        if (!active) return;
+        setHighlightId("");
+        clearHighlightParam();
+        notification.error("Không tìm thấy giao dịch hoặc không có quyền truy cập.");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [highlightId, transactions, loading, router, notification]);
+
+  useEffect(() => {
+    if (!reviewTxn) return;
+    const updated = transactions.find((t) => t.transactionId === reviewTxn.transactionId);
+    if (updated && updated !== reviewTxn && !editing) {
+      setReviewTxn(updated);
+    }
+  }, [transactions, reviewTxn, editing]);
+
+  useEffect(() => {
     if (categories.length > 0 && activeCategoryId) {
       const compatibleId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
       if (compatibleId !== activeCategoryId) {
@@ -465,6 +528,9 @@ export function TransactionsScreen() {
       setActiveCategoryId(parsed.categoryId);
       setHistoryQuery(parsed.query);
       setHistoryInput(parsed.query);
+      if (parsed.highlight) {
+        setHighlightId(parsed.highlight);
+      }
       navigationState.setFilters(filterStatePath, {
         activeFilterChoice: parsed.choice,
         activeFrom: parsed.from,

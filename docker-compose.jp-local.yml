@@ -1,0 +1,19 @@
+# Opt-in overlay; use with docker-compose.yml or docker-compose.prod.yml.
+# Supply an existing, verified artifact bundle directory on the Docker host.
+services:
+  backend:
+    environment:
+      RECEIPT_OCR_PROCESSING_MODE: jp-local
+      RECEIPT_OCR_PROFILE: jp-receipt-v1
+      RECEIPT_OCR_LOCAL_PROCESS_URL: http://receipt-ocr:8000/process
+  receipt-ocr:
+    environment:
+      RECEIPT_OCR_PROCESSING_MODE: jp-local
+      JP_KIE_ARTIFACT_DIR: /opt/kakeibo/artifacts/jp-kie-v1
+    volumes:
+      - type: bind
+        source: ${JP_KIE_ARTIFACT_HOST_DIR:?Set the existing JP KIE artifact bundle directory}
+        target: /opt/kakeibo/artifacts/jp-kie-v1
+        read_only: true
+        bind:
+          create_host_path: false

@@ -96,6 +96,37 @@ class RemoteImageOcrAdapterTest {
     }
   }
 
+  @Test
+  void mapsPageEvidenceFromRemoteResponse() throws Exception {
+    CapturingLambdaOcrS3Storage storage = new CapturingLambdaOcrS3Storage(selfHostProperties(""));
+    try (TestOcrServer server =
+        TestOcrServer.start(
+            exchange ->
+                respond(
+                    exchange,
+                    200,
+                    "{\"text\":\"TOTAL 1280\",\"confidenceScore\":0.91,"
+                        + "\"warnings\":[],\"evidence\":[{"
+                        + "\"fieldPath\":\"totalAmount\",\"pageNumber\":2,"
+                        + "\"boundingBox\":{\"ymin\":100,\"xmin\":200,\"ymax\":180,\"xmax\":700},"
+                        + "\"extractedText\":\"TOTAL 1280\",\"confidenceScore\":0.91}]}"))) {
+      RemoteImageOcrAdapter adapter =
+          new RemoteImageOcrAdapter(selfHostProperties(server.url()), objectMapper, storage);
+
+      ImageOcrAdapter.ImageOcrResult result =
+          adapter.recognize("image".getBytes(StandardCharsets.UTF_8), "receipt.jpg", "image/jpeg");
+
+      assertThat(result.evidence())
+          .singleElement()
+          .satisfies(
+              evidence -> {
+                assertThat(evidence.fieldPath()).isEqualTo("totalAmount");
+                assertThat(evidence.pageNumber()).isEqualTo(2);
+                assertThat(evidence.ymax()).isEqualTo(180);
+              });
+    }
+  }
+
   private ReceiptOcrProperties lambdaProperties(String url) {
     ReceiptOcrProperties properties = new ReceiptOcrProperties();
     properties.setImageAdapter("lambda");

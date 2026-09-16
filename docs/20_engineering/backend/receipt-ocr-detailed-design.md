@@ -1,5 +1,10 @@
 # Detailed Design Cho Receipt OCR V2
 
+> [!NOTE]
+> **Tài liệu này đã được thay thế (superseded)** bởi:
+> - Thiết kế toàn diện: [receipt-ocr-end-to-end-redesign.md](receipt-ocr-end-to-end-redesign.md)
+> - Kế hoạch triển khai chi tiết: [2026-09-07-receipt-ocr-ux-redesign.md](../../superpowers/plans/2026-09-07-receipt-ocr-ux-redesign.md)
+
 ## Mục đích
 - Chốt implementation contract cho Receipt OCR v2 dựa trên proposal và High-level Design hiện tại.
 - Làm tài liệu chuẩn để backend, frontend, và worker implementation có thể triển khai mà không phải tự quyết định thêm về API, state machine, persistence contract, hay failure handling.

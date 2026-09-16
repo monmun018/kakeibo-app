@@ -1,8 +1,5 @@
 package kakeibo.contexts.receipt.application;
 
-import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_SUCCEEDED;
-import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_DRAFT_READY;
-import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -22,9 +19,13 @@ import kakeibo.contexts.receipt.application.port.ReceiptConfigurationPort;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
 import kakeibo.contexts.receipt.application.port.ReceiptPreviewTokenPort;
 import kakeibo.contexts.receipt.application.port.ReceiptPreviewTokenPort.PreviewClaims;
+import kakeibo.contexts.receipt.domain.model.Receipt;
+import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
-import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
-import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.domain.model.ReceiptRun;
+import kakeibo.contexts.receipt.domain.model.ReceiptRunStage;
+import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
+import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -39,9 +40,13 @@ class ReceiptQueryServiceTest {
   private static final UUID USER_ID = UUID.fromString("00000000-0000-7000-8000-000000000021");
   private static final UUID RECEIPT_ID = UUID.fromString("00000000-0000-7000-8000-000000000022");
 
-  @Mock private ReceiptSessionRepository receiptSessions;
-  @Mock private ReceiptJobRepository receiptJobs;
-  @Mock private ReceiptDraftRepository receiptDrafts;
+  @Mock private ReceiptRepository receiptRepository;
+  @Mock private ReceiptAssetRepository receiptAssetRepository;
+  @Mock private ReceiptDraftRepository receiptDraftRepository;
+  @Mock private ReceiptDraftItemRepository receiptDraftItemRepository;
+  @Mock private ReceiptEvidenceRepository receiptEvidenceRepository;
+  @Mock private ReceiptRunRepository receiptRunRepository;
+  @Mock private ReceiptPostingRepository receiptPostingRepository;
   @Mock private ReceiptObjectStoragePort objectStorage;
   @Mock private ReceiptConfigurationPort configuration;
   @Mock private ReceiptPreviewTokenPort previewTokens;
@@ -53,14 +58,15 @@ class ReceiptQueryServiceTest {
 
   @Test
   void listsOnePageAndReturnsCursorFromLastIncludedReceipt() {
-    ReceiptSession first = session(RECEIPT_ID, "First Store", "1200", "2026-08-12T02:00:00Z");
-    ReceiptSession extra =
-        session(
+    Receipt first = receipt(RECEIPT_ID, "First Store", "1200", "2026-08-12T02:00:00Z");
+    Receipt extra =
+        receipt(
             UUID.fromString("00000000-0000-7000-8000-000000000023"),
             "Second Store",
             "800",
             "2026-08-12T01:00:00Z");
-    when(receiptSessions.findPage(USER_ID, null, null, null, 2)).thenReturn(List.of(first, extra));
+    when(receiptRepository.findPage(USER_ID, null, null, null, 2))
+        .thenReturn(List.of(first, extra));
 
     var result = queries.listReceipts(new ListReceiptsQuery(USER_ID, null, null, 1));
 
@@ -78,31 +84,34 @@ class ReceiptQueryServiceTest {
 
   @Test
   void returnsReceiptDetailFromOwnedAuthoritativeState() {
-    ReceiptSession session = session(RECEIPT_ID, "Store", "1200", "2026-08-12T02:00:00Z");
-    ReceiptDraft draft = draft(session);
-    ReceiptProcessingJob job = new ReceiptProcessingJob();
-    job.setId(UUID.fromString("00000000-0000-7000-8000-000000000024"));
-    job.setReceipt(session);
-    job.setJobStatus(JOB_SUCCEEDED);
-    job.setStage(STAGE_DRAFT_READY);
-    job.setAttemptNo(1);
-    when(receiptSessions.findOwned(RECEIPT_ID, USER_ID)).thenReturn(Optional.of(session));
-    when(receiptJobs.findAll(RECEIPT_ID)).thenReturn(List.of(job));
-    when(receiptDrafts.findByReceiptId(RECEIPT_ID)).thenReturn(Optional.of(draft));
+    Receipt receipt = receipt(RECEIPT_ID, "Store", "1200", "2026-08-12T02:00:00Z");
+    ReceiptDraft draft = draft(receipt.getId());
+    ReceiptRun run = new ReceiptRun();
+    run.setId(UUID.fromString("00000000-0000-7000-8000-000000000024"));
+    run.setReceiptId(RECEIPT_ID);
+    run.setState(ReceiptRunState.SUCCEEDED);
+    run.setStage(ReceiptRunStage.COMPLETED);
+    run.setAttempt(1);
+    when(receiptRepository.findByIdAndOwnerId(RECEIPT_ID, USER_ID))
+        .thenReturn(Optional.of(receipt));
+    when(receiptRunRepository.findByReceiptIdOrderByAttemptDesc(RECEIPT_ID))
+        .thenReturn(List.of(run));
+    when(receiptDraftRepository.findByReceiptId(RECEIPT_ID)).thenReturn(Optional.of(draft));
 
     var result = queries.getReceipt(new GetReceiptQuery(USER_ID, RECEIPT_ID));
 
     assertThat(result.receiptId()).isEqualTo(RECEIPT_ID);
     assertThat(result.draftSummary().merchantName()).isEqualTo("Store");
-    assertThat(result.latestJob().jobStatus()).isEqualTo(JOB_SUCCEEDED);
+    assertThat(result.latestJob().jobStatus()).isEqualTo(ReceiptRunState.SUCCEEDED.name());
   }
 
   @Test
   void returnsEditableDraftForOwnedReviewableReceipt() {
-    ReceiptSession session = session(RECEIPT_ID, "Store", "1200", "2026-08-12T02:00:00Z");
-    ReceiptDraft draft = draft(session);
-    when(receiptSessions.findOwned(RECEIPT_ID, USER_ID)).thenReturn(Optional.of(session));
-    when(receiptDrafts.findByReceiptId(RECEIPT_ID)).thenReturn(Optional.of(draft));
+    Receipt receipt = receipt(RECEIPT_ID, "Store", "1200", "2026-08-12T02:00:00Z");
+    ReceiptDraft draft = draft(receipt.getId());
+    when(receiptRepository.findByIdAndOwnerId(RECEIPT_ID, USER_ID))
+        .thenReturn(Optional.of(receipt));
+    when(receiptDraftRepository.findByReceiptId(RECEIPT_ID)).thenReturn(Optional.of(draft));
 
     var result = queries.getDraft(new GetDraftQuery(USER_ID, RECEIPT_ID));
 
@@ -113,10 +122,13 @@ class ReceiptQueryServiceTest {
 
   @Test
   void issuesScopedPreviewForOwnedStoredReceipt() {
-    ReceiptSession session = session(RECEIPT_ID, "Store", "1200", "2026-08-12T02:00:00Z");
-    session.setObjectKey("receipts/original.pdf");
-    session.setOriginalContentType("application/pdf");
-    when(receiptSessions.findOwned(RECEIPT_ID, USER_ID)).thenReturn(Optional.of(session));
+    Receipt receipt = receipt(RECEIPT_ID, "Store", "1200", "2026-08-12T02:00:00Z");
+    ReceiptAsset asset =
+        asset(RECEIPT_ID, "receipts/original.pdf", "application/pdf", "receipt.pdf");
+    when(receiptRepository.findByIdAndOwnerId(RECEIPT_ID, USER_ID))
+        .thenReturn(Optional.of(receipt));
+    when(receiptAssetRepository.findByReceiptIdOrderByOrdinalAsc(RECEIPT_ID))
+        .thenReturn(List.of(asset));
     when(objectStorage.exists("receipts/original.pdf")).thenReturn(true);
     when(configuration.previewUrlTtlMinutes()).thenReturn(10);
     when(previewTokens.generate(eq(USER_ID), eq(RECEIPT_ID), any())).thenReturn("preview-token");
@@ -130,12 +142,14 @@ class ReceiptQueryServiceTest {
 
   @Test
   void loadsPreviewBytesOnlyForReceiptScopedToken() {
-    ReceiptSession session = session(RECEIPT_ID, "Store", "1200", "2026-08-12T02:00:00Z");
-    session.setObjectKey("receipts/original.pdf");
-    session.setOriginalContentType("application/pdf");
-    session.setOriginalFileName("receipt.pdf");
+    Receipt receipt = receipt(RECEIPT_ID, "Store", "1200", "2026-08-12T02:00:00Z");
+    ReceiptAsset asset =
+        asset(RECEIPT_ID, "receipts/original.pdf", "application/pdf", "receipt.pdf");
     when(previewTokens.parse("preview-token")).thenReturn(new PreviewClaims(USER_ID, RECEIPT_ID));
-    when(receiptSessions.findOwned(RECEIPT_ID, USER_ID)).thenReturn(Optional.of(session));
+    when(receiptRepository.findByIdAndOwnerId(RECEIPT_ID, USER_ID))
+        .thenReturn(Optional.of(receipt));
+    when(receiptAssetRepository.findByReceiptIdOrderByOrdinalAsc(RECEIPT_ID))
+        .thenReturn(List.of(asset));
     when(objectStorage.exists("receipts/original.pdf")).thenReturn(true);
     when(objectStorage.read("receipts/original.pdf")).thenReturn(new byte[] {1, 2, 3});
 
@@ -145,32 +159,40 @@ class ReceiptQueryServiceTest {
     assertThat(result.fileName()).isEqualTo("receipt.pdf");
   }
 
-  private ReceiptSession session(UUID id, String merchant, String total, String createdAt) {
-    ReceiptSession session = new ReceiptSession();
-    session.setId(id);
-    session.setUserId(USER_ID);
-    session.setReceiptStatus(STATUS_READY_FOR_REVIEW);
-    session.setCreatedAt(OffsetDateTime.parse(createdAt));
-    session.setUploadedAt(OffsetDateTime.parse(createdAt));
-    session.setOriginalFileName("receipt.pdf");
-    session.setOriginalContentType("application/pdf");
-    session.setOriginalSizeBytes(4);
-    session.setMerchantPreview(merchant);
-    session.setTotalPreview(new BigDecimal(total));
-    session.setCurrencyPreview("JPY");
-    return session;
+  private Receipt receipt(UUID id, String merchant, String total, String createdAt) {
+    Receipt receipt = new Receipt();
+    receipt.setId(id);
+    receipt.setOwnerId(USER_ID);
+    receipt.setState(ReceiptState.REVIEW_READY);
+    receipt.setCreatedAt(OffsetDateTime.parse(createdAt));
+    receipt.setUpdatedAt(OffsetDateTime.parse(createdAt));
+    receipt.setMerchantSummary(merchant);
+    receipt.setTotalSummary(new BigDecimal(total));
+    receipt.setCurrencySummary("JPY");
+    return receipt;
   }
 
-  private ReceiptDraft draft(ReceiptSession session) {
+  private ReceiptAsset asset(UUID receiptId, String objectKey, String mimeType, String fileName) {
+    ReceiptAsset asset = new ReceiptAsset();
+    asset.setId(UUID.randomUUID());
+    asset.setReceiptId(receiptId);
+    asset.setOrdinal(1);
+    asset.setObjectKey(objectKey);
+    asset.setMimeType(mimeType);
+    asset.setFileName(fileName);
+    asset.setSizeBytes(4L);
+    return asset;
+  }
+
+  private ReceiptDraft draft(UUID receiptId) {
     ReceiptDraft draft = new ReceiptDraft();
     draft.setId(UUID.fromString("00000000-0000-7000-8000-000000000025"));
-    draft.setReceipt(session);
+    draft.setReceiptId(receiptId);
     draft.setMerchantName("Store");
-    draft.setPurchasedAt(LocalDate.of(2026, 8, 12));
+    draft.setTransactionDate(LocalDate.of(2026, 8, 12));
     draft.setCurrency("JPY");
-    draft.setTotal(new BigDecimal("1200"));
-    draft.setItemsJson("[]");
-    draft.setWarningsJson("[]");
+    draft.setTotalAmount(new BigDecimal("1200"));
+    draft.setValidationWarnings("[]");
     draft.setUpdatedAt(OffsetDateTime.parse("2026-08-12T02:05:00Z"));
     draft.setVersion(1L);
     return draft;

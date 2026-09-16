@@ -64,6 +64,8 @@ services:
       - db
       - mongo
       - rabbitmq
+    volumes:
+      - receipt_data:/tmp/kakeibo-receipts
     environment:
       DB_URL: jdbc:postgresql://db:5432/kakeibo
       DB_USER: kakeibo
@@ -86,6 +88,10 @@ services:
       RECEIPT_OCR_IMAGE_ADAPTER: ${RECEIPT_OCR_IMAGE_ADAPTER:-noop}
       RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:-http://receipt-ocr:8000/ocr/image}
       RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS: ${RECEIPT_OCR_IMAGE_ADAPTER_TIMEOUT_SECONDS:-30}
+      RECEIPT_OCR_PROCESSING_MODE: ${RECEIPT_OCR_PROCESSING_MODE:-legacy}
+      RECEIPT_OCR_PROFILE: ${RECEIPT_OCR_PROFILE:-jp-receipt-v1}
+      RECEIPT_OCR_LOCAL_PROCESS_URL: ${RECEIPT_OCR_LOCAL_PROCESS_URL:-}
+      RECEIPT_OCR_LOCAL_PROCESS_TIMEOUT_SECONDS: ${RECEIPT_OCR_LOCAL_PROCESS_TIMEOUT_SECONDS:-45}
     ports:
       - "${BACKEND_PORT:-8088}:8080"
     restart: unless-stopped
@@ -137,3 +143,4 @@ volumes:
   db_data:
   mongo_data:
   rabbitmq_data:
+  receipt_data:

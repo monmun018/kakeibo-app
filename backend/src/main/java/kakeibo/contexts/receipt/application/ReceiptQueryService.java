@@ -2,8 +2,6 @@ package kakeibo.contexts.receipt.application;
 
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_DRAFT_NOT_READY;
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.ERROR_PREVIEW_ACCESS_DENIED;
-import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_CONFIRMED;
-import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_READY_FOR_REVIEW;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -18,9 +16,15 @@ import kakeibo.contexts.receipt.application.port.ReceiptConfigurationPort;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
 import kakeibo.contexts.receipt.application.port.ReceiptPreviewTokenPort;
 import kakeibo.contexts.receipt.application.port.ReceiptPreviewTokenPort.PreviewClaims;
+import kakeibo.contexts.receipt.domain.model.Receipt;
+import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
-import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
-import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.domain.model.ReceiptDraftItem;
+import kakeibo.contexts.receipt.domain.model.ReceiptEvidence;
+import kakeibo.contexts.receipt.domain.model.ReceiptPage;
+import kakeibo.contexts.receipt.domain.model.ReceiptPosting;
+import kakeibo.contexts.receipt.domain.model.ReceiptRun;
+import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -34,10 +38,17 @@ public class ReceiptQueryService {
 
   private static final int DEFAULT_LIMIT = 20;
   private static final int MAX_LIMIT = 100;
+  private static final int LIMIT_FETCH_OFFSET = 1;
+  private static final int CURSOR_TAIL_OFFSET = 1;
 
-  private final ReceiptSessionRepository receiptSessions;
-  private final ReceiptJobRepository receiptJobs;
-  private final ReceiptDraftRepository receiptDrafts;
+  private final ReceiptRepository receiptRepository;
+  private final ReceiptAssetRepository receiptAssetRepository;
+  private final ReceiptDraftRepository receiptDraftRepository;
+  private final ReceiptDraftItemRepository receiptDraftItemRepository;
+  private final ReceiptEvidenceRepository receiptEvidenceRepository;
+  private final ReceiptPageRepository receiptPageRepository;
+  private final ReceiptRunRepository receiptRunRepository;
+  private final ReceiptPostingRepository receiptPostingRepository;
   private final ReceiptObjectStoragePort objectStorage;
   private final ReceiptConfigurationPort configuration;
   private final ReceiptPreviewTokenPort previewTokens;
@@ -47,70 +58,155 @@ public class ReceiptQueryService {
   /** Returns an ownership-filtered cursor page without waiting for asynchronous projections. */
   @Transactional(readOnly = true)
   public ListReceiptsResult listReceipts(ListReceiptsQuery query) {
+    // Step 1: Normalize limit and decode cursor
     int limit =
         query.limit() == null ? DEFAULT_LIMIT : Math.min(Math.max(query.limit(), 1), MAX_LIMIT);
     Cursor cursor = cursorCodec.decode(query.cursor());
-    List<ReceiptSession> rows =
-        receiptSessions.findPage(
+
+    // Step 2: Resolve optional state filter
+    ReceiptState state = resolveState(query.status());
+
+    // Step 3: Fetch page from persistent repository
+    List<Receipt> rows =
+        receiptRepository.findPage(
             query.userId(),
-            query.status(),
+            state,
             cursor != null ? cursor.createdAt() : null,
             cursor != null ? cursor.id() : null,
-            limit + 1);
+            limit + LIMIT_FETCH_OFFSET);
+
+    // Step 4: Calculate next cursor if more records exist
     String nextCursor = null;
     if (rows.size() > limit) {
-      ReceiptSession tail = rows.get(limit - 1);
+      Receipt tail = rows.get(limit - CURSOR_TAIL_OFFSET);
       nextCursor = cursorCodec.encode(tail.getCreatedAt(), tail.getId());
       rows = rows.subList(0, limit);
     }
+
+    // Step 5: Map items with short-lived preview URLs and asset metadata
     OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
     List<ReceiptListItemResult> items =
         rows.stream()
-            .map(session -> resultMapper.toListItem(session, buildPreview(session, now)))
+            .map(
+                receipt -> {
+                  List<ReceiptAsset> assets =
+                      receiptAssetRepository.findByReceiptIdOrderByOrdinalAsc(receipt.getId());
+                  ReceiptAsset primaryAsset = assets.isEmpty() ? null : assets.get(0);
+                  PreviewResult preview =
+                      buildPreview(receipt.getId(), query.userId(), primaryAsset, now);
+                  UUID confirmedTxId = null;
+                  if (receipt.getState() == ReceiptState.POSTED) {
+                    confirmedTxId =
+                        receiptPostingRepository
+                            .findByReceiptId(receipt.getId())
+                            .map(ReceiptPosting::getTransactionId)
+                            .orElse(null);
+                  }
+                  String fileName = primaryAsset != null ? primaryAsset.getFileName() : null;
+                  return resultMapper.toListItem(receipt, preview, fileName, confirmedTxId);
+                })
             .toList();
-    return new ListReceiptsResult(items, nextCursor);
+
+    // Step 6: Query status counts across all categories for owner
+    java.util.Map<String, Long> statusCounts = new java.util.HashMap<>();
+    java.util.Map<ReceiptState, Long> domainCounts =
+        receiptRepository.countByStateForOwner(query.userId());
+    long totalCount = 0;
+    for (java.util.Map.Entry<ReceiptState, Long> entry : domainCounts.entrySet()) {
+      statusCounts.put(entry.getKey().name(), entry.getValue());
+      totalCount += entry.getValue();
+    }
+    statusCounts.put("ALL", totalCount);
+
+    return new ListReceiptsResult(items, nextCursor, statusCounts);
   }
 
   /** Loads an ownership-filtered receipt view from authoritative Receipt state. */
   @Transactional(readOnly = true)
   public ReceiptDetailResult getReceipt(GetReceiptQuery query) {
-    ReceiptSession session =
-        receiptSessions
-            .findOwned(query.receiptId(), query.userId())
+    // Step 1: Load owned root receipt
+    Receipt receipt =
+        receiptRepository
+            .findByIdAndOwnerId(query.receiptId(), query.userId())
             .orElseThrow(() -> new NotFoundException("Receipt not found"));
-    ReceiptProcessingJob latestJob =
-        receiptJobs.findAll(session.getId()).stream().findFirst().orElse(null);
-    ReceiptDraft draft = receiptDrafts.findByReceiptId(session.getId()).orElse(null);
+
+    // Step 2: Load primary physical asset
+    List<ReceiptAsset> assets =
+        receiptAssetRepository.findByReceiptIdOrderByOrdinalAsc(receipt.getId());
+    ReceiptAsset primaryAsset = assets.isEmpty() ? null : assets.get(0);
+
+    // Step 3: Load latest execution run
+    List<ReceiptRun> runs = receiptRunRepository.findByReceiptIdOrderByAttemptDesc(receipt.getId());
+    ReceiptRun latestRun = runs.isEmpty() ? null : runs.get(0);
+
+    // Step 4: Load draft if available
+    ReceiptDraft draft = receiptDraftRepository.findByReceiptId(receipt.getId()).orElse(null);
+
+    // Step 5: Load confirmed transaction ID if posted
+    UUID confirmedTxId =
+        receiptPostingRepository
+            .findByReceiptId(receipt.getId())
+            .map(ReceiptPosting::getTransactionId)
+            .orElse(null);
+
+    // Step 6: Build preview and assemble result
+    PreviewResult preview =
+        buildPreview(
+            receipt.getId(), query.userId(), primaryAsset, OffsetDateTime.now(ZoneOffset.UTC));
     return resultMapper.toReceiptDetail(
-        session, draft, latestJob, buildPreview(session, OffsetDateTime.now(ZoneOffset.UTC)));
+        receipt, primaryAsset, draft, latestRun, confirmedTxId, preview);
   }
 
   /** Loads the current editable draft and optimistic version for an owned receipt. */
   @Transactional(readOnly = true)
   public ReceiptDraftResult getDraft(GetDraftQuery query) {
-    ReceiptSession session =
-        receiptSessions
-            .findOwned(query.receiptId(), query.userId())
+    // Step 1: Validate receipt exists and is in reviewable or posted state
+    Receipt receipt =
+        receiptRepository
+            .findByIdAndOwnerId(query.receiptId(), query.userId())
             .orElseThrow(() -> new NotFoundException("Receipt not found"));
-    if (!STATUS_READY_FOR_REVIEW.equals(session.getReceiptStatus())
-        && !STATUS_CONFIRMED.equals(session.getReceiptStatus())) {
+    if (receipt.getState() != ReceiptState.REVIEW_READY
+        && receipt.getState() != ReceiptState.POSTED) {
       throw new ConflictException(ERROR_DRAFT_NOT_READY);
     }
+
+    // Step 2: Load draft aggregate
     ReceiptDraft draft =
-        receiptDrafts
-            .findByReceiptId(session.getId())
+        receiptDraftRepository
+            .findByReceiptId(receipt.getId())
             .orElseThrow(() -> new NotFoundException("Draft not found"));
-    return resultMapper.toDraftResult(draft);
+
+    // Step 3: Load line items
+    List<ReceiptDraftItem> items =
+        receiptDraftItemRepository.findByDraftIdOrderByOrdinalAsc(draft.getId());
+
+    // Step 4: Load grounded bounding box evidence
+    List<ReceiptEvidence> evidenceList = receiptEvidenceRepository.findByReceiptId(receipt.getId());
+    List<ReceiptPage> pages =
+        receiptPageRepository == null
+            ? List.of()
+            : receiptPageRepository.findByReceiptIdOrderByReceiptPageOrdinalAsc(receipt.getId());
+
+    // Step 5: Map draft result
+    return resultMapper.toDraftResult(receipt, draft, items, evidenceList, pages);
   }
 
   /** Issues short-lived preview access for an owned stored receipt. */
   @Transactional(readOnly = true)
   public PreviewResult getPreview(GetPreviewQuery query) {
-    ReceiptSession session =
-        receiptSessions
-            .findOwned(query.receiptId(), query.userId())
+    // Step 1: Validate owned receipt
+    Receipt receipt =
+        receiptRepository
+            .findByIdAndOwnerId(query.receiptId(), query.userId())
             .orElseThrow(() -> new NotFoundException("Receipt not found"));
-    PreviewResult preview = buildPreview(session, OffsetDateTime.now(ZoneOffset.UTC));
+
+    // Step 2: Load primary asset and build preview
+    List<ReceiptAsset> assets =
+        receiptAssetRepository.findByReceiptIdOrderByOrdinalAsc(receipt.getId());
+    ReceiptAsset primaryAsset = assets.isEmpty() ? null : assets.get(0);
+    PreviewResult preview =
+        buildPreview(
+            receipt.getId(), query.userId(), primaryAsset, OffsetDateTime.now(ZoneOffset.UTC));
     if (preview == null) {
       throw new ConflictException(ERROR_PREVIEW_ACCESS_DENIED);
     }
@@ -120,34 +216,64 @@ public class ReceiptQueryService {
   /** Returns private receipt bytes after validating the scoped preview token. */
   @Transactional(readOnly = true)
   public PreviewContentResult loadPreviewContent(UUID receiptId, String previewToken) {
+    // Step 1: Parse and validate preview claims
     PreviewClaims claims = previewTokens.parse(previewToken);
     if (!receiptId.equals(claims.receiptId())) {
       throw new IllegalArgumentException(ERROR_PREVIEW_ACCESS_DENIED);
     }
-    ReceiptSession session =
-        receiptSessions
-            .findOwned(receiptId, claims.userId())
+
+    // Step 2: Verify receipt ownership
+    Receipt receipt =
+        receiptRepository
+            .findByIdAndOwnerId(receiptId, claims.userId())
             .orElseThrow(() -> new NotFoundException("Receipt not found"));
-    if (session.getObjectKey() == null || !objectStorage.exists(session.getObjectKey())) {
+
+    // Step 3: Load primary asset and read from storage
+    List<ReceiptAsset> assets =
+        receiptAssetRepository.findByReceiptIdOrderByOrdinalAsc(receipt.getId());
+    ReceiptAsset primaryAsset = assets.isEmpty() ? null : assets.get(0);
+    if (primaryAsset == null
+        || primaryAsset.getObjectKey() == null
+        || !objectStorage.exists(primaryAsset.getObjectKey())) {
       throw new NotFoundException("Preview not found");
     }
     return new PreviewContentResult(
-        objectStorage.read(session.getObjectKey()),
-        session.getOriginalContentType(),
-        session.getOriginalFileName());
+        objectStorage.read(primaryAsset.getObjectKey()),
+        primaryAsset.getMimeType(),
+        primaryAsset.getFileName());
   }
 
-  private PreviewResult buildPreview(ReceiptSession session, OffsetDateTime now) {
-    if (session.getObjectKey() == null
-        || !isPreviewable(session.getOriginalContentType())
-        || !objectStorage.exists(session.getObjectKey())) {
+  private PreviewResult buildPreview(
+      UUID receiptId, UUID ownerId, ReceiptAsset asset, OffsetDateTime now) {
+    if (asset == null
+        || asset.getObjectKey() == null
+        || !isPreviewable(asset.getMimeType())
+        || !objectStorage.exists(asset.getObjectKey())) {
       return null;
     }
     Duration ttl = Duration.ofMinutes(configuration.previewUrlTtlMinutes());
     OffsetDateTime expiresAt = now.plus(ttl);
-    String token = previewTokens.generate(session.getUserId(), session.getId(), ttl);
-    String url = "/receipts/" + session.getId() + "/preview/content?token=" + token;
-    return new PreviewResult(url, expiresAt, session.getOriginalContentType());
+    String token = previewTokens.generate(ownerId, receiptId, ttl);
+    String url = "/receipts/" + receiptId + "/preview/content?token=" + token;
+    return new PreviewResult(url, expiresAt, asset.getMimeType());
+  }
+
+  private ReceiptState resolveState(String status) {
+    if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status.trim())) {
+      return null;
+    }
+    String normalized = status.trim().toUpperCase(Locale.ROOT);
+    if ("READY_FOR_REVIEW".equals(normalized)) {
+      return ReceiptState.REVIEW_READY;
+    }
+    if ("CONFIRMED".equals(normalized)) {
+      return ReceiptState.POSTED;
+    }
+    try {
+      return ReceiptState.valueOf(normalized);
+    } catch (IllegalArgumentException ex) {
+      return null;
+    }
   }
 
   private boolean isPreviewable(String contentType) {
@@ -161,7 +287,14 @@ public class ReceiptQueryService {
   public record ListReceiptsQuery(UUID userId, String status, String cursor, Integer limit) {}
 
   /** Contains one receipt page and an opaque cursor when more history is available. */
-  public record ListReceiptsResult(List<ReceiptListItemResult> items, String nextCursor) {}
+  public record ListReceiptsResult(
+      List<ReceiptListItemResult> items,
+      String nextCursor,
+      java.util.Map<String, Long> statusCounts) {
+    public ListReceiptsResult(List<ReceiptListItemResult> items, String nextCursor) {
+      this(items, nextCursor, java.util.Map.of());
+    }
+  }
 
   /** Compact receipt history projection. */
   public record ReceiptListItemResult(
@@ -173,7 +306,35 @@ public class ReceiptQueryService {
       String currencyPreview,
       String previewUrl,
       OffsetDateTime previewUrlExpiresAt,
-      boolean retryable) {}
+      boolean retryable,
+      LocalDate transactionDate,
+      String fileName,
+      UUID confirmedTransactionId) {
+    public ReceiptListItemResult(
+        UUID receiptId,
+        OffsetDateTime uploadedAt,
+        String receiptStatus,
+        String merchantPreview,
+        BigDecimal totalPreview,
+        String currencyPreview,
+        String previewUrl,
+        OffsetDateTime previewUrlExpiresAt,
+        boolean retryable) {
+      this(
+          receiptId,
+          uploadedAt,
+          receiptStatus,
+          merchantPreview,
+          totalPreview,
+          currencyPreview,
+          previewUrl,
+          previewUrlExpiresAt,
+          retryable,
+          null,
+          null,
+          null);
+    }
+  }
 
   /** Identifies a receipt detail query constrained by its owner. */
   public record GetReceiptQuery(UUID userId, UUID receiptId) {}
@@ -237,6 +398,33 @@ public class ReceiptQueryService {
   /** Identifies the current draft query through its owning receipt. */
   public record GetDraftQuery(UUID userId, UUID receiptId) {}
 
+  /** Grounded bounding box coordinate evidence linking an extracted field to source page. */
+  public record ReceiptEvidenceResult(
+      UUID id,
+      String fieldPath,
+      UUID pageId,
+      UUID assetId,
+      Integer pageNumber,
+      Integer receiptPageOrdinal,
+      BoundingBoxResult boundingBox,
+      String extractedText,
+      BigDecimal confidenceScore) {
+
+    /** Keeps source compatibility for callers that only have a page identifier. */
+    public ReceiptEvidenceResult(
+        UUID id,
+        String fieldPath,
+        UUID pageId,
+        BoundingBoxResult boundingBox,
+        String extractedText,
+        BigDecimal confidenceScore) {
+      this(id, fieldPath, pageId, null, null, null, boundingBox, extractedText, confidenceScore);
+    }
+  }
+
+  /** Bounding box coordinates normalized across 0-1000 coordinate space. */
+  public record BoundingBoxResult(Integer ymin, Integer xmin, Integer ymax, Integer xmax) {}
+
   /** Editable receipt fields plus the optimistic version required for the next mutation. */
   public record ReceiptDraftResult(
       UUID draftId,
@@ -247,8 +435,12 @@ public class ReceiptQueryService {
       BigDecimal subtotal,
       BigDecimal tax,
       BigDecimal total,
+      BigDecimal totalAmount,
+      UUID accountId,
       UUID categoryId,
+      String note,
       List<DraftItemResult> items,
+      List<ReceiptEvidenceResult> evidence,
       List<WarningResult> warnings,
       BigDecimal confidenceScore,
       ProcessingAuditResult audit,
@@ -262,6 +454,16 @@ public class ReceiptQueryService {
 
   /** Identifies an owned receipt for which preview access should be issued. */
   public record GetPreviewQuery(UUID userId, UUID receiptId) {}
+
+  /** Returns the active OCR processing mode. */
+  public String processingMode() {
+    return configuration.processingMode();
+  }
+
+  /** Returns the active OCR profile. */
+  public String profile() {
+    return configuration.profile();
+  }
 
   /** Private preview payload returned after scoped token validation. */
   public record PreviewContentResult(byte[] bytes, String contentType, String fileName) {}

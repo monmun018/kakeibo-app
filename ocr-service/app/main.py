@@ -2,6 +2,7 @@ import asyncio
 import base64
 import io
 import os
+import re
 import sys
 import tempfile
 import time
@@ -11,15 +12,30 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
-from typing import Any
+from typing import Any, Union
 
 from fastapi import FastAPI, HTTPException, Request
 from mangum import Mangum
 from pydantic import BaseModel, Field
 from PIL import Image, ImageOps
 
+try:
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:
+    pass
+
 from app.ocr_engine import configure_runtime_environment, create_ocr_engine, env_bool, validate_runtime_model_dirs
+from app.ocr_normalization import (
+    cluster_lines_by_y,
+    cluster_lines_with_details,
+    normalize_ocr_output,
+    normalize_prediction_entries,
+)
+from app.pipeline import DocumentPipeline
 from app.s3_payload import download_s3_payload
+from app.schemas import BoundingBoxSchema, ProcessRequest, ProcessResponse, ProcessResponseV2
+
 
 
 configure_runtime_environment()
@@ -39,10 +55,21 @@ class ImageOcrRequest(BaseModel):
     key: str | None = Field(default=None, min_length=1)
 
 
+class ImageOcrEvidence(BaseModel):
+    """Field grounding returned by the legacy image endpoint."""
+
+    fieldPath: str
+    pageNumber: int = 1
+    boundingBox: BoundingBoxSchema
+    extractedText: str | None = None
+    confidenceScore: float | None = None
+
+
 class ImageOcrResponse(BaseModel):
     text: str
     confidenceScore: float
     warnings: list[OcrWarning] = Field(default_factory=list)
+    evidence: list[ImageOcrEvidence] = Field(default_factory=list)
 
 
 _startup_error: str | None = None
@@ -90,15 +117,64 @@ def warmup_ocr_engine() -> None:
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+def health() -> dict[str, Any]:
     if _startup_error:
         raise HTTPException(status_code=503, detail=f"OCR engine warmup failed: {_startup_error}")
+    pipeline = get_document_pipeline()
+    jp_ready = bool(pipeline._jp_extractor and pipeline._jp_extractor.is_ready)
+    jp_version = pipeline._jp_extractor.artifact.artifact_version if pipeline._jp_extractor else "none"
+    if os.getenv("RECEIPT_OCR_PROCESSING_MODE", "legacy").strip().lower() == "jp-local" and not jp_ready:
+        raise HTTPException(status_code=503, detail="JP KIE model is not ready")
     return {
         "status": "UP",
         "engine": "READY",
         "maxConcurrentRequests": str(get_max_concurrent_requests()),
         "threadPoolWorkers": str(get_threadpool_workers()),
+        "jpKieModel": "READY" if jp_ready else "UNAVAILABLE",
+        "jpKieModelVersion": jp_version,
     }
+
+
+_pipeline: DocumentPipeline | None = None
+
+
+def get_document_pipeline() -> DocumentPipeline:
+    global _pipeline
+    if _pipeline is None:
+        engine = None
+        try:
+            engine = get_ocr_engine()
+        except Exception:
+            engine = None
+        _pipeline = DocumentPipeline(ocr_engine=engine)
+    return _pipeline
+
+
+@app.post("/process", response_model=Union[ProcessResponseV2, ProcessResponse])
+async def process_document(request: ProcessRequest) -> Union[ProcessResponseV2, ProcessResponse]:
+    semaphore = get_request_semaphore()
+    queue_timeout_seconds = get_queue_timeout_seconds()
+    try:
+        await asyncio.wait_for(semaphore.acquire(), timeout=queue_timeout_seconds)
+    except TimeoutError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                "OCR service is busy. Request timed out waiting for capacity "
+                f"after {queue_timeout_seconds:.1f}s."
+            ),
+        ) from exc
+    try:
+        pipeline = get_document_pipeline()
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            get_inference_pool(),
+            pipeline.process,
+            request,
+        )
+    finally:
+        semaphore.release()
+
 
 
 @app.post("/ocr/image", response_model=ImageOcrResponse)
@@ -215,120 +291,7 @@ def run_ocr(image_path: str) -> Any:
         return engine.ocr(image_path)
 
 
-def normalize_ocr_output(raw_result: Any) -> tuple[list[str], list[float]]:
-    prediction_entries = normalize_prediction_entries(raw_result)
-    if prediction_entries:
-        prediction_entries.sort(key=lambda item: (item["y"], item["x"]))
-        return (
-            [item["text"] for item in prediction_entries],
-            [item["score"] for item in prediction_entries if item["score"] is not None],
-        )
 
-    text_lines: list[str] = []
-    confidence_values: list[float] = []
-
-    def append_text(text: Any, score: Any) -> None:
-        if not isinstance(text, str):
-            return
-        normalized = text.strip()
-        if not normalized:
-            return
-        text_lines.append(normalized)
-        if isinstance(score, (float, int)):
-            confidence_values.append(float(score))
-
-    def walk(node: Any) -> None:
-        if node is None:
-            return
-        if hasattr(node, "rec_texts"):
-            texts = getattr(node, "rec_texts", []) or []
-            scores = getattr(node, "rec_scores", []) or []
-            for index, text in enumerate(texts):
-                score = scores[index] if index < len(scores) else None
-                append_text(text, score)
-            return
-        if isinstance(node, dict):
-            if isinstance(node.get("rec_texts"), list):
-                texts = node.get("rec_texts") or []
-                scores = node.get("rec_scores") or []
-                for index, text in enumerate(texts):
-                    score = scores[index] if index < len(scores) else None
-                    append_text(text, score)
-                return
-            for value in node.values():
-                walk(value)
-            return
-        if isinstance(node, (list, tuple)):
-            if len(node) == 2 and isinstance(node[1], (list, tuple)) and len(node[1]) >= 1:
-                text = node[1][0]
-                score = node[1][1] if len(node[1]) > 1 else None
-                append_text(text, score)
-                return
-            for value in node:
-                walk(value)
-
-    walk(raw_result)
-    return text_lines, confidence_values
-
-
-def normalize_prediction_entries(raw_result: Any) -> list[dict[str, Any]]:
-    if not isinstance(raw_result, list):
-        return []
-
-    entries: list[dict[str, Any]] = []
-    for prediction in raw_result:
-        if not isinstance(prediction, dict):
-            continue
-
-        texts = prediction.get("rec_texts")
-        scores = prediction.get("rec_scores")
-        boxes = prediction.get("rec_boxes")
-        if boxes is None:
-            boxes = prediction.get("dt_polys")
-        if not isinstance(texts, list):
-            continue
-
-        for index, text in enumerate(texts):
-            if not isinstance(text, str):
-                continue
-            normalized = text.strip()
-            if not normalized:
-                continue
-
-            score = None
-            if isinstance(scores, list) and index < len(scores):
-                try:
-                    score = float(scores[index])
-                except (TypeError, ValueError):
-                    score = None
-
-            x = float(index)
-            y = float(index)
-            if hasattr(boxes, "__len__") and index < len(boxes):
-                box = boxes[index]
-                try:
-                    points = box.tolist() if hasattr(box, "tolist") else box
-                    if isinstance(points, list) and points:
-                        if isinstance(points[0], list):
-                            xs = [float(point[0]) for point in points if len(point) >= 2]
-                            ys = [float(point[1]) for point in points if len(point) >= 2]
-                            if xs and ys:
-                                x = min(xs)
-                                y = min(ys)
-                        elif len(points) >= 4:
-                            x = float(points[0])
-                            y = float(points[1])
-                except Exception:
-                    pass
-
-            entries.append({
-                "text": normalized,
-                "score": score,
-                "x": x,
-                "y": y,
-            })
-
-    return entries
 
 
 def env_int(name: str, default: int, minimum: int = 1) -> int:
@@ -441,7 +404,10 @@ def process_ocr_request(
 
     try:
         normalize_started_at = time.perf_counter()
-        text_lines, confidence_values = normalize_ocr_output(raw_result)
+        entries = normalize_prediction_entries(raw_result)
+        text_lines, confidence_values, line_details = cluster_lines_with_details(entries)
+        if not text_lines:
+            text_lines, confidence_values = normalize_ocr_output(raw_result)
         normalize_elapsed_ms = (time.perf_counter() - normalize_started_at) * 1000
         warnings: list[OcrWarning] = []
         if not text_lines:
@@ -451,6 +417,7 @@ def process_ocr_request(
             ))
 
         confidence = sum(confidence_values) / len(confidence_values) if confidence_values else 0.0
+        evidence = build_image_evidence(line_details, processed_bytes)
         total_elapsed_ms = (time.perf_counter() - request_started_at) * 1000
         print(
             f"OCR request finished fileName={file_name} "
@@ -463,6 +430,7 @@ def process_ocr_request(
             text="\n".join(text_lines).strip(),
             confidenceScore=round(confidence, 4),
             warnings=warnings,
+            evidence=evidence,
         )
     except HTTPException:
         raise
@@ -474,6 +442,64 @@ def process_ocr_request(
         )
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Failed to normalize OCR output: {exc}") from exc
+
+
+def build_image_evidence(line_details: list[dict[str, Any]], image_bytes: bytes) -> list[ImageOcrEvidence]:
+    """Maps recognized fields to detector boxes, omitting grounding when source geometry is absent."""
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as image:
+            width, height = image.size
+    except Exception:
+        width, height = 1000, 1000
+
+    date_pattern = re.compile(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})")
+    amount_pattern = re.compile(r"(?:[¥$₫]\s*|\b)(\d{1,3}(?:[,\s]\d{3})*(?:\.\d{2})?|\d+)")
+    evidence: list[ImageOcrEvidence] = []
+    merchant_seen = False
+    date_seen = False
+    total_seen = False
+
+    for index, detail in enumerate(line_details):
+        source_box = detail.get("source_box")
+        text = str(detail.get("text", "")).strip()
+        if not source_box or not text:
+            continue
+        ymin, xmin, ymax, xmax = [float(value) for value in source_box]
+        box = BoundingBoxSchema(
+            ymin=max(0, min(1000, int(ymin / height * 1000))) if height else 0,
+            xmin=max(0, min(1000, int(xmin / width * 1000))) if width else 0,
+            ymax=max(0, min(1000, int(ymax / height * 1000))) if height else 1000,
+            xmax=max(0, min(1000, int(xmax / width * 1000))) if width else 1000,
+        )
+        score = detail.get("score")
+        if not merchant_seen and index < 3 and len(text) > 2:
+            evidence.append(ImageOcrEvidence(
+                fieldPath="merchantName",
+                pageNumber=int(detail.get("page_number", 1)),
+                boundingBox=box,
+                extractedText=text,
+                confidenceScore=score,
+            ))
+            merchant_seen = True
+        if not date_seen and date_pattern.search(text):
+            evidence.append(ImageOcrEvidence(
+                fieldPath="transactionDate",
+                pageNumber=int(detail.get("page_number", 1)),
+                boundingBox=box,
+                extractedText=text,
+                confidenceScore=score,
+            ))
+            date_seen = True
+        if not total_seen and any(keyword in text for keyword in ("合計", "Total", "TOTAL", "Tổng", "AMOUNT", "小計")) and amount_pattern.search(text):
+            evidence.append(ImageOcrEvidence(
+                fieldPath="totalAmount",
+                pageNumber=int(detail.get("page_number", 1)),
+                boundingBox=box,
+                extractedText=text,
+                confidenceScore=score,
+            ))
+            total_seen = True
+    return evidence
 
 
 warmup_ocr_engine()

@@ -22,6 +22,17 @@
   --color-text-muted: #66706a;
   --color-text-inverse: #ffffff;
 
+  /* Semantic UI Aliases for components */
+  --color-primary: var(--color-primary-700);
+  --color-primary-hover: var(--color-primary-800);
+  --color-primary-contrast: var(--color-text-inverse);
+  --color-surface: var(--color-surface-default);
+  --color-surface-hover: var(--color-surface-muted);
+  --color-surface-subtle: var(--color-surface-soft);
+  --color-border-hover: var(--color-border-strong);
+  --color-text-primary: var(--color-text-strong);
+  --color-text-secondary: var(--color-text-base);
+
   --color-primary-950: #0f4d3f;
   --color-primary-900: #12614f;
   --color-primary-800: #17755f;

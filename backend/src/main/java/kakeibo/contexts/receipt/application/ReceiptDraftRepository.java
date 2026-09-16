@@ -8,6 +8,8 @@ import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 
 /** Persists editable Receipt drafts. */
 public interface ReceiptDraftRepository {
+  Optional<ReceiptDraft> findById(UUID id);
+
   /** Persists a draft while preserving its optimistic version contract. */
   ReceiptDraft save(ReceiptDraft draft);
 
@@ -19,6 +21,9 @@ public interface ReceiptDraftRepository {
 
   /** Finds the draft belonging to a receipt, if processing has produced one. */
   Optional<ReceiptDraft> findByReceiptId(UUID receiptId);
+
+  /** Locks a draft by receipt id for serialized updates. */
+  Optional<ReceiptDraft> findByReceiptIdForUpdate(UUID receiptId);
 
   /** Locks an owned draft for a serialized confirmation or update flow. */
   Optional<ReceiptDraft> findForUpdate(UUID draftId, UUID userId);

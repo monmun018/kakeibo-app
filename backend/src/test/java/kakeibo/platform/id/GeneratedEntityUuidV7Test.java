@@ -16,7 +16,6 @@ import kakeibo.contexts.ledger.transaction.infrastructure.persistence.Transactio
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionSourceMetadataEntity;
 import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptConfirmRequestEntity;
 import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftCorrectionEntity;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftEntity;
 import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptProcessingJobEntity;
 import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSessionEntity;
 import kakeibo.contexts.reporting.infrastructure.persistence.MonthlyCategorySnapshotEntity;
@@ -38,7 +37,6 @@ class GeneratedEntityUuidV7Test {
             PasswordResetTokenEntity.class,
             ReceiptConfirmRequestEntity.class,
             ReceiptDraftCorrectionEntity.class,
-            ReceiptDraftEntity.class,
             ReceiptProcessingJobEntity.class,
             ReceiptSessionEntity.class,
             RefreshTokenEntity.class,

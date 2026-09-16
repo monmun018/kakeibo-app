@@ -74,7 +74,7 @@ class ReceiptRepositoryAdaptersTest {
   @Test
   void draftCorrectionRepositoryPersistsOnlyCorrectionHistory() {
     ReceiptDraftCorrectionRepository corrections = mock(ReceiptDraftCorrectionRepository.class);
-    ReceiptDraftRepository drafts = mock(ReceiptDraftRepository.class);
+    ReceiptDraftJpaRepository drafts = mock(ReceiptDraftJpaRepository.class);
     ReceiptSessionRepository sessions = mock(ReceiptSessionRepository.class);
     ReceiptPersistenceMapper mapper = new ReceiptPersistenceMapper();
     UUID correctionId = UUID.fromString("53000000-0000-0000-0000-000000000001");

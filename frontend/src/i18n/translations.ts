@@ -557,6 +557,17 @@ export const translations: Record<Locale, Record<string, any>> = {
           retryReceipt: "Failed to retry receipt.",
         },
       },
+      capabilities: {
+        jpOnlyBanner: "Supported: Japanese receipts (jp-receipt-v1). Vietnamese / English receipts not yet supported.",
+        dismissBanner: "Dismiss",
+      },
+      warnings: {
+        UNSUPPORTED_LOCALE: "This receipt is not in a supported format (Japanese only). Please enter the details manually.",
+        NEEDS_REVIEW: "Low confidence extraction — please verify all fields before confirming.",
+        MULTI_PAGE_UNSUPPORTED: "Multi-page receipts are not supported (page 1 only was processed).",
+        currencyDefaulted: "Currency set to JPY by default — confirm if correct",
+        reviewNotice: "Review notes:",
+      },
       status: {
         processingStage: {
           QUEUED: "Queued",
@@ -1988,6 +1999,17 @@ export const translations: Record<Locale, Record<string, any>> = {
           retryReceipt: "レシートの再試行に失敗しました。",
         },
       },
+      capabilities: {
+        jpOnlyBanner: "対応: 日本語レシート（jp-receipt-v1）。ベトナム語 / 英語レシートは未対応です。",
+        dismissBanner: "閉じる",
+      },
+      warnings: {
+        UNSUPPORTED_LOCALE: "未対応のレシート形式です（日本語のみ対応）。手動で入力してください。",
+        NEEDS_REVIEW: "信頼度が低い抽出です — 確定前にすべての項目を確認してください。",
+        MULTI_PAGE_UNSUPPORTED: "複数ページのレシートには対応していません（1ページ目のみ処理されました）。",
+        currencyDefaulted: "通貨はデフォルトでJPYに設定されています — 正しいか確認してください",
+        reviewNotice: "確認事項:",
+      },
       status: {
         processingStage: {
           QUEUED: "キュー待ち",
@@ -3403,6 +3425,17 @@ export const translations: Record<Locale, Record<string, any>> = {
           confirmDraft: "Không xác nhận được bản nháp.",
           retryReceipt: "Không thử lại được hóa đơn.",
         },
+      },
+      capabilities: {
+        jpOnlyBanner: "Hỗ trợ: Hóa đơn tiếng Nhật (jp-receipt-v1). Hóa đơn VN/EN chưa được hỗ trợ.",
+        dismissBanner: "Đóng",
+      },
+      warnings: {
+        UNSUPPORTED_LOCALE: "Hóa đơn không thuộc định dạng được hỗ trợ (chỉ hỗ trợ tiếng Nhật). Vui lòng nhập thông tin thủ công.",
+        NEEDS_REVIEW: "Trích xuất độ tin cậy thấp — vui lòng kiểm tra lại tất cả các trường trước khi xác nhận.",
+        MULTI_PAGE_UNSUPPORTED: "Hóa đơn nhiều trang chưa được hỗ trợ (chỉ xử lý trang 1).",
+        currencyDefaulted: "Tiền tệ được đặt mặc định là JPY — vui lòng xác nhận lại nếu cần",
+        reviewNotice: "Lưu ý kiểm tra:",
       },
       status: {
         processingStage: {

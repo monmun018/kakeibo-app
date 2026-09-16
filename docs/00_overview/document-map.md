@@ -34,6 +34,7 @@
 - [Dashboard actionable overview](../20_engineering/frontend/dashboard-actionable-overview-spec.md)
 - [API import giao dịch](../20_engineering/api/transaction-import-api.md)
 - [API và xử lý Receipt OCR](../20_engineering/api/receipt-ocr-api-and-processing.md)
+- [Receipt OCR End-to-End Redesign](../20_engineering/backend/receipt-ocr-end-to-end-redesign.md)
 
 ### Vận hành và tiêu chuẩn
 

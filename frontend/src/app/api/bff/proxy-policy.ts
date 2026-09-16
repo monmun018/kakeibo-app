@@ -39,7 +39,8 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
     return normalizedMethod === "POST";
 
   if (exact(path, "transactions")) return normalizedMethod === "GET" || normalizedMethod === "POST";
-  if (path[0] === "transactions" && path.length === 2 && isId(path[1])) return normalizedMethod === "PATCH";
+  if (path[0] === "transactions" && path.length === 2 && isId(path[1]))
+    return normalizedMethod === "GET" || normalizedMethod === "PATCH";
   if (path[0] === "transactions" && path.length === 3 && isId(path[1]) && path[2] === "delete")
     return normalizedMethod === "POST";
   if (
@@ -66,12 +67,15 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
   if (exact(path, "users", "me", "password")) return normalizedMethod === "POST";
 
   if (exact(path, "receipts")) return normalizedMethod === "GET";
+  if (exact(path, "receipts", "capabilities")) return normalizedMethod === "GET";
+  if (exact(path, "receipts", "upload-manifest")) return normalizedMethod === "POST";
   if (exact(path, "receipts", "uploads", "register")) return normalizedMethod === "POST";
   if (path[0] === "receipts" && path.length === 2 && isId(path[1])) return normalizedMethod === "GET";
-  if (path[0] === "receipts" && path.length === 3 && isId(path[1]) && ["binary", "retry"].includes(path[2]))
-    return normalizedMethod === "POST";
-  if (path[0] === "receipts" && path.length === 3 && isId(path[1]) && ["draft", "preview"].includes(path[2]))
-    return normalizedMethod === "GET";
+  if (path[0] === "receipts" && path.length === 3 && isId(path[1])) {
+    if (path[2] === "draft") return normalizedMethod === "GET" || normalizedMethod === "PATCH";
+    if (["binary", "retry", "confirm", "cancel"].includes(path[2])) return normalizedMethod === "POST";
+    if (path[2] === "preview") return normalizedMethod === "GET";
+  }
   if (
     path[0] === "receipts" &&
     path.length === 4 &&
@@ -80,6 +84,15 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
     path[3] === "content"
   )
     return normalizedMethod === "GET";
+  if (
+    path[0] === "receipts" &&
+    path.length === 5 &&
+    isId(path[1]) &&
+    path[2] === "assets" &&
+    isId(path[3]) &&
+    (path[4] === "complete" || path[4] === "binary")
+  )
+    return normalizedMethod === "POST";
 
   if (path[0] === "drafts" && path.length === 2 && isId(path[1])) return normalizedMethod === "PATCH";
   if (path[0] === "drafts" && path.length === 3 && isId(path[1]) && path[2] === "confirm")
@@ -240,7 +253,11 @@ export function mutationContentType(path: readonly string[]): MutationContentTyp
   if (exact(path, "banks", "mufg", "imports", "preview")) return "multipart";
   if (exact(path, "import", "csv", "upload")) return "multipart";
   if (exact(path, "restore", "upload")) return "multipart";
-  if (path[0] === "receipts" && path.length === 3 && isId(path[1]) && path[2] === "binary")
+  if (
+    path[0] === "receipts" &&
+    ((path.length === 3 && isId(path[1]) && path[2] === "binary") ||
+      (path.length === 5 && isId(path[1]) && path[2] === "assets" && isId(path[3]) && path[4] === "binary"))
+  )
     return "multipart";
   return "json";
 }

@@ -8,23 +8,32 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Holds OCR-derived fields that a user may review and edit before ledger confirmation. */
+/** Editable review draft of extracted receipt fields before confirmation into canonical ledger. */
 @Getter
 @Setter
 @NoArgsConstructor
 public class ReceiptDraft {
+
   private UUID id;
   private UUID receiptId;
-  private ReceiptSession receipt;
-  private LocalDate purchasedAt;
+  private UUID extractionId;
+  private Long version;
   private String merchantName;
+  private LocalDate transactionDate;
   private String currency;
+  private BigDecimal totalAmount;
+  private UUID accountId;
+  private UUID categoryId;
+  private String note;
+  private String validationWarnings = "[]";
+  private String status = "ACTIVE";
+  private OffsetDateTime createdAt;
+  private OffsetDateTime updatedAt;
+
+  // Transient compatibility fields
+  private ReceiptSession receipt;
   private BigDecimal subtotal;
   private BigDecimal tax;
-  private BigDecimal total;
-  private UUID categoryId;
-  private String warningsJson;
-  private String itemsJson;
   private BigDecimal confidenceScore;
   private String ocrProvider;
   private String ocrEngine;
@@ -33,14 +42,65 @@ public class ReceiptDraft {
   private String parserPromptVersion;
   private String rawOcrTextRef;
   private String rawAiOutputRef;
-  private String draftStatus;
-  private Long version;
-  private OffsetDateTime createdAt;
-  private OffsetDateTime updatedAt;
+  private String itemsJson = "[]";
 
-  /** Keeps the scalar persistence identity synchronized when associating the owning receipt. */
+  public ReceiptDraft(
+      UUID id,
+      UUID receiptId,
+      Long version,
+      String merchantName,
+      LocalDate transactionDate,
+      String currency,
+      BigDecimal totalAmount) {
+    this.id = id;
+    this.receiptId = receiptId;
+    this.version = version;
+    this.merchantName = merchantName;
+    this.transactionDate = transactionDate;
+    this.currency = currency;
+    this.totalAmount = totalAmount;
+    this.status = "ACTIVE";
+    this.validationWarnings = "[]";
+    this.createdAt = OffsetDateTime.now();
+    this.updatedAt = OffsetDateTime.now();
+  }
+
+  public LocalDate getPurchasedAt() {
+    return transactionDate;
+  }
+
+  public void setPurchasedAt(LocalDate purchasedAt) {
+    this.transactionDate = purchasedAt;
+  }
+
+  public BigDecimal getTotal() {
+    return totalAmount;
+  }
+
+  public void setTotal(BigDecimal total) {
+    this.totalAmount = total;
+  }
+
+  public String getDraftStatus() {
+    return status;
+  }
+
+  public void setDraftStatus(String draftStatus) {
+    this.status = draftStatus;
+  }
+
+  public String getWarningsJson() {
+    return validationWarnings;
+  }
+
+  public void setWarningsJson(String warningsJson) {
+    this.validationWarnings = warningsJson != null ? warningsJson : "[]";
+  }
+
   public void setReceipt(ReceiptSession receipt) {
     this.receipt = receipt;
-    this.receiptId = receipt == null ? null : receipt.getId();
+    if (receipt != null && receipt.getId() != null) {
+      this.receiptId = receipt.getId();
+    }
   }
 }

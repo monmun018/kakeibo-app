@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { I18nProvider } from "../components/i18n-provider";
 import { NotificationProvider } from "../components/notification-provider";
+import { ReceiptRealtimeProvider } from "../providers/ReceiptRealtimeProvider";
 import { QueryProvider } from "../components/query-provider";
 import { ThemeProvider } from "../components/theme-provider";
 
@@ -59,7 +60,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <ThemeProvider>
           <QueryProvider>
             <I18nProvider>
-              <NotificationProvider>{children}</NotificationProvider>
+              <NotificationProvider>
+                <ReceiptRealtimeProvider>{children}</ReceiptRealtimeProvider>
+              </NotificationProvider>
             </I18nProvider>
           </QueryProvider>
         </ThemeProvider>

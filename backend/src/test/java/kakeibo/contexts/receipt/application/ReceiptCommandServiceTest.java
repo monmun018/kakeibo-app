@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory;
@@ -34,6 +35,7 @@ import kakeibo.contexts.receipt.application.ReceiptCommandService.ReceiptConfirm
 import kakeibo.contexts.receipt.application.ReceiptCommandService.RegisterUploadCommand;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.RetryReceiptCommand;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftCommand;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftPatchCommand;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.UploadBinaryCommand;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDraftResult;
 import kakeibo.contexts.receipt.application.port.ReceiptConfigurationPort;
@@ -44,10 +46,15 @@ import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ObservationH
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ScopeHandle;
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.TimerHandle;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
+import kakeibo.contexts.receipt.domain.model.Receipt;
+import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
+import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
 import kakeibo.contexts.receipt.domain.model.ReceiptConfirmRequest;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -78,8 +85,62 @@ class ReceiptCommandServiceTest {
   @Mock private ReceiptResultMapper resultMapper;
   @Mock private ReceiptAuditTrail auditTrail;
   @Mock private ReceiptJsonCodec jsonCodec;
+  @Mock private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+  @Mock private ReceiptUserEventCursorService cursorService;
+
+  @Mock
+  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository
+      receiptEventRepo;
+
+  @Mock private ReceiptRepository receiptRepo;
+
+  @Mock
+  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository
+      redesignedDraftRepo;
+
+  @Mock
+  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftItemJpaRepository
+      draftItemRepo;
+
+  @Mock
+  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftRevisionJpaRepository
+      draftRevisionRepo;
+
+  @Mock
+  private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEvidenceJpaRepository
+      evidenceRepo;
+
+  @Mock private ReceiptAssetRepository assetRepo;
+
+  @Mock private ReceiptRunLeaseManager leaseManager;
+
+  @Mock private jakarta.persistence.EntityManager entityManager;
 
   @InjectMocks private ReceiptCommandService commands;
+
+  @org.junit.jupiter.api.BeforeEach
+  void setUpMocks() {
+    org.mockito.Mockito.lenient()
+        .when(
+            jdbcTemplate.queryForList(
+                org.mockito.ArgumentMatchers.contains("receipt_commands"),
+                any(UUID.class),
+                any(String.class)))
+        .thenReturn(List.of());
+    org.mockito.Mockito.lenient()
+        .when(
+            jdbcTemplate.update(
+                org.mockito.ArgumentMatchers.contains("receipt_commands"), any(), any(), any()))
+        .thenReturn(1);
+    org.mockito.Mockito.lenient()
+        .when(
+            jdbcTemplate.update(
+                org.mockito.ArgumentMatchers.contains("UPDATE receipt_commands"),
+                any(),
+                any(),
+                any()))
+        .thenReturn(1);
+  }
 
   @Test
   void registersValidatedUploadIntent() {
@@ -308,6 +369,281 @@ class ReceiptCommandServiceTest {
     verify(receiptSessions).save(session);
     verify(receiptDrafts).save(draft);
     verify(monthlyReports).rebuildMonth(USER_ID, LocalDate.of(2026, 8, 9));
+  }
+
+  @Test
+  void retriesRedesignedReceiptSuccessfully() {
+    Receipt receipt = new Receipt();
+    receipt.setId(RECEIPT_ID);
+    receipt.setOwnerId(USER_ID);
+    receipt.setState(ReceiptState.FAILED);
+
+    when(receiptRepo.findById(RECEIPT_ID)).thenReturn(Optional.of(receipt));
+
+    ReceiptRun retryRun = new ReceiptRun();
+    retryRun.setId(UUID.randomUUID());
+    retryRun.setReceiptId(RECEIPT_ID);
+    retryRun.setAttempt(2);
+    retryRun.setState(kakeibo.contexts.receipt.domain.model.ReceiptRunState.QUEUED);
+
+    when(leaseManager.supersedeWithRetryAttempt(RECEIPT_ID)).thenReturn(retryRun);
+
+    ReceiptAsset asset = new ReceiptAsset();
+    asset.setReceiptId(RECEIPT_ID);
+    asset.setOrdinal(1);
+    asset.setObjectKey("receipts/key.jpg");
+    when(assetRepo.findByReceiptIdOrderByOrdinalAsc(RECEIPT_ID)).thenReturn(List.of(asset));
+
+    ReceiptCommandService.RetryReceiptResult result =
+        commands.retryReceipt(new ReceiptCommandService.RetryReceiptCommand(USER_ID, RECEIPT_ID));
+
+    org.assertj.core.api.Assertions.assertThat(result.receiptId()).isEqualTo(RECEIPT_ID);
+    org.assertj.core.api.Assertions.assertThat(result.receiptStatus()).isEqualTo(STATUS_PROCESSING);
+    org.assertj.core.api.Assertions.assertThat(result.attemptNo()).isEqualTo(2);
+    verify(eventOutbox).appendJobQueued(any());
+  }
+
+  @Test
+  void patchDraftRejectsWhenReceiptIsPosted() {
+    UUID draftId = UUID.randomUUID();
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+        .thenReturn(
+            List.of(
+                Map.of(
+                    "id",
+                    RECEIPT_ID,
+                    "owner_id",
+                    USER_ID,
+                    "state",
+                    "POSTED",
+                    "version",
+                    1L,
+                    "draft_id",
+                    draftId,
+                    "draft_version",
+                    1L)));
+
+    UpdateDraftPatchCommand patch =
+        new UpdateDraftPatchCommand(
+            java.util.Set.of("merchantName"),
+            "New Store",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+
+    assertThatThrownBy(() -> commands.patchDraft(RECEIPT_ID, USER_ID, 1L, patch, "idem-key-1"))
+        .isInstanceOf(ReceiptCommandService.ReceiptConflictException.class)
+        .hasMessageContaining("Cannot patch draft for receipt in state: POSTED");
+  }
+
+  @Test
+  void patchDraftRejectsWhenReceiptIsCancelled() {
+    UUID draftId = UUID.randomUUID();
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+        .thenReturn(
+            List.of(
+                Map.of(
+                    "id",
+                    RECEIPT_ID,
+                    "owner_id",
+                    USER_ID,
+                    "state",
+                    "CANCELLED",
+                    "version",
+                    1L,
+                    "draft_id",
+                    draftId,
+                    "draft_version",
+                    1L)));
+
+    UpdateDraftPatchCommand patch =
+        new UpdateDraftPatchCommand(
+            java.util.Set.of("merchantName"),
+            "New Store",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+
+    assertThatThrownBy(() -> commands.patchDraft(RECEIPT_ID, USER_ID, 1L, patch, "idem-key-2"))
+        .isInstanceOf(ReceiptCommandService.ReceiptConflictException.class)
+        .hasMessageContaining("Cannot patch draft for receipt in state: CANCELLED");
+  }
+
+  @Test
+  void patchDraftReplaysStoredSnapshotWhenKeyReused() {
+    UpdateDraftPatchCommand patch =
+        new UpdateDraftPatchCommand(
+            "Lawson",
+            LocalDate.of(2026, 9, 11),
+            "JPY",
+            new BigDecimal("1343.00"),
+            null,
+            null,
+            null,
+            null);
+
+    when(jsonCodec.write(patch)).thenReturn("{\"merchantName\":\"Lawson\"}");
+
+    String requestHash;
+    try {
+      java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+      String input =
+          String.format("PATCH_DRAFT|%s|%d|%s", RECEIPT_ID, 1L, "{\"merchantName\":\"Lawson\"}");
+      byte[] hashBytes = digest.digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      requestHash = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(hashBytes);
+    } catch (Exception e) {
+      throw new RuntimeException(e);
+    }
+
+    Map<String, Object> snapshotMap = new java.util.LinkedHashMap<>();
+    snapshotMap.put("receiptId", RECEIPT_ID.toString());
+    snapshotMap.put("draftId", DRAFT_ID.toString());
+    snapshotMap.put("version", 2L);
+    snapshotMap.put("merchantName", "Lawson Old Snapshot");
+    snapshotMap.put("currency", "JPY");
+    snapshotMap.put("totalAmount", "1343.00");
+    snapshotMap.put("transactionDate", "2026-09-11");
+
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("receipt_commands"),
+            eq(USER_ID),
+            eq("idem-key-replay-1")))
+        .thenReturn(
+            List.of(
+                Map.of(
+                    "status",
+                    "SUCCEEDED",
+                    "command_type",
+                    "PATCH_DRAFT",
+                    "request_hash",
+                    requestHash,
+                    "stored_response",
+                    "{\"json\":\"stored\"}")));
+
+    when(jsonCodec.read(
+            eq("{\"json\":\"stored\"}"),
+            any(tools.jackson.core.type.TypeReference.class),
+            eq(null)))
+        .thenReturn(snapshotMap);
+
+    ReceiptDraft result = commands.patchDraft(RECEIPT_ID, USER_ID, 1L, patch, "idem-key-replay-1");
+
+    assertThat(result.getVersion()).isEqualTo(2L);
+    assertThat(result.getMerchantName()).isEqualTo("Lawson Old Snapshot");
+    assertThat(result.getTotalAmount()).isEqualTo(new BigDecimal("1343.00"));
+    verify(redesignedDraftRepo, never()).findByReceiptId(any());
+  }
+
+  @Test
+  void confirmReceiptRejectsWhenCurrencyIsMissing() {
+    UUID accountId = UUID.randomUUID();
+    UUID categoryId = UUID.randomUUID();
+    UUID draftId = UUID.randomUUID();
+
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("receipt_commands"),
+            eq(USER_ID),
+            eq("idem-key-currency-null")))
+        .thenReturn(List.of());
+
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+        .thenReturn(
+            List.of(
+                Map.of(
+                    "id",
+                    RECEIPT_ID,
+                    "owner_id",
+                    USER_ID,
+                    "state",
+                    "REVIEW_READY",
+                    "version",
+                    1L,
+                    "draft_id",
+                    draftId,
+                    "draft_version",
+                    1L)));
+
+    ReceiptConfirmCommand command =
+        new ReceiptConfirmCommand(
+            "Lawson",
+            LocalDate.now(),
+            null,
+            new BigDecimal("1000.00"),
+            accountId,
+            categoryId,
+            "Snacks");
+
+    assertThatThrownBy(
+            () ->
+                commands.confirmReceipt(RECEIPT_ID, USER_ID, 1L, command, "idem-key-currency-null"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Currency is required");
+  }
+
+  @Test
+  void confirmReceiptRejectsWhenAccountCurrencyMismatchesSnapshot() {
+    UUID accountId = UUID.randomUUID();
+    UUID categoryId = UUID.randomUUID();
+    UUID draftId = UUID.randomUUID();
+
+    // Fast-path idempotency check returns empty
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("receipt_commands"),
+            eq(USER_ID),
+            eq("idem-key-3")))
+        .thenReturn(List.of());
+
+    // Row lock returns REVIEW_READY receipt and draft
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+        .thenReturn(
+            List.of(
+                Map.of(
+                    "id",
+                    RECEIPT_ID,
+                    "owner_id",
+                    USER_ID,
+                    "state",
+                    "REVIEW_READY",
+                    "version",
+                    1L,
+                    "draft_id",
+                    draftId,
+                    "draft_version",
+                    1L)));
+
+    // Account check returns currency "USD"
+    when(jdbcTemplate.queryForList(
+            org.mockito.ArgumentMatchers.contains("SELECT currency FROM accounts"),
+            eq(accountId),
+            eq(USER_ID)))
+        .thenReturn(List.of(Map.of("currency", "USD")));
+
+    ReceiptConfirmCommand command =
+        new ReceiptConfirmCommand(
+            "Lawson",
+            LocalDate.now(),
+            "JPY",
+            new BigDecimal("1000.00"),
+            accountId,
+            categoryId,
+            "Snacks");
+
+    assertThatThrownBy(
+            () -> commands.confirmReceipt(RECEIPT_ID, USER_ID, 1L, command, "idem-key-3"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Currency mismatch between receipt snapshot (JPY) and account (USD)");
   }
 
   private ReceiptSession awaitingUploadSession(long sizeBytes) {

@@ -111,6 +111,11 @@ export async function listTransactions(query: TransactionListQuery): Promise<Tra
   return mapTransactionPageDto(dto);
 }
 
+export async function getTransaction(transactionId: string): Promise<Transaction> {
+  const dto = await bffRequest<TransactionDto>(`/transactions/${encodeURIComponent(transactionId)}`);
+  return mapTransactionDto(dto);
+}
+
 export async function createTransaction(input: TransactionMutationInput): Promise<TransactionMutationResult> {
   const dto = await bffRequest<TransactionMutationDto>("/transactions", {
     method: "POST",

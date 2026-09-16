@@ -75,3 +75,16 @@ export function useI18n() {
   }
   return ctx;
 }
+
+export function useOptionalI18n(): I18nContextValue {
+  const ctx = useContext(I18nContext);
+  if (ctx) {
+    return ctx;
+  }
+  return {
+    lang: defaultLocale,
+    setLang: () => {},
+    t: (key: string, params?: Record<string, string | number>) => translate(defaultLocale, key, params),
+    locales: Object.keys(translations) as Locale[],
+  };
+}

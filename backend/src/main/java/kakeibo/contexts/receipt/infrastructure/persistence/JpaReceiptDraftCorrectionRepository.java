@@ -13,7 +13,7 @@ public class JpaReceiptDraftCorrectionRepository
     implements kakeibo.contexts.receipt.application.ReceiptDraftCorrectionRepository {
 
   private final ReceiptDraftCorrectionRepository corrections;
-  private final ReceiptDraftRepository drafts;
+  private final ReceiptDraftJpaRepository drafts;
   private final ReceiptSessionRepository sessions;
   private final ReceiptPersistenceMapper mapper;
 

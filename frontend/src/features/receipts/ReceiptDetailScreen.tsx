@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
-import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
@@ -13,29 +12,29 @@ import { receiptOcrBreadcrumb } from "../../lib/route-context";
 import { type Account, listAccounts } from "../accounts";
 import { type Category, listCategories } from "../categories";
 import {
-  confirmReceiptDraft,
+  confirmReceipt,
+  fetchReceipts,
   generateIdempotencyKey,
-  getOrCreateIdempotencyKey,
   getReceipt,
   getReceiptDraft,
+  patchReceiptDraft,
   retryReceipt,
   toReceiptBffUrl,
-  updateReceiptDraft,
 } from "./api";
-import type { ConfirmDraftResponse, ReceiptDetailResponse, ReceiptDraftResponse } from "./model";
+import type {
+  ReceiptDetailResponse,
+  ReceiptDraft,
+  ReceiptDraftResponse,
+  ReceiptSnapshot,
+} from "./model";
 import { canRetryReceipt, formatProcessingStage, formatReceiptStatus, statusBadgeClass } from "./status";
-
-function parseNumberOrUndefined(value: string, invalidMessage: string): number | undefined {
-  const raw = value.trim();
-  if (!raw) return undefined;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed)) {
-    throw new Error(invalidMessage);
-  }
-  return parsed;
-}
+import { ReceiptImageViewer } from "./components/ReceiptImageViewer";
+import { ReceiptReviewForm, type ReceiptReviewFormHandle } from "./components/ReceiptReviewForm";
+import { useReceiptEventStream } from "./hooks/useReceiptEventStream";
+import { useReceiptRealtime } from "../../providers/ReceiptRealtimeProvider";
 
 export function ReceiptDetailScreen() {
+  const router = useRouter();
   const params = useParams<{ receiptId: string }>();
   const { lang, t } = useI18n();
   const notification = useNotification();
@@ -45,54 +44,92 @@ export function ReceiptDetailScreen() {
   const [draft, setDraft] = useState<ReceiptDraftResponse | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [merchantName, setMerchantName] = useState("");
-  const [purchasedAt, setPurchasedAt] = useState("");
-  const [currency, setCurrency] = useState("JPY");
-  const [subtotal, setSubtotal] = useState("");
-  const [tax, setTax] = useState("");
-  const [total, setTotal] = useState("");
-  const [draftCategoryId, setDraftCategoryId] = useState("");
-  const [confirmAccountId, setConfirmAccountId] = useState("");
-  const [confirmCategoryId, setConfirmCategoryId] = useState("");
-  const [confirmNoteTemplate, setConfirmNoteTemplate] = useState("{merchant} / receipt OCR");
-  const [confirmTxnDateOverride, setConfirmTxnDateOverride] = useState("");
-  const [confirmIdempotencyKey, setConfirmIdempotencyKey] = useState("");
-  const [confirmResult, setConfirmResult] = useState<ConfirmDraftResponse | null>(null);
+  const [activeField, setActiveField] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState("");
-  const localizedDefaultNoteTemplate = t("receiptOcr.detail.confirm.defaultNoteTemplate");
+
+  const formRef = useRef<ReceiptReviewFormHandle>(null);
+
+  const handleSafeNavigation = useCallback(
+    async (href: string) => {
+      if (formRef.current) {
+        const canLeave = await formRef.current.safeLeave();
+        if (!canLeave) return;
+      }
+      router.push(href);
+    },
+    [router],
+  );
+
+  const handleBackToInbox = async () => {
+    handleSafeNavigation("/tools/receipt-ocr");
+  };
+
+  // Intercept browser back/forward (popstate) and any link clicks while form is dirty
+  useEffect(() => {
+    const handlePopState = async () => {
+      if (formRef.current?.isDirty()) {
+        window.history.pushState(null, "", window.location.href);
+        const canLeave = await formRef.current.safeLeave();
+        if (canLeave) {
+          router.push("/tools/receipt-ocr");
+        }
+      }
+    };
+
+    const handleDocumentClick = async (e: MouseEvent) => {
+      if (!formRef.current?.isDirty()) return;
+
+      const target = e.target as HTMLElement | null;
+      const anchor = target?.closest("a");
+      if (!anchor) return;
+
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("#") || anchor.target === "_blank" || anchor.hasAttribute("download")) {
+        return;
+      }
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const canLeave = await formRef.current.safeLeave();
+      if (canLeave) {
+        router.push(href);
+      }
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    document.addEventListener("click", handleDocumentClick, true);
+
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      document.removeEventListener("click", handleDocumentClick, true);
+    };
+  }, [router]);
 
   const loadReferences = useCallback(async () => {
     const [accountItems, categoryItems] = await Promise.all([listAccounts(), listCategories()]);
     setAccounts(accountItems);
     setCategories(categoryItems);
-    if (!confirmAccountId && accountItems.length > 0) {
-      setConfirmAccountId(accountItems[0].id);
-    }
-  }, [confirmAccountId]);
+  }, []);
 
   const loadDraft = useCallback(async () => {
     if (!receiptId) return;
     const loaded = await getReceiptDraft(receiptId);
     setDraft(loaded);
-    setMerchantName(loaded.merchantName || "");
-    setPurchasedAt(loaded.purchasedAt || "");
-    setCurrency((loaded.currency || "JPY").toUpperCase());
-    setSubtotal(loaded.subtotal != null ? String(loaded.subtotal) : "");
-    setTax(loaded.tax != null ? String(loaded.tax) : "");
-    setTotal(loaded.total != null ? String(loaded.total) : "");
-    setDraftCategoryId(loaded.categoryId || "");
-    setConfirmCategoryId((current) => current || loaded.categoryId || "");
   }, [receiptId]);
 
   const loadReceipt = useCallback(async () => {
     if (!receiptId) return;
     const nextReceipt = await getReceipt(receiptId);
     setReceipt(nextReceipt);
-    if (nextReceipt.receiptStatus === "READY_FOR_REVIEW" || nextReceipt.receiptStatus === "CONFIRMED") {
+    if (
+      nextReceipt.receiptStatus === "READY_FOR_REVIEW" ||
+      nextReceipt.receiptStatus === "REVIEW_READY" ||
+      nextReceipt.receiptStatus === "CONFIRMED" ||
+      nextReceipt.receiptStatus === "POSTED"
+    ) {
       await loadDraft();
     }
   }, [loadDraft, receiptId]);
@@ -115,127 +152,159 @@ export function ReceiptDetailScreen() {
     };
   }, [loadReceipt, loadReferences, receiptId, t]);
 
-  useEffect(() => {
-    setConfirmNoteTemplate((current) => {
-      if (
-        !current ||
-        current === "{merchant} / receipt OCR" ||
-        current === "{merchant} / レシートOCR" ||
-        current === "{merchant} / OCR hoa don" ||
-        current === "{merchant} / OCR hóa đơn"
-      ) {
-        return localizedDefaultNoteTemplate;
-      }
-      return current;
-    });
-  }, [localizedDefaultNoteTemplate]);
-
-  useEffect(() => {
-    setConfirmIdempotencyKey("");
-  }, [
-    draft?.draftId,
-    draft?.version,
-    confirmAccountId,
-    confirmCategoryId,
-    confirmNoteTemplate,
-    confirmTxnDateOverride,
-  ]);
+  const realtime = useReceiptRealtime();
+  const fallbackStream = useReceiptEventStream({ enabled: !realtime });
+  const streamSource = realtime || fallbackStream;
 
   useEffect(() => {
     if (!receiptId) return;
-    const isPolling = receipt?.receiptStatus === "PROCESSING";
-    if (!isPolling) return;
-    const timer = window.setInterval(() => {
-      void loadReceipt().catch((err) =>
-        setError(extractErrorMessage(err, t) || t("receiptOcr.detail.errors.refreshReceipt")),
-      );
-    }, 2500);
-    return () => window.clearInterval(timer);
-  }, [loadReceipt, receipt?.receiptStatus, receiptId, t]);
+    const unsubscribe = streamSource.subscribe((event) => {
+      if (event.type === "stream.reset" || event.receiptId === receiptId) {
+        if (
+          event.type === "receipt.review-ready" ||
+          event.type === "receipt.posted" ||
+          event.type === "receipt.failed" ||
+          event.type === "receipt.cancelled" ||
+          event.type === "draft.updated" ||
+          event.type === "stream.reset"
+        ) {
+          void loadReceipt();
+        }
+      }
+    });
+    return unsubscribe;
+  }, [streamSource, receiptId, loadReceipt]);
 
-  const handleSaveDraft = async () => {
-    if (!draft) return;
-    setSaving(true);
-    setError("");
-    try {
-      const payload: {
-        expectedVersion: number;
-        merchantName?: string;
-        purchasedAt?: string;
-        currency?: string;
-        subtotal?: number;
-        tax?: number;
-        total?: number;
-        categoryId?: string;
-        items?: Array<{ name: string; qty?: number; unitPrice?: number; amount: number }>;
-      } = { expectedVersion: draft.version };
-      if (merchantName.trim()) payload.merchantName = merchantName.trim();
-      if (purchasedAt.trim()) payload.purchasedAt = purchasedAt.trim();
-      if (currency.trim()) payload.currency = currency.trim().toUpperCase();
-      const subtotalValue = parseNumberOrUndefined(subtotal, t("receiptOcr.detail.errors.invalidNumber"));
-      const taxValue = parseNumberOrUndefined(tax, t("receiptOcr.detail.errors.invalidNumber"));
-      const totalValue = parseNumberOrUndefined(total, t("receiptOcr.detail.errors.invalidNumber"));
-      if (subtotalValue !== undefined) payload.subtotal = subtotalValue;
-      if (taxValue !== undefined) payload.tax = taxValue;
-      if (totalValue !== undefined) payload.total = totalValue;
-      if (draftCategoryId) payload.categoryId = draftCategoryId;
-      if (draft.items.length > 0) {
-        payload.items = draft.items.map((item) => ({
-          name: item.name,
-          qty: item.qty ?? undefined,
-          unitPrice: item.unitPrice ?? undefined,
-          amount: item.amount,
-        }));
+  const reviewDraft: ReceiptDraft | null = useMemo(() => {
+    if (!draft) return null;
+    return {
+      id: draft.draftId,
+      receiptId: draft.receiptId,
+      version: draft.version,
+      merchantName: draft.merchantName || null,
+      transactionDate: draft.purchasedAt || null,
+      currency: draft.currency || null,
+      totalAmount:
+        draft.totalAmount != null
+          ? String(draft.totalAmount)
+          : draft.total != null
+            ? String(draft.total)
+            : null,
+      accountId: draft.accountId || null,
+      categoryId: draft.categoryId || null,
+      note: draft.note || null,
+      items: (draft.items || []).map((item, idx) => ({
+        ordinal: idx + 1,
+        label: item.name,
+        quantity: item.qty != null ? String(item.qty) : null,
+        unitPrice: item.unitPrice != null ? String(item.unitPrice) : null,
+        amount: item.amount != null ? String(item.amount) : null,
+      })),
+      evidence: draft.evidence || [],
+      validationWarnings: (draft.warnings || []).map((w) =>
+        w.code && w.code !== "MODEL_WARNING" ? w.code : w.message || w.code,
+      ),
+    };
+  }, [draft]);
+
+  const handleSaveDraft = useCallback(
+    async (patch: Partial<ReceiptSnapshot>, version: number) => {
+      const key = generateIdempotencyKey();
+      const updated = await patchReceiptDraft(receiptId, version, patch, key);
+      const nextVersion = (updated as any).version ?? version + 1;
+      setDraft((prev) =>
+        prev
+          ? {
+              ...prev,
+              version: nextVersion,
+              merchantName:
+                "merchantName" in patch
+                  ? (patch.merchantName ?? null)
+                  : (updated.merchantName ?? prev.merchantName),
+              purchasedAt:
+                "transactionDate" in patch
+                  ? (patch.transactionDate ?? null)
+                  : (updated.transactionDate ?? prev.purchasedAt),
+              currency:
+                "currency" in patch
+                  ? (patch.currency ?? null)
+                  : (updated.currency ?? prev.currency),
+              totalAmount:
+                "totalAmount" in patch
+                  ? (patch.totalAmount ?? null)
+                  : (updated.totalAmount ?? prev.totalAmount),
+              total:
+                "totalAmount" in patch
+                  ? patch.totalAmount != null
+                    ? Number(patch.totalAmount)
+                    : null
+                  : updated.totalAmount != null
+                    ? Number(updated.totalAmount)
+                    : prev.total,
+              categoryId:
+                "categoryId" in patch
+                  ? (patch.categoryId ?? null)
+                  : (updated.categoryId ?? prev.categoryId),
+              accountId:
+                "accountId" in patch
+                  ? (patch.accountId ?? null)
+                  : (updated.accountId ?? prev.accountId),
+              note:
+                "note" in patch
+                  ? (patch.note ?? null)
+                  : (updated.note ?? prev.note),
+            }
+          : null,
+      );
+      return { version: nextVersion };
+    },
+    [receiptId],
+  );
+
+  const pendingConfirmRef = useRef<{
+    key: string;
+    version: number;
+    snapshot: ReceiptSnapshot;
+  } | null>(null);
+
+  const handleConfirm = useCallback(
+    async (snapshot: ReceiptSnapshot, version: number) => {
+      let key: string;
+      const prevPending = pendingConfirmRef.current;
+      // Retain and reuse idempotency key when retrying the same version & snapshot payload
+      if (
+        prevPending &&
+        prevPending.version === version &&
+        JSON.stringify(prevPending.snapshot) === JSON.stringify(snapshot)
+      ) {
+        key = prevPending.key;
+      } else {
+        key = generateIdempotencyKey();
+        pendingConfirmRef.current = { key, version, snapshot };
       }
 
-      const updated = await updateReceiptDraft(draft.draftId, payload);
-      setDraft(updated);
-      notification.success(t("receiptOcr.detail.draft.updated"));
-      await loadReceipt();
-    } catch (err) {
-      setError(extractErrorMessage(err, t) || t("receiptOcr.detail.errors.updateDraft"));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleConfirm = async () => {
-    if (!draft) return;
-    if (!confirmAccountId) {
-      setError(t("receiptOcr.detail.errors.selectAccount"));
-      return;
-    }
-    setConfirming(true);
-    setError("");
-    try {
-      const idempotencyKey = getOrCreateIdempotencyKey(confirmIdempotencyKey, generateIdempotencyKey);
-      setConfirmIdempotencyKey(idempotencyKey);
-      const payload: {
-        expectedDraftVersion: number;
-        accountId: string;
-        categoryId?: string;
-        noteTemplate?: string;
-        txnDateOverride?: string;
-      } = {
-        expectedDraftVersion: draft.version,
-        accountId: confirmAccountId,
-      };
-      if (confirmCategoryId) payload.categoryId = confirmCategoryId;
-      if (confirmNoteTemplate.trim()) payload.noteTemplate = confirmNoteTemplate.trim();
-      if (confirmTxnDateOverride.trim()) payload.txnDateOverride = confirmTxnDateOverride.trim();
-
-      const res = await confirmReceiptDraft(draft.draftId, payload, idempotencyKey);
-      setConfirmResult(res);
-      setConfirmIdempotencyKey("");
+      const res = await confirmReceipt(receiptId, version, snapshot, key);
+      pendingConfirmRef.current = null;
       notification.success(`${t("receiptOcr.detail.confirm.confirmed")} ${res.transactionId}`);
-      await loadReceipt();
-      await loadDraft();
-    } catch (err) {
-      setError(extractErrorMessage(err, t) || t("receiptOcr.detail.errors.confirmDraft"));
-    } finally {
-      setConfirming(false);
-    }
-  };
+
+      try {
+        const nextBatch = await fetchReceipts("REVIEW_READY", null, 10);
+        const nextReceipt = nextBatch.find((r: any) => r.id !== receiptId);
+        if (nextReceipt) {
+          router.push(`/tools/receipt-ocr/${nextReceipt.id}`);
+          return;
+        }
+      } catch {
+        // Fallback to inbox if query fails
+      }
+      router.push("/tools/receipt-ocr");
+    },
+    [notification, receiptId, router, t],
+  );
+
+  const handleDefer = useCallback(() => {
+    router.push("/tools/receipt-ocr");
+  }, [router]);
 
   const handleRetry = async () => {
     if (!receiptId) return;
@@ -258,6 +327,24 @@ export function ReceiptDetailScreen() {
   );
   const isImagePreview = receipt?.preview?.contentType?.startsWith("image/");
   const isPdfPreview = receipt?.preview?.contentType === "application/pdf";
+  const viewerEvidence = useMemo(
+    () =>
+      (reviewDraft?.evidence || []).filter((item) => {
+        const box = item.boundingBox;
+        return (
+          box != null &&
+          box.ymin >= 0 &&
+          box.xmin >= 0 &&
+          box.ymax <= 1000 &&
+          box.xmax <= 1000 &&
+          box.ymax > box.ymin &&
+          box.xmax > box.xmin
+        );
+      }),
+    [reviewDraft?.evidence],
+  );
+  const viewerContext =
+    viewerEvidence.find((item) => item.fieldPath === activeField) || viewerEvidence[0];
 
   return (
     <ProtectedShell
@@ -265,15 +352,22 @@ export function ReceiptDetailScreen() {
       showRouteBreadcrumb={false}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/tools/receipt-ocr"
+          <button
+            type="button"
+            onClick={handleBackToInbox}
             className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
           >
             {t("receiptOcr.detail.backToInbox")}
-          </Link>
+          </button>
           <button
             type="button"
-            onClick={() => void loadReceipt()}
+            onClick={async () => {
+              if (formRef.current) {
+                const canLeave = await formRef.current.safeLeave();
+                if (!canLeave) return;
+              }
+              void loadReceipt();
+            }}
             className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
           >
             {t("common.refresh")}
@@ -293,6 +387,7 @@ export function ReceiptDetailScreen() {
           },
           receiptId,
         )}
+        onNavigate={handleSafeNavigation}
       />
 
       {error && (
@@ -316,48 +411,58 @@ export function ReceiptDetailScreen() {
                   {t("receiptOcr.detail.session.eyebrow")}
                 </p>
                 <h1 className="mt-2 text-2xl font-semibold text-slate-900">{receipt.file.fileName}</h1>
-                <p className="mt-2 font-mono text-xs text-slate-500">{receipt.receiptId}</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {t("receiptOcr.detail.meta.uploadedAt")}:{" "}
+                  {receipt.uploadedAt ? new Date(receipt.uploadedAt).toLocaleString(lang) : "—"}
+                </p>
               </div>
-              <div
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(receipt.receiptStatus, receipt.retryable)}`}
-              >
-                {formatReceiptStatus(receipt.receiptStatus, t)}
+              <div className="flex flex-col items-end gap-2">
+                <div
+                  className={`rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(receipt.receiptStatus, receipt.retryable)}`}
+                >
+                  {formatReceiptStatus(receipt.receiptStatus, t)}
+                </div>
+                {receipt.confirmedTransactionId && (
+                  <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                    {t("receiptOcr.detail.meta.transaction")}: {receipt.confirmedTransactionId}
+                  </span>
+                )}
               </div>
             </div>
 
-            <dl className="mt-6 grid gap-3 text-sm text-slate-700 md:grid-cols-2 xl:grid-cols-4">
-              <div>
-                <dt className="text-slate-500">{t("receiptOcr.detail.meta.processingStage")}</dt>
-                <dd className="font-semibold">{formatProcessingStage(receipt.processingStage, t)}</dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">{t("receiptOcr.detail.meta.uploadedAt")}</dt>
-                <dd className="font-semibold">
-                  {receipt.uploadedAt ? new Date(receipt.uploadedAt).toLocaleString(lang) : "—"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">{t("receiptOcr.detail.meta.latestJob")}</dt>
-                <dd className="font-semibold">
-                  {receipt.latestJob
-                    ? `${receipt.latestJob.jobStatus} / #${receipt.latestJob.attemptNo}`
-                    : "—"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">{t("receiptOcr.detail.meta.transaction")}</dt>
-                <dd className="font-semibold">{receipt.confirmedTransactionId || "—"}</dd>
-              </div>
-            </dl>
+            <details className="group mt-4 pt-3 border-t border-slate-100 text-xs">
+              <summary className="cursor-pointer font-medium text-slate-500 hover:text-slate-700 list-none flex items-center gap-1.5 select-none">
+                <span>Chi tiết kỹ thuật</span>
+                <span className="transition-transform duration-200 group-open:rotate-180">▾</span>
+              </summary>
+              <dl className="mt-3 grid gap-3 text-xs text-slate-700 sm:grid-cols-2 lg:grid-cols-3 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                <div>
+                  <dt className="text-slate-400">ID hóa đơn</dt>
+                  <dd className="font-mono break-all text-slate-600 font-semibold">{receipt.receiptId}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-400">{t("receiptOcr.detail.meta.processingStage")}</dt>
+                  <dd className="font-semibold text-slate-700">{formatProcessingStage(receipt.processingStage, t)}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-400">{t("receiptOcr.detail.meta.latestJob")}</dt>
+                  <dd className="font-semibold text-slate-700">
+                    {receipt.latestJob
+                      ? `${receipt.latestJob.jobStatus} / #${receipt.latestJob.attemptNo}`
+                      : "—"}
+                  </dd>
+                </div>
+              </dl>
+            </details>
 
             {receipt.error && (
-              <div className="mt-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
                 {[receipt.error.code, receipt.error.message].filter(Boolean).join(" — ")}
               </div>
             )}
 
             {canRetryReceipt(receipt.receiptStatus, receipt.retryable) && (
-              <div className="mt-6">
+              <div className="mt-4">
                 <button
                   type="button"
                   onClick={() => void handleRetry()}
@@ -370,255 +475,118 @@ export function ReceiptDetailScreen() {
             )}
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-900">{t("receiptOcr.detail.preview.title")}</h2>
-            <p className="mt-1 text-sm text-slate-500">{t("receiptOcr.detail.preview.description")}</p>
-            <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4">
-              {!previewUrl && (
-                <div className="text-sm text-slate-500">{t("receiptOcr.detail.preview.unavailable")}</div>
-              )}
-              {previewUrl && isImagePreview && (
-                <img
-                  src={previewUrl}
-                  alt={receipt.file.fileName}
-                  className="max-h-[32rem] w-full rounded-xl border border-slate-200 bg-white object-contain"
+          {/* Dual-Pane Layout: Left 7 cols for Image, Right 5 cols for Form. On mobile, Form displays first */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="order-2 lg:order-1 lg:col-span-7 lg:sticky lg:top-6">
+              {previewUrl && isImagePreview ? (
+                <ReceiptImageViewer
+                  imageUrl={previewUrl}
+                  evidence={viewerEvidence}
+                  activeField={activeField}
+                  currentAssetId={viewerContext?.assetId || undefined}
+                  currentPageId={viewerContext?.pageId || undefined}
+                  currentPageNumber={viewerContext?.pageNumber || 1}
+                  className="min-h-[520px]"
                 />
-              )}
-              {previewUrl && isPdfPreview && (
-                <iframe
-                  src={previewUrl}
-                  title={receipt.file.fileName}
-                  className="h-[42rem] w-full rounded-xl border border-slate-200 bg-white"
-                />
-              )}
-              {previewUrl && !isImagePreview && !isPdfPreview && (
-                <a
-                  href={previewUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-                >
-                  {t("receiptOcr.detail.preview.open")}
-                </a>
-              )}
-            </div>
-          </section>
-
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-900">{t("receiptOcr.detail.draft.title")}</h2>
-                <p className="mt-1 text-sm text-slate-500">{t("receiptOcr.detail.draft.description")}</p>
-              </div>
-              {draft && (
-                <button
-                  type="button"
-                  onClick={() => void loadDraft()}
-                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  {t("receiptOcr.detail.draft.reload")}
-                </button>
-              )}
-            </div>
-
-            {!draft && <p className="mt-4 text-sm text-slate-500">{t("receiptOcr.detail.draft.notReady")}</p>}
-
-            {draft && (
-              <div className="mt-4 space-y-4">
-                <div className="grid gap-3 md:grid-cols-2">
-                  <label className="space-y-1 text-sm text-slate-700">
-                    <span className="font-semibold">{t("receiptOcr.detail.fields.merchant")}</span>
-                    <input
-                      value={merchantName}
-                      onChange={(event) => setMerchantName(event.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                    />
-                  </label>
-                  <label className="space-y-1 text-sm text-slate-700">
-                    <span className="font-semibold">{t("receiptOcr.detail.fields.date")}</span>
-                    <input
-                      type="date"
-                      value={purchasedAt}
-                      onChange={(event) => setPurchasedAt(event.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                    />
-                  </label>
-                  <label className="space-y-1 text-sm text-slate-700">
-                    <span className="font-semibold">{t("receiptOcr.detail.fields.currency")}</span>
-                    <input
-                      value={currency}
-                      onChange={(event) => setCurrency(event.target.value.toUpperCase())}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                    />
-                  </label>
-                  <label className="space-y-1 text-sm text-slate-700">
-                    <span className="font-semibold">{t("receiptOcr.detail.fields.category")}</span>
-                    <select
-                      value={draftCategoryId}
-                      onChange={(event) => setDraftCategoryId(event.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                    >
-                      <option value="">{t("receiptOcr.detail.fields.unassigned")}</option>
-                      {categories.map((category) => (
-                        <option key={category.id} value={category.id}>
-                          {category.name} ({category.type})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="space-y-1 text-sm text-slate-700">
-                    <span className="font-semibold">{t("receiptOcr.detail.fields.subtotal")}</span>
-                    <input
-                      value={subtotal}
-                      onChange={(event) => setSubtotal(event.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                    />
-                  </label>
-                  <label className="space-y-1 text-sm text-slate-700">
-                    <span className="font-semibold">{t("receiptOcr.detail.fields.tax")}</span>
-                    <input
-                      value={tax}
-                      onChange={(event) => setTax(event.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                    />
-                  </label>
-                  <label className="space-y-1 text-sm text-slate-700 md:col-span-2">
-                    <span className="font-semibold">{t("receiptOcr.detail.fields.total")}</span>
-                    <input
-                      value={total}
-                      onChange={(event) => setTotal(event.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                    />
-                  </label>
-                </div>
-
-                {draft.warnings.length > 0 && (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                    <p className="text-sm font-semibold text-amber-800">
-                      {t("receiptOcr.detail.draft.warnings")}
-                    </p>
-                    <ul className="mt-2 space-y-1 text-sm text-amber-700">
-                      {draft.warnings.map((warning) => (
-                        <li key={`${warning.code}-${warning.message}`}>
-                          {warning.code}: {warning.message}
-                        </li>
-                      ))}
-                    </ul>
+              ) : (
+                <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-6 shadow-sm">
+                  <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">
+                    {t("receiptOcr.detail.preview.title")}
+                  </h2>
+                  <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+                    {t("receiptOcr.detail.preview.description")}
+                  </p>
+                  <div className="mt-4 rounded-2xl border border-dashed border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4">
+                    {!previewUrl && (
+                      <div className="text-sm text-[var(--color-text-muted)]">
+                        {t("receiptOcr.detail.preview.unavailable")}
+                      </div>
+                    )}
+                    {previewUrl && isPdfPreview && (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs text-[var(--color-text-secondary)]">{receipt.file.fileName}</span>
+                          <a
+                            href={previewUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs font-semibold text-[var(--color-primary)] hover:underline inline-flex items-center gap-1"
+                          >
+                            Tải / Mở tệp PDF ↗
+                          </a>
+                        </div>
+                        <iframe
+                          src={previewUrl}
+                          title={receipt.file.fileName}
+                          className="h-[42rem] w-full rounded-xl border border-[var(--color-border-subtle)] bg-white"
+                        />
+                      </div>
+                    )}
+                    {previewUrl && !isImagePreview && !isPdfPreview && (
+                      <a
+                        href={previewUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex rounded-xl border border-[var(--color-border-subtle)] bg-white px-4 py-2 text-sm font-semibold text-[var(--color-text-primary)] hover:bg-slate-100"
+                      >
+                        {t("receiptOcr.detail.preview.open")}
+                      </a>
+                    )}
                   </div>
-                )}
+                </section>
+              )}
+            </div>
 
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => void handleSaveDraft()}
-                    disabled={saving || !draft.editable}
-                    className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {saving ? t("receiptOcr.detail.draft.saving") : t("receiptOcr.detail.draft.save")}
-                  </button>
-                  <span className="text-xs text-slate-500">
-                    {t("receiptOcr.detail.draft.version")} {draft.version}
-                  </span>
-                </div>
-              </div>
-            )}
-          </section>
+            <div className="order-1 lg:order-2 lg:col-span-5 space-y-6">
+              {!draft && !receipt.confirmedTransactionId && (
+                <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-6 shadow-sm">
+                  <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">
+                    {t("receiptOcr.detail.draft.title")}
+                  </h2>
+                  <p className="mt-4 text-sm text-[var(--color-text-muted)]">
+                    {t("receiptOcr.detail.draft.notReady")}
+                  </p>
+                </section>
+              )}
 
-          {draft && receipt.receiptStatus === "READY_FOR_REVIEW" && (
-            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-900">{t("receiptOcr.detail.confirm.title")}</h2>
-              <p className="mt-1 text-sm text-slate-500">{t("receiptOcr.detail.confirm.description")}</p>
-              <div className="mt-4 grid gap-3 md:grid-cols-2">
-                <label className="space-y-1 text-sm text-slate-700">
-                  <span className="font-semibold">{t("receiptOcr.detail.confirm.account")}</span>
-                  <select
-                    value={confirmAccountId}
-                    onChange={(event) => setConfirmAccountId(event.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                  >
-                    <option value="">{t("receiptOcr.detail.confirm.selectAccount")}</option>
-                    {accounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.name} ({account.currency})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="space-y-1 text-sm text-slate-700">
-                  <span className="font-semibold">{t("receiptOcr.detail.confirm.categoryOverride")}</span>
-                  <select
-                    value={confirmCategoryId}
-                    onChange={(event) => setConfirmCategoryId(event.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                  >
-                    <option value="">{t("receiptOcr.detail.confirm.useDraftCategory")}</option>
-                    {categories.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name} ({category.type})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="space-y-1 text-sm text-slate-700 md:col-span-2">
-                  <span className="font-semibold">{t("receiptOcr.detail.confirm.noteTemplate")}</span>
-                  <input
-                    value={confirmNoteTemplate}
-                    onChange={(event) => setConfirmNoteTemplate(event.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2"
+              {reviewDraft && !receipt.confirmedTransactionId && (
+                <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-6 shadow-sm">
+                  <ReceiptReviewForm
+                    ref={formRef}
+                    draft={reviewDraft}
+                    accounts={accounts}
+                    categories={categories}
+                    onSaveDraft={handleSaveDraft}
+                    onConfirm={handleConfirm}
+                    onDefer={handleDefer}
+                    onFocusField={setActiveField}
+                    activeField={activeField}
                   />
-                </label>
-                <label className="space-y-1 text-sm text-slate-700 md:col-span-2">
-                  <span className="font-semibold">
-                    {t("receiptOcr.detail.confirm.transactionDateOverride")}
-                  </span>
-                  <input
-                    type="date"
-                    value={confirmTxnDateOverride}
-                    onChange={(event) => setConfirmTxnDateOverride(event.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                  />
-                </label>
-              </div>
-              <div className="mt-4 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => void handleConfirm()}
-                  disabled={confirming || !confirmAccountId}
-                  className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {confirming
-                    ? t("receiptOcr.detail.confirm.confirming")
-                    : t("receiptOcr.detail.confirm.submit")}
-                </button>
-                {confirmResult && (
-                  <span className="text-sm text-emerald-700">
-                    {t("receiptOcr.detail.confirm.confirmedTransaction")} {confirmResult.transactionId}
-                  </span>
-                )}
-              </div>
-            </section>
-          )}
+                </section>
+              )}
 
-          {receipt.confirmedTransactionId && (
-            <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 shadow-sm">
-              <p className="text-sm font-semibold text-emerald-800">
-                {t("receiptOcr.detail.confirm.receiptConfirmed")}
-              </p>
-              <p className="mt-2 text-sm text-emerald-700">
-                {t("receiptOcr.detail.confirm.transactionId")} {receipt.confirmedTransactionId}
-              </p>
-              <div className="mt-4">
-                <Link
-                  href="/transactions"
-                  className="inline-flex rounded-xl bg-white px-4 py-2 text-sm font-semibold text-emerald-700 shadow-sm hover:bg-emerald-100"
-                >
-                  {t("receiptOcr.detail.confirm.openTransactions")}
-                </Link>
-              </div>
-            </section>
-          )}
+              {receipt.confirmedTransactionId && (
+                <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 shadow-sm">
+                  <p className="text-sm font-semibold text-emerald-800">
+                    {t("receiptOcr.detail.confirm.receiptConfirmed")}
+                  </p>
+                  <p className="mt-2 text-sm text-emerald-700">
+                    {t("receiptOcr.detail.confirm.transactionId")} {receipt.confirmedTransactionId}
+                  </p>
+                  <div className="mt-4">
+                    <Link
+                      href="/transactions"
+                      className="inline-flex rounded-xl bg-white px-4 py-2 text-sm font-semibold text-emerald-700 shadow-sm hover:bg-emerald-100"
+                    >
+                      {t("receiptOcr.detail.confirm.openTransactions")}
+                    </Link>
+                  </div>
+                </section>
+              )}
+            </div>
+          </div>
         </div>
-      )}
-    </ProtectedShell>
+  )}
+</ProtectedShell>
   );
 }

@@ -23,10 +23,18 @@ import tools.jackson.databind.ObjectMapper;
 public class HeuristicReceiptTextParser implements ReceiptTextParser {
 
   private static final Pattern DATE_ISO =
-      Pattern.compile("\\b(20\\d{2})[-/](\\d{1,2})[-/](\\d{1,2})\\b");
+      Pattern.compile("\\b(20\\d{2})[-/年](\\d{1,2})[-/月](\\d{1,2})日?\\b");
   private static final Pattern MONEY_PATTERN =
       Pattern.compile(
-          "([¥￥$₫])?\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.\\d{1,2})?|[0-9]+(?:\\.\\d{1,2})?)");
+          "(?<![\\d,])([¥￥$₫])?\\s*((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?)(?![\\d,])");
+  private static final Pattern POINT_OR_UNIT_SUFFIX =
+      Pattern.compile("^\\s*(?:[pP]|pt|PT|ポイント|ﾎﾟｲﾝﾄ|点|個|枚|人|本|冊|杯|皿|台|着|足|件|回|折|袋|箱|パック|缶|通)\\b");
+  private static final List<String> TENDER_OR_CHANGE_KEYWORDS =
+      List.of("お預り", "お預かり", "預り", "預かり", "現預", "受取", "お釣", "おつり", "釣銭", "釣り", "返金");
+  private static final List<String> POINT_BALANCE_KEYWORDS =
+      List.of(
+          "ポイント残高", "ﾎﾟｲﾝﾄ残高", "累計ポイント", "累計ﾎﾟｲﾝﾄ", "獲得ポイント", "今回ポイント", "ポイント利用", "ポイント対象",
+          "有功ポイント", "ポイント合計");
 
   private final ObjectMapper objectMapper;
 
@@ -116,38 +124,88 @@ public class HeuristicReceiptTextParser implements ReceiptTextParser {
     return null;
   }
 
-  /** Prefers totals on semantic keyword lines before falling back to the largest amount. */
+  /**
+   * Prefers totals on semantic keyword lines before falling back to payment methods or candidate
+   * amounts.
+   */
   private BigDecimal detectTotal(String text) {
-    BigDecimal totalByKeyword = detectByKeyword(text, List.of("total", "合計", "お買上計", "請求額"));
+    // Step 1: Look for explicit total keywords
+    BigDecimal totalByKeyword =
+        detectByKeyword(
+            text,
+            List.of(
+                "合計", "合言十", "お買上計", "お買い上げ計", "請求額", "領収額", "お支払計", "支払総額", "総計", "総合計", "total"),
+            true);
     if (totalByKeyword != null) {
       return totalByKeyword;
     }
 
-    Matcher matcher = MONEY_PATTERN.matcher(text);
-    BigDecimal max = null;
-    while (matcher.find()) {
-      BigDecimal value = parseMoney(matcher.group(2));
-      if (value == null) {
-        continue;
-      }
-      if (max == null || value.compareTo(max) > 0) {
-        max = value;
-      }
+    // Step 2: Fall back to payment methods when total line is distorted or missing
+    BigDecimal paymentByKeyword =
+        detectByKeyword(
+            text, List.of("支払", "決済", "id支払", "現計", "電子マ", "クレジット", "売上", "キャッシュレス"), false);
+    if (paymentByKeyword != null) {
+      return paymentByKeyword;
     }
-    return max;
+
+    // Step 3: Candidate fallback: return null to trigger TOTAL_NOT_FOUND warning
+    // rather than guessing an arbitrary number or loyalty point balance.
+    return null;
   }
 
   private BigDecimal detectByKeyword(String text, List<String> keywords) {
+    return detectByKeyword(text, keywords, false);
+  }
+
+  private BigDecimal detectByKeyword(String text, List<String> keywords, boolean isTotalSearch) {
     String[] lines = text.split("\\r?\\n");
     for (String line : lines) {
-      String lower = line.toLowerCase(Locale.ROOT);
-      if (keywords.stream().noneMatch(lower::contains)) {
+      String normalizedLine = line.replaceAll("[\\s　]+", "");
+      String lower = normalizedLine.toLowerCase(Locale.ROOT);
+
+      // Check if line represents customer tender or change given
+      if (TENDER_OR_CHANGE_KEYWORDS.stream().anyMatch(normalizedLine::contains)) {
         continue;
       }
+
+      // Check if line represents loyalty point balance or accumulation
+      if (POINT_BALANCE_KEYWORDS.stream().anyMatch(normalizedLine::contains)) {
+        continue;
+      }
+
+      if (keywords.stream().noneMatch(k -> lower.contains(k.toLowerCase(Locale.ROOT)))) {
+        continue;
+      }
+
+      boolean hasCurrency =
+          line.contains("¥")
+              || line.contains("￥")
+              || line.contains("$")
+              || line.contains("₫")
+              || line.contains("円");
+      boolean isPointLine =
+          lower.contains("ポイント")
+              || lower.contains("ﾎﾟｲﾝﾄ")
+              || lower.contains("point")
+              || lower.contains("术外")
+              || lower.contains("ﾎﾟｲﾄ");
+
       Matcher m = MONEY_PATTERN.matcher(line);
       BigDecimal last = null;
       while (m.find()) {
-        BigDecimal value = parseMoney(m.group(2));
+        int end = m.end();
+        String remainder = line.substring(end);
+        if (POINT_OR_UNIT_SUFFIX.matcher(remainder).find()) {
+          continue;
+        }
+
+        String currencySymbol = m.group(1); // Group 1: Currency prefix (¥, ￥, $, ₫)
+        String amountText = m.group(2); // Group 2: Amount digits
+        if (isPointLine && currencySymbol == null && !line.contains("円")) {
+          continue;
+        }
+
+        BigDecimal value = parseMoney(amountText);
         if (value != null) {
           last = value;
         }
@@ -180,7 +238,7 @@ public class HeuristicReceiptTextParser implements ReceiptTextParser {
     if (text.contains("VND") || text.contains("₫")) {
       return "VND";
     }
-    return "JPY";
+    return null;
   }
 
   /** Scores completeness conservatively and caps heuristic confidence below full certainty. */

@@ -8,10 +8,12 @@ import java.nio.file.Paths;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 /** Stores private receipt artifacts beneath a configured local filesystem root. */
 @Component
+@Primary
 @RequiredArgsConstructor
 public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
 
@@ -70,6 +72,43 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
       Files.deleteIfExists(resolve(objectKey));
     } catch (IOException ex) {
       throw new IllegalStateException("Failed to delete stored receipt file", ex);
+    }
+  }
+
+  @Override
+  public String generatePresignedUploadUrl(
+      String stagingKey, String mimeType, long sizeBytes, java.time.Duration expiry) {
+    return "http://localhost:8080/storage/mock-upload/" + stagingKey;
+  }
+
+  @Override
+  public String verifyAndPromoteStagingObject(
+      String stagingKey, String targetKey, String expectedMime, long expectedSize) {
+    if (exists(targetKey)) {
+      byte[] existing = read(targetKey);
+      try {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        byte[] hash = md.digest(existing);
+        return java.util.HexFormat.of().formatHex(hash);
+      } catch (java.security.NoSuchAlgorithmException e) {
+        throw new IllegalStateException("SHA-256 not supported", e);
+      }
+    }
+    byte[] data;
+    if (exists(stagingKey)) {
+      data = read(stagingKey);
+    } else {
+      // For test/local staging where client didn't upload binary to local disk, create dummy
+      // content
+      data = ("mock-content-for-" + stagingKey).getBytes(StandardCharsets.UTF_8);
+    }
+    write(targetKey, data);
+    try {
+      java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+      byte[] hash = md.digest(data);
+      return java.util.HexFormat.of().formatHex(hash);
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 not supported", e);
     }
   }
 

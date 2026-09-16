@@ -21,4 +21,14 @@ public interface ReceiptConfigurationPort {
 
   /** Returns how long an active processing job may run without completion. */
   int processingTimeoutMinutes();
+
+  /** Returns the active processing mode (e.g. jp-local or legacy). */
+  default String processingMode() {
+    return "legacy";
+  }
+
+  /** Returns the active receipt profile (e.g. jp-receipt-v1). */
+  default String profile() {
+    return "legacy";
+  }
 }
