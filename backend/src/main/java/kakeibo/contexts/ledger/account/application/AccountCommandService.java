@@ -10,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory;
@@ -152,6 +153,7 @@ public class AccountCommandService {
   /** Updates account metadata and reconciles a requested starting balance. */
   @Transactional
   public WalletAccount update(UpdateAccountCommand command) {
+    accounts.lockAccountsForUpdate(command.userId(), List.of(command.accountId()));
     WalletAccount current = accounts.requireOwned(command.userId(), command.accountId());
     if (current.isArchived() && command.startingBalance() != null) {
       throw new AccountArchivedException(current.id());
@@ -223,6 +225,7 @@ public class AccountCommandService {
   @Transactional
   public WalletAccount archive(ArchiveAccountCommand command) {
     // Step 1: Load owned account aggregate
+    accounts.lockAccountsForUpdate(command.userId(), List.of(command.accountId()));
     WalletAccount current = accounts.requireOwned(command.userId(), command.accountId());
 
     // Step 2: Return idempotently if already archived
@@ -241,6 +244,7 @@ public class AccountCommandService {
   @Transactional
   public WalletAccount unarchive(UnarchiveAccountCommand command) {
     // Step 1: Load owned account aggregate
+    accounts.lockAccountsForUpdate(command.userId(), List.of(command.accountId()));
     WalletAccount current = accounts.requireOwned(command.userId(), command.accountId());
 
     // Step 2: Return idempotently if already active
@@ -258,6 +262,7 @@ public class AccountCommandService {
   /** Deletes an owned account only when no active transactions remain. */
   @Transactional
   public void delete(DeleteAccountCommand command) {
+    accounts.lockAccountsForUpdate(command.userId(), List.of(command.accountId()));
     Set<UUID> sourceNamespaces =
         accountUsage.findOriginAccountIds(command.userId(), command.accountId());
     events.publishEvent(
@@ -507,6 +512,7 @@ public class AccountCommandService {
   /** Records the delta required to reach a target balance, unless no adjustment is needed. */
   private void applyBalanceAdjustment(
       UUID userId, UUID accountId, BigDecimal targetBalance, String note) {
+    accounts.lockAccountsForUpdate(userId, List.of(accountId));
     WalletAccount account = accounts.requireOwned(userId, accountId);
     if (account.isArchived()) {
       throw new AccountArchivedException();

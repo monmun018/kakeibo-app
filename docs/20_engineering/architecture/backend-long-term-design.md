@@ -44,6 +44,11 @@ Protocol phải quy định rõ:
 - lỗi giữa chừng rollback toàn bộ mutation; retry transient chỉ retry cả operation;
 - `current_balance` là dữ liệu dẫn xuất, có đối soát và rebuild có kiểm soát từ baseline + canonical transactions.
 
+Phase runtime đầu tiên thực hiện contract này bằng row lock trên các account bị mutation tác động,
+khóa theo thứ tự UUID ổn định cho transfer và dùng `FOR UPDATE` khi import đọc facts cuối cùng.
+`@Version` vẫn giữ vai trò phát hiện conflict ở aggregate; lock không biến repository thành một
+template port/adapter mới.
+
 Đây là contract cần được kiểm chứng bằng PostgreSQL/Testcontainers; `@Transactional` đơn lẻ không thay thế chiến lược locking hoặc retry.
 
 ## Read contract

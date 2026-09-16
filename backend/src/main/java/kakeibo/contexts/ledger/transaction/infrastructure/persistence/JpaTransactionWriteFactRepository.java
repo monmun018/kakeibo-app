@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class JpaTransactionWriteFactRepository implements TransactionWriteFactRepository {
 
   static final String ACCOUNT_SQL =
-      "select id, currency, archived_at from accounts where id = :accountId and user_id = :userId for share";
+      "select id, currency, archived_at from accounts where id = :accountId and user_id = :userId for update";
   static final String CATEGORY_SQL =
       "select id, type from categories where id = :categoryId and user_id = :userId for share";
 

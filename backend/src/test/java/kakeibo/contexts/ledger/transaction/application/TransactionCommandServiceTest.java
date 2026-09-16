@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -40,6 +41,7 @@ import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 class TransactionCommandServiceTest {
   private static final UUID USER_ID = UUID.fromString("00000000-0000-7000-8000-000000000001");
@@ -83,6 +85,37 @@ class TransactionCommandServiceTest {
     assertThat(saved.getValue().note()).isEqualTo("lunch");
     verify(dependencies.balances).apply(saved.getValue().balanceImpact(), NOW);
     assertThat(actual).isEqualTo(result);
+  }
+
+  @Test
+  void recordEntryLocksTheAccountBeforeReadingAndApplyingItsBalanceImpact() {
+    Dependencies dependencies = dependencies();
+    when(dependencies.commandLog.normalizeCommandKey("record-lock-1")).thenReturn("record-lock-1");
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(dependencies.commandLog.record(
+            eq(USER_ID), eq("RECORD_TRANSACTION"), eq("record-lock-1"), any(), eq(NOW)))
+        .thenReturn(new TransactionCommandResult(TRANSACTION_ID, "record-lock-1", NOW));
+
+    dependencies.service.recordEntry(
+        new RecordEntryCommand(
+            USER_ID,
+            "record-lock-1",
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            TransactionType.EXPENSE,
+            new BigDecimal("1200"),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            "lunch"));
+
+    InOrder accountOrder = inOrder(dependencies.accounts);
+    accountOrder.verify(dependencies.accounts).lockAccountsForUpdate(USER_ID, List.of(ACCOUNT_ID));
+    accountOrder.verify(dependencies.accounts).requireOwned(USER_ID, ACCOUNT_ID);
   }
 
   @Test
@@ -403,6 +436,9 @@ class TransactionCommandServiceTest {
     assertThat(saved.getValue().balanceImpact().accountDelta()).isEqualByComparingTo("-500");
     assertThat(saved.getValue().balanceImpact().counterDelta()).isEqualByComparingTo("500");
     verify(dependencies.balances).apply(saved.getValue().balanceImpact(), NOW);
+    verify(dependencies.accounts)
+        .lockAccountsForUpdate(
+            USER_ID, List.of(ACCOUNT_ID, toAccountId).stream().sorted().toList());
   }
 
   @Test

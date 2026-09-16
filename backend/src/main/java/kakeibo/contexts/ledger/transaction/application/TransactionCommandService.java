@@ -6,8 +6,10 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.application.AccountArchivedException;
@@ -84,6 +86,7 @@ public class TransactionCommandService
       return existing;
     }
 
+    lockAccounts(command.userId(), command.accountId());
     WalletAccount account = accounts.requireOwned(command.userId(), command.accountId());
     if (account.isArchived()) {
       throw new AccountArchivedException(account.id());
@@ -122,6 +125,7 @@ public class TransactionCommandService
       return existing;
     }
 
+    lockAccounts(command.userId(), command.fromAccountId(), command.toAccountId());
     WalletAccount fromAccount = accounts.requireOwned(command.userId(), command.fromAccountId());
     WalletAccount toAccount = accounts.requireOwned(command.userId(), command.toAccountId());
     if (fromAccount.isArchived()) {
@@ -163,6 +167,13 @@ public class TransactionCommandService
         transactions
             .findActive(command.userId(), command.transactionId())
             .orElseThrow(() -> new NotFoundException("Transaction not found"));
+
+    lockAccounts(
+        command.userId(),
+        current.accountId(),
+        current.toAccountId(),
+        command.accountId(),
+        command.toAccountId());
 
     WalletAccount currentAccount = accounts.requireOwned(command.userId(), current.accountId());
     if (currentAccount.isArchived()) {
@@ -275,6 +286,7 @@ public class TransactionCommandService
         transactions
             .findActive(userId, transactionId)
             .orElseThrow(() -> new NotFoundException("Transaction not found"));
+    lockAccounts(userId, current.accountId(), current.toAccountId(), sourceAccountId);
     WalletAccount currentAccount = accounts.requireOwned(userId, current.accountId());
     if (currentAccount.isArchived()) {
       throw new AccountArchivedException(currentAccount.id());
@@ -398,6 +410,7 @@ public class TransactionCommandService
         transactions
             .findActive(command.userId(), command.transactionId())
             .orElseThrow(() -> new NotFoundException("Transaction not found"));
+    lockAccounts(command.userId(), current.accountId(), current.toAccountId());
     WalletAccount currentAccount = accounts.requireOwned(command.userId(), current.accountId());
     if (currentAccount.isArchived()) {
       throw new AccountArchivedException(currentAccount.id());
@@ -519,6 +532,13 @@ public class TransactionCommandService
         source.rawPayloadJson(),
         source.firstSeenAt(),
         source.lastSeenAt());
+  }
+
+  /** Locks every account touched by one mutation in deterministic order. */
+  private void lockAccounts(UUID userId, UUID... accountIds) {
+    List<UUID> sortedIds =
+        Arrays.stream(accountIds).filter(Objects::nonNull).distinct().sorted().toList();
+    accounts.lockAccountsForUpdate(userId, sortedIds);
   }
 
   /** {@inheritDoc} */
