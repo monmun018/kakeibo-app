@@ -7,9 +7,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.Query;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
@@ -75,6 +78,30 @@ class JpaAccountRepositoryTest {
     assertThat(entity.getCurrency()).isEqualTo("JPY");
     assertThat(entity.getCurrentBalance()).isEqualByComparingTo("15");
     assertThat(entity.getProvider()).isEqualTo(AccountProvider.MUFG);
+  }
+
+  @Test
+  void lockAccountsForUpdateUsesDeterministicOrderAndOwnershipFilter() {
+    UUID userId = UUID.randomUUID();
+    UUID firstId = UUID.fromString("00000000-0000-7000-8000-000000000001");
+    UUID secondId = UUID.fromString("00000000-0000-7000-8000-000000000002");
+    Query query = mock(Query.class);
+    String sql =
+        "SELECT id FROM accounts WHERE user_id = :userId AND id IN (:ids) ORDER BY id FOR UPDATE";
+    when(entityManager.createNativeQuery(sql)).thenReturn(query);
+    when(query.setParameter("userId", userId)).thenReturn(query);
+    when(query.setParameter("ids", List.of(firstId, secondId))).thenReturn(query);
+    when(query.getResultList()).thenReturn(List.of(firstId));
+    AccountEntity managed = new AccountEntity();
+    managed.setId(firstId);
+    when(entityManager.find(AccountEntity.class, firstId)).thenReturn(managed);
+
+    repository.lockAccountsForUpdate(userId, List.of(secondId, firstId, firstId));
+
+    verify(query).setParameter("userId", userId);
+    verify(query).setParameter("ids", List.of(firstId, secondId));
+    verify(query).getResultList();
+    verify(entityManager).refresh(managed, LockModeType.PESSIMISTIC_WRITE);
   }
 
   @Test

@@ -6,8 +6,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import java.util.UUID;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.transaction.domain.TransactionWriteFacts;
 import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
@@ -24,7 +26,7 @@ class JpaTransactionWriteFactRepositoryTest {
     Query accountQuery = mock(Query.class);
     Query categoryQuery = mock(Query.class);
     String accountSql =
-        "select id, currency, archived_at from accounts where id = :accountId and user_id = :userId for share";
+        "select id, currency, archived_at from accounts where id = :accountId and user_id = :userId for update";
     String categorySql =
         "select id, type from categories where id = :categoryId and user_id = :userId for share";
     when(entityManager.createNativeQuery(accountSql)).thenReturn(accountQuery);
@@ -37,6 +39,9 @@ class JpaTransactionWriteFactRepositoryTest {
         .thenReturn(java.util.Collections.singletonList(new Object[] {accountId, "JPY", null}));
     when(categoryQuery.getResultList())
         .thenReturn(java.util.Collections.singletonList(new Object[] {categoryId, "EXPENSE"}));
+    AccountEntity managedAccount = new AccountEntity();
+    managedAccount.setId(accountId);
+    when(entityManager.find(AccountEntity.class, accountId)).thenReturn(managedAccount);
 
     TransactionWriteFacts facts =
         new JpaTransactionWriteFactRepository(entityManager)
@@ -47,6 +52,7 @@ class JpaTransactionWriteFactRepositoryTest {
             new TransactionWriteFacts(accountId, Currency.JPY, categoryId, CategoryType.EXPENSE));
     verify(entityManager).createNativeQuery(accountSql);
     verify(entityManager).createNativeQuery(categorySql);
+    verify(entityManager).refresh(managedAccount, LockModeType.PESSIMISTIC_WRITE);
   }
 
   @Test
@@ -56,7 +62,7 @@ class JpaTransactionWriteFactRepositoryTest {
     EntityManager entityManager = mock(EntityManager.class);
     Query accountQuery = mock(Query.class);
     String accountSql =
-        "select id, currency, archived_at from accounts where id = :accountId and user_id = :userId for share";
+        "select id, currency, archived_at from accounts where id = :accountId and user_id = :userId for update";
     when(entityManager.createNativeQuery(accountSql)).thenReturn(accountQuery);
     when(accountQuery.setParameter("accountId", accountId)).thenReturn(accountQuery);
     when(accountQuery.setParameter("userId", userId)).thenReturn(accountQuery);

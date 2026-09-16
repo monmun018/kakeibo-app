@@ -1,5 +1,6 @@
 package kakeibo.contexts.ledger.transaction.infrastructure.persistence;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -19,6 +20,7 @@ import kakeibo.contexts.identity.user.infrastructure.persistence.UserJpaReposito
 import kakeibo.contexts.ledger.account.application.AccountBalanceUpdater;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepository;
+import kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountBalanceUpdater;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountRepository;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRepository;
@@ -80,6 +82,7 @@ class ImportedTransactionFreshFactPersistenceTest {
   @Autowired private UserJpaRepository users;
   @Autowired private AccountJpaRepository accounts;
   @Autowired private CategoryJpaRepository categories;
+  @Autowired private TransactionJpaRepository transactionRows;
   @Autowired private EntityManager entityManager;
   @Autowired private PlatformTransactionManager transactionManager;
 
@@ -114,6 +117,35 @@ class ImportedTransactionFreshFactPersistenceTest {
     verify(transactions, never()).save(any(Transaction.class));
   }
 
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void importedWriteRefreshesManagedAccountBeforeApplyingBalanceImpact() {
+    Fixture fixture = inTransaction(this::createFixture);
+    TransactionCommandService ledger = realService();
+
+    inTransaction(
+        () -> {
+          ledger.resolve(fixture.userId(), fixture.accountId(), fixture.categoryId());
+          CompletableFuture.runAsync(
+                  () ->
+                      inTransaction(
+                          () -> {
+                            AccountEntity changed =
+                                accounts.findById(fixture.accountId()).orElseThrow();
+                            changed.setCurrentBalance(new BigDecimal("5000"));
+                            accounts.saveAndFlush(changed);
+                            return null;
+                          }))
+              .join();
+
+          ledger.recordImportedTransaction(command(fixture));
+          return null;
+        });
+
+    AccountEntity account = accounts.findById(fixture.accountId()).orElseThrow();
+    assertThat(account.getCurrentBalance()).isEqualByComparingTo("3800");
+  }
+
   /** Builds the Ledger boundary with real relationship reads and mocked post-validation effects. */
   private TransactionCommandService service(TransactionRepository transactions) {
     return new TransactionCommandService(
@@ -123,6 +155,21 @@ class ImportedTransactionFreshFactPersistenceTest {
         transactions,
         mock(TransactionSourceRepository.class),
         mock(AccountBalanceUpdater.class),
+        mock(TransactionCommandLog.class),
+        mock(TransactionEvents.class),
+        Clock.systemUTC(),
+        new UuidGenerator());
+  }
+
+  /** Builds the complete imported-write path, including the real transaction and balance stores. */
+  private TransactionCommandService realService() {
+    return new TransactionCommandService(
+        new JpaAccountRepository(entityManager, accounts),
+        new JpaCategoryRepository(categories),
+        new JpaTransactionWriteFactRepository(entityManager),
+        new JpaTransactionRepository(entityManager, transactionRows, accounts, categories),
+        mock(TransactionSourceRepository.class),
+        new JpaAccountBalanceUpdater(accounts),
         mock(TransactionCommandLog.class),
         mock(TransactionEvents.class),
         Clock.systemUTC(),
