@@ -1,5 +1,7 @@
 # Kiến Trúc Backend Hiện Tại
 
+> **Trạng thái: current snapshot.** File này mô tả code đang có, không phải quyết định đích. Đọc [Thiết kế backend dài hạn](backend-long-term-design.md) trước khi tạo boundary hoặc abstraction mới.
+
 ## Mục đích
 - Mô tả backend đúng như trạng thái hiện tại trong repository.
 - Làm rõ phần tiến triển DDD/hexagonal đã đạt được và các khu vực còn chưa đồng đều.
@@ -73,5 +75,6 @@ kakeibo
 
 ## Tài liệu liên quan
 - [backend-modular-monolith-architecture.md](backend-modular-monolith-architecture.md)
+- [backend-long-term-design.md](backend-long-term-design.md)
 - [backend-package-and-context-map.md](../backend/backend-package-and-context-map.md)
 - [receipt-and-imports-technical-debt.md](../backend/receipt-and-imports-technical-debt.md)

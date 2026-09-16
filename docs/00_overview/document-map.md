@@ -26,6 +26,7 @@
 
 - [Tổng quan hệ thống](../20_engineering/architecture/system-overview.md)
 - [Kiến trúc backend hiện tại](../20_engineering/architecture/current-backend-architecture.md)
+- [Thiết kế backend dài hạn](../20_engineering/architecture/backend-long-term-design.md)
 - [Bản đồ package và bounded context](../20_engineering/backend/backend-package-and-context-map.md)
 - [Thiết kế ledger và transactions](../20_engineering/backend/ledger-and-transactions-design.md)
 - [Technical debt của receipt và import](../20_engineering/backend/receipt-and-imports-technical-debt.md)
@@ -38,6 +39,7 @@
 
 - [Deployment, observability và security](../30_operations/deployment-observability-and-security.md)
 - [Tiêu chuẩn repository](../40_standards/README.md)
+- [Checklist thay đổi kiến trúc backend](../40_standards/backend/architecture-change-checklist.md)
 
 ## Quy tắc phân loại file mới
 

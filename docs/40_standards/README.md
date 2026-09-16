@@ -16,6 +16,10 @@
 - [Thông báo và phản hồi](frontend/notification-policy.md)
 - [Bảng dữ liệu](frontend/data-table-policy.md)
 
+## Quy tắc backend
+
+- [Checklist thay đổi kiến trúc backend](backend/architecture-change-checklist.md)
+
 ## Tài liệu kỹ thuật liên quan
 
 - [Hệ thống màu](../20_engineering/frontend/color-system.md)

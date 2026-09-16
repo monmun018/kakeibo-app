@@ -1,8 +1,10 @@
 # Kiến Trúc Modular Monolith Backend
 
+> **Trạng thái: historical/reference.** Tài liệu này giữ lại rationale của đợt modular-monolith trước đây. Không dùng cây package hoặc layer trong file này làm nguồn chuẩn mới; xem [Thiết kế backend dài hạn](backend-long-term-design.md) và [Kiến trúc backend hiện tại](current-backend-architecture.md).
+
 ## Mục đích
 
-Tài liệu này là mô tả canonical cho hướng kiến trúc backend Kakeibo: một deployment Spring Boot, được chia theo bounded context và bảo vệ bằng Hexagonal boundaries. Command và Query được tách theo trách nhiệm; việc tách này không đồng nghĩa với event sourcing hoặc bắt buộc có hai database.
+Tài liệu này ghi lại rationale của hướng modular monolith trước đây: một deployment Spring Boot, được chia theo bounded context và bảo vệ bằng Hexagonal boundaries. Command và Query được tách theo trách nhiệm; việc tách này không đồng nghĩa với event sourcing hoặc bắt buộc có hai database.
 
 ## Sơ đồ tổng quan
 
