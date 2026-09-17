@@ -77,4 +77,14 @@ ArchUnit không dùng để ép mọi khu vực có cùng `domain/application/in
 3. Tách PR di chuyển/đổi tên khỏi PR đổi behavior hoặc schema.
 4. Chỉ thêm projection, read view, process boundary, interface hoặc service riêng sau khi profiling/ownership/technology volatility chứng minh cần thiết.
 
+### Pilot đã thực hiện
+
+`ledger.category` là CRUD pilot đầu tiên. Category application giữ nguyên service/domain đơn giản và gọi
+`TransactionCategoryUsage`, một capability contract do transaction application sở hữu. JPA implementation
+nằm trong `ledger.transaction.infrastructure.persistence`, vì transaction feature sở hữu việc kiểm tra và
+dọn dẹp transaction. Architecture check bảo vệ category không truy cập transaction persistence trực tiếp.
+
+Pilot này không tạo `port/in`, `port/out` hoặc adapter tree mới; contract chỉ tồn tại vì nó biểu đạt một
+capability xuyên feature có ownership rõ ràng.
+
 Tài liệu hiện trạng phải được đọc cùng tài liệu này: hiện trạng mô tả code đang có; tài liệu này mô tả quyết định đích.

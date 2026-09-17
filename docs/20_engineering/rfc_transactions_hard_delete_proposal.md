@@ -1,5 +1,9 @@
 # RFC: Transition Transactions from Soft Delete to Hard Delete
 
+> **Trạng thái: proposal/reference.** Đây là đề xuất chưa được áp dụng và không phải contract của
+> kiến trúc hiện hành. Luồng hiện tại vẫn dùng soft delete; mọi thay đổi hard delete cần issue và
+> migration riêng.
+
 ## 1. Bối cảnh & Vấn đề (Context & Problem)
 Hiện tại bảng `transactions` trong Kakeibo sử dụng cơ chế **Soft Delete** (`deleted_at TIMESTAMPTZ`):
 - Khi xoá giao dịch, hệ thống cập nhật `deleted_at = NOW()`.
@@ -56,7 +60,8 @@ flowchart TD
   - (Tuỳ chọn) Bỏ hẳn cột `deleted_at` khỏi bảng `transactions`.
 - **Backend Code**:
   - Cập nhật `TransactionCommandService.java`, `JpaTransactionRepository.java`, `TransactionJpaRepository.java`.
-  - Loại bỏ các phương thức `purgeSoftDeletedTransactions` không còn cần thiết ở `AccountUsage` và `CategoryUsage`.
+  - Loại bỏ các capability dọn soft-deleted transaction ở lifecycle của account/category khi hard
+    delete đã được phê duyệt và triển khai.
 
 ---
 

@@ -42,6 +42,18 @@ public interface TransactionJpaRepository extends JpaRepository<TransactionEntit
   boolean existsActiveByUserIdAndAccountId(
       @Param("userId") UUID userId, @Param("accountId") UUID accountId);
 
+  /** Reports whether an active transaction still references a category owned by a user. */
+  @Query(
+      """
+                        select case when count(t) > 0 then true else false end
+                        from TransactionEntity t
+                        where t.userId = :userId
+                          and t.category.id = :categoryId
+                          and t.deletedAt is null
+                        """)
+  boolean existsActiveByUserIdAndCategoryId(
+      @Param("userId") UUID userId, @Param("categoryId") UUID categoryId);
+
   @Query(
       """
                         select coalesce(sum(

@@ -315,4 +315,13 @@ class ArchitectureRulesTest {
               "kakeibo.contexts.ledger.transaction.domain..",
               "kakeibo.contexts.ledger.category.domain..",
               "kakeibo.contexts.ledger.budget.domain..");
+
+  @ArchTest
+  static final ArchRule category_does_not_depend_on_transaction_persistence =
+      noClasses()
+          .that()
+          .resideInAnyPackage("kakeibo.contexts.ledger.category..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage("kakeibo.contexts.ledger.transaction.infrastructure.persistence..");
 }

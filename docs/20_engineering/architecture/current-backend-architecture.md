@@ -66,6 +66,8 @@ kakeibo
   - transaction domain không phụ thuộc domain của context khác
   - package `receipt.workflow` cũ không được tồn tại
   - receipt application không phụ thuộc receipt infrastructure, JPA hoặc Spring Data
+  - category không truy cập transaction persistence; transaction feature sở hữu capability kiểm tra
+    và dọn dẹp transaction phục vụ category lifecycle
 
 ## Tính nhất quán
 
