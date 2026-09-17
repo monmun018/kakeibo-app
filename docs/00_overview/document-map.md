@@ -28,14 +28,35 @@
 - [Tổng quan hệ thống](../20_engineering/architecture/system-overview.md)
 - [Kiến trúc backend hiện tại](../20_engineering/architecture/current-backend-architecture.md)
 - [Thiết kế backend dài hạn](../20_engineering/architecture/backend-long-term-design.md)
-- [Bản đồ package và bounded context](../20_engineering/backend/backend-package-and-context-map.md)
-- [Thiết kế ledger và transactions](../20_engineering/backend/ledger-and-transactions-design.md)
-- [Technical debt của receipt và import](../20_engineering/backend/receipt-and-imports-technical-debt.md)
+- [Thiết kế transactions đích](../20_engineering/backend/transactions-target-design.md)
 - [Frontend và điều hướng](../20_engineering/frontend/frontend-and-navigation.md)
 - [Dashboard actionable overview](../20_engineering/frontend/dashboard-actionable-overview-spec.md)
 - [API import giao dịch](../20_engineering/api/transaction-import-api.md)
 - [API và xử lý Receipt OCR](../20_engineering/api/receipt-ocr-api-and-processing.md)
-- [Receipt OCR End-to-End Redesign](../20_engineering/backend/receipt-ocr-end-to-end-redesign.md)
+
+### Tài liệu reference, historical và superseded
+
+- **Reference snapshot:** [Bản đồ package và bounded context](../20_engineering/backend/backend-package-and-context-map.md)
+- **Reference:** [Technical debt của receipt và import](../20_engineering/backend/receipt-and-imports-technical-debt.md)
+- **Reference proposal:** [Receipt OCR End-to-End Redesign](../20_engineering/backend/receipt-ocr-end-to-end-redesign.md)
+- **Historical:** [Thiết kế ledger và transactions](../20_engineering/backend/ledger-and-transactions-design.md)
+- **Historical:** [Kiến trúc modular monolith cũ](../20_engineering/architecture/backend-modular-monolith-architecture.md)
+- **Superseded:** [Thiết kế Receipt OCR chi tiết](../20_engineering/backend/receipt-ocr-detailed-design.md)
+
+## Inventory tài liệu kiến trúc backend
+
+| Tài liệu | Trạng thái | Quyền hạn |
+| --- | --- | --- |
+| `architecture/system-overview.md` | canonical | Mô hình runtime và topology cấp hệ thống |
+| `architecture/current-backend-architecture.md` | current | Snapshot code và dependency boundary hiện tại |
+| `architecture/backend-long-term-design.md` | target/canonical | Quyết định kiến trúc cho thay đổi mới |
+| `backend/transactions-target-design.md` | target/canonical | Semantics và financial write/read contract của transaction |
+| `backend/backend-package-and-context-map.md` | reference snapshot | Tra cứu layout tại một thời điểm |
+| `backend/receipt-and-imports-technical-debt.md` | reference | Debt và giới hạn cần cân nhắc |
+| `backend/receipt-ocr-end-to-end-redesign.md` | reference proposal | Thiết kế proposal của Receipt OCR |
+| `backend/ledger-and-transactions-design.md` | historical | Rationale ledger-first cũ |
+| `architecture/backend-modular-monolith-architecture.md` | historical | Rationale modular monolith cũ |
+| `backend/receipt-ocr-detailed-design.md` | superseded | Thiết kế Receipt OCR đã được thay thế |
 
 ### Vận hành và tiêu chuẩn
 
@@ -51,6 +72,7 @@
 - Policy bắt buộc cho repository → `40_standards`.
 - Tài liệu lịch sử còn giá trị truy vết nhưng không còn hiệu lực → `90_archive`.
 - Checklist hoặc plan tạm thời không được coi là tài liệu canonical.
+- Tài liệu reference/superseded chỉ dùng để tra cứu hoặc truy vết; không dùng làm contract cho thay đổi mới.
 
 ## Tài liệu liên quan
 
