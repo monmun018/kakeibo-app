@@ -127,3 +127,9 @@ Quy tắc thiết kế contract:
 2. **Không dùng storage-shaped signature generic**: Cấm các phương thức dạng `create(storageShapedRecord)` hoặc nhận DTO mang hình thái lưu trữ DB.
 3. **Không dùng tên workflow nội bộ của caller**: Ledger contract không được chứa phương thức đặt theo workflow của caller như `confirmReceiptTransaction(...)`. Receipt context xử lý workflow confirm của nó trước, sau đó gọi Ledger intent phù hợp (`recordImportedTransaction(...)`).
 4. **Bảo vệ ranh giới dữ liệu**: Command contract chỉ chứa các dữ liệu nghiệp vụ mà Ledger thực sự cần; không tiết lộ JPA entity, storage record hay internal model của caller context.
+
+## JDK type imports
+
+API contract source phải import JDK types và dùng tên ngắn trong signature hoặc implementation. Không viết inline fully-qualified name như `java.util.List<UUID>` hoặc `java.util.Arrays.stream(...)`; cách viết này làm code khó đọc và thường cho thấy import hygiene chưa được kiểm soát.
+
+Gradle task `checkApiContractSourceHygiene` chạy cùng `check` để giữ rule này. Nếu một type bắt buộc phải viết đầy đủ vì xung đột tên, dùng marker `kakeibo: allow-fqcn <fully-qualified-name>` trên cùng dòng và giải thích ngắn lý do.

@@ -102,3 +102,48 @@ spotless {
 tasks.named('check') {
     dependsOn tasks.named('spotlessCheck')
 }
+
+def apiContractJavaFiles = fileTree('src/main/java/kakeibo/api/contract') {
+    include '**/*.java'
+}
+
+def fullyQualifiedJdkTypePattern = ~/(?<![\w.])java\.[a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*/
+
+tasks.register('checkApiContractSourceHygiene') {
+    group = 'verification'
+    description = 'Rejects inline fully-qualified JDK types in API contract source.'
+    inputs.files(apiContractJavaFiles)
+
+    doLast {
+        def violations = []
+        apiContractJavaFiles.files.sort().each { sourceFile ->
+            sourceFile.eachLine { line, lineNumber ->
+                def trimmed = line.trim()
+                if (trimmed.startsWith('import ') || trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) {
+                    return
+                }
+
+                def code = line
+                        .replaceAll(/"(?:\\.|[^"\\])*"/, '""')
+                        .replaceAll(/'(?:\\.|[^'\\])*'/, "''")
+                        .replaceFirst(/\/\/.*$/, '')
+                def matcher = code =~ fullyQualifiedJdkTypePattern
+                while (matcher.find()) {
+                    def token = matcher.group()
+                    if (!line.contains("kakeibo: allow-fqcn ${token}")) {
+                        violations << "${sourceFile}:${lineNumber}: ${token} (import the type or document a same-name exception)"
+                    }
+                }
+            }
+        }
+
+        if (!violations.isEmpty()) {
+            throw new GradleException(
+                    'Inline fully-qualified JDK types are not allowed in API contracts:\n' + violations.join('\n'))
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('checkApiContractSourceHygiene')
+}

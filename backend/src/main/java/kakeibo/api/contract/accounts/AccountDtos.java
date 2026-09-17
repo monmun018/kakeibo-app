@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 import kakeibo.api.contract.common.CurrencyDto;
 
@@ -210,10 +211,10 @@ public class AccountDtos {
       long transfersCount,
       long bankImportRulesCount,
       long csvImportSessionsCount,
-      java.util.List<AffectedWalletResponse> affectedWallets,
+      List<AffectedWalletResponse> affectedWallets,
       String previewRevision,
-      java.util.List<String> eligiblePolicies,
-      java.util.List<String> blockers) {}
+      List<String> eligiblePolicies,
+      List<String> blockers) {}
 
   /** Response detail of an affected counterpart wallet with simulated policy balances. */
   public record AffectedWalletResponse(
@@ -246,6 +247,6 @@ public class AccountDtos {
       long convertedTransfersCount,
       long deletedTransfersCount,
       long purgedTransactionsCount,
-      java.util.List<UUID> affectedCounterpartAccountIds,
+      List<UUID> affectedCounterpartAccountIds,
       OffsetDateTime completedAt) {}
 }
