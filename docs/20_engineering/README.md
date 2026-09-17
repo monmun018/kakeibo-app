@@ -31,7 +31,9 @@
 
 - `architecture/current-backend-architecture.md` mô tả code đang có.
 - `architecture/backend-long-term-design.md` mô tả quyết định đích và là nguồn chuẩn cho thay đổi kiến trúc mới.
-- Tài liệu package tree hoặc thiết kế feature cụ thể chỉ là reference nếu không ghi rõ khác đi.
+- `backend/transactions-target-design.md` là contract đích cho semantics của financial transaction.
+- Package snapshot, thiết kế feature và technical debt chỉ là reference khi tài liệu ghi rõ trạng thái.
+- Tài liệu historical/superseded giữ lại để truy vết, không dùng làm nguồn thiết kế mới.
 - Trước khi đổi boundary, đọc [checklist thay đổi kiến trúc backend](../40_standards/backend/architecture-change-checklist.md).
 
 ## Tài liệu liên quan

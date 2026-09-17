@@ -28,8 +28,7 @@ backend/src/main/java/kakeibo
 │   │   └── transaction
 │   ├── receipt
 │   │   ├── application
-│   │   │   ├── port
-│   │   │   └── workflow
+│   │   │   └── port
 │   │   ├── domain
 │   │   │   └── model
 │   │   └── infrastructure
@@ -50,110 +49,19 @@ backend/src/main/java/kakeibo
     └── domain
 ```
 
-## Mẫu context
+## Cách đọc layout
 
-```text
-contexts/<context>
-├── application
-│   ├── command
-│   ├── port
-│   ├── query
-│   └── usecase
-├── domain
-│   ├── event
-│   ├── model
-│   ├── policy
-│   ├── repository
-│   └── service
-└── infrastructure
-    ├── external
-    ├── messaging
-    └── persistence
-```
+Đây là snapshot của source tree, không phải template phải copy cho mọi khu vực. Một khu vực chỉ tạo
+package khi có responsibility hoặc boundary thực tế; có thể đặt service, domain model, repository và
+persistence implementation trực tiếp ở mức hiện có nếu chưa cần phân nhỏ hơn.
 
-## Ý nghĩa từng package trong context
-
-Mẫu dưới đây dùng placeholder tổng quát:
-
-- `{context}`: bounded context hoặc feature area, ví dụ `ledger/transaction`, `reporting`, `receipt`.
-- `{Item}`: aggregate/entity chính trong context, ví dụ `Account`, `Transaction`, `Receipt`.
-
-```text
-contexts/{context}
-│
-├── application
-│   │
-│   ├── command
-│   │   Input cho các hành động thay đổi dữ liệu.
-│   │   Ví dụ: Create{Item}, Rename{Item}, Delete{Item}
-│   │
-│   ├── query
-│   │   Input cho các hành động đọc dữ liệu.
-│   │   Ví dụ: Get{Item}, List{Item}s
-│   │
-│   ├── usecase
-│   │   Điều phối nghiệp vụ application-level.
-│   │   Nhận command/query -> gọi domain -> gọi port -> trả kết quả.
-│   │
-│   ├── port
-│   │   Contract mà application dùng để giao tiếp qua ranh giới.
-│   │
-│   │   Nếu context đủ lớn, có thể tách tiếp:
-│   │   - port/in: cửa vào application; controller/API gọi các interface này.
-│   │   - port/out: thứ application cần từ bên ngoài như persistence, context khác, event publisher.
-│   │
-│   └── dto
-│       Object trao đổi dữ liệu giữa API và application khi cần.
-│       Không chứa business rule.
-│
-├── domain
-│   │
-│   ├── model
-│   │   Trái tim nghiệp vụ.
-│   │   Entity, aggregate, value object, enum.
-│   │   Ví dụ: {Item}, {Item}Id, {Item}Name, Money, Balance.
-│   │
-│   ├── event
-│   │   Business event đã xảy ra.
-│   │   Ví dụ: {Item}Created, {Item}Deleted.
-│   │
-│   ├── policy
-│   │   Business rule phức tạp được tách khỏi entity/use case.
-│   │   Ví dụ: không được xóa {Item} khi còn dữ liệu phụ thuộc.
-│   │
-│   ├── repository
-│   │   Contract lưu trữ theo ngôn ngữ domain.
-│   │   Domain chỉ biết "tôi cần lưu/đọc {Item}", không biết PostgreSQL, JPA, Hibernate.
-│   │
-│   └── service
-│       Domain logic không thuộc riêng một entity nào.
-│       Ví dụ: tính tổng balance của nhiều account.
-│
-└── infrastructure
-    │
-    ├── persistence
-    │   │
-    │   ├── entity
-    │   │   Model dành riêng cho database.
-    │   │   Thường chứa annotation như @Entity, @Table.
-    │   │
-    │   ├── repository
-    │   │   Repository framework-specific, ví dụ Spring Data JpaRepository.
-    │   │
-    │   ├── mapper
-    │   │   Chuyển đổi giữa domain model và database entity.
-    │   │
-    │   └── adapter
-    │       Implement các port/out bằng database hoặc storage cụ thể.
-    │
-    ├── external
-    │   Adapter gọi hệ thống/context bên ngoài.
-    │   Ví dụ: Transactions context, OCR service, AWS S3, payment gateway.
-    │
-    └── messaging
-        Adapter xử lý message/event async.
-        Ví dụ: RabbitMQ producer, Kafka consumer, SNS publisher, outbox processor.
-```
+- `application` điều phối use case và các contract mà khu vực cần công bố hoặc tiêu thụ.
+- `domain` giữ invariant và model nghiệp vụ khi khu vực có rule cần bảo vệ.
+- `infrastructure` giữ JPA, SDK, messaging và chi tiết kỹ thuật của khu vực.
+- Interface chỉ được thêm khi biểu đạt capability nghiệp vụ/xuyên khu vực hoặc cô lập công nghệ biến động.
+  Không tạo `port/in`, `port/out`, `usecase` hay `adapter` chỉ để làm cây thư mục đồng dạng.
+- CRUD đơn giản có thể dùng application service và repository nội bộ; không bắt buộc tách command,
+  query, handler, mapper hoặc domain policy riêng.
 
 ## Trạng thái hiện tại của code
 
@@ -186,8 +94,8 @@ contexts/{context}
 
 ## Ý định ranh giới
 - `api.controller` nên ánh xạ HTTP contracts sang application commands/queries.
-- `application` nên phụ thuộc vào domain và ports, không phụ thuộc vào HTTP DTOs hay persistence classes.
-- `infrastructure` nên triển khai ports và chứa chi tiết external/persistence.
+- `application` nên phụ thuộc vào domain và các application contract có owner rõ, không phụ thuộc vào HTTP DTOs hay persistence classes.
+- `infrastructure` nên chứa chi tiết external/persistence và triển khai các capability contract khi có boundary thực sự.
 - Context không import entity/repository persistence của context khác; liên kết xuyên context lưu bằng scalar ID và gọi qua application contract.
 - `ledger` không phụ thuộc ngược vào `reporting`, `imports`, hoặc `receipt`.
 - `sharedkernel` chỉ nên chứa shared domain primitives nhỏ gọn.
