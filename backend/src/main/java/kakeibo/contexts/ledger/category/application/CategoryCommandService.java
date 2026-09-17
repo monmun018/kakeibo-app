@@ -6,6 +6,7 @@ import java.util.UUID;
 import kakeibo.contexts.ledger.category.application.CategoryQueryService.CategoryResult;
 import kakeibo.contexts.ledger.category.domain.Category;
 import kakeibo.contexts.ledger.category.domain.CategoryRepository;
+import kakeibo.contexts.ledger.transaction.application.TransactionCategoryUsage;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.CategoryType;
 import org.springframework.stereotype.Service;
@@ -18,13 +19,14 @@ public class CategoryCommandService {
   private static final String DEFAULT_COLOR = "#9ca3af";
 
   private final CategoryRepository categories;
-  private final CategoryUsage usage;
+  private final TransactionCategoryUsage transactionUsage;
   private final Clock clock;
 
   /** Creates the category mutation boundary with an application clock. */
-  public CategoryCommandService(CategoryRepository categories, CategoryUsage usage, Clock clock) {
+  public CategoryCommandService(
+      CategoryRepository categories, TransactionCategoryUsage transactionUsage, Clock clock) {
     this.categories = categories;
-    this.usage = usage;
+    this.transactionUsage = transactionUsage;
     this.clock = clock;
   }
 
@@ -82,10 +84,10 @@ public class CategoryCommandService {
         .orElseThrow(() -> new NotFoundException("Category not found"));
 
     // Step 2: Purge soft-deleted transactions if needed
-    usage.purgeSoftDeletedTransactions(command.userId(), command.categoryId());
+    transactionUsage.purgeSoftDeletedForCategory(command.userId(), command.categoryId());
 
     // Step 3: Reject deletion if active transactions still reference this category
-    if (usage.hasTransactions(command.userId(), command.categoryId())) {
+    if (transactionUsage.hasActiveTransactionsForCategory(command.userId(), command.categoryId())) {
       throw new CategoryHasTransactionsException();
     }
 

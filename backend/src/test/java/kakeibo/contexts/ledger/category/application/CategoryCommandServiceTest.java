@@ -17,6 +17,7 @@ import kakeibo.contexts.ledger.category.application.CategoryCommandService.Creat
 import kakeibo.contexts.ledger.category.application.CategoryCommandService.DeleteCategoryCommand;
 import kakeibo.contexts.ledger.category.domain.Category;
 import kakeibo.contexts.ledger.category.domain.CategoryRepository;
+import kakeibo.contexts.ledger.transaction.application.TransactionCategoryUsage;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.CategoryType;
 import org.junit.jupiter.api.Test;
@@ -24,7 +25,7 @@ import org.mockito.Mockito;
 
 class CategoryCommandServiceTest {
   private final CategoryRepository categories = Mockito.mock(CategoryRepository.class);
-  private final CategoryUsage usage = Mockito.mock(CategoryUsage.class);
+  private final TransactionCategoryUsage usage = Mockito.mock(TransactionCategoryUsage.class);
   private final Clock clock = Clock.fixed(Instant.parse("2026-08-12T00:00:00Z"), ZoneOffset.UTC);
   private final CategoryCommandService commands =
       new CategoryCommandService(categories, usage, clock);
@@ -77,7 +78,7 @@ class CategoryCommandServiceTest {
     UUID categoryId = UUID.randomUUID();
     when(categories.findOwned(userId, categoryId))
         .thenReturn(Optional.of(category(categoryId, userId, "Food")));
-    when(usage.hasTransactions(userId, categoryId)).thenReturn(true);
+    when(usage.hasActiveTransactionsForCategory(userId, categoryId)).thenReturn(true);
 
     assertThatThrownBy(() -> commands.delete(new DeleteCategoryCommand(userId, categoryId)))
         .isInstanceOf(CategoryHasTransactionsException.class)
@@ -91,12 +92,12 @@ class CategoryCommandServiceTest {
     UUID categoryId = UUID.randomUUID();
     when(categories.findOwned(userId, categoryId))
         .thenReturn(Optional.of(category(categoryId, userId, "Food")));
-    when(usage.hasTransactions(userId, categoryId)).thenReturn(false);
+    when(usage.hasActiveTransactionsForCategory(userId, categoryId)).thenReturn(false);
 
     commands.delete(new DeleteCategoryCommand(userId, categoryId));
 
-    verify(usage).purgeSoftDeletedTransactions(userId, categoryId);
-    verify(usage).hasTransactions(userId, categoryId);
+    verify(usage).purgeSoftDeletedForCategory(userId, categoryId);
+    verify(usage).hasActiveTransactionsForCategory(userId, categoryId);
     verify(categories).deleteOwned(userId, categoryId);
   }
 
