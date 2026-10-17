@@ -131,6 +131,53 @@ class GmailInboxAdapterTest {
   }
 
   @Test
+  void permanentGoogleJsonErrorArrivingAtSliceDeadlineStillThrowsPermanentAndRecordsFailure()
+      throws Exception {
+    Instant start = Instant.parse("2026-08-01T00:00:00Z");
+    AtomicInteger elapsedSeconds = new AtomicInteger();
+    Clock clock =
+        new Clock() {
+          @Override
+          public java.time.ZoneId getZone() {
+            return ZoneOffset.UTC;
+          }
+
+          @Override
+          public Clock withZone(java.time.ZoneId zone) {
+            return this;
+          }
+
+          @Override
+          public Instant instant() {
+            return start.plusSeconds(elapsedSeconds.get());
+          }
+        };
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    GmailInboxAdapter timedAdapter =
+        new GmailInboxAdapter(
+            gmail, new GmailMimeDecoder(), registry, new GmailRequestBudget(clock));
+    Gmail.Users.Messages.Get unauthorizedGet = mock(Gmail.Users.Messages.Get.class);
+    when(messages.get("me", "unauthorized")).thenReturn(unauthorizedGet);
+    when(unauthorizedGet.setFormat("metadata")).thenReturn(unauthorizedGet);
+    when(unauthorizedGet.setMetadataHeaders(
+            List.of("Delivered-To", "Authentication-Results", "From")))
+        .thenReturn(unauthorizedGet);
+    when(unauthorizedGet.execute())
+        .thenAnswer(
+            invocation -> {
+              elapsedSeconds.set(60);
+              throw gmailFailure(401, "authError");
+            });
+    EmailRequestControl control =
+        new EmailRequestControl(
+            OffsetDateTime.ofInstant(start.plusSeconds(60), ZoneOffset.UTC), () -> true);
+
+    assertThatThrownBy(() -> timedAdapter.getMetadataBatch(List.of("unauthorized"), control))
+        .isInstanceOf(EmailInboxPermanentException.class);
+    assertMeter(registry, "metadata", "failure", 1);
+  }
+
+  @Test
   void searchUsesDeliveredToAndEpochSeconds() throws Exception {
     OffsetDateTime after = OffsetDateTime.of(2026, 8, 1, 0, 0, 0, 0, ZoneOffset.UTC);
     OffsetDateTime before = OffsetDateTime.of(2026, 8, 2, 0, 0, 0, 0, ZoneOffset.UTC);
