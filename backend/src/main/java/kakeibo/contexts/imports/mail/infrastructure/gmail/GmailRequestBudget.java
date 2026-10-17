@@ -1,7 +1,6 @@
 package kakeibo.contexts.imports.mail.infrastructure.gmail;
 
 import com.google.api.client.http.HttpRequest;
-import com.google.api.client.http.HttpResponseException;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.time.Clock;
@@ -22,8 +21,7 @@ final class GmailRequestBudget {
 
   /**
    * Runs one SDK call under a deadline, translating in-flight socket timeouts at or after the slice
-   * deadline into {@link EmailSliceExpiredException} while preserving non-timeout HTTP/transport
-   * exceptions, and always clears the thread-local budget.
+   * deadline into {@link EmailSliceExpiredException}, and always clears the thread-local budget.
    */
   <T> T call(OffsetDateTime sliceDeadline, IoCallable<T> action) throws IOException {
     // Step 1: Bind the slice deadline to the current worker thread and ensure budget remains
@@ -31,11 +29,9 @@ final class GmailRequestBudget {
     try {
       checkRemaining();
       return action.call();
-    } catch (IOException exception) {
-      // Step 2: Translate to slice expiry only when an actual timeout occurred at/after deadline
-      if (isTimeoutFailure(exception)) {
-        checkRemaining();
-      }
+    } catch (InterruptedIOException exception) {
+      // Step 2: Re-verify remaining slice budget so deadline-induced timeouts become slice expiry
+      checkRemaining();
       throw exception;
     } finally {
       // Step 3: Clear thread-local deadline state after the request finishes
@@ -59,22 +55,6 @@ final class GmailRequestBudget {
     long remaining = checkRemaining();
     request.setConnectTimeout((int) Math.min(MAX_CONNECT_MILLIS, remaining));
     request.setReadTimeout((int) Math.min(MAX_READ_MILLIS, remaining));
-  }
-
-  /**
-   * Identifies transport connect/read timeouts caused by the clamped deadline without matching HTTP
-   * status responses ({@link HttpResponseException}) or non-timeout I/O errors.
-   */
-  private boolean isTimeoutFailure(IOException exception) {
-    if (exception instanceof HttpResponseException) {
-      return false;
-    }
-    for (Throwable current = exception; current != null; current = current.getCause()) {
-      if (current instanceof InterruptedIOException) {
-        return true;
-      }
-    }
-    return false;
   }
 
   private long checkRemaining() {
