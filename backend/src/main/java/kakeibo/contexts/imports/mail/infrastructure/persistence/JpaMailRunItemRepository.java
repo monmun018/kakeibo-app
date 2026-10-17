@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.MailRunItemRepository;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
@@ -109,6 +110,12 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
         ignored ->
             recordFencedOutcome(
                 slice, externalMessageId, fingerprint, outcome, failureCode, parsedCandidate));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public Set<String> findProcessedExternalMessageIds(UUID runId, UUID userId) {
+    return Set.copyOf(items.findProcessedExternalMessageIdsByRunIdAndUserId(runId, userId));
   }
 
   /** Writes every successful per-message effect under one row lock and lease fence. */

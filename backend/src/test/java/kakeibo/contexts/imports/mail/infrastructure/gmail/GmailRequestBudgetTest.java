@@ -53,6 +53,24 @@ class GmailRequestBudgetTest {
     assertThat(afterFinally.getReadTimeout()).isEqualTo(30_000);
   }
 
+  @Test
+  void ioExceptionAfterSliceDeadlineExpiresTranslatesToSliceExpiredException() {
+    MutableClock clock = new MutableClock(Instant.EPOCH);
+    GmailRequestBudget budget = new GmailRequestBudget(clock);
+    OffsetDateTime deadline =
+        OffsetDateTime.ofInstant(Instant.EPOCH.plusSeconds(60), ZoneOffset.UTC);
+
+    assertThatThrownBy(
+            () ->
+                budget.call(
+                    deadline,
+                    () -> {
+                      clock.advanceSeconds(60);
+                      throw new java.net.SocketTimeoutException("Read timed out");
+                    }))
+        .isInstanceOf(EmailSliceExpiredException.class);
+  }
+
   private static HttpRequest request() throws java.io.IOException {
     return new NetHttpTransport()
         .createRequestFactory()

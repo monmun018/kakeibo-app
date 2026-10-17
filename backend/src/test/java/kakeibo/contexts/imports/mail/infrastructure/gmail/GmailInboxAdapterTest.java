@@ -81,6 +81,56 @@ class GmailInboxAdapterTest {
   }
 
   @Test
+  void socketTimeoutAtSliceDeadlinePropagatesAsSliceExpiredWithoutFailureMetric() throws Exception {
+    Instant start = Instant.parse("2026-08-01T00:00:00Z");
+    AtomicInteger elapsedSeconds = new AtomicInteger();
+    Clock clock =
+        new Clock() {
+          @Override
+          public java.time.ZoneId getZone() {
+            return ZoneOffset.UTC;
+          }
+
+          @Override
+          public Clock withZone(java.time.ZoneId zone) {
+            return this;
+          }
+
+          @Override
+          public Instant instant() {
+            return start.plusSeconds(elapsedSeconds.get());
+          }
+        };
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    GmailInboxAdapter timedAdapter =
+        new GmailInboxAdapter(
+            gmail, new GmailMimeDecoder(), registry, new GmailRequestBudget(clock));
+    Gmail.Users.Messages.Get slowGet = mock(Gmail.Users.Messages.Get.class);
+    when(messages.get("me", "slow")).thenReturn(slowGet);
+    when(slowGet.setFormat("metadata")).thenReturn(slowGet);
+    when(slowGet.setMetadataHeaders(List.of("Delivered-To", "Authentication-Results", "From")))
+        .thenReturn(slowGet);
+    when(slowGet.execute())
+        .thenAnswer(
+            invocation -> {
+              elapsedSeconds.set(60);
+              throw new java.net.SocketTimeoutException("Read timed out");
+            });
+    EmailRequestControl control =
+        new EmailRequestControl(
+            OffsetDateTime.ofInstant(start.plusSeconds(60), ZoneOffset.UTC), () -> true);
+
+    assertThatThrownBy(() -> timedAdapter.getMetadataBatch(List.of("slow"), control))
+        .isInstanceOf(EmailSliceExpiredException.class);
+    assertThat(
+            registry
+                .find("kakeibo_mail_import_gmail_requests_total")
+                .tags("operation", "metadata", "outcome", "failure")
+                .counter())
+        .isNull();
+  }
+
+  @Test
   void searchUsesDeliveredToAndEpochSeconds() throws Exception {
     OffsetDateTime after = OffsetDateTime.of(2026, 8, 1, 0, 0, 0, 0, ZoneOffset.UTC);
     OffsetDateTime before = OffsetDateTime.of(2026, 8, 2, 0, 0, 0, 0, ZoneOffset.UTC);

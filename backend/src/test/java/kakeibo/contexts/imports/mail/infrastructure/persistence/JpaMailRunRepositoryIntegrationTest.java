@@ -596,6 +596,47 @@ class JpaMailRunRepositoryIntegrationTest {
 
   @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void initialPagePartialContinuationWithNullTokenCommitsQueuedAndReturnsProcessedExternalIds() {
+    UUID userId = createUser();
+    ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);
+    assertThat(
+            runItemStore.recordOutcomeInNewTransaction(
+                slice,
+                "gmail-msg-1",
+                fingerprint("p1"),
+                MessageOutcome.CANDIDATE_CREATED,
+                null,
+                parsed("txn-p1", null)))
+        .isEqualTo(RecordOutcomeResult.CREATED);
+    assertThat(
+            runItemStore.recordOutcomeInNewTransaction(
+                slice,
+                "gmail-msg-2",
+                fingerprint("p2"),
+                MessageOutcome.ROUTING_FAILED,
+                "ROUTING_FAILED",
+                null))
+        .isEqualTo(RecordOutcomeResult.CREATED);
+
+    assertThat(runItemStore.findProcessedExternalMessageIds(slice.runId(), userId))
+        .containsExactlyInAnyOrder("gmail-msg-1", "gmail-msg-2");
+    assertThat(
+            runStore.completeAndAppendContinuationInNewTransaction(
+                slice, null, RunStatus.QUEUED, NOW.plusSeconds(45)))
+        .isTrue();
+
+    entityManager.clear();
+    MailImportRunEntity persisted = runs.findById(slice.runId()).orElseThrow();
+    assertThat(persisted.getStatus()).isEqualTo(RunStatus.QUEUED.name());
+    assertThat(persisted.getNextPageToken()).isNull();
+    assertThat(
+            outboxEvents.findAll().stream()
+                .filter(event -> event.getAggregateId().equals(slice.runId())))
+        .hasSize(1);
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void terminalPartialWithNoContinuationTokenDoesNotAppendAnOutboxEvent() {
     UUID userId = createUser();
     ClaimedRunSlice slice = claim(createRun(userId, RunStatus.QUEUED, null), NOW);

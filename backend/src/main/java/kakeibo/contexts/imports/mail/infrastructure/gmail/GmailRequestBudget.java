@@ -18,13 +18,22 @@ final class GmailRequestBudget {
     this.clock = clock;
   }
 
-  /** Runs one SDK call under a deadline and always clears the thread-local budget. */
+  /**
+   * Runs one SDK call under a deadline, translating in-flight socket timeouts at or after the slice
+   * deadline into {@link EmailSliceExpiredException}, and always clears the thread-local budget.
+   */
   <T> T call(OffsetDateTime sliceDeadline, IoCallable<T> action) throws IOException {
+    // Step 1: Bind the slice deadline to the current worker thread and ensure budget remains
     deadline.set(sliceDeadline);
     try {
       checkRemaining();
       return action.call();
+    } catch (IOException exception) {
+      // Step 2: Re-verify remaining slice budget so deadline-induced timeouts become slice expiry
+      checkRemaining();
+      throw exception;
     } finally {
+      // Step 3: Clear thread-local deadline state after the request finishes
       deadline.remove();
     }
   }
