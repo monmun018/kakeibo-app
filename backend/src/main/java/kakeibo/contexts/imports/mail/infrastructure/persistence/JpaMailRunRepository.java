@@ -175,7 +175,11 @@ public class JpaMailRunRepository implements MailRunRepository {
   /** Releases one owned slice and durably queues its continuation in the same transaction. */
   private boolean complete(
       ClaimedRunSlice slice, String nextPageToken, RunStatus status, OffsetDateTime now) {
-    RunStatus persistedStatus = nextPageToken == null ? status : RunStatus.QUEUED;
+    // Step 1: Determine whether this slice completion requires queuing a continuation slice
+    boolean continuationRequired = nextPageToken != null || status == RunStatus.QUEUED;
+    RunStatus persistedStatus = continuationRequired ? RunStatus.QUEUED : status;
+
+    // Step 2: Release the active lease fence and persist the updated run status
     if (runs.complete(
             slice.runId(),
             slice.leaseOwner(),
@@ -184,7 +188,9 @@ public class JpaMailRunRepository implements MailRunRepository {
             persistedStatus.name(),
             now)
         != 1) return false;
-    if (nextPageToken != null) {
+
+    // Step 3: Append the continuation outbox event atomically when more work remains
+    if (continuationRequired) {
       if (!outbox.getObject().appendContinuationQueued(slice, now))
         throw new IllegalStateException("Unable to append mail import continuation");
     }

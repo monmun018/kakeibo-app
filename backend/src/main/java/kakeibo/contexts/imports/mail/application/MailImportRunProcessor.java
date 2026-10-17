@@ -9,7 +9,9 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import kakeibo.contexts.imports.mail.application.port.AuthenticityFailed;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPermanentException;
@@ -32,13 +34,22 @@ import kakeibo.contexts.imports.mail.application.port.ProviderProcessingResult;
 import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
 import kakeibo.platform.config.MailImportProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** Processes one short, fenced Gmail run slice without retaining a transaction across I/O. */
 @Service
 public class MailImportRunProcessor {
+  private static final Logger log = LoggerFactory.getLogger(MailImportRunProcessor.class);
   private static final int BATCH_SIZE = 50;
+  private static final long LEASE_DURATION_SECONDS = 75L;
+  private static final long LEASE_RENEWAL_THRESHOLD_SECONDS = 45L;
+  private static final int MAX_RETRY_ATTEMPTS = 3;
+  private static final long MAX_RETRY_DELAY_SECONDS = 30L;
+  private static final int JITTER_MAX_MILLIS = 1000;
+  private static final long NANOS_PER_MILLI = 1_000_000L;
   private final MailRunRepository runs;
   private final MailRunItemRepository items;
   private final EmailInboxPort inbox;
@@ -191,11 +202,15 @@ public class MailImportRunProcessor {
 
   /** Claims, processes and durably completes at most one page without a surrounding transaction. */
   public void process(UUID runId) {
+    // Step 1: Claim an active run slice with a bounded lease window
     OffsetDateTime started = now();
     ClaimedRunSlice slice =
-        runs.claimSlice(runId, workerId, started, started.plusSeconds(75)).orElse(null);
+        runs.claimSlice(runId, workerId, started, started.plusSeconds(LEASE_DURATION_SECONDS))
+            .orElse(null);
     if (slice == null) return;
+    AtomicBoolean leaseLost = new AtomicBoolean(false);
     try {
+      // Step 2: Enforce message cap and slice/run deadline before initiating network calls
       if (slice.remainingMessageBudget() == 0) {
         finish(slice, null, RunStatus.PARTIAL);
         return;
@@ -204,20 +219,36 @@ public class MailImportRunProcessor {
         finish(slice, null, RunStatus.PARTIAL);
         return;
       }
+
+      // Step 3: Search the current Gmail page and filter out message IDs already recorded in this
+      // run
       EmailPage page =
           inbox.search(
               new EmailSearchRequest(
                   forwardingAddress(slice.alias()), slice.window(), slice.nextPageToken()),
-              control(slice));
+              control(slice, leaseLost));
+      Set<String> alreadyProcessed =
+          slice.processedMessageCount() > 0
+              ? items.findProcessedExternalMessageIds(slice.runId(), slice.userId())
+              : Set.of();
+      List<String> remainingPageIds =
+          alreadyProcessed.isEmpty()
+              ? page.externalMessageIds()
+              : page.externalMessageIds().stream()
+                  .filter(id -> !alreadyProcessed.contains(id))
+                  .toList();
+
+      // Step 4: Process remaining page message IDs in bounded chunks under lease and slice controls
       int budget = slice.remainingMessageBudget();
-      for (List<String> ids : chunks(page.externalMessageIds())) {
-        if (!renewIfNeeded(slice)) return;
+      for (List<String> ids : chunks(remainingPageIds)) {
+        if (!renewIfNeeded(slice, leaseLost)) return;
         if (expired(slice) || budget <= 0) {
           finishPartialPage(slice);
           return;
         }
         List<String> eligible = new ArrayList<>();
-        for (ExternalEmailMetadata metadata : inbox.getMetadataBatch(ids, control(slice))) {
+        for (ExternalEmailMetadata metadata :
+            inbox.getMetadataBatch(ids, control(slice, leaseLost))) {
           if (expired(slice)) {
             finishAtBoundary(slice);
             return;
@@ -260,15 +291,15 @@ public class MailImportRunProcessor {
           return;
         }
         if (eligible.isEmpty()) continue;
-        if (!renewIfNeeded(slice)) return;
+        if (!renewIfNeeded(slice, leaseLost)) return;
         if (expired(slice)) {
           finishPartialPage(slice);
           return;
         }
         List<String> rawEligible = eligible.subList(0, Math.min(eligible.size(), budget));
         for (ExternalEmailFetchResult fetched :
-            inbox.getRawMessageBatch(rawEligible, control(slice))) {
-          if (!renewIfNeeded(slice)) return;
+            inbox.getRawMessageBatch(rawEligible, control(slice, leaseLost))) {
+          if (!renewIfNeeded(slice, leaseLost)) return;
           if (expired(slice)) {
             finishAtBoundary(slice);
             return;
@@ -312,23 +343,35 @@ public class MailImportRunProcessor {
           return;
         }
       }
+
+      // Step 5: Complete the current page and queue the next Gmail page if one exists
       finish(slice, page.nextPageToken(), RunStatus.SUCCEEDED);
     } catch (EmailInboxUnavailableException transientFailure) {
       retry(slice, FailureClass.GMAIL_TRANSIENT);
     } catch (EmailInboxPermanentException permanentFailure) {
       retry(slice, FailureClass.GMAIL_PERMANENT);
     } catch (EmailSliceExpiredException expiredSlice) {
-      finish(slice, null, RunStatus.PARTIAL);
+      if (!leaseLost.get()) finishAtBoundary(slice);
     }
   }
 
+  /** Persists a retryable or terminal failure transition with bounded exponential backoff. */
   private void retry(ClaimedRunSlice slice, FailureClass failure) {
-    int attempt = Math.min(3, slice.attemptCount() + 1);
-    long delay = Math.min(30L, 1L << Math.max(0, attempt - 1));
+    int attempt = Math.min(MAX_RETRY_ATTEMPTS, slice.attemptCount() + 1);
+    long delay = Math.min(MAX_RETRY_DELAY_SECONDS, 1L << Math.max(0, attempt - 1));
+    boolean terminal = failure == FailureClass.GMAIL_PERMANENT || attempt >= MAX_RETRY_ATTEMPTS;
+    log.warn(
+        "Mail import run slice failed runId={} connectionId={} leaseGeneration={} attempt={} failureClass={} terminal={}",
+        slice.runId(),
+        slice.connectionId(),
+        slice.leaseGeneration(),
+        attempt,
+        failure,
+        terminal);
     runs.failRetryablyAndReleaseLeaseInNewTransaction(
         slice,
         attempt,
-        now().plusSeconds(delay).plusNanos(random.nextInt(1000) * 1_000_000L),
+        now().plusSeconds(delay).plusNanos(random.nextInt(JITTER_MAX_MILLIS) * NANOS_PER_MILLI),
         failure);
   }
 
@@ -340,10 +383,14 @@ public class MailImportRunProcessor {
    * Requeues the current Gmail page after a slice limit; its next token is unsafe until complete.
    */
   private void finishPartialPage(ClaimedRunSlice slice) {
+    if (!now().isBefore(slice.runDeadline())) {
+      finish(slice, null, RunStatus.PARTIAL);
+      return;
+    }
     finish(
         slice,
-        !now().isBefore(slice.runDeadline()) ? null : slice.nextPageToken(),
-        RunStatus.PARTIAL);
+        slice.nextPageToken(),
+        slice.nextPageToken() == null ? RunStatus.QUEUED : RunStatus.PARTIAL);
   }
 
   /** Finalizes deadline exhaustion without a continuation, while retaining slice continuation. */
@@ -357,14 +404,17 @@ public class MailImportRunProcessor {
   }
 
   /** Renews before 45 seconds so a network-bound worker never writes after a lease takeover. */
-  private boolean renewIfNeeded(ClaimedRunSlice slice) {
-    if (now().isBefore(slice.startedAt().plusSeconds(45))) return true;
-    return runs.renewLeaseInNewTransaction(slice, now(), now().plusSeconds(75));
+  private boolean renewIfNeeded(ClaimedRunSlice slice, AtomicBoolean leaseLost) {
+    if (now().isBefore(slice.startedAt().plusSeconds(LEASE_RENEWAL_THRESHOLD_SECONDS))) return true;
+    boolean renewed =
+        runs.renewLeaseInNewTransaction(slice, now(), now().plusSeconds(LEASE_DURATION_SECONDS));
+    if (!renewed) leaseLost.set(true);
+    return renewed;
   }
 
-  private EmailRequestControl control(ClaimedRunSlice slice) {
+  private EmailRequestControl control(ClaimedRunSlice slice, AtomicBoolean leaseLost) {
     return new EmailRequestControl(
-        slice.sliceDeadline(), () -> !expired(slice) && renewIfNeeded(slice));
+        slice.sliceDeadline(), () -> !expired(slice) && renewIfNeeded(slice, leaseLost));
   }
 
   private OffsetDateTime now() {

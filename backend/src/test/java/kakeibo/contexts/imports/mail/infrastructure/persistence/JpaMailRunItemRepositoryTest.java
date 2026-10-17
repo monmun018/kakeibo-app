@@ -513,6 +513,51 @@ class JpaMailRunItemRepositoryTest {
     verify(mailCandidateEvents, never()).append(any());
   }
 
+  @Test
+  void findProcessedExternalMessageIdsReturnsImmutableSetFromRepository() {
+    when(items.findProcessedExternalMessageIdsByRunIdAndUserId(RUN_ID, USER_ID))
+        .thenReturn(java.util.Set.of("ext-1", "ext-2"));
+
+    assertThat(repository.findProcessedExternalMessageIds(RUN_ID, USER_ID))
+        .containsExactlyInAnyOrder("ext-1", "ext-2");
+  }
+
+  @Test
+  void completeAndAppendContinuationWithNullTokenAndQueuedStatusAppendsOutboxContinuation() {
+    ClaimedRunSlice slice = createSlice();
+    kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort outboxPort =
+        org.mockito.Mockito.mock(
+            kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort.class);
+    when(outboxPort.appendContinuationQueued(slice, NOW)).thenReturn(true);
+    org.springframework.beans.factory.support.StaticListableBeanFactory beanFactory =
+        new org.springframework.beans.factory.support.StaticListableBeanFactory();
+    beanFactory.addBean("outboxPort", outboxPort);
+    JpaMailRunRepository runRepository =
+        new JpaMailRunRepository(
+            runs,
+            org.mockito.Mockito.mock(MailConnectionJpaRepository.class),
+            items,
+            beanFactory.getBeanProvider(
+                kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort.class),
+            transactionManager,
+            FIXED_CLOCK);
+    when(runs.complete(
+            RUN_ID,
+            WORKER_ID,
+            1L,
+            null,
+            kakeibo.contexts.imports.mail.domain.run.RunStatus.QUEUED.name(),
+            NOW))
+        .thenReturn(1);
+
+    boolean completed =
+        runRepository.completeAndAppendContinuationInNewTransaction(
+            slice, null, kakeibo.contexts.imports.mail.domain.run.RunStatus.QUEUED, NOW);
+
+    assertThat(completed).isTrue();
+    verify(outboxPort).appendContinuationQueued(slice, NOW);
+  }
+
   private ClaimedRunSlice createSlice() {
     return new ClaimedRunSlice(
         RUN_ID,

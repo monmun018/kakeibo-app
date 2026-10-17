@@ -780,6 +780,142 @@ class MailImportRunProcessorTest {
   }
 
   @Test
+  void sliceExpirationExceptionOnInitialPageQueuesContinuationAndSkipsProcessedIdsOnNextSlice() {
+    MailRunRepository runs = mock(MailRunRepository.class);
+    MailRunItemRepository items = mock(MailRunItemRepository.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice firstSlice = liveSlice(now, 0);
+    OffsetDateTime secondStarted = now.plusSeconds(60);
+    ClaimedRunSlice secondSlice =
+        new ClaimedRunSlice(
+            firstSlice.runId(),
+            2,
+            UUID.randomUUID(),
+            secondStarted.plusSeconds(60),
+            firstSlice.userId(),
+            firstSlice.connectionId(),
+            firstSlice.alias(),
+            firstSlice.window(),
+            null,
+            50,
+            450,
+            firstSlice.runDeadline(),
+            0,
+            secondStarted);
+    when(runs.claimSlice(any(), any(), any(), any()))
+        .thenReturn(Optional.of(firstSlice), Optional.of(secondSlice));
+    List<String> page = java.util.stream.IntStream.range(0, 95).mapToObj(i -> "id-" + i).toList();
+    when(inbox.search(any(), any())).thenReturn(new EmailPage(page, null));
+    MutableClock clock = new MutableClock(now.toInstant());
+    when(inbox.getMetadataBatch(any(), any()))
+        .thenAnswer(
+            invocation -> {
+              List<String> requested = invocation.getArgument(0);
+              return requested.stream().map(id -> metadata(id, now)).toList();
+            });
+    when(inbox.getRawMessageBatch(any(), any()))
+        .thenAnswer(
+            invocation -> {
+              List<String> requested = invocation.getArgument(0);
+              if (requested.contains("id-50") && clock.instant().equals(now.toInstant())) {
+                clock.advanceSeconds(60);
+                throw new kakeibo.contexts.imports.mail.application.port
+                    .EmailSliceExpiredException();
+              }
+              return requested.stream()
+                  .map(
+                      id ->
+                          new ExternalEmail(
+                              id,
+                              now,
+                              List.of("alias@example.com"),
+                              null,
+                              "fingerprint-" + id,
+                              "s",
+                              "r",
+                              null))
+                  .toList();
+            });
+    java.util.Set<String> processedExternalIds = new java.util.LinkedHashSet<>();
+    when(items.findProcessedExternalMessageIds(firstSlice.runId(), firstSlice.userId()))
+        .thenAnswer(invocation -> java.util.Set.copyOf(processedExternalIds));
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenAnswer(
+            invocation -> {
+              String externalId = invocation.getArgument(1);
+              return processedExternalIds.add(externalId)
+                  ? RecordOutcomeResult.CREATED
+                  : RecordOutcomeResult.DUPLICATE;
+            });
+
+    new MailImportRunProcessor(
+            runs,
+            items,
+            inbox,
+            new MailMessageProcessor(List.of()),
+            new SimpleMeterRegistry(),
+            clock)
+        .process(firstSlice.runId());
+    new MailImportRunProcessor(
+            runs,
+            items,
+            inbox,
+            new MailMessageProcessor(List.of()),
+            new SimpleMeterRegistry(),
+            Clock.fixed(secondStarted.toInstant(), ZoneOffset.UTC))
+        .process(firstSlice.runId());
+
+    verify(runs)
+        .completeAndAppendContinuationInNewTransaction(
+            firstSlice, null, RunStatus.QUEUED, now.plusSeconds(60));
+    verify(runs)
+        .completeAndAppendContinuationInNewTransaction(
+            secondSlice, null, RunStatus.SUCCEEDED, secondStarted);
+    assertThat(processedExternalIds).hasSize(95);
+    verify(inbox, times(1)).getMetadataBatch(eq(page.subList(0, 50)), any());
+    verify(inbox, times(2)).getMetadataBatch(eq(page.subList(50, 95)), any());
+  }
+
+  @Test
+  void sliceExpiredExceptionAfterFailedLeaseRenewalInControlCallbackDoesNotCompleteSlice() {
+    MailRunRepository runs = mock(MailRunRepository.class);
+    MailRunItemRepository items = mock(MailRunItemRepository.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime started = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(started, 0);
+    MutableClock clock = new MutableClock(started.toInstant());
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(runs.renewLeaseInNewTransaction(any(), any(), any())).thenReturn(false);
+    when(inbox.search(any(), any())).thenReturn(new EmailPage(List.of("message"), null));
+    when(inbox.getMetadataBatch(any(), any()))
+        .thenAnswer(
+            invocation -> {
+              kakeibo.contexts.imports.mail.application.port.EmailRequestControl control =
+                  invocation.getArgument(1);
+              clock.advanceSeconds(45);
+              if (!control.mayStartRequest()) {
+                throw new kakeibo.contexts.imports.mail.application.port
+                    .EmailSliceExpiredException();
+              }
+              return List.of();
+            });
+
+    new MailImportRunProcessor(
+            runs,
+            items,
+            inbox,
+            new MailMessageProcessor(List.of()),
+            new SimpleMeterRegistry(),
+            clock)
+        .process(slice.runId());
+
+    verify(runs)
+        .renewLeaseInNewTransaction(slice, started.plusSeconds(45), started.plusSeconds(120));
+    verify(runs, never()).completeAndAppendContinuationInNewTransaction(any(), any(), any(), any());
+  }
+
+  @Test
   void transientFailureOnSecondAttemptUsesExactExponentialJitterSchedule() {
     MailRunRepository runs = mock(MailRunRepository.class);
     MailRunItemRepository items = mock(MailRunItemRepository.class);

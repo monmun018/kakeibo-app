@@ -1,5 +1,7 @@
 package kakeibo.contexts.imports.mail.application;
 
+import java.util.Set;
+import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
@@ -15,4 +17,12 @@ public interface MailRunItemRepository {
       MessageOutcome outcome,
       String failureCode,
       Parsed parsedCandidate);
+
+  /**
+   * Returns the external message identifiers already durably recorded for the specified run so a
+   * partial-page continuation or retry slice can skip redundant network fetches.
+   */
+  default Set<String> findProcessedExternalMessageIds(UUID runId, UUID userId) {
+    return Set.of();
+  }
 }

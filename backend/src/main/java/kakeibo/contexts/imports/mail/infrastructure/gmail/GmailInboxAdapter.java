@@ -39,6 +39,8 @@ import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.application.port.MailImportMessageLimits;
 import kakeibo.contexts.imports.mail.application.port.OversizedExternalEmail;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -46,6 +48,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class GmailInboxAdapter implements EmailInboxPort {
 
+  private static final Logger log = LoggerFactory.getLogger(GmailInboxAdapter.class);
   static final int MAX_LIST_SIZE = 100;
   static final int MAX_RAW_BATCH_SIZE = 50;
   static final long MAX_RAW_SIZE_BYTES = MailImportMessageLimits.MAX_RAW_SIZE_BYTES;
@@ -376,8 +379,21 @@ public class GmailInboxAdapter implements EmailInboxPort {
       return result;
     } catch (IOException exception) {
       request(operation, "failure");
-      if (exception instanceof GoogleJsonResponseException response && !isTransient(response))
-        throw new EmailInboxPermanentException(exception);
+      if (exception instanceof GoogleJsonResponseException response) {
+        boolean transientError = isTransient(response);
+        log.warn(
+            "Gmail API request failed operation={} statusCode={} transient={} exception={}",
+            operation,
+            response.getStatusCode(),
+            transientError,
+            exception.getClass().getSimpleName());
+        if (!transientError) throw new EmailInboxPermanentException(exception);
+      } else {
+        log.warn(
+            "Gmail API transport failure operation={} exception={}",
+            operation,
+            exception.getClass().getSimpleName());
+      }
       throw new EmailInboxUnavailableException(exception);
     } finally {
       sample.stop(
