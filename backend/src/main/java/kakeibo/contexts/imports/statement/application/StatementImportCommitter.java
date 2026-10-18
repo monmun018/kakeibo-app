@@ -53,7 +53,6 @@ public class StatementImportCommitter {
     String idempotencyPrefix = normalizeIdempotencyKey(command.idempotencyKey());
     int created = 0;
     int skipped = 0;
-    Set<java.time.LocalDate> affectedTxnDates = new HashSet<>();
     List<SkippedReasonResult> skippedReasons = new ArrayList<>();
     OffsetDateTime now = OffsetDateTime.now();
 
@@ -140,12 +139,7 @@ public class StatementImportCommitter {
                   item.rawLine(),
                   now,
                   now)));
-      affectedTxnDates.add(item.txnDate());
       created++;
-    }
-
-    if (created > 0) {
-      monthlyReportSnapshotService.rebuildMonths(command.userId(), affectedTxnDates);
     }
 
     return new ImportCommitResult(created, skipped, preview.warnings().size(), skippedReasons);

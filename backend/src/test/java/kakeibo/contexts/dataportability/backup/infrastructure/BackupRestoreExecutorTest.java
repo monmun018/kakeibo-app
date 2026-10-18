@@ -43,6 +43,7 @@ class BackupRestoreExecutorTest {
   private TransactionJpaRepository transactionRepo;
   private BudgetJpaRepository budgetRepo;
   private TransactionSourceRepository transactionSources;
+  private org.springframework.context.ApplicationEventPublisher applicationEvents;
   private BackupRestoreExecutor executor;
 
   @BeforeEach
@@ -52,13 +53,19 @@ class BackupRestoreExecutorTest {
     transactionRepo = mock(TransactionJpaRepository.class);
     budgetRepo = mock(BudgetJpaRepository.class);
     transactionSources = mock(TransactionSourceRepository.class);
+    applicationEvents = mock(org.springframework.context.ApplicationEventPublisher.class);
     when(accountRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(categoryRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(transactionRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(budgetRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     executor =
         new BackupRestoreExecutor(
-            accountRepo, categoryRepo, transactionRepo, budgetRepo, transactionSources);
+            accountRepo,
+            categoryRepo,
+            transactionRepo,
+            budgetRepo,
+            transactionSources,
+            applicationEvents);
   }
 
   @Test
@@ -976,5 +983,80 @@ class BackupRestoreExecutorTest {
     assertThat(savedTxn.getOriginTransferDirection()).isEqualTo("OUTGOING");
     assertThat(savedTxn.getOriginOperationId()).isEqualTo(originOpId);
     assertThat(savedTxn.getOriginConvertedAt()).isEqualTo(convertedAt);
+    verify(applicationEvents)
+        .publishEvent(
+            new kakeibo.contexts.dataportability.backup.application.BackupRestoreReportRebuildEvent(
+                userId, false, java.util.Set.of(java.time.YearMonth.of(2026, 8))));
+  }
+
+  @Test
+  @DisplayName(
+      "Should publish purge-all BackupRestoreReportRebuildEvent even when CLEAN_RESTORE archive has zero transactions")
+  void shouldPublishPurgeAllEventWhenCleanRestoreHasNoTransactions() {
+    UUID userId = UUID.randomUUID();
+    ParsedBackupArchive emptyArchive =
+        new ParsedBackupArchive(
+            new BackupManifest("2.0", "2026.09", OffsetDateTime.now(), userId, 0, 0, 0, 0, "sha"),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of());
+
+    executor.executeCleanRestore(userId, emptyArchive);
+
+    verify(applicationEvents)
+        .publishEvent(
+            new kakeibo.contexts.dataportability.backup.application.BackupRestoreReportRebuildEvent(
+                userId, true, java.util.Set.of()));
+  }
+
+  @Test
+  @DisplayName(
+      "Should not publish BackupRestoreReportRebuildEvent during MERGE_RESTORE when all transactions are duplicates")
+  void shouldNotPublishRebuildEventWhenAllMergeTransactionsAreDuplicates() {
+    UUID userId = UUID.randomUUID();
+    UUID accountId = UUID.randomUUID();
+    AccountSnapshot account =
+        new AccountSnapshot(
+            accountId,
+            "Wallet",
+            "cash",
+            "JPY",
+            null,
+            null,
+            BigDecimal.ZERO,
+            null,
+            BigDecimal.ZERO,
+            null,
+            null);
+    TransactionSnapshot duplicateTxn =
+        new TransactionSnapshot(
+            UUID.randomUUID(),
+            "expense",
+            BigDecimal.valueOf(1000),
+            "JPY",
+            LocalDate.of(2026, 8, 10),
+            accountId,
+            null,
+            null,
+            "Store",
+            "Duplicate",
+            "posted",
+            null,
+            null);
+    ParsedBackupArchive archive =
+        new ParsedBackupArchive(
+            new BackupManifest("2.0", "2026.09", OffsetDateTime.now(), userId, 1, 0, 1, 0, "sha"),
+            List.of(account),
+            List.of(),
+            List.of(duplicateTxn),
+            List.of());
+
+    when(accountRepo.findByUserId(userId)).thenReturn(List.of());
+    when(transactionRepo.existsDuplicate(any(), any(), any(), any(), any())).thenReturn(true);
+
+    executor.executeMergeRestore(userId, archive);
+
+    verify(applicationEvents, never()).publishEvent(any());
   }
 }

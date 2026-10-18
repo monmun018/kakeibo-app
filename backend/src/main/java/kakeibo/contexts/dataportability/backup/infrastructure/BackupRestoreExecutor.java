@@ -3,13 +3,16 @@ package kakeibo.contexts.dataportability.backup.infrastructure;
 import com.github.f4b6a3.uuid.UuidCreator;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import kakeibo.contexts.dataportability.backup.application.BackupRestoreReportRebuildEvent;
 import kakeibo.contexts.dataportability.backup.application.RestoreCommandService.RestoreCommitResult;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.ParsedBackupArchive;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.AccountSnapshot;
@@ -26,6 +29,8 @@ import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
 import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +46,7 @@ public class BackupRestoreExecutor {
   private final TransactionJpaRepository transactionRepo;
   private final BudgetJpaRepository budgetRepo;
   private final TransactionSourceRepository transactionSources;
+  private final ApplicationEventPublisher applicationEvents;
 
   /** Constructs the restore executor with required JPA repositories. */
   public BackupRestoreExecutor(
@@ -49,11 +55,27 @@ public class BackupRestoreExecutor {
       TransactionJpaRepository transactionRepo,
       BudgetJpaRepository budgetRepo,
       TransactionSourceRepository transactionSources) {
+    this(accountRepo, categoryRepo, transactionRepo, budgetRepo, transactionSources, event -> {});
+  }
+
+  /**
+   * Constructs the restore executor with required JPA repositories and in-transaction event
+   * publisher for reporting snapshot synchronization.
+   */
+  @Autowired
+  public BackupRestoreExecutor(
+      AccountJpaRepository accountRepo,
+      CategoryJpaRepository categoryRepo,
+      TransactionJpaRepository transactionRepo,
+      BudgetJpaRepository budgetRepo,
+      TransactionSourceRepository transactionSources,
+      ApplicationEventPublisher applicationEvents) {
     this.accountRepo = accountRepo;
     this.categoryRepo = categoryRepo;
     this.transactionRepo = transactionRepo;
     this.budgetRepo = budgetRepo;
     this.transactionSources = transactionSources;
+    this.applicationEvents = applicationEvents != null ? applicationEvents : event -> {};
   }
 
   /**
@@ -124,8 +146,9 @@ public class BackupRestoreExecutor {
       }
     }
 
-    // Step 4: Re-insert transactions
+    // Step 4: Re-insert transactions and collect affected calendar months
     int transactionsRestored = 0;
+    Set<YearMonth> affectedMonths = new TreeSet<>();
     for (TransactionSnapshot s : archive.transactions()) {
       TransactionEntity t = new TransactionEntity();
       t.setId(s.id() != null ? s.id() : UuidCreator.getTimeOrderedEpoch());
@@ -160,6 +183,9 @@ public class BackupRestoreExecutor {
       if (s.source() != null) {
         transactionSources.upsert(t.getId(), s.source());
       }
+      if (s.txnDate() != null) {
+        affectedMonths.add(YearMonth.from(s.txnDate()));
+      }
       transactionsRestored++;
     }
 
@@ -181,6 +207,10 @@ public class BackupRestoreExecutor {
       budgetRepo.save(b);
       budgetsRestored++;
     }
+
+    // Step 6: Purge any stale monthly reporting snapshots and rebuild restored transaction months
+    applicationEvents.publishEvent(
+        new BackupRestoreReportRebuildEvent(userId, true, Set.copyOf(affectedMonths)));
 
     return new RestoreCommitResult(
         accountsRestored, categoriesRestored, transactionsRestored, budgetsRestored);
@@ -303,8 +333,9 @@ public class BackupRestoreExecutor {
       }
     }
 
-    // Step 3: Insert non-duplicate transactions
+    // Step 3: Insert non-duplicate transactions and collect affected calendar months
     int transactionsRestored = 0;
+    Set<YearMonth> insertedMonths = new TreeSet<>();
     for (TransactionSnapshot s : archive.transactions()) {
       UUID mappedAccountId = s.accountId() != null ? accountIdMap.get(s.accountId()) : null;
       UUID mappedToAccountId = s.toAccountId() != null ? accountIdMap.get(s.toAccountId()) : null;
@@ -353,6 +384,9 @@ public class BackupRestoreExecutor {
                   .isEmpty())) {
         transactionSources.upsert(t.getId(), s.source());
       }
+      if (s.txnDate() != null) {
+        insertedMonths.add(YearMonth.from(s.txnDate()));
+      }
       transactionsRestored++;
     }
 
@@ -381,6 +415,12 @@ public class BackupRestoreExecutor {
       b.setUpdatedAt(now);
       budgetRepo.save(b);
       budgetsRestored++;
+    }
+
+    // Step 5: Rebuild monthly reporting snapshots for calendar months where transactions were added
+    if (!insertedMonths.isEmpty()) {
+      applicationEvents.publishEvent(
+          new BackupRestoreReportRebuildEvent(userId, false, Set.copyOf(insertedMonths)));
     }
 
     return new RestoreCommitResult(

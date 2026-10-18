@@ -8,16 +8,40 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/**
+ * Spring Data JPA repository for {@link MonthlyCategorySnapshotEntity} aggregates.
+ *
+ * <p>Uses explicit bulk delete queries before native {@code INSERT ... ON CONFLICT DO UPDATE}
+ * queries so Hibernate does not queue deferred entity-delete actions that could execute after the
+ * native upsert on transaction commit.
+ */
 public interface MonthlyCategorySnapshotRepository
     extends JpaRepository<MonthlyCategorySnapshotEntity, UUID> {
 
+  /** Finds category snapshots for a user and calendar month ordered by currency, type, and name. */
   List<MonthlyCategorySnapshotEntity>
       findByUserIdAndSnapshotMonthOrderByCurrencyAscCategoryTypeAscCategoryNameAsc(
           UUID userId, LocalDate snapshotMonth);
 
-  long deleteByUserIdAndSnapshotMonth(UUID userId, LocalDate snapshotMonth);
+  /** Finds all distinct snapshot month start dates stored for the user. */
+  @Query(
+      "select distinct s.snapshotMonth from MonthlyCategorySnapshotEntity s where s.userId = :userId")
+  List<LocalDate> findDistinctSnapshotMonthsByUserId(@Param("userId") UUID userId);
 
-  @Modifying
+  /** Bulk-deletes all category snapshot rows for the user and calendar month. */
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query(
+      "delete from MonthlyCategorySnapshotEntity s where s.userId = :userId and s.snapshotMonth = :snapshotMonth")
+  int deleteByUserIdAndSnapshotMonth(
+      @Param("userId") UUID userId, @Param("snapshotMonth") LocalDate snapshotMonth);
+
+  /** Bulk-deletes all category snapshot rows belonging to the user. */
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query("delete from MonthlyCategorySnapshotEntity s where s.userId = :userId")
+  int deleteByUserId(@Param("userId") UUID userId);
+
+  /** Aggregates and upserts monthly category snapshots directly from active ledger transactions. */
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(
       value =
           """

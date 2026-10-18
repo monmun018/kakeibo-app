@@ -378,7 +378,6 @@ public class ReceiptCommandService {
       draft.setUpdatedAt(now);
       receiptDrafts.save(draft);
       receiptDraftCorrections.updateCorrectionStatus(draft.getId(), "RECORDED", "CONFIRMED", now);
-      monthlyReports.rebuildMonth(command.userId(), transactionDate);
       ReceiptConfirmResult response =
           new ReceiptConfirmResult(draft.getId(), transactionId, session.getId(), STATUS_CONFIRMED);
       request.setStatus(CONFIRM_SUCCEEDED);

@@ -8,17 +8,42 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/**
+ * Spring Data JPA repository for {@link MonthlyCurrencySnapshotEntity} aggregates.
+ *
+ * <p>Uses explicit bulk delete queries before native {@code INSERT ... ON CONFLICT DO UPDATE}
+ * queries so Hibernate does not queue deferred entity-delete actions that could execute after the
+ * native upsert on transaction commit.
+ */
 public interface MonthlyCurrencySnapshotRepository
     extends JpaRepository<MonthlyCurrencySnapshotEntity, UUID> {
 
+  /** Finds currency snapshots for a user and calendar month ordered by currency code. */
   List<MonthlyCurrencySnapshotEntity> findByUserIdAndSnapshotMonthOrderByCurrencyAsc(
       UUID userId, LocalDate snapshotMonth);
 
+  /** Checks whether at least one currency snapshot row exists for the user and calendar month. */
   boolean existsByUserIdAndSnapshotMonth(UUID userId, LocalDate snapshotMonth);
 
-  long deleteByUserIdAndSnapshotMonth(UUID userId, LocalDate snapshotMonth);
+  /** Finds all distinct snapshot month start dates stored for the user. */
+  @Query(
+      "select distinct s.snapshotMonth from MonthlyCurrencySnapshotEntity s where s.userId = :userId")
+  List<LocalDate> findDistinctSnapshotMonthsByUserId(@Param("userId") UUID userId);
 
-  @Modifying
+  /** Bulk-deletes all currency snapshot rows for the user and calendar month. */
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query(
+      "delete from MonthlyCurrencySnapshotEntity s where s.userId = :userId and s.snapshotMonth = :snapshotMonth")
+  int deleteByUserIdAndSnapshotMonth(
+      @Param("userId") UUID userId, @Param("snapshotMonth") LocalDate snapshotMonth);
+
+  /** Bulk-deletes all currency snapshot rows belonging to the user. */
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query("delete from MonthlyCurrencySnapshotEntity s where s.userId = :userId")
+  int deleteByUserId(@Param("userId") UUID userId);
+
+  /** Aggregates and upserts monthly currency snapshots directly from active ledger transactions. */
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(
       value =
           """

@@ -54,6 +54,23 @@ public interface TransactionJpaRepository extends JpaRepository<TransactionEntit
   boolean existsActiveByUserIdAndCategoryId(
       @Param("userId") UUID userId, @Param("categoryId") UUID categoryId);
 
+  /**
+   * Returns distinct transaction dates for active, reporting-visible transactions referencing a
+   * category.
+   */
+  @Query(
+      """
+      select distinct t.txnDate
+      from TransactionEntity t
+      where t.userId = :userId
+        and t.category.id = :categoryId
+        and t.deletedAt is null
+        and (t.originKind is null or lower(t.originKind) <> 'account_deletion_transfer')
+        and lower(t.type) <> 'transfer'
+      """)
+  List<LocalDate> findActiveReportingTxnDatesByUserIdAndCategoryId(
+      @Param("userId") UUID userId, @Param("categoryId") UUID categoryId);
+
   @Query(
       """
                         select coalesce(sum(
