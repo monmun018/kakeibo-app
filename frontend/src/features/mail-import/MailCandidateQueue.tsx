@@ -446,10 +446,19 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
       }
 
       if (originViewVersion === viewVersionRef.current) {
+        const succeededIdSet = new Set(succeededIds);
+        const remainingActionableOnPage = (page?.items || []).some(
+          (item) =>
+            (item.status === "PENDING_REVIEW" || item.status === "DEFERRED") &&
+            !succeededIdSet.has(item.id),
+        );
+        const shouldResetToFirstPage =
+          succeededCount === result.outcomes.length &&
+          failedCount === 0 &&
+          !remainingActionableOnPage;
         consumeCandidatesLocally(succeededIds);
-        const allSucceeded = succeededCount === result.outcomes.length && failedCount === 0;
-        const targetCursor = allSucceeded ? undefined : cursorRef.current;
-        if (allSucceeded) {
+        const targetCursor = shouldResetToFirstPage ? undefined : cursorRef.current;
+        if (shouldResetToFirstPage) {
           setBack([]);
         }
         await load(statusRef.current, targetCursor, sortRef.current);

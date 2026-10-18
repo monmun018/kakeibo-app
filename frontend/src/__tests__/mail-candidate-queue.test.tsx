@@ -1146,4 +1146,61 @@ describe("Mail candidate queue", () => {
     expect(screen.getAllByLabelText("Account (Amazon)")[0]).toHaveValue("account-2");
     expect(screen.getAllByRole("checkbox", { name: "Chọn Rakuten" })[0]).toBeChecked();
   });
+
+  it("stays on the current pagination cursor on page 2 when all selected bulk rows succeed so unselected row drafts remain accessible", async () => {
+    const user = userEvent.setup();
+    api.listCandidates
+      .mockResolvedValueOnce({
+        items: [candidate("page1-cand", 1, { merchant: "PageOneShop", accountId: "account-1", categoryId: null })],
+        nextCursor: "cursor-page-2",
+        total: 3,
+      })
+      .mockResolvedValueOnce({
+        items: [
+          candidate("page2-selected", 2, { merchant: "Mercari", accountId: "account-1", categoryId: null }),
+          candidate("page2-unselected", 3, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+        ],
+        nextCursor: null,
+        total: 3,
+      })
+      .mockResolvedValueOnce({
+        items: [
+          candidate("page2-unselected", 3, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+        ],
+        nextCursor: null,
+        total: 2,
+      });
+
+    api.bulkAction.mockResolvedValueOnce({
+      outcomes: [{ candidateId: "page2-selected", status: "SUCCEEDED", version: 3 }],
+    });
+
+    render(<MailCandidateQueue />);
+    await screen.findAllByLabelText("Account (PageOneShop)");
+
+    // Navigate to Page 2
+    await user.click(screen.getByRole("button", { name: "mailImport.queue.next" }));
+    await screen.findAllByLabelText("Account (Mercari)");
+
+    // Edit both A (page2-selected) and B (page2-unselected) on Page 2
+    await user.selectOptions(screen.getAllByLabelText("Account (Mercari)")[0], "account-2");
+    await user.selectOptions(screen.getAllByLabelText("Account (Rakuten)")[0], "account-2");
+    await user.selectOptions(screen.getAllByLabelText("Category (Rakuten)")[0], "category-2");
+
+    // Select only A (Mercari) and bulk defer it (100% of selected items succeed, while B remains unselected on page 2)
+    await user.click(screen.getAllByRole("checkbox", { name: "Chọn Mercari" })[0]);
+    await user.click(screen.getByRole("button", { name: "Defer 1" }));
+
+    await waitFor(() => expect(api.bulkAction).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(api.listCandidates).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "PENDING_REVIEW", cursor: "cursor-page-2" }),
+      ),
+    );
+
+    // Must remain on page 2 so B's inline draft is still visible and accessible without a resetting page navigation
+    expect(screen.getByRole("button", { name: "mailImport.queue.previous" })).toBeEnabled();
+    expect(screen.getAllByLabelText("Account (Rakuten)")[0]).toHaveValue("account-2");
+    expect(screen.getAllByLabelText("Category (Rakuten)")[0]).toHaveValue("category-2");
+  });
 });
