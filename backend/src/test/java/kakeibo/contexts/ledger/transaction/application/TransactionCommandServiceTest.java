@@ -1359,6 +1359,91 @@ class TransactionCommandServiceTest {
     assertThat(txCaptor.getValue().money().currency()).isEqualTo(Currency.JPY);
   }
 
+  @Test
+  void updateEntryMovingTransactionAcrossMonthsPublishesBothMonthsInReportRebuildEvent() {
+    Dependencies dependencies = dependencies();
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1200"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 7, 25),
+            null,
+            "July expense",
+            PostingStatus.POSTED,
+            true,
+            NOW);
+    when(dependencies.commandLog.normalizeCommandKey("update-month-move"))
+        .thenReturn("update-month-move");
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.accounts.requireOwned(USER_ID, ACCOUNT_ID))
+        .thenReturn(account(ACCOUNT_ID, Currency.JPY));
+    when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+        .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.updateEntry(
+        new UpdateEntryCommand(
+            USER_ID,
+            "update-month-move",
+            TRANSACTION_ID,
+            ACCOUNT_ID,
+            null,
+            CATEGORY_ID,
+            TransactionType.EXPENSE,
+            new BigDecimal("1200"),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 5),
+            "Moved to August"));
+
+    verify(dependencies.applicationEvents)
+        .publishEvent(
+            new TransactionReportRebuildEvent(
+                USER_ID,
+                java.util.Set.of(
+                    java.time.YearMonth.of(2026, 7), java.time.YearMonth.of(2026, 8))));
+  }
+
+  @Test
+  void deleteEntryPublishesTransactionMonthInReportRebuildEvent() {
+    Dependencies dependencies = dependencies();
+    Transaction existing =
+        Transaction.recordEntry(
+            TRANSACTION_ID,
+            USER_ID,
+            ACCOUNT_ID,
+            CATEGORY_ID,
+            CategoryType.EXPENSE,
+            TransactionType.EXPENSE,
+            new Money(new BigDecimal("1200"), Currency.JPY),
+            Currency.JPY,
+            LocalDate.of(2026, 8, 12),
+            null,
+            "Lunch",
+            PostingStatus.POSTED,
+            true,
+            NOW);
+    when(dependencies.commandLog.normalizeCommandKey("delete-1")).thenReturn("delete-1");
+    when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+        .thenReturn(Optional.of(existing));
+    when(dependencies.transactions.save(any(Transaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    dependencies.service.deleteEntry(new DeleteEntryCommand(USER_ID, "delete-1", TRANSACTION_ID));
+
+    verify(dependencies.applicationEvents)
+        .publishEvent(
+            new TransactionReportRebuildEvent(
+                USER_ID, java.util.Set.of(java.time.YearMonth.of(2026, 8))));
+  }
+
   private static Category category(UUID id, CategoryType type) {
     return new Category(id, USER_ID, "Category", type, null, 0, null, null, NOW, NOW);
   }
@@ -1377,6 +1462,8 @@ class TransactionCommandServiceTest {
     private final AccountBalanceUpdater balances = mock(AccountBalanceUpdater.class);
     private final TransactionCommandLog commandLog = mock(TransactionCommandLog.class);
     private TransactionEvents events = mock(TransactionEvents.class);
+    private final org.springframework.context.ApplicationEventPublisher applicationEvents =
+        mock(org.springframework.context.ApplicationEventPublisher.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-08-12T00:00:00Z"), ZoneOffset.UTC);
     private final UuidGenerator ids = mock(UuidGenerator.class);
     private TransactionCommandService service;
@@ -1399,6 +1486,7 @@ class TransactionCommandServiceTest {
               balances,
               commandLog,
               events,
+              applicationEvents,
               clock,
               ids);
     }

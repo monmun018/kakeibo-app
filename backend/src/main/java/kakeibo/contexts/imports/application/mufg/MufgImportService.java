@@ -417,8 +417,6 @@ public class MufgImportService {
               status -> {
                 List<UUID> txIds = new ArrayList<>();
                 Map<String, UUID> docIdToTxId = new LinkedHashMap<>();
-                Set<LocalDate> affectedDates = new HashSet<>();
-
                 for (String docId : resResult.reserved()) {
                   ValidatedCommitItem valItem = trustedItemByDocId.get(docId);
                   if (valItem == null) continue;
@@ -456,8 +454,6 @@ public class MufgImportService {
                       req.type() != null && !req.type().isBlank()
                           ? req.type().trim().toLowerCase(java.util.Locale.ROOT)
                           : trustedRow.baseDirection();
-
-                  affectedDates.add(effectiveTxnDate);
 
                   String description =
                       req.notes() != null && !req.notes().isBlank()
@@ -514,8 +510,6 @@ public class MufgImportService {
                   txIds.add(txId);
                   docIdToTxId.put(docId, txId);
                 }
-
-                monthlySnapshots.rebuildMonths(userId, affectedDates);
 
                 // Final ownership fence: the SQL transaction may outlive the original Mongo lease.
                 // Renewing the complete batch here prevents committing ledger rows after another

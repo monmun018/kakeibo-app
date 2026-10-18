@@ -2,6 +2,9 @@ package kakeibo.contexts.ledger.category.application;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.ledger.category.application.CategoryQueryService.CategoryResult;
 import kakeibo.contexts.ledger.category.domain.Category;
@@ -9,6 +12,8 @@ import kakeibo.contexts.ledger.category.domain.CategoryRepository;
 import kakeibo.contexts.ledger.transaction.application.TransactionCategoryUsage;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.CategoryType;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,13 +25,28 @@ public class CategoryCommandService {
 
   private final CategoryRepository categories;
   private final TransactionCategoryUsage transactionUsage;
+  private final ApplicationEventPublisher applicationEvents;
   private final Clock clock;
 
   /** Creates the category mutation boundary with an application clock. */
   public CategoryCommandService(
       CategoryRepository categories, TransactionCategoryUsage transactionUsage, Clock clock) {
+    this(categories, transactionUsage, event -> {}, clock);
+  }
+
+  /**
+   * Creates the category mutation boundary with persistence, usage checks, event publishing, and an
+   * application clock.
+   */
+  @Autowired
+  public CategoryCommandService(
+      CategoryRepository categories,
+      TransactionCategoryUsage transactionUsage,
+      ApplicationEventPublisher applicationEvents,
+      Clock clock) {
     this.categories = categories;
     this.transactionUsage = transactionUsage;
+    this.applicationEvents = applicationEvents != null ? applicationEvents : event -> {};
     this.clock = clock;
   }
 
@@ -51,9 +71,13 @@ public class CategoryCommandService {
     return CategoryQueryService.toResult(saved);
   }
 
-  /** Updates mutable category details while preserving identity and creation time. */
+  /**
+   * Updates mutable category details while preserving identity and creation time, and triggers
+   * monthly reporting snapshot rebuilds when reporting-relevant metadata (name or type) changes.
+   */
   @Transactional
   public CategoryResult update(UpdateCategoryCommand command) {
+    // Step 1: Load owned category and validate optional parent hierarchy
     Category current =
         categories
             .findOwned(command.userId(), command.categoryId())
@@ -63,6 +87,8 @@ public class CategoryCommandService {
       validateParent(command.userId(), command.parentId());
       parentId = command.parentId();
     }
+
+    // Step 2: Apply detail updates and persist the category aggregate
     Category updated =
         current.changeDetails(
             command.name() != null ? command.name() : current.name(),
@@ -72,7 +98,22 @@ public class CategoryCommandService {
             command.icon() != null ? command.icon() : current.icon(),
             command.color() != null ? command.color() : current.color(),
             OffsetDateTime.now(clock));
-    return CategoryQueryService.toResult(categories.save(updated));
+    Category saved = categories.save(updated);
+
+    // Step 3: Trigger reporting snapshot rebuilds only when name or type changed
+    boolean reportingMetadataChanged =
+        !Objects.equals(current.name(), saved.name()) || current.type() != saved.type();
+    if (reportingMetadataChanged) {
+      Set<YearMonth> affectedMonths =
+          transactionUsage.findActiveTransactionMonthsForCategory(command.userId(), saved.id());
+      if (affectedMonths != null && !affectedMonths.isEmpty()) {
+        applicationEvents.publishEvent(
+            new CategoryReportRebuildEvent(
+                command.userId(), saved.id(), Set.copyOf(affectedMonths)));
+      }
+    }
+
+    return CategoryQueryService.toResult(saved);
   }
 
   /** Deletes an owned category only when no active transaction still uses it. */

@@ -26,9 +26,11 @@ import org.mockito.Mockito;
 class CategoryCommandServiceTest {
   private final CategoryRepository categories = Mockito.mock(CategoryRepository.class);
   private final TransactionCategoryUsage usage = Mockito.mock(TransactionCategoryUsage.class);
+  private final org.springframework.context.ApplicationEventPublisher applicationEvents =
+      Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
   private final Clock clock = Clock.fixed(Instant.parse("2026-08-12T00:00:00Z"), ZoneOffset.UTC);
   private final CategoryCommandService commands =
-      new CategoryCommandService(categories, usage, clock);
+      new CategoryCommandService(categories, usage, applicationEvents, clock);
 
   @Test
   void createUsesDefaultsAndReturnsSavedCategory() {
@@ -99,6 +101,41 @@ class CategoryCommandServiceTest {
     verify(usage).purgeSoftDeletedForCategory(userId, categoryId);
     verify(usage).hasActiveTransactionsForCategory(userId, categoryId);
     verify(categories).deleteOwned(userId, categoryId);
+  }
+
+  @Test
+  void updatePublishesCategoryReportRebuildEventWhenNameOrTypeChangesAndActiveMonthsExist() {
+    UUID userId = UUID.randomUUID();
+    UUID categoryId = UUID.randomUUID();
+    Category existing = category(categoryId, userId, "Food");
+    when(categories.findOwned(userId, categoryId)).thenReturn(Optional.of(existing));
+    when(categories.save(any(Category.class))).thenAnswer(inv -> inv.getArgument(0));
+    java.util.Set<java.time.YearMonth> months =
+        java.util.Set.of(java.time.YearMonth.of(2026, 7), java.time.YearMonth.of(2026, 8));
+    when(usage.findActiveTransactionMonthsForCategory(userId, categoryId)).thenReturn(months);
+
+    commands.update(
+        new CategoryCommandService.UpdateCategoryCommand(
+            userId, categoryId, "Dining", null, null, null, null, null));
+
+    verify(applicationEvents)
+        .publishEvent(new CategoryReportRebuildEvent(userId, categoryId, months));
+  }
+
+  @Test
+  void updateDoesNotPublishRebuildEventWhenOnlyColorOrIconChanges() {
+    UUID userId = UUID.randomUUID();
+    UUID categoryId = UUID.randomUUID();
+    Category existing = category(categoryId, userId, "Food");
+    when(categories.findOwned(userId, categoryId)).thenReturn(Optional.of(existing));
+    when(categories.save(any(Category.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    commands.update(
+        new CategoryCommandService.UpdateCategoryCommand(
+            userId, categoryId, "Food", CategoryType.EXPENSE, null, 2, "utensils", "#ef4444"));
+
+    verify(usage, never()).findActiveTransactionMonthsForCategory(any(), any());
+    verify(applicationEvents, never()).publishEvent(any());
   }
 
   private Category category(UUID id, UUID userId, String name) {

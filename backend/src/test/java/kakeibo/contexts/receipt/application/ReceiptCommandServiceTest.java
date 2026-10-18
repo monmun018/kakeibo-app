@@ -368,7 +368,6 @@ class ReceiptCommandServiceTest {
         .updateCorrectionStatus(eq(DRAFT_ID), eq("RECORDED"), eq("CONFIRMED"), any());
     verify(receiptSessions).save(session);
     verify(receiptDrafts).save(draft);
-    verify(monthlyReports).rebuildMonth(USER_ID, LocalDate.of(2026, 8, 9));
   }
 
   @Test

@@ -11,6 +11,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.application.AccountArchivedException;
 import kakeibo.contexts.ledger.account.application.AccountBalanceUpdater;
@@ -32,6 +34,8 @@ import kakeibo.platform.id.UuidGenerator;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +53,7 @@ public class TransactionCommandService
   private final AccountBalanceUpdater balances;
   private final TransactionCommandLog commandLog;
   private final TransactionEvents events;
+  private final ApplicationEventPublisher applicationEvents;
   private final Clock clock;
   private final UuidGenerator ids;
 
@@ -64,6 +69,37 @@ public class TransactionCommandService
       TransactionEvents events,
       Clock clock,
       UuidGenerator ids) {
+    this(
+        accounts,
+        categories,
+        writeFacts,
+        transactions,
+        sources,
+        balances,
+        commandLog,
+        events,
+        event -> {},
+        clock,
+        ids);
+  }
+
+  /**
+   * Creates the Ledger write boundary with persistence, outbox, in-transaction event publisher,
+   * time, and identity owners.
+   */
+  @Autowired
+  public TransactionCommandService(
+      AccountRepository accounts,
+      CategoryRepository categories,
+      TransactionWriteFactRepository writeFacts,
+      TransactionRepository transactions,
+      TransactionSourceRepository sources,
+      AccountBalanceUpdater balances,
+      TransactionCommandLog commandLog,
+      TransactionEvents events,
+      ApplicationEventPublisher applicationEvents,
+      Clock clock,
+      UuidGenerator ids) {
     this.accounts = accounts;
     this.categories = categories;
     this.writeFacts = writeFacts;
@@ -72,6 +108,7 @@ public class TransactionCommandService
     this.balances = balances;
     this.commandLog = commandLog;
     this.events = events;
+    this.applicationEvents = applicationEvents != null ? applicationEvents : event -> {};
     this.clock = clock;
     this.ids = ids;
   }
@@ -116,6 +153,7 @@ public class TransactionCommandService
     Transaction saved = transactions.save(transaction);
     balances.apply(saved.balanceImpact(), now);
     emitBudgetImpactIfExpense(saved, now);
+    publishReportRebuild(command.userId(), saved.transactionDate());
     return commandLog.record(command.userId(), "RECORD_TRANSACTION", commandKey, saved.id(), now);
   }
 
@@ -158,6 +196,7 @@ public class TransactionCommandService
             now);
     Transaction saved = transactions.save(transaction);
     balances.apply(saved.balanceImpact(), now);
+    publishReportRebuild(command.userId(), saved.transactionDate());
     return commandLog.record(command.userId(), "RECORD_TRANSFER", commandKey, saved.id(), now);
   }
 
@@ -265,6 +304,7 @@ public class TransactionCommandService
     balances.apply(current.balanceImpact().reverse(), now);
     balances.apply(saved.balanceImpact(), now);
     emitBudgetImpactOnUpdate(current, saved, now);
+    publishReportRebuild(command.userId(), current.transactionDate(), saved.transactionDate());
     return commandLog.record(command.userId(), "UPDATE_TRANSACTION", commandKey, saved.id(), now);
   }
 
@@ -400,6 +440,7 @@ public class TransactionCommandService
     balances.apply(current.balanceImpact().reverse(), now);
     balances.apply(saved.balanceImpact(), now);
     emitBudgetImpactOnUpdate(current, saved, now);
+    publishReportRebuild(userId, current.transactionDate(), saved.transactionDate());
 
     Optional<TransactionSource> sourceOpt = sources.find(saved.id());
     if (sourceOpt.isPresent()) {
@@ -442,6 +483,7 @@ public class TransactionCommandService
     balances.apply(current.balanceImpact().reverse(), now);
     events.append(new TransactionDeletedV1(ids.generate(), deleted.id(), command.userId(), now));
     emitBudgetImpactIfExpense(current, now);
+    publishReportRebuild(command.userId(), current.transactionDate());
     commandLog.record(command.userId(), "DELETE_TRANSACTION", commandKey, deleted.id(), now);
   }
 
@@ -543,6 +585,7 @@ public class TransactionCommandService
     }
     balances.apply(saved.balanceImpact(), acceptedAt);
     emitBudgetImpactIfExpense(saved, acceptedAt);
+    publishReportRebuild(command.userId(), saved.transactionDate());
     return saved.id();
   }
 
@@ -744,5 +787,25 @@ public class TransactionCommandService
     events.append(
         new TransactionBudgetImpactChangedV1(
             ids.generate(), updated.id(), updated.userId(), sortedUnique, occurredAt));
+  }
+
+  /**
+   * Publishes an in-transaction event signaling that monthly reporting projections for the affected
+   * calendar months must be rebuilt before commit.
+   */
+  private void publishReportRebuild(UUID userId, LocalDate... dates) {
+    if (userId == null || dates == null || dates.length == 0) {
+      return;
+    }
+    Set<YearMonth> affectedMonths = new TreeSet<>();
+    for (LocalDate date : dates) {
+      if (date != null) {
+        affectedMonths.add(YearMonth.from(date));
+      }
+    }
+    if (!affectedMonths.isEmpty()) {
+      applicationEvents.publishEvent(
+          new TransactionReportRebuildEvent(userId, Set.copyOf(affectedMonths)));
+    }
   }
 }
