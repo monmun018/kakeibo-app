@@ -878,4 +878,272 @@ describe("Mail candidate queue", () => {
     await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(4));
     expect(screen.getAllByLabelText("Account (Mercari)")[0]).toHaveValue("account-1");
   });
+
+  it("does not allow a slow queue refresh started before modal Save to overwrite the saved snapshot and version", async () => {
+    const user = userEvent.setup();
+    let resolveSlowRefresh!: (page: { items: ReturnType<typeof candidate>[]; nextCursor: null; total: number }) => void;
+
+    api.listCandidates
+      .mockResolvedValueOnce({
+        items: [candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null })],
+        nextCursor: null,
+        total: 1,
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSlowRefresh = resolve;
+          }),
+      );
+    api.patchCandidate.mockResolvedValueOnce({
+      candidateId: "cand-a",
+      status: "PENDING_REVIEW",
+      version: 5,
+    });
+
+    const { rerender } = render(<MailCandidateQueue queueReloadVersion={0} />);
+    await screen.findAllByLabelText("Account (Mercari)");
+
+    // Start a slow refresh before modal Save
+    rerender(<MailCandidateQueue queueReloadVersion={1} />);
+    await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(2));
+
+    // Open modal on cand-a and save updated merchant + account + version 5
+    await user.click(screen.getAllByRole("button", { name: "Edit Mercari" })[0]);
+    const dialog = await screen.findByRole("dialog");
+    const merchantInput = within(dialog).getByLabelText("Merchant");
+    await user.clear(merchantInput);
+    await user.type(merchantInput, "Mercari Saved");
+    await user.selectOptions(within(dialog).getByLabelText("Account"), "account-2");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(api.patchCandidate).toHaveBeenCalledTimes(1));
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    // Now the older listCandidates request resolves with stale version 1 and old merchant/account
+    resolveSlowRefresh({
+      items: [candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null })],
+      nextCursor: null,
+      total: 1,
+    });
+
+    // Wait a tick and verify saved snapshot (Mercari Saved, account-2, version 5) was NOT overwritten
+    await waitFor(() =>
+      expect(screen.getAllByLabelText("Account (Mercari Saved)")[0]).toHaveValue("account-2"),
+    );
+
+    await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
+    await waitFor(() =>
+      expect(api.candidateAction).toHaveBeenLastCalledWith("cand-a", "confirm", {
+        expectedVersion: 5,
+        amount: 100,
+        transactionDate: "2026-08-09",
+        merchant: "Mercari Saved",
+        accountId: "account-2",
+        categoryId: null,
+        note: null,
+      }),
+    );
+  });
+
+  it("ignores obsolete modal Save completion after closing the modal and navigating to another tab without reopening modal or invalidating the active view load", async () => {
+    const user = userEvent.setup();
+    let resolvePatch!: (res: { candidateId: string; status: "PENDING_REVIEW"; version: number }) => void;
+    let resolveDeferredLoad!: (page: { items: ReturnType<typeof candidate>[]; nextCursor: null; total: number }) => void;
+
+    api.listCandidates
+      .mockResolvedValueOnce({
+        items: [candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null })],
+        nextCursor: null,
+        total: 1,
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveDeferredLoad = resolve;
+          }),
+      );
+
+    api.patchCandidate.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePatch = resolve;
+        }),
+    );
+
+    render(<MailCandidateQueue />);
+    await screen.findAllByLabelText("Account (Mercari)");
+
+    // Open modal and start Save
+    await user.click(screen.getAllByRole("button", { name: "Edit Mercari" })[0]);
+    const dialog = await screen.findByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText("Account"), "account-2");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.patchCandidate).toHaveBeenCalledTimes(1));
+
+    // Close modal via header close button while Save is in flight, then navigate to Deferred tab (Deferred load in flight)
+    await user.click(within(dialog).getByRole("button", { name: "common.close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("tab", { name: "mailImport.queue.deferred" }));
+    await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(2));
+
+    // Resolve the in-flight patch from the previous tab/modal BEFORE Deferred load resolves
+    resolvePatch({
+      candidateId: "cand-a",
+      status: "PENDING_REVIEW",
+      version: 9,
+    });
+
+    // Now resolve the Deferred load
+    resolveDeferredLoad({
+      items: [
+        candidate("cand-def", 3, {
+          status: "DEFERRED",
+          merchant: "Deferred Shop",
+          accountId: "account-1",
+          categoryId: null,
+        }),
+      ],
+      nextCursor: null,
+      total: 1,
+    });
+
+    // Modal must remain closed and Deferred tab rows must render and remain intact
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findAllByLabelText("Account (Deferred Shop)")).toHaveLength(2);
+    expect(screen.getAllByLabelText("Account (Deferred Shop)")[0]).toHaveValue("account-1");
+  });
+
+  it("does not clobber a newly navigated tab or its in-flight load when an earlier action from the previous tab finishes afterward", async () => {
+    const user = userEvent.setup();
+    let resolveConfirmAction!: (res: { candidateId: string; status: "CONFIRMED"; version: number }) => void;
+    let resolveDeferredLoad!: (page: { items: ReturnType<typeof candidate>[]; nextCursor: null; total: number }) => void;
+
+    api.listCandidates
+      .mockResolvedValueOnce({
+        items: [candidate("cand-pending", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null })],
+        nextCursor: null,
+        total: 1,
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveDeferredLoad = resolve;
+          }),
+      );
+
+    api.candidateAction.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveConfirmAction = resolve;
+        }),
+    );
+
+    render(<MailCandidateQueue />);
+    await screen.findAllByLabelText("Account (Mercari)");
+
+    // Start quick confirm in Pending tab
+    await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
+    await waitFor(() => expect(api.candidateAction).toHaveBeenCalledTimes(1));
+
+    // Switch to Deferred tab before the Pending confirm resolves
+    await user.click(screen.getByRole("tab", { name: "mailImport.queue.deferred" }));
+    await waitFor(() =>
+      expect(api.listCandidates).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "DEFERRED" }),
+      ),
+    );
+
+    // Pending confirm resolves while Deferred load is still in flight
+    resolveConfirmAction({
+      candidateId: "cand-pending",
+      status: "CONFIRMED",
+      version: 2,
+    });
+
+    // Deferred load resolves afterward
+    resolveDeferredLoad({
+      items: [
+        candidate("cand-deferred", 4, {
+          status: "DEFERRED",
+          merchant: "Rakuten Deferred",
+          accountId: "account-2",
+          categoryId: null,
+        }),
+      ],
+      nextCursor: null,
+      total: 1,
+    });
+
+    // The Deferred tab must display Rakuten Deferred and not leave stale Mercari rows
+    expect(await screen.findAllByLabelText("Account (Rakuten Deferred)")).toHaveLength(2);
+    expect(screen.queryByLabelText("Account (Mercari)")).not.toBeInTheDocument();
+  });
+
+  it("stays on the current pagination cursor on bulk partial success so failed and unselected drafts and selections on page 2 remain accessible", async () => {
+    const user = userEvent.setup();
+    api.listCandidates
+      .mockResolvedValueOnce({
+        items: [candidate("page1-cand", 1, { merchant: "PageOneShop", accountId: "account-1", categoryId: null })],
+        nextCursor: "cursor-page-2",
+        total: 3,
+      })
+      .mockResolvedValueOnce({
+        items: [
+          candidate("page2-ok", 2, { merchant: "Mercari", accountId: "account-1", categoryId: null }),
+          candidate("page2-conflict", 3, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+          candidate("page2-unselected", 4, { merchant: "Amazon", accountId: "account-1", categoryId: null }),
+        ],
+        nextCursor: null,
+        total: 3,
+      })
+      .mockResolvedValueOnce({
+        items: [
+          candidate("page2-conflict", 3, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+          candidate("page2-unselected", 4, { merchant: "Amazon", accountId: "account-1", categoryId: null }),
+        ],
+        nextCursor: null,
+        total: 2,
+      });
+
+    api.bulkAction.mockResolvedValueOnce({
+      outcomes: [
+        { candidateId: "page2-ok", status: "SUCCEEDED", version: 3 },
+        { candidateId: "page2-conflict", status: "VERSION_CONFLICT", version: null },
+      ],
+    });
+
+    render(<MailCandidateQueue />);
+    await screen.findAllByLabelText("Account (PageOneShop)");
+
+    // Navigate to Page 2
+    await user.click(screen.getByRole("button", { name: "mailImport.queue.next" }));
+    await screen.findAllByLabelText("Account (Mercari)");
+
+    // Edit inline drafts on Page 2 rows
+    await user.selectOptions(screen.getAllByLabelText("Account (Rakuten)")[0], "account-2");
+    await user.selectOptions(screen.getAllByLabelText("Category (Rakuten)")[0], "category-2");
+    await user.selectOptions(screen.getAllByLabelText("Account (Amazon)")[0], "account-2");
+
+    // Select page2-ok and page2-conflict, then run bulk defer
+    await user.click(screen.getAllByRole("checkbox", { name: "Chọn Mercari" })[0]);
+    await user.click(screen.getAllByRole("checkbox", { name: "Chọn Rakuten" })[0]);
+    await user.click(screen.getByRole("button", { name: "Defer 2" }));
+
+    await waitFor(() => expect(api.bulkAction).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(api.listCandidates).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "PENDING_REVIEW", cursor: "cursor-page-2" }),
+      ),
+    );
+
+    // Remains on page 2 with Previous button enabled, failed row still selected, and failed/unselected drafts intact
+    expect(screen.getByRole("button", { name: "mailImport.queue.previous" })).toBeEnabled();
+    expect(screen.getAllByLabelText("Account (Rakuten)")[0]).toHaveValue("account-2");
+    expect(screen.getAllByLabelText("Category (Rakuten)")[0]).toHaveValue("category-2");
+    expect(screen.getAllByLabelText("Account (Amazon)")[0]).toHaveValue("account-2");
+    expect(screen.getAllByRole("checkbox", { name: "Chọn Rakuten" })[0]).toBeChecked();
+  });
 });
