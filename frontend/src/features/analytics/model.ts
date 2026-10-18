@@ -65,6 +65,7 @@ export type CategoryResponse = {
   name: string;
   type: "income" | "expense";
   color?: string | null;
+  icon?: string | null;
 };
 
 export type TransactionResponse = {

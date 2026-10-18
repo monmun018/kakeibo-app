@@ -44,6 +44,34 @@ describe("dashboard overview model", () => {
     ]);
   });
 
+  it("enriches category ranking with icon from category options or ranking item", () => {
+    const ranking = [
+      {
+        categoryId: "food",
+        categoryName: "Food",
+        color: "#10b981",
+        totalInBase: 5000,
+        share: 0.625,
+      },
+      {
+        categoryId: "transit",
+        categoryName: "Transit",
+        icon: "train",
+        color: "#3b82f6",
+        totalInBase: 3000,
+        share: 0.375,
+      },
+    ];
+    const categories = [
+      { id: "food", name: "Food", icon: "utensils", color: "#10b981", type: "expense" as const },
+    ];
+
+    expect(buildCategoryRanking(ranking, categories)).toEqual([
+      { id: "food", name: "Food", color: "#10b981", icon: "utensils", amount: 5000, share: 0.625 },
+      { id: "transit", name: "Transit", color: "#3b82f6", icon: "train", amount: 3000, share: 0.375 },
+    ]);
+  });
+
   it("preserves server ranking order and base totals without adding raw multi-currency summaries", () => {
     const serverRanking = [
       {

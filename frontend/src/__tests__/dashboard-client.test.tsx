@@ -148,7 +148,12 @@ const responses: Record<string, unknown> = {
     size: 6,
     total: 1,
   },
-  "/api/bff/categories": [],
+  "/api/bff/categories": [
+    { id: "food", name: "Food", type: "expense", color: "#10b981", icon: "utensils" },
+    { id: "travel", name: "Travel", type: "expense", color: "#3b82f6", icon: "train" },
+    { id: "rent", name: "Rent", type: "expense", color: "#f59e0b", icon: "home" },
+    { id: "fun", name: "Fun", type: "expense", color: "#8b5cf6", icon: "gamepad" },
+  ],
 };
 
 function installFetch() {
@@ -505,5 +510,24 @@ describe("DashboardClient with React Query & Top Header Slot", () => {
     const unknownTxnRow = within(dialog).getByRole("button", { name: /\bUnknown account transaction/i });
     await user.click(unknownTxnRow);
     expect(within(dialog).getByText("acc-unknown")).toBeInTheDocument();
+  });
+
+  it("renders category icons in category ranking, budget overview, and review surface", async () => {
+    const user = userEvent.setup();
+    installFetch();
+    renderDashboard();
+
+    await screen.findByRole("heading", { name: "Top spending categories" });
+    const rankingIcons = screen.getAllByTestId("category-ranking-icon");
+    expect(rankingIcons).toHaveLength(2);
+
+    const budgetIcons = screen.getAllByTestId("budget-category-icon");
+    expect(budgetIcons.length).toBeGreaterThanOrEqual(1);
+
+    const foodCategory = await screen.findByRole("button", { name: /1\. Food/i });
+    await user.click(foodCategory);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByTestId("scoped-category-icon")).toBeInTheDocument();
   });
 });

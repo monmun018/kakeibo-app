@@ -71,7 +71,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
   dots: Ellipsis,
 };
 
-export function getCategoryIcon(key?: string): LucideIcon {
+export function getCategoryIcon(key?: string | null): LucideIcon {
   if (!key) return CircleHelp;
   return ICON_MAP[key.toLowerCase()] ?? CircleHelp;
 }

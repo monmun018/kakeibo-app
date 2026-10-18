@@ -1,5 +1,6 @@
 export type DashboardBudgetInput = {
   id: string;
+  categoryId?: string;
   categoryName: string;
   amount: number;
   spent: number;
@@ -15,14 +16,23 @@ export type CategoryRankingInput = {
   categoryId?: string | null;
   categoryName?: string | null;
   color?: string | null;
+  icon?: string | null;
   totalInBase?: number | string | null;
   share?: number | string | null;
+};
+
+export type CategoryLookup = {
+  id: string;
+  name?: string;
+  icon?: string | null;
+  color?: string | null;
 };
 
 export type CategoryRankingItem = {
   id: string;
   name: string;
   color?: string | null;
+  icon?: string | null;
   amount: number;
   share: number;
 };
@@ -76,17 +86,32 @@ export function buildCumulativeExpense(days: CashflowDayInput[]) {
 
 export function buildCategoryRanking(
   ranking?: CategoryRankingInput[] | null,
+  categories?: CategoryLookup[] | null,
 ): CategoryRankingItem[] {
   if (!ranking || !Array.isArray(ranking)) {
     return [];
   }
-  return ranking.slice(0, 5).map((item) => ({
-    id: String(item.categoryId ?? ""),
-    name: String(item.categoryName ?? ""),
-    color: item.color ?? undefined,
-    amount: Math.abs(finite(item.totalInBase)),
-    share: finite(item.share),
-  }));
+  const categoryMap = new Map<string, CategoryLookup>();
+  if (categories && Array.isArray(categories)) {
+    for (const cat of categories) {
+      if (cat?.id) {
+        categoryMap.set(cat.id, cat);
+      }
+    }
+  }
+
+  return ranking.slice(0, 5).map((item) => {
+    const categoryId = String(item.categoryId ?? "");
+    const matchedCategory = categoryMap.get(categoryId);
+    return {
+      id: categoryId,
+      name: String(item.categoryName ?? matchedCategory?.name ?? ""),
+      color: item.color ?? matchedCategory?.color ?? undefined,
+      icon: item.icon ?? matchedCategory?.icon ?? undefined,
+      amount: Math.abs(finite(item.totalInBase)),
+      share: finite(item.share),
+    };
+  });
 }
 
 function budgetStatus(budget: DashboardBudgetInput): DashboardBudgetStatus {
