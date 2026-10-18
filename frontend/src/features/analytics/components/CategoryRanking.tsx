@@ -6,6 +6,7 @@ import { formatMoney } from "../../../lib/money-format";
 import type { Translate } from "../../../lib/api-error";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { cn } from "../../../lib/cn";
+import { getCategoryIcon } from "../../../lib/category-icons";
 import {
   buildCategoryRanking,
   type CategoryRankingItem,
@@ -77,7 +78,7 @@ export function CategoryRanking({
   className = "",
 }: CategoryRankingProps) {
   const rankingCurrency = data.monthly.baseCurrency || currency;
-  const items = buildCategoryRanking(data.monthly.categoryRankingInBase);
+  const items = buildCategoryRanking(data.monthly.categoryRankingInBase, data.categories);
 
   return (
     <section
@@ -103,6 +104,7 @@ export function CategoryRanking({
           {items.map((item, index) => {
             const isInteractive = Boolean(onSelectCategory);
             const isSelected = selectedCategoryId === item.id;
+            const CategoryIcon = getCategoryIcon(item.icon);
             const formattedAmount = formatAmount(item.amount, rankingCurrency);
             const percentage = Math.round(item.share * 100);
             const accessibleLabel = `${index + 1}. ${item.name}, ${formattedAmount}, ${percentage}%`;
@@ -110,9 +112,23 @@ export function CategoryRanking({
             const content = (
               <>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="title-sm min-w-0 truncate text-[var(--color-text-strong)] group-hover:text-[var(--color-primary-800)]">
-                    {index + 1}. {item.name}
-                  </span>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      data-testid="category-ranking-icon"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
+                      style={{
+                        backgroundColor: item.color ? `${item.color}18` : "var(--color-surface-muted)",
+                      }}
+                    >
+                      <CategoryIcon
+                        className="h-4 w-4"
+                        style={{ color: item.color || "var(--color-primary-600)" }}
+                      />
+                    </span>
+                    <span className="title-sm min-w-0 truncate text-[var(--color-text-strong)] group-hover:text-[var(--color-primary-800)]">
+                      {index + 1}. {item.name}
+                    </span>
+                  </div>
                   <span className="label-md shrink-0 font-semibold text-[var(--color-text-strong)]">
                     {formattedAmount}
                   </span>

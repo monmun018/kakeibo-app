@@ -7,6 +7,7 @@ type Props = {
   percentage: number;
   status: BudgetProgressStatus;
   label?: ReactNode;
+  accessibleLabel?: string;
   statusLabel?: ReactNode;
   meta?: ReactNode;
   className?: string;
@@ -27,10 +28,18 @@ const statusClasses: Record<BudgetProgressStatus, { fill: string; badge: string 
   },
 };
 
-export function BudgetProgress({ percentage, status, label, statusLabel, meta, className }: Props) {
+export function BudgetProgress({
+  percentage,
+  status,
+  label,
+  accessibleLabel,
+  statusLabel,
+  meta,
+  className,
+}: Props) {
   const safePercentage = Number.isFinite(percentage) ? percentage : 0;
   const width = Math.min(100, Math.max(0, safePercentage));
-  const accessibleLabel = typeof label === "string" ? label : undefined;
+  const resolvedAccessibleLabel = accessibleLabel ?? (typeof label === "string" ? label : undefined);
   return (
     <div data-ui="budget-progress" className={className}>
       {label || statusLabel ? (
@@ -52,7 +61,7 @@ export function BudgetProgress({ percentage, status, label, statusLabel, meta, c
       ) : null}
       <div
         role="progressbar"
-        aria-label={accessibleLabel}
+        aria-label={resolvedAccessibleLabel}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={safePercentage}

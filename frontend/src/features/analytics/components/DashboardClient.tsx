@@ -18,6 +18,7 @@ import { Skeleton } from "../../../components/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
 import { useNotification } from "../../../components/notification-provider";
 import { formatCompactMoney, formatMoney } from "../../../lib/money-format";
+import { getCategoryIcon } from "../../../lib/category-icons";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { extractErrorMessage, type Translate } from "../../../lib/api-error";
 import { createTransactionFormSchema } from "../../../lib/form-schemas";
@@ -42,7 +43,7 @@ import {
   useUpdateTransactionMutation,
 } from "../../transactions";
 import type { TransactionFormErrors, TransactionFormModel } from "../../transactions";
-import type { BudgetResponse, DashboardData, TransactionResponse } from "../model";
+import type { BudgetResponse, CategoryResponse, DashboardData, TransactionResponse } from "../model";
 import type { Transaction } from "../../transactions";
 import type { AccountOption } from "../../accounts";
 import type { CategoryOption } from "../../categories";
@@ -368,10 +369,12 @@ function SpendingPace({
 
 function BudgetOverview({
   budgets,
+  categories,
   currency,
   t,
 }: {
   budgets: BudgetResponse[];
+  categories: CategoryResponse[];
   currency: string;
   t: Translate;
 }) {
@@ -395,17 +398,40 @@ function BudgetOverview({
         <Empty label={t("dashboardOverview.noBudgets")} />
       ) : (
         <div className="mt-4 divide-y divide-[var(--color-border-subtle)]">
-          {items.map((budget) => (
-            <div key={budget.id} className="py-2.5 first:pt-0 last:pb-0">
-              <BudgetProgress
-                percentage={finite(budget.percentage)}
-                status={budget.status}
-                label={budget.categoryName}
-                statusLabel={t(`dashboardOverview.status.${budget.status}`)}
-                meta={`${amount(finite(budget.spent), currency)} / ${amount(finite(budget.amount), currency)} · ${Math.round(finite(budget.percentage))}%`}
-              />
-            </div>
-          ))}
+          {items.map((budget) => {
+            const category = categories.find((c) => c.id === budget.categoryId);
+            const CategoryIcon = getCategoryIcon(category?.icon);
+            const categoryColor = category?.color;
+
+            return (
+              <div key={budget.id} className="py-2.5 first:pt-0 last:pb-0">
+                <BudgetProgress
+                  percentage={finite(budget.percentage)}
+                  status={budget.status}
+                  accessibleLabel={budget.categoryName}
+                  label={
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        data-testid="budget-category-icon"
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border border-[var(--color-border-subtle)]"
+                        style={{
+                          backgroundColor: categoryColor ? `${categoryColor}18` : "var(--color-surface-muted)",
+                        }}
+                      >
+                        <CategoryIcon
+                          className="h-3.5 w-3.5"
+                          style={{ color: categoryColor || "var(--color-primary-600)" }}
+                        />
+                      </span>
+                      <span className="truncate">{budget.categoryName}</span>
+                    </span>
+                  }
+                  statusLabel={t(`dashboardOverview.status.${budget.status}`)}
+                  meta={`${amount(finite(budget.spent), currency)} / ${amount(finite(budget.amount), currency)} · ${Math.round(finite(budget.percentage))}%`}
+                />
+              </div>
+            );
+          })}
         </div>
       )}
     </Card>
@@ -601,6 +627,7 @@ export function DashboardClient() {
     () =>
       (data?.categories ?? []).map((category) => ({
         ...category,
+        icon: category.icon ?? undefined,
         color: category.color ?? undefined,
       })),
     [data?.categories],
@@ -755,14 +782,39 @@ export function DashboardClient() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_1.3fr]">
-        <BudgetOverview budgets={data.budgets} currency={currency} t={t} />
+        <BudgetOverview budgets={data.budgets} categories={data.categories} currency={currency} t={t} />
         <RecentTransactions data={data} locale={locale} t={t} onSelectTransaction={openRecentReview} />
       </div>
 
       <TransactionScopedReviewSurface
         isOpen={Boolean(selectedCategory || recentReviewTxn)}
         onClose={closeReview}
-        title={selectedCategory?.name ?? t("dashboardOverview.recentTransactions")}
+        title={
+          selectedCategory ? (
+            <span className="flex items-center gap-2">
+              {(() => {
+                const CategoryIcon = getCategoryIcon(selectedCategory.icon);
+                return (
+                  <span
+                    data-testid="scoped-category-icon"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-[var(--color-border-subtle)]"
+                    style={{
+                      backgroundColor: selectedCategory.color ? `${selectedCategory.color}18` : "var(--color-surface-muted)",
+                    }}
+                  >
+                    <CategoryIcon
+                      className="h-3.5 w-3.5"
+                      style={{ color: selectedCategory.color || "var(--color-primary-600)" }}
+                    />
+                  </span>
+                );
+              })()}
+              <span>{selectedCategory.name}</span>
+            </span>
+          ) : (
+            t("dashboardOverview.recentTransactions")
+          )
+        }
         description={
           selectedCategory
             ? `${month} · ${amount(selectedCategory.amount, currency)} (${Math.round(selectedCategory.share * 100)}%)`
