@@ -419,4 +419,463 @@ describe("Mail candidate queue", () => {
     expect(await screen.findByRole("checkbox", { name: "Chọn" })).toBeInTheDocument();
     expect(screen.queryByText(/Chọn tất cả \d+ mục trên trang này/)).not.toBeInTheDocument();
   });
+
+  it.each(["confirm", "defer", "discard"] as const)(
+    "preserves inline drafts and selection of remaining candidates across both desktop and mobile after quick %s on one candidate",
+    async (action) => {
+      const user = userEvent.setup();
+      api.listCandidates
+        .mockResolvedValueOnce({
+          items: [
+            candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null }),
+            candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+          ],
+          nextCursor: null,
+          total: 2,
+        })
+        .mockResolvedValue({
+          items: [
+            candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+          ],
+          nextCursor: null,
+          total: 1,
+        });
+      api.candidateAction.mockResolvedValue({
+        candidateId: "cand-a",
+        status: action === "confirm" ? "CONFIRMED" : action === "defer" ? "DEFERRED" : "DISCARDED",
+        version: 2,
+      });
+
+      render(<MailCandidateQueue />);
+
+      // Select both candidates
+      const checkboxA = (await screen.findAllByRole("checkbox", { name: "Chọn Mercari" }))[0];
+      const checkboxB = screen.getAllByRole("checkbox", { name: "Chọn Rakuten" })[0];
+      await user.click(checkboxA);
+      await user.click(checkboxB);
+
+      // Edit both candidates inline
+      const accountSelectsA = screen.getAllByLabelText("Account (Mercari)");
+      const categorySelectsA = screen.getAllByLabelText("Category (Mercari)");
+      await user.selectOptions(accountSelectsA[0], "account-2");
+      await user.selectOptions(categorySelectsA[0], "category-1");
+
+      const accountSelectsB = screen.getAllByLabelText("Account (Rakuten)");
+      const categorySelectsB = screen.getAllByLabelText("Category (Rakuten)");
+      await user.selectOptions(accountSelectsB[0], "account-2");
+      await user.selectOptions(categorySelectsB[0], "category-2");
+
+      // Both desktop (index 0) and mobile (index 1) reflect the draft
+      expect(accountSelectsB[0]).toHaveValue("account-2");
+      expect(accountSelectsB[1]).toHaveValue("account-2");
+      expect(categorySelectsB[0]).toHaveValue("category-2");
+      expect(categorySelectsB[1]).toHaveValue("category-2");
+
+      // Perform single action on candidate A
+      if (action === "confirm") {
+        await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
+      } else if (action === "defer") {
+        await user.click(screen.getAllByRole("button", { name: "Defer" })[0]);
+      } else {
+        await user.click(screen.getAllByRole("button", { name: "Discard" })[0]);
+        await user.click(await screen.findByRole("button", { name: "Discard permanently" }));
+      }
+
+      await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(2));
+
+      // Candidate B keeps its inline edits across both desktop and mobile views and stays selected
+      const remainingAccountSelectsB = screen.getAllByLabelText("Account (Rakuten)");
+      const remainingCategorySelectsB = screen.getAllByLabelText("Category (Rakuten)");
+      expect(remainingAccountSelectsB[0]).toHaveValue("account-2");
+      expect(remainingAccountSelectsB[1]).toHaveValue("account-2");
+      expect(remainingCategorySelectsB[0]).toHaveValue("category-2");
+      expect(remainingCategorySelectsB[1]).toHaveValue("category-2");
+
+      const remainingCheckboxesB = screen.getAllByRole("checkbox", { name: "Chọn Rakuten" });
+      expect(remainingCheckboxesB[0]).toBeChecked();
+      expect(remainingCheckboxesB[1]).toBeChecked();
+      expect(screen.getByRole("button", { name: "Confirm 1" })).toBeEnabled();
+
+      // Confirming candidate B now sends the preserved draft values
+      api.candidateAction.mockResolvedValueOnce({
+        candidateId: "cand-b",
+        status: "CONFIRMED",
+        version: 3,
+      });
+      await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
+
+      await waitFor(() =>
+        expect(api.candidateAction).toHaveBeenLastCalledWith("cand-b", "confirm", {
+          expectedVersion: 2,
+          amount: 100,
+          transactionDate: "2026-08-09",
+          merchant: "Rakuten",
+          accountId: "account-2",
+          categoryId: "category-2",
+          note: null,
+        }),
+      );
+    },
+  );
+
+  it.each(["confirm", "defer", "discard"] as const)(
+    "syncs inline draft into review dialog, preserves other row drafts after modal %s, and keeps queue drafts on modal cancel",
+    async (action) => {
+      const user = userEvent.setup();
+      api.listCandidates
+        .mockResolvedValueOnce({
+          items: [
+            candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null }),
+            candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+          ],
+          nextCursor: null,
+          total: 2,
+        })
+        .mockResolvedValue({
+          items: [
+            candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+          ],
+          nextCursor: null,
+          total: 1,
+        });
+
+      render(<MailCandidateQueue />);
+
+      const accountSelectsA = await screen.findAllByLabelText("Account (Mercari)");
+      const categorySelectsA = screen.getAllByLabelText("Category (Mercari)");
+      await user.selectOptions(accountSelectsA[0], "account-2");
+      await user.selectOptions(categorySelectsA[0], "category-1");
+
+      const accountSelectsB = screen.getAllByLabelText("Account (Rakuten)");
+      const categorySelectsB = screen.getAllByLabelText("Category (Rakuten)");
+      await user.selectOptions(accountSelectsB[0], "account-2");
+      await user.selectOptions(categorySelectsB[0], "category-2");
+
+      // Open modal on A, check draft values are reflected, then cancel and verify drafts remain
+      await user.click(screen.getAllByRole("button", { name: "Edit Mercari" })[0]);
+      let dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByLabelText("Account")).toHaveValue("account-2");
+      expect(within(dialog).getByLabelText("Category")).toHaveValue("category-1");
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.getAllByLabelText("Account (Mercari)")[0]).toHaveValue("account-2");
+      expect(screen.getAllByLabelText("Account (Rakuten)")[0]).toHaveValue("account-2");
+
+      // Re-open modal on A and trigger action
+      await user.click(screen.getAllByRole("button", { name: "Edit Mercari" })[0]);
+      dialog = await screen.findByRole("dialog");
+
+      if (action === "confirm") {
+        await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+      } else if (action === "defer") {
+        await user.click(within(dialog).getByRole("button", { name: "Defer" }));
+      } else {
+        await user.click(within(dialog).getByRole("button", { name: "Discard" }));
+        const discardDialogs = await screen.findAllByRole("dialog");
+        const confirmDiscardBtn = within(discardDialogs[discardDialogs.length - 1]).getByRole("button", {
+          name: "Discard permanently",
+        });
+        await user.click(confirmDiscardBtn);
+      }
+
+      await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(2));
+
+      // Candidate B draft is still intact
+      expect(screen.getAllByLabelText("Account (Rakuten)")[0]).toHaveValue("account-2");
+      expect(screen.getAllByLabelText("Category (Rakuten)")[0]).toHaveValue("category-2");
+    },
+  );
+
+  it("clears stale inline draft for a candidate when Save changes succeeds in review dialog while keeping other drafts", async () => {
+    const user = userEvent.setup();
+    api.listCandidates.mockResolvedValue({
+      items: [
+        candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: "category-1" }),
+        candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+      ],
+      nextCursor: null,
+      total: 2,
+    });
+    api.patchCandidate.mockResolvedValue({
+      candidateId: "cand-a",
+      status: "PENDING_REVIEW",
+      version: 5,
+    });
+
+    render(<MailCandidateQueue />);
+
+    // Create inline draft on both A and B
+    const accountSelectsA = await screen.findAllByLabelText("Account (Mercari)");
+    await user.selectOptions(accountSelectsA[0], "account-2");
+    const accountSelectsB = screen.getAllByLabelText("Account (Rakuten)");
+    await user.selectOptions(accountSelectsB[0], "account-2");
+
+    // Open modal for A, change account back to account-1 and category to None, then Save changes
+    await user.click(screen.getAllByRole("button", { name: "Edit Mercari" })[0]);
+    const dialog = await screen.findByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText("Account"), "account-1");
+    await user.selectOptions(within(dialog).getByLabelText("Category"), "");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(api.patchCandidate).toHaveBeenCalledWith("cand-a", {
+        expectedVersion: 1,
+        amount: 100,
+        transactionDate: "2026-08-09",
+        merchant: "Mercari",
+        accountId: "account-1",
+        categoryId: null,
+        note: null,
+      }),
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    // Row A reflects saved values (account-1, category None) with updated version 5; Row B keeps its draft
+    expect(screen.getAllByLabelText("Account (Mercari)")[0]).toHaveValue("account-1");
+    expect(screen.getAllByLabelText("Category (Mercari)")[0]).toHaveValue("");
+    expect(screen.getAllByLabelText("Account (Rakuten)")[0]).toHaveValue("account-2");
+
+    await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
+    await waitFor(() =>
+      expect(api.candidateAction).toHaveBeenCalledWith(
+        "cand-a",
+        "confirm",
+        expect.objectContaining({
+          expectedVersion: 5,
+          accountId: "account-1",
+          categoryId: null,
+        }),
+      ),
+    );
+  });
+
+  it("preserves explicit empty accountId and null categoryId drafts across refreshes without falling back to server or defaultAccountId", async () => {
+    const user = userEvent.setup();
+    api.listCandidates.mockResolvedValue({
+      items: [
+        candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: "category-1" }),
+      ],
+      nextCursor: null,
+      total: 1,
+    });
+
+    const { rerender } = render(<MailCandidateQueue queueReloadVersion={0} />);
+
+    const accountSelect = (await screen.findAllByLabelText("Account (Mercari)"))[0];
+    const categorySelect = screen.getAllByLabelText("Category (Mercari)")[0];
+
+    // Explicitly set account to "" and category to "" (null)
+    await user.selectOptions(accountSelect, "");
+    await user.selectOptions(categorySelect, "");
+    expect(accountSelect).toHaveValue("");
+    expect(categorySelect).toHaveValue("");
+
+    // Trigger queueReloadVersion refresh; server returns account-1 & category-1 and defaultAccountId is account-1
+    rerender(<MailCandidateQueue queueReloadVersion={1} />);
+    await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(2));
+
+    expect(screen.getAllByLabelText("Account (Mercari)")[0]).toHaveValue("");
+    expect(screen.getAllByLabelText("Category (Mercari)")[0]).toHaveValue("");
+
+    // Select candidate A and verify hasMissingAccount is true in bulk confirm dialog (pre-selects first JPY account and omits keepExistingAccount option)
+    await user.click(screen.getAllByRole("checkbox", { name: "Chọn Mercari" })[0]);
+    await user.click(screen.getByRole("button", { name: "Confirm 1" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText(/Destination account/i)).toHaveValue("account-1");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    // Direct quick confirm fails validation because effective accountId is ""
+    await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
+    expect(await screen.findByText("Choose a JPY account.")).toBeInTheDocument();
+  });
+
+  it("retains draft and selection when single action fails, and cleans up consumed candidate even if post-action reload fails", async () => {
+    const user = userEvent.setup();
+    api.listCandidates.mockResolvedValue({
+      items: [
+        candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null }),
+        candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+      ],
+      nextCursor: null,
+      total: 2,
+    });
+
+    render(<MailCandidateQueue />);
+
+    const checkboxA = (await screen.findAllByRole("checkbox", { name: "Chọn Mercari" }))[0];
+    const checkboxB = screen.getAllByRole("checkbox", { name: "Chọn Rakuten" })[0];
+    await user.click(checkboxA);
+    await user.click(checkboxB);
+
+    await user.selectOptions(screen.getAllByLabelText("Account (Mercari)")[0], "account-2");
+    await user.selectOptions(screen.getAllByLabelText("Account (Rakuten)")[0], "account-2");
+
+    // 1. Action fails -> keep both drafts and selections
+    api.candidateAction.mockRejectedValueOnce({ code: "CONFLICT" });
+    await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
+
+    await waitFor(() => expect(screen.getByText(/apiErrors\.codes\.CONFLICT\.title/)).toBeInTheDocument());
+    expect(screen.getAllByLabelText("Account (Mercari)")[0]).toHaveValue("account-2");
+    expect(screen.getAllByLabelText("Account (Rakuten)")[0]).toHaveValue("account-2");
+    expect(screen.getAllByRole("checkbox", { name: "Chọn Mercari" })[0]).toBeChecked();
+    expect(screen.getAllByRole("checkbox", { name: "Chọn Rakuten" })[0]).toBeChecked();
+
+    // 2. Action succeeds, but reload fails -> candidate A is removed/consumed, candidate B keeps draft & selection
+    api.candidateAction.mockResolvedValueOnce({
+      candidateId: "cand-a",
+      status: "CONFIRMED",
+      version: 2,
+    });
+    api.listCandidates.mockRejectedValueOnce({ code: "INTERNAL_ERROR" });
+
+    await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
+    await waitFor(() => expect(screen.getByText(/apiErrors\.codes\.INTERNAL_ERROR\.title/)).toBeInTheDocument());
+
+    expect(screen.queryByLabelText("Account (Mercari)")).not.toBeInTheDocument();
+    expect(screen.getAllByLabelText("Account (Rakuten)")[0]).toHaveValue("account-2");
+    expect(screen.getAllByRole("checkbox", { name: "Chọn Rakuten" })[0]).toBeChecked();
+
+    // Clicking Refresh recovers and still preserves B's draft, while A is not resurrected with stale draft
+    api.listCandidates.mockResolvedValueOnce({
+      items: [candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null })],
+      nextCursor: null,
+      total: 1,
+    });
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(3));
+    expect(screen.getAllByLabelText("Account (Rakuten)")[0]).toHaveValue("account-2");
+  });
+
+  it("preserves draft baseVersion when server returns a newer candidate version so stale draft is not silently confirmed with new version", async () => {
+    const user = userEvent.setup();
+    api.listCandidates
+      .mockResolvedValueOnce({
+        items: [
+          candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null }),
+          candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+        ],
+        nextCursor: null,
+        total: 2,
+      })
+      .mockResolvedValueOnce({
+        items: [
+          // Server returns cand-b with updated version 9 and merchant changed on server
+          candidate("cand-b", 9, { merchant: "Rakuten Updated", accountId: "account-1", categoryId: null }),
+        ],
+        nextCursor: null,
+        total: 1,
+      });
+
+    render(<MailCandidateQueue />);
+
+    const accountSelectsB = await screen.findAllByLabelText("Account (Rakuten)");
+    await user.selectOptions(accountSelectsB[0], "account-2");
+
+    // Confirm cand-a to trigger reload
+    await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
+    await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(2));
+
+    // cand-b still displays user's draft account-2, but its expectedVersion remains baseVersion (2) so server can detect conflict
+    expect(screen.getAllByLabelText("Account (Rakuten Updated)")[0]).toHaveValue("account-2");
+    await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
+
+    await waitFor(() =>
+      expect(api.candidateAction).toHaveBeenLastCalledWith(
+        "cand-b",
+        "confirm",
+        expect.objectContaining({
+          expectedVersion: 2,
+          accountId: "account-2",
+        }),
+      ),
+    );
+  });
+
+  it("cleans up only SUCCEEDED candidates on bulk partial success and preserves drafts for FAILED/VERSION_CONFLICT and unselected rows", async () => {
+    const user = userEvent.setup();
+    api.listCandidates
+      .mockResolvedValueOnce({
+        items: [
+          candidate("cand-1", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null }),
+          candidate("cand-2", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+          candidate("cand-3", 3, { merchant: "Amazon", accountId: "account-1", categoryId: null }),
+        ],
+        nextCursor: null,
+        total: 3,
+      })
+      .mockResolvedValueOnce({
+        items: [
+          candidate("cand-2", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+          candidate("cand-3", 3, { merchant: "Amazon", accountId: "account-1", categoryId: null }),
+        ],
+        nextCursor: null,
+        total: 2,
+      });
+    api.bulkAction.mockResolvedValueOnce({
+      outcomes: [
+        { candidateId: "cand-1", status: "SUCCEEDED", version: 2 },
+        { candidateId: "cand-2", status: "VERSION_CONFLICT", version: null },
+      ],
+    });
+
+    render(<MailCandidateQueue />);
+
+    // Edit all 3 rows inline
+    await user.selectOptions((await screen.findAllByLabelText("Account (Mercari)"))[0], "account-2");
+    await user.selectOptions(screen.getAllByLabelText("Category (Mercari)")[0], "category-1");
+    await user.selectOptions(screen.getAllByLabelText("Account (Rakuten)")[0], "account-2");
+    await user.selectOptions(screen.getAllByLabelText("Category (Rakuten)")[0], "category-2");
+    await user.selectOptions(screen.getAllByLabelText("Account (Amazon)")[0], "account-2");
+    await user.selectOptions(screen.getAllByLabelText("Category (Amazon)")[0], "category-1");
+
+    // Select only cand-1 and cand-2 for bulk defer
+    await user.click(screen.getAllByRole("checkbox", { name: "Chọn Mercari" })[0]);
+    await user.click(screen.getAllByRole("checkbox", { name: "Chọn Rakuten" })[0]);
+
+    await user.click(screen.getByRole("button", { name: "Defer 2" }));
+    await waitFor(() => expect(api.bulkAction).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(2));
+
+    // cand-2 (VERSION_CONFLICT) and cand-3 (unselected) must both retain their inline drafts
+    expect(screen.getAllByLabelText("Account (Rakuten)")[0]).toHaveValue("account-2");
+    expect(screen.getAllByLabelText("Category (Rakuten)")[0]).toHaveValue("category-2");
+    expect(screen.getAllByLabelText("Account (Amazon)")[0]).toHaveValue("account-2");
+    expect(screen.getAllByLabelText("Category (Amazon)")[0]).toHaveValue("category-1");
+  });
+
+  it("resets inline drafts and selection when intentionally changing tab, sort, or pagination page", async () => {
+    const user = userEvent.setup();
+    api.listCandidates.mockResolvedValue({
+      items: [candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null })],
+      nextCursor: "cursor-2",
+      total: 2,
+    });
+
+    render(<MailCandidateQueue />);
+
+    const accountSelect = (await screen.findAllByLabelText("Account (Mercari)"))[0];
+    await user.selectOptions(accountSelect, "account-2");
+    await user.click(screen.getAllByRole("checkbox", { name: "Chọn Mercari" })[0]);
+    expect(screen.getAllByLabelText("Account (Mercari)")[0]).toHaveValue("account-2");
+
+    // Change sort -> resets draft and selection
+    await user.selectOptions(screen.getByLabelText("mailImport.queue.sort"), "transactionDate,asc");
+    await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByLabelText("Account (Mercari)")[0]).toHaveValue("account-1");
+    expect(screen.getAllByRole("checkbox", { name: "Chọn Mercari" })[0]).not.toBeChecked();
+
+    // Edit again, then click Next page -> resets draft
+    await user.selectOptions(screen.getAllByLabelText("Account (Mercari)")[0], "account-2");
+    await user.click(screen.getByRole("button", { name: "mailImport.queue.next" }));
+    await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(3));
+    expect(screen.getAllByLabelText("Account (Mercari)")[0]).toHaveValue("account-1");
+
+    // Edit again, then change tab -> resets draft
+    await user.selectOptions(screen.getAllByLabelText("Account (Mercari)")[0], "account-2");
+    await user.click(screen.getByRole("tab", { name: "mailImport.queue.deferred" }));
+    await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(4));
+    expect(screen.getAllByLabelText("Account (Mercari)")[0]).toHaveValue("account-1");
+  });
 });

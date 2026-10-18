@@ -36,12 +36,21 @@ const tabs: Array<{ status: CandidateStatus; key: string }> = [
   { status: "DISCARDED", key: "discarded" },
 ];
 
+interface CandidateDraft {
+  baseVersion: number;
+  hasAccountEdit: boolean;
+  accountId: string | null;
+  hasCategoryEdit: boolean;
+  categoryId: string | null;
+}
+
 export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?: number | string } = {}) {
   const { t } = useI18n();
   const notification = useNotification();
   const [status, setStatus] = useState<CandidateStatus>("PENDING_REVIEW");
   const [sort, setSort] = useState<"transactionDate,desc" | "transactionDate,asc">("transactionDate,desc");
   const [page, setPage] = useState<MailCandidatePage | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, CandidateDraft>>({});
   const [cursor, setCursor] = useState<string | undefined>();
   const [back, setBack] = useState<string[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -64,17 +73,53 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
   statusRef.current = status;
   const sortRef = useRef(sort);
   sortRef.current = sort;
+  const loadRequestIdRef = useRef(0);
 
   const jpyAccounts = useMemo(() => accounts.filter((account) => account.currency === "JPY"), [accounts]);
+
+  const clearCandidatesDraftAndSelection = useCallback((candidateIds: string[]) => {
+    if (!candidateIds.length) return;
+    const idSet = new Set(candidateIds);
+    setDrafts((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const id of idSet) {
+        if (id in next) {
+          delete next[id];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    setSelected((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const id of idSet) {
+        if (next.delete(id)) {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
 
   const load = useCallback(
     async (
       nextStatus?: CandidateStatus,
       nextCursor?: string,
       nextSort?: "transactionDate,desc" | "transactionDate,asc",
+      options?: { resetState?: boolean },
     ) => {
       const targetStatus = nextStatus ?? statusRef.current;
       const targetSort = nextSort ?? sortRef.current;
+      const requestId = ++loadRequestIdRef.current;
+      const shouldReset = Boolean(options?.resetState);
+
+      if (shouldReset) {
+        setDrafts({});
+        setSelected(new Set());
+      }
+
       setLoading(true);
       setError("");
       try {
@@ -102,6 +147,14 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
           fetchCategories,
           fetchConnection,
         ]);
+
+        if (
+          requestId !== loadRequestIdRef.current ||
+          targetStatus !== statusRef.current ||
+          targetSort !== sortRef.current
+        ) {
+          return;
+        }
 
         const resolvedAccounts = accountsRef.current.length ? accountsRef.current : accs;
         const resolvedCategories = categoriesRef.current.length ? categoriesRef.current : cats;
@@ -135,13 +188,34 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
           return item;
         });
 
+        const actionableVisibleIds = new Set(
+          mappedItems
+            .filter((item) => item.status === "PENDING_REVIEW" || item.status === "DEFERRED")
+            .map((item) => item.id),
+        );
+
         setPage({ ...next, items: mappedItems });
         setCursor(nextCursor);
-        setSelected(new Set());
+        if (!shouldReset) {
+          setSelected((prev) => {
+            if (!prev.size) return prev;
+            const filtered = new Set<string>();
+            for (const id of prev) {
+              if (actionableVisibleIds.has(id)) {
+                filtered.add(id);
+              }
+            }
+            return filtered.size === prev.size ? prev : filtered;
+          });
+        }
       } catch (reason) {
-        setError(mailImportErrorMessage(reason, t, "mailImport.errors.candidates"));
+        if (requestId === loadRequestIdRef.current) {
+          setError(mailImportErrorMessage(reason, t, "mailImport.errors.candidates"));
+        }
       } finally {
-        setLoading(false);
+        if (requestId === loadRequestIdRef.current) {
+          setLoading(false);
+        }
       }
     },
     [t],
@@ -151,7 +225,22 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
     void load();
   }, [load, queueReloadVersion]);
 
-  const current = page?.items || [];
+  const current = useMemo(() => {
+    const rawItems = page?.items || [];
+    return rawItems.map((item) => {
+      const draft = drafts[item.id];
+      if (!draft || (!draft.hasAccountEdit && !draft.hasCategoryEdit)) {
+        return item;
+      }
+      return {
+        ...item,
+        version: draft.baseVersion,
+        accountId: draft.hasAccountEdit ? draft.accountId : item.accountId,
+        categoryId: draft.hasCategoryEdit ? draft.categoryId : item.categoryId,
+      };
+    });
+  }, [page, drafts]);
+
   const selectedCandidates = useMemo(
     () => current.filter((item) => selected.has(item.id)),
     [current, selected],
@@ -169,33 +258,69 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
 
   const changeTab = (next: CandidateStatus) => {
     setStatus(next);
+    statusRef.current = next;
     setBack([]);
     setOutcomes([]);
-    void load(next);
+    void load(next, undefined, sortRef.current, { resetState: true });
   };
 
   const toggleAll = () =>
     setSelected(selected.size === current.length ? new Set() : new Set(current.map((item) => item.id)));
 
   const handleAccountChange = (id: string, accountId: string) => {
-    setPage((prev) => {
-      if (!prev) return prev;
+    const baseItem = page?.items.find((item) => item.id === id);
+    if (!baseItem) return;
+    setDrafts((prev) => {
+      const existing = prev[id];
       return {
         ...prev,
-        items: prev.items.map((item) => (item.id === id ? { ...item, accountId } : item)),
+        [id]: {
+          baseVersion: existing ? existing.baseVersion : baseItem.version,
+          hasAccountEdit: true,
+          accountId,
+          hasCategoryEdit: existing ? existing.hasCategoryEdit : false,
+          categoryId: existing ? existing.categoryId : baseItem.categoryId,
+        },
       };
     });
   };
 
   const handleCategoryChange = (id: string, categoryId: string | null) => {
-    setPage((prev) => {
-      if (!prev) return prev;
+    const baseItem = page?.items.find((item) => item.id === id);
+    if (!baseItem) return;
+    setDrafts((prev) => {
+      const existing = prev[id];
       return {
         ...prev,
-        items: prev.items.map((item) => (item.id === id ? { ...item, categoryId } : item)),
+        [id]: {
+          baseVersion: existing ? existing.baseVersion : baseItem.version,
+          hasAccountEdit: existing ? existing.hasAccountEdit : false,
+          accountId: existing ? existing.accountId : baseItem.accountId,
+          hasCategoryEdit: true,
+          categoryId,
+        },
       };
     });
   };
+
+  const consumeCandidatesLocally = useCallback(
+    (candidateIds: string[]) => {
+      if (!candidateIds.length) return;
+      const idSet = new Set(candidateIds);
+      clearCandidatesDraftAndSelection(candidateIds);
+      setPage((prev) => {
+        if (!prev) return prev;
+        const remainingItems = prev.items.filter((item) => !idSet.has(item.id));
+        const removedCount = prev.items.length - remainingItems.length;
+        return {
+          ...prev,
+          items: remainingItems,
+          total: Math.max(0, prev.total - removedCount),
+        };
+      });
+    },
+    [clearCandidatesDraftAndSelection],
+  );
 
   const runSingleAction = async (
     candidate: MailCandidate,
@@ -233,6 +358,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
       } else {
         await candidateAction(candidate.id, action, candidate.version);
       }
+      consumeCandidatesLocally([candidate.id]);
       notification.success(t("mailImport.detail.actionSaved"));
       await load(status, cursor);
     } catch (reason) {
@@ -261,7 +387,10 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
         })),
         options,
       );
-      const succeededCount = result.outcomes.filter((item) => item.status === "SUCCEEDED").length;
+      const succeededIds = result.outcomes
+        .filter((item) => item.status === "SUCCEEDED")
+        .map((item) => item.candidateId);
+      const succeededCount = succeededIds.length;
       const failedCount = result.outcomes.filter(
         (item) => item.status === "FAILED" || item.status === "VERSION_CONFLICT",
       ).length;
@@ -279,6 +408,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
         notification.error(t("mailImport.queue.bulkFailed", { count: failedCount }));
       }
 
+      consumeCandidatesLocally(succeededIds);
       setBack([]);
       await load(status, undefined);
       setOutcomes(
@@ -328,8 +458,9 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
             onChange={(event) => {
               const next = event.target.value as typeof sort;
               setSort(next);
+              sortRef.current = next;
               setBack([]);
-              void load(status, undefined, next);
+              void load(status, undefined, next, { resetState: true });
             }}
             className="ml-2 rounded border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1 text-[var(--color-text-strong)]"
           >
@@ -636,7 +767,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
                   onClick={() => {
                     const prior = back.at(-1);
                     setBack((items) => items.slice(0, -1));
-                    void load(status, prior);
+                    void load(status, prior, sortRef.current, { resetState: true });
                   }}
                 >
                   {t("mailImport.queue.previous")}
@@ -647,7 +778,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
                   onClick={() => {
                     if (!page.nextCursor) return;
                     setBack((items) => [...items, cursor || ""]);
-                    void load(status, page.nextCursor || undefined);
+                    void load(status, page.nextCursor || undefined, sortRef.current, { resetState: true });
                   }}
                 >
                   {t("mailImport.queue.next")}
@@ -686,6 +817,12 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
           accounts={accounts}
           categories={categories}
           onSaved={(saved) => {
+            setDrafts((prev) => {
+              if (!(saved.id in prev)) return prev;
+              const next = { ...prev };
+              delete next[saved.id];
+              return next;
+            });
             setPage((prev) => {
               if (!prev) return prev;
               return {
@@ -695,7 +832,9 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
             });
             setReviewCandidate(saved);
           }}
-          onActionSuccess={async () => {
+          onActionSuccess={async (_action, result) => {
+            const targetId = result?.candidateId ?? reviewCandidate.id;
+            consumeCandidatesLocally([targetId]);
             setReviewCandidate(null);
             await load(status, cursor);
           }}
