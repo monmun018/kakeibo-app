@@ -201,6 +201,18 @@ describe("ui foundation primitives", () => {
     expect(screen.getByText("13,500 / 10,000")).toBeInTheDocument();
   });
 
+  it("preserves accessible name when label is a ReactNode with explicit accessibleLabel", () => {
+    render(
+      <BudgetProgress
+        percentage={80}
+        status="healthy"
+        accessibleLabel="Groceries"
+        label={<span>Icon Groceries</span>}
+      />,
+    );
+    expect(screen.getByRole("progressbar", { name: "Groceries" })).toHaveAttribute("aria-valuenow", "80");
+  });
+
   it("applies solid token background and inverse text without linear-gradient on primary button variant", () => {
     render(<Button variant="primary">Primary Action</Button>);
     const button = screen.getByRole("button", { name: "Primary Action" });

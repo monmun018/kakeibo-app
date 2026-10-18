@@ -523,6 +523,7 @@ describe("DashboardClient with React Query & Top Header Slot", () => {
 
     const budgetIcons = screen.getAllByTestId("budget-category-icon");
     expect(budgetIcons.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("progressbar", { name: "Food" })).toBeInTheDocument();
 
     const foodCategory = await screen.findByRole("button", { name: /1\. Food/i });
     await user.click(foodCategory);

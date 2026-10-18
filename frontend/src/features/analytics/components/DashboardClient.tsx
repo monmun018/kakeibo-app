@@ -408,6 +408,7 @@ function BudgetOverview({
                 <BudgetProgress
                   percentage={finite(budget.percentage)}
                   status={budget.status}
+                  accessibleLabel={budget.categoryName}
                   label={
                     <span className="flex min-w-0 items-center gap-2">
                       <span
