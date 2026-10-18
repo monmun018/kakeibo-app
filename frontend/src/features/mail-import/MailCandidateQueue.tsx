@@ -127,6 +127,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
         viewVersionRef.current += 1;
         savedSnapshotsRef.current = {};
         cursorRef.current = nextCursor;
+        setPage(null);
         setDrafts({});
         setSelected(new Set());
         if (activeRequestsRef.current > 0) {

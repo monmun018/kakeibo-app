@@ -1056,12 +1056,19 @@ describe("Mail candidate queue", () => {
       ),
     );
 
+    // While Deferred load is still in flight, stale Pending rows ("Mercari") must not remain rendered/actionable
+    expect(screen.queryByLabelText("Account (Mercari)")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+
     // Pending confirm resolves while Deferred load is still in flight
     resolveConfirmAction({
       candidateId: "cand-pending",
       status: "CONFIRMED",
       version: 2,
     });
+
+    // Still loading Deferred tab -> no stale rows rendered
+    expect(screen.queryByLabelText("Account (Mercari)")).not.toBeInTheDocument();
 
     // Deferred load resolves afterward
     resolveDeferredLoad({
