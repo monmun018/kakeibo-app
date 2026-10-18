@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -1209,5 +1209,64 @@ describe("Mail candidate queue", () => {
     expect(screen.getByRole("button", { name: "mailImport.queue.previous" })).toBeEnabled();
     expect(screen.getAllByLabelText("Account (Rakuten)")[0]).toHaveValue("account-2");
     expect(screen.getAllByLabelText("Category (Rakuten)")[0]).toHaveValue("category-2");
+  });
+
+  it("does not republish stale bulk outcomes into a newly selected view when navigating while the post-bulk reload is in flight", async () => {
+    const user = userEvent.setup();
+    let resolvePostBulkLoad!: (page: { items: ReturnType<typeof candidate>[]; nextCursor: null; total: number }) => void;
+
+    api.listCandidates
+      .mockResolvedValueOnce({
+        items: [candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null })],
+        nextCursor: null,
+        total: 1,
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePostBulkLoad = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        items: [
+          candidate("cand-deferred", 2, {
+            status: "DEFERRED",
+            merchant: "Rakuten Deferred",
+            accountId: "account-1",
+            categoryId: null,
+          }),
+        ],
+        nextCursor: null,
+        total: 1,
+      });
+
+    api.bulkAction.mockResolvedValueOnce({
+      outcomes: [{ candidateId: "cand-a", status: "SUCCEEDED", version: 2 }],
+    });
+
+    render(<MailCandidateQueue />);
+    await screen.findAllByLabelText("Account (Mercari)");
+
+    // Select cand-a and trigger bulk defer; bulkAction resolves immediately, starting post-bulk load()
+    await user.click(screen.getAllByRole("checkbox", { name: "Chọn Mercari" })[0]);
+    await user.click(screen.getByRole("button", { name: "Defer 1" }));
+    await waitFor(() => expect(api.bulkAction).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(2));
+
+    // Navigate to Deferred tab while the post-bulk load() is still in flight
+    await user.click(screen.getByRole("tab", { name: "mailImport.queue.deferred" }));
+    await screen.findAllByLabelText("Account (Rakuten Deferred)");
+
+    // Now the stale post-bulk load() from Pending resolves
+    await act(async () => {
+      resolvePostBulkLoad({
+        items: [],
+        nextCursor: null,
+        total: 0,
+      });
+    });
+
+    // Verify stale bulk outcomes ("Partial results") are NOT published into the Deferred view
+    expect(screen.queryByText("Partial results")).not.toBeInTheDocument();
   });
 });

@@ -130,6 +130,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
         setPage(null);
         setDrafts({});
         setSelected(new Set());
+        setOutcomes([]);
         if (activeRequestsRef.current > 0) {
           setBusy(false);
         }
@@ -463,15 +464,17 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
           setBack([]);
         }
         await load(statusRef.current, targetCursor, sortRef.current);
-        setOutcomes(
-          result.outcomes.map(
-            (outcome) =>
-              ({
-                ...outcome,
-                label: labels.get(outcome.candidateId) || t("mailImport.queue.unknownCandidate"),
-              }) as BulkCandidateOutcome & { label: string },
-          ),
-        );
+        if (originViewVersion === viewVersionRef.current) {
+          setOutcomes(
+            result.outcomes.map(
+              (outcome) =>
+                ({
+                  ...outcome,
+                  label: labels.get(outcome.candidateId) || t("mailImport.queue.unknownCandidate"),
+                }) as BulkCandidateOutcome & { label: string },
+            ),
+          );
+        }
       }
     } catch (reason) {
       if (originViewVersion === viewVersionRef.current) {
