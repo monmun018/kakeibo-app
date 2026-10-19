@@ -202,31 +202,46 @@ public class MailImportRunProcessor {
 
   /** Claims, processes and durably completes at most one page without a surrounding transaction. */
   public void process(UUID runId) {
+    long sliceStartMs = System.currentTimeMillis();
     // Step 1: Claim an active run slice with a bounded lease window
     OffsetDateTime started = now();
     ClaimedRunSlice slice =
         runs.claimSlice(runId, workerId, started, started.plusSeconds(LEASE_DURATION_SECONDS))
             .orElse(null);
-    if (slice == null) return;
+    if (slice == null) {
+      log.debug("Run slice claim returned empty runId={} workerId={}", runId, workerId);
+      return;
+    }
+    log.info(
+        "Claimed mail import run slice runId={} workerId={} remainingBudget={} processedCount={} attempt={}",
+        slice.runId(),
+        workerId,
+        slice.remainingMessageBudget(),
+        slice.processedMessageCount(),
+        slice.attemptCount());
     AtomicBoolean leaseLost = new AtomicBoolean(false);
     try {
       // Step 2: Enforce message cap and slice/run deadline before initiating network calls
       if (slice.remainingMessageBudget() == 0) {
+        log.info("Run slice message budget exhausted runId={}", slice.runId());
         finish(slice, null, RunStatus.PARTIAL);
         return;
       }
       if (expired(slice)) {
+        log.info("Run slice expired before processing runId={}", slice.runId());
         finish(slice, null, RunStatus.PARTIAL);
         return;
       }
 
       // Step 3: Search the current Gmail page and filter out message IDs already recorded in this
       // run
+      long searchStartMs = System.currentTimeMillis();
       EmailPage page =
           inbox.search(
               new EmailSearchRequest(
                   forwardingAddress(slice.alias()), slice.window(), slice.nextPageToken()),
               control(slice, leaseLost));
+      long searchDurationMs = System.currentTimeMillis() - searchStartMs;
       Set<String> alreadyProcessed =
           slice.processedMessageCount() > 0
               ? items.findProcessedExternalMessageIds(slice.runId(), slice.userId())
@@ -237,18 +252,36 @@ public class MailImportRunProcessor {
               : page.externalMessageIds().stream()
                   .filter(id -> !alreadyProcessed.contains(id))
                   .toList();
+      log.info(
+          "Gmail search finished runId={} searchDurationMs={} foundCount={} alreadyProcessedCount={} remainingCount={} hasNextPageToken={}",
+          slice.runId(),
+          searchDurationMs,
+          page.externalMessageIds().size(),
+          alreadyProcessed.size(),
+          remainingPageIds.size(),
+          page.nextPageToken() != null);
 
       // Step 4: Process remaining page message IDs in bounded chunks under lease and slice controls
       int budget = slice.remainingMessageBudget();
       for (List<String> ids : chunks(remainingPageIds)) {
         if (!renewIfNeeded(slice, leaseLost)) return;
         if (expired(slice) || budget <= 0) {
+          log.info(
+              "Run slice stopped at chunk boundary runId={} budget={} expired={}",
+              slice.runId(),
+              budget,
+              expired(slice));
           finishPartialPage(slice);
           return;
         }
+        long metadataStartMs = System.currentTimeMillis();
+        List<ExternalEmailMetadata> metadataBatch =
+            inbox.getMetadataBatch(ids, control(slice, leaseLost));
+        long metadataDurationMs = System.currentTimeMillis() - metadataStartMs;
         List<String> eligible = new ArrayList<>();
-        for (ExternalEmailMetadata metadata :
-            inbox.getMetadataBatch(ids, control(slice, leaseLost))) {
+        int oversizedCount = 0;
+        int routingFailedCount = 0;
+        for (ExternalEmailMetadata metadata : metadataBatch) {
           if (expired(slice)) {
             finishAtBoundary(slice);
             return;
@@ -258,6 +291,7 @@ public class MailImportRunProcessor {
             return;
           }
           if (metadata.rawSizeBytes() >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES) {
+            oversizedCount++;
             RecordOutcomeResult recorded =
                 items.recordOutcomeInNewTransaction(
                     slice,
@@ -272,6 +306,7 @@ public class MailImportRunProcessor {
           }
           if (!routing.matches(
               metadata.normalizedDeliveryRecipients(), forwardingAddress(slice.alias()))) {
+            routingFailedCount++;
             RecordOutcomeResult recorded =
                 items.recordOutcomeInNewTransaction(
                     slice,
@@ -286,6 +321,15 @@ public class MailImportRunProcessor {
           }
           eligible.add(metadata.externalMessageId());
         }
+        log.info(
+            "Metadata batch evaluated runId={} batchSize={} durationMs={} eligibleCount={} oversizedCount={} routingFailedCount={}",
+            slice.runId(),
+            ids.size(),
+            metadataDurationMs,
+            eligible.size(),
+            oversizedCount,
+            routingFailedCount);
+
         if (budget == 0) {
           finish(slice, null, RunStatus.PARTIAL);
           return;
@@ -297,8 +341,13 @@ public class MailImportRunProcessor {
           return;
         }
         List<String> rawEligible = eligible.subList(0, Math.min(eligible.size(), budget));
-        for (ExternalEmailFetchResult fetched :
-            inbox.getRawMessageBatch(rawEligible, control(slice, leaseLost))) {
+        long rawStartMs = System.currentTimeMillis();
+        List<ExternalEmailFetchResult> rawBatch =
+            inbox.getRawMessageBatch(rawEligible, control(slice, leaseLost));
+        long rawDurationMs = System.currentTimeMillis() - rawStartMs;
+        int parsedCount = 0;
+        int nonParsedCount = 0;
+        for (ExternalEmailFetchResult fetched : rawBatch) {
           if (!renewIfNeeded(slice, leaseLost)) return;
           if (expired(slice)) {
             finishAtBoundary(slice);
@@ -309,6 +358,7 @@ public class MailImportRunProcessor {
             return;
           }
           if (fetched instanceof OversizedExternalEmail oversized) {
+            nonParsedCount++;
             RecordOutcomeResult recorded =
                 items.recordOutcomeInNewTransaction(
                     slice,
@@ -322,6 +372,7 @@ public class MailImportRunProcessor {
             continue;
           }
           ExternalEmail email = (ExternalEmail) fetched;
+          long processEmailStartMs = System.currentTimeMillis();
           ProviderProcessingResult result = messagesProcessor.process(email);
           RecordOutcomeResult recorded =
               items.recordOutcomeInNewTransaction(
@@ -331,6 +382,18 @@ public class MailImportRunProcessor {
                   outcome(result),
                   failure(result),
                   result instanceof Parsed parsed ? parsed : null);
+          long processEmailDurationMs = System.currentTimeMillis() - processEmailStartMs;
+          if (result instanceof Parsed) {
+            parsedCount++;
+          } else {
+            nonParsedCount++;
+          }
+          log.debug(
+              "Processed email message runId={} messageId={} outcome={} durationMs={}",
+              slice.runId(),
+              email.externalMessageId(),
+              outcome(result),
+              processEmailDurationMs);
           if (recorded == RecordOutcomeResult.STALE_FENCE) return;
           if (recorded.committedRunItem()) budget--;
           if (recorded == RecordOutcomeResult.CREATED
@@ -338,6 +401,13 @@ public class MailImportRunProcessor {
               && connections != null) connections.activateIfSetupReady(slice.connectionId());
           messages.increment();
         }
+        log.info(
+            "Raw message batch processed runId={} count={} durationMs={} parsedCount={} nonParsedCount={}",
+            slice.runId(),
+            rawEligible.size(),
+            rawDurationMs,
+            parsedCount,
+            nonParsedCount);
         if (budget == 0 || rawEligible.size() < eligible.size()) {
           finish(slice, null, RunStatus.PARTIAL);
           return;
@@ -345,6 +415,13 @@ public class MailImportRunProcessor {
       }
 
       // Step 5: Complete the current page and queue the next Gmail page if one exists
+      long totalSliceDurationMs = System.currentTimeMillis() - sliceStartMs;
+      log.info(
+          "Completing mail import run slice runId={} totalSliceDurationMs={} status={} hasContinuationToken={}",
+          slice.runId(),
+          totalSliceDurationMs,
+          RunStatus.SUCCEEDED,
+          page.nextPageToken() != null);
       finish(slice, page.nextPageToken(), RunStatus.SUCCEEDED);
     } catch (EmailInboxUnavailableException transientFailure) {
       retry(slice, FailureClass.GMAIL_TRANSIENT);
