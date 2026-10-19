@@ -38,6 +38,8 @@ import kakeibo.contexts.imports.mail.application.port.EmailRequestControl;
 import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.EmailSliceExpiredException;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmailFetchResult;
+import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.application.port.OversizedExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
@@ -820,5 +822,59 @@ class GmailInboxAdapterTest {
     return new com.google.api.services.gmail.model.MessagePartHeader()
         .setName(name)
         .setValue(value);
+  }
+
+  @Test
+  void getMetadataBatchPreservesInputOrderAcrossConcurrentTasks() throws Exception {
+    List<String> ids = List.of("msg-1", "msg-2", "msg-3", "msg-4", "msg-5");
+    for (String id : ids) {
+      metadataGet(id, 200, instantMillis(12));
+    }
+    List<ExternalEmailMetadata> results = adapter.getMetadataBatch(ids);
+    assertThat(results).hasSize(5);
+    assertThat(results.stream().map(ExternalEmailMetadata::externalMessageId).toList())
+        .containsExactly("msg-1", "msg-2", "msg-3", "msg-4", "msg-5");
+  }
+
+  @Test
+  void getRawMessageBatchPreservesEligibleOrderAcrossConcurrentTasks() throws Exception {
+    List<String> ids = List.of("msg-1", "msg-2", "msg-3");
+    for (String id : ids) {
+      Gmail.Users.Messages.Get metadata = mock(Gmail.Users.Messages.Get.class);
+      Gmail.Users.Messages.Get rawGet = mock(Gmail.Users.Messages.Get.class);
+      when(messages.get("me", id)).thenReturn(metadata, rawGet);
+      when(metadata.setFormat("metadata")).thenReturn(metadata);
+      when(metadata.setMetadataHeaders(List.of("Delivered-To", "Authentication-Results", "From")))
+          .thenReturn(metadata);
+      when(metadata.execute())
+          .thenReturn(
+              new Message()
+                  .setId(id)
+                  .setInternalDate(instantMillis(12))
+                  .setSizeEstimate(200)
+                  .setPayload(
+                      new MessagePart()
+                          .setHeaders(
+                              List.of(
+                                  new com.google.api.services.gmail.model.MessagePartHeader()
+                                      .setName("Delivered-To")
+                                      .setValue("import@example.test")))));
+      when(rawGet.setFormat("raw")).thenReturn(rawGet);
+      when(rawGet.execute())
+          .thenReturn(
+              new Message()
+                  .setId(id)
+                  .setInternalDate(instantMillis(12))
+                  .setRaw(
+                      Base64.getUrlEncoder()
+                          .encodeToString(
+                              "Subject: Test\r\n\r\nBody".getBytes(StandardCharsets.UTF_8))));
+    }
+    adapter.getMetadataBatch(ids);
+
+    List<ExternalEmailFetchResult> results = adapter.getRawMessageBatch(ids);
+    assertThat(results).hasSize(3);
+    assertThat(results.stream().map(r -> ((ExternalEmail) r).externalMessageId()).toList())
+        .containsExactly("msg-1", "msg-2", "msg-3");
   }
 }

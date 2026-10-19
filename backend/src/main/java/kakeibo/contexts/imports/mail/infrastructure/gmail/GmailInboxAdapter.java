@@ -24,6 +24,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPermanentException;
@@ -141,26 +145,32 @@ public class GmailInboxAdapter implements EmailInboxPort {
     log.debug("Executing getMetadataBatch for {} external message IDs", externalMessageIds.size());
     List<ExternalEmailMetadata> result = new ArrayList<>();
     for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
-      for (String id : batch) {
+      if (batch.isEmpty()) continue;
+      if (batch.size() == 1) {
+        String id = batch.getFirst();
         requireAuthority(control);
-        ExternalEmailMetadata metadata =
-            timed(
-                "metadata",
-                () -> {
-                  Message message =
-                      gmail
-                          .users()
-                          .messages()
-                          .get("me", id)
-                          .setFormat("metadata")
-                          .setMetadataHeaders(
-                              List.of("Delivered-To", "Authentication-Results", "From"))
-                          .execute();
-                  return metadata(message);
-                },
-                control);
+        ExternalEmailMetadata metadata = fetchMetadata(id, control);
         metadataById.put(id, metadata);
         result.add(metadata);
+        continue;
+      }
+      // Step 1: Check authority and dispatch concurrent metadata requests across virtual threads
+      try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+        List<Future<ExternalEmailMetadata>> futures = new ArrayList<>();
+        for (String id : batch) {
+          requireAuthority(control);
+          futures.add(
+              executor.submit(
+                  () -> {
+                    ExternalEmailMetadata metadata = fetchMetadata(id, control);
+                    metadataById.put(id, metadata);
+                    return metadata;
+                  }));
+        }
+        // Step 2: Await completion and collect results in deterministic batch order
+        for (Future<ExternalEmailMetadata> future : futures) {
+          result.add(unwrapFuture(future));
+        }
       }
     }
     return List.copyOf(result);
@@ -180,36 +190,111 @@ public class GmailInboxAdapter implements EmailInboxPort {
         "Executing getRawMessageBatch for {} external message IDs", externalMessageIds.size());
     List<ExternalEmailFetchResult> result = new ArrayList<>();
     for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
+      List<String> eligibleIds = new ArrayList<>();
       for (String id : batch) {
-        requireAuthority(control);
         ExternalEmailMetadata inspected = metadataById.get(id);
         if (inspected == null
             || inspected.rawSizeBytes() >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES
             || !eligible(id, inspected)) continue;
-        result.add(
-            timed(
-                "raw",
-                () -> {
-                  Message message =
-                      gmail.users().messages().get("me", id).setFormat("raw").execute();
-                  if (estimatedRawBytes(message.getRaw())
-                      >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES)
-                    return new OversizedExternalEmail(id);
-                  GmailMimeDecoder.DecodedMail text = decoder.decode(message);
-                  return new ExternalEmail(
-                      id,
-                      internalDate(message),
-                      inspected.normalizedDeliveryRecipients(),
-                      inspected.authenticationEvidence(),
-                      fingerprint(message.getRaw()),
-                      text.subject(),
-                      text.plainText(),
-                      text.sanitizedHtmlText());
-                },
-                control));
+        eligibleIds.add(id);
+      }
+      if (eligibleIds.isEmpty()) continue;
+      if (eligibleIds.size() == 1) {
+        String id = eligibleIds.getFirst();
+        requireAuthority(control);
+        result.add(fetchRawMessage(id, metadataById.get(id), control));
+        continue;
+      }
+      // Step 1: Dispatch concurrent raw message download tasks across virtual threads
+      try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+        List<Future<ExternalEmailFetchResult>> futures = new ArrayList<>();
+        for (String id : eligibleIds) {
+          requireAuthority(control);
+          ExternalEmailMetadata inspected = metadataById.get(id);
+          futures.add(executor.submit(() -> fetchRawMessage(id, inspected, control)));
+        }
+        // Step 2: Await completion and collect results in deterministic order
+        for (Future<ExternalEmailFetchResult> future : futures) {
+          result.add(unwrapFuture(future));
+        }
       }
     }
     return List.copyOf(result);
+  }
+
+  /**
+   * Fetches metadata for one message under thread-confined slice deadline and metrics tracking.
+   *
+   * @param id external Gmail message identifier
+   * @param control slice deadline and authority control
+   * @return inspected metadata containing header authentication and recipient values
+   */
+  private ExternalEmailMetadata fetchMetadata(String id, EmailRequestControl control) {
+    return timed(
+        "metadata",
+        () -> {
+          Message message =
+              gmail
+                  .users()
+                  .messages()
+                  .get("me", id)
+                  .setFormat("metadata")
+                  .setMetadataHeaders(List.of("Delivered-To", "Authentication-Results", "From"))
+                  .execute();
+          return metadata(message);
+        },
+        control);
+  }
+
+  /**
+   * Downloads raw RFC 822 payload, enforces size limits, and decodes sanitized text content.
+   *
+   * @param id external Gmail message identifier
+   * @param inspected pre-filtered metadata for recipient and authentication evidence
+   * @param control slice deadline and authority control
+   * @return decoded external email or oversized rejection result
+   */
+  private ExternalEmailFetchResult fetchRawMessage(
+      String id, ExternalEmailMetadata inspected, EmailRequestControl control) {
+    return timed(
+        "raw",
+        () -> {
+          Message message = gmail.users().messages().get("me", id).setFormat("raw").execute();
+          if (estimatedRawBytes(message.getRaw()) >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES)
+            return new OversizedExternalEmail(id);
+          GmailMimeDecoder.DecodedMail text = decoder.decode(message);
+          return new ExternalEmail(
+              id,
+              internalDate(message),
+              inspected.normalizedDeliveryRecipients(),
+              inspected.authenticationEvidence(),
+              fingerprint(message.getRaw()),
+              text.subject(),
+              text.plainText(),
+              text.sanitizedHtmlText());
+        },
+        control);
+  }
+
+  /**
+   * Unwraps a concurrent task future, translating interrupted execution or underlying exceptions.
+   */
+  private <T> T unwrapFuture(Future<T> future) {
+    try {
+      return future.get();
+    } catch (InterruptedException exception) {
+      Thread.currentThread().interrupt();
+      throw new EmailSliceExpiredException();
+    } catch (ExecutionException exception) {
+      Throwable cause = exception.getCause();
+      if (cause instanceof RuntimeException runtime) {
+        throw runtime;
+      }
+      if (cause instanceof Error error) {
+        throw error;
+      }
+      throw new IllegalStateException("Failed to execute concurrent Gmail API call", cause);
+    }
   }
 
   private ExternalEmailMetadata metadata(Message message) {
