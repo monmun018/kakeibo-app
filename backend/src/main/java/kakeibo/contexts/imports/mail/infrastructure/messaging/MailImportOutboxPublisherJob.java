@@ -3,6 +3,8 @@ package kakeibo.contexts.imports.mail.infrastructure.messaging;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -11,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Publishes only Mail Import rows from the shared outbox, preserving receipt isolation. */
 @Component
 public class MailImportOutboxPublisherJob {
+  private static final Logger log = LoggerFactory.getLogger(MailImportOutboxPublisherJob.class);
   private final OutboxEventRepository events;
   private final RabbitTemplate rabbit;
   private final MailImportMessagingProperties properties;
@@ -37,6 +40,9 @@ public class MailImportOutboxPublisherJob {
         .findPublishableByRoutingKeyPrefix(
             "ledger.transaction.deleted.", properties.getOutboxMaxRetries(), 100)
         .forEach(event -> pending.put(event.getEventId(), event));
+    if (!pending.isEmpty()) {
+      log.debug("Publishing {} pending mail import outbox events to RabbitMQ", pending.size());
+    }
     pending
         .values()
         .forEach(
@@ -47,6 +53,11 @@ public class MailImportOutboxPublisherJob {
                 event.setStatus("PUBLISHED");
                 event.setPublishedAt(OffsetDateTime.now());
               } catch (RuntimeException failure) {
+                log.warn(
+                    "Failed to publish mail import outbox event eventId={} routingKey={} error={}",
+                    event.getEventId(),
+                    event.getRoutingKey(),
+                    failure.getMessage());
                 event.setStatus("FAILED");
                 event.setRetryCount(event.getRetryCount() + 1);
               }

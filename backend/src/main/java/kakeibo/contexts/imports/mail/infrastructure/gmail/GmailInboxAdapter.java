@@ -110,6 +110,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
                   + request.window().receivedAfter().toEpochSecond()
                   + " before:"
                   + request.window().receivedBefore().toEpochSecond();
+          log.debug("Executing Gmail messages list search query='{}'", query);
           var list =
               gmail.users().messages().list("me").setQ(query).setMaxResults((long) MAX_LIST_SIZE);
           if (request.pageToken() != null) list.setPageToken(request.pageToken());
@@ -137,6 +138,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
   @Override
   public List<ExternalEmailMetadata> getMetadataBatch(
       List<String> externalMessageIds, EmailRequestControl control) {
+    log.debug("Executing getMetadataBatch for {} external message IDs", externalMessageIds.size());
     List<ExternalEmailMetadata> result = new ArrayList<>();
     for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
       for (String id : batch) {
@@ -174,6 +176,8 @@ public class GmailInboxAdapter implements EmailInboxPort {
   @Override
   public List<ExternalEmailFetchResult> getRawMessageBatch(
       List<String> externalMessageIds, EmailRequestControl control) {
+    log.debug(
+        "Executing getRawMessageBatch for {} external message IDs", externalMessageIds.size());
     List<ExternalEmailFetchResult> result = new ArrayList<>();
     for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
       for (String id : batch) {
@@ -373,25 +377,31 @@ public class GmailInboxAdapter implements EmailInboxPort {
 
   private <T> T timed(String operation, IoSupplier<T> supplier) {
     Timer.Sample sample = Timer.start(meters);
+    long startMs = System.currentTimeMillis();
     try {
       T result = supplier.get();
+      long durationMs = System.currentTimeMillis() - startMs;
       request(operation, "success");
+      log.debug("Gmail API operation succeeded operation={} durationMs={}", operation, durationMs);
       return result;
     } catch (IOException exception) {
+      long durationMs = System.currentTimeMillis() - startMs;
       request(operation, "failure");
       if (exception instanceof GoogleJsonResponseException response) {
         boolean transientError = isTransient(response);
         log.warn(
-            "Gmail API request failed operation={} statusCode={} transient={} exception={}",
+            "Gmail API request failed operation={} durationMs={} statusCode={} transient={} exception={}",
             operation,
+            durationMs,
             response.getStatusCode(),
             transientError,
             exception.getClass().getSimpleName());
         if (!transientError) throw new EmailInboxPermanentException(exception);
       } else {
         log.warn(
-            "Gmail API transport failure operation={} exception={}",
+            "Gmail API transport failure operation={} durationMs={} exception={}",
             operation,
+            durationMs,
             exception.getClass().getSimpleName());
       }
       throw new EmailInboxUnavailableException(exception);
