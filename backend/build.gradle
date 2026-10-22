@@ -8,6 +8,9 @@ plugins {
 group = 'kakeibo'
 version = '0.1.0'
 
+// Pin the embedded servlet container to the patched Tomcat release.
+ext['tomcat.version'] = '11.0.27'
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
