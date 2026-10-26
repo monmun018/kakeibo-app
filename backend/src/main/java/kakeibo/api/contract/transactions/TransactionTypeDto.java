@@ -9,7 +9,13 @@ import java.util.Locale;
 public enum TransactionTypeDto {
   INCOME("income"),
   EXPENSE("expense"),
-  TRANSFER("transfer");
+  TRANSFER("transfer"),
+  OPENING_BALANCE("opening_balance"),
+  ADJUSTMENT("adjustment"),
+  LOAN_DRAWDOWN("loan_drawdown"),
+  LOAN_LENDING("loan_lending"),
+  LOAN_REPAYMENT("loan_repayment"),
+  LOAN_COLLECTION("loan_collection");
 
   private final String value;
 

@@ -97,7 +97,8 @@ public class CalendarQueryService {
       switch (tx.type()) {
         case INCOME -> income = income.add(tx.amount());
         case EXPENSE -> expense = expense.add(tx.amount().abs());
-        default -> transferCount++;
+        case TRANSFER -> transferCount++;
+        default -> {}
       }
     }
 
@@ -179,7 +180,8 @@ public class CalendarQueryService {
                 .add(tx.amount().abs());
           }
         }
-        default -> transferCount++;
+        case TRANSFER -> transferCount++;
+        default -> {}
       }
     }
     List<TopCategoryResult> top =

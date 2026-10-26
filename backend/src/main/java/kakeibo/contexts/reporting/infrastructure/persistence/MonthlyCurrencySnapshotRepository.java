@@ -78,7 +78,8 @@ public interface MonthlyCurrencySnapshotRepository
                             CASE
                                 WHEN LOWER(t.type) = 'transfer' THEN 'TRANSFER'
                                 WHEN LOWER(t.type) = 'expense' THEN 'EXPENSE'
-                                ELSE 'INCOME'
+                                WHEN LOWER(t.type) = 'income' THEN 'INCOME'
+                                ELSE 'FINANCIAL'
                             END AS normalized_type
                         FROM transactions t
                         WHERE t.user_id = :userId

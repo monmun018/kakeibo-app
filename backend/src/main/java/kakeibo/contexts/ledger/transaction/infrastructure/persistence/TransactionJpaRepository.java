@@ -75,8 +75,8 @@ public interface TransactionJpaRepository extends JpaRepository<TransactionEntit
       """
                         select coalesce(sum(
                             case
-                                when t.type = 'income' and t.account.id = :accountId then t.amount
-                                when t.type = 'expense' and t.account.id = :accountId then -t.amount
+                                when t.type in ('income','opening_balance','adjustment','loan_drawdown','loan_collection') and t.account.id = :accountId then t.amount
+                                when t.type in ('expense','loan_lending','loan_repayment') and t.account.id = :accountId then -t.amount
                                 when t.type = 'transfer' and t.account.id = :accountId then -t.amount
                                 when t.type = 'transfer' and t.toAccount.id = :accountId then t.amount
                                 else 0

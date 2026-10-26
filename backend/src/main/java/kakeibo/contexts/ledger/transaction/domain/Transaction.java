@@ -290,7 +290,7 @@ public final class Transaction {
       OffsetDateTime createdAt,
       OffsetDateTime updatedAt,
       OffsetDateTime deletedAt) {
-    Money positiveMoney = requirePositive(money);
+    Money positiveMoney = requireStoredMoney(type, money);
     validateResolvedFacts(
         accountId,
         accountCurrency,
@@ -358,7 +358,7 @@ public final class Transaction {
       String originTransferDirection,
       UUID originOperationId,
       OffsetDateTime originConvertedAt) {
-    Money positiveMoney = requirePositive(money);
+    Money positiveMoney = requireStoredMoney(type, money);
     validateResolvedFacts(
         accountId,
         accountCurrency,
@@ -563,11 +563,32 @@ public final class Transaction {
         originConvertedAt);
   }
 
+  /** Records a non-consumption financial movement through canonical balance-impact rules. */
+  public static Transaction recordFinancialEntry(
+      UUID id, UUID userId, UUID accountId, Currency accountCurrency, TransactionType type,
+      Money money, LocalDate date, String note, OffsetDateTime now) {
+    if (type != TransactionType.ADJUSTMENT && type != TransactionType.LOAN_DRAWDOWN
+        && type != TransactionType.LOAN_LENDING && type != TransactionType.LOAN_REPAYMENT
+        && type != TransactionType.LOAN_COLLECTION) {
+      throw new IllegalArgumentException("Financial movement type required");
+    }
+    return reconstitute(id, userId, accountId, accountCurrency, null, null, null, null,
+        type, money, date, null, note, PostingStatus.POSTED, true, null, now, now, null);
+  }
+
+  /** Preserves signed adjustments while rejecting nonpositive principal and regular amounts. */
+  private static Money requireStoredMoney(TransactionType type, Money money) {
+    if (type == TransactionType.ADJUSTMENT && money != null && money.amount().signum() != 0) {
+      return money;
+    }
+    return requirePositive(money);
+  }
+
   /** Calculates the account deltas produced by the current transaction facts. */
   public BalanceImpact balanceImpact() {
     return switch (type) {
-      case OPENING_BALANCE, INCOME -> new BalanceImpact(accountId, money.amount(), null, null);
-      case EXPENSE -> new BalanceImpact(accountId, money.amount().negate(), null, null);
+      case OPENING_BALANCE, INCOME, LOAN_DRAWDOWN, LOAN_COLLECTION -> new BalanceImpact(accountId, money.amount(), null, null);
+      case EXPENSE, LOAN_LENDING, LOAN_REPAYMENT -> new BalanceImpact(accountId, money.amount().negate(), null, null);
       case TRANSFER ->
           new BalanceImpact(accountId, money.amount().negate(), toAccountId, money.amount());
       case ADJUSTMENT -> new BalanceImpact(accountId, money.amount(), null, null);

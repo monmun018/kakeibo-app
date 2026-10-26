@@ -13,11 +13,7 @@ public final class TransactionTypeMapper {
     if (type == null) {
       throw new IllegalArgumentException("read transaction type is required");
     }
-    return switch (type) {
-      case INCOME -> TransactionType.INCOME;
-      case EXPENSE -> TransactionType.EXPENSE;
-      case TRANSFER -> TransactionType.TRANSFER;
-    };
+    return TransactionType.valueOf(type.name());
   }
 
   /** Converts a command-supported canonical type to the temporary API/read type. */
@@ -25,12 +21,6 @@ public final class TransactionTypeMapper {
     if (type == null) {
       throw new IllegalArgumentException("transaction type is required");
     }
-    return switch (type) {
-      case INCOME -> TransactionTypeDto.INCOME;
-      case EXPENSE -> TransactionTypeDto.EXPENSE;
-      case TRANSFER -> TransactionTypeDto.TRANSFER;
-      case OPENING_BALANCE, ADJUSTMENT ->
-          throw new IllegalArgumentException("Transaction type has no direct read representation");
-    };
+    return TransactionTypeDto.valueOf(type.name());
   }
 }

@@ -6,7 +6,11 @@ public enum TransactionType {
   INCOME,
   EXPENSE,
   TRANSFER,
-  ADJUSTMENT;
+  ADJUSTMENT,
+  LOAN_DRAWDOWN,
+  LOAN_LENDING,
+  LOAN_REPAYMENT,
+  LOAN_COLLECTION;
 
   /** Parses a case-insensitive canonical type, returning {@code null} for missing legacy values. */
   public static TransactionType fromString(String raw) {
