@@ -89,7 +89,7 @@ public interface MonthlyCategorySnapshotRepository
                           AND t.txn_date >= :fromDate
                           AND t.txn_date < :toDate
                           AND t.category_id IS NOT NULL
-                          AND LOWER(t.type) <> 'transfer'
+                          AND LOWER(t.type) IN ('income', 'expense')
                     ) ledger
 
                     GROUP BY ledger.user_id, ledger.currency, ledger.category_id

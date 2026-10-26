@@ -19,6 +19,16 @@ import org.springframework.transaction.annotation.Transactional;
 /** Maps transaction aggregates to their JPA rows without owning workflow side effects. */
 @Repository
 public class JpaTransactionRepository implements TransactionRepository {
+  private org.springframework.context.ApplicationEventPublisher mutationEvents = event -> {};
+
+  /**
+   * Installs synchronous mutation guards while preserving direct repository construction in tests.
+   */
+  @org.springframework.beans.factory.annotation.Autowired
+  void mutationEvents(org.springframework.context.ApplicationEventPublisher publisher) {
+    this.mutationEvents = publisher;
+  }
+
   private final EntityManager entityManager;
   private final TransactionJpaRepository transactions;
   private final AccountJpaRepository accounts;
@@ -40,6 +50,14 @@ public class JpaTransactionRepository implements TransactionRepository {
   @Override
   @Transactional
   public Transaction save(Transaction transaction) {
+    mutationEvents.publishEvent(
+        new kakeibo.contexts.ledger.transaction.application.TransactionChanging(
+            transaction.userId(),
+            transaction.id(),
+            transaction.accountId(),
+            transaction.toAccountId(),
+            transaction.transactionDate(),
+            transaction.type()));
     TransactionEntity entity = transactions.findById(transaction.id()).orElse(null);
     if (entity == null) {
       entity = new TransactionEntity();

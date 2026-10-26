@@ -529,8 +529,8 @@ public class AccountCommandService {
             "sys-account-adjust-" + UuidCreator.getTimeOrderedEpoch(),
             account.id(),
             null,
-            delta.signum() >= 0 ? TransactionType.INCOME : TransactionType.EXPENSE,
-            delta.abs(),
+            TransactionType.ADJUSTMENT,
+            delta,
             account.currency(),
             LocalDate.now(),
             defaultIfBlank(note, "Balance adjustment")));

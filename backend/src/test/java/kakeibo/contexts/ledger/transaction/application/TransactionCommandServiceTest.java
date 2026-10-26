@@ -1448,6 +1448,30 @@ class TransactionCommandServiceTest {
     return new Category(id, USER_ID, "Category", type, null, 0, null, null, NOW, NOW);
   }
 
+  @Test
+  void financialKindsRequireAnObligationWorkflowInsteadOfAnImport() {
+    Dependencies dependencies = dependencies();
+    var command =
+        new RecordImportedTransactionCommand(
+            USER_ID,
+            ACCOUNT_ID,
+            null,
+            TransactionType.LOAN_DRAWDOWN,
+            new Money(new BigDecimal("1000"), Currency.JPY),
+            LocalDate.of(2026, 8, 12),
+            null,
+            null,
+            PostingStatus.POSTED,
+            false,
+            null,
+            NOW,
+            null);
+    assertThatThrownBy(() -> dependencies.service.recordImportedTransaction(command))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("financial workflow");
+    org.mockito.Mockito.verifyNoInteractions(dependencies.writeFacts, dependencies.balances);
+  }
+
   private static Dependencies dependencies() {
     return new Dependencies();
   }

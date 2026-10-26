@@ -31,8 +31,16 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class JsonBackupWriter {
 
-  private static final String SCHEMA_VERSION = "2.0";
+  private static final String SCHEMA_VERSION = "3.0";
   private static final String APP_VERSION = "2026.08";
+
+  private kakeibo.contexts.ledger.finance.application.FinancialBackupPort finance;
+
+  /** Includes the finance archive when the complete application supplies its portability port. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void finance(kakeibo.contexts.ledger.finance.application.FinancialBackupPort finance) {
+    this.finance = finance;
+  }
 
   private final AccountJpaRepository accountRepo;
   private final CategoryJpaRepository categoryRepo;
@@ -91,7 +99,12 @@ public class JsonBackupWriter {
         budgetRepo.findByUserId(userId).stream().map(this::toBudgetSnapshot).toList();
 
     // Step 2: Compute SHA-256 digest over entity payloads
-    String checksumSha256 = computePayloadChecksum(accounts, categories, transactions, budgets);
+    var financial =
+        finance == null
+            ? kakeibo.contexts.ledger.finance.application.FinancialBackupPort.Archive.empty()
+            : finance.export(userId);
+    String checksumSha256 =
+        computePayloadChecksum(accounts, categories, transactions, budgets, financial);
 
     BackupManifest manifest =
         new BackupManifest(
@@ -112,6 +125,7 @@ public class JsonBackupWriter {
       writeZipJsonEntry(zos, "categories.json", categories);
       writeZipJsonEntry(zos, "transactions.json", transactions);
       writeZipJsonEntry(zos, "budgets.json", budgets);
+      writeZipJsonEntry(zos, "finance.json", financial);
       zos.finish();
       zos.flush();
     }
@@ -156,13 +170,15 @@ public class JsonBackupWriter {
       List<AccountSnapshot> accounts,
       List<CategorySnapshot> categories,
       List<TransactionSnapshot> transactions,
-      List<BudgetSnapshot> budgets) {
+      List<BudgetSnapshot> budgets,
+      kakeibo.contexts.ledger.finance.application.FinancialBackupPort.Archive financial) {
     try {
       MessageDigest md = MessageDigest.getInstance("SHA-256");
       md.update(objectMapper.writeValueAsBytes(accounts));
       md.update(objectMapper.writeValueAsBytes(categories));
       md.update(objectMapper.writeValueAsBytes(transactions));
       md.update(objectMapper.writeValueAsBytes(budgets));
+      md.update(objectMapper.writeValueAsBytes(financial));
       return HexFormat.of().formatHex(md.digest());
     } catch (NoSuchAlgorithmException ex) {
       throw new IllegalStateException("SHA-256 digest not available", ex);

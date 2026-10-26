@@ -134,22 +134,35 @@ public class TransactionCommandService
     }
     Category category = requireCategory(command.userId(), command.categoryId());
     OffsetDateTime now = OffsetDateTime.now(clock);
+    if (command.entryType() == TransactionType.ADJUSTMENT && command.categoryId() != null)
+      throw new IllegalArgumentException("Adjustment cannot have a category");
     Transaction transaction =
-        Transaction.recordEntry(
-            ids.generate(),
-            command.userId(),
-            account.id(),
-            category == null ? null : category.id(),
-            category == null ? null : category.type(),
-            command.entryType(),
-            new Money(command.amount(), command.currency()),
-            account.currency(),
-            command.txnDate(),
-            null,
-            command.note(),
-            PostingStatus.POSTED,
-            true,
-            now);
+        command.entryType() == TransactionType.ADJUSTMENT
+            ? Transaction.recordFinancialEntry(
+                ids.generate(),
+                command.userId(),
+                account.id(),
+                account.currency(),
+                TransactionType.ADJUSTMENT,
+                new Money(command.amount(), command.currency()),
+                command.txnDate(),
+                command.note(),
+                now)
+            : Transaction.recordEntry(
+                ids.generate(),
+                command.userId(),
+                account.id(),
+                category == null ? null : category.id(),
+                category == null ? null : category.type(),
+                command.entryType(),
+                new Money(command.amount(), command.currency()),
+                account.currency(),
+                command.txnDate(),
+                null,
+                command.note(),
+                PostingStatus.POSTED,
+                true,
+                now);
     Transaction saved = transactions.save(transaction);
     balances.apply(saved.balanceImpact(), now);
     emitBudgetImpactIfExpense(saved, now);
@@ -491,6 +504,7 @@ public class TransactionCommandService
   @Override
   @Transactional
   public UUID recordImportedTransaction(RecordImportedTransactionCommand command) {
+    requireImportKind(command.type());
     if (command.idempotencyKey() != null) {
       Transaction existing =
           transactions
@@ -682,6 +696,7 @@ public class TransactionCommandService
       Currency accountCurrency,
       UUID categoryId,
       CategoryType categoryType) {
+    requireImportKind(command.type());
     return Transaction.reconstitute(
         ids.generate(),
         command.userId(),
@@ -702,6 +717,14 @@ public class TransactionCommandService
         acceptedAt,
         acceptedAt,
         null);
+  }
+
+  /** Imported sources cannot create an obligation without its corresponding finance contract. */
+  private void requireImportKind(TransactionType type) {
+    if (type != TransactionType.INCOME && type != TransactionType.EXPENSE) {
+      throw new IllegalArgumentException(
+          "Imported principal and adjustments require a financial workflow");
+    }
   }
 
   /** Resolves optional category ownership while retaining the stable not-found response. */

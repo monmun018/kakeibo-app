@@ -1,5 +1,7 @@
 "use client";
 
+import { getTransactionAmountPrefix, getTransactionTone } from "../../../lib/transaction-type-icon";
+
 import React, { Fragment, useEffect, useMemo, useState } from "react";
 import { Dialog, Transition } from "@headlessui/react";
 import { ArrowLeftRight, ArrowRight, X } from "lucide-react";
@@ -245,8 +247,8 @@ export function TransactionScopedReviewSurface({
                         {isEditing
                           ? t("transactions.review.edit") || "Edit transaction"
                           : activeTransaction
-                          ? t("transactions.review.title") || "Chi tiết giao dịch"
-                          : title || t("nav.transactions")}
+                            ? t("transactions.review.title") || "Chi tiết giao dịch"
+                            : title || t("nav.transactions")}
                       </Dialog.Title>
                       {description && !activeTransaction ? (
                         <p className="truncate text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">
@@ -399,8 +401,7 @@ export function TransactionScopedReviewSurface({
                                   : `${categoryName ? categoryName(txn.categoryId) : "—"} · ${
                                       accountName ? accountName(txn.accountId) : "—"
                                     }`;
-                            const amountPrefix =
-                              txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
+                            const amountPrefix = getTransactionAmountPrefix(txn.type, txn.amount);
                             const TypeIcon = getTransactionTypeIcon(txn.type);
                             const itemCurrency =
                               txn.currency ||
@@ -416,7 +417,7 @@ export function TransactionScopedReviewSurface({
                             return (
                               <TransactionRow
                                 key={txn.transactionId}
-                                tone={txn.type}
+                                tone={getTransactionTone(txn.type)}
                                 leading={<TypeIcon className="h-4 w-4" strokeWidth={2.25} />}
                                 title={itemTitle}
                                 badge={

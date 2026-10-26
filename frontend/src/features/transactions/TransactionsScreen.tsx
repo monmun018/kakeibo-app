@@ -28,7 +28,11 @@ import {
 } from "./transaction-list-presentation";
 import { navigationState } from "../../lib/navigation-state";
 import { formatMoney, getMoneyFractionDigits } from "../../lib/money-format";
-import { getTransactionTypeIcon } from "../../lib/transaction-type-icon";
+import {
+  getTransactionTypeIcon,
+  getTransactionAmountPrefix,
+  getTransactionTone,
+} from "../../lib/transaction-type-icon";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { TransactionRow } from "../../components/ui/transaction-row";
 import { usePageHeader } from "../../hooks/use-page-header";
@@ -104,7 +108,17 @@ function getCompatibleCategoryId(
 }
 
 function parseUrlState(searchParams: { get(name: string): string | null; has(name: string): boolean }) {
-  const recognizedKeys = ["from", "to", "accountId", "categoryId", "type", "query", "page", "size", "highlight"];
+  const recognizedKeys = [
+    "from",
+    "to",
+    "accountId",
+    "categoryId",
+    "type",
+    "query",
+    "page",
+    "size",
+    "highlight",
+  ];
   const hasRecognizedKey = recognizedKeys.some((key) => searchParams.has(key));
   if (!hasRecognizedKey) {
     return null;
@@ -128,9 +142,7 @@ function parseUrlState(searchParams: { get(name: string): string | null; has(nam
   const rawSize = searchParams.get("size");
   const parsedSize = rawSize ? parseInt(rawSize, 10) : DEFAULT_PAGE_SIZE;
   const size =
-    Number.isInteger(parsedSize) && parsedSize > 0
-      ? Math.min(parsedSize, MAX_PAGE_SIZE)
-      : DEFAULT_PAGE_SIZE;
+    Number.isInteger(parsedSize) && parsedSize > 0 ? Math.min(parsedSize, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE;
 
   let choice: "all" | "1m" | "3m" | "custom" = "all";
   if (from || to) {
@@ -318,10 +330,7 @@ export function TransactionsScreen() {
 
   const submitting = createMutation.isPending || updateMutation.isPending;
 
-  const updateWithSourceUnlock = (
-    transactionId: string,
-    data: TransactionMutationInput,
-  ): Promise<unknown> =>
+  const updateWithSourceUnlock = (transactionId: string, data: TransactionMutationInput): Promise<unknown> =>
     updateTransactionWithSourceUnlock(
       (nextData) => updateMutation.mutateAsync({ transactionId, data: nextData }),
       data,
@@ -586,7 +595,12 @@ export function TransactionsScreen() {
       const nextErrors: TransactionFormErrors = {};
       for (const issue of validation.error.issues) {
         const field = issue.path[0];
-        if (field === "amount" || field === "accountId" || field === "toAccountId" || field === "categoryId") {
+        if (
+          field === "amount" ||
+          field === "accountId" ||
+          field === "toAccountId" ||
+          field === "categoryId"
+        ) {
           nextErrors[field] = issue.message;
         }
       }
@@ -602,15 +616,15 @@ export function TransactionsScreen() {
 
       // Step 3: Update through the shared mutation, which invalidates every transaction consumer.
       await updateWithSourceUnlock(editing.transactionId, {
-          commandKey: generateCommandKey("update"),
-          type: editForm.type,
-          accountId: editForm.accountId,
-          toAccountId: editForm.type === "transfer" ? editForm.toAccountId : null,
-          categoryId: editForm.type === "transfer" ? null : editForm.categoryId || null,
-          currency: account.currency.trim().toUpperCase(),
-          amount: Number(editForm.amount),
-          txnDate: editForm.txnDate,
-          note: editForm.note || null,
+        commandKey: generateCommandKey("update"),
+        type: editForm.type,
+        accountId: editForm.accountId,
+        toAccountId: editForm.type === "transfer" ? editForm.toAccountId : null,
+        categoryId: editForm.type === "transfer" ? null : editForm.categoryId || null,
+        currency: account.currency.trim().toUpperCase(),
+        amount: Number(editForm.amount),
+        txnDate: editForm.txnDate,
+        note: editForm.note || null,
       });
 
       // Step 4: Keep the panel open and return to the current filtered collection.
@@ -864,7 +878,8 @@ export function TransactionsScreen() {
     const nextTo = filter === "date" ? "" : activeTo;
     const nextType = filter === "type" ? "" : activeType;
     const nextAccountId = filter === "account" ? "" : activeAccountId;
-    const nextCategoryId = filter === "category" ? "" : getCompatibleCategoryId(categories, activeCategoryId, nextType);
+    const nextCategoryId =
+      filter === "category" ? "" : getCompatibleCategoryId(categories, activeCategoryId, nextType);
     const nextQuery = filter === "query" ? "" : historyQuery;
 
     setActiveFilterChoice(nextChoice);
@@ -1017,7 +1032,17 @@ export function TransactionsScreen() {
       ),
       actions: <AddTransactionButton />,
     },
-    [activeType, activeAccountId, activeCategoryId, activeFilterChoice, activeFrom, activeTo, historyQuery, pageSize, t],
+    [
+      activeType,
+      activeAccountId,
+      activeCategoryId,
+      activeFilterChoice,
+      activeFrom,
+      activeTo,
+      historyQuery,
+      pageSize,
+      t,
+    ],
   );
 
   const queryError = transactionsError || accountsError || categoriesError;
@@ -1142,7 +1167,9 @@ export function TransactionsScreen() {
             className="flex flex-wrap items-center gap-2"
             aria-label={t("transactions.filters.activeCount", { count: activeFilterCount })}
           >
-            <span className="sr-only">{t("transactions.filters.activeCount", { count: activeFilterCount })}</span>
+            <span className="sr-only">
+              {t("transactions.filters.activeCount", { count: activeFilterCount })}
+            </span>
             {activeFilterChoice !== "all" || activeFrom || activeTo ? (
               <div className="inline-flex items-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-xs font-semibold text-[var(--color-text-base)] shadow-xs overflow-hidden transition hover:border-[var(--color-border-strong)]">
                 <button
@@ -1170,10 +1197,14 @@ export function TransactionsScreen() {
                   onClick={() => removeFilter("date")}
                   className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
                   aria-label={t("transactions.filters.removeFilter", {
-                    name: t(`filters.${activeFilterChoice === "1m" ? "last1Month" : activeFilterChoice === "3m" ? "last3Months" : "customRange"}`),
+                    name: t(
+                      `filters.${activeFilterChoice === "1m" ? "last1Month" : activeFilterChoice === "3m" ? "last3Months" : "customRange"}`,
+                    ),
                   })}
                   title={t("transactions.filters.removeFilter", {
-                    name: t(`filters.${activeFilterChoice === "1m" ? "last1Month" : activeFilterChoice === "3m" ? "last3Months" : "customRange"}`),
+                    name: t(
+                      `filters.${activeFilterChoice === "1m" ? "last1Month" : activeFilterChoice === "3m" ? "last3Months" : "customRange"}`,
+                    ),
                   })}
                 >
                   <X className="h-3 w-3 stroke-[2.5]" />
@@ -1185,7 +1216,9 @@ export function TransactionsScreen() {
                 <button
                   type="button"
                   onClick={() => {
-                    const inputEl = document.querySelector<HTMLInputElement>('input[placeholder*="' + t("transactions.search.placeholder") + '"]');
+                    const inputEl = document.querySelector<HTMLInputElement>(
+                      'input[placeholder*="' + t("transactions.search.placeholder") + '"]',
+                    );
                     inputEl?.focus();
                   }}
                   className="inline-flex items-center pl-3 pr-2 py-1 hover:bg-[var(--color-surface-muted)] transition"
@@ -1211,7 +1244,9 @@ export function TransactionsScreen() {
                   type="button"
                   onClick={() => setShowFilterModal(true)}
                   className="inline-flex items-center pl-3 pr-2 py-1 hover:bg-[var(--color-surface-muted)] transition"
-                  title={t("transactions.filters.editFilter", { name: t(`transactions.types.${activeType}`) })}
+                  title={t("transactions.filters.editFilter", {
+                    name: t(`transactions.types.${activeType}`),
+                  })}
                 >
                   {t(`transactions.types.${activeType}`)}
                 </button>
@@ -1220,8 +1255,12 @@ export function TransactionsScreen() {
                   type="button"
                   onClick={() => removeFilter("type")}
                   className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
-                  aria-label={t("transactions.filters.removeFilter", { name: t(`transactions.types.${activeType}`) })}
-                  title={t("transactions.filters.removeFilter", { name: t(`transactions.types.${activeType}`) })}
+                  aria-label={t("transactions.filters.removeFilter", {
+                    name: t(`transactions.types.${activeType}`),
+                  })}
+                  title={t("transactions.filters.removeFilter", {
+                    name: t(`transactions.types.${activeType}`),
+                  })}
                 >
                   <X className="h-3 w-3 stroke-[2.5]" />
                 </button>
@@ -1264,7 +1303,9 @@ export function TransactionsScreen() {
                   type="button"
                   onClick={() => removeFilter("category")}
                   className="flex h-6 w-6 items-center justify-center text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-600 transition"
-                  aria-label={t("transactions.filters.removeFilter", { name: categoryName(activeCategoryId) })}
+                  aria-label={t("transactions.filters.removeFilter", {
+                    name: categoryName(activeCategoryId),
+                  })}
                   title={t("transactions.filters.removeFilter", { name: categoryName(activeCategoryId) })}
                 >
                   <X className="h-3 w-3 stroke-[2.5]" />
@@ -1286,8 +1327,14 @@ export function TransactionsScreen() {
         {loading && transactions.length === 0 ? <LoadingState label={t("common.loading")} /> : null}
 
         {isFetching && transactions.length > 0 ? (
-          <div className="flex items-center justify-end gap-2 text-xs text-[var(--color-text-muted)]" role="status">
-            <span className="h-3 w-3 animate-spin rounded-full border border-[var(--color-border-strong)]/40 border-t-[var(--color-primary-700)]" aria-hidden="true" />
+          <div
+            className="flex items-center justify-end gap-2 text-xs text-[var(--color-text-muted)]"
+            role="status"
+          >
+            <span
+              className="h-3 w-3 animate-spin rounded-full border border-[var(--color-border-strong)]/40 border-t-[var(--color-primary-700)]"
+              aria-hidden="true"
+            />
             {t("common.loading")}
           </div>
         ) : null}
@@ -1295,7 +1342,9 @@ export function TransactionsScreen() {
         {!loading && transactions.length === 0 && !displayError ? (
           <EmptyState
             title={hasActiveFilters ? t("transactions.empty.noMatches") : t("transactions.noData")}
-            description={hasActiveFilters ? t("transactions.empty.noMatchesDesc") : t("transactions.description")}
+            description={
+              hasActiveFilters ? t("transactions.empty.noMatchesDesc") : t("transactions.description")
+            }
           />
         ) : null}
 
@@ -1338,9 +1387,7 @@ export function TransactionsScreen() {
                     const title =
                       txn.note?.trim() ||
                       txn.counterpartyName?.trim() ||
-                      (txn.type === "transfer"
-                        ? transferDirection
-                        : categoryName(txn.categoryId));
+                      (txn.type === "transfer" ? transferDirection : categoryName(txn.categoryId));
 
                     const postingStatusLabel = getPostingStatusLabel(txn.postingStatus, {
                       posted: t("transactions.review.statusPosted") || "Posted",
@@ -1374,7 +1421,7 @@ export function TransactionsScreen() {
                               .filter(Boolean)
                               .join(" · ");
 
-                    const amountPrefix = txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
+                    const amountPrefix = getTransactionAmountPrefix(txn.type, txn.amount);
                     const TypeIcon = getTransactionTypeIcon(txn.type);
                     const itemCurrency = txn.currency || accountCurrency(txn.accountId) || "VND";
                     const formattedSignedAmount = `${amountPrefix}${formatMoney(
@@ -1386,7 +1433,7 @@ export function TransactionsScreen() {
                     return (
                       <TransactionRow
                         key={txn.transactionId}
-                        tone={txn.type}
+                        tone={getTransactionTone(txn.type)}
                         leading={<TypeIcon className="h-5 w-5" strokeWidth={2.25} />}
                         title={title}
                         badge={
@@ -1401,7 +1448,9 @@ export function TransactionsScreen() {
                         }
                         subtitle={subtitle}
                         amount={formattedSignedAmount}
-                        amountMeta={txn.txnDate ? parseDateKey(txn.txnDate).toLocaleDateString(defaultLocale) : "—"}
+                        amountMeta={
+                          txn.txnDate ? parseDateKey(txn.txnDate).toLocaleDateString(defaultLocale) : "—"
+                        }
                         ariaLabel={t("transactions.review.openItem", {
                           title,
                           amount: formattedSignedAmount,
@@ -1437,7 +1486,11 @@ export function TransactionsScreen() {
               onClick={() => {
                 const nextPage = Math.max(0, page - 1);
                 setPage(nextPage);
-                const compatibleCategoryId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
+                const compatibleCategoryId = getCompatibleCategoryId(
+                  categories,
+                  activeCategoryId,
+                  activeType,
+                );
                 const nextUrl = buildTransactionsUrl({
                   page: nextPage,
                   size: pageSize,
@@ -1476,7 +1529,11 @@ export function TransactionsScreen() {
                 const maxPage = Math.max(0, Math.ceil(total / pageSize) - 1);
                 const nextPage = Math.min(maxPage, page + 1);
                 setPage(nextPage);
-                const compatibleCategoryId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
+                const compatibleCategoryId = getCompatibleCategoryId(
+                  categories,
+                  activeCategoryId,
+                  activeType,
+                );
                 const nextUrl = buildTransactionsUrl({
                   page: nextPage,
                   size: pageSize,
@@ -1566,7 +1623,8 @@ export function TransactionsScreen() {
                           pendingDeleteTxn.counterpartyName?.trim() ||
                           (pendingDeleteTxn.type === "transfer"
                             ? `${accountName(pendingDeleteTxn.accountId)} → ${accountName(pendingDeleteTxn.toAccountId)}`
-                            : categoryName(pendingDeleteTxn.categoryId) || accountName(pendingDeleteTxn.accountId))}
+                            : categoryName(pendingDeleteTxn.categoryId) ||
+                              accountName(pendingDeleteTxn.accountId))}
                       </span>
                       <span
                         className={`text-base font-bold tabular-nums shrink-0 ${
@@ -1577,7 +1635,11 @@ export function TransactionsScreen() {
                               : "text-[var(--color-error-700)]"
                         }`}
                       >
-                        {pendingDeleteTxn.type === "income" ? "+" : pendingDeleteTxn.type === "transfer" ? "" : "-"}
+                        {pendingDeleteTxn.type === "income"
+                          ? "+"
+                          : pendingDeleteTxn.type === "transfer"
+                            ? ""
+                            : "-"}
                         {formatMoney(
                           Math.abs(pendingDeleteTxn.amount ?? 0),
                           pendingDeleteTxn.currency || accountCurrency(pendingDeleteTxn.accountId) || "VND",
@@ -1675,7 +1737,11 @@ export function TransactionsScreen() {
                       initialChoice={activeFilterChoice}
                       initialFrom={activeFrom}
                       initialTo={activeTo}
-                      initialType={activeType}
+                      initialType={
+                        activeType === "income" || activeType === "expense" || activeType === "transfer"
+                          ? activeType
+                          : ""
+                      }
                       initialCategoryId={activeCategoryId}
                       initialAccountId={activeAccountId}
                       onApply={({ choice, from, to, type, categoryId, accountId }) => {
@@ -1836,7 +1902,9 @@ export function TransactionsScreen() {
                         >
                           <option value="">{t("transactions.modal.toAccountPlaceholder")}</option>
                           {accounts
-                            .filter((a) => a.id !== form.accountId && (!a.archivedAt || a.id === form.toAccountId))
+                            .filter(
+                              (a) => a.id !== form.accountId && (!a.archivedAt || a.id === form.toAccountId),
+                            )
                             .map((a) => (
                               <option key={a.id} value={a.id}>
                                 {a.name}

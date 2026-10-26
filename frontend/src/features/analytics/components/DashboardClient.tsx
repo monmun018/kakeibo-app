@@ -614,6 +614,7 @@ export function DashboardClient() {
   const dashboardAccounts = useMemo<AccountOption[]>(
     () =>
       (data?.netWorth.accounts ?? [])
+        .filter((account) => !["liability", "receivable"].includes(account.type ?? ""))
         .map((account) => {
           const id = account.accountId ?? account.id;
           if (!id || !account.name) return null;

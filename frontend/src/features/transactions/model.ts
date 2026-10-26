@@ -1,4 +1,5 @@
-export type TransactionType = "income" | "expense" | "transfer";
+import type { TransactionType as LedgerTransactionType } from "../../lib/transaction-type-icon";
+export type TransactionType = LedgerTransactionType;
 
 export type TransactionSourceSummary = {
   providerCode?: number | null;

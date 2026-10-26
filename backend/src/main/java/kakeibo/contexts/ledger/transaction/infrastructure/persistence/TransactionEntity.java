@@ -22,7 +22,7 @@ import lombok.Setter;
 @NoArgsConstructor
 @Entity
 @Table(name = "transactions")
-public class TransactionEntity {
+public class TransactionEntity extends kakeibo.platform.persistence.AssignedUuidEntity {
   @jakarta.persistence.Version
   @Column(name = "row_version", nullable = false)
   private long rowVersion;

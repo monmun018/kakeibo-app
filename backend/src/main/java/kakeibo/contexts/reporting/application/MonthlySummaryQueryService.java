@@ -245,7 +245,9 @@ public class MonthlySummaryQueryService {
 
               Map<UUID, CategorySummaryResult> byCategory = new LinkedHashMap<>();
               for (ReportingQueryRepository.ReportingTransactionRow tx : currencyTxs) {
-                if (tx.categoryId() == null) {
+                if (tx.categoryId() == null
+                    || (projectionType(tx.type()) != TransactionType.INCOME
+                        && projectionType(tx.type()) != TransactionType.EXPENSE)) {
                   continue;
                 }
                 ReportingCategoryQuery.CategoryView category = categoriesById.get(tx.categoryId());

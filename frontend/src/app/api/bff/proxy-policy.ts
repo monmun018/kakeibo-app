@@ -17,6 +17,27 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
   if (!safePath(path)) return false;
   const normalizedMethod = method.toUpperCase() as Method;
 
+  if (exact(path, "finance")) return normalizedMethod === "GET";
+  const financeActions = [
+    "create_loan",
+    "pay_loan",
+    "archive_loan",
+    "activate_card",
+    "configure_card",
+    "rebase_card",
+    "close_statement",
+    "reopen_statement",
+    "pay_card",
+    "reconcile",
+    "transfer",
+    "convert",
+    "reverse",
+  ];
+  if (path[0] === "finance" && path.length === 2 && financeActions.includes(path[1]))
+    return normalizedMethod === "POST";
+  if (path[0] === "finance" && path.length === 3 && path[1] === "preview" && financeActions.includes(path[2]))
+    return normalizedMethod === "POST";
+
   if (exact(path, "accounts")) return normalizedMethod === "GET" || normalizedMethod === "POST";
   if (path[0] === "accounts" && path.length === 2 && isId(path[1])) return normalizedMethod === "PATCH";
   if (
@@ -198,12 +219,7 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
 
   if (exact(path, "account-providers")) return normalizedMethod === "GET";
 
-  if (
-    path[0] === "transactions" &&
-    path.length === 3 &&
-    isId(path[1]) &&
-    path[2] === "reset-from-source"
-  )
+  if (path[0] === "transactions" && path.length === 3 && isId(path[1]) && path[2] === "reset-from-source")
     return normalizedMethod === "POST";
 
   if (exact(path, "banks", "mufg", "setup")) return normalizedMethod === "GET";
@@ -213,15 +229,8 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
     exact(path, "banks", "mufg", "imports", "reset")
   )
     return normalizedMethod === "POST";
-  if (exact(path, "banks", "mufg", "rules"))
-    return normalizedMethod === "GET" || normalizedMethod === "POST";
-  if (
-    path[0] === "banks" &&
-    path[1] === "mufg" &&
-    path[2] === "rules" &&
-    path.length === 4 &&
-    isId(path[3])
-  )
+  if (exact(path, "banks", "mufg", "rules")) return normalizedMethod === "GET" || normalizedMethod === "POST";
+  if (path[0] === "banks" && path[1] === "mufg" && path[2] === "rules" && path.length === 4 && isId(path[3]))
     return normalizedMethod === "PATCH";
   if (
     path[0] === "banks" &&

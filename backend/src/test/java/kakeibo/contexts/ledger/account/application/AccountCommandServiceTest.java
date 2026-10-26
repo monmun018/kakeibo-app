@@ -56,6 +56,24 @@ class AccountCommandServiceTest {
   }
 
   @Test
+  void legacyBalanceAdjustmentUsesSignedNonConsumptionEntry() {
+    UUID userId = UUID.randomUUID(), accountId = UUID.randomUUID();
+    when(accounts.requireOwned(userId, accountId))
+        .thenReturn(wallet(accountId, userId, "JPY", new BigDecimal("10000"), null));
+    accountCommands.adjustBalance(
+        new AccountCommandService.AdjustBalanceCommand(
+            userId, accountId, new BigDecimal("9000"), "Counted cash"));
+    verify(transactionCommands)
+        .recordEntry(
+            argThat(
+                c ->
+                    c.entryType()
+                            == kakeibo.contexts.ledger.transaction.domain.TransactionType.ADJUSTMENT
+                        && c.amount().compareTo(new BigDecimal("-1000")) == 0
+                        && c.categoryId() == null));
+  }
+
+  @Test
   void create_withInitialBalance_setsBaselineOnAccount() {
     UUID userId = UUID.randomUUID();
     UUID accountId = UUID.randomUUID();

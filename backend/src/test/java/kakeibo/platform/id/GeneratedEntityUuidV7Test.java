@@ -51,8 +51,16 @@ class GeneratedEntityUuidV7Test {
     try {
       Field id = entityType.getDeclaredField("id");
       UuidGenerator generator = id.getAnnotation(UuidGenerator.class);
-      assertThat(generator).as("%s id generator", entityType.getSimpleName()).isNotNull();
-      assertThat(generator.style()).isEqualTo(UuidGenerator.Style.VERSION_7);
+      if (id.isAnnotationPresent(kakeibo.platform.persistence.AssignedUuidV7.class)) {
+        assertThat(
+                kakeibo.platform.persistence.AssignedUuidV7.class
+                    .getAnnotation(org.hibernate.annotations.IdGeneratorType.class)
+                    .value())
+            .isEqualTo(kakeibo.platform.persistence.AssignedUuidV7Generator.class);
+      } else {
+        assertThat(generator).as("%s id generator", entityType.getSimpleName()).isNotNull();
+        assertThat(generator.style()).isEqualTo(UuidGenerator.Style.VERSION_7);
+      }
     } catch (NoSuchFieldException exception) {
       throw new AssertionError(
           "Entity must declare an id field: " + entityType.getName(), exception);

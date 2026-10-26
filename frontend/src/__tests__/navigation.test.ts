@@ -15,6 +15,7 @@ describe("navigation information architecture", () => {
       "transactions",
       "calendar",
       "budgets",
+      "finance",
       "accounts",
     ]);
     expect(secondaryDesktopNavItems.map(({ id }) => id)).toEqual(["tools", "bank-integration"]);
@@ -30,6 +31,7 @@ describe("navigation information architecture", () => {
     ]);
     expect(moreMobileNavItems.map(({ id }) => id)).toEqual([
       "accounts",
+      "finance",
       "budgets",
       "tools",
       "bank-integration",

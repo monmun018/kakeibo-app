@@ -1,11 +1,16 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { ArrowLeft, Edit3, Trash2 } from "lucide-react";
 import { useI18n } from "../../../components/i18n-provider";
 import { formatMoney } from "../../../lib/money-format";
 import { parseDateKey } from "../../../lib/date-utils";
-import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
+import {
+  getTransactionTypeIcon,
+  getTransactionAmountPrefix,
+  getTransactionTone,
+} from "../../../lib/transaction-type-icon";
 import { cn } from "../../../lib/cn";
 import type { Transaction, TransactionType } from "../model";
 import { TransactionSourceBadge } from "./TransactionSourceBadge";
@@ -42,7 +47,7 @@ export type TransactionDetailViewProps = {
 };
 
 const toneStyles: Record<
-  TransactionType,
+  "income" | "expense" | "transfer",
   {
     iconWrapper: string;
     amount: string;
@@ -101,8 +106,9 @@ export function TransactionDetailView({
     currency ||
     "VND";
 
+  const financial = !["income", "expense", "transfer"].includes(transaction.type);
   const TypeIcon = getTransactionTypeIcon(transaction.type);
-  const tone = toneStyles[transaction.type] || toneStyles.expense;
+  const tone = toneStyles[getTransactionTone(transaction.type)] || toneStyles.expense;
 
   // Step 2: Format primary title and signed amount
   const title =
@@ -116,7 +122,7 @@ export function TransactionDetailView({
         ? categoryName(transaction.categoryId)
         : "—");
 
-  const amountSign = transaction.type === "income" ? "+" : transaction.type === "transfer" ? "" : "-";
+  const amountSign = getTransactionAmountPrefix(transaction.type, transaction.amount);
   const formattedAmount = `${amountSign}${formatMoney(Math.abs(transaction.amount ?? 0), resolvedCurrency, {
     locale,
   })}`;
@@ -198,7 +204,10 @@ export function TransactionDetailView({
           >
             <TypeIcon className="h-6 w-6" strokeWidth={2.25} />
           </div>
-          <p className="text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums" style={{ color: "inherit" }}>
+          <p
+            className="text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums"
+            style={{ color: "inherit" }}
+          >
             <span className={tone.amount}>{formattedAmount}</span>
           </p>
           <p className="mt-1 text-base font-semibold text-[var(--color-text-strong)]">{title}</p>
@@ -336,7 +345,7 @@ export function TransactionDetailView({
           </button>
         ) : null}
 
-        {onDelete ? (
+        {onDelete && !financial ? (
           <button
             type="button"
             onClick={() => onDelete(transaction)}
@@ -347,7 +356,11 @@ export function TransactionDetailView({
           </button>
         ) : null}
 
-        {transaction.originKind === "account_deletion_transfer" ? (
+        {financial ? (
+          <Link href="/finance" className="text-sm font-semibold text-[var(--color-primary-800)] underline">
+            {t("nav.finance")}
+          </Link>
+        ) : transaction.originKind === "account_deletion_transfer" ? (
           <span className="text-xs text-[var(--color-text-muted)] italic">
             {t("transactions.convertedTransfer.readOnlyNotice")}
           </span>

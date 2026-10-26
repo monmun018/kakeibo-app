@@ -1,5 +1,7 @@
 "use client";
 
+import { financeCopy, financeTransactionLabels } from "./finance";
+
 export type Locale = "en" | "ja" | "vi";
 
 export const defaultLocale: Locale = "en";
@@ -558,11 +560,13 @@ export const translations: Record<Locale, Record<string, any>> = {
         },
       },
       capabilities: {
-        jpOnlyBanner: "Supported: Japanese receipts (jp-receipt-v1). Vietnamese / English receipts not yet supported.",
+        jpOnlyBanner:
+          "Supported: Japanese receipts (jp-receipt-v1). Vietnamese / English receipts not yet supported.",
         dismissBanner: "Dismiss",
       },
       warnings: {
-        UNSUPPORTED_LOCALE: "This receipt is not in a supported format (Japanese only). Please enter the details manually.",
+        UNSUPPORTED_LOCALE:
+          "This receipt is not in a supported format (Japanese only). Please enter the details manually.",
         NEEDS_REVIEW: "Low confidence extraction — please verify all fields before confirming.",
         MULTI_PAGE_UNSUPPORTED: "Multi-page receipts are not supported (page 1 only was processed).",
         currencyDefaulted: "Currency set to JPY by default — confirm if correct",
@@ -1142,14 +1146,17 @@ export const translations: Record<Locale, Record<string, any>> = {
       safeDelete: {
         title: "Delete Account",
         advisoryTitle: "Archiving is recommended instead of deleting",
-        advisoryDesc: "Archiving hides the account from lists and prevents new transactions, while preserving all historical records and report balances.",
+        advisoryDesc:
+          "Archiving hides the account from lists and prevents new transactions, while preserving all historical records and report balances.",
         archiveInstead: "Archive this account instead",
         proceedToDelete: "Or continue to permanent deletion",
         policyTitle: "Transfer Handling Policy",
         policyPreserveTitle: "Preserve counterpart wallet balance (Recommended)",
-        policyPreserveDesc: "Transfers are converted into corresponding income/expenses in remaining wallets. Counterpart wallet balances remain unchanged.",
+        policyPreserveDesc:
+          "Transfers are converted into corresponding income/expenses in remaining wallets. Counterpart wallet balances remain unchanged.",
         policyDeleteRelatedTitle: "Delete all related transfers",
-        policyDeleteRelatedDesc: "Deletes both ends of transfers. Counterpart wallet balances will change accordingly.",
+        policyDeleteRelatedDesc:
+          "Deletes both ends of transfers. Counterpart wallet balances will change accordingly.",
         affectedWalletsTitle: "Affected Counterpart Wallets",
         affectedWalletsDesc: "Check the simulated balance of each affected wallet after deletion.",
         currentBalance: "Current balance",
@@ -1162,7 +1169,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         importRules: "Bank import rules to be deleted",
         csvSessions: "CSV import sessions to be detached",
         backupTitle: "Data Backup Before Deletion",
-        backupDesc: "Save a backup of your ledger before deleting. Attachments and previously deleted transactions are not included.",
+        backupDesc:
+          "Save a backup of your ledger before deleting. Attachments and previously deleted transactions are not included.",
         downloadBackup: "Download Backup (ZIP)",
         downloadingBackup: "Generating backup...",
         backupDownloaded: "Download started. Confirm the backup has been saved.",
@@ -1173,7 +1181,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         confirmTypePlaceholder: "Enter exact account name",
         deleteButton: "Permanently Delete Account",
         deleting: "Deleting account...",
-        errorConflict: "Account data or related transactions have changed. Please refresh the preview before trying again.",
+        errorConflict:
+          "Account data or related transactions have changed. Please refresh the preview before trying again.",
         refreshPreview: "Refresh Preview",
         previewLoading: "Loading deletion preview...",
         previewError: "Failed to load deletion preview.",
@@ -2077,8 +2086,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       },
       convertedTransfer: {
         badge: "削除済み振替",
-        fromDeletedWallet: '削除されたウォレット「{name}」からの振替',
-        toDeletedWallet: '削除されたウォレット「{name}」への振替',
+        fromDeletedWallet: "削除されたウォレット「{name}」からの振替",
+        toDeletedWallet: "削除されたウォレット「{name}」への振替",
         detailOrigin: "元の振替元",
         excludedNotice: "残高整合性を保つため、収支統計および予算集計から除外されています。",
         readOnlyNotice: "削除済みウォレットから変換された振替は編集できません。",
@@ -2578,12 +2587,14 @@ export const translations: Record<Locale, Record<string, any>> = {
       safeDelete: {
         title: "アカウントの安全な削除",
         advisoryTitle: "削除よりもアーカイブを推奨します",
-        advisoryDesc: "アーカイブすると、過去の全履歴やレポート残高を維持したまま、リストから非表示にし新規取引の入力を防止できます。",
+        advisoryDesc:
+          "アーカイブすると、過去の全履歴やレポート残高を維持したまま、リストから非表示にし新規取引の入力を防止できます。",
         archiveInstead: "このアカウントをアーカイブする",
         proceedToDelete: "または完全削除を続行する",
         policyTitle: "振替取引の処理方針",
         policyPreserveTitle: "相手方ウォレットの残高を保持する（推奨）",
-        policyPreserveDesc: "振替取引を残った相手方ウォレットの収支に変換し、相手方ウォレットの現在残高をそのまま維持します。",
+        policyPreserveDesc:
+          "振替取引を残った相手方ウォレットの収支に変換し、相手方ウォレットの現在残高をそのまま維持します。",
         policyDeleteRelatedTitle: "関連するすべての振替取引を削除する",
         policyDeleteRelatedDesc: "振替の両端の記録を完全に削除します。相手方ウォレットの残高が変動します。",
         affectedWalletsTitle: "影響を受ける相手方ウォレット",
@@ -2605,11 +2616,12 @@ export const translations: Record<Locale, Record<string, any>> = {
         backupExpired: "バックアップの有効期限が切れました。再作成してダウンロードしてください。",
         backupAcknowledged: "バックアップを安全に保存しました",
         backupSkipped: "バックアップを作成せずに続行する（復元できないリスクを理解しました）",
-        confirmTypePrompt: '削除を確認するため、アカウント名「{name}」を正確に入力してください:',
+        confirmTypePrompt: "削除を確認するため、アカウント名「{name}」を正確に入力してください:",
         confirmTypePlaceholder: "アカウント名を正確に入力",
         deleteButton: "アカウントを完全削除する",
         deleting: "アカウントを削除中...",
-        errorConflict: "アカウントデータまたは関連取引が更新されました。プレビューを更新して再試行してください。",
+        errorConflict:
+          "アカウントデータまたは関連取引が更新されました。プレビューを更新して再試行してください。",
         refreshPreview: "プレビューを更新",
         previewLoading: "削除プレビューを読み込み中...",
         previewError: "プレビューの読み込みに失敗しました。",
@@ -3431,8 +3443,10 @@ export const translations: Record<Locale, Record<string, any>> = {
         dismissBanner: "Đóng",
       },
       warnings: {
-        UNSUPPORTED_LOCALE: "Hóa đơn không thuộc định dạng được hỗ trợ (chỉ hỗ trợ tiếng Nhật). Vui lòng nhập thông tin thủ công.",
-        NEEDS_REVIEW: "Trích xuất độ tin cậy thấp — vui lòng kiểm tra lại tất cả các trường trước khi xác nhận.",
+        UNSUPPORTED_LOCALE:
+          "Hóa đơn không thuộc định dạng được hỗ trợ (chỉ hỗ trợ tiếng Nhật). Vui lòng nhập thông tin thủ công.",
+        NEEDS_REVIEW:
+          "Trích xuất độ tin cậy thấp — vui lòng kiểm tra lại tất cả các trường trước khi xác nhận.",
         MULTI_PAGE_UNSUPPORTED: "Hóa đơn nhiều trang chưa được hỗ trợ (chỉ xử lý trang 1).",
         currencyDefaulted: "Tiền tệ được đặt mặc định là JPY — vui lòng xác nhận lại nếu cần",
         reviewNotice: "Lưu ý kiểm tra:",
@@ -3504,8 +3518,8 @@ export const translations: Record<Locale, Record<string, any>> = {
       },
       convertedTransfer: {
         badge: "Chuyển tiền từ ví đã xoá",
-        fromDeletedWallet: 'Chuyển từ ví «{name}» (đã xoá)',
-        toDeletedWallet: 'Chuyển tới ví «{name}» (đã xoá)',
+        fromDeletedWallet: "Chuyển từ ví «{name}» (đã xoá)",
+        toDeletedWallet: "Chuyển tới ví «{name}» (đã xoá)",
         detailOrigin: "Nguồn gốc",
         excludedNotice: "Khoản tiền này không tính vào thống kê thu/chi để bảo toàn số dư ví đối ứng.",
         readOnlyNotice: "Giao dịch chuyển đổi từ ví đã xoá không thể chỉnh sửa.",
@@ -4005,19 +4019,23 @@ export const translations: Record<Locale, Record<string, any>> = {
         safeDelete: "Xóa an toàn...",
       },
       confirmDelete: 'Xóa tài khoản "%s"? Không thể hoàn tác.',
-      confirmArchive: 'Lưu trữ tài khoản "%s"? Tài khoản sẽ bị ẩn khỏi danh sách khi ghi giao dịch hàng ngày.',
+      confirmArchive:
+        'Lưu trữ tài khoản "%s"? Tài khoản sẽ bị ẩn khỏi danh sách khi ghi giao dịch hàng ngày.',
       confirmUnarchive: 'Khôi phục lưu trữ tài khoản "%s"?',
       safeDelete: {
         title: "Xoá ví an toàn",
         advisoryTitle: "Khuyên dùng: Lưu trữ ví thay vì xoá vĩnh viễn",
-        advisoryDesc: "Lưu trữ ví giúp ẩn ví khỏi danh sách và ngăn các thao tác nhập liệu mới, nhưng bảo toàn toàn bộ lịch sử giao dịch và số dư báo cáo.",
+        advisoryDesc:
+          "Lưu trữ ví giúp ẩn ví khỏi danh sách và ngăn các thao tác nhập liệu mới, nhưng bảo toàn toàn bộ lịch sử giao dịch và số dư báo cáo.",
         archiveInstead: "Lưu trữ ví này",
         proceedToDelete: "Hoặc tiếp tục xoá vĩnh viễn",
         policyTitle: "Chính sách xử lý giao dịch chuyển tiền",
         policyPreserveTitle: "Bảo toàn số dư ví đối ứng (Khuyên dùng)",
-        policyPreserveDesc: "Các giao dịch chuyển tiền hai chiều sẽ được chuyển đổi thành thu/chi tương ứng tại các ví còn lại. Số dư các ví đối ứng không bị thay đổi.",
+        policyPreserveDesc:
+          "Các giao dịch chuyển tiền hai chiều sẽ được chuyển đổi thành thu/chi tương ứng tại các ví còn lại. Số dư các ví đối ứng không bị thay đổi.",
         policyDeleteRelatedTitle: "Xoá toàn bộ giao dịch chuyển tiền liên quan",
-        policyDeleteRelatedDesc: "Xoá cả hai đầu của các giao dịch chuyển tiền. Số dư các ví đối ứng sẽ bị đảo ngược tương ứng.",
+        policyDeleteRelatedDesc:
+          "Xoá cả hai đầu của các giao dịch chuyển tiền. Số dư các ví đối ứng sẽ bị đảo ngược tương ứng.",
         affectedWalletsTitle: "Các ví đối ứng bị ảnh hưởng",
         affectedWalletsDesc: "Kiểm tra số dư mô phỏng của từng ví đối ứng sau khi xoá.",
         currentBalance: "Số dư hiện tại",
@@ -4030,7 +4048,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         importRules: "Quy tắc nhập ngân hàng",
         csvSessions: "Phiên nhập CSV được tách liên kết",
         backupTitle: "Sao lưu dữ liệu trước khi xoá",
-        backupDesc: "Hãy lưu bản sao lưu sổ giao dịch trước khi xoá. Bản sao lưu không bao gồm tệp đính kèm và giao dịch đã xoá.",
+        backupDesc:
+          "Hãy lưu bản sao lưu sổ giao dịch trước khi xoá. Bản sao lưu không bao gồm tệp đính kèm và giao dịch đã xoá.",
         downloadBackup: "Tải bản sao lưu (ZIP)",
         downloadingBackup: "Đang tạo bản sao lưu...",
         backupDownloaded: "Đã bắt đầu tải. Hãy xác nhận tệp đã được lưu.",
@@ -4041,7 +4060,8 @@ export const translations: Record<Locale, Record<string, any>> = {
         confirmTypePlaceholder: "Nhập chính xác tên ví",
         deleteButton: "Xoá ví vĩnh viễn",
         deleting: "Đang xoá ví...",
-        errorConflict: "Dữ liệu ví hoặc các giao dịch liên quan đã thay đổi. Vui lòng làm mới bản xem trước trước khi thử lại.",
+        errorConflict:
+          "Dữ liệu ví hoặc các giao dịch liên quan đã thay đổi. Vui lòng làm mới bản xem trước trước khi thử lại.",
         refreshPreview: "Làm mới xem trước",
         previewLoading: "Đang tải bản xem trước xoá...",
         previewError: "Không thể tải bản xem trước xoá ví.",
@@ -4310,3 +4330,8 @@ export const translations: Record<Locale, Record<string, any>> = {
     },
   },
 };
+
+for (const lang of ["en", "ja", "vi"] as const) {
+  translations[lang].nav.finance = financeCopy[lang].title;
+  Object.assign(translations[lang].transactions.types, financeTransactionLabels[lang]);
+}

@@ -9,18 +9,15 @@ import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntit
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.UuidGenerator;
 
 @Getter
 @Setter
 @NoArgsConstructor
 @Entity
 @Table(name = "budgets")
-public class BudgetEntity {
+public class BudgetEntity extends kakeibo.platform.persistence.AssignedUuidEntity {
 
-  @Id
-  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-  private UUID id;
+  @Id @kakeibo.platform.persistence.AssignedUuidV7 private UUID id;
 
   @Column(name = "user_id", nullable = false)
   private UUID userId;

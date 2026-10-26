@@ -109,6 +109,16 @@ export const navigationGroups: NavGroup[] = [
         mobileSlot: "more",
       },
       {
+        id: "finance",
+        href: "/finance",
+        labelKey: "nav.finance",
+        headerTitleKey: "nav.finance",
+        matchPaths: ["/finance"],
+        icon: "accounts",
+        desktopGroup: "primary",
+        mobileSlot: "more",
+      },
+      {
         id: "accounts",
         href: "/accounts",
         labelKey: "nav.accounts",
@@ -226,7 +236,7 @@ export const primaryMobileNavItems = navigationGroups.flatMap((group) =>
 const allNavigationItems = navigationGroups.flatMap((group) => group.items);
 const navigationItemsById = new Map(allNavigationItems.map((item) => [item.id, item]));
 
-export const moreMobileNavItems = ["accounts", "budgets", "tools", "bank-integration", "settings"]
+export const moreMobileNavItems = ["accounts", "finance", "budgets", "tools", "bank-integration", "settings"]
   .map((id) => navigationItemsById.get(id))
   .filter((item): item is NavItem => Boolean(item));
 

@@ -13,7 +13,6 @@ import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.UuidGenerator;
 
 /** JPA representation of an account row in the accounts table. */
 @Getter
@@ -21,14 +20,12 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @Entity
 @Table(name = "accounts")
-public class AccountEntity {
+public class AccountEntity extends kakeibo.platform.persistence.AssignedUuidEntity {
   @jakarta.persistence.Version
   @Column(name = "row_version", nullable = false)
   private long rowVersion;
 
-  @Id
-  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-  private UUID id;
+  @Id @kakeibo.platform.persistence.AssignedUuidV7 private UUID id;
 
   @Column(name = "user_id", nullable = false)
   private UUID userId;

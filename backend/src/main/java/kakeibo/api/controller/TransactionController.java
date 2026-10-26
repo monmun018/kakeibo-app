@@ -82,8 +82,13 @@ public class TransactionController {
   public ResponseEntity<TransactionMutationResponse> create(
       @AuthenticationPrincipal UserPrincipal principal,
       @Valid @RequestBody TransactionMutationRequest request) {
+    if (request.type() != kakeibo.api.contract.transactions.ManualTransactionTypeDto.INCOME
+        && request.type() != kakeibo.api.contract.transactions.ManualTransactionTypeDto.EXPENSE
+        && request.type() != kakeibo.api.contract.transactions.ManualTransactionTypeDto.TRANSFER)
+      throw new IllegalArgumentException(
+          "Use the financial operation workflow for principal or adjustments");
     TransactionCommandResult result =
-        request.type() == TransactionTypeDto.TRANSFER
+        request.type() == kakeibo.api.contract.transactions.ManualTransactionTypeDto.TRANSFER
             ? transactionCommands.recordTransfer(
                 new RecordTransferCommand(
                     principal.id(),
@@ -113,6 +118,11 @@ public class TransactionController {
       @AuthenticationPrincipal UserPrincipal principal,
       @PathVariable("transactionId") UUID transactionId,
       @Valid @RequestBody TransactionMutationRequest request) {
+    if (request.type() != kakeibo.api.contract.transactions.ManualTransactionTypeDto.INCOME
+        && request.type() != kakeibo.api.contract.transactions.ManualTransactionTypeDto.EXPENSE
+        && request.type() != kakeibo.api.contract.transactions.ManualTransactionTypeDto.TRANSFER)
+      throw new IllegalArgumentException(
+          "Use the financial operation workflow for principal or adjustments");
     TransactionCommandResult result =
         transactionCommands.updateEntry(
             new UpdateEntryCommand(

@@ -171,7 +171,7 @@ class JsonBackupReaderTest {
   void shouldRejectUnsupportedSchemaVersion() throws Exception {
     BackupManifest manifest =
         new BackupManifest(
-            "3.0", "2026.08", OffsetDateTime.now(), UUID.randomUUID(), 0, 0, 0, 0, "dummy_sha");
+            "99.0", "2026.08", OffsetDateTime.now(), UUID.randomUUID(), 0, 0, 0, 0, "dummy_sha");
 
     ByteArrayOutputStream baos = new ByteArrayOutputStream();
     try (ZipOutputStream zos = new ZipOutputStream(baos)) {
@@ -182,7 +182,7 @@ class JsonBackupReaderTest {
 
     assertThatThrownBy(() -> reader.read(new ByteArrayInputStream(baos.toByteArray())))
         .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("Unsupported backup schema version: 3.0");
+        .hasMessageContaining("Unsupported backup schema version: 99.0");
   }
 
   @Test

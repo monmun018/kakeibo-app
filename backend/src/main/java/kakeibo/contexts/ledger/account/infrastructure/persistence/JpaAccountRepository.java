@@ -14,6 +14,14 @@ import org.springframework.transaction.annotation.Transactional;
 /** Implements account aggregate persistence with JPA and Ledger ownership filters. */
 @Repository
 public class JpaAccountRepository implements AccountRepository {
+  private org.springframework.context.ApplicationEventPublisher mutationEvents = event -> {};
+
+  /** Installs guards at the repository boundary used by every account command. */
+  @org.springframework.beans.factory.annotation.Autowired
+  void mutationEvents(org.springframework.context.ApplicationEventPublisher events) {
+    this.mutationEvents = events;
+  }
+
   private final EntityManager entityManager;
   private final AccountJpaRepository accounts;
 
@@ -78,6 +86,16 @@ public class JpaAccountRepository implements AccountRepository {
   @Transactional
   public WalletAccount save(WalletAccount account) {
     AccountEntity entity = requireEntity(account.id());
+    mutationEvents.publishEvent(
+        new kakeibo.contexts.ledger.account.application.AccountMetadataChanging(
+            account.userId(),
+            account.id(),
+            entity.getType(),
+            account.type().value(),
+            entity.getCurrency(),
+            account.currency().code(),
+            entity.getStartingBalance(),
+            account.startingBalance()));
     WalletAccountMapper.copyToEntity(account, entity);
     return WalletAccountMapper.toDomain(accounts.save(entity));
   }

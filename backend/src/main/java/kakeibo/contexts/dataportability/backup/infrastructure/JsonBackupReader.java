@@ -24,7 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class JsonBackupReader {
 
-  private static final Set<String> SUPPORTED_SCHEMA_VERSIONS = Set.of("1.0", "2.0");
+  private static final Set<String> SUPPORTED_SCHEMA_VERSIONS = Set.of("1.0", "2.0", "3.0");
   private static final int MAX_ENTRIES = 20;
   private static final long MAX_ENTRY_SIZE_BYTES = 25 * 1024 * 1024L; // 25 MB per JSON file
   private static final long MAX_TOTAL_UNCOMPRESSED_BYTES =
@@ -155,7 +155,35 @@ public class JsonBackupReader {
               manifest.budgetCount(), budgets.size()));
     }
 
-    return new ParsedBackupArchive(manifest, accounts, categories, transactions, budgets);
+    var finance =
+        entries.containsKey("finance.json")
+            ? objectMapper.readValue(
+                entries.get("finance.json"),
+                kakeibo.contexts.ledger.finance.application.FinancialBackupPort.Archive.class)
+            : kakeibo.contexts.ledger.finance.application.FinancialBackupPort.Archive.empty();
+    if ("3.0".equals(manifest.schemaVersion())) {
+      if (!entries.containsKey("finance.json"))
+        throw new IllegalArgumentException("Finance backup payload missing");
+      try {
+        var md = java.security.MessageDigest.getInstance("SHA-256");
+        for (String name :
+            List.of(
+                "accounts.json",
+                "categories.json",
+                "transactions.json",
+                "budgets.json",
+                "finance.json")) {
+          if (!entries.containsKey(name))
+            throw new IllegalArgumentException("Backup payload missing: " + name);
+          md.update(entries.get(name));
+        }
+        if (!java.util.HexFormat.of().formatHex(md.digest()).equals(manifest.checksumSha256()))
+          throw new IllegalArgumentException("Backup payload checksum mismatch");
+      } catch (java.security.NoSuchAlgorithmException ex) {
+        throw new IllegalStateException(ex);
+      }
+    }
+    return new ParsedBackupArchive(manifest, accounts, categories, transactions, budgets, finance);
   }
 
   /** Carries parsed snapshot data and manifest metadata extracted from a backup ZIP. */
@@ -164,5 +192,21 @@ public class JsonBackupReader {
       List<AccountSnapshot> accounts,
       List<CategorySnapshot> categories,
       List<TransactionSnapshot> transactions,
-      List<BudgetSnapshot> budgets) {}
+      List<BudgetSnapshot> budgets,
+      kakeibo.contexts.ledger.finance.application.FinancialBackupPort.Archive finance) {
+    public ParsedBackupArchive(
+        BackupManifest manifest,
+        List<AccountSnapshot> accounts,
+        List<CategorySnapshot> categories,
+        List<TransactionSnapshot> transactions,
+        List<BudgetSnapshot> budgets) {
+      this(
+          manifest,
+          accounts,
+          categories,
+          transactions,
+          budgets,
+          kakeibo.contexts.ledger.finance.application.FinancialBackupPort.Archive.empty());
+    }
+  }
 }

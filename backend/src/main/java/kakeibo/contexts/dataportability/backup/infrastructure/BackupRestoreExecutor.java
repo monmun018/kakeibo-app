@@ -41,6 +41,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class BackupRestoreExecutor {
 
+  private kakeibo.contexts.ledger.finance.application.FinancialBackupPort finance;
+
+  /** Restores obligation references together with their Ledger identities. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void finance(kakeibo.contexts.ledger.finance.application.FinancialBackupPort finance) {
+    this.finance = finance;
+  }
+
+  @jakarta.persistence.PersistenceContext
+  private jakarta.persistence.EntityManager restoreEntityManager;
+
   private final AccountJpaRepository accountRepo;
   private final CategoryJpaRepository categoryRepo;
   private final TransactionJpaRepository transactionRepo;
@@ -86,11 +97,15 @@ public class BackupRestoreExecutor {
   public RestoreCommitResult executeCleanRestore(UUID userId, ParsedBackupArchive archive) {
     OffsetDateTime now = OffsetDateTime.now();
 
+    if (finance != null) finance.clear(userId);
+
     // Step 1: Purge all existing user records in strict FK order
     budgetRepo.deleteByUserId(userId);
     transactionRepo.deleteByUserId(userId);
     categoryRepo.deleteByUserId(userId);
     accountRepo.deleteByUserId(userId);
+    accountRepo.flush();
+    if (restoreEntityManager != null) restoreEntityManager.clear();
 
     // Step 2: Re-insert accounts
     int accountsRestored = 0;
@@ -212,6 +227,21 @@ public class BackupRestoreExecutor {
     applicationEvents.publishEvent(
         new BackupRestoreReportRebuildEvent(userId, true, Set.copyOf(affectedMonths)));
 
+    if (finance != null) {
+      transactionRepo.flush();
+      finance.restore(
+          userId,
+          archive.finance(),
+          archive.accounts().stream()
+              .collect(java.util.stream.Collectors.toMap(AccountSnapshot::id, AccountSnapshot::id)),
+          archive.transactions().stream()
+              .collect(
+                  java.util.stream.Collectors.toMap(
+                      TransactionSnapshot::id, TransactionSnapshot::id)),
+          archive.categories().stream()
+              .collect(
+                  java.util.stream.Collectors.toMap(CategorySnapshot::id, CategorySnapshot::id)));
+    }
     return new RestoreCommitResult(
         accountsRestored, categoriesRestored, transactionsRestored, budgetsRestored);
   }
@@ -222,6 +252,16 @@ public class BackupRestoreExecutor {
    */
   @Transactional
   public RestoreCommitResult executeMergeRestore(UUID userId, ParsedBackupArchive archive) {
+    if (finance != null) finance.validateMerge(userId, archive.finance());
+    if (archive.finance().present() && restoreEntityManager != null) {
+      restoreEntityManager
+          .createQuery(
+              "select a from AccountEntity a where a.userId=:user order by a.id",
+              AccountEntity.class)
+          .setParameter("user", userId)
+          .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+          .getResultList();
+    }
     OffsetDateTime now = OffsetDateTime.now();
 
     // Step 1: Identify accounts whose immutable source documents depend on the archived UUID.
@@ -241,7 +281,13 @@ public class BackupRestoreExecutor {
     for (AccountSnapshot s : archive.accounts()) {
       String key = s.name().trim().toLowerCase();
       if (existingAccountsByName.containsKey(key)) {
-        UUID existingId = existingAccountsByName.get(key).getId();
+        AccountEntity existingAccount = existingAccountsByName.get(key);
+        if (archive.finance().present()
+            && (!java.util.Objects.equals(existingAccount.getType(), s.type())
+                || !java.util.Objects.equals(existingAccount.getCurrency(), s.currency())))
+          throw new IllegalArgumentException(
+              "Unsafe financial account merge: type or currency mismatch");
+        UUID existingId = existingAccount.getId();
         if (sourceBackedAccountIds.contains(s.id()) && !s.id().equals(existingId)) {
           throw new IllegalStateException(
               "SOURCE_ACCOUNT_REMAP_UNSAFE: source-backed account "
@@ -334,6 +380,7 @@ public class BackupRestoreExecutor {
     }
 
     // Step 3: Insert non-duplicate transactions and collect affected calendar months
+    Map<UUID, UUID> financialTransactionIds = new HashMap<>();
     int transactionsRestored = 0;
     Set<YearMonth> insertedMonths = new TreeSet<>();
     for (TransactionSnapshot s : archive.transactions()) {
@@ -344,6 +391,35 @@ public class BackupRestoreExecutor {
       if (mappedAccountId != null
           && transactionRepo.existsDuplicate(
               userId, mappedAccountId, s.txnDate(), s.amount(), s.note())) {
+        if (archive.finance().present()) {
+          var match =
+              transactionRepo.findByUserId(userId).stream()
+                  .filter(
+                      t ->
+                          t.getDeletedAt() == null
+                              && t.getAccount().getId().equals(mappedAccountId)
+                              && t.getTxnDate().equals(s.txnDate())
+                              && t.getAmount().compareTo(s.amount()) == 0
+                              && java.util.Objects.equals(t.getNote(), s.note())
+                              && java.util.Objects.equals(t.getType(), s.type())
+                              && java.util.Objects.equals(t.getCurrency(), s.currency())
+                              && java.util.Objects.equals(
+                                  t.getToAccount() == null ? null : t.getToAccount().getId(),
+                                  mappedToAccountId)
+                              && java.util.Objects.equals(
+                                  t.getCategory() == null ? null : t.getCategory().getId(),
+                                  mappedCategoryId)
+                              && java.util.Objects.equals(
+                                  t.getPostingStatus(),
+                                  s.postingStatus() == null ? "posted" : s.postingStatus())
+                              && java.util.Objects.equals(
+                                  t.getCounterpartyName(), s.counterpartyName())
+                              && java.util.Objects.equals(t.getOriginKind(), s.originKind()))
+                  .findFirst()
+                  .orElseThrow(
+                      () -> new IllegalArgumentException("Unsafe financial transaction merge"));
+          financialTransactionIds.put(s.id(), match.getId());
+        }
         continue; // Skip duplicate
       }
 
@@ -377,6 +453,7 @@ public class BackupRestoreExecutor {
       t.setOriginOperationId(s.originOperationId());
       t.setOriginConvertedAt(s.originConvertedAt());
       transactionRepo.save(t);
+      financialTransactionIds.put(s.id(), t.getId());
       if (s.source() != null
           && (s.source().sourceDocumentRef() == null
               || transactionSources
@@ -423,8 +500,50 @@ public class BackupRestoreExecutor {
           new BackupRestoreReportRebuildEvent(userId, false, Set.copyOf(insertedMonths)));
     }
 
+    if (finance != null) {
+      transactionRepo.flush();
+      if (archive.finance().present())
+        rebuildMergedBalances(userId, Set.copyOf(accountIdMap.values()));
+      finance.restore(
+          userId, archive.finance(), accountIdMap, financialTransactionIds, categoryIdMap);
+    }
     return new RestoreCommitResult(
         accountsRestored, categoriesRestored, transactionsRestored, budgetsRestored);
+  }
+
+  /** Rebuilds imported finance balances under account locks from the canonical active Ledger. */
+  private void rebuildMergedBalances(UUID user, Set<UUID> accountIds) {
+    // Step 1: Start from the destination account's own baseline, never the archived projection.
+    Map<UUID, AccountEntity> accounts = new HashMap<>();
+    for (var account : accountRepo.findByUserId(user))
+      if (accountIds.contains(account.getId())) {
+        account.setCurrentBalance(
+            account.getStartingBalance() == null ? BigDecimal.ZERO : account.getStartingBalance());
+        accounts.put(account.getId(), account);
+      }
+    // Step 2: Apply each active entry and both sides of transfers exactly once.
+    for (var transaction : transactionRepo.findByUserId(user))
+      if (transaction.getDeletedAt() == null) {
+        var type =
+            kakeibo.contexts.ledger.transaction.domain.TransactionType.fromString(
+                transaction.getType());
+        BigDecimal delta =
+            switch (type) {
+              case INCOME, OPENING_BALANCE, ADJUSTMENT, LOAN_DRAWDOWN, LOAN_COLLECTION ->
+                  transaction.getAmount();
+              case EXPENSE, TRANSFER, LOAN_LENDING, LOAN_REPAYMENT ->
+                  transaction.getAmount().negate();
+            };
+        var from = accounts.get(transaction.getAccount().getId());
+        if (from != null) from.setCurrentBalance(from.getCurrentBalance().add(delta));
+        if (type == kakeibo.contexts.ledger.transaction.domain.TransactionType.TRANSFER
+            && transaction.getToAccount() != null) {
+          var to = accounts.get(transaction.getToAccount().getId());
+          if (to != null) to.setCurrentBalance(to.getCurrentBalance().add(transaction.getAmount()));
+        }
+      }
+    accountRepo.saveAll(accounts.values());
+    accountRepo.flush();
   }
 
   /**

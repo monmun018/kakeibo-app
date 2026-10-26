@@ -117,7 +117,7 @@ class JsonBackupWriterTest {
     ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
     BackupManifest manifest = writer.write(userId, outputStream);
 
-    assertThat(manifest.schemaVersion()).isEqualTo("2.0");
+    assertThat(manifest.schemaVersion()).isEqualTo("3.0");
     assertThat(manifest.accountCount()).isEqualTo(1);
     assertThat(manifest.categoryCount()).isEqualTo(1);
     assertThat(manifest.transactionCount()).isEqualTo(1);
@@ -125,7 +125,7 @@ class JsonBackupWriterTest {
     assertThat(manifest.totalEntities()).isEqualTo(4);
     assertThat(manifest.checksumSha256()).isNotEmpty();
 
-    // Verify ZIP contains 5 expected files
+    // Verify ZIP contains core data and financial history
     Map<String, byte[]> entries = new HashMap<>();
     try (ZipInputStream zis =
         new ZipInputStream(new ByteArrayInputStream(outputStream.toByteArray()))) {
@@ -141,6 +141,7 @@ class JsonBackupWriterTest {
     assertThat(entries).containsKey("categories.json");
     assertThat(entries).containsKey("transactions.json");
     assertThat(entries).containsKey("budgets.json");
+    assertThat(entries).containsKey("finance.json");
 
     String txnsJson =
         new String(entries.get("transactions.json"), java.nio.charset.StandardCharsets.UTF_8);

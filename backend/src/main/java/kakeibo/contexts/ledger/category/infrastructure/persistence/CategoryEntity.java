@@ -12,18 +12,15 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.UuidGenerator;
 
 @Getter
 @Setter
 @NoArgsConstructor
 @Entity
 @Table(name = "categories")
-public class CategoryEntity {
+public class CategoryEntity extends kakeibo.platform.persistence.AssignedUuidEntity {
 
-  @Id
-  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-  private UUID id;
+  @Id @kakeibo.platform.persistence.AssignedUuidV7 private UUID id;
 
   @Column(name = "user_id", nullable = false)
   private UUID userId;

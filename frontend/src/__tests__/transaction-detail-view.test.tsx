@@ -93,6 +93,23 @@ describe("TransactionDetailView", () => {
     expect(screen.getByRole("button", { name: /xóa|delete/i })).toBeInTheDocument();
   });
 
+  it("routes principal corrections through finance and preserves negative adjustment signs", () => {
+    renderWithI18n(
+      <TransactionDetailView
+        transaction={{ ...expenseTxn, type: "adjustment", amount: -1000 }}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/-.*1[.,]000/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /tiền và nghĩa vụ|money|finance/i })).toHaveAttribute(
+      "href",
+      "/finance",
+    );
+    expect(screen.queryByRole("button", { name: /sửa|edit/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /xóa|delete/i })).not.toBeInTheDocument();
+  });
+
   it("renders transfer transactions with source and destination accounts and without category", () => {
     renderWithI18n(
       <TransactionDetailView

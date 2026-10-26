@@ -20,6 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NetWorthQueryService {
 
+  private FinancialPositionQuery financialPositions = user -> List.of();
+
+  /** Includes obligation projections when running in the complete application. */
+  @org.springframework.beans.factory.annotation.Autowired
+  void financialPositions(FinancialPositionQuery positions) {
+    this.financialPositions = positions;
+  }
+
   private final AccountQueryService accountQueries;
   private final IdentityUserDirectory identityUserDirectory;
   private final FxConversionService fxConversionService;
@@ -69,6 +77,20 @@ public class NetWorthQueryService {
               account.color(),
               balance,
               balanceInBase));
+    }
+    for (FinancialPositionQuery.Position p : financialPositions.positions(userId)) {
+      BigDecimal converted = fxConversionService.convert(p.balance(), p.currency(), baseCurrency);
+      total = total.add(converted);
+      items.add(
+          new NetWorthResult.AccountBalance(
+              p.id(),
+              p.name(),
+              p.type(),
+              p.currency(),
+              "wallet",
+              "#64748b",
+              p.balance(),
+              converted));
     }
     return new NetWorthResult(baseCurrency, total, items);
   }

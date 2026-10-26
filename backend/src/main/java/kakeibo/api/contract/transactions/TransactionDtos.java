@@ -15,7 +15,7 @@ public class TransactionDtos {
 
   public record TransactionMutationRequest(
       @NotBlank @Size(max = 120) String commandKey,
-      @NotNull TransactionTypeDto type,
+      @NotNull ManualTransactionTypeDto type,
       @NotNull UUID accountId,
       UUID toAccountId,
       UUID categoryId,
@@ -27,7 +27,7 @@ public class TransactionDtos {
 
     public TransactionMutationRequest(
         String commandKey,
-        TransactionTypeDto type,
+        ManualTransactionTypeDto type,
         UUID accountId,
         UUID toAccountId,
         UUID categoryId,
@@ -49,7 +49,7 @@ public class TransactionDtos {
     }
 
     public TransactionType toCommandType() {
-      return TransactionTypeMapper.toDomain(type);
+      return TransactionTypeMapper.toDomain(TransactionTypeDto.valueOf(type.name()));
     }
   }
 
