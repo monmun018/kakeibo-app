@@ -1,5 +1,7 @@
 "use client";
 
+import { generateUuid } from "../../lib/uuid";
+
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
@@ -122,7 +124,7 @@ export function FinanceScreen() {
     setForm({
       action,
       title,
-      key: crypto.randomUUID(),
+      key: generateUuid(),
       opening: false,
       values: {
         direction: "borrow",
@@ -143,7 +145,7 @@ export function FinanceScreen() {
   };
   const change = (key: string, value: string) => {
     setPreview(null);
-    setForm((f) => (f ? { ...f, key: crypto.randomUUID(), values: { ...f.values, [key]: value } } : f));
+    setForm((f) => (f ? { ...f, key: generateUuid(), values: { ...f.values, [key]: value } } : f));
   };
   const input = (key: string, label: string, type = "text", required = false) => (
     <Field label={label}>
@@ -587,7 +589,7 @@ export function FinanceScreen() {
                           checked={form.opening}
                           onChange={(e) => {
                             setPreview(null);
-                            setForm({ ...form, key: crypto.randomUUID(), opening: e.target.checked });
+                            setForm({ ...form, key: generateUuid(), opening: e.target.checked });
                           }}
                         />
                         {c.opening}

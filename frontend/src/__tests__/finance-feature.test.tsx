@@ -125,6 +125,30 @@ describe("finance workflows", () => {
       expect.objectContaining({ expectedVersion: 1, amount: 9000, accountId: "bank", note: "Đếm tiền" }),
     );
   });
+  it("opens and previews a draft on LAN HTTP without crypto.randomUUID", async () => {
+    const original = globalThis.crypto;
+    try {
+      vi.stubGlobal("crypto", { getRandomValues: original.getRandomValues.bind(original) });
+      render(<FinanceScreen />);
+      fireEvent.click(await screen.findByRole("button", { name: "Thêm khoản vay / cho vay" }));
+      await screen.findByRole("dialog");
+      fireEvent.change(screen.getByLabelText("Người đối ứng"), { target: { value: "Bạn A" } });
+      fireEvent.change(screen.getByLabelText("Số tiền gốc"), { target: { value: "1000" } });
+      fireEvent.click(screen.getByRole("checkbox"));
+      fireEvent.click(screen.getByRole("button", { name: "Xem trước" }));
+      await screen.findByRole("button", { name: "Xác nhận" });
+      expect(api.previewFinance).toHaveBeenCalledWith(
+        "create_loan",
+        expect.objectContaining({
+          commandKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+          openingOnly: true,
+          amount: 1000,
+        }),
+      );
+    } finally {
+      vi.stubGlobal("crypto", original);
+    }
+  });
   it("canceling a preview does not commit money", async () => {
     render(<FinanceScreen />);
     fireEvent.click(await screen.findByRole("button", { name: "Đối soát số dư" }));
