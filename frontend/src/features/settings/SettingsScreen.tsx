@@ -193,8 +193,8 @@ export function SettingsScreen() {
 
   const incomeCategories = useMemo(() => allCategories.filter((c) => c.type === "income"), [allCategories]);
 
-  // Synchronize profile data into settings when loaded
-  const [prevProfile, setPrevProfile] = useState(profile);
+  // Synchronize profile data into settings when loaded (including when already cached on mount)
+  const [prevProfile, setPrevProfile] = useState<typeof profile>(undefined);
   if (profile !== prevProfile) {
     setPrevProfile(profile);
     if (profile) {

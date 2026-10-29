@@ -1,10 +1,8 @@
 "use client";
 
-import { useState, useTransition, useCallback } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, useTransition, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useNotification } from "../../components/notification-provider";
-import { useSafeQueryClient } from "../../lib/query-client";
 import { listAccounts, type Account } from "../accounts";
 import { listCategories, type Category } from "../categories";
 import { uploadCsvFile, updateMapping, commitImport, listImportHistory, downloadErrorReport } from "./api";
@@ -20,7 +18,6 @@ type Step = "upload" | "mapping" | "completed";
 
 export function CsvImportFlow() {
   const notification = useNotification();
-  const queryClient = useSafeQueryClient();
   const [isPending, startTransition] = useTransition();
 
   // Current Step
@@ -57,17 +54,15 @@ export function CsvImportFlow() {
     }
   }, []);
 
-  useQuery(
-    {
-      queryKey: ["import-csv", "dependencies"],
-      queryFn: async () => {
-        await loadDependencies();
-        return null;
-      },
-      staleTime: 0,
+  const subscribeDependencies = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      void loadDependencies();
+      return () => {};
     },
-    queryClient,
+    [loadDependencies],
   );
+  useSyncExternalStore(subscribeDependencies, () => null, () => null);
 
   const handleFileUpload = async (file: File) => {
     if (!file.name.toLowerCase().endsWith(".csv") && !file.name.toLowerCase().endsWith(".txt")) {

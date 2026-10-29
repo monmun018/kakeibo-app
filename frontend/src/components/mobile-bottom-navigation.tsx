@@ -139,18 +139,14 @@ function BottomSheet({
 export function MobileBottomNavigation({ pathname }: { pathname: string }) {
   const { t } = useI18n();
   const { unreadCount, toggleOpen } = useNotificationCenter();
-  const [sheetState, setSheetState] = useState<{ sheet: OpenSheet; pathname: string }>({
-    sheet: null,
-    pathname,
-  });
-  const openSheet: OpenSheet = sheetState.pathname === pathname ? sheetState.sheet : null;
-  const setOpenSheet = (next: OpenSheet | ((prev: OpenSheet) => OpenSheet)) => {
-    setSheetState((prev) => {
-      const currentSheet = prev.pathname === pathname ? prev.sheet : null;
-      const resolved = typeof next === "function" ? next(currentSheet) : next;
-      return { sheet: resolved, pathname };
-    });
-  };
+  const [openSheet, setOpenSheet] = useState<OpenSheet>(null);
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname);
+    if (openSheet !== null) {
+      setOpenSheet(null);
+    }
+  }
   const homeItem = primaryMobileNavItems.find((item) => item.id === "dashboard");
   const transactionsItem = primaryMobileNavItems.find((item) => item.id === "transactions");
   const calendarItem = primaryMobileNavItems.find((item) => item.id === "calendar");

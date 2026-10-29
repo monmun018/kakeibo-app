@@ -67,4 +67,30 @@ describe("MobileBottomNavigation", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /^more$/i })).not.toBeInTheDocument());
   });
+
+  it("clears the open sheet when pathname changes so returning to the previous route does not reopen it", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <I18nProvider>
+        <MobileBottomNavigation pathname="/dashboard" />
+      </I18nProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: /^more$/i }));
+    expect(screen.getByRole("dialog", { name: /^more$/i })).toBeInTheDocument();
+
+    rerender(
+      <I18nProvider>
+        <MobileBottomNavigation pathname="/accounts" />
+      </I18nProvider>,
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /^more$/i })).not.toBeInTheDocument());
+
+    rerender(
+      <I18nProvider>
+        <MobileBottomNavigation pathname="/dashboard" />
+      </I18nProvider>,
+    );
+    expect(screen.queryByRole("dialog", { name: /^more$/i })).not.toBeInTheDocument();
+  });
 });

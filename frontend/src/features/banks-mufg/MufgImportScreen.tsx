@@ -44,7 +44,6 @@ export function MufgImportScreen() {
   const [file, setFile] = useState<File | null>(null);
 
   const [reloadKey, setReloadKey] = useState(0);
-  const [loadingSetup, setLoadingSetup] = useState(true);
   const [previewing, setPreviewing] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,33 +72,43 @@ export function MufgImportScreen() {
   });
 
   const searchParamsKey = searchParams?.toString() ?? "";
-  useQuery(
+  const {
+    data: setupData = null,
+    isLoading: loadingSetup,
+    error: setupQueryError,
+  } = useQuery(
     {
       queryKey: ["banks-mufg", "import-setup", searchParamsKey, reloadKey],
-      queryFn: async () => {
-        setLoadingSetup(true);
-        setError(null);
-        try {
-          const data = await getMufgSetup();
-          setSetup(data);
-          const queryAccountId = searchParams?.get("accountId");
-          if (queryAccountId && data.eligibleAccounts.some((a) => a.id === queryAccountId)) {
-            setSelectedAccountId(queryAccountId);
-          } else if (data.eligibleAccounts.length > 0) {
-            setSelectedAccountId(data.eligibleAccounts[0].id);
-          }
-          return data;
-        } catch (err) {
-          setError(err instanceof Error ? err.message : "Failed to load setup");
-          throw err;
-        } finally {
-          setLoadingSetup(false);
-        }
-      },
+      queryFn: () => getMufgSetup(),
       staleTime: 0,
     },
     queryClient,
   );
+
+  const [prevSetupSync, setPrevSetupSync] = useState<{
+    setupData: MufgSetupResponse | null;
+    searchParamsKey: string;
+  }>({ setupData: null, searchParamsKey: "" });
+  if (prevSetupSync.setupData !== setupData || prevSetupSync.searchParamsKey !== searchParamsKey) {
+    setPrevSetupSync({ setupData, searchParamsKey });
+    if (setupData) {
+      setSetup(setupData);
+      const queryAccountId = searchParams?.get("accountId");
+      if (queryAccountId && setupData.eligibleAccounts.some((a) => a.id === queryAccountId)) {
+        setSelectedAccountId(queryAccountId);
+      } else if (setupData.eligibleAccounts.length > 0) {
+        setSelectedAccountId(setupData.eligibleAccounts[0].id);
+      }
+    }
+  }
+
+  const [prevSetupError, setPrevSetupError] = useState<unknown>(null);
+  if (setupQueryError !== prevSetupError) {
+    setPrevSetupError(setupQueryError);
+    if (setupQueryError) {
+      setError(setupQueryError instanceof Error ? setupQueryError.message : "Failed to load setup");
+    }
+  }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {

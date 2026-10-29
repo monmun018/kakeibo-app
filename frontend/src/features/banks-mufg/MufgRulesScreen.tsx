@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -16,14 +15,12 @@ import {
 import { Surface } from "../../components/ui/surface";
 import { Button } from "../../components/ui/button";
 import { usePageHeader } from "../../hooks/use-page-header";
-import { useSafeQueryClient } from "../../lib/query-client";
 import { listMufgRules, createMufgRule, updateMufgRule, deleteMufgRule } from "./api";
 import type { BankImportRule } from "./model";
 import { listCategories, type Category } from "../categories";
 import { listAccounts, type Account } from "../accounts";
 
 export function MufgRulesScreen() {
-  const queryClient = useSafeQueryClient();
   const [rules, setRules] = useState<BankImportRule[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -55,7 +52,7 @@ export function MufgRulesScreen() {
   const [selectedTargetAccountId, setSelectedTargetAccountId] = useState<string>("");
   const [creating, setCreating] = useState(false);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       const [r, c, a] = await Promise.all([
@@ -75,19 +72,17 @@ export function MufgRulesScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useQuery(
-    {
-      queryKey: ["banks-mufg", "rules-init"],
-      queryFn: async () => {
-        await loadData();
-        return null;
-      },
-      staleTime: 0,
+  const subscribeInitLoad = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      void loadData();
+      return () => {};
     },
-    queryClient,
+    [loadData],
   );
+  useSyncExternalStore(subscribeInitLoad, () => null, () => null);
 
   const mufgSourceAccounts = useMemo(
     () => accounts.filter((account) => account.providerCode === 101),

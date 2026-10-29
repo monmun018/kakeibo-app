@@ -24,32 +24,22 @@ export function ImportHistoryDetailScreen() {
   const queryClient = useSafeQueryClient();
   const params = useParams<{ fileId: string }>();
   const fileId = typeof params?.fileId === "string" ? params.fileId : "";
-  const [detail, setDetail] = useState<ImportHistoryDetailResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  useQuery(
+  const {
+    data: detail = null,
+    isLoading: loading,
+    error: queryError,
+  } = useQuery<ImportHistoryDetailResponse>(
     {
       queryKey: ["import-pdf", "history-detail", fileId],
-      queryFn: async () => {
-        setLoading(true);
-        setError(null);
-        try {
-          const response = await getImportHistoryDetail(fileId);
-          setDetail(response);
-          return response;
-        } catch (err: unknown) {
-          setError(extractErrorMessage(err, t) || "Failed to load history detail.");
-          return null;
-        } finally {
-          setLoading(false);
-        }
-      },
+      queryFn: () => getImportHistoryDetail(fileId),
       enabled: Boolean(fileId),
       staleTime: 0,
     },
     queryClient,
   );
+
+  const error = queryError ? extractErrorMessage(queryError, t) || "Failed to load history detail." : null;
 
   return (
     <ProtectedShell
