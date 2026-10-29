@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import { Fragment, FormEvent, useEffect, useMemo, useState } from "react";
+import { Fragment, FormEvent, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Plus, Check } from "lucide-react";
 import { useI18n } from "../../components/i18n-provider";
@@ -93,8 +93,10 @@ export function AccountsScreen() {
     providerCode: null,
   });
 
-  useEffect(() => {
-    if (!searchParams) return;
+  const searchParamsKey = searchParams ? searchParams.toString() : null;
+  const [prevSearchParamsKey, setPrevSearchParamsKey] = useState<string | null>(null);
+  if (searchParams && searchParamsKey !== prevSearchParamsKey) {
+    setPrevSearchParamsKey(searchParamsKey);
     const shouldCreate =
       searchParams.get("create") === "1" ||
       searchParams.get("create") === "true" ||
@@ -129,7 +131,7 @@ export function AccountsScreen() {
       setError(null);
       setShowModal(true);
     }
-  }, [searchParams]);
+  }
 
   const submitting = createAccountMutation.isPending || updateAccountMutation.isPending;
 

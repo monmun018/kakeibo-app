@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Fragment, useEffect, useMemo, useState } from "react";
+import React, { Fragment, useMemo, useState } from "react";
 import { Dialog, Transition } from "@headlessui/react";
 import { ArrowLeftRight, ArrowRight, X } from "lucide-react";
 import Link from "next/link";
@@ -130,20 +130,26 @@ export function TransactionScopedReviewSurface({
   // Track if selection is strictly controlled by parent callback
   const isControlled = selectedTransaction !== undefined && onSelectTransaction !== undefined;
 
-  // Sync internal state when controlled or initial selection prop changes
-  useEffect(() => {
-    if (selectedTransaction !== undefined) {
-      setInternalSelectedTxn(selectedTransaction);
-    } else if (selectedTransactionId !== undefined) {
-      const match = selectedTransactionId
-        ? transactions.find((txn) => txn.transactionId === selectedTransactionId) || null
-        : null;
-      setInternalSelectedTxn(match);
-    }
-  }, [selectedTransaction, selectedTransactionId, transactions]);
+  // Sync internal state when controlled or initial selection prop changes, or when dialog closes
+  const [prevSync, setPrevSync] = useState({
+    isOpen,
+    selectedTransaction,
+    selectedTransactionId,
+    transactions,
+  });
 
-  // Reset internal selection when dialog is closed
-  useEffect(() => {
+  if (
+    prevSync.isOpen !== isOpen ||
+    prevSync.selectedTransaction !== selectedTransaction ||
+    prevSync.selectedTransactionId !== selectedTransactionId ||
+    prevSync.transactions !== transactions
+  ) {
+    setPrevSync({
+      isOpen,
+      selectedTransaction,
+      selectedTransactionId,
+      transactions,
+    });
     if (!isOpen) {
       if (selectedTransaction !== undefined) {
         setInternalSelectedTxn(selectedTransaction);
@@ -155,8 +161,15 @@ export function TransactionScopedReviewSurface({
       } else {
         setInternalSelectedTxn(null);
       }
+    } else if (selectedTransaction !== undefined) {
+      setInternalSelectedTxn(selectedTransaction);
+    } else if (selectedTransactionId !== undefined) {
+      const match = selectedTransactionId
+        ? transactions.find((txn) => txn.transactionId === selectedTransactionId) || null
+        : null;
+      setInternalSelectedTxn(match);
     }
-  }, [isOpen, selectedTransaction, selectedTransactionId, transactions]);
+  }
 
   const activeTransaction = isControlled ? selectedTransaction : internalSelectedTxn;
   const isEditing = Boolean(editingTransaction && editContent);

@@ -1,4 +1,5 @@
-import { QueryClient, isServer } from "@tanstack/react-query";
+import { QueryClient, QueryClientContext, isServer } from "@tanstack/react-query";
+import { useContext, useState } from "react";
 
 function makeQueryClient() {
   return new QueryClient({
@@ -23,6 +24,22 @@ export function getQueryClient() {
     browserQueryClient = makeQueryClient();
   }
   return browserQueryClient;
+}
+
+export function useSafeQueryClient(): QueryClient {
+  const contextClient = useContext(QueryClientContext);
+  const [fallbackClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: false,
+            gcTime: 0,
+          },
+        },
+      }),
+  );
+  return contextClient ?? fallbackClient;
 }
 
 export function clearQueryCache() {

@@ -2,7 +2,7 @@
 
 import { Dialog, Transition } from "@headlessui/react";
 import { X } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -44,10 +44,12 @@ export function MailCandidateReviewDialog({
   const [busy, setBusy] = useState(false);
   const [discardPending, setDiscardPending] = useState(false);
 
-  useEffect(() => {
+  const [prevSync, setPrevSync] = useState({ candidate, open });
+  if (prevSync.candidate !== candidate || prevSync.open !== open) {
+    setPrevSync({ candidate, open });
     setFormState(candidate);
     setError("");
-  }, [candidate, open]);
+  }
 
   const update = <K extends keyof MailCandidate>(key: K, value: MailCandidate[K]) =>
     setFormState((current) => ({ ...current, [key]: value }));

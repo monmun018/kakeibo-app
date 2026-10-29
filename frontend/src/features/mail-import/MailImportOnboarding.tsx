@@ -2,7 +2,7 @@
 
 import { Dialog, Transition } from "@headlessui/react";
 import { Check, Copy, Mail, RotateCw, Settings, ShieldCheck } from "lucide-react";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -55,9 +55,15 @@ export function MailImportOnboarding({
     }
   }, [t]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const subscribeInitialLoad = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      void load();
+      return () => {};
+    },
+    [load],
+  );
+  useSyncExternalStore(subscribeInitialLoad, () => null, () => null);
 
   const handleCopy = async () => {
     if (!connection) return;

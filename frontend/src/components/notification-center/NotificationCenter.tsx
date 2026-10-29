@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "../i18n-provider";
 import { resolveNotificationPresentation } from "../../features/notifications/presentation";
@@ -116,13 +116,13 @@ export function NotificationCenter() {
   const [filter, setFilter] = useState<NotificationFilter>("ALL");
   const [actionError, setActionError] = useState<FailedAction | null>(null);
 
-  const prevIsOpenRef = useRef(isOpen);
-  useEffect(() => {
-    if (isOpen && !prevIsOpenRef.current) {
-      queryClient.invalidateQueries({ queryKey: notificationKeys.list(filter) });
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.list(filter) });
     }
-    prevIsOpenRef.current = isOpen;
-  }, [isOpen, filter, queryClient]);
+  }
 
   const {
     data: listData,

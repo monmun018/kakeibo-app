@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -249,9 +249,15 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
     [t],
   );
 
-  useEffect(() => {
-    void load();
-  }, [load, queueReloadVersion]);
+  const subscribeInitialQueueLoad = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      void load();
+      return () => {};
+    },
+    [load, queueReloadVersion],
+  );
+  useSyncExternalStore(subscribeInitialQueueLoad, () => null, () => null);
 
   const current = useMemo(() => {
     const rawItems = page?.items || [];

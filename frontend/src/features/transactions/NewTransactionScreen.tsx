@@ -2,7 +2,7 @@
 
 import { extractErrorMessage } from "../../lib/api-error";
 
-import { Dispatch, FormEvent, SetStateAction, useCallback, useEffect, useMemo, useState } from "react";
+import { Dispatch, FormEvent, SetStateAction, useCallback, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { Button } from "../../components/button";
 import { ProtectedShell } from "../../components/protected-shell";
@@ -145,14 +145,24 @@ export function NewTransactionScreen() {
     [t],
   );
 
-  const [rapidForm, setRapidForm] = useState<TransactionFormModel>({
-    type: "expense",
-    accountId: "",
-    toAccountId: "",
-    categoryId: "",
-    amount: "",
-    txnDate: currentDateInput(),
-    note: "",
+  const [rapidForm, setRapidForm] = useState<TransactionFormModel>(() => {
+    let initialTxnDate = currentDateInput();
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const date = params.get("date");
+      if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        initialTxnDate = date;
+      }
+    }
+    return {
+      type: "expense",
+      accountId: "",
+      toAccountId: "",
+      categoryId: "",
+      amount: "",
+      txnDate: initialTxnDate,
+      note: "",
+    };
   });
   const [rapidSaving, setRapidSaving] = useState(false);
   const [rapidError, setRapidError] = useState<string | null>(null);
@@ -164,14 +174,6 @@ export function NewTransactionScreen() {
     setRapidFieldErrors({});
     setRapidError(null);
     setRapidForm(next);
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const date = params.get("date");
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    setRapidForm((prev) => ({ ...prev, txnDate: date }));
   }, []);
 
   const accountCurrency = useCallback(

@@ -1,8 +1,9 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, FileUp } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
@@ -14,6 +15,7 @@ import { Surface } from "../../components/ui/surface";
 import { extractErrorMessage } from "../../lib/api-error";
 import { MoneyText } from "../../components/ui/money-text";
 import { formatNumberAmount } from "../../lib/money-format";
+import { useSafeQueryClient } from "../../lib/query-client";
 import { importPdfBreadcrumb } from "../../lib/route-context";
 import { type Account, listAccounts } from "../accounts";
 import { type Category, listCategories } from "../categories";
@@ -38,12 +40,14 @@ function itemLabel(item: ImportItem) {
   return item.description || item.rawLine || "Untitled transaction";
 }
 
+const EMPTY_ACCOUNTS: Account[] = [];
+const EMPTY_CATEGORIES: Category[] = [];
+
 export function PdfImportFlow() {
   const { t } = useI18n();
   const notification = useNotification();
+  const queryClient = useSafeQueryClient();
   const [step, setStep] = useState<Step>("upload");
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [accountId, setAccountId] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -53,32 +57,40 @@ export function PdfImportFlow() {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<ImportResult | null>(null);
-  const [loadingReferences, setLoadingReferences] = useState(true);
   const [previewing, setPreviewing] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([listAccounts(), listCategories()])
-      .then(([nextAccounts, nextCategories]) => {
-        if (!active) return;
-        setAccounts(nextAccounts);
-        setCategories(nextCategories);
-        setAccountId((current) => current || nextAccounts[0]?.id || "");
-      })
-      .catch((reason) => {
-        if (active) {
-          setError(extractErrorMessage(reason, t) || "Could not load import options.");
-        }
-      })
-      .finally(() => {
-        if (active) setLoadingReferences(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [t]);
+  const {
+    data: references,
+    isLoading: loadingReferences,
+    error: referencesError,
+  } = useQuery(
+    {
+      queryKey: ["import-pdf", "references"],
+      queryFn: async () => {
+        const [nextAccounts, nextCategories] = await Promise.all([listAccounts(), listCategories()]);
+        return { accounts: nextAccounts, categories: nextCategories };
+      },
+      staleTime: 0,
+    },
+    queryClient,
+  );
+
+  const accounts = references?.accounts ?? EMPTY_ACCOUNTS;
+  const categories = references?.categories ?? EMPTY_CATEGORIES;
+
+  if (!accountId && accounts.length > 0) {
+    setAccountId(accounts[0].id);
+  }
+
+  const [prevRefsError, setPrevRefsError] = useState<unknown>(null);
+  if (referencesError !== prevRefsError) {
+    setPrevRefsError(referencesError);
+    if (referencesError) {
+      setError(extractErrorMessage(referencesError, t) || "Could not load import options.");
+    }
+  }
 
   const invalidatePreview = () => {
     setPreview(null);

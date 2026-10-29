@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useNotification } from "../../components/notification-provider";
+import { useSafeQueryClient } from "../../lib/query-client";
 import {
   createBackupJob,
   getBackupJob,
@@ -14,19 +16,18 @@ import type {
   BackupJobDto,
   RestoreCommitResponse,
   RestorePreviewResponse,
-  RestoreSessionDto,
   RestoreStrategy,
 } from "./model";
 
 export function BackupScreen() {
   const notification = useNotification();
+  const queryClient = useSafeQueryClient();
   const [activeTab, setActiveTab] = useState<"backup" | "restore" | "history">("backup");
 
   // ─── Backup State ───
   const [isStartingBackup, setIsStartingBackup] = useState(false);
   const [currentBackupJob, setCurrentBackupJob] = useState<BackupJobDto | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
-  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // ─── Restore State ───
   const [isUploading, setIsUploading] = useState(false);
@@ -37,27 +38,17 @@ export function BackupScreen() {
   const [commitResult, setCommitResult] = useState<RestoreCommitResponse | null>(null);
   const [restoreError, setRestoreError] = useState<string | null>(null);
 
-  // ─── History State ───
-  const [historyList, setHistoryList] = useState<RestoreSessionDto[]>([]);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-  const [historyError, setHistoryError] = useState<string | null>(null);
+  const isBackupRunning = Boolean(
+    currentBackupJob &&
+      currentBackupJob.status !== "COMPLETED" &&
+      currentBackupJob.status !== "FAILED",
+  );
 
-  // Polling for backup job progress
-  useEffect(() => {
-    if (
-      !currentBackupJob ||
-      currentBackupJob.status === "COMPLETED" ||
-      currentBackupJob.status === "FAILED"
-    ) {
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = null;
-      }
-      return;
-    }
-
-    pollIntervalRef.current = setInterval(async () => {
-      try {
+  useQuery(
+    {
+      queryKey: ["backup", "active-job", currentBackupJob?.jobId],
+      queryFn: async () => {
+        if (!currentBackupJob) return null;
         const updated = await getBackupJob(currentBackupJob.jobId);
         setCurrentBackupJob(updated);
         if (updated.status === "COMPLETED") {
@@ -65,38 +56,37 @@ export function BackupScreen() {
         } else if (updated.status === "FAILED") {
           notification.error(updated.errorMessage || "Không thể tạo bản sao lưu");
         }
-      } catch (err) {
-        console.error("Failed to poll backup job", err);
-      }
-    }, 2000);
+        return updated;
+      },
+      enabled: isBackupRunning,
+      refetchInterval: isBackupRunning ? 2000 : false,
+    },
+    queryClient,
+  );
 
-    return () => {
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-      }
-    };
-  }, [currentBackupJob, notification]);
+  const {
+    data: historyList = [],
+    isLoading: isLoadingHistory,
+    error: historyQueryError,
+    refetch: refetchHistory,
+  } = useQuery(
+    {
+      queryKey: ["backup", "restore-history"],
+      queryFn: () => listRestoreHistory(15),
+      enabled: activeTab === "history",
+      staleTime: 0,
+    },
+    queryClient,
+  );
 
-  // Load history when tab is clicked
-  useEffect(() => {
-    if (activeTab === "history") {
-      fetchHistory();
-    }
-  }, [activeTab]);
+  const historyError = historyQueryError
+    ? historyQueryError instanceof Error
+      ? historyQueryError.message
+      : "Không thể tải lịch sử phục hồi"
+    : null;
 
   const fetchHistory = async () => {
-    setIsLoadingHistory(true);
-    setHistoryError(null);
-    try {
-      const data = await listRestoreHistory(15);
-      setHistoryList(data);
-    } catch (err: unknown) {
-      console.error("Failed to load restore history", err);
-      const message = err instanceof Error ? err.message : "Không thể tải lịch sử phục hồi";
-      setHistoryError(message);
-    } finally {
-      setIsLoadingHistory(false);
-    }
+    await refetchHistory();
   };
 
   const handleStartBackup = async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import React, { FormEvent, KeyboardEvent, useCallback, useRef, useState } from "react";
 import { ChevronDown, Eye, EyeOff, Globe } from "lucide-react";
 import { navigateToAuthenticatedApp } from "../../lib/bff-navigation";
 import { useI18n } from "../../components/i18n-provider";
@@ -161,97 +161,105 @@ export default function LoginPage({ googleClientId: propGoogleClientId }: LoginP
     setRegisterEmail("");
   };
 
-  useEffect(() => {
-    if (!feedback) return;
-    const frame = requestAnimationFrame(() => alertRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [feedback]);
+  const attachAlertRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      alertRef.current = node;
+      if (!node || !feedback) return;
+      const frame = requestAnimationFrame(() => node.focus());
+      return () => cancelAnimationFrame(frame);
+    },
+    [feedback],
+  );
 
   const switchToLogin = () => {
     setMode("login");
     resetRegisterUi();
   };
 
-  useEffect(() => {
-    if (mode !== "login" || !googleClientId || !googleButtonRef.current) return;
+  const attachGoogleButtonRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      googleButtonRef.current = node;
+      if (!node || mode !== "login" || !googleClientId) return;
 
-    let cancelled = false;
+      let cancelled = false;
 
-    const initializeGoogle = async () => {
-      try {
-        await loadGoogleScript();
-        if (cancelled || !window.google?.accounts?.id || !googleButtonRef.current) return;
-        window.google.accounts.id.initialize({
-          client_id: googleClientId,
-          callback: async ({ credential }) => {
-            if (!credential) {
-              setFeedback({ kind: "google-failed" });
-              return;
-            }
-            if (googleAuthLockedRef.current) return;
-            googleAuthLockedRef.current = true;
-            setFeedback(null);
-            setIsGoogleSubmitting(true);
-            try {
-              const response = await localizedFetch(t, "/api/auth/google", {
-                method: "POST",
-                credentials: "include",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ idToken: credential, locale: lang }),
-              });
-
-              const payload = await readResponsePayload(response);
-
-              if (!response.ok) {
-                throw apiRequestError(payload, t);
+      const initializeGoogle = async () => {
+        try {
+          await loadGoogleScript();
+          if (cancelled || !window.google?.accounts?.id || !googleButtonRef.current) return;
+          window.google.accounts.id.initialize({
+            client_id: googleClientId,
+            callback: async ({ credential }) => {
+              if (!credential) {
+                setFeedback({ kind: "google-failed" });
+                return;
               }
+              if (googleAuthLockedRef.current) return;
+              googleAuthLockedRef.current = true;
+              setFeedback(null);
+              setIsGoogleSubmitting(true);
+              try {
+                const response = await localizedFetch(t, "/api/auth/google", {
+                  method: "POST",
+                  credentials: "include",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ idToken: credential, locale: lang }),
+                });
 
-              const auth = payload as Partial<AuthResponse>;
-              if (auth.authenticated !== true) throw new Error(t("auth.requestFailed"));
-              clearQueryCache();
-              navigateToAuthenticatedApp();
-            } catch (error: unknown) {
-              googleAuthLockedRef.current = false;
-              setFeedback(toAuthFeedback(error, "google"));
-            } finally {
-              setIsGoogleSubmitting(false);
-            }
-          },
-          ux_mode: "popup",
-        });
-        requestAnimationFrame(() => {
-          if (cancelled || !googleButtonRef.current || !window.google?.accounts?.id) return;
-          const googleButtonWidth = Math.max(
-            214,
-            Math.round(googleButtonRef.current.getBoundingClientRect().width),
-          );
-          googleButtonRef.current.innerHTML = "";
-          window.google.accounts.id.renderButton(googleButtonRef.current, {
-            type: "standard",
-            theme: "outline",
-            text: "continue_with",
-            shape: "pill",
-            size: "large",
-            logo_alignment: "left",
-            width: googleButtonWidth,
+                const payload = await readResponsePayload(response);
+
+                if (!response.ok) {
+                  throw apiRequestError(payload, t);
+                }
+
+                const auth = payload as Partial<AuthResponse>;
+                if (auth.authenticated !== true) throw new Error(t("auth.requestFailed"));
+                clearQueryCache();
+                navigateToAuthenticatedApp();
+              } catch (error: unknown) {
+                googleAuthLockedRef.current = false;
+                setFeedback(toAuthFeedback(error, "google"));
+              } finally {
+                setIsGoogleSubmitting(false);
+              }
+            },
+            ux_mode: "popup",
           });
-          setGoogleReady(true);
-        });
-      } catch {
-        if (!cancelled) {
-          setGoogleReady(false);
-          setFeedback((current) => current ?? { kind: "network", retry: "google" });
+          requestAnimationFrame(() => {
+            if (cancelled || !googleButtonRef.current || !window.google?.accounts?.id) return;
+            const googleButtonWidth = Math.max(
+              214,
+              Math.round(googleButtonRef.current.getBoundingClientRect().width),
+            );
+            googleButtonRef.current.innerHTML = "";
+            window.google.accounts.id.renderButton(googleButtonRef.current, {
+              type: "standard",
+              theme: "outline",
+              text: "continue_with",
+              shape: "pill",
+              size: "large",
+              logo_alignment: "left",
+              width: googleButtonWidth,
+            });
+            setGoogleReady(true);
+          });
+        } catch {
+          if (!cancelled) {
+            setGoogleReady(false);
+            setFeedback((current) => current ?? { kind: "network", retry: "google" });
+          }
         }
-      }
-    };
+      };
 
-    setGoogleReady(false);
-    initializeGoogle();
+      setGoogleReady(false);
+      void initializeGoogle();
 
-    return () => {
-      cancelled = true;
-    };
-  }, [googleClientId, googleRetryVersion, lang, mode, t]);
+      return () => {
+        cancelled = true;
+      };
+    },
+    [googleClientId, googleRetryVersion, lang, mode, t],
+  );
 
   const handleAuth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -516,7 +524,7 @@ export default function LoginPage({ googleClientId: propGoogleClientId }: LoginP
 
                 {feedback && feedbackCopy && (
                   <div
-                    ref={alertRef}
+                    ref={attachAlertRef}
                     role="alert"
                     aria-live="assertive"
                     aria-atomic="true"
@@ -585,7 +593,7 @@ export default function LoginPage({ googleClientId: propGoogleClientId }: LoginP
 
                       {googleClientId ? (
                         <div
-                          ref={googleButtonRef}
+                          ref={attachGoogleButtonRef}
                           className={`flex min-h-[44px] w-full items-center justify-center overflow-hidden ${googleReady ? "" : "rounded-full border border-slate-200 bg-slate-50"}`}
                         />
                       ) : null}

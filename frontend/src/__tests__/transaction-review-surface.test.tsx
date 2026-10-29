@@ -315,7 +315,7 @@ describe("TransactionScopedReviewSurface", () => {
   it("derives the default locale from useI18n().lang and allows explicit locale override", () => {
     function SurfaceWithLang({ lang, locale }: { lang: "ja" | "en" | "vi"; locale?: string }) {
       const { setLang } = useI18n();
-      React.useEffect(() => {
+      React.useLayoutEffect(() => {
         setLang(lang);
       }, [lang, setLang]);
 
@@ -398,7 +398,7 @@ describe("TransactionScopedReviewSurface", () => {
   it("localizes collection row aria-label with title and signed formatted amount", () => {
     function SurfaceWithLang({ lang }: { lang: "en" | "vi" | "ja" }) {
       const { setLang } = useI18n();
-      React.useEffect(() => {
+      React.useLayoutEffect(() => {
         setLang(lang);
       }, [lang, setLang]);
 

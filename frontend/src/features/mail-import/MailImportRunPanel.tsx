@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../../components/i18n-provider";
 import { Badge } from "../../components/ui/badge";
 import { ErrorState, LoadingState } from "../../components/ui/empty-state";
@@ -37,7 +37,7 @@ export function MailImportRunPanel({
   const onTerminalRef = useRef(onTerminal);
   onTerminalRef.current = onTerminal;
 
-  useEffect(() => {
+  const subscribeRunPolling = useCallback(() => {
     let active = true;
     let timer: number | undefined;
     let polls = 0;
@@ -66,6 +66,12 @@ export function MailImportRunPanel({
       if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [history, runId, t]);
+
+  useSyncExternalStore(
+    subscribeRunPolling,
+    () => null,
+    () => null,
+  );
 
   if (error) return <ErrorState variant="compact" title={error} />;
   if (history)

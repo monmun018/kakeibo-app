@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Dispatch, KeyboardEvent, SetStateAction, useEffect, useMemo } from "react";
+import { Dispatch, KeyboardEvent, SetStateAction, useCallback, useMemo, useSyncExternalStore } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import { useI18n } from "../../../components/i18n-provider";
 import { cn } from "../../../lib/cn";
@@ -96,28 +96,32 @@ export function TransactionFormFields({
       : formatNumberAmount(Number(form.amount || 0))
     : "";
 
-  useEffect(() => {
-    if (accounts.length === 0) return;
-    setForm((prev) => {
-      const nextAccountId = prev.accountId || accounts[0]?.id || "";
-      const nextToAccountId = prev.toAccountId === nextAccountId ? "" : prev.toAccountId;
-      if (nextAccountId === prev.accountId && nextToAccountId === prev.toAccountId) return prev;
-      return { ...prev, accountId: nextAccountId, toAccountId: nextToAccountId };
-    });
-  }, [accounts, setForm]);
-
-  useEffect(() => {
-    setForm((prev) => {
-      if (prev.type === "transfer") {
-        if (!prev.categoryId) return prev;
-        return { ...prev, categoryId: "" };
+  const subscribeDefaults = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      if (accounts.length > 0) {
+        setForm((prev) => {
+          const nextAccountId = prev.accountId || accounts[0]?.id || "";
+          const nextToAccountId = prev.toAccountId === nextAccountId ? "" : prev.toAccountId;
+          if (nextAccountId === prev.accountId && nextToAccountId === prev.toAccountId) return prev;
+          return { ...prev, accountId: nextAccountId, toAccountId: nextToAccountId };
+        });
       }
-      const exists = availableCategories.some((category) => category.id === prev.categoryId);
-      const nextCategoryId = exists ? prev.categoryId : availableCategories[0]?.id || "";
-      if (nextCategoryId === prev.categoryId) return prev;
-      return { ...prev, categoryId: nextCategoryId };
-    });
-  }, [availableCategories, setForm]);
+      setForm((prev) => {
+        if (prev.type === "transfer") {
+          if (!prev.categoryId) return prev;
+          return { ...prev, categoryId: "" };
+        }
+        const exists = availableCategories.some((category) => category.id === prev.categoryId);
+        const nextCategoryId = exists ? prev.categoryId : availableCategories[0]?.id || "";
+        if (nextCategoryId === prev.categoryId) return prev;
+        return { ...prev, categoryId: nextCategoryId };
+      });
+      return () => {};
+    },
+    [accounts, availableCategories, setForm],
+  );
+  useSyncExternalStore(subscribeDefaults, () => null, () => null);
 
   const openNativeDatePicker = (input: HTMLInputElement) => {
     const picker = input as HTMLInputElement & { showPicker?: () => void };

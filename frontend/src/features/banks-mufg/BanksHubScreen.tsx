@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -16,6 +17,7 @@ import { Surface } from "../../components/ui/surface";
 import { Button } from "../../components/ui/button";
 import { useI18n } from "../../components/i18n-provider";
 import { usePageHeader } from "../../hooks/use-page-header";
+import { useSafeQueryClient } from "../../lib/query-client";
 import { formatMoney } from "../../lib/money-format";
 import { getMufgSetup } from "./api";
 import type { MufgSetupResponse } from "./model";
@@ -28,11 +30,23 @@ const primaryClass = `${actionClass} bg-[var(--color-primary-800)] text-[var(--c
 
 export function BanksHubScreen() {
   const { t } = useI18n();
-  const [setup, setSetup] = useState<MufgSetupResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const queryClient = useSafeQueryClient();
   const [reloadKey, setReloadKey] = useState(0);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+
+  const {
+    data: setup = null,
+    isLoading: loading,
+    isError: error,
+  } = useQuery<MufgSetupResponse>(
+    {
+      queryKey: ["banks-mufg", "setup", reloadKey],
+      queryFn: () => getMufgSetup(),
+      staleTime: 0,
+    },
+    queryClient,
+  );
+
   const ready = Boolean(setup?.ready && setup.eligibleAccounts.length);
 
   usePageHeader(
@@ -47,25 +61,6 @@ export function BanksHubScreen() {
     },
     [ready, t],
   );
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(false);
-    getMufgSetup()
-      .then((data) => {
-        if (!cancelled) setSetup(data);
-      })
-      .catch(() => {
-        if (!cancelled) setError(true);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey]);
 
   const activeRuleCount = setup?.availableRules.filter((rule) => rule.enabled).length ?? 0;
 

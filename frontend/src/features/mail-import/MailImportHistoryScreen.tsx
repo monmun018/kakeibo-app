@@ -3,7 +3,7 @@
 import { Dialog, Transition } from "@headlessui/react";
 import { History, Mail, X } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { ProtectedShell } from "../../components/protected-shell";
@@ -70,9 +70,15 @@ export function MailImportHistoryScreen({ embedded = false }: MailImportHistoryS
     [size, t],
   );
 
-  useEffect(() => {
-    void loadHistory(0);
-  }, [loadHistory]);
+  const subscribeInitialHistory = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      void loadHistory(0);
+      return () => {};
+    },
+    [loadHistory],
+  );
+  useSyncExternalStore(subscribeInitialHistory, () => null, () => null);
 
   const content = (
     <>

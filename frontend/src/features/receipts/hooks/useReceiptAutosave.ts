@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback, useSyncExternalStore } from "react";
 import type { ReceiptDraftPatch } from "../model";
 
 export type AutosaveStatus = "SAVED" | "DIRTY" | "SAVING" | "ERROR" | "CONFLICT";
@@ -25,30 +25,34 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
   const activePatchRef = useRef<ReceiptDraftPatch>({});
   
   const onAutosaveAckRef = useRef(options.onAutosaveAck);
-  useEffect(() => {
-    onAutosaveAckRef.current = options.onAutosaveAck;
-  }, [options.onAutosaveAck]);
+  onAutosaveAckRef.current = options.onAutosaveAck;
 
   // Sync version if initialVersion changes, guarding against desyncing dirty snapshots (H01)
-  useEffect(() => {
-    const hasUnsavedChanges =
-      Object.keys(queuedChangesRef.current).length > 0 ||
-      inFlightPromiseRef.current !== null ||
-      status === "DIRTY" ||
-      status === "SAVING";
+  const subscribeVersionSync = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      const hasUnsavedChanges =
+        Object.keys(queuedChangesRef.current).length > 0 ||
+        inFlightPromiseRef.current !== null ||
+        status === "DIRTY" ||
+        status === "SAVING";
 
-    if (hasUnsavedChanges) {
-      if (initialVersion > versionRef.current) {
-        setStatus("CONFLICT");
-        setErrorMessage("Xung đột phiên bản: Hóa đơn đã được cập nhật ở nơi khác.");
+      if (hasUnsavedChanges) {
+        if (initialVersion > versionRef.current) {
+          setStatus("CONFLICT");
+          setErrorMessage("Xung đột phiên bản: Hóa đơn đã được cập nhật ở nơi khác.");
+        }
+        return () => {};
       }
-      return;
-    }
 
-    if (initialVersion > versionRef.current) {
-      versionRef.current = initialVersion;
-    }
-  }, [initialVersion, status]);
+      if (initialVersion > versionRef.current) {
+        versionRef.current = initialVersion;
+      }
+      return () => {};
+    },
+    [initialVersion, status],
+  );
+  useSyncExternalStore(subscribeVersionSync, () => null, () => null);
 
   const executeSave = useCallback(async (): Promise<{ version: number }> => {
     // If a save is already in progress, await it first, then save any remaining queued changes
@@ -148,13 +152,15 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
     return executeSave();
   }, [executeSave]);
 
-  useEffect(() => {
+  const subscribeTimerCleanup = useCallback((onStoreChange: () => void) => {
+    void onStoreChange;
     return () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
     };
   }, []);
+  useSyncExternalStore(subscribeTimerCleanup, () => null, () => null);
 
   const resetVersion = useCallback((newVersion: number) => {
     versionRef.current = newVersion;

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -18,6 +19,7 @@ import { Surface } from "../../components/ui/surface";
 import { Button } from "../../components/ui/button";
 import { useIsPhone } from "../../hooks/use-is-phone";
 import { usePageHeader } from "../../hooks/use-page-header";
+import { useSafeQueryClient } from "../../lib/query-client";
 import { formatMoney } from "../../lib/money-format";
 import { getMufgSetup, previewMufgImport, commitMufgImport } from "./api";
 import type {
@@ -33,6 +35,7 @@ import type {
 export function MufgImportScreen() {
   const isPhone = useIsPhone();
   const searchParams = useSearchParams();
+  const queryClient = useSafeQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewEditingEnabled = true;
   const [setup, setSetup] = useState<MufgSetupResponse | null>(null);
@@ -41,7 +44,6 @@ export function MufgImportScreen() {
   const [file, setFile] = useState<File | null>(null);
 
   const [reloadKey, setReloadKey] = useState(0);
-  const [loadingSetup, setLoadingSetup] = useState(true);
   const [previewing, setPreviewing] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,22 +71,44 @@ export function MufgImportScreen() {
     ),
   });
 
-  useEffect(() => {
-    setLoadingSetup(true);
-    setError(null);
-    getMufgSetup()
-      .then((data) => {
-        setSetup(data);
-        const queryAccountId = searchParams?.get("accountId");
-        if (queryAccountId && data.eligibleAccounts.some((a) => a.id === queryAccountId)) {
-          setSelectedAccountId(queryAccountId);
-        } else if (data.eligibleAccounts.length > 0) {
-          setSelectedAccountId(data.eligibleAccounts[0].id);
-        }
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load setup"))
-      .finally(() => setLoadingSetup(false));
-  }, [searchParams, reloadKey]);
+  const searchParamsKey = searchParams?.toString() ?? "";
+  const {
+    data: setupData = null,
+    isLoading: loadingSetup,
+    error: setupQueryError,
+  } = useQuery(
+    {
+      queryKey: ["banks-mufg", "import-setup", searchParamsKey, reloadKey],
+      queryFn: () => getMufgSetup(),
+      staleTime: 0,
+    },
+    queryClient,
+  );
+
+  const [prevSetupSync, setPrevSetupSync] = useState<{
+    setupData: MufgSetupResponse | null;
+    searchParamsKey: string;
+  }>({ setupData: null, searchParamsKey: "" });
+  if (prevSetupSync.setupData !== setupData || prevSetupSync.searchParamsKey !== searchParamsKey) {
+    setPrevSetupSync({ setupData, searchParamsKey });
+    if (setupData) {
+      setSetup(setupData);
+      const queryAccountId = searchParams?.get("accountId");
+      if (queryAccountId && setupData.eligibleAccounts.some((a) => a.id === queryAccountId)) {
+        setSelectedAccountId(queryAccountId);
+      } else if (setupData.eligibleAccounts.length > 0) {
+        setSelectedAccountId(setupData.eligibleAccounts[0].id);
+      }
+    }
+  }
+
+  const [prevSetupError, setPrevSetupError] = useState<unknown>(null);
+  if (setupQueryError !== prevSetupError) {
+    setPrevSetupError(setupQueryError);
+    if (setupQueryError) {
+      setError(setupQueryError instanceof Error ? setupQueryError.message : "Failed to load setup");
+    }
+  }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {

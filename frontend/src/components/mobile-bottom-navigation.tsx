@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import {
   isNavItemActive,
   mobileAddItems,
@@ -140,15 +140,18 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
   const { t } = useI18n();
   const { unreadCount, toggleOpen } = useNotificationCenter();
   const [openSheet, setOpenSheet] = useState<OpenSheet>(null);
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname);
+    if (openSheet !== null) {
+      setOpenSheet(null);
+    }
+  }
   const homeItem = primaryMobileNavItems.find((item) => item.id === "dashboard");
   const transactionsItem = primaryMobileNavItems.find((item) => item.id === "transactions");
   const calendarItem = primaryMobileNavItems.find((item) => item.id === "calendar");
   const moreActive =
     moreMobileNavItems.some((item) => isNavItemActive(pathname, item)) || pathname.startsWith("/tools/");
-
-  useEffect(() => {
-    setOpenSheet(null);
-  }, [pathname]);
 
   const renderRouteItem = (item: NavItem | undefined, label: string) => {
     if (!item) return null;

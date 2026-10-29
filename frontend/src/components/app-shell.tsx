@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   CalendarDays,
   ChartPie,
@@ -204,12 +204,13 @@ function SidebarNavItem({
   const active = isNavItemActive(pathname, item);
   const hasChildren = Boolean(item.children && item.children.length > 0);
   const [open, setOpen] = useState(() => active);
-
-  useEffect(() => {
+  const [prevActive, setPrevActive] = useState(active);
+  if (active !== prevActive) {
+    setPrevActive(active);
     if (active) {
       setOpen(true);
     }
-  }, [active]);
+  }
 
   if (hasChildren && !collapsed) {
     return (

@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import { Fragment, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, FormEvent, useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -381,179 +381,207 @@ export function TransactionsScreen() {
   const transactions = pageRes?.items ?? EMPTY_TRANSACTIONS;
   const total = pageRes?.total ?? 0;
 
-  useEffect(() => {
-    if (!highlightId) return;
+  const subscribeHighlightLookup = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      if (!highlightId) return () => {};
 
-    const clearHighlightParam = () => {
-      if (typeof window !== "undefined") {
-        const sp = new URLSearchParams(window.location.search);
-        if (sp.has("highlight")) {
-          sp.delete("highlight");
-          const qs = sp.toString();
-          router.replace(qs ? `/transactions?${qs}` : "/transactions", { scroll: false });
+      const clearHighlightParam = () => {
+        if (typeof window !== "undefined") {
+          const sp = new URLSearchParams(window.location.search);
+          if (sp.has("highlight")) {
+            sp.delete("highlight");
+            const qs = sp.toString();
+            router.replace(qs ? `/transactions?${qs}` : "/transactions", { scroll: false });
+          }
         }
-      }
-    };
+      };
 
-    // Step 1: Check if target transaction is already in currently loaded page
-    const target = transactions.find((t) => t.transactionId === highlightId);
-    if (target) {
-      setReviewTxn(target);
-      setReviewOpen(true);
-      setHighlightId("");
-      clearHighlightParam();
-      return;
-    }
-
-    // Step 2: Wait for page data to finish loading before falling back to API
-    if (loading) return;
-
-    // Step 3: Target is outside loaded page or filter; fetch directly by ID
-    let active = true;
-    getTransaction(highlightId)
-      .then((fetched) => {
-        if (!active) return;
-        setReviewTxn(fetched);
+      // Step 1: Check if target transaction is already in currently loaded page
+      const target = transactions.find((t) => t.transactionId === highlightId);
+      if (target) {
+        setReviewTxn(target);
         setReviewOpen(true);
         setHighlightId("");
         clearHighlightParam();
-      })
-      .catch(() => {
-        if (!active) return;
-        setHighlightId("");
-        clearHighlightParam();
-        notification.error("Không tìm thấy giao dịch hoặc không có quyền truy cập.");
-      });
+        return () => {};
+      }
 
-    return () => {
-      active = false;
-    };
-  }, [highlightId, transactions, loading, router, notification]);
+      // Step 2: Wait for page data to finish loading before falling back to API
+      if (loading) return () => {};
 
-  useEffect(() => {
-    if (!reviewTxn) return;
+      // Step 3: Target is outside loaded page or filter; fetch directly by ID
+      let active = true;
+      getTransaction(highlightId)
+        .then((fetched) => {
+          if (!active) return;
+          setReviewTxn(fetched);
+          setReviewOpen(true);
+          setHighlightId("");
+          clearHighlightParam();
+        })
+        .catch(() => {
+          if (!active) return;
+          setHighlightId("");
+          clearHighlightParam();
+          notification.error("Không tìm thấy giao dịch hoặc không có quyền truy cập.");
+        });
+
+      return () => {
+        active = false;
+      };
+    },
+    [highlightId, transactions, loading, router, notification],
+  );
+  useSyncExternalStore(subscribeHighlightLookup, () => null, () => null);
+
+  if (reviewTxn && !editing) {
     const updated = transactions.find((t) => t.transactionId === reviewTxn.transactionId);
-    if (updated && updated !== reviewTxn && !editing) {
+    if (updated && updated !== reviewTxn) {
       setReviewTxn(updated);
     }
-  }, [transactions, reviewTxn, editing]);
+  }
 
-  useEffect(() => {
-    if (categories.length > 0 && activeCategoryId) {
-      const compatibleId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
-      if (compatibleId !== activeCategoryId) {
-        setActiveCategoryId(compatibleId);
-        const nextUrl = buildTransactionsUrl({
-          page,
-          size: pageSize,
-          from: activeFrom,
-          to: activeTo,
-          accountId: activeAccountId,
-          categoryId: compatibleId,
-          type: activeType,
-          query: historyQuery,
-        });
-        router.replace(nextUrl, { scroll: false });
-        navigationState.setFilters(filterStatePath, {
-          activeFilterChoice,
-          activeFrom,
-          activeTo,
-          activeType,
-          activeAccountId,
-          activeCategoryId: compatibleId,
-          historyQuery,
-          page,
-          pageSize,
-        });
+  const subscribeCategoryAndUrlSync = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      if (categories.length > 0 && activeCategoryId) {
+        const compatibleId = getCompatibleCategoryId(categories, activeCategoryId, activeType);
+        if (compatibleId !== activeCategoryId) {
+          setActiveCategoryId(compatibleId);
+          const nextUrl = buildTransactionsUrl({
+            page,
+            size: pageSize,
+            from: activeFrom,
+            to: activeTo,
+            accountId: activeAccountId,
+            categoryId: compatibleId,
+            type: activeType,
+            query: historyQuery,
+          });
+          router.replace(nextUrl, { scroll: false });
+          navigationState.setFilters(filterStatePath, {
+            activeFilterChoice,
+            activeFrom,
+            activeTo,
+            activeType,
+            activeAccountId,
+            activeCategoryId: compatibleId,
+            historyQuery,
+            page,
+            pageSize,
+          });
+        }
       }
-    }
-  }, [
-    categories,
-    activeCategoryId,
-    activeType,
-    page,
-    pageSize,
-    activeFrom,
-    activeTo,
-    activeAccountId,
-    historyQuery,
-    router,
-    filterStatePath,
-    activeFilterChoice,
-  ]);
+      return () => {};
+    },
+    [
+      categories,
+      activeCategoryId,
+      activeType,
+      page,
+      pageSize,
+      activeFrom,
+      activeTo,
+      activeAccountId,
+      historyQuery,
+      router,
+      filterStatePath,
+      activeFilterChoice,
+    ],
+  );
+  useSyncExternalStore(subscribeCategoryAndUrlSync, () => null, () => null);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("import") !== "1") return;
-    router.replace("/tools/import-pdf/start");
-  }, [router]);
+  const subscribeImportRedirect = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      if (typeof window === "undefined") return () => {};
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("import") === "1") {
+        router.replace("/tools/import-pdf/start");
+      }
+      return () => {};
+    },
+    [router],
+  );
+  useSyncExternalStore(subscribeImportRedirect, () => null, () => null);
 
   const searchParamsString = searchParams ? searchParams.toString() : "";
 
-  useEffect(() => {
-    let parsed = null;
-    if (searchParams) {
-      parsed = parseUrlState(searchParams);
-    }
-    if (!parsed && typeof window !== "undefined") {
-      parsed = parseUrlState(new URLSearchParams(window.location.search));
-    }
-    if (parsed) {
-      if (parsed.type === "transfer" && parsed.categoryId === "" && typeof window !== "undefined") {
-        const currentUrl = `${window.location.pathname}${window.location.search}`;
-        const canonicalUrl = buildTransactionsUrl({
-          page: parsed.page,
-          size: parsed.size,
-          from: parsed.from,
-          to: parsed.to,
-          accountId: parsed.accountId,
-          categoryId: "",
-          type: parsed.type,
-          query: parsed.query,
-        });
-        const hasCategoryInUrl = new URLSearchParams(window.location.search).has("categoryId");
-        if (hasCategoryInUrl && canonicalizedTransferUrlRef.current !== currentUrl) {
-          canonicalizedTransferUrlRef.current = currentUrl;
-          router.replace(canonicalUrl, { scroll: false });
+  const subscribeSearchParamsSync = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      let parsed = null;
+      if (searchParams) {
+        parsed = parseUrlState(searchParams);
+      }
+      if (!parsed && typeof window !== "undefined") {
+        parsed = parseUrlState(new URLSearchParams(window.location.search));
+      }
+      if (parsed) {
+        if (parsed.type === "transfer" && parsed.categoryId === "" && typeof window !== "undefined") {
+          const currentUrl = `${window.location.pathname}${window.location.search}`;
+          const canonicalUrl = buildTransactionsUrl({
+            page: parsed.page,
+            size: parsed.size,
+            from: parsed.from,
+            to: parsed.to,
+            accountId: parsed.accountId,
+            categoryId: "",
+            type: parsed.type,
+            query: parsed.query,
+          });
+          const hasCategoryInUrl = new URLSearchParams(window.location.search).has("categoryId");
+          if (hasCategoryInUrl && canonicalizedTransferUrlRef.current !== currentUrl) {
+            canonicalizedTransferUrlRef.current = currentUrl;
+            router.replace(canonicalUrl, { scroll: false });
+          }
         }
+        setPage(parsed.page);
+        setPageSize(parsed.size);
+        setActiveFilterChoice(parsed.choice);
+        setActiveFrom(parsed.from);
+        setActiveTo(parsed.to);
+        setActiveType(parsed.type);
+        setActiveAccountId(parsed.accountId);
+        setActiveCategoryId(parsed.categoryId);
+        setHistoryQuery(parsed.query);
+        setHistoryInput(parsed.query);
+        if (parsed.highlight) {
+          setHighlightId(parsed.highlight);
+        }
+        navigationState.setFilters(filterStatePath, {
+          activeFilterChoice: parsed.choice,
+          activeFrom: parsed.from,
+          activeTo: parsed.to,
+          activeType: parsed.type,
+          activeAccountId: parsed.accountId,
+          activeCategoryId: parsed.categoryId,
+          historyQuery: parsed.query,
+          page: parsed.page,
+          pageSize: parsed.size,
+        });
       }
-      setPage(parsed.page);
-      setPageSize(parsed.size);
-      setActiveFilterChoice(parsed.choice);
-      setActiveFrom(parsed.from);
-      setActiveTo(parsed.to);
-      setActiveType(parsed.type);
-      setActiveAccountId(parsed.accountId);
-      setActiveCategoryId(parsed.categoryId);
-      setHistoryQuery(parsed.query);
-      setHistoryInput(parsed.query);
-      if (parsed.highlight) {
-        setHighlightId(parsed.highlight);
-      }
-      navigationState.setFilters(filterStatePath, {
-        activeFilterChoice: parsed.choice,
-        activeFrom: parsed.from,
-        activeTo: parsed.to,
-        activeType: parsed.type,
-        activeAccountId: parsed.accountId,
-        activeCategoryId: parsed.categoryId,
-        historyQuery: parsed.query,
-        page: parsed.page,
-        pageSize: parsed.size,
-      });
-    }
-  }, [searchParamsString, filterStatePath]);
+      return () => {};
+    },
+    [searchParamsString, filterStatePath],
+  );
+  useSyncExternalStore(subscribeSearchParamsSync, () => null, () => null);
 
-  useEffect(() => {
-    const savedScroll = navigationState.getScroll(pathname);
-    if (typeof savedScroll === "number" && savedScroll > 0) {
-      requestAnimationFrame(() => window.scrollTo({ top: savedScroll }));
-    }
-    return () => {
-      navigationState.setScroll(pathname, window.scrollY);
-    };
-  }, [pathname]);
+  const subscribeScrollRestoration = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      const savedScroll = navigationState.getScroll(pathname);
+      if (typeof savedScroll === "number" && savedScroll > 0) {
+        requestAnimationFrame(() => window.scrollTo({ top: savedScroll }));
+      }
+      return () => {
+        navigationState.setScroll(pathname, window.scrollY);
+      };
+    },
+    [pathname],
+  );
+  useSyncExternalStore(subscribeScrollRestoration, () => null, () => null);
 
   const accountCurrency = useCallback(
     (id?: string) => accounts.find((a) => a.id === id)?.currency || "",

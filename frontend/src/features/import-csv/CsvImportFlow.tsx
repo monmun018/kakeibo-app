@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition, useCallback } from "react";
+import { useState, useTransition, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useNotification } from "../../components/notification-provider";
 import { listAccounts, type Account } from "../accounts";
@@ -54,9 +54,15 @@ export function CsvImportFlow() {
     }
   }, []);
 
-  useEffect(() => {
-    loadDependencies();
-  }, [loadDependencies]);
+  const subscribeDependencies = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      void loadDependencies();
+      return () => {};
+    },
+    [loadDependencies],
+  );
+  useSyncExternalStore(subscribeDependencies, () => null, () => null);
 
   const handleFileUpload = async (file: File) => {
     if (!file.name.toLowerCase().endsWith(".csv") && !file.name.toLowerCase().endsWith(".txt")) {

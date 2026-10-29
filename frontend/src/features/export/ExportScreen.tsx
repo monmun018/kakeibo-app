@@ -1,27 +1,62 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, FileText, History, Loader2, RefreshCw } from "lucide-react";
 import { useNotification } from "../../components/notification-provider";
-import { listAccounts, type Account } from "../accounts";
-import { listCategories, type Category } from "../categories";
+import { useSafeQueryClient } from "../../lib/query-client";
+import { listAccounts } from "../accounts";
+import { listCategories } from "../categories";
 import { createTransactionExport, downloadExportArtifact, getExportJob, listExportJobs } from "./api";
 import type { ExportFormat, ExportJob, ExportScope } from "./model";
 
+function computePresetRange(preset: "this-month" | "last-month" | "last-3-months" | "all" | "custom"): {
+  from: string;
+  to: string;
+} {
+  const now = new Date();
+  if (preset === "this-month") {
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const lastDay = new Date(year, now.getMonth() + 1, 0).getDate();
+    return {
+      from: `${year}-${month}-01`,
+      to: `${year}-${month}-${String(lastDay).padStart(2, "0")}`,
+    };
+  }
+  if (preset === "last-month") {
+    const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const year = prevDate.getFullYear();
+    const month = String(prevDate.getMonth() + 1).padStart(2, "0");
+    const lastDay = new Date(year, prevDate.getMonth() + 1, 0).getDate();
+    return {
+      from: `${year}-${month}-01`,
+      to: `${year}-${month}-${String(lastDay).padStart(2, "0")}`,
+    };
+  }
+  if (preset === "last-3-months") {
+    const threeMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+    const fromMonth = String(threeMonthsAgo.getMonth() + 1).padStart(2, "0");
+    const currentMonth = String(now.getMonth() + 1).padStart(2, "0");
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    return {
+      from: `${threeMonthsAgo.getFullYear()}-${fromMonth}-01`,
+      to: `${now.getFullYear()}-${currentMonth}-${String(lastDay).padStart(2, "0")}`,
+    };
+  }
+  return { from: "", to: "" };
+}
+
 export function ExportScreen() {
   const notification = useNotification();
-
-  // Reference data
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loadingRefs, setLoadingRefs] = useState(true);
+  const queryClient = useSafeQueryClient();
 
   // Filter form state
   const [datePreset, setDatePreset] = useState<
     "this-month" | "last-month" | "last-3-months" | "all" | "custom"
   >("this-month");
-  const [from, setFrom] = useState<string>("");
-  const [to, setTo] = useState<string>("");
+  const [from, setFrom] = useState<string>(() => computePresetRange("this-month").from);
+  const [to, setTo] = useState<string>(() => computePresetRange("this-month").to);
   const [accountId, setAccountId] = useState<string>("");
   const [categoryId, setCategoryId] = useState<string>("");
   const [type, setType] = useState<string>("");
@@ -33,103 +68,86 @@ export function ExportScreen() {
   const [activeJob, setActiveJob] = useState<ExportJob | null>(null);
   const [downloadingJobId, setDownloadingJobId] = useState<string | null>(null);
 
-  // History state
-  const [history, setHistory] = useState<ExportJob[]>([]);
-  const [loadingHistory, setLoadingHistory] = useState(false);
-
   // Initialize date range based on preset
   const applyPreset = useCallback(
     (preset: "this-month" | "last-month" | "last-3-months" | "all" | "custom") => {
       setDatePreset(preset);
-      const now = new Date();
-
-      if (preset === "this-month") {
-        const year = now.getFullYear();
-        const month = String(now.getMonth() + 1).padStart(2, "0");
-        const lastDay = new Date(year, now.getMonth() + 1, 0).getDate();
-        setFrom(`${year}-${month}-01`);
-        setTo(`${year}-${month}-${String(lastDay).padStart(2, "0")}`);
-      } else if (preset === "last-month") {
-        const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-        const year = prevDate.getFullYear();
-        const month = String(prevDate.getMonth() + 1).padStart(2, "0");
-        const lastDay = new Date(year, prevDate.getMonth() + 1, 0).getDate();
-        setFrom(`${year}-${month}-01`);
-        setTo(`${year}-${month}-${String(lastDay).padStart(2, "0")}`);
-      } else if (preset === "last-3-months") {
-        const threeMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 2, 1);
-        const fromMonth = String(threeMonthsAgo.getMonth() + 1).padStart(2, "0");
-        const currentMonth = String(now.getMonth() + 1).padStart(2, "0");
-        const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-        setFrom(`${threeMonthsAgo.getFullYear()}-${fromMonth}-01`);
-        setTo(`${now.getFullYear()}-${currentMonth}-${String(lastDay).padStart(2, "0")}`);
-      } else if (preset === "all") {
-        setFrom("");
-        setTo("");
+      if (preset !== "custom") {
+        const range = computePresetRange(preset);
+        setFrom(range.from);
+        setTo(range.to);
       }
     },
     [],
   );
 
-  // Fetch initial accounts, categories, and history
+  const { data: refsData, isLoading: loadingRefs } = useQuery(
+    {
+      queryKey: ["export", "references"],
+      queryFn: async () => {
+        try {
+          const [accs, cats] = await Promise.all([listAccounts(), listCategories()]);
+          return { accounts: accs, categories: cats };
+        } catch (err) {
+          notification.error("Không thể tải danh sách tài khoản hoặc danh mục");
+          throw err;
+        }
+      },
+      staleTime: 0,
+    },
+    queryClient,
+  );
+  const accounts = refsData?.accounts ?? [];
+  const categories = refsData?.categories ?? [];
+
+  const {
+    data: history = [],
+    isLoading: loadingHistory,
+    refetch: refetchHistory,
+  } = useQuery(
+    {
+      queryKey: ["export", "history"],
+      queryFn: async () => {
+        const res = await listExportJobs(15);
+        return res.items;
+      },
+      staleTime: 0,
+    },
+    queryClient,
+  );
+
   const loadHistory = useCallback(async () => {
-    try {
-      setLoadingHistory(true);
-      const res = await listExportJobs(15);
-      setHistory(res.items);
-    } catch {
-      // Ignored non-critical history error
-    } finally {
-      setLoadingHistory(false);
-    }
-  }, []);
+    await refetchHistory();
+  }, [refetchHistory]);
 
-  useEffect(() => {
-    applyPreset("this-month");
+  const isJobRunning = Boolean(
+    activeJob &&
+      activeJob.status !== "COMPLETED" &&
+      activeJob.status !== "FAILED" &&
+      activeJob.status !== "EXPIRED",
+  );
 
-    Promise.all([listAccounts(), listCategories()])
-      .then(([accs, cats]) => {
-        setAccounts(accs);
-        setCategories(cats);
-      })
-      .catch(() => {
-        notification.error("Không thể tải danh sách tài khoản hoặc danh mục");
-      })
-      .finally(() => setLoadingRefs(false));
-
-    loadHistory();
-  }, [applyPreset, loadHistory, notification]);
-
-  // Poller for active job
-  useEffect(() => {
-    if (
-      !activeJob ||
-      activeJob.status === "COMPLETED" ||
-      activeJob.status === "FAILED" ||
-      activeJob.status === "EXPIRED"
-    ) {
-      return;
-    }
-
-    const intervalId = setInterval(async () => {
-      try {
+  useQuery(
+    {
+      queryKey: ["export", "active-job", activeJob?.jobId],
+      queryFn: async () => {
+        if (!activeJob) return null;
         const updated = await getExportJob(activeJob.jobId);
         setActiveJob(updated);
-
         if (updated.status === "COMPLETED") {
           notification.success(`Export hoàn tất: ${updated.rowCount ?? 0} giao dịch.`);
-          loadHistory();
+          void loadHistory();
         } else if (updated.status === "FAILED") {
           notification.error(`Export thất bại: ${updated.errorMessage ?? "Lỗi không xác định"}`);
-          loadHistory();
+          void loadHistory();
         }
-      } catch {
-        // Polling retry
-      }
-    }, 2000);
-
-    return () => clearInterval(intervalId);
-  }, [activeJob, loadHistory, notification]);
+        return updated;
+      },
+      enabled: isJobRunning,
+      refetchInterval: isJobRunning ? 2000 : false,
+    },
+    queryClient,
+  );
 
   const handleDownload = async (job: ExportJob) => {
     try {

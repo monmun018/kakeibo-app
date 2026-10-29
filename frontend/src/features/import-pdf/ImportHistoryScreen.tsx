@@ -1,8 +1,9 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { FileStack, ShieldAlert, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
@@ -13,6 +14,7 @@ import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-
 import { PageHeader } from "../../components/ui/page-header";
 import { Surface } from "../../components/ui/surface";
 import { extractErrorMessage } from "../../lib/api-error";
+import { useSafeQueryClient } from "../../lib/query-client";
 import { importPdfBreadcrumb } from "../../lib/route-context";
 import { listImportHistory } from "./api";
 import type { ImportHistoryItem } from "./model";
@@ -28,32 +30,31 @@ function formatDateTime(value: string) {
   return d.toLocaleString();
 }
 
+const EMPTY_HISTORY_ITEMS: ImportHistoryItem[] = [];
+
 export function ImportHistoryScreen() {
   const { t } = useI18n();
-  const [items, setItems] = useState<ImportHistoryItem[]>([]);
+  const queryClient = useSafeQueryClient();
   const [page, setPage] = useState(0);
   const [size] = useState(20);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const loadHistory = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await listImportHistory(page, size);
-      setItems(response.items || []);
-      setTotal(response.total || 0);
-    } catch (err: unknown) {
-      setError(extractErrorMessage(err, t) || "Failed to load import history.");
-    } finally {
-      setLoading(false);
-    }
-  }, [page, size, t]);
+  const {
+    data: historyResponse,
+    isLoading: loading,
+    error: queryError,
+    refetch: loadHistory,
+  } = useQuery(
+    {
+      queryKey: ["import-pdf", "history", page, size],
+      queryFn: () => listImportHistory(page, size),
+      staleTime: 0,
+    },
+    queryClient,
+  );
 
-  useEffect(() => {
-    void loadHistory();
-  }, [loadHistory]);
+  const items = historyResponse?.items ?? EMPTY_HISTORY_ITEMS;
+  const total = historyResponse?.total ?? 0;
+  const error = queryError ? extractErrorMessage(queryError, t) || "Failed to load import history." : null;
 
   const maxPage = Math.max(0, Math.ceil(total / size) - 1);
 

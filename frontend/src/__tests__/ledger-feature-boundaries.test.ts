@@ -505,4 +505,18 @@ describe("ledger feature boundaries - transactions screens", () => {
 
     expect(bffRequestImporters).toEqual(["features/transactions/api.ts"]);
   });
+
+  it("enforces zero useEffect usage across all frontend source files", () => {
+    const files = walk(SRC);
+    const filesUsingUseEffect: string[] = [];
+
+    for (const file of files) {
+      const content = fs.readFileSync(file, "utf8");
+      if (/\buseEffect\b/.test(content)) {
+        filesUsingUseEffect.push(relative(file));
+      }
+    }
+
+    expect(filesUsingUseEffect).toEqual([]);
+  });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -52,7 +52,7 @@ export function MufgRulesScreen() {
   const [selectedTargetAccountId, setSelectedTargetAccountId] = useState<string>("");
   const [creating, setCreating] = useState(false);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       const [r, c, a] = await Promise.all([
@@ -72,11 +72,17 @@ export function MufgRulesScreen() {
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadData();
   }, []);
+
+  const subscribeInitLoad = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      void loadData();
+      return () => {};
+    },
+    [loadData],
+  );
+  useSyncExternalStore(subscribeInitLoad, () => null, () => null);
 
   const mufgSourceAccounts = useMemo(
     () => accounts.filter((account) => account.providerCode === 101),
@@ -94,18 +100,14 @@ export function MufgRulesScreen() {
     [accounts, selectedSourceAccount],
   );
 
-  useEffect(() => {
-    if (!selectedSourceAccountId && mufgSourceAccounts.length > 0) {
-      setSelectedSourceAccountId(mufgSourceAccounts[0].id);
-      return;
-    }
-    if (
-      selectedTargetAccountId &&
-      !transferTargetAccounts.some((account) => account.id === selectedTargetAccountId)
-    ) {
-      setSelectedTargetAccountId(transferTargetAccounts[0]?.id ?? "");
-    }
-  }, [mufgSourceAccounts, selectedSourceAccountId, selectedTargetAccountId, transferTargetAccounts]);
+  if (!selectedSourceAccountId && mufgSourceAccounts.length > 0) {
+    setSelectedSourceAccountId(mufgSourceAccounts[0].id);
+  } else if (
+    selectedTargetAccountId &&
+    !transferTargetAccounts.some((account) => account.id === selectedTargetAccountId)
+  ) {
+    setSelectedTargetAccountId(transferTargetAccounts[0]?.id ?? "");
+  }
 
   const handleToggleRule = async (rule: BankImportRule) => {
     try {

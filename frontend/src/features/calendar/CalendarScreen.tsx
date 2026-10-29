@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, FormEvent, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { startOfMonth } from "date-fns";
 import { Trash2, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -200,7 +200,8 @@ export function CalendarScreen() {
     error: dayQueryError,
   } = useCalendarDay(selectedDate, monthFilters);
 
-  useEffect(() => {
+  const subscribeMountAndMedia = useCallback((onStoreChange: () => void) => {
+    void onStoreChange;
     const saved = navigationState.getFilters<{
       month?: string;
       selectedDate?: string;
@@ -226,21 +227,8 @@ export function CalendarScreen() {
     if (typeof window !== "undefined" && !localStorage.getItem(HINT_KEY)) {
       setShowHint(true);
     }
-  }, []);
 
-  useEffect(() => {
-    navigationState.setFilters(STATE_PATH, {
-      month: toMonthKey(currentMonth),
-      selectedDate,
-      viewMode,
-      accountId,
-      type,
-      categoryId,
-    });
-  }, [accountId, categoryId, currentMonth, selectedDate, type, viewMode]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined") return () => {};
     const mql = window.matchMedia(DESKTOP_MEDIA_QUERY);
     const onChange = (event: MediaQueryListEvent) => {
       if (event.matches) {
@@ -253,6 +241,24 @@ export function CalendarScreen() {
     mql.addEventListener("change", onChange);
     return () => mql.removeEventListener("change", onChange);
   }, []);
+  useSyncExternalStore(subscribeMountAndMedia, () => null, () => null);
+
+  const subscribeFilterPersistence = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      navigationState.setFilters(STATE_PATH, {
+        month: toMonthKey(currentMonth),
+        selectedDate,
+        viewMode,
+        accountId,
+        type,
+        categoryId,
+      });
+      return () => {};
+    },
+    [accountId, categoryId, currentMonth, selectedDate, type, viewMode],
+  );
+  useSyncExternalStore(subscribeFilterPersistence, () => null, () => null);
 
   const addWithDate = (dateKey: string) => {
     setError(null);
@@ -281,39 +287,44 @@ export function CalendarScreen() {
     if (typeof window !== "undefined") localStorage.setItem(HINT_KEY, "1");
   };
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (showCreateDialog || Boolean(editing) || Boolean(pendingDeleteTxn) || reviewOpen || dayPanelOpen)
-        return;
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")
-      )
-        return;
-      if (event.key === "ArrowLeft") {
-        const next = shiftDate(selectedDate, -1);
-        setSelectedDate(next);
-        setCurrentMonth(startOfMonth(parseDateKey(next)));
-      } else if (event.key === "ArrowRight") {
-        const next = shiftDate(selectedDate, 1);
-        setSelectedDate(next);
-        setCurrentMonth(startOfMonth(parseDateKey(next)));
-      } else if (event.key.toLowerCase() === "j") {
-        const next = shiftDate(selectedDate, 7);
-        setSelectedDate(next);
-        setCurrentMonth(startOfMonth(parseDateKey(next)));
-      } else if (event.key.toLowerCase() === "k") {
-        const next = shiftDate(selectedDate, -7);
-        setSelectedDate(next);
-        setCurrentMonth(startOfMonth(parseDateKey(next)));
-      } else if (event.key.toLowerCase() === "n") {
-        addWithDate(selectedDate);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dayPanelOpen, editing, pendingDeleteTxn, reviewOpen, selectedDate, showCreateDialog]);
+  const subscribeKeyboardShortcuts = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (showCreateDialog || Boolean(editing) || Boolean(pendingDeleteTxn) || reviewOpen || dayPanelOpen)
+          return;
+        const target = event.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")
+        )
+          return;
+        if (event.key === "ArrowLeft") {
+          const next = shiftDate(selectedDate, -1);
+          setSelectedDate(next);
+          setCurrentMonth(startOfMonth(parseDateKey(next)));
+        } else if (event.key === "ArrowRight") {
+          const next = shiftDate(selectedDate, 1);
+          setSelectedDate(next);
+          setCurrentMonth(startOfMonth(parseDateKey(next)));
+        } else if (event.key.toLowerCase() === "j") {
+          const next = shiftDate(selectedDate, 7);
+          setSelectedDate(next);
+          setCurrentMonth(startOfMonth(parseDateKey(next)));
+        } else if (event.key.toLowerCase() === "k") {
+          const next = shiftDate(selectedDate, -7);
+          setSelectedDate(next);
+          setCurrentMonth(startOfMonth(parseDateKey(next)));
+        } else if (event.key.toLowerCase() === "n") {
+          addWithDate(selectedDate);
+        }
+      };
+      window.addEventListener("keydown", onKeyDown);
+      return () => window.removeEventListener("keydown", onKeyDown);
+    },
+    [dayPanelOpen, editing, pendingDeleteTxn, reviewOpen, selectedDate, showCreateDialog],
+  );
+  useSyncExternalStore(subscribeKeyboardShortcuts, () => null, () => null);
 
   const selectedDateObj = useMemo(() => parseDateKey(selectedDate), [selectedDate]);
   const gridDates = useMemo(() => monthGrid(currentMonth), [currentMonth]);
@@ -392,11 +403,9 @@ export function CalendarScreen() {
     return currencies.size === 1 ? currencies.values().next().value : undefined;
   }, [accountId, accounts]);
 
-  useEffect(() => {
-    if (!categoryId) return;
-    const exists = categoryOptions.some((category) => category.id === categoryId);
-    if (!exists) setCategoryId("");
-  }, [categoryId, categoryOptions]);
+  if (categoryId && !categoryOptions.some((category) => category.id === categoryId)) {
+    setCategoryId("");
+  }
 
   const accountCurrency = useCallback(
     (id?: string) => accounts.find((account) => account.id === id)?.currency || "",
