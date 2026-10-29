@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getAccountDeletionOperation } from "../api";
 import { Dialog } from "@headlessui/react";
@@ -82,8 +82,9 @@ export function AccountDeletionModal({
   const [isConflictError, setIsConflictError] = useState(false);
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Clean up polling interval on unmount
-  useEffect(() => {
+  // Clean up polling interval on unmount via React 19 ref callback
+  const attachLifecycleRef = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -95,7 +96,9 @@ export function AccountDeletionModal({
   }, []);
 
   // Update default policy once preview is loaded
-  useEffect(() => {
+  const [prevPreview, setPrevPreview] = useState(preview);
+  if (preview !== prevPreview) {
+    setPrevPreview(preview);
     if (preview) {
       if (preview.transfersCount > 0 && preview.eligiblePolicies.includes("PRESERVE_COUNTERPART")) {
         setSelectedPolicy("PRESERVE_COUNTERPART");
@@ -105,7 +108,7 @@ export function AccountDeletionModal({
         setSelectedPolicy("NONE");
       }
     }
-  }, [preview]);
+  }
 
   // Step 3: Pre-deletion backup export handler
   const handleDownloadBackup = async () => {
@@ -265,6 +268,7 @@ export function AccountDeletionModal({
   return (
     <Dialog open onClose={() => { if (!isSubmitting && !requestUncertain) onClose(); }} className="relative z-50">
       <div
+        ref={attachLifecycleRef}
         className="fixed inset-0 bg-[color-mix(in_oklab,var(--color-neutral-900)_50%,transparent)] transition-opacity"
         aria-hidden="true"
       />

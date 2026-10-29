@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -15,12 +16,14 @@ import {
 import { Surface } from "../../components/ui/surface";
 import { Button } from "../../components/ui/button";
 import { usePageHeader } from "../../hooks/use-page-header";
+import { useSafeQueryClient } from "../../lib/query-client";
 import { listMufgRules, createMufgRule, updateMufgRule, deleteMufgRule } from "./api";
 import type { BankImportRule } from "./model";
 import { listCategories, type Category } from "../categories";
 import { listAccounts, type Account } from "../accounts";
 
 export function MufgRulesScreen() {
+  const queryClient = useSafeQueryClient();
   const [rules, setRules] = useState<BankImportRule[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -74,9 +77,17 @@ export function MufgRulesScreen() {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  useQuery(
+    {
+      queryKey: ["banks-mufg", "rules-init"],
+      queryFn: async () => {
+        await loadData();
+        return null;
+      },
+      staleTime: 0,
+    },
+    queryClient,
+  );
 
   const mufgSourceAccounts = useMemo(
     () => accounts.filter((account) => account.providerCode === 101),
@@ -94,18 +105,14 @@ export function MufgRulesScreen() {
     [accounts, selectedSourceAccount],
   );
 
-  useEffect(() => {
-    if (!selectedSourceAccountId && mufgSourceAccounts.length > 0) {
-      setSelectedSourceAccountId(mufgSourceAccounts[0].id);
-      return;
-    }
-    if (
-      selectedTargetAccountId &&
-      !transferTargetAccounts.some((account) => account.id === selectedTargetAccountId)
-    ) {
-      setSelectedTargetAccountId(transferTargetAccounts[0]?.id ?? "");
-    }
-  }, [mufgSourceAccounts, selectedSourceAccountId, selectedTargetAccountId, transferTargetAccounts]);
+  if (!selectedSourceAccountId && mufgSourceAccounts.length > 0) {
+    setSelectedSourceAccountId(mufgSourceAccounts[0].id);
+  } else if (
+    selectedTargetAccountId &&
+    !transferTargetAccounts.some((account) => account.id === selectedTargetAccountId)
+  ) {
+    setSelectedTargetAccountId(transferTargetAccounts[0]?.id ?? "");
+  }
 
   const handleToggleRule = async (rule: BankImportRule) => {
     try {

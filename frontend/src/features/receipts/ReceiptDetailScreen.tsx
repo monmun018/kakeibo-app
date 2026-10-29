@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -67,46 +67,51 @@ export function ReceiptDetailScreen() {
   };
 
   // Intercept browser back/forward (popstate) and any link clicks while form is dirty
-  useEffect(() => {
-    const handlePopState = async () => {
-      if (formRef.current?.isDirty()) {
-        window.history.pushState(null, "", window.location.href);
+  const subscribeNavigationGuard = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      const handlePopState = async () => {
+        if (formRef.current?.isDirty()) {
+          window.history.pushState(null, "", window.location.href);
+          const canLeave = await formRef.current.safeLeave();
+          if (canLeave) {
+            router.push("/tools/receipt-ocr");
+          }
+        }
+      };
+
+      const handleDocumentClick = async (e: MouseEvent) => {
+        if (!formRef.current?.isDirty()) return;
+
+        const target = e.target as HTMLElement | null;
+        const anchor = target?.closest("a");
+        if (!anchor) return;
+
+        const href = anchor.getAttribute("href");
+        if (!href || href.startsWith("#") || anchor.target === "_blank" || anchor.hasAttribute("download")) {
+          return;
+        }
+
+        e.preventDefault();
+        e.stopPropagation();
+
         const canLeave = await formRef.current.safeLeave();
         if (canLeave) {
-          router.push("/tools/receipt-ocr");
+          router.push(href);
         }
-      }
-    };
+      };
 
-    const handleDocumentClick = async (e: MouseEvent) => {
-      if (!formRef.current?.isDirty()) return;
+      window.addEventListener("popstate", handlePopState);
+      document.addEventListener("click", handleDocumentClick, true);
 
-      const target = e.target as HTMLElement | null;
-      const anchor = target?.closest("a");
-      if (!anchor) return;
-
-      const href = anchor.getAttribute("href");
-      if (!href || href.startsWith("#") || anchor.target === "_blank" || anchor.hasAttribute("download")) {
-        return;
-      }
-
-      e.preventDefault();
-      e.stopPropagation();
-
-      const canLeave = await formRef.current.safeLeave();
-      if (canLeave) {
-        router.push(href);
-      }
-    };
-
-    window.addEventListener("popstate", handlePopState);
-    document.addEventListener("click", handleDocumentClick, true);
-
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-      document.removeEventListener("click", handleDocumentClick, true);
-    };
-  }, [router]);
+      return () => {
+        window.removeEventListener("popstate", handlePopState);
+        document.removeEventListener("click", handleDocumentClick, true);
+      };
+    },
+    [router],
+  );
+  useSyncExternalStore(subscribeNavigationGuard, () => null, () => null);
 
   const loadReferences = useCallback(async () => {
     const [accountItems, categoryItems] = await Promise.all([listAccounts(), listCategories()]);
@@ -134,46 +139,56 @@ export function ReceiptDetailScreen() {
     }
   }, [loadDraft, receiptId]);
 
-  useEffect(() => {
-    if (!receiptId) return;
-    let active = true;
-    setLoading(true);
-    setError("");
-    Promise.all([loadReferences(), loadReceipt()])
-      .catch((err) => {
-        if (!active) return;
-        setError(extractErrorMessage(err, t) || t("receiptOcr.detail.errors.loadReceipt"));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [loadReceipt, loadReferences, receiptId, t]);
+  const subscribeLoadDetail = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      if (!receiptId) return () => {};
+      let active = true;
+      setLoading(true);
+      setError("");
+      Promise.all([loadReferences(), loadReceipt()])
+        .catch((err) => {
+          if (!active) return;
+          setError(extractErrorMessage(err, t) || t("receiptOcr.detail.errors.loadReceipt"));
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    },
+    [loadReceipt, loadReferences, receiptId, t],
+  );
+  useSyncExternalStore(subscribeLoadDetail, () => null, () => null);
 
   const realtime = useReceiptRealtime();
   const fallbackStream = useReceiptEventStream({ enabled: !realtime });
   const streamSource = realtime || fallbackStream;
 
-  useEffect(() => {
-    if (!receiptId) return;
-    const unsubscribe = streamSource.subscribe((event) => {
-      if (event.type === "stream.reset" || event.receiptId === receiptId) {
-        if (
-          event.type === "receipt.review-ready" ||
-          event.type === "receipt.posted" ||
-          event.type === "receipt.failed" ||
-          event.type === "receipt.cancelled" ||
-          event.type === "draft.updated" ||
-          event.type === "stream.reset"
-        ) {
-          void loadReceipt();
+  const subscribeStreamDetailEvents = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      if (!receiptId) return () => {};
+      const unsubscribe = streamSource.subscribe((event) => {
+        if (event.type === "stream.reset" || event.receiptId === receiptId) {
+          if (
+            event.type === "receipt.review-ready" ||
+            event.type === "receipt.posted" ||
+            event.type === "receipt.failed" ||
+            event.type === "receipt.cancelled" ||
+            event.type === "draft.updated" ||
+            event.type === "stream.reset"
+          ) {
+            void loadReceipt();
+          }
         }
-      }
-    });
-    return unsubscribe;
-  }, [streamSource, receiptId, loadReceipt]);
+      });
+      return unsubscribe;
+    },
+    [streamSource, receiptId, loadReceipt],
+  );
+  useSyncExternalStore(subscribeStreamDetailEvents, () => null, () => null);
 
   const reviewDraft: ReceiptDraft | null = useMemo(() => {
     if (!draft) return null;

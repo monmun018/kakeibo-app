@@ -1,12 +1,14 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
+import { useQuery } from "@tanstack/react-query";
 import { Check, Copy, Mail, RotateCw, Settings, ShieldCheck } from "lucide-react";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { copyTextToClipboard } from "../../lib/clipboard";
+import { useSafeQueryClient } from "../../lib/query-client";
 import { Badge } from "../../components/ui/badge";
 import { ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
@@ -30,6 +32,7 @@ export function MailImportOnboarding({
 } = {}) {
   const { t } = useI18n();
   const notification = useNotification();
+  const queryClient = useSafeQueryClient();
   const [connection, setConnection] = useState<MailImportConnection | null>(null);
   const [range, setRange] = useState<MailImportRange>("2w");
   const [runId, setRunId] = useState<string | null>(null);
@@ -55,9 +58,17 @@ export function MailImportOnboarding({
     }
   }, [t]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useQuery(
+    {
+      queryKey: ["mail-import", "onboarding-connection"],
+      queryFn: async () => {
+        await load();
+        return null;
+      },
+      staleTime: 0,
+    },
+    queryClient,
+  );
 
   const handleCopy = async () => {
     if (!connection) return;

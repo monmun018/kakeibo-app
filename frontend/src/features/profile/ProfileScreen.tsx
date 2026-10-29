@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronRight, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -48,6 +48,7 @@ export function ProfileScreen() {
   const profileForm = useForm<ProfileFormValues>({
     resolver: zodResolver(profileFormSchema),
     defaultValues: { name: "" },
+    values: profile?.name !== undefined ? { name: profile.name || "" } : undefined,
   });
   const passwordSchema = useMemo(
     () =>
@@ -61,13 +62,6 @@ export function ProfileScreen() {
     resolver: zodResolver(passwordSchema),
     defaultValues: { currentPassword: "", newPassword: "" },
   });
-
-  // Synchronize local name input with fetched profile data
-  useEffect(() => {
-    if (profile?.name !== undefined) {
-      profileForm.reset({ name: profile.name || "" });
-    }
-  }, [profile?.name, profileForm]);
 
   usePageHeader(
     {

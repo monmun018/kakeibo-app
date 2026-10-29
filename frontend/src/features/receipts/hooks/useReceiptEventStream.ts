@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useCallback, useState } from "react";
+import { useRef, useCallback, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReceiptStreamEvent } from "../model";
 import { parseReceiptStreamEvent } from "../model";
@@ -38,9 +38,7 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
   const lastEventIdRef = useRef<string | null>(null);
 
   const onNotifyRef = useRef(onNotify);
-  useEffect(() => {
-    onNotifyRef.current = onNotify;
-  }, [onNotify]);
+  onNotifyRef.current = onNotify;
 
   const subscribe = useCallback((listener: ReceiptEventListener) => {
     listenersRef.current.add(listener);
@@ -195,99 +193,104 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
     setReconnectTrigger((prev) => prev + 1);
   }, []);
 
-  useEffect(() => {
-    if (!enabled || typeof window === "undefined" || typeof EventSource === "undefined") {
-      return;
-    }
-
-    const streamUrl = lastEventIdRef.current
-      ? `/api/bff/receipt-events?lastEventId=${encodeURIComponent(lastEventIdRef.current)}`
-      : "/api/bff/receipt-events";
-    const es = new EventSource(streamUrl);
-    eventSourceRef.current = es;
-
-    const onMessage = (event: MessageEvent) => {
-      if (event.lastEventId) {
-        lastEventIdRef.current = event.lastEventId;
+  const subscribeEventStream = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      if (!enabled || typeof window === "undefined" || typeof EventSource === "undefined") {
+        return () => {};
       }
-      try {
-        const parsed = parseReceiptStreamEvent(event.data);
-        if (parsed.eventId) {
-          lastEventIdRef.current = parsed.eventId;
+
+      const streamUrl = lastEventIdRef.current
+        ? `/api/bff/receipt-events?lastEventId=${encodeURIComponent(lastEventIdRef.current)}`
+        : "/api/bff/receipt-events";
+      const es = new EventSource(streamUrl);
+      eventSourceRef.current = es;
+
+      const onMessage = (event: MessageEvent) => {
+        if (event.lastEventId) {
+          lastEventIdRef.current = event.lastEventId;
         }
-        handleIncomingEvent(parsed);
-      } catch {
-        // Heartbeat comment or non-JSON stream ping
-      }
-    };
-
-    es.onopen = () => {
-      setIsConnected(true);
-      setIsExhausted(false);
-      retryCountRef.current = 0;
-    };
-
-    es.onerror = () => {
-      setIsConnected(false);
-      es.close();
-      eventSourceRef.current = null;
-      if (retryCountRef.current < 5) {
-        const delay = Math.min(1000 * Math.pow(2, retryCountRef.current), 30000);
-        retryCountRef.current += 1;
-        reconnectTimeoutRef.current = setTimeout(() => {
-          setReconnectTrigger((prev) => prev + 1);
-        }, delay);
-      } else {
-        setIsExhausted(true);
-      }
-    };
-
-    es.onmessage = onMessage;
-    es.addEventListener("receipt.review-ready", onMessage);
-    es.addEventListener("receipt.posted", onMessage);
-    es.addEventListener("receipt.failed", onMessage);
-    es.addEventListener("receipt.cancelled", onMessage);
-    es.addEventListener("draft.updated", onMessage);
-    es.addEventListener("stream.reset", () => {
-      lastEventIdRef.current = null;
-      handleIncomingEvent({
-        eventId: "reset-" + Date.now(),
-        receiptId: null,
-        aggregateVersion: 0,
-        type: "stream.reset",
-        occurredAt: new Date().toISOString(),
-        payload: {},
-      });
-    });
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        // Reconcile query cache to pick up any events that occurred while backgrounded
-        queryClient?.invalidateQueries({ queryKey: ["receipts"] });
-        if (!eventSourceRef.current && enabled) {
-          retryCountRef.current = 0;
-          setIsExhausted(false);
-          if (reconnectTimeoutRef.current) {
-            clearTimeout(reconnectTimeoutRef.current);
-            reconnectTimeoutRef.current = null;
+        try {
+          const parsed = parseReceiptStreamEvent(event.data);
+          if (parsed.eventId) {
+            lastEventIdRef.current = parsed.eventId;
           }
-          setReconnectTrigger((prev) => prev + 1);
+          handleIncomingEvent(parsed);
+        } catch {
+          // Heartbeat comment or non-JSON stream ping
         }
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+      };
 
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-        reconnectTimeoutRef.current = null;
-      }
-      es.close();
-      eventSourceRef.current = null;
-      setIsConnected(false);
-    };
-  }, [enabled, handleIncomingEvent, queryClient, reconnectTrigger]);
+      es.onopen = () => {
+        setIsConnected(true);
+        setIsExhausted(false);
+        retryCountRef.current = 0;
+      };
+
+      es.onerror = () => {
+        setIsConnected(false);
+        es.close();
+        eventSourceRef.current = null;
+        if (retryCountRef.current < 5) {
+          const delay = Math.min(1000 * Math.pow(2, retryCountRef.current), 30000);
+          retryCountRef.current += 1;
+          reconnectTimeoutRef.current = setTimeout(() => {
+            setReconnectTrigger((prev) => prev + 1);
+          }, delay);
+        } else {
+          setIsExhausted(true);
+        }
+      };
+
+      es.onmessage = onMessage;
+      es.addEventListener("receipt.review-ready", onMessage);
+      es.addEventListener("receipt.posted", onMessage);
+      es.addEventListener("receipt.failed", onMessage);
+      es.addEventListener("receipt.cancelled", onMessage);
+      es.addEventListener("draft.updated", onMessage);
+      es.addEventListener("stream.reset", () => {
+        lastEventIdRef.current = null;
+        handleIncomingEvent({
+          eventId: "reset-" + Date.now(),
+          receiptId: null,
+          aggregateVersion: 0,
+          type: "stream.reset",
+          occurredAt: new Date().toISOString(),
+          payload: {},
+        });
+      });
+
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === "visible") {
+          // Reconcile query cache to pick up any events that occurred while backgrounded
+          queryClient?.invalidateQueries({ queryKey: ["receipts"] });
+          if (!eventSourceRef.current && enabled) {
+            retryCountRef.current = 0;
+            setIsExhausted(false);
+            if (reconnectTimeoutRef.current) {
+              clearTimeout(reconnectTimeoutRef.current);
+              reconnectTimeoutRef.current = null;
+            }
+            setReconnectTrigger((prev) => prev + 1);
+          }
+        }
+      };
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+
+      return () => {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+        if (reconnectTimeoutRef.current) {
+          clearTimeout(reconnectTimeoutRef.current);
+          reconnectTimeoutRef.current = null;
+        }
+        es.close();
+        eventSourceRef.current = null;
+        setIsConnected(false);
+      };
+    },
+    [enabled, handleIncomingEvent, queryClient, reconnectTrigger],
+  );
+  useSyncExternalStore(subscribeEventStream, () => null, () => null);
 
   return { handleIncomingEvent, isConnected, isExhausted, reconnect, subscribe };
 }

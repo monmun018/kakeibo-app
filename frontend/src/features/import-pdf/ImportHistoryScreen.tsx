@@ -1,8 +1,9 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { FileStack, ShieldAlert, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
@@ -13,6 +14,7 @@ import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-
 import { PageHeader } from "../../components/ui/page-header";
 import { Surface } from "../../components/ui/surface";
 import { extractErrorMessage } from "../../lib/api-error";
+import { useSafeQueryClient } from "../../lib/query-client";
 import { importPdfBreadcrumb } from "../../lib/route-context";
 import { listImportHistory } from "./api";
 import type { ImportHistoryItem } from "./model";
@@ -30,6 +32,7 @@ function formatDateTime(value: string) {
 
 export function ImportHistoryScreen() {
   const { t } = useI18n();
+  const queryClient = useSafeQueryClient();
   const [items, setItems] = useState<ImportHistoryItem[]>([]);
   const [page, setPage] = useState(0);
   const [size] = useState(20);
@@ -51,9 +54,17 @@ export function ImportHistoryScreen() {
     }
   }, [page, size, t]);
 
-  useEffect(() => {
-    void loadHistory();
-  }, [loadHistory]);
+  useQuery(
+    {
+      queryKey: ["import-pdf", "history", page, size],
+      queryFn: async () => {
+        await loadHistory();
+        return null;
+      },
+      staleTime: 0,
+    },
+    queryClient,
+  );
 
   const maxPage = Math.max(0, Math.ceil(total / size) - 1);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useImperativeHandle, forwardRef, useCallback } from "react";
+import React, { useState, useRef, useImperativeHandle, forwardRef, useCallback, useSyncExternalStore } from "react";
 import type { ReceiptDraft, ReceiptSnapshot, ReceiptDraftItem } from "../model";
 import { useReceiptAutosave, AutosaveStatus } from "../hooks/useReceiptAutosave";
 import { useOptionalI18n } from "../../../components/i18n-provider";
@@ -71,11 +71,9 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
     // Suggested recent account only if it matches currency
     const recentAccount = accounts.find((a) => a.isRecent && (!currency || a.currency === currency));
 
-    useEffect(() => {
-      if (!accountId && recentAccount) {
-        setAccountId(recentAccount.id);
-      }
-    }, [accountId, recentAccount]);
+    if (!accountId && recentAccount) {
+      setAccountId(recentAccount.id);
+    }
 
     const handleAutosaveAck = useCallback((newVersion: number, ackRevision: number) => {
       baseVersionRef.current = newVersion;
@@ -93,46 +91,57 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
     });
 
     // Synchronize base snapshot and version safely when draft prop changes from server (H01)
-    useEffect(() => {
-      if (draft.version <= baseVersionRef.current) {
-        return;
-      }
+    const subscribeDraftSync = useCallback(
+      (onStoreChange: () => void) => {
+        void onStoreChange;
+        if (draft.version <= baseVersionRef.current) {
+          return () => {};
+        }
 
-      const isCurrentlyDirty =
-        isDirtyRef.current || status === "DIRTY" || status === "SAVING" || hasInvalidInputRef.current;
+        const isCurrentlyDirty =
+          isDirtyRef.current || status === "DIRTY" || status === "SAVING" || hasInvalidInputRef.current;
 
-      if (!isCurrentlyDirty) {
-        // Clean form: synchronously update both fields and base version to maintain snapshot alignment
-        setMerchantName(draft.merchantName || "");
-        setTransactionDate(draft.transactionDate || "");
-        setCurrency(draft.currency || "");
-        setTotalAmount(draft.totalAmount || "");
-        setAccountId(draft.accountId || "");
-        setCategoryId(draft.categoryId || "");
-        setNote(draft.note || "");
-        setItems(draft.items || []);
-        baseVersionRef.current = draft.version;
-        resetVersion(draft.version);
-        localRevisionRef.current = 0;
-        hasInvalidInputRef.current = false;
-        setRemoteConflictDraft(null);
-      } else {
-        // Dirty form: retain local edits and prompt user for reconciliation instead of overriding or silently bumping version
-        setRemoteConflictDraft(draft);
-      }
-    }, [draft, status, resetVersion]);
+        if (!isCurrentlyDirty) {
+          // Clean form: synchronously update both fields and base version to maintain snapshot alignment
+          setMerchantName(draft.merchantName || "");
+          setTransactionDate(draft.transactionDate || "");
+          setCurrency(draft.currency || "");
+          setTotalAmount(draft.totalAmount || "");
+          setAccountId(draft.accountId || "");
+          setCategoryId(draft.categoryId || "");
+          setNote(draft.note || "");
+          setItems(draft.items || []);
+          baseVersionRef.current = draft.version;
+          resetVersion(draft.version);
+          localRevisionRef.current = 0;
+          hasInvalidInputRef.current = false;
+          setRemoteConflictDraft(null);
+        } else {
+          // Dirty form: retain local edits and prompt user for reconciliation instead of overriding or silently bumping version
+          setRemoteConflictDraft(draft);
+        }
+        return () => {};
+      },
+      [draft, status, resetVersion],
+    );
+    useSyncExternalStore(subscribeDraftSync, () => null, () => null);
 
     // Protect against accidental window closing/reload when unsaved edits exist (H02)
-    useEffect(() => {
-      const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-        if (isDirtyRef.current || status === "DIRTY" || status === "SAVING" || hasInvalidInputRef.current) {
-          e.preventDefault();
-          e.returnValue = "";
-        }
-      };
-      window.addEventListener("beforeunload", handleBeforeUnload);
-      return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-    }, [status]);
+    const subscribeBeforeUnload = useCallback(
+      (onStoreChange: () => void) => {
+        void onStoreChange;
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+          if (isDirtyRef.current || status === "DIRTY" || status === "SAVING" || hasInvalidInputRef.current) {
+            e.preventDefault();
+            e.returnValue = "";
+          }
+        };
+        window.addEventListener("beforeunload", handleBeforeUnload);
+        return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+      },
+      [status],
+    );
+    useSyncExternalStore(subscribeBeforeUnload, () => null, () => null);
 
     const handleAcceptRemote = () => {
       if (!remoteConflictDraft) return;

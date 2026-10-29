@@ -1,9 +1,10 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { FileStack } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
@@ -13,34 +14,42 @@ import { ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { PageHeader } from "../../components/ui/page-header";
 import { Surface } from "../../components/ui/surface";
 import { extractErrorMessage } from "../../lib/api-error";
+import { useSafeQueryClient } from "../../lib/query-client";
 import { importPdfBreadcrumb } from "../../lib/route-context";
 import { getImportHistoryDetail } from "./api";
 import type { ImportHistoryDetailResponse } from "./model";
 
 export function ImportHistoryDetailScreen() {
   const { t } = useI18n();
+  const queryClient = useSafeQueryClient();
   const params = useParams<{ fileId: string }>();
   const fileId = typeof params?.fileId === "string" ? params.fileId : "";
   const [detail, setDetail] = useState<ImportHistoryDetailResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!fileId) return;
-    const load = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const response = await getImportHistoryDetail(fileId);
-        setDetail(response);
-      } catch (err: unknown) {
-        setError(extractErrorMessage(err, t) || "Failed to load history detail.");
-      } finally {
-        setLoading(false);
-      }
-    };
-    void load();
-  }, [fileId, t]);
+  useQuery(
+    {
+      queryKey: ["import-pdf", "history-detail", fileId],
+      queryFn: async () => {
+        setLoading(true);
+        setError(null);
+        try {
+          const response = await getImportHistoryDetail(fileId);
+          setDetail(response);
+          return response;
+        } catch (err: unknown) {
+          setError(extractErrorMessage(err, t) || "Failed to load history detail.");
+          return null;
+        } finally {
+          setLoading(false);
+        }
+      },
+      enabled: Boolean(fileId),
+      staleTime: 0,
+    },
+    queryClient,
+  );
 
   return (
     <ProtectedShell

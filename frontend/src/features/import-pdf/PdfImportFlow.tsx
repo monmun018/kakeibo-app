@@ -1,8 +1,9 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, FileUp } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
@@ -14,6 +15,7 @@ import { Surface } from "../../components/ui/surface";
 import { extractErrorMessage } from "../../lib/api-error";
 import { MoneyText } from "../../components/ui/money-text";
 import { formatNumberAmount } from "../../lib/money-format";
+import { useSafeQueryClient } from "../../lib/query-client";
 import { importPdfBreadcrumb } from "../../lib/route-context";
 import { type Account, listAccounts } from "../accounts";
 import { type Category, listCategories } from "../categories";
@@ -41,6 +43,7 @@ function itemLabel(item: ImportItem) {
 export function PdfImportFlow() {
   const { t } = useI18n();
   const notification = useNotification();
+  const queryClient = useSafeQueryClient();
   const [step, setStep] = useState<Step>("upload");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -58,27 +61,27 @@ export function PdfImportFlow() {
   const [committing, setCommitting] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([listAccounts(), listCategories()])
-      .then(([nextAccounts, nextCategories]) => {
-        if (!active) return;
-        setAccounts(nextAccounts);
-        setCategories(nextCategories);
-        setAccountId((current) => current || nextAccounts[0]?.id || "");
-      })
-      .catch((reason) => {
-        if (active) {
+  useQuery(
+    {
+      queryKey: ["import-pdf", "references"],
+      queryFn: async () => {
+        try {
+          const [nextAccounts, nextCategories] = await Promise.all([listAccounts(), listCategories()]);
+          setAccounts(nextAccounts);
+          setCategories(nextCategories);
+          setAccountId((current) => current || nextAccounts[0]?.id || "");
+          return { accounts: nextAccounts, categories: nextCategories };
+        } catch (reason) {
           setError(extractErrorMessage(reason, t) || "Could not load import options.");
+          return null;
+        } finally {
+          setLoadingReferences(false);
         }
-      })
-      .finally(() => {
-        if (active) setLoadingReferences(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [t]);
+      },
+      staleTime: 0,
+    },
+    queryClient,
+  );
 
   const invalidatePreview = () => {
     setPreview(null);

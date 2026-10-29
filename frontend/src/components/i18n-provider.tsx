@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore } from "react";
 import { Locale, defaultLocale, translations } from "../i18n/translations";
 
 type I18nContextValue = {
@@ -28,30 +28,40 @@ export function translate(lang: Locale, key: string, params?: Record<string, str
   );
 }
 
+function resolveBrowserLocale(): Locale {
+  if (typeof window === "undefined") return defaultLocale;
+  const saved = localStorage.getItem(STORAGE_KEY) as Locale | null;
+  if (saved && translations[saved]) {
+    return saved;
+  }
+  const browser = typeof navigator !== "undefined" ? navigator.language.slice(0, 2) : "en";
+  const match = (["en", "ja", "vi"] as Locale[]).find((l) => browser.startsWith(l));
+  return match || defaultLocale;
+}
+
+const getServerLocale = (): Locale => defaultLocale;
+
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Locale>(defaultLocale);
+  const [overrideLang, setOverrideLang] = useState<Locale | null>(null);
 
-  useEffect(() => {
-    const saved = typeof window !== "undefined" ? (localStorage.getItem(STORAGE_KEY) as Locale | null) : null;
-    if (saved && translations[saved]) {
-      setLangState(saved);
-      document.documentElement.lang = saved;
-      return;
+  const subscribeLocale = useCallback(() => {
+    const initial = resolveBrowserLocale();
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = overrideLang ?? initial;
     }
-    const browser = typeof navigator !== "undefined" ? navigator.language.slice(0, 2) : "en";
-    const match = (["en", "ja", "vi"] as Locale[]).find((l) => browser.startsWith(l));
-    const initial = match || defaultLocale;
-    setLangState(initial);
-    document.documentElement.lang = initial;
-  }, []);
+    return () => {};
+  }, [overrideLang]);
 
-  const setLang = (next: Locale) => {
-    setLangState(next);
+  const browserLang = useSyncExternalStore(subscribeLocale, resolveBrowserLocale, getServerLocale);
+  const lang = overrideLang ?? browserLang;
+
+  const setLang = useCallback((next: Locale) => {
+    setOverrideLang(next);
     if (typeof window !== "undefined") {
       localStorage.setItem(STORAGE_KEY, next);
       document.documentElement.lang = next;
     }
-  };
+  }, []);
 
   const t = useCallback(
     (key: string, params?: Record<string, string | number>) => {

@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import {
   isNavItemActive,
   mobileAddItems,
@@ -139,16 +139,23 @@ function BottomSheet({
 export function MobileBottomNavigation({ pathname }: { pathname: string }) {
   const { t } = useI18n();
   const { unreadCount, toggleOpen } = useNotificationCenter();
-  const [openSheet, setOpenSheet] = useState<OpenSheet>(null);
+  const [sheetState, setSheetState] = useState<{ sheet: OpenSheet; pathname: string }>({
+    sheet: null,
+    pathname,
+  });
+  const openSheet: OpenSheet = sheetState.pathname === pathname ? sheetState.sheet : null;
+  const setOpenSheet = (next: OpenSheet | ((prev: OpenSheet) => OpenSheet)) => {
+    setSheetState((prev) => {
+      const currentSheet = prev.pathname === pathname ? prev.sheet : null;
+      const resolved = typeof next === "function" ? next(currentSheet) : next;
+      return { sheet: resolved, pathname };
+    });
+  };
   const homeItem = primaryMobileNavItems.find((item) => item.id === "dashboard");
   const transactionsItem = primaryMobileNavItems.find((item) => item.id === "transactions");
   const calendarItem = primaryMobileNavItems.find((item) => item.id === "calendar");
   const moreActive =
     moreMobileNavItems.some((item) => isNavItemActive(pathname, item)) || pathname.startsWith("/tools/");
-
-  useEffect(() => {
-    setOpenSheet(null);
-  }, [pathname]);
 
   const renderRouteItem = (item: NavItem | undefined, label: string) => {
     if (!item) return null;

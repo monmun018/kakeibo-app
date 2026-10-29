@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useI18n } from "../../../components/i18n-provider";
 import { useAccounts, type AccountOption } from "../../accounts";
 import { useCategories, type CategoryOption } from "../../categories";
@@ -67,7 +67,34 @@ export function TransactionsFilter({
   const { data: accounts = EMPTY_ACCOUNTS } = useAccounts();
   const { data: categories = EMPTY_CATEGORIES } = useCategories();
 
-  useEffect(() => {
+  const [prevSyncProps, setPrevSyncProps] = useState({
+    initialChoice,
+    initialFrom,
+    initialTo,
+    initialType,
+    initialCategoryId,
+    initialAccountId,
+    categories,
+  });
+
+  if (
+    prevSyncProps.initialChoice !== initialChoice ||
+    prevSyncProps.initialFrom !== initialFrom ||
+    prevSyncProps.initialTo !== initialTo ||
+    prevSyncProps.initialType !== initialType ||
+    prevSyncProps.initialCategoryId !== initialCategoryId ||
+    prevSyncProps.initialAccountId !== initialAccountId ||
+    prevSyncProps.categories !== categories
+  ) {
+    setPrevSyncProps({
+      initialChoice,
+      initialFrom,
+      initialTo,
+      initialType,
+      initialCategoryId,
+      initialAccountId,
+      categories,
+    });
     setChoice(initialChoice);
     setFrom(initialFrom);
     setTo(initialTo);
@@ -76,7 +103,7 @@ export function TransactionsFilter({
     setAccountId(initialAccountId);
     setAccountSearch("");
     setCategorySearch("");
-  }, [initialChoice, initialFrom, initialTo, initialType, initialCategoryId, initialAccountId, categories]);
+  }
 
   const availableCategories = useMemo(() => {
     if (type === "transfer") return EMPTY_CATEGORIES;

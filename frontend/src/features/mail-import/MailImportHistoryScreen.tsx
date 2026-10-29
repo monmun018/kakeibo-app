@@ -1,9 +1,10 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
+import { useQuery } from "@tanstack/react-query";
 import { History, Mail, X } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { ProtectedShell } from "../../components/protected-shell";
@@ -11,6 +12,7 @@ import { Badge } from "../../components/ui/badge";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { PageHeader } from "../../components/ui/page-header";
 import { Surface } from "../../components/ui/surface";
+import { useSafeQueryClient } from "../../lib/query-client";
 import { listRuns, mailImportErrorMessage } from "./api";
 import type { MailImportRun } from "./mail-import-types";
 
@@ -38,6 +40,7 @@ export type MailImportHistoryScreenProps = {
 
 export function MailImportHistoryScreen({ embedded = false }: MailImportHistoryScreenProps = {}) {
   const { lang, t } = useI18n();
+  const queryClient = useSafeQueryClient();
   const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
   const [items, setItems] = useState<MailImportRun[]>([]);
   const [page, setPage] = useState(0);
@@ -70,9 +73,17 @@ export function MailImportHistoryScreen({ embedded = false }: MailImportHistoryS
     [size, t],
   );
 
-  useEffect(() => {
-    void loadHistory(0);
-  }, [loadHistory]);
+  useQuery(
+    {
+      queryKey: ["mail-import", "history-init"],
+      queryFn: async () => {
+        await loadHistory(0);
+        return null;
+      },
+      staleTime: 0,
+    },
+    queryClient,
+  );
 
   const content = (
     <>

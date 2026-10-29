@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState, FormEvent } from "react";
+import React, { Fragment, useCallback, useMemo, useRef, useState, FormEvent } from "react";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
@@ -89,7 +89,7 @@ export function BudgetsScreen() {
   const queryError = categoriesError || budgetsError;
 
   const [draftAmounts, setDraftAmounts] = useState<Record<string, string>>({});
-  const [moneyFractionMode, setMoneyFractionMode] = useState<MoneyFractionMode>("currency_default");
+  const [moneyFractionMode] = useState<MoneyFractionMode>(() => getMoneyFractionMode());
   const [rowActionState, setRowActionState] = useState<Record<string, "idle" | "saving" | "success">>({});
   const [rowSuccessHighlight, setRowSuccessHighlight] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
@@ -121,11 +121,8 @@ export function BudgetsScreen() {
     [fractionDigits],
   );
 
-  useEffect(() => {
-    setMoneyFractionMode(getMoneyFractionMode());
-  }, []);
-
-  useEffect(() => {
+  const attachTimersCleanupRef = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
     return () => {
       Object.values(rowTimersRef.current)
         .flat()
@@ -135,50 +132,71 @@ export function BudgetsScreen() {
     };
   }, []);
 
-  const currentMonthRef = useRef(month);
-  const initialServerAmountsRef = useRef<Record<string, string>>({});
+  const [prevSyncInputs, setPrevSyncInputs] = useState<{
+    categories: Category[];
+    budgets: Budget[];
+    fractionDigits: number;
+    month: string;
+  } | null>(null);
 
-  useEffect(() => {
-    if (categories.length === 0 && budgets.length === 0) return;
-    const budgetMap = new Map(budgets.map((budget) => [budget.categoryId, budget]));
-    const monthChanged = currentMonthRef.current !== month;
-    if (monthChanged) {
-      currentMonthRef.current = month;
-    }
+  if (
+    !prevSyncInputs ||
+    prevSyncInputs.categories !== categories ||
+    prevSyncInputs.budgets !== budgets ||
+    prevSyncInputs.fractionDigits !== fractionDigits ||
+    prevSyncInputs.month !== month
+  ) {
+    const monthChanged = prevSyncInputs !== null && prevSyncInputs.month !== month;
+    setPrevSyncInputs({ categories, budgets, fractionDigits, month });
 
-    const newServerAmounts: Record<string, string> = {};
-    for (const category of categories) {
-      const budget = budgetMap.get(category.id);
-      const amount = Number(budget?.amount ?? 0);
-      newServerAmounts[category.id] = !budgetMap.has(category.id)
-        ? ""
-        : fractionDigits === 0
-          ? String(Math.round(amount))
-          : amount.toFixed(fractionDigits);
-    }
-
-    setDraftAmounts((prevDrafts) => {
-      if (monthChanged || Object.keys(prevDrafts).length === 0) {
-        initialServerAmountsRef.current = newServerAmounts;
-        return newServerAmounts;
+    if (categories.length > 0 || budgets.length > 0) {
+      const budgetMap = new Map(budgets.map((budget) => [budget.categoryId, budget]));
+      const newServerAmounts: Record<string, string> = {};
+      for (const category of categories) {
+        const budget = budgetMap.get(category.id);
+        const amount = Number(budget?.amount ?? 0);
+        newServerAmounts[category.id] = !budgetMap.has(category.id)
+          ? ""
+          : fractionDigits === 0
+            ? String(Math.round(amount))
+            : amount.toFixed(fractionDigits);
       }
 
-      // Merge: preserve unsaved edits on other rows while adopting new server values for clean rows
-      const oldServerAmounts = initialServerAmountsRef.current;
-      const merged: Record<string, string> = { ...newServerAmounts };
-
-      for (const [catId, currentDraft] of Object.entries(prevDrafts)) {
-        const oldServerVal = oldServerAmounts[catId];
-        const isDirty = oldServerVal !== undefined && currentDraft !== oldServerVal;
-        if (isDirty) {
-          merged[catId] = currentDraft;
+      setDraftAmounts((prevDrafts) => {
+        if (monthChanged || Object.keys(prevDrafts).length === 0) {
+          return newServerAmounts;
         }
-      }
 
-      initialServerAmountsRef.current = newServerAmounts;
-      return merged;
-    });
-  }, [categories, budgets, fractionDigits, month]);
+        // Merge: preserve unsaved edits on other rows while adopting new server values for clean rows
+        const oldBudgetMap = new Map(
+          (prevSyncInputs?.budgets ?? []).map((budget) => [budget.categoryId, budget]),
+        );
+        const oldFractionDigits = prevSyncInputs?.fractionDigits ?? fractionDigits;
+        const oldServerAmounts: Record<string, string> = {};
+        for (const category of prevSyncInputs?.categories ?? []) {
+          const budget = oldBudgetMap.get(category.id);
+          const amount = Number(budget?.amount ?? 0);
+          oldServerAmounts[category.id] = !oldBudgetMap.has(category.id)
+            ? ""
+            : oldFractionDigits === 0
+              ? String(Math.round(amount))
+              : amount.toFixed(oldFractionDigits);
+        }
+
+        const merged: Record<string, string> = { ...newServerAmounts };
+
+        for (const [catId, currentDraft] of Object.entries(prevDrafts)) {
+          const oldServerVal = oldServerAmounts[catId];
+          const isDirty = oldServerVal !== undefined && currentDraft !== oldServerVal;
+          if (isDirty) {
+            merged[catId] = currentDraft;
+          }
+        }
+
+        return merged;
+      });
+    }
+  }
 
   const budgetRows = useMemo(() => {
     const budgetMap = new Map(budgets.map((budget) => [budget.categoryId, budget]));
@@ -418,7 +436,7 @@ export function BudgetsScreen() {
     error || (queryError ? extractErrorMessage(queryError, t) || t("budgetsPage.errors.load") : null);
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-4">
+    <div ref={attachTimersCleanupRef} className="mx-auto w-full max-w-7xl space-y-4">
       {displayError ? (
         <div
           data-testid="budgets-error-alert"

@@ -2,7 +2,7 @@
 
 import { Dialog, Transition } from "@headlessui/react";
 import Link from "next/link";
-import { Fragment, FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
+import { Fragment, FormEvent, ReactNode, useMemo, useState } from "react";
 import {
   BellRing,
   CalendarDays,
@@ -163,7 +163,18 @@ export function SettingsScreen() {
   const updateCategoryMutation = useUpdateCategoryMutation();
   const deleteCategoryMutation = useDeleteCategoryMutation();
 
-  const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
+  const [settings, setSettingsState] = useState<AppSettings>(() => {
+    const initial = loadAppSettings();
+    saveAppSettings(initial);
+    return initial;
+  });
+  const setSettings = (updater: AppSettings | ((curr: AppSettings) => AppSettings)) => {
+    setSettingsState((curr) => {
+      const next = typeof updater === "function" ? updater(curr) : updater;
+      saveAppSettings(next);
+      return next;
+    });
+  };
   const [baseCurrency, setBaseCurrency] = useState(settings.preferredCurrency);
   const [currencyOpen, setCurrencyOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
@@ -182,12 +193,10 @@ export function SettingsScreen() {
 
   const incomeCategories = useMemo(() => allCategories.filter((c) => c.type === "income"), [allCategories]);
 
-  useEffect(() => {
-    saveAppSettings(settings);
-  }, [settings]);
-
   // Synchronize profile data into settings when loaded
-  useEffect(() => {
+  const [prevProfile, setPrevProfile] = useState(profile);
+  if (profile !== prevProfile) {
+    setPrevProfile(profile);
     if (profile) {
       if (profile.name) {
         setNameInput(profile.name);
@@ -197,7 +206,7 @@ export function SettingsScreen() {
         setSettings((curr) => ({ ...curr, preferredCurrency: profile.baseCurrency! }));
       }
     }
-  }, [profile]);
+  }
 
   usePageHeader(
     {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useCallback, useSyncExternalStore } from "react";
 import type { ReceiptEvidenceItem } from "../model";
 import { ReceiptEvidenceOverlay } from "./ReceiptEvidenceOverlay";
 
@@ -52,15 +52,20 @@ export function ReceiptImageViewer({
     }
   };
 
-  React.useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isFullscreen) {
-        handleExitFullscreen();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isFullscreen, activeField]);
+  const subscribeEscapeKey = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape" && isFullscreen) {
+          handleExitFullscreen();
+        }
+      };
+      window.addEventListener("keydown", handleKeyDown);
+      return () => window.removeEventListener("keydown", handleKeyDown);
+    },
+    [isFullscreen, activeField],
+  );
+  useSyncExternalStore(subscribeEscapeKey, () => null, () => null);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     if (scale <= 1) return;

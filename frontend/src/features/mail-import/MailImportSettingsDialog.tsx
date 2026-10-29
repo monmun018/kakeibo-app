@@ -1,12 +1,14 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
+import { useQuery } from "@tanstack/react-query";
 import { Check, Copy, Mail, RotateCw, X } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { copyTextToClipboard } from "../../lib/clipboard";
+import { useSafeQueryClient } from "../../lib/query-client";
 import { Badge } from "../../components/ui/badge";
 import {
   checkVerification,
@@ -38,7 +40,7 @@ export function MailImportSettingsDialog({
 }) {
   const { t } = useI18n();
   const notification = useNotification();
-  const [accounts, setAccounts] = useState<MailImportAccount[]>([]);
+  const queryClient = useSafeQueryClient();
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -49,20 +51,21 @@ export function MailImportSettingsDialog({
   const isReady = connection.status === "SETUP_READY" || connection.status === "ACTIVE";
   const statusTone = getStatusTone(connection.status);
 
-  useEffect(() => {
-    if (!open) return;
-    let active = true;
-    void listAccounts()
-      .then((data) => {
-        if (active) setAccounts(data);
-      })
-      .catch(() => {
-        if (active) setAccounts([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [open]);
+  const { data: accounts = [] } = useQuery<MailImportAccount[]>(
+    {
+      queryKey: ["mail-import", "settings-accounts"],
+      queryFn: async () => {
+        try {
+          return await listAccounts();
+        } catch {
+          return [];
+        }
+      },
+      enabled: open,
+      staleTime: 0,
+    },
+    queryClient,
+  );
 
   const jpyAccounts = accounts.filter((account) => account.currency === "JPY");
   const selectedAccountId = jpyAccounts.some((a) => a.id === connection.defaultAccountId)

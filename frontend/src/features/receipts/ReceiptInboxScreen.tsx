@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { useI18n } from "../../components/i18n-provider";
@@ -152,45 +152,56 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     [initialReceipts],
   );
 
-  useEffect(() => {
-    if (!initialReceipts) {
-      void loadData(activeTab);
-    }
-  }, [activeTab, loadData, initialReceipts]);
+  const subscribeInitialLoad = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      if (!initialReceipts) {
+        void loadData(activeTab);
+      }
+      return () => {};
+    },
+    [activeTab, loadData, initialReceipts],
+  );
+  useSyncExternalStore(subscribeInitialLoad, () => null, () => null);
 
   const realtime = useReceiptRealtime();
   const fallbackStream = useReceiptEventStream({ enabled: !realtime });
   const streamSource = realtime || fallbackStream;
   const isConnected = streamSource.isConnected;
 
-  useEffect(() => {
-    const unsubscribe = streamSource.subscribe((event) => {
-      if (
-        event.type === "receipt.review-ready" ||
-        event.type === "receipt.posted" ||
-        event.type === "receipt.failed" ||
-        event.type === "receipt.cancelled" ||
-        event.type === "stream.reset"
-      ) {
-        // Immediate local reconciliation for receipts transitioning out of the active tab
-        if (event.receiptId) {
-          setReceipts((prev) => {
-            if (event.type === "receipt.posted" && activeTab === "REVIEW_READY") {
-              return prev.filter((r) => r.id !== event.receiptId);
-            }
-            if (event.type === "receipt.review-ready" && activeTab === "PROCESSING") {
-              return prev.filter((r) => r.id !== event.receiptId);
-            }
-            return prev;
-          });
-        }
+  const subscribeStreamEvents = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      const unsubscribe = streamSource.subscribe((event) => {
+        if (
+          event.type === "receipt.review-ready" ||
+          event.type === "receipt.posted" ||
+          event.type === "receipt.failed" ||
+          event.type === "receipt.cancelled" ||
+          event.type === "stream.reset"
+        ) {
+          // Immediate local reconciliation for receipts transitioning out of the active tab
+          if (event.receiptId) {
+            setReceipts((prev) => {
+              if (event.type === "receipt.posted" && activeTab === "REVIEW_READY") {
+                return prev.filter((r) => r.id !== event.receiptId);
+              }
+              if (event.type === "receipt.review-ready" && activeTab === "PROCESSING") {
+                return prev.filter((r) => r.id !== event.receiptId);
+              }
+              return prev;
+            });
+          }
 
-        // Silently refresh data without duplicate toasts or full-screen spinner flash
-        void loadData(activeTab, true /* silent */);
-      }
-    });
-    return unsubscribe;
-  }, [streamSource, activeTab, loadData]);
+          // Silently refresh data without duplicate toasts or full-screen spinner flash
+          void loadData(activeTab, true /* silent */);
+        }
+      });
+      return unsubscribe;
+    },
+    [streamSource, activeTab, loadData],
+  );
+  useSyncExternalStore(subscribeStreamEvents, () => null, () => null);
 
   const handleOpen = (id: string) => {
     if (onOpenReceipt) {
@@ -409,7 +420,8 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     setJpBannerDismissed(true);
   }, []);
 
-  useEffect(() => {
+  const subscribeCapabilitiesAndBanner = useCallback((onStoreChange: () => void) => {
+    void onStoreChange;
     try {
       const dismissed = localStorage.getItem("kakeibo.receipt.jpCapabilityBannerDismissed") === "1";
       if (!dismissed) {
@@ -430,22 +442,30 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
           // Retain default
         });
     }
+    return () => {};
   }, []);
+  useSyncExternalStore(subscribeCapabilitiesAndBanner, () => null, () => null);
 
-  useEffect(() => {
-    if (initialReceipts) return;
-    const hasProcessing = receipts.some(
-      (r) => (r.status || r.receiptStatus) === "PROCESSING",
-    );
-    // When SSE is connected, real-time events push updates instantly.
-    // When SSE is disconnected, use a fallback 10s polling interval if any receipts are PROCESSING.
-    if (!isConnected && (activeTab === "PROCESSING" || hasProcessing)) {
-      const interval = setInterval(() => {
-        void loadData(activeTab);
-      }, 10000);
-      return () => clearInterval(interval);
-    }
-  }, [activeTab, receipts, loadData, initialReceipts, isConnected]);
+  const subscribeFallbackPolling = useCallback(
+    (onStoreChange: () => void) => {
+      void onStoreChange;
+      if (initialReceipts) return () => {};
+      const hasProcessing = receipts.some(
+        (r) => (r.status || r.receiptStatus) === "PROCESSING",
+      );
+      // When SSE is connected, real-time events push updates instantly.
+      // When SSE is disconnected, use a fallback 10s polling interval if any receipts are PROCESSING.
+      if (!isConnected && (activeTab === "PROCESSING" || hasProcessing)) {
+        const interval = setInterval(() => {
+          void loadData(activeTab);
+        }, 10000);
+        return () => clearInterval(interval);
+      }
+      return () => {};
+    },
+    [activeTab, receipts, loadData, initialReceipts, isConnected],
+  );
+  useSyncExternalStore(subscribeFallbackPolling, () => null, () => null);
 
   const tabCounts = useMemo(() => {
     if (statusCounts) {

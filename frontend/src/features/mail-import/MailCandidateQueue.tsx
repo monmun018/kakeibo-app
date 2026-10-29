@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { Badge } from "../../components/ui/badge";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
+import { useSafeQueryClient } from "../../lib/query-client";
 import {
   bulkAction,
   candidateAction,
@@ -47,6 +49,7 @@ interface CandidateDraft {
 export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?: number | string } = {}) {
   const { t } = useI18n();
   const notification = useNotification();
+  const queryClient = useSafeQueryClient();
   const [status, setStatus] = useState<CandidateStatus>("PENDING_REVIEW");
   const [sort, setSort] = useState<"transactionDate,desc" | "transactionDate,asc">("transactionDate,desc");
   const [page, setPage] = useState<MailCandidatePage | null>(null);
@@ -249,9 +252,17 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
     [t],
   );
 
-  useEffect(() => {
-    void load();
-  }, [load, queueReloadVersion]);
+  useQuery(
+    {
+      queryKey: ["mail-import", "candidates-init", queueReloadVersion],
+      queryFn: async () => {
+        await load();
+        return null;
+      },
+      staleTime: 0,
+    },
+    queryClient,
+  );
 
   const current = useMemo(() => {
     const rawItems = page?.items || [];
