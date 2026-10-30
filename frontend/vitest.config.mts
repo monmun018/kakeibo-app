@@ -6,7 +6,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: "./vitest.setup.ts",
     css: true,
-    exclude: ["e2e/**", "node_modules/**", "dist/**"],
+    exclude: ["e2e/**", "performance/**", "node_modules/**", "dist/**"],
     environmentOptions: {
       jsdom: {
         url: "http://localhost",

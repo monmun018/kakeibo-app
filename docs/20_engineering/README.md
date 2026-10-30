@@ -16,7 +16,7 @@
 - `backend`
   - Sơ đồ package backend, thiết kế ledger/transactions, và phân tích debt.
 - `frontend`
-  - Kiến trúc frontend, ghi chú triển khai điều hướng, và các UI spec kỹ thuật.
+  - Kiến trúc frontend, ghi chú triển khai điều hướng, các UI spec kỹ thuật, và báo cáo đo hiệu năng ([React Profiler](frontend/render-profiler-pr186.md), [Playwright browser](frontend/browser-comparison-pr186.md), [deep CDP profile](frontend/deep-profile-pr186.md)).
 - `api`
   - Hành vi API và xử lý cho các flow chính.
 
