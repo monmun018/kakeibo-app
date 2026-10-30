@@ -12,7 +12,8 @@ Default refs are the base and head of PR #186. The runner profiles real historic
 components in temporary detached worktrees, with the same installed dependencies
 (lockfiles must match). It cleans up the worktrees even if an assertion fails.
 Git needs access to historical blobs in a partial clone. Use the repository's
-required Node version (>=24.22.1 <25 on master).
+required Node version (`>=24.22.1 <25` on `master`; historical baseline refs
+allowed `>=24.19.0 <25`).
 
 Results: `artifacts/render-profiler/comparison.md` and `comparison.json` (override
 with `PROFILE_REPORT_DIR`). JSON includes each commit's phase, `actualDuration`

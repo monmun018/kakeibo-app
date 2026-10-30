@@ -38,6 +38,9 @@
 
 - **Reference snapshot:** [Bản đồ package và bounded context](../20_engineering/backend/backend-package-and-context-map.md)
 - **Reference:** [Technical debt của receipt và import](../20_engineering/backend/receipt-and-imports-technical-debt.md)
+- **Reference:** [Kết quả React Profiler trước/sau PR #186](../20_engineering/frontend/render-profiler-pr186.md)
+- **Reference:** [So sánh Playwright browser trước/sau PR #186](../20_engineering/frontend/browser-comparison-pr186.md)
+- **Reference:** [Đo sâu render/load và CPU trace sau PR #186](../20_engineering/frontend/deep-profile-pr186.md)
 - **Reference proposal:** [Receipt OCR End-to-End Redesign](../20_engineering/backend/receipt-ocr-end-to-end-redesign.md)
 - **Historical:** [Thiết kế ledger và transactions](../20_engineering/backend/ledger-and-transactions-design.md)
 - **Historical:** [Kiến trúc modular monolith cũ](../20_engineering/architecture/backend-modular-monolith-architecture.md)

@@ -14,7 +14,8 @@ No live user data or credentials are required.
 
 ## Prerequisites and setup
 
-Use Node >=24.22.1 <25 and `npm ci` in `frontend`. Install Chromium with
+Use Node `>=24.22.1 <25` (`master` engine range; historical baseline refs
+allowed `>=24.19.0 <25`) and `npm ci` in `frontend`. Install Chromium with
 `npx playwright install chromium` (or use `PLAYWRIGHT_BROWSERS_PATH`).
 
 Create two disposable Git worktrees, with local copies of the locked

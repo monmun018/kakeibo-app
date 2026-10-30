@@ -69,9 +69,16 @@ async function installInstrumentation(context) {
     window.fetch = async (...args) => {
       window.__pending++;
       try {
-        return await originalFetch(...args);
-      } finally {
+        const response = await originalFetch(...args);
+        // Keep the counter until the finite response body, not just headers.
+        response
+          .clone()
+          .arrayBuffer()
+          .finally(() => window.__pending--);
+        return response;
+      } catch (error) {
         window.__pending--;
+        throw error;
       }
     };
     for (const type of ["longtask", "layout-shift", "largest-contentful-paint"]) {
