@@ -2,13 +2,24 @@ import "@testing-library/jest-dom";
 
 if (typeof globalThis.localStorage === "undefined" || typeof globalThis.localStorage.getItem !== "function") {
   const store = new Map<string, string>();
-  const storage = {
+  const methods = {
     getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => store.set(key, String(value)),
-    removeItem: (key: string) => store.delete(key),
-    clear: () => store.clear(),
+    setItem: (key: string, value: string) => {
+      store.set(key, String(value));
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    clear: () => {
+      store.clear();
+    },
+    key: (index: number) => Array.from(store.keys())[index] ?? null,
   };
-  Object.defineProperty(globalThis, "localStorage", { value: storage });
+  if (typeof Storage !== "undefined") {
+    Object.assign(Storage.prototype, methods);
+  }
+  const storage = typeof Storage !== "undefined" ? Object.create(Storage.prototype) : { ...methods };
+  Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true });
 }
 
 if (typeof Element !== "undefined") {

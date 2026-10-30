@@ -6,21 +6,15 @@ import type {
   TransactionMutationResult,
   TransactionPage,
 } from "./model";
-import { accountsKeys } from "../accounts";
-import { analyticsKeys } from "../analytics";
-import { budgetsKeys } from "../budgets";
-import { calendarKeys } from "../calendar";
+import {
+  accountsKeys,
+  analyticsKeys,
+  budgetsKeys,
+  calendarKeys,
+  transactionsKeys,
+} from "../../lib/query-keys";
 
-export const transactionsKeys = {
-  all: ["transactions"] as const,
-  lists: () => [...transactionsKeys.all, "list"] as const,
-  list: (filters?: TransactionListQuery) =>
-    filters
-      ? ([...transactionsKeys.all, "list", filters] as const)
-      : ([...transactionsKeys.all, "list"] as const),
-  details: () => [...transactionsKeys.all, "detail"] as const,
-  detail: (id: string) => [...transactionsKeys.all, "detail", id] as const,
-};
+export { transactionsKeys };
 
 export function useTransactions(filters: TransactionListQuery) {
   return useQuery<TransactionPage>({

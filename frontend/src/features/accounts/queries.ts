@@ -9,14 +9,15 @@ import {
   updateAccount,
 } from "./api";
 import type { Account, AccountUpsertInput, DeleteAccountInput } from "./model";
-import { budgetsKeys } from "../budgets/queries";
-import { analyticsKeys } from "../analytics/queries";
+import {
+  accountsKeys,
+  analyticsKeys,
+  budgetsKeys,
+  calendarKeys,
+  transactionsKeys,
+} from "../../lib/query-keys";
 
-export const accountsKeys = {
-  all: ["accounts"] as const,
-  list: (status?: "active" | "archived" | "all") => [...accountsKeys.all, "list", status ?? "all"] as const,
-  preview: (id: string) => [...accountsKeys.all, "preview", id] as const,
-};
+export { accountsKeys };
 
 export function useAccounts(status?: "active" | "archived" | "all") {
   return useQuery({
@@ -38,8 +39,8 @@ export function useAccountDeletionPreview(id: string, enabled = true) {
 function invalidateAccountRelatedQueries(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: accountsKeys.all });
   queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
-  queryClient.invalidateQueries({ queryKey: ["transactions"] });
-  queryClient.invalidateQueries({ queryKey: ["calendar"] });
+  queryClient.invalidateQueries({ queryKey: transactionsKeys.all });
+  queryClient.invalidateQueries({ queryKey: calendarKeys.all });
   queryClient.invalidateQueries({ queryKey: budgetsKeys.all });
   queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 }
@@ -80,8 +81,7 @@ export function useUnarchiveAccountMutation() {
 export function useDeleteAccountMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload?: DeleteAccountInput }) =>
-      deleteAccount(id, payload),
+    mutationFn: ({ id, payload }: { id: string; payload?: DeleteAccountInput }) => deleteAccount(id, payload),
     onSuccess: () => invalidateAccountRelatedQueries(queryClient),
   });
 }

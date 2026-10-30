@@ -5,7 +5,7 @@ import { render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { I18nProvider } from "../components/i18n-provider";
+import { I18nProvider, useI18n } from "../components/i18n-provider";
 import { QueryProvider } from "../components/query-provider";
 
 const mocks = vi.hoisted(() => ({
@@ -191,6 +191,48 @@ describe("protected server layout", () => {
       );
     } finally {
       getItemSpy.mockRestore();
+    }
+  });
+
+  it("keeps shell and locale switching usable when getItem and setItem throw SecurityError", async () => {
+    const user = userEvent.setup();
+    const getItemSpy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("Storage access blocked", "SecurityError");
+    });
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage access blocked", "SecurityError");
+    });
+
+    function LocaleProbe() {
+      const { lang, setLang } = useI18n();
+      return (
+        <div>
+          <span data-testid="active-lang">{lang}</span>
+          <button type="button" onClick={() => setLang("vi")}>
+            Switch VI
+          </button>
+        </div>
+      );
+    }
+
+    try {
+      const { default: ProtectedLayout } = await import("../app/(protected)/layout");
+      mocks.cookieValue = "A".repeat(43);
+      mocks.read.mockResolvedValueOnce({ userId: "user-1" });
+      const view = await ProtectedLayout({ children: <LocaleProbe /> });
+      render(
+        <QueryProvider>
+          <I18nProvider>{view}</I18nProvider>
+        </QueryProvider>,
+      );
+
+      expect(screen.getByTestId("active-lang")).toHaveTextContent("en");
+      await user.click(screen.getByRole("button", { name: "Switch VI" }));
+      expect(screen.getByTestId("active-lang")).toHaveTextContent("vi");
+      expect(document.documentElement.lang).toBe("vi");
+    } finally {
+      getItemSpy.mockRestore();
+      setItemSpy.mockRestore();
     }
   });
 

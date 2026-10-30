@@ -8,6 +8,44 @@ export type MoneyFormatOptions = {
 
 export type MoneyFractionMode = "two_decimals" | "integer" | "currency_default" | "currency-default";
 
+const MAX_FORMATTER_CACHE_SIZE = 64;
+const numberFormatterCache = new Map<string, Intl.NumberFormat>();
+
+function getFormatterCacheKey(locale: string | undefined, options: Intl.NumberFormatOptions): string {
+  return [
+    locale ?? "",
+    options.style ?? "",
+    options.currency ?? "",
+    options.notation ?? "",
+    options.signDisplay ?? "",
+    options.minimumFractionDigits ?? "",
+    options.maximumFractionDigits ?? "",
+  ].join("|");
+}
+
+function getNumberFormatter(
+  locale: string | undefined,
+  options: Intl.NumberFormatOptions,
+): Intl.NumberFormat {
+  const cacheKey = getFormatterCacheKey(locale, options);
+  const cached = numberFormatterCache.get(cacheKey);
+  if (cached) {
+    numberFormatterCache.delete(cacheKey);
+    numberFormatterCache.set(cacheKey, cached);
+    return cached;
+  }
+
+  const formatter = new Intl.NumberFormat(locale, options);
+  if (numberFormatterCache.size >= MAX_FORMATTER_CACHE_SIZE) {
+    const oldestKey = numberFormatterCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      numberFormatterCache.delete(oldestKey);
+    }
+  }
+  numberFormatterCache.set(cacheKey, formatter);
+  return formatter;
+}
+
 function normalizeCurrency(currency: string): string {
   if (!currency || typeof currency !== "string") {
     return "VND";
@@ -16,10 +54,7 @@ function normalizeCurrency(currency: string): string {
   return trimmed || "VND";
 }
 
-function resolveIntlOptions(
-  currency: string,
-  options?: MoneyFormatOptions,
-): Intl.NumberFormatOptions {
+function resolveIntlOptions(currency: string, options?: MoneyFormatOptions): Intl.NumberFormatOptions {
   const safeCurrency = normalizeCurrency(currency);
   const intlOptions: Intl.NumberFormatOptions = {
     style: "currency",
@@ -47,17 +82,13 @@ function resolveIntlOptions(
   return intlOptions;
 }
 
-export function formatMoney(
-  value: number,
-  currency: string,
-  options?: MoneyFormatOptions,
-): string {
+export function formatMoney(value: number, currency: string, options?: MoneyFormatOptions): string {
   const safeValue = Number.isFinite(Number(value)) ? Number(value) : 0;
   const safeCurrency = normalizeCurrency(currency);
   const intlOptions = resolveIntlOptions(safeCurrency, options);
 
   try {
-    const formatter = new Intl.NumberFormat(options?.locale, intlOptions);
+    const formatter = getNumberFormatter(options?.locale, intlOptions);
     if (options?.sign === "none") {
       return formatter.format(Math.abs(safeValue));
     }
@@ -83,7 +114,7 @@ export function formatSignedMoney(
   intlOptions.signDisplay = "exceptZero";
 
   try {
-    return new Intl.NumberFormat(options?.locale, intlOptions).format(safeValue);
+    return getNumberFormatter(options?.locale, intlOptions).format(safeValue);
   } catch {
     const formatted = formatMoney(Math.abs(safeValue), currency, options);
     return safeValue > 0 ? `+${formatted}` : `-${formatted}`;
@@ -118,7 +149,7 @@ export function formatCompactMoney(
       intlOptions.maximumFractionDigits = defaultDecimals;
     }
 
-    return new Intl.NumberFormat(options?.locale, intlOptions).format(safeValue);
+    return getNumberFormatter(options?.locale, intlOptions).format(safeValue);
   } catch {
     return formatMoney(safeValue, safeCurrency, options);
   }
@@ -132,8 +163,7 @@ export function formatNumberAmount(
     | MoneyPrecision,
 ): string {
   const safeValue = Number.isFinite(Number(value)) ? Number(value) : 0;
-  const precision =
-    typeof options === "string" ? options : options?.precision;
+  const precision = typeof options === "string" ? options : options?.precision;
   const locale = typeof options === "object" ? options?.locale : undefined;
   const intlOptions: Intl.NumberFormatOptions = {};
 
@@ -145,7 +175,7 @@ export function formatNumberAmount(
     intlOptions.maximumFractionDigits = 2;
   }
 
-  return new Intl.NumberFormat(locale, intlOptions).format(safeValue);
+  return getNumberFormatter(locale, intlOptions).format(safeValue);
 }
 
 export function getMoneyFractionDigits(
@@ -156,7 +186,7 @@ export function getMoneyFractionDigits(
   if (precision === "two-decimals" || precision === "two_decimals") return 2;
   if (currency) {
     try {
-      const resolved = new Intl.NumberFormat(undefined, {
+      const resolved = getNumberFormatter(undefined, {
         style: "currency",
         currency: normalizeCurrency(currency),
       }).resolvedOptions();
@@ -189,4 +219,3 @@ export function formatCurrencyAmount(
         : "currency-default";
   return formatMoney(value, currency, { precision });
 }
-

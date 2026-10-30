@@ -30,9 +30,13 @@ export function translate(lang: Locale, key: string, params?: Record<string, str
 
 function resolveBrowserLocale(): Locale {
   if (typeof window === "undefined") return defaultLocale;
-  const saved = localStorage.getItem(STORAGE_KEY) as Locale | null;
-  if (saved && translations[saved]) {
-    return saved;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY) as Locale | null;
+    if (saved && translations[saved]) {
+      return saved;
+    }
+  } catch {
+    // Fall back to navigator language when storage access is blocked.
   }
   const browser = typeof navigator !== "undefined" ? navigator.language.slice(0, 2) : "en";
   const match = (["en", "ja", "vi"] as Locale[]).find((l) => browser.startsWith(l));
@@ -58,7 +62,11 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const setLang = useCallback((next: Locale) => {
     setOverrideLang(next);
     if (typeof window !== "undefined") {
-      localStorage.setItem(STORAGE_KEY, next);
+      try {
+        localStorage.setItem(STORAGE_KEY, next);
+      } catch {
+        // Keep in-memory locale active when storage persistence is blocked.
+      }
       document.documentElement.lang = next;
     }
   }, []);

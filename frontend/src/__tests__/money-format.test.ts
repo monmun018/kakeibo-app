@@ -231,4 +231,78 @@ describe("money-format", () => {
       expect(getMoneyFractionDigits("currency-default", "USD")).toBe(2);
     });
   });
+
+  describe("Formatter cache reuse and edge cases", () => {
+    it("reuses Intl.NumberFormat instances for identical locale and resolved options", () => {
+      const OriginalNumberFormat = Intl.NumberFormat;
+      const numberFormatSpy = vi.spyOn(Intl, "NumberFormat").mockImplementation(function (
+        locales?: Intl.LocalesArgument,
+        options?: Intl.NumberFormatOptions,
+      ) {
+        return new OriginalNumberFormat(locales, options);
+      });
+
+      const first = formatMoney(1250, "CAD", { locale: "en-CA" });
+      const second = formatMoney(9800, "CAD", { locale: "en-CA" });
+      expect(first).toContain("1,250.00");
+      expect(second).toContain("9,800.00");
+      expect(numberFormatSpy).toHaveBeenCalledTimes(1);
+
+      // Different precision or sign must not collide with the cached entry
+      const integerCad = formatMoney(1250.75, "CAD", {
+        locale: "en-CA",
+        precision: "integer",
+      });
+      const signedCad = formatSignedMoney(1250, "CAD", { locale: "en-CA" });
+      expect(integerCad).not.toContain(".75");
+      expect(signedCad).toContain("+");
+      expect(numberFormatSpy).toHaveBeenCalledTimes(3);
+
+      // Repeated signed, compact, fraction-digit, and number-amount calls reuse formatters
+      formatSignedMoney(-400, "CAD", { locale: "en-CA" });
+      formatCompactMoney(1200000, "CAD", { locale: "en-CA" });
+      formatCompactMoney(3500000, "CAD", { locale: "en-CA" });
+      getMoneyFractionDigits("currency-default", "CAD");
+      getMoneyFractionDigits("currency-default", "CAD");
+      formatNumberAmount(1000, { locale: "en-CA", precision: "two-decimals" });
+      formatNumberAmount(2500, { locale: "en-CA", precision: "two-decimals" });
+      expect(numberFormatSpy).toHaveBeenCalledTimes(6);
+    });
+
+    it("evicts least-recently-used formatters when cache capacity is exceeded", () => {
+      const OriginalNumberFormat = Intl.NumberFormat;
+      const numberFormatSpy = vi.spyOn(Intl, "NumberFormat").mockImplementation(function (
+        locales?: Intl.LocalesArgument,
+        options?: Intl.NumberFormatOptions,
+      ) {
+        return new OriginalNumberFormat(locales, options);
+      });
+
+      // Touch a target entry twice (second call hits cache), then insert 70 distinct locale entries to exceed bounded capacity (64)
+      formatMoney(100, "CHF", { locale: "de-CH" });
+      const callsAfterFirstTarget = numberFormatSpy.mock.calls.length;
+      formatMoney(200, "CHF", { locale: "de-CH" });
+      expect(numberFormatSpy.mock.calls.length).toBe(callsAfterFirstTarget);
+
+      for (let i = 0; i < 70; i += 1) {
+        formatNumberAmount(i, { locale: `en-US-x-l${i}`, precision: "integer" });
+      }
+      const callsAfterFill = numberFormatSpy.mock.calls.length;
+      expect(callsAfterFill - callsAfterFirstTarget).toBe(70);
+
+      // Target entry was evicted and is reconstructed accurately on next use
+      const chfAgain = formatMoney(250, "CHF", { locale: "de-CH" });
+      expect(chfAgain).toContain("250.00");
+      expect(numberFormatSpy.mock.calls.length).toBe(callsAfterFill + 1);
+    });
+
+    it("preserves edge-case handling for zero, negative zero, non-finite values, and invalid currencies", () => {
+      expect(formatMoney(-0, "USD", { locale: "en-US", sign: "none" })).toBe("$0.00");
+      expect(formatSignedMoney(-0, "USD", { locale: "en-US" })).toBe("$0.00");
+      expect(formatMoney(Number.NaN, "USD", { locale: "en-US" })).toBe("$0.00");
+      expect(formatMoney(Number.POSITIVE_INFINITY, "USD", { locale: "en-US" })).toBe("$0.00");
+      expect(formatMoney(150, "INVALID_CUR", { locale: "en-US" })).toBe("150 INVALID_CUR");
+      expect(getMoneyFractionDigits("currency-default", "INVALID_CUR")).toBe(0);
+    });
+  });
 });
