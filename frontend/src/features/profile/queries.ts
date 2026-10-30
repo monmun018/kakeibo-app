@@ -1,15 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getProfile, updatePassword, updateProfile } from "./api";
 import type { UpdatePasswordInput, UpdateProfileInput } from "./model";
-import { analyticsKeys } from "../analytics/queries";
+import { analyticsKeys, profileKeys } from "../../lib/query-keys";
 
-/**
- * Query key factory for user profile queries.
- */
-export const profileKeys = {
-  all: ["profile"] as const,
-  me: () => [...profileKeys.all, "me"] as const,
-};
+export { profileKeys };
 
 const DEFAULT_STALE_TIME_MS = 60 * 1000; // 1 minute
 

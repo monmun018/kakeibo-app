@@ -1,12 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listBudgets, saveBudget } from "./api";
 import type { SetBudgetInput } from "./model";
-import { analyticsKeys } from "../analytics/queries";
+import { analyticsKeys, budgetsKeys } from "../../lib/query-keys";
 
-export const budgetsKeys = {
-  all: ["budgets"] as const,
-  byMonth: (month: string) => [...budgetsKeys.all, "month", month] as const,
-};
+export { budgetsKeys };
 
 function monthToDate(month: string) {
   return month ? `${month}-01` : "";

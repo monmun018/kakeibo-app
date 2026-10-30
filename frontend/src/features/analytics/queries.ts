@@ -1,11 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchDashboardData } from "./api";
 import type { MonthRange } from "./dashboard-overview-model";
+import { analyticsKeys } from "../../lib/query-keys";
 
-export const analyticsKeys = {
-  all: ["analytics"] as const,
-  dashboard: (month: string) => [...analyticsKeys.all, "dashboard", month] as const,
-};
+export { analyticsKeys };
 
 export function useDashboardData(month: string, range: MonthRange) {
   return useQuery({

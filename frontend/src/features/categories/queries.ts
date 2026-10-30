@@ -1,21 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createCategory, deleteCategory, listCategories, updateCategory } from "./api";
 import type { CategoryCreateInput, CategoryUpdateInput } from "./model";
-import { budgetsKeys } from "../budgets";
-import { analyticsKeys } from "../analytics/queries";
+import {
+  analyticsKeys,
+  budgetsKeys,
+  calendarKeys,
+  categoriesKeys,
+  transactionsKeys,
+} from "../../lib/query-keys";
 
-export const categoriesKeys = {
-  all: ["categories"] as const,
-  list: () => [...categoriesKeys.all, "list"] as const,
-};
-
-const transactionsKeys = {
-  all: ["transactions"] as const,
-};
-
-const calendarKeys = {
-  all: ["calendar"] as const,
-};
+export { categoriesKeys };
 
 export function useCategories() {
   return useQuery({

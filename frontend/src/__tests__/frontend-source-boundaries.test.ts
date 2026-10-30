@@ -225,4 +225,54 @@ describe("frontend source boundaries", () => {
 
     expect(violations, violations.join("\n")).toEqual([]);
   });
+
+  it("keeps transaction routes free of Recharts imports through their module graph", () => {
+    const entrypoints = [
+      path.join(SRC, "app/(protected)/transactions/page.tsx"),
+      path.join(SRC, "app/(protected)/transactions/new/page.tsx"),
+    ];
+    const visited = new Set<string>();
+    const rechartsImporters: string[] = [];
+
+    function resolveLocalImport(fromFile: string, specifier: string): string | null {
+      let base: string | null = null;
+      if (specifier.startsWith("@/")) {
+        base = path.join(SRC, specifier.slice(2));
+      } else if (specifier.startsWith(".")) {
+        base = path.resolve(path.dirname(fromFile), specifier);
+      }
+      if (!base) return null;
+      for (const candidate of [
+        base,
+        `${base}.ts`,
+        `${base}.tsx`,
+        path.join(base, "index.ts"),
+        path.join(base, "index.tsx"),
+      ]) {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          return candidate;
+        }
+      }
+      return null;
+    }
+
+    function traverse(file: string) {
+      if (visited.has(file)) return;
+      visited.add(file);
+      const parsed = sourceFile(file);
+      for (const specifier of moduleSpecifiersFromSource(parsed)) {
+        if (specifier === "recharts" || specifier.startsWith("recharts/")) {
+          rechartsImporters.push(relative(file));
+        }
+        const resolved = resolveLocalImport(file, specifier);
+        if (resolved) traverse(resolved);
+      }
+    }
+
+    for (const entry of entrypoints) {
+      traverse(entry);
+    }
+
+    expect(rechartsImporters).toEqual([]);
+  });
 });
