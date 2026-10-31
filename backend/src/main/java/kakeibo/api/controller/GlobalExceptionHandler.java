@@ -1,6 +1,7 @@
 package kakeibo.api.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.HashMap;
 import java.util.Map;
 import kakeibo.api.error.ApiErrorResponse;
@@ -35,14 +36,21 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.HandlerMapping;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import org.springframework.web.util.DisconnectedClientHelper;
 
+/** Maps application failures to API responses and handles normal async connection termination. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -387,11 +395,65 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(status).body(ApiErrorResponse.of(errorCode, message));
   }
 
+  /**
+   * Ends expired SSE responses without a JSON body so EventSource can reconnect. Other uncommitted
+   * async requests retain the framework's service-unavailable status.
+   */
+  @ExceptionHandler(AsyncRequestTimeoutException.class)
+  public ResponseEntity<ApiErrorResponse> handleAsyncTimeout(
+      AsyncRequestTimeoutException ex, HttpServletRequest request, HttpServletResponse response) {
+    // Step 1: A committed response cannot be replaced; SSE remains a successful event stream.
+    if (response.isCommitted() || isEventStreamRequest(request)) {
+      if (!response.isCommitted()) {
+        response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
+      }
+      logAsyncTermination(request, ex);
+      return null;
+    }
+
+    // Step 2: Preserve a timeout failure for ordinary async APIs, without a server-error stack
+    // trace.
+    logWarn(request, HttpStatus.SERVICE_UNAVAILABLE, "ASYNC_REQUEST_TIMEOUT", ex);
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+  }
+
+  /**
+   * Leaves disconnected response channels untouched; unrecognized failures retain the JSON 500
+   * contract and server-error logging. The servlet response parameter marks a null return as
+   * handled.
+   */
   @ExceptionHandler(Exception.class)
-  public ResponseEntity<ApiErrorResponse> handleGeneric(Exception ex, HttpServletRequest request) {
+  public ResponseEntity<ApiErrorResponse> handleGeneric(
+      Exception ex, HttpServletRequest request, HttpServletResponse response) {
+    // Step 1: Only recognized client disconnects are normal termination, not arbitrary I/O
+    // failures.
+    if (isEventStreamRequest(request)
+        && DisconnectedClientHelper.isClientDisconnectedException(ex)) {
+      logAsyncTermination(request, ex);
+      return null;
+    }
+
+    // Step 2: Keep real application and upstream failures visible to clients and operations.
     logError(request, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", ex);
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
         .body(ApiErrorResponse.of("INTERNAL_ERROR", "Internal server error"));
+  }
+
+  /** Uses original handler metadata, since MVC clears producible types during error dispatch. */
+  private boolean isEventStreamRequest(HttpServletRequest request) {
+    Object matchedHandler = request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE);
+    return matchedHandler instanceof HandlerMethod handler
+        && SseEmitter.class.isAssignableFrom(handler.getReturnType().getParameterType());
+  }
+
+  /** Records expected timeout/disconnect lifecycle events without attaching a stack trace. */
+  private void logAsyncTermination(HttpServletRequest request, Exception ex) {
+    log.debug(
+        "HTTP connection ended method={} path={} requestId={} exceptionType={}",
+        request.getMethod(),
+        request.getRequestURI(),
+        request.getAttribute(RequestCorrelationFilter.ATTR_REQUEST_ID),
+        ex.getClass().getSimpleName());
   }
 
   private void logWarn(
