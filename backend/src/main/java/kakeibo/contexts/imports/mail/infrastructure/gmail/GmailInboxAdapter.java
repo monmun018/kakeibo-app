@@ -29,6 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPermanentException;
@@ -71,11 +72,13 @@ public class GmailInboxAdapter implements EmailInboxPort {
       Pattern.compile(
           "(?:^|;)\\s*dmarc=(pass|fail)\\b(?:(?!;).)*?\\bheader\\.from=@?([^\\s;]+)",
           Pattern.CASE_INSENSITIVE);
+  private static final int DEFAULT_FETCH_CONCURRENCY = 8;
   private final Gmail gmail;
   private final GmailMimeDecoder decoder;
   private final MeterRegistry meters;
   private final GmailRequestBudget requestBudget;
   private final Semaphore fetchPermits;
+  private final Clock clock;
   private final Map<String, ExternalEmailMetadata> metadataById = new ConcurrentHashMap<>();
   private final Map<String, EmailSearchRequest> searchById = new ConcurrentHashMap<>();
 
@@ -86,7 +89,8 @@ public class GmailInboxAdapter implements EmailInboxPort {
         decoder,
         meters,
         new GmailRequestBudget(Clock.systemUTC()),
-        new MailImportProperties());
+        new Semaphore(DEFAULT_FETCH_CONCURRENCY),
+        Clock.systemUTC());
   }
 
   /** Creates an adapter sharing the request budget installed on the Gmail HTTP client. */
@@ -95,7 +99,13 @@ public class GmailInboxAdapter implements EmailInboxPort {
       GmailMimeDecoder decoder,
       MeterRegistry meters,
       GmailRequestBudget requestBudget) {
-    this(gmail, decoder, meters, requestBudget, new MailImportProperties());
+    this(
+        gmail,
+        decoder,
+        meters,
+        requestBudget,
+        new Semaphore(DEFAULT_FETCH_CONCURRENCY),
+        Clock.systemUTC());
   }
 
   /**
@@ -108,15 +118,36 @@ public class GmailInboxAdapter implements EmailInboxPort {
       MeterRegistry meters,
       GmailRequestBudget requestBudget,
       MailImportProperties properties) {
+    this(
+        gmail,
+        decoder,
+        meters,
+        requestBudget,
+        new Semaphore(resolveFetchConcurrency(properties)),
+        Clock.systemUTC());
+  }
+
+  /** Package-private constructor for full dependency injection and test determinism. */
+  GmailInboxAdapter(
+      Gmail gmail,
+      GmailMimeDecoder decoder,
+      MeterRegistry meters,
+      GmailRequestBudget requestBudget,
+      Semaphore fetchPermits,
+      Clock clock) {
     this.gmail = gmail;
     this.decoder = decoder;
     this.meters = meters;
     this.requestBudget = requestBudget;
-    this.fetchPermits =
-        new Semaphore(
-            properties == null || properties.getFetchConcurrency() <= 0
-                ? 8
-                : properties.getFetchConcurrency());
+    this.fetchPermits = fetchPermits;
+    this.clock = clock;
+  }
+
+  static int resolveFetchConcurrency(MailImportProperties properties) {
+    if (properties == null || properties.getFetchConcurrency() <= 0) {
+      return DEFAULT_FETCH_CONCURRENCY;
+    }
+    return properties.getFetchConcurrency();
   }
 
   /** {@inheritDoc} */
@@ -187,7 +218,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
           futures.add(
               executor.submit(
                   () -> {
-                    fetchPermits.acquire();
+                    acquireFetchPermit(control);
                     try {
                       ExternalEmailMetadata metadata = fetchMetadata(id, control);
                       metadataById.put(id, metadata);
@@ -244,7 +275,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
           futures.add(
               executor.submit(
                   () -> {
-                    fetchPermits.acquire();
+                    acquireFetchPermit(control);
                     try {
                       return fetchRawMessage(id, inspected, control);
                     } finally {
@@ -554,6 +585,28 @@ public class GmailInboxAdapter implements EmailInboxPort {
   /** Times a request whose low-level HTTP initialization uses the supplied slice deadline. */
   private <T> T timed(String operation, IoSupplier<T> supplier, EmailRequestControl control) {
     return timed(operation, () -> requestBudget.call(control.deadline(), supplier::get));
+  }
+
+  /**
+   * Acquires a concurrency permit bounded by the remaining slice deadline, failing fast if the
+   * deadline expires while waiting for available capacity.
+   */
+  private void acquireFetchPermit(EmailRequestControl control) {
+    long remainingMillis =
+        java.time.Duration.between(OffsetDateTime.now(clock), control.deadline()).toMillis();
+    if (remainingMillis <= 0) {
+      throw new EmailSliceExpiredException();
+    }
+    boolean acquired;
+    try {
+      acquired = fetchPermits.tryAcquire(remainingMillis, TimeUnit.MILLISECONDS);
+    } catch (InterruptedException exception) {
+      Thread.currentThread().interrupt();
+      throw new EmailSliceExpiredException();
+    }
+    if (!acquired) {
+      throw new EmailSliceExpiredException();
+    }
   }
 
   private void requireAuthority(EmailRequestControl control) {

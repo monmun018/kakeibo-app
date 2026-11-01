@@ -897,4 +897,46 @@ class GmailInboxAdapterTest {
     List<ExternalEmailMetadata> results = boundedAdapter.getMetadataBatch(ids);
     assertThat(results).hasSize(3);
   }
+
+  @Test
+  void permitAcquisitionTimesOutWhenSliceDeadlineExpiresUnderPermitContention() throws Exception {
+    Instant start = Instant.parse("2026-08-01T00:00:00Z");
+    AtomicInteger elapsedMillis = new AtomicInteger();
+    Clock clock =
+        new Clock() {
+          @Override
+          public java.time.ZoneId getZone() {
+            return ZoneOffset.UTC;
+          }
+
+          @Override
+          public Clock withZone(java.time.ZoneId zone) {
+            return this;
+          }
+
+          @Override
+          public Instant instant() {
+            return start.plusMillis(elapsedMillis.get());
+          }
+        };
+
+    // Semaphore with 0 available permits to simulate full exhaustion by concurrent imports
+    java.util.concurrent.Semaphore exhaustedPermits = new java.util.concurrent.Semaphore(0);
+    GmailInboxAdapter contentionAdapter =
+        new GmailInboxAdapter(
+            gmail,
+            new GmailMimeDecoder(),
+            new SimpleMeterRegistry(),
+            new GmailRequestBudget(clock),
+            exhaustedPermits,
+            clock);
+
+    // Deadline 50ms from start; tryAcquire should time out and throw EmailSliceExpiredException
+    EmailRequestControl control =
+        new EmailRequestControl(
+            OffsetDateTime.ofInstant(start.plusMillis(50), ZoneOffset.UTC), () -> true);
+
+    assertThatThrownBy(() -> contentionAdapter.getMetadataBatch(List.of("m1", "m2"), control))
+        .isInstanceOf(EmailSliceExpiredException.class);
+  }
 }
