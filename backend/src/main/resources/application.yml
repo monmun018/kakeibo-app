@@ -1,4 +1,9 @@
+server:
+  shutdown: graceful
+
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   autoconfigure:
     exclude:
       - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
@@ -55,6 +60,7 @@ app:
     publish-confirm-timeout-ms: ${DOMAIN_EVENTS_PUBLISH_CONFIRM_TIMEOUT_MS:5000}
   mail-import:
     enabled: ${MAIL_IMPORT_ENABLED:false}
+    fetch-concurrency: ${MAIL_IMPORT_FETCH_CONCURRENCY:8}
     mailbox-address: ${MAIL_IMPORT_MAILBOX_ADDRESS:}
     oauth-client-id: ${MAIL_IMPORT_OAUTH_CLIENT_ID:}
     oauth-client-secret: ${MAIL_IMPORT_OAUTH_CLIENT_SECRET:}

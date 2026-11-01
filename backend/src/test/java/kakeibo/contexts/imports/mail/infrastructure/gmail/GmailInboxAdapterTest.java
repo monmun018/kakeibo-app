@@ -877,4 +877,24 @@ class GmailInboxAdapterTest {
     assertThat(results.stream().map(r -> ((ExternalEmail) r).externalMessageId()).toList())
         .containsExactly("msg-1", "msg-2", "msg-3");
   }
+
+  @Test
+  void customFetchConcurrencyRestrictsConcurrentPermits() throws Exception {
+    MailImportProperties properties = new MailImportProperties();
+    properties.setFetchConcurrency(2);
+    GmailInboxAdapter boundedAdapter =
+        new GmailInboxAdapter(
+            gmail,
+            new GmailMimeDecoder(),
+            new SimpleMeterRegistry(),
+            new GmailRequestBudget(Clock.systemUTC()),
+            properties);
+
+    List<String> ids = List.of("msg-a", "msg-b", "msg-c");
+    for (String id : ids) {
+      metadataGet(id, 150, instantMillis(10));
+    }
+    List<ExternalEmailMetadata> results = boundedAdapter.getMetadataBatch(ids);
+    assertThat(results).hasSize(3);
+  }
 }

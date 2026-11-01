@@ -28,6 +28,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPermanentException;
@@ -43,6 +44,7 @@ import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.application.port.MailImportMessageLimits;
 import kakeibo.contexts.imports.mail.application.port.OversizedExternalEmail;
+import kakeibo.platform.config.MailImportProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,25 +75,48 @@ public class GmailInboxAdapter implements EmailInboxPort {
   private final GmailMimeDecoder decoder;
   private final MeterRegistry meters;
   private final GmailRequestBudget requestBudget;
+  private final Semaphore fetchPermits;
   private final Map<String, ExternalEmailMetadata> metadataById = new ConcurrentHashMap<>();
   private final Map<String, EmailSearchRequest> searchById = new ConcurrentHashMap<>();
 
   /** Creates an adapter around the preconfigured, readonly Gmail client. */
   public GmailInboxAdapter(Gmail gmail, GmailMimeDecoder decoder, MeterRegistry meters) {
-    this(gmail, decoder, meters, new GmailRequestBudget(Clock.systemUTC()));
+    this(
+        gmail,
+        decoder,
+        meters,
+        new GmailRequestBudget(Clock.systemUTC()),
+        new MailImportProperties());
   }
 
   /** Creates an adapter sharing the request budget installed on the Gmail HTTP client. */
-  @Autowired
   public GmailInboxAdapter(
       Gmail gmail,
       GmailMimeDecoder decoder,
       MeterRegistry meters,
       GmailRequestBudget requestBudget) {
+    this(gmail, decoder, meters, requestBudget, new MailImportProperties());
+  }
+
+  /**
+   * Creates an adapter configuring request budget and bounded virtual thread concurrency permits.
+   */
+  @Autowired
+  public GmailInboxAdapter(
+      Gmail gmail,
+      GmailMimeDecoder decoder,
+      MeterRegistry meters,
+      GmailRequestBudget requestBudget,
+      MailImportProperties properties) {
     this.gmail = gmail;
     this.decoder = decoder;
     this.meters = meters;
     this.requestBudget = requestBudget;
+    this.fetchPermits =
+        new Semaphore(
+            properties == null || properties.getFetchConcurrency() <= 0
+                ? 8
+                : properties.getFetchConcurrency());
   }
 
   /** {@inheritDoc} */
@@ -162,9 +187,14 @@ public class GmailInboxAdapter implements EmailInboxPort {
           futures.add(
               executor.submit(
                   () -> {
-                    ExternalEmailMetadata metadata = fetchMetadata(id, control);
-                    metadataById.put(id, metadata);
-                    return metadata;
+                    fetchPermits.acquire();
+                    try {
+                      ExternalEmailMetadata metadata = fetchMetadata(id, control);
+                      metadataById.put(id, metadata);
+                      return metadata;
+                    } finally {
+                      fetchPermits.release();
+                    }
                   }));
         }
         // Step 2: Await completion and collect results in deterministic batch order
@@ -211,7 +241,16 @@ public class GmailInboxAdapter implements EmailInboxPort {
         for (String id : eligibleIds) {
           requireAuthority(control);
           ExternalEmailMetadata inspected = metadataById.get(id);
-          futures.add(executor.submit(() -> fetchRawMessage(id, inspected, control)));
+          futures.add(
+              executor.submit(
+                  () -> {
+                    fetchPermits.acquire();
+                    try {
+                      return fetchRawMessage(id, inspected, control);
+                    } finally {
+                      fetchPermits.release();
+                    }
+                  }));
         }
         // Step 2: Await completion and collect results in deterministic order
         for (Future<ExternalEmailFetchResult> future : futures) {
