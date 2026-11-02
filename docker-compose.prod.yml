@@ -109,6 +109,7 @@ services:
       MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS: ${MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS:-mail.google.com,accounts.google.com}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       JAVA_OPTS: ${JAVA_OPTS:-}
+      JDK_JAVA_OPTIONS: ${JDK_JAVA_OPTIONS:-${JAVA_OPTS:--XX:+ExitOnOutOfMemoryError -XX:MaxRAMPercentage=75.0}}
       SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: ${SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE:-10MB}
       SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: ${SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE:-12MB}
       RECEIPT_OCR_MAX_FILE_SIZE_BYTES: ${RECEIPT_OCR_MAX_FILE_SIZE_BYTES:-10485760}
@@ -129,6 +130,13 @@ services:
       RECEIPT_OCR_PROFILE: ${RECEIPT_OCR_PROFILE:-jp-receipt-v1}
       RECEIPT_OCR_LOCAL_PROCESS_URL: ${RECEIPT_OCR_LOCAL_PROCESS_URL:-}
       RECEIPT_OCR_LOCAL_PROCESS_TIMEOUT_SECONDS: ${RECEIPT_OCR_LOCAL_PROCESS_TIMEOUT_SECONDS:-45}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+    stop_grace_period: 35s
     restart: unless-stopped
 
   receipt-ocr:

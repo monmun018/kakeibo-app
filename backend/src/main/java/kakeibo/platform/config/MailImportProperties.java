@@ -12,8 +12,10 @@ import org.springframework.stereotype.Component;
 public class MailImportProperties {
 
   private static final Pattern HOST = Pattern.compile("(?i)^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$");
+  private static final int DEFAULT_FETCH_CONCURRENCY = 8;
 
   private boolean enabled;
+  private int fetchConcurrency = DEFAULT_FETCH_CONCURRENCY;
   private String mailboxAddress = "";
   private String oauthClientId = "";
   private String oauthClientSecret = "";
@@ -26,6 +28,14 @@ public class MailImportProperties {
 
   public void setEnabled(boolean enabled) {
     this.enabled = enabled;
+  }
+
+  public int getFetchConcurrency() {
+    return fetchConcurrency;
+  }
+
+  public void setFetchConcurrency(int fetchConcurrency) {
+    this.fetchConcurrency = fetchConcurrency <= 0 ? DEFAULT_FETCH_CONCURRENCY : fetchConcurrency;
   }
 
   public String getMailboxAddress() {

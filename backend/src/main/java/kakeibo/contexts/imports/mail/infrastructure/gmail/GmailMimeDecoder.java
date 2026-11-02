@@ -24,6 +24,7 @@ public final class GmailMimeDecoder {
   static final int MAX_RAW_SOURCE_BYTES = 1024 * 1024;
   static final int MAX_DECODED_TEXT_BYTES = 256 * 1024;
   private static final Pattern HTML_TAG = Pattern.compile("(?s)<[^>]*>");
+  private static final Session SHARED_SESSION = Session.getInstance(new Properties());
 
   /** Decodes text parts without resolving attachments, URLs, or remote resources. */
   DecodedMail decode(Message message) {
@@ -34,8 +35,7 @@ public final class GmailMimeDecoder {
       if (message.getRaw() != null) {
         byte[] raw = decodeBase64(message.getRaw(), MAX_RAW_SOURCE_BYTES);
         if (raw == null) return DecodedMail.empty();
-        MimeMessage mime =
-            new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(raw));
+        MimeMessage mime = new MimeMessage(SHARED_SESSION, new ByteArrayInputStream(raw));
         if (mime.getHeader("Content-Type") == null) return DecodedMail.empty();
         subject = mime.getSubject() == null ? "" : mime.getSubject();
         collectMimePart(mime, plain, html);
