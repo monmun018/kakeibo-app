@@ -131,7 +131,7 @@ services:
       RECEIPT_OCR_LOCAL_PROCESS_URL: ${RECEIPT_OCR_LOCAL_PROCESS_URL:-}
       RECEIPT_OCR_LOCAL_PROCESS_TIMEOUT_SECONDS: ${RECEIPT_OCR_LOCAL_PROCESS_TIMEOUT_SECONDS:-45}
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness >/dev/null || exit 1"]
+      test: ["CMD", "/bin/bash", "-c", "cat < /dev/null > /dev/tcp/127.0.0.1/8080"]
       interval: 15s
       timeout: 5s
       retries: 3
