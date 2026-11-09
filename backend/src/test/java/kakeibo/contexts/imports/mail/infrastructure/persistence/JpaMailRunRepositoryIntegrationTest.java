@@ -91,7 +91,7 @@ class JpaMailRunRepositoryIntegrationTest {
 
   @Container
   private static final PostgreSQLContainer POSTGRES =
-      new PostgreSQLContainer("postgres:16-alpine")
+      new PostgreSQLContainer("postgres:18-alpine")
           .withDatabaseName("kakeibo_mail_import")
           .withUsername("kakeibo")
           .withPassword("kakeibo");

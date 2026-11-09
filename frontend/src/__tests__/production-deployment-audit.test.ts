@@ -94,10 +94,17 @@ describe("production HTTPS deployment", () => {
     );
   });
 
-  it("preserves loopback-only PostgreSQL access for SSH tunnels", () => {
+  it("preserves loopback-only PostgreSQL access for SSH tunnels and PostgreSQL 18 volume layout", () => {
     const databaseService = serviceBlock(compose, "db");
+    const developmentDatabaseService = serviceBlock(developmentCompose, "db");
 
+    expect(databaseService).toContain("image: postgres:18-alpine");
+    expect(databaseService).toContain("- db_data:/var/lib/postgresql");
+    expect(databaseService).not.toContain("/var/lib/postgresql/data");
     expect(databaseService).toContain("127.0.0.1:${POSTGRES_PORT:-5432}:5432");
+    expect(developmentDatabaseService).toContain("image: postgres:18-alpine");
+    expect(developmentDatabaseService).toContain("- db_data:/var/lib/postgresql");
+    expect(developmentDatabaseService).not.toContain("/var/lib/postgresql/data");
   });
 
   it("redirects HTTP and forwards the original HTTPS scheme", () => {

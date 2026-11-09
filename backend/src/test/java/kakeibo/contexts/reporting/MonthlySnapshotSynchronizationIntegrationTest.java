@@ -781,7 +781,7 @@ class MonthlySnapshotSynchronizationIntegrationTest {
   }
 
   /**
-   * Starts a Testcontainers PostgreSQL 16 instance when Docker is available, or falls back to an
+   * Starts a Testcontainers PostgreSQL 18 instance when Docker is available, or falls back to an
    * ephemeral local PostgreSQL cluster via {@code initdb}/{@code pg_ctl} when running in an
    * environment without a local Docker socket.
    */
@@ -791,7 +791,7 @@ class MonthlySnapshotSynchronizationIntegrationTest {
       try {
         if (org.testcontainers.DockerClientFactory.instance().isDockerAvailable()) {
           PostgreSQLContainer container =
-              new PostgreSQLContainer("postgres:16-alpine")
+              new PostgreSQLContainer("postgres:18-alpine")
                   .withDatabaseName("kakeibo_monthly_snapshot_sync")
                   .withUsername("kakeibo")
                   .withPassword("kakeibo");
@@ -877,9 +877,12 @@ class MonthlySnapshotSynchronizationIntegrationTest {
     private static String resolvePgBinDir() {
       for (String candidate :
           List.of(
+              "/opt/homebrew/opt/postgresql@18/bin",
               "/opt/homebrew/opt/postgresql@16/bin",
               "/opt/homebrew/bin",
+              "/usr/local/opt/postgresql@18/bin",
               "/usr/local/opt/postgresql@16/bin",
+              "/usr/lib/postgresql/18/bin",
               "/usr/lib/postgresql/16/bin")) {
         if (java.nio.file.Files.isExecutable(java.nio.file.Paths.get(candidate, "initdb"))) {
           return candidate;

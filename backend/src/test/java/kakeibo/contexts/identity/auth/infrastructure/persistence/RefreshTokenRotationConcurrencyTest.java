@@ -69,7 +69,7 @@ class RefreshTokenRotationConcurrencyTest {
 
   @Container
   private static final PostgreSQLContainer POSTGRES =
-      new PostgreSQLContainer("postgres:16-alpine")
+      new PostgreSQLContainer("postgres:18-alpine")
           .withDatabaseName("kakeibo_rotation_concurrency")
           .withUsername("kakeibo")
           .withPassword("kakeibo");
