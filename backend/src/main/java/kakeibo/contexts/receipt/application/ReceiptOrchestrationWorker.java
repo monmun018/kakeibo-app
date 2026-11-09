@@ -18,6 +18,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunStage;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import kakeibo.platform.id.UuidGenerator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -180,7 +181,7 @@ public class ReceiptOrchestrationWorker {
     long receiptVersion = ((Number) row.get("receipt_version")).longValue();
 
     // Step 2: Persist ReceiptExtraction
-    UUID extractionId = UUID.randomUUID();
+    UUID extractionId = UuidGenerator.nextUuid();
     ReceiptExtraction receiptExtraction = new ReceiptExtraction();
     receiptExtraction.setId(extractionId);
     receiptExtraction.setRunId(activeRunId);
@@ -205,7 +206,7 @@ public class ReceiptOrchestrationWorker {
     if (extraction != null && extraction.evidence() != null) {
       for (EvidenceItem ev : extraction.evidence()) {
         ReceiptEvidence evidence = new ReceiptEvidence();
-        evidence.setId(UUID.randomUUID());
+        evidence.setId(UuidGenerator.nextUuid());
         evidence.setExtractionId(extractionId);
         evidence.setReceiptId(receiptId);
         evidence.setPageId(ev.pageId());
@@ -226,7 +227,7 @@ public class ReceiptOrchestrationWorker {
     UUID draftId;
     ReceiptDraft draft;
     if (existingDraft == null) {
-      draftId = UUID.randomUUID();
+      draftId = UuidGenerator.nextUuid();
       draft = new ReceiptDraft();
       draft.setId(draftId);
       draft.setReceiptId(receiptId);
@@ -273,7 +274,7 @@ public class ReceiptOrchestrationWorker {
         }
 
         ReceiptDraftItem draftItem = new ReceiptDraftItem();
-        draftItem.setId(UUID.randomUUID());
+        draftItem.setId(UuidGenerator.nextUuid());
         draftItem.setDraftId(draftId);
         draftItem.setOrdinal(item.ordinal());
         draftItem.setLabel(item.label());
@@ -314,7 +315,7 @@ public class ReceiptOrchestrationWorker {
     String payloadJson = jsonCodec.write(payloadMap);
     ReceiptEvent event =
         new ReceiptEvent(
-            UUID.randomUUID(),
+            UuidGenerator.nextUuid(),
             ownerId,
             sequence,
             receiptId,
@@ -413,7 +414,7 @@ public class ReceiptOrchestrationWorker {
     String payloadJson = jsonCodec.write(payloadMap);
     ReceiptEvent event =
         new ReceiptEvent(
-            UUID.randomUUID(),
+            UuidGenerator.nextUuid(),
             ownerId,
             sequence,
             receiptId,

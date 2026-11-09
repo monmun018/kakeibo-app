@@ -12,6 +12,7 @@ import java.util.UUID;
 import kakeibo.contexts.ledger.account.application.AccountUsage;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.sharedkernel.application.NotFoundException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -188,13 +189,13 @@ public class JpaAccountUsage implements AccountUsage {
     if (events == null) return;
     events.append(
         new kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1(
-            UUID.randomUUID(), transaction.getId(), transaction.getUserId(), now));
+            UuidGenerator.nextUuid(), transaction.getId(), transaction.getUserId(), now));
     if ("expense".equals(transaction.getType())
         && transaction.getCategory() != null
         && !"account_deletion_transfer".equals(transaction.getOriginKind())) {
       events.append(
           new kakeibo.contexts.ledger.transaction.application.TransactionBudgetImpactChangedV1(
-              UUID.randomUUID(),
+              UuidGenerator.nextUuid(),
               transaction.getId(),
               transaction.getUserId(),
               List.of(

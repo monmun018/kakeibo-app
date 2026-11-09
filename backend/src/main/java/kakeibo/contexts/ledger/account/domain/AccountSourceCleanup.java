@@ -2,6 +2,7 @@ package kakeibo.contexts.ledger.account.domain;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import kakeibo.platform.id.UuidGenerator;
 
 /**
  * Domain entity tracking durable post-commit cleanup of raw source documents after permanent
@@ -25,7 +26,7 @@ public record AccountSourceCleanup(
   /** Creates a new pending cleanup task for the specified account. */
   public static AccountSourceCleanup pending(UUID userId, UUID accountId) {
     return new AccountSourceCleanup(
-        UUID.randomUUID(),
+        UuidGenerator.nextUuid(),
         userId,
         accountId,
         AccountSourceCleanupStatus.PENDING,

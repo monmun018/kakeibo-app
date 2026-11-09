@@ -67,6 +67,7 @@ import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.ReceiptUp
 import kakeibo.contexts.receipt.domain.model.Receipt;
 import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.core.io.ByteArrayResource;
@@ -222,7 +223,7 @@ public class ReceiptController {
         expectedVersionHeader != null ? expectedVersionHeader.longValue() : DEFAULT_DRAFT_VERSION;
     String key = xIdempotencyKey != null ? xIdempotencyKey : idempotencyKey;
     if (key == null || key.isBlank()) {
-      key = UUID.randomUUID().toString();
+      key = UuidGenerator.nextUuid().toString();
     }
 
     PatchDraftRequest request;

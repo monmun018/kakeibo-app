@@ -59,7 +59,7 @@ public interface MonthlyCategorySnapshotRepository
                         updated_at
                     )
                     SELECT
-                        uuid_generate_v4(),
+                        uuidv7(),
                         ledger.user_id,
                         :snapshotMonth,
                         ledger.currency,

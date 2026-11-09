@@ -1,6 +1,5 @@
 package kakeibo.contexts.dataportability.backup.application;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,6 +20,7 @@ import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.ParsedBackupArchive;
 import kakeibo.contexts.dataportability.shared.infrastructure.ExportFileStorage;
 import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import kakeibo.platform.id.UuidGenerator;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -72,7 +72,7 @@ public class RestoreCommandService {
       throw new IllegalArgumentException("Backup archive content cannot be empty");
     }
 
-    UUID sessionId = UuidCreator.getTimeOrderedEpoch();
+    UUID sessionId = UuidGenerator.nextUuid();
     OffsetDateTime now = OffsetDateTime.now();
     OffsetDateTime expiresAt = now.plusHours(DEFAULT_TTL_HOURS);
 

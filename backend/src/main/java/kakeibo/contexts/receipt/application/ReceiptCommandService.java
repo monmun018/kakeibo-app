@@ -65,6 +65,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -878,7 +879,7 @@ public class ReceiptCommandService {
           jdbcTemplate.update(
               """
               INSERT INTO receipt_commands (id, owner_id, idempotency_key, command_type, request_hash, status, created_at, updated_at)
-              VALUES (uuid_generate_v4(), ?, ?, 'CONFIRM_RECEIPT', ?, 'STARTED', NOW(), NOW())
+              VALUES (uuidv7(), ?, ?, 'CONFIRM_RECEIPT', ?, 'STARTED', NOW(), NOW())
               ON CONFLICT (owner_id, idempotency_key) DO NOTHING
               """,
               ownerId,
@@ -1082,7 +1083,7 @@ public class ReceiptCommandService {
     String eventPayload = jsonCodec.write(eventMap);
     ReceiptEvent event =
         new ReceiptEvent(
-            UUID.randomUUID(),
+            UuidGenerator.nextUuid(),
             ownerId,
             sequence,
             receiptId,
@@ -1223,7 +1224,7 @@ public class ReceiptCommandService {
             jdbcTemplate.update(
                 """
                 INSERT INTO receipt_commands (id, owner_id, idempotency_key, command_type, request_hash, status, created_at, updated_at)
-                VALUES (uuid_generate_v4(), ?, ?, 'PATCH_DRAFT', ?, 'STARTED', NOW(), NOW())
+                VALUES (uuidv7(), ?, ?, 'PATCH_DRAFT', ?, 'STARTED', NOW(), NOW())
                 ON CONFLICT (owner_id, idempotency_key) DO NOTHING
                 """,
                 ownerId,
@@ -1340,7 +1341,7 @@ public class ReceiptCommandService {
       draftItemRepo.deleteByDraftId(draft.getId());
       for (DraftItemPatch itemPatch : patch.items()) {
         ReceiptDraftItem item = new ReceiptDraftItem();
-        item.setId(UUID.randomUUID());
+        item.setId(UuidGenerator.nextUuid());
         item.setDraftId(draft.getId());
         item.setOrdinal(itemPatch.ordinal() != null ? itemPatch.ordinal() : 1);
         item.setLabel(itemPatch.label() != null ? itemPatch.label() : "");
@@ -1353,7 +1354,7 @@ public class ReceiptCommandService {
     }
 
     ReceiptDraftRevision revision = new ReceiptDraftRevision();
-    revision.setId(UUID.randomUUID());
+    revision.setId(UuidGenerator.nextUuid());
     revision.setDraftId(draft.getId());
     revision.setVersion(expectedVersion + 1);
     revision.setActorId(ownerId);
@@ -1385,7 +1386,7 @@ public class ReceiptCommandService {
     String payload = jsonCodec.write(payloadMap);
     ReceiptEvent event =
         new ReceiptEvent(
-            UUID.randomUUID(),
+            UuidGenerator.nextUuid(),
             ownerId,
             sequence,
             receiptId,
@@ -1465,7 +1466,7 @@ public class ReceiptCommandService {
             "{\"receiptId\":\"%s\",\"state\":\"CANCELLED\",\"sequence\":%d}", receiptId, sequence);
     ReceiptEvent event =
         new ReceiptEvent(
-            UUID.randomUUID(),
+            UuidGenerator.nextUuid(),
             ownerId,
             sequence,
             receiptId,

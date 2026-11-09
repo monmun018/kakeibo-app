@@ -1,6 +1,5 @@
 package kakeibo.contexts.ledger.account.application;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -24,6 +23,7 @@ import kakeibo.contexts.ledger.transaction.application.RecordEntryCommand;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
 import kakeibo.contexts.ledger.transaction.application.TransactionQueryRepository;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.Currency;
@@ -401,7 +401,7 @@ public class AccountCommandService {
 
     // Step 7: Process active transfers under chosen policy and purge direct transactions
     UUID operationId =
-        command.operationId() != null ? command.operationId() : UuidCreator.getTimeOrderedEpoch();
+        command.operationId() != null ? command.operationId() : UuidGenerator.nextUuid();
     OffsetDateTime now = OffsetDateTime.now();
     var outcome =
         accountUsage.processSafeDeletionTransactions(
@@ -526,7 +526,7 @@ public class AccountCommandService {
     transactionCommands.recordEntry(
         new RecordEntryCommand(
             userId,
-            "sys-account-adjust-" + UuidCreator.getTimeOrderedEpoch(),
+            "sys-account-adjust-" + UuidGenerator.nextUuid(),
             account.id(),
             null,
             delta.signum() >= 0 ? TransactionType.INCOME : TransactionType.EXPENSE,

@@ -1,6 +1,5 @@
 package kakeibo.api.controller;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import kakeibo.api.contract.auth.AuthDtos.AuthResponse;
@@ -22,6 +21,7 @@ import kakeibo.contexts.identity.passwordreset.application.PasswordResetCommandS
 import kakeibo.contexts.identity.passwordreset.application.PasswordResetCommandService.ForgotPasswordCommand;
 import kakeibo.contexts.identity.passwordreset.application.PasswordResetCommandService.ForgotPasswordResult;
 import kakeibo.contexts.identity.passwordreset.application.PasswordResetCommandService.ResetPasswordCommand;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.beans.factory.annotation.Value;
@@ -105,7 +105,7 @@ public class AuthController {
     }
     AuthResult result =
         authCommandService.refresh(
-            new RefreshCommand(refreshToken, UuidCreator.getTimeOrderedEpoch(), null));
+            new RefreshCommand(refreshToken, UuidGenerator.nextUuid(), null));
     return authResponse(result);
   }
 

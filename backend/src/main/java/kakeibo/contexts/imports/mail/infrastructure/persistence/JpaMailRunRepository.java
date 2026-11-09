@@ -1,6 +1,5 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Optional;
@@ -14,6 +13,7 @@ import kakeibo.contexts.imports.mail.domain.run.ImportWindow;
 import kakeibo.contexts.imports.mail.domain.run.MailImportRange;
 import kakeibo.contexts.imports.mail.domain.run.MailImportRun;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
+import kakeibo.platform.id.UuidGenerator;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -81,7 +81,7 @@ public class JpaMailRunRepository implements MailRunRepository {
             .findFirstLockedByUserIdAndStatusIn(userId, java.util.List.of("SETUP_READY", "ACTIVE"))
             .orElseThrow(MailImportConnectionNotReadyException::new);
     MailImportRunEntity run = new MailImportRunEntity();
-    run.setId(UuidCreator.getTimeOrderedEpoch());
+    run.setId(UuidGenerator.nextUuid());
     run.setConnectionId(connection.getId());
     run.setUserId(userId);
     run.setRange(range.wireValue());

@@ -2,7 +2,6 @@ package kakeibo.platform.id;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -10,7 +9,7 @@ class UuidCreatorTest {
 
   @Test
   void generatesRfcUuidVersion7() {
-    UUID value = UuidCreator.getTimeOrderedEpoch();
+    UUID value = UuidGenerator.nextUuid();
 
     assertThat(value.version()).isEqualTo(7);
     assertThat(value.variant()).isEqualTo(2);
@@ -18,8 +17,9 @@ class UuidCreatorTest {
 
   @Test
   void ordersValuesGeneratedWithinTheSameMillisecond() {
-    UUID first = UuidCreator.getTimeOrderedEpoch();
-    UUID second = UuidCreator.getTimeOrderedEpoch();
+    UuidGenerator generator = new UuidGenerator();
+    UUID first = generator.generate();
+    UUID second = generator.generate();
 
     assertThat(first).isLessThan(second);
   }

@@ -1,6 +1,5 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -144,7 +143,7 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
     // Step 3: Record run item under current run fence
     OffsetDateTime now = OffsetDateTime.now(clock);
     MailImportRunItemEntity item = new MailImportRunItemEntity();
-    item.setId(UuidCreator.getTimeOrderedEpoch());
+    item.setId(UuidGenerator.nextUuid());
     item.setRunId(slice.runId());
     item.setMessageFingerprint(fingerprint);
     item.setOutcome(outcome.name());
@@ -164,7 +163,7 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
     MailImportMessageEntity messageEntity;
     if (isNewMessage) {
       MailImportMessageEntity newMessage = new MailImportMessageEntity();
-      newMessage.setId(UuidCreator.getTimeOrderedEpoch());
+      newMessage.setId(UuidGenerator.nextUuid());
       newMessage.setUserId(slice.userId());
       newMessage.setExternalMessageId(externalMessageId);
       newMessage.setMessageFingerprint(fingerprint);
@@ -203,7 +202,7 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
       Parsed parsed,
       OffsetDateTime now) {
     // Step 1: Generate candidate ID and serialize funding breakdown
-    UUID candidateId = UuidCreator.getTimeOrderedEpoch();
+    UUID candidateId = UuidGenerator.nextUuid();
     String fundingBreakdownJson = writeFundingBreakdown(parsed);
 
     // Step 2: Atomic insert with conflict target (user_id, provider, provider_message_type,

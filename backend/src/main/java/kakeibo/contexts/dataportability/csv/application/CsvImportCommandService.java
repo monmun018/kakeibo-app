@@ -1,6 +1,5 @@
 package kakeibo.contexts.dataportability.csv.application;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
@@ -38,6 +37,7 @@ import kakeibo.contexts.ledger.transaction.application.RecordEntryCommand;
 import kakeibo.contexts.ledger.transaction.application.RecordTransferCommand;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
@@ -100,7 +100,7 @@ public class CsvImportCommandService {
       throw new IllegalArgumentException("File content cannot be empty");
     }
 
-    UUID sessionId = UUID.randomUUID();
+    UUID sessionId = UuidGenerator.nextUuid();
     String sha256 = computeSha256(fileBytes);
 
     // Step 1: Detect encoding, delimiter, headers, sample rows, and suggested mappings
@@ -397,12 +397,7 @@ public class CsvImportCommandService {
 
       // Step 5: Commit valid row to Ledger
       String commandKey =
-          "csv-import-"
-              + sessionId
-              + "-"
-              + row.rowIndex()
-              + "-"
-              + UuidCreator.getTimeOrderedEpoch();
+          "csv-import-" + sessionId + "-" + row.rowIndex() + "-" + UuidGenerator.nextUuid();
       try {
         if (row.type() == TransactionType.TRANSFER) {
           transactionCommands.recordTransfer(

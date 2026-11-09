@@ -16,6 +16,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
 import kakeibo.contexts.receipt.domain.model.ReceiptUploadIntent;
 import kakeibo.contexts.receipt.domain.model.ReceiptUploadIntentStatus;
+import kakeibo.platform.id.UuidGenerator;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -84,7 +85,7 @@ public class ReceiptUploadIntentService {
     ensureUserExists(ownerUuid);
 
     // Step 2: Create root receipt aggregate
-    UUID receiptId = UUID.randomUUID();
+    UUID receiptId = UuidGenerator.nextUuid();
     Receipt receipt = new Receipt(receiptId, ownerUuid, ReceiptState.UPLOADING, 0L);
     receipt.setExpectedAssetCount(assets.size());
     receiptRepo.save(receipt);
@@ -96,7 +97,7 @@ public class ReceiptUploadIntentService {
     for (int i = 0; i < assets.size(); i++) {
       int ordinal = i + 1;
       AssetDeclaration item = assets.get(i);
-      UUID intentId = UUID.randomUUID();
+      UUID intentId = UuidGenerator.nextUuid();
       String stagingKey = "staging/" + ownerUuid + "/" + intentId + "/" + item.fileName();
 
       ReceiptUploadIntent intent = new ReceiptUploadIntent();
@@ -201,7 +202,7 @@ public class ReceiptUploadIntentService {
     }
 
     // Step 3: Verify and promote staging object to immutable key
-    UUID assetId = UUID.randomUUID();
+    UUID assetId = UuidGenerator.nextUuid();
     String targetKey =
         "receipts/"
             + ownerUuid
@@ -247,7 +248,7 @@ public class ReceiptUploadIntentService {
             .count();
 
     if (completedCount == receipt.getExpectedAssetCount()) {
-      UUID runId = UUID.randomUUID();
+      UUID runId = UuidGenerator.nextUuid();
       ReceiptRun run = new ReceiptRun();
       run.setId(runId);
       run.setReceiptId(receiptId);

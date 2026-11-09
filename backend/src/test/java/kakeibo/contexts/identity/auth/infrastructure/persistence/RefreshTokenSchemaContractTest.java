@@ -90,6 +90,8 @@ class RefreshTokenSchemaContractTest {
       assertThat(
               uniqueConstraintExists(connection, "refresh_rotation_requests", "consumed_token_id"))
           .isTrue();
+      assertThat(legacyUuidDefaultCount(connection)).isZero();
+      assertThat(nativeUuidV7DefaultCount(connection)).isGreaterThanOrEqualTo(41);
     }
   }
 
@@ -196,6 +198,38 @@ class RefreshTokenSchemaContractTest {
         ResultSet result = statement.executeQuery(query)) {
       result.next();
       return result.getBoolean(1);
+    }
+  }
+
+  private static int legacyUuidDefaultCount(Connection connection) throws Exception {
+    String query =
+        """
+        SELECT COUNT(*)
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND data_type = 'uuid'
+          AND (column_default LIKE '%uuid_generate_v4%' OR column_default LIKE '%gen_random_uuid%')
+        """;
+    try (Statement statement = connection.createStatement();
+        ResultSet result = statement.executeQuery(query)) {
+      result.next();
+      return result.getInt(1);
+    }
+  }
+
+  private static int nativeUuidV7DefaultCount(Connection connection) throws Exception {
+    String query =
+        """
+        SELECT COUNT(*)
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND data_type = 'uuid'
+          AND column_default = 'uuidv7()'
+        """;
+    try (Statement statement = connection.createStatement();
+        ResultSet result = statement.executeQuery(query)) {
+      result.next();
+      return result.getInt(1);
     }
   }
 

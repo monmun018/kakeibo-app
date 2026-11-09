@@ -1,6 +1,5 @@
 package kakeibo.contexts.identity.passwordreset.application;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -8,6 +7,7 @@ import kakeibo.contexts.identity.auth.application.PasswordHasher;
 import kakeibo.contexts.identity.passwordreset.application.PasswordResetTokenRepository.PasswordResetTokenRecord;
 import kakeibo.contexts.identity.user.domain.IdentityUser;
 import kakeibo.contexts.identity.user.domain.IdentityUserRepository;
+import kakeibo.platform.id.UuidGenerator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -57,7 +57,7 @@ public class PasswordResetCommandService {
     IdentityUser user = maybeUser.get();
     OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
     tokens.expireOld(user.id(), now);
-    String token = UuidCreator.getTimeOrderedEpoch().toString();
+    String token = UuidGenerator.nextUuid().toString();
     tokens.save(new PasswordResetTokenRecord(null, user.id(), token, now.plusHours(1), false, now));
     return new ForgotPasswordResult(exposeResetToken ? token : null);
   }

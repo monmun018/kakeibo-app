@@ -13,6 +13,7 @@ import kakeibo.contexts.dataportability.shared.domain.ExportScope;
 import kakeibo.contexts.dataportability.shared.domain.ExportStatus;
 import kakeibo.contexts.dataportability.shared.domain.ExportType;
 import kakeibo.contexts.dataportability.shared.infrastructure.ExportFileStorage;
+import kakeibo.platform.id.UuidGenerator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
@@ -53,7 +54,7 @@ public class CsvExportService {
 
     ExportJob job =
         new ExportJob(
-            UUID.randomUUID(),
+            UuidGenerator.nextUuid(),
             userId,
             ExportType.TRANSACTIONS,
             format,

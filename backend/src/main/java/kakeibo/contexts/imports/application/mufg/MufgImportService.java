@@ -60,6 +60,7 @@ import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
 import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.CategoryType;
 import org.slf4j.Logger;
@@ -259,7 +260,7 @@ public class MufgImportService {
               proposedTargetAccountId));
     }
 
-    String previewId = UUID.randomUUID().toString();
+    String previewId = UuidGenerator.nextUuid().toString();
     String previewToken =
         generatePreviewToken(previewId, userId, accountId, sourceMode, rows.size(), trustedRows);
 
