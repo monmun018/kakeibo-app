@@ -14,7 +14,7 @@
 - Frontend và backend là hai deployable tách biệt
 - Backend Spring Boot dưới dạng artifact/container
 - Frontend Next.js dưới dạng artifact
-- PostgreSQL là data store chính và Redis 7 là kho phiên BFF ở production
+- PostgreSQL 18 (`postgres:18-alpine`, mount volume `db_data:/var/lib/postgresql`) là data store chính và Redis 7 là kho phiên BFF ở production
 - Runtime PoC hiện tại được tách thành:
   - một VM ứng dụng chính chạy `frontend`, `backend`, `db`, `rabbitmq`, và `redis` bằng Docker Compose
   - một VM OCR chỉ chạy `receipt-ocr`

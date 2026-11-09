@@ -107,7 +107,7 @@ class MailImportEndToEndIntegrationTest {
 
   @Container
   private static final PostgreSQLContainer POSTGRES =
-      new PostgreSQLContainer("postgres:16-alpine")
+      new PostgreSQLContainer("postgres:18-alpine")
           .withDatabaseName("kakeibo_mail_import_task11")
           .withUsername("kakeibo")
           .withPassword("kakeibo");

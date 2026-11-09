@@ -1,13 +1,13 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     container_name: kakeibo-db
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-kakeibo}
       POSTGRES_USER: ${DB_USER:-kakeibo}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-kakeibo}
     volumes:
-      - db_data:/var/lib/postgresql/data
+      - db_data:/var/lib/postgresql
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
