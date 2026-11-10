@@ -9,6 +9,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunStage;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import kakeibo.platform.id.UuidGenerator;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -209,7 +210,7 @@ public class ReceiptRunLeaseManager {
     // Step 4: Create new queued run attempt
     OffsetDateTime now = OffsetDateTime.now();
     ReceiptRun newRun = new ReceiptRun();
-    newRun.setId(UUID.randomUUID());
+    newRun.setId(UuidGenerator.nextUuid());
     newRun.setReceiptId(receiptId);
     newRun.setAttempt(nextAttempt);
     newRun.setState(ReceiptRunState.QUEUED);

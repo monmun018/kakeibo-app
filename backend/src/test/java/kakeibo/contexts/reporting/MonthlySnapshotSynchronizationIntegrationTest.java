@@ -602,7 +602,7 @@ class MonthlySnapshotSynchronizationIntegrationTest {
         """
         insert into monthly_currency_snapshots
           (id, user_id, snapshot_month, currency, income_total, expense_total, transfer_count, transaction_count, created_at, updated_at)
-        values (uuid_generate_v4(), ?, ?, 'JPY', 0, 8888, 0, 1, now(), now())
+        values (uuidv7(), ?, ?, 'JPY', 0, 8888, 0, 1, now(), now())
         """,
         userId,
         LocalDate.of(2026, 7, 1));
@@ -878,12 +878,8 @@ class MonthlySnapshotSynchronizationIntegrationTest {
       for (String candidate :
           List.of(
               "/opt/homebrew/opt/postgresql@18/bin",
-              "/opt/homebrew/opt/postgresql@16/bin",
-              "/opt/homebrew/bin",
               "/usr/local/opt/postgresql@18/bin",
-              "/usr/local/opt/postgresql@16/bin",
-              "/usr/lib/postgresql/18/bin",
-              "/usr/lib/postgresql/16/bin")) {
+              "/usr/lib/postgresql/18/bin")) {
         if (java.nio.file.Files.isExecutable(java.nio.file.Paths.get(candidate, "initdb"))) {
           return candidate;
         }

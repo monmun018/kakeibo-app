@@ -1,6 +1,5 @@
 package kakeibo.platform.observability;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import com.sun.management.OperatingSystemMXBean;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -9,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.util.Locale;
+import kakeibo.platform.id.UuidGenerator;
 import org.slf4j.Logger;
 import org.slf4j.MDC;
 import org.springframework.core.Ordered;
@@ -53,7 +53,7 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
     long startedAtNanos = System.nanoTime();
     String requestId = normalizeRequestId(request.getHeader(REQUEST_ID_HEADER));
     if (requestId == null) {
-      requestId = UuidCreator.getTimeOrderedEpoch().toString();
+      requestId = UuidGenerator.nextUuid().toString();
     }
 
     response.setHeader(REQUEST_ID_HEADER, requestId);

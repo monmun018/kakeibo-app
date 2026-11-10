@@ -28,6 +28,7 @@ import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.model.ReceiptPage;
 import kakeibo.contexts.receipt.domain.model.ReceiptRun;
 import kakeibo.contexts.receipt.domain.model.ReceiptRunStage;
+import kakeibo.platform.id.UuidGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -93,7 +94,7 @@ public class ReceiptRunExecutionService {
    */
   public void executeRun(UUID receiptId, UUID runId) {
     // Step 1: Acquire execution lease on the active receipt run
-    String leaseToken = UUID.randomUUID().toString();
+    String leaseToken = UuidGenerator.nextUuid().toString();
     boolean claimed = leaseManager.tryClaimRun(receiptId, runId, leaseToken);
     if (!claimed) {
       log.info(
@@ -397,7 +398,7 @@ public class ReceiptRunExecutionService {
           continue;
         }
         ReceiptPage page = new ReceiptPage();
-        page.setId(UUID.randomUUID());
+        page.setId(UuidGenerator.nextUuid());
         page.setAssetId(asset.getId());
         page.setReceiptId(receiptId);
         page.setPageNumber(pageNumber);

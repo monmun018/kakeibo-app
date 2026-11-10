@@ -1,12 +1,12 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.MailConnectionRepository;
 import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
+import kakeibo.platform.id.UuidGenerator;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -54,7 +54,7 @@ public class JpaMailConnectionRepository implements MailConnectionRepository {
   @Override
   public Connection create(UUID userId, String importId, OffsetDateTime createdAt) {
     MailImportConnectionEntity e = new MailImportConnectionEntity();
-    e.setId(UuidCreator.getTimeOrderedEpoch());
+    e.setId(UuidGenerator.nextUuid());
     e.setUserId(userId);
     e.setImportId(importId);
     e.setStatus(ConnectionStatus.ADDRESS_ISSUED.name());

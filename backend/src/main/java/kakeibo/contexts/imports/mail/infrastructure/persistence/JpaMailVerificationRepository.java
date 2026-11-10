@@ -1,12 +1,12 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.MailConnectionRepository;
 import kakeibo.contexts.imports.mail.application.MailVerificationRepository;
 import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
+import kakeibo.platform.id.UuidGenerator;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -54,7 +54,7 @@ public class JpaMailVerificationRepository implements MailVerificationRepository
             return Optional.empty();
           }
           MailImportVerificationSessionEntity session = new MailImportVerificationSessionEntity();
-          session.setId(UuidCreator.getTimeOrderedEpoch());
+          session.setId(UuidGenerator.nextUuid());
           session.setConnectionId(connection.getId());
           session.setMessageId(messageId);
           session.setMessageInternalDate(messageInternalDate);

@@ -1,6 +1,5 @@
 package kakeibo.contexts.dataportability.backup.infrastructure;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
@@ -29,6 +28,7 @@ import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
 import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionEntity;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
+import kakeibo.platform.id.UuidGenerator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -96,7 +96,7 @@ public class BackupRestoreExecutor {
     int accountsRestored = 0;
     for (AccountSnapshot s : archive.accounts()) {
       AccountEntity a = new AccountEntity();
-      a.setId(s.id() != null ? s.id() : UuidCreator.getTimeOrderedEpoch());
+      a.setId(s.id() != null ? s.id() : UuidGenerator.nextUuid());
       a.setUserId(userId);
       a.setName(s.name());
       a.setType(s.type());
@@ -120,7 +120,7 @@ public class BackupRestoreExecutor {
     Map<UUID, CategoryEntity> restoredCategories = new HashMap<>();
     for (CategorySnapshot s : archive.categories()) {
       CategoryEntity c = new CategoryEntity();
-      UUID catId = s.id() != null ? s.id() : UuidCreator.getTimeOrderedEpoch();
+      UUID catId = s.id() != null ? s.id() : UuidGenerator.nextUuid();
       c.setId(catId);
       c.setUserId(userId);
       c.setName(s.name());
@@ -151,7 +151,7 @@ public class BackupRestoreExecutor {
     Set<YearMonth> affectedMonths = new TreeSet<>();
     for (TransactionSnapshot s : archive.transactions()) {
       TransactionEntity t = new TransactionEntity();
-      t.setId(s.id() != null ? s.id() : UuidCreator.getTimeOrderedEpoch());
+      t.setId(s.id() != null ? s.id() : UuidGenerator.nextUuid());
       t.setUserId(userId);
       t.setType(s.type());
       t.setAmount(s.amount());
@@ -193,7 +193,7 @@ public class BackupRestoreExecutor {
     int budgetsRestored = 0;
     for (BudgetSnapshot s : archive.budgets()) {
       BudgetEntity b = new BudgetEntity();
-      b.setId(s.id() != null ? s.id() : UuidCreator.getTimeOrderedEpoch());
+      b.setId(s.id() != null ? s.id() : UuidGenerator.nextUuid());
       b.setUserId(userId);
       if (s.categoryId() != null) {
         categoryRepo.findById(s.categoryId()).ifPresent(b::setCategory);
@@ -253,8 +253,7 @@ public class BackupRestoreExecutor {
         accountIdMap.put(s.id(), existingId);
       } else {
         AccountEntity a = new AccountEntity();
-        UUID newId =
-            sourceBackedAccountIds.contains(s.id()) ? s.id() : UuidCreator.getTimeOrderedEpoch();
+        UUID newId = sourceBackedAccountIds.contains(s.id()) ? s.id() : UuidGenerator.nextUuid();
         a.setId(newId);
         a.setUserId(userId);
         a.setName(s.name());
@@ -290,7 +289,7 @@ public class BackupRestoreExecutor {
         categoryIdMap.put(s.id(), existingCategoriesByNameAndType.get(key).getId());
       } else {
         CategoryEntity c = new CategoryEntity();
-        UUID newId = UuidCreator.getTimeOrderedEpoch();
+        UUID newId = UuidGenerator.nextUuid();
         c.setId(newId);
         c.setUserId(userId);
         c.setName(s.name());
@@ -348,7 +347,7 @@ public class BackupRestoreExecutor {
       }
 
       TransactionEntity t = new TransactionEntity();
-      t.setId(UuidCreator.getTimeOrderedEpoch());
+      t.setId(UuidGenerator.nextUuid());
       t.setUserId(userId);
       t.setType(s.type());
       t.setAmount(s.amount());
@@ -403,7 +402,7 @@ public class BackupRestoreExecutor {
 
       BudgetEntity b = existingBudget.orElseGet(BudgetEntity::new);
       if (b.getId() == null) {
-        b.setId(UuidCreator.getTimeOrderedEpoch());
+        b.setId(UuidGenerator.nextUuid());
         b.setCreatedAt(now);
       }
       b.setUserId(userId);

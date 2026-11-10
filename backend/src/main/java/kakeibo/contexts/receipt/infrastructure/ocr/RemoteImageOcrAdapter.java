@@ -1,7 +1,6 @@
 package kakeibo.contexts.receipt.infrastructure.ocr;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -17,6 +16,7 @@ import java.util.Locale;
 import kakeibo.contexts.receipt.application.ReceiptProcessingException;
 import kakeibo.contexts.receipt.infrastructure.ReceiptProcessingProgress;
 import kakeibo.contexts.receipt.infrastructure.ocr.LambdaOcrS3Storage.StagedObject;
+import kakeibo.platform.id.UuidGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -147,7 +147,7 @@ public class RemoteImageOcrAdapter implements ImageOcrAdapter {
   /** Calls the self-hosted/remote OCR endpoint using an in-memory multipart request. */
   private ImageOcrResult recognizeViaMultipart(
       byte[] imageBytes, String fileName, String contentType) {
-    String boundary = "----KakeiboOcrBoundary" + UuidCreator.getTimeOrderedEpoch();
+    String boundary = "----KakeiboOcrBoundary" + UuidGenerator.nextUuid();
     byte[] requestBody = buildMultipartBody(boundary, imageBytes, fileName, contentType);
 
     HttpRequest request =

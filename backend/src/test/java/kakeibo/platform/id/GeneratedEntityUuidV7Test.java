@@ -8,6 +8,7 @@ import kakeibo.contexts.identity.auth.infrastructure.persistence.AuthSecurityEve
 import kakeibo.contexts.identity.auth.infrastructure.persistence.RefreshTokenEntity;
 import kakeibo.contexts.identity.passwordreset.infrastructure.persistence.PasswordResetTokenEntity;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserEntity;
+import kakeibo.contexts.imports.infrastructure.persistence.rules.BankImportRuleEntity;
 import kakeibo.contexts.imports.statement.infrastructure.persistence.TransactionImportSessionEntity;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.budget.infrastructure.persistence.BudgetEntity;
@@ -30,6 +31,7 @@ class GeneratedEntityUuidV7Test {
     List.of(
             AccountEntity.class,
             AuthSecurityEventEntity.class,
+            BankImportRuleEntity.class,
             BudgetEntity.class,
             CategoryEntity.class,
             MonthlyCategorySnapshotEntity.class,

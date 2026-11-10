@@ -1,6 +1,5 @@
 package kakeibo.contexts.dataportability.backup.application;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import kakeibo.contexts.dataportability.shared.domain.ExportFormat;
@@ -9,6 +8,7 @@ import kakeibo.contexts.dataportability.shared.domain.ExportJobRepository;
 import kakeibo.contexts.dataportability.shared.domain.ExportScope;
 import kakeibo.contexts.dataportability.shared.domain.ExportStatus;
 import kakeibo.contexts.dataportability.shared.domain.ExportType;
+import kakeibo.platform.id.UuidGenerator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,7 +38,7 @@ public class BackupExportService {
 
     ExportJob job =
         new ExportJob(
-            UuidCreator.getTimeOrderedEpoch(),
+            UuidGenerator.nextUuid(),
             userId,
             ExportType.BACKUP,
             ExportFormat.JSON_ZIP,

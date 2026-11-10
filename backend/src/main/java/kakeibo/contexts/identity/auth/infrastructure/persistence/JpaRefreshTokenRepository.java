@@ -1,6 +1,5 @@
 package kakeibo.contexts.identity.auth.infrastructure.persistence;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -15,6 +14,7 @@ import kakeibo.contexts.identity.auth.application.RefreshTokenRepository.Refresh
 import kakeibo.contexts.identity.auth.application.RefreshTokenRepository.RotationCommit;
 import kakeibo.contexts.identity.auth.application.RefreshTokenRepository.RotationReplay;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserJpaRepository;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.sharedkernel.application.NotFoundException;
 import org.springframework.stereotype.Component;
 
@@ -70,7 +70,7 @@ public class JpaRefreshTokenRepository implements RefreshTokenRepository {
         idleExpiresAt = token.expiresAt();
       }
       RefreshTokenFamilyEntity family = new RefreshTokenFamilyEntity();
-      family.setId(UuidCreator.getTimeOrderedEpoch());
+      family.setId(UuidGenerator.nextUuid());
       family.setUser(user);
       family.setCreatedAt(token.createdAt());
       family.setIdleExpiresAt(idleExpiresAt);

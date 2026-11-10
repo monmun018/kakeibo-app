@@ -1,6 +1,6 @@
 package kakeibo.contexts.receipt.infrastructure.ocr;
 
-import com.github.f4b6a3.uuid.UuidCreator;
+import kakeibo.platform.id.UuidGenerator;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
@@ -66,7 +66,7 @@ public class LambdaOcrS3Storage {
 
   private String buildKey(String fileName) {
     String prefix = normalizePrefix(properties.getLambdaS3Prefix());
-    return prefix + "/" + UuidCreator.getTimeOrderedEpoch() + "-" + sanitizeFileName(fileName);
+    return prefix + "/" + UuidGenerator.nextUuid() + "-" + sanitizeFileName(fileName);
   }
 
   private String normalizePrefix(String prefix) {

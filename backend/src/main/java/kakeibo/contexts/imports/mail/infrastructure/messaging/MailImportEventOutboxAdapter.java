@@ -1,10 +1,10 @@
 package kakeibo.contexts.imports.mail.infrastructure.messaging;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.platform.messaging.outbox.OutboxEventEntity;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
@@ -33,12 +33,12 @@ public class MailImportEventOutboxAdapter implements MailImportOutboxPort {
 
   /** Creates the sole versioned payload accepted by the Mail Import run consumer. */
   OutboxEventEntity append(MailImportRunQueuedEvent event) {
-    return append(event.runId(), UUID.randomUUID(), OffsetDateTime.now());
+    return append(event.runId(), UuidGenerator.nextUuid(), OffsetDateTime.now());
   }
 
   private OutboxEventEntity append(UUID runId, UUID userId, OffsetDateTime occurredAt) {
     OutboxEventEntity row = new OutboxEventEntity();
-    row.setEventId(UuidCreator.getTimeOrderedEpoch());
+    row.setEventId(UuidGenerator.nextUuid());
     row.setEventType("MailImportRunQueued");
     row.setEventVersion(1);
     row.setRoutingKey(properties.getRunRoutingKey());

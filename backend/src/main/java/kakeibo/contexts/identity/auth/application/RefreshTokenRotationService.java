@@ -1,6 +1,5 @@
 package kakeibo.contexts.identity.auth.application;
 
-import com.github.f4b6a3.uuid.UuidCreator;
 import io.jsonwebtoken.Claims;
 import java.time.Clock;
 import java.time.Duration;
@@ -20,6 +19,7 @@ import kakeibo.contexts.identity.auth.domain.RefreshTokenFamily.ReplayDecision;
 import kakeibo.contexts.identity.auth.domain.RefreshTokenFamily.RotationDecision;
 import kakeibo.contexts.identity.auth.domain.RefreshTokenFamily.RotationTransition;
 import kakeibo.contexts.identity.user.domain.IdentityUser;
+import kakeibo.platform.id.UuidGenerator;
 import kakeibo.platform.security.JwtService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -120,7 +120,7 @@ public class RefreshTokenRotationService {
 
     RotationTransition transition = family.nextRotation(now, idleLifetime);
     Instant nextIdleExpiry = transition.nextIdleExpiresAt();
-    UUID successorJti = UuidCreator.getTimeOrderedEpoch();
+    UUID successorJti = UuidGenerator.nextUuid();
     int successorGeneration = transition.successorGeneration();
     String accessToken =
         jwtService.generateAccessToken(parent.userId(), parent.email(), parent.role());
@@ -172,10 +172,10 @@ public class RefreshTokenRotationService {
   public IssuedTokenSet createFamily(IdentityUser user) {
     Objects.requireNonNull(user, "Identity user is required");
     Instant now = clock.instant();
-    UUID familyId = UuidCreator.getTimeOrderedEpoch();
+    UUID familyId = UuidGenerator.nextUuid();
     RefreshTokenFamily family =
         RefreshTokenFamily.start(familyId, now, idleLifetime, absoluteLifetime);
-    UUID jti = UuidCreator.getTimeOrderedEpoch();
+    UUID jti = UuidGenerator.nextUuid();
     String accessToken = jwtService.generateAccessToken(user.id(), user.email(), user.role());
     String refreshToken =
         jwtService.generateRefreshToken(

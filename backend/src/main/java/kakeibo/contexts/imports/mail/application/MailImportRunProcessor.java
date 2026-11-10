@@ -34,6 +34,7 @@ import kakeibo.contexts.imports.mail.application.port.ProviderProcessingResult;
 import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.domain.run.RunStatus;
 import kakeibo.platform.config.MailImportProperties;
+import kakeibo.platform.id.UuidGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,7 +58,7 @@ public class MailImportRunProcessor {
   private final MailConnectionRepository connections;
   private final EmailRoutingResolver routing = new EmailRoutingResolver();
   private final Clock clock;
-  private final UUID workerId = UUID.randomUUID();
+  private final UUID workerId = UuidGenerator.nextUuid();
   private final Counter messages;
   private final Random random;
   private final MailImportProperties properties;
