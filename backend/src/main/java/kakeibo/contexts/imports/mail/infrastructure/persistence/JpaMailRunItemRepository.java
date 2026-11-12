@@ -3,6 +3,10 @@ package kakeibo.contexts.imports.mail.infrastructure.persistence;
 import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -117,6 +121,70 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
     return Set.copyOf(items.findProcessedExternalMessageIdsByRunIdAndUserId(runId, userId));
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public Map<String, KnownExternalMessage> findReusableExternalMessages(
+      UUID userId, Collection<String> externalMessageIds, OffsetDateTime now) {
+    // Step 1: Short-circuit empty search inputs
+    if (externalMessageIds == null || externalMessageIds.isEmpty()) {
+      return Map.of();
+    }
+
+    // Step 2: Bulk-load unexpired prior message audit rows and exclude PARSE_FAILED so updated
+    // parsers can re-evaluate them
+    List<MailImportMessageEntity> eligibleMessages =
+        messages.findActiveByUserIdAndExternalMessageIdIn(userId, externalMessageIds, now).stream()
+            .filter(message -> !MessageOutcome.PARSE_FAILED.name().equals(message.getOutcome()))
+            .toList();
+    if (eligibleMessages.isEmpty()) {
+      return Map.of();
+    }
+
+    // Step 3: Bulk-load current candidate statuses for any message fingerprints that produced a
+    // candidate
+    Set<String> fingerprints =
+        eligibleMessages.stream()
+            .map(MailImportMessageEntity::getMessageFingerprint)
+            .collect(java.util.stream.Collectors.toSet());
+    Map<String, CandidateStatus> candidateStatusByFingerprint = new LinkedHashMap<>();
+    for (MailImportCandidateEntity candidate :
+        candidates.findByUserIdAndSourceMessageFingerprintIn(userId, fingerprints)) {
+      candidateStatusByFingerprint.put(
+          candidate.getSourceMessageFingerprint(), CandidateStatus.valueOf(candidate.getStatus()));
+    }
+
+    // Step 4: Map each reusable message to its current run-item outcome
+    Map<String, KnownExternalMessage> reusable = new LinkedHashMap<>();
+    for (MailImportMessageEntity message : eligibleMessages) {
+      CandidateStatus candidateStatus =
+          candidateStatusByFingerprint.get(message.getMessageFingerprint());
+      MessageOutcome resolvedOutcome =
+          candidateStatus != null
+              ? mapCandidateStatusToOutcome(candidateStatus)
+              : resolveNonCandidateOutcome(MessageOutcome.valueOf(message.getOutcome()));
+      String failureCode = candidateStatus != null ? null : message.getFailureCode();
+      reusable.put(
+          message.getExternalMessageId(),
+          new KnownExternalMessage(
+              message.getExternalMessageId(),
+              message.getMessageFingerprint(),
+              resolvedOutcome,
+              failureCode));
+    }
+    return Map.copyOf(reusable);
+  }
+
+  /**
+   * Maps stored message audit outcomes when no active candidate row is present (either a terminal
+   * non-candidate outcome or a previously confirmed/discarded candidate).
+   */
+  private static MessageOutcome resolveNonCandidateOutcome(MessageOutcome storedOutcome) {
+    return switch (storedOutcome) {
+      case CANDIDATE_CREATED -> MessageOutcome.DISCARDED_RECENTLY;
+      default -> storedOutcome;
+    };
+  }
+
   /** Writes every successful per-message effect under one row lock and lease fence. */
   private RecordOutcomeResult recordFencedOutcome(
       ClaimedRunSlice slice,
@@ -177,6 +245,12 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
       messageEntity = messages.save(newMessage);
     } else {
       messageEntity = existingMessage.get();
+      if (MessageOutcome.PARSE_FAILED.name().equals(messageEntity.getOutcome())
+          && outcome != MessageOutcome.PARSE_FAILED) {
+        messageEntity.setOutcome(outcome.name());
+        messageEntity.setFailureCode(failureCode);
+        messageEntity = messages.save(messageEntity);
+      }
     }
 
     // Step 5: Save candidate with atomic conflict resolution or return created result

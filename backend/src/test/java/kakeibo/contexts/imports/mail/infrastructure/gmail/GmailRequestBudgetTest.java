@@ -7,10 +7,14 @@ import com.google.api.client.http.GenericUrl;
 import com.google.api.client.http.HttpRequest;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import kakeibo.contexts.imports.mail.application.port.EmailSliceExpiredException;
 import org.junit.jupiter.api.Test;
@@ -90,6 +94,55 @@ class GmailRequestBudgetTest {
         .isSameAs(failure);
   }
 
+  @Test
+  void quotaUnitTokenBucketSpacesRequestsAccordingToOperationCost() throws Exception {
+    MutableClock clock = new MutableClock(Instant.EPOCH);
+    List<Duration> recordedSleeps = new ArrayList<>();
+    // 6,000 units/minute = 100 units/second => 10ms per quota unit
+    GmailRequestBudget budget =
+        new GmailRequestBudget(
+            clock,
+            6_000,
+            duration -> {
+              recordedSleeps.add(duration);
+              clock.advance(duration);
+            });
+    OffsetDateTime deadline =
+        OffsetDateTime.ofInstant(Instant.EPOCH.plusSeconds(60), ZoneOffset.UTC);
+
+    // 1st call (list = 5 units): executes immediately at t=0ms, schedules next slot at t=50ms
+    budget.call(deadline, GmailRequestBudget.LIST_QUOTA_UNITS, () -> null);
+    // 2nd call (metadata = 20 units): waits 50ms, schedules next slot at t=250ms
+    budget.call(deadline, GmailRequestBudget.METADATA_QUOTA_UNITS, () -> null);
+    // 3rd call (raw = 60 units): waits 200ms, schedules next slot at t=850ms
+    budget.call(deadline, GmailRequestBudget.RAW_QUOTA_UNITS, () -> null);
+    // 4th call (raw = 60 units): waits 600ms
+    budget.call(deadline, GmailRequestBudget.RAW_QUOTA_UNITS, () -> null);
+
+    assertThat(recordedSleeps)
+        .containsExactly(Duration.ofMillis(50), Duration.ofMillis(200), Duration.ofMillis(600));
+  }
+
+  @Test
+  void quotaUnitReservationFailsFastWithoutSleepingWhenNextSlotReachesSliceDeadline()
+      throws Exception {
+    MutableClock clock = new MutableClock(Instant.EPOCH);
+    AtomicBoolean slept = new AtomicBoolean(false);
+    // 6,000 units/minute = 10ms per unit; 60 units reserves 600ms
+    GmailRequestBudget budget = new GmailRequestBudget(clock, 6_000, duration -> slept.set(true));
+    OffsetDateTime shortDeadline =
+        OffsetDateTime.ofInstant(Instant.EPOCH.plusMillis(500), ZoneOffset.UTC);
+
+    // First raw call executes at t=0ms and reserves 600ms (nextAvailableAt = 600ms)
+    budget.call(shortDeadline, GmailRequestBudget.RAW_QUOTA_UNITS, () -> null);
+
+    // Second raw call sees nextAvailableAt (600ms) >= shortDeadline (500ms) and fails fast
+    assertThatThrownBy(
+            () -> budget.call(shortDeadline, GmailRequestBudget.RAW_QUOTA_UNITS, () -> null))
+        .isInstanceOf(EmailSliceExpiredException.class);
+    assertThat(slept.get()).isFalse();
+  }
+
   private static HttpRequest request() throws java.io.IOException {
     return new NetHttpTransport()
         .createRequestFactory()
@@ -120,6 +173,10 @@ class GmailRequestBudgetTest {
 
     private void advanceSeconds(long seconds) {
       now.updateAndGet(value -> value.plusSeconds(seconds));
+    }
+
+    private void advance(Duration duration) {
+      now.updateAndGet(value -> value.plus(duration));
     }
   }
 }

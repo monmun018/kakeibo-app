@@ -55,8 +55,16 @@ public class GmailOAuthClientFactory {
     };
   }
 
-  /** Creates the thread-confined budget shared by the client initializer and inbox adapter. */
+  /**
+   * Creates the thread-confined deadline and smooth quota-unit budget shared by the client
+   * initializer and inbox adapter.
+   */
   @Bean
+  GmailRequestBudget gmailRequestBudget(MailImportProperties properties) {
+    return new GmailRequestBudget(Clock.systemUTC(), properties.getQuotaUnitsPerMinute());
+  }
+
+  /** Package-private overload preserving direct zero-arg factory invocation in unit tests. */
   GmailRequestBudget gmailRequestBudget() {
     return new GmailRequestBudget(Clock.systemUTC());
   }

@@ -879,64 +879,75 @@ class GmailInboxAdapterTest {
   }
 
   @Test
-  void customFetchConcurrencyRestrictsConcurrentPermits() throws Exception {
-    MailImportProperties properties = new MailImportProperties();
-    properties.setFetchConcurrency(2);
-    GmailInboxAdapter boundedAdapter =
+  void quotaUnitBudgetThrowsSliceExpiredWhenBatchExceedsRemainingSliceWindow() throws Exception {
+    Instant start = Instant.parse("2026-08-01T00:00:00Z");
+    Clock clock = Clock.fixed(start, ZoneOffset.UTC);
+    // 6,000 units/minute => 20 units (metadata) reserves 200ms per message
+    GmailRequestBudget budget = new GmailRequestBudget(clock, 6_000, duration -> {});
+    GmailInboxAdapter pacedAdapter =
         new GmailInboxAdapter(
-            gmail,
-            new GmailMimeDecoder(),
-            new SimpleMeterRegistry(),
-            new GmailRequestBudget(Clock.systemUTC()),
-            properties);
+            gmail, new GmailMimeDecoder(), new SimpleMeterRegistry(), budget, clock);
 
-    List<String> ids = List.of("msg-a", "msg-b", "msg-c");
-    for (String id : ids) {
-      metadataGet(id, 150, instantMillis(10));
-    }
-    List<ExternalEmailMetadata> results = boundedAdapter.getMetadataBatch(ids);
-    assertThat(results).hasSize(3);
+    metadataGet("msg-1", 150, instantMillis(10));
+    metadataGet("msg-2", 150, instantMillis(10));
+
+    // Deadline 150ms from start: 1st metadata call (slot at 0ms) succeeds and advances next slot to
+    // 200ms; 2nd metadata call sees 200ms >= 150ms deadline and throws EmailSliceExpiredException
+    EmailRequestControl control =
+        new EmailRequestControl(
+            OffsetDateTime.ofInstant(start.plusMillis(150), ZoneOffset.UTC), () -> true);
+
+    assertThatThrownBy(() -> pacedAdapter.getMetadataBatch(List.of("msg-1", "msg-2"), control))
+        .isInstanceOf(EmailSliceExpiredException.class);
   }
 
   @Test
-  void permitAcquisitionTimesOutWhenSliceDeadlineExpiresUnderPermitContention() throws Exception {
-    Instant start = Instant.parse("2026-08-01T00:00:00Z");
-    AtomicInteger elapsedMillis = new AtomicInteger();
-    Clock clock =
-        new Clock() {
-          @Override
-          public java.time.ZoneId getZone() {
-            return ZoneOffset.UTC;
-          }
-
-          @Override
-          public Clock withZone(java.time.ZoneId zone) {
-            return this;
-          }
-
-          @Override
-          public Instant instant() {
-            return start.plusMillis(elapsedMillis.get());
-          }
-        };
-
-    // Semaphore with 0 available permits to simulate full exhaustion by concurrent imports
-    java.util.concurrent.Semaphore exhaustedPermits = new java.util.concurrent.Semaphore(0);
-    GmailInboxAdapter contentionAdapter =
+  void transientRateLimitExtractsRetryAfterFromErrorMessageAndHeader() throws Exception {
+    Instant start = Instant.parse("2026-11-02T14:31:33Z");
+    Clock clock = Clock.fixed(start, ZoneOffset.UTC);
+    GmailInboxAdapter timedAdapter =
         new GmailInboxAdapter(
             gmail,
             new GmailMimeDecoder(),
             new SimpleMeterRegistry(),
             new GmailRequestBudget(clock),
-            exhaustedPermits,
             clock);
 
-    // Deadline 50ms from start; tryAcquire should time out and throw EmailSliceExpiredException
-    EmailRequestControl control =
-        new EmailRequestControl(
-            OffsetDateTime.ofInstant(start.plusMillis(50), ZoneOffset.UTC), () -> true);
+    // Case 1: Google JSON error message containing "Retry after <ISO-8601>"
+    GoogleJsonError.ErrorInfo errorInfo = new GoogleJsonError.ErrorInfo();
+    errorInfo.setReason("userRateLimitExceeded");
+    GoogleJsonError details = new GoogleJsonError();
+    details.setCode(403);
+    details.setMessage("User-rate limit exceeded.  Retry after 2026-11-02T14:32:15.000Z");
+    details.setErrors(List.of(errorInfo));
+    GoogleJsonResponseException messageFailure =
+        new GoogleJsonResponseException(
+            new HttpResponseException.Builder(403, "Forbidden", new HttpHeaders()), details);
 
-    assertThatThrownBy(() -> contentionAdapter.getMetadataBatch(List.of("m1", "m2"), control))
-        .isInstanceOf(EmailSliceExpiredException.class);
+    // Case 2: HTTP 429 with Retry-After delta-seconds header
+    HttpHeaders headers = new HttpHeaders().setRetryAfter("45");
+    GoogleJsonResponseException headerFailure =
+        new GoogleJsonResponseException(
+            new HttpResponseException.Builder(429, "Too Many Requests", headers), details);
+
+    Gmail.Users.Messages.Get firstGet = mock(Gmail.Users.Messages.Get.class);
+    when(messages.get("me", "rate-limited-msg")).thenReturn(firstGet);
+    when(firstGet.setFormat("metadata")).thenReturn(firstGet);
+    when(firstGet.setMetadataHeaders(List.of("Delivered-To", "Authentication-Results", "From")))
+        .thenReturn(firstGet);
+    when(firstGet.execute()).thenThrow(messageFailure, headerFailure);
+
+    assertThatThrownBy(() -> timedAdapter.getMetadataBatch(List.of("rate-limited-msg")))
+        .isInstanceOfSatisfying(
+            EmailInboxUnavailableException.class,
+            ex ->
+                assertThat(ex.retryAfter()).contains(OffsetDateTime.parse("2026-11-02T14:32:15Z")));
+
+    assertThatThrownBy(() -> timedAdapter.getMetadataBatch(List.of("rate-limited-msg")))
+        .isInstanceOfSatisfying(
+            EmailInboxUnavailableException.class,
+            ex ->
+                assertThat(ex.retryAfter())
+                    .contains(OffsetDateTime.ofInstant(start.plusSeconds(45), ZoneOffset.UTC)));
   }
 }

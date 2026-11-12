@@ -1,6 +1,8 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,6 +23,10 @@ public interface MailCandidateJpaRepository extends JpaRepository<MailImportCand
   Optional<MailImportCandidateEntity>
       findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
           UUID userId, String provider, String providerMessageType, String providerTransactionId);
+
+  /** Bulk-loads candidates for a user matching any of the supplied source message fingerprints. */
+  List<MailImportCandidateEntity> findByUserIdAndSourceMessageFingerprintIn(
+      UUID userId, Collection<String> sourceMessageFingerprints);
 
   /**
    * Atomically inserts a candidate record into the database, ignoring provider-event uniqueness

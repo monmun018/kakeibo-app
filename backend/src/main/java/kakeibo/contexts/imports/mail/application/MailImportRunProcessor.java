@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -262,9 +263,49 @@ public class MailImportRunProcessor {
           remainingPageIds.size(),
           page.nextPageToken() != null);
 
-      // Step 4: Process remaining page message IDs in bounded chunks under lease and slice controls
+      // Step 4: Pre-filter message IDs already processed in prior runs to avoid redundant Gmail
+      // fetches
       int budget = slice.remainingMessageBudget();
-      for (List<String> ids : chunks(remainingPageIds)) {
+      Map<String, MailRunItemRepository.KnownExternalMessage> reusableByExternalId =
+          remainingPageIds.isEmpty()
+              ? Map.of()
+              : items.findReusableExternalMessages(slice.userId(), remainingPageIds, now());
+      List<String> idsToFetch = new ArrayList<>();
+      for (String externalId : remainingPageIds) {
+        MailRunItemRepository.KnownExternalMessage known = reusableByExternalId.get(externalId);
+        if (known == null) {
+          idsToFetch.add(externalId);
+          continue;
+        }
+        if (!renewIfNeeded(slice, leaseLost)) return;
+        if (expired(slice)) {
+          finishAtBoundary(slice);
+          return;
+        }
+        if (budget <= 0) {
+          finish(slice, null, RunStatus.PARTIAL);
+          return;
+        }
+        RecordOutcomeResult recorded =
+            items.recordOutcomeInNewTransaction(
+                slice,
+                externalId,
+                known.messageFingerprint(),
+                known.outcome(),
+                known.failureCode(),
+                null);
+        if (recorded == RecordOutcomeResult.STALE_FENCE) return;
+        if (recorded.committedRunItem()) budget--;
+        messages.increment();
+      }
+      if (budget == 0 && !reusableByExternalId.isEmpty()) {
+        finish(slice, null, RunStatus.PARTIAL);
+        return;
+      }
+
+      // Step 5: Process remaining unfetched page message IDs in bounded chunks under lease and
+      // slice controls
+      for (List<String> ids : chunks(idsToFetch)) {
         if (!renewIfNeeded(slice, leaseLost)) return;
         if (expired(slice) || budget <= 0) {
           log.info(
@@ -415,7 +456,7 @@ public class MailImportRunProcessor {
         }
       }
 
-      // Step 5: Complete the current page and queue the next Gmail page if one exists
+      // Step 6: Complete the current page and queue the next Gmail page if one exists
       long totalSliceDurationMs = System.currentTimeMillis() - sliceStartMs;
       log.info(
           "Completing mail import run slice runId={} totalSliceDurationMs={} status={} hasContinuationToken={}",
@@ -425,18 +466,30 @@ public class MailImportRunProcessor {
           page.nextPageToken() != null);
       finish(slice, page.nextPageToken(), RunStatus.SUCCEEDED);
     } catch (EmailInboxUnavailableException transientFailure) {
-      retry(slice, FailureClass.GMAIL_TRANSIENT);
+      retry(slice, FailureClass.GMAIL_TRANSIENT, transientFailure.retryAfter().orElse(null));
     } catch (EmailInboxPermanentException permanentFailure) {
-      retry(slice, FailureClass.GMAIL_PERMANENT);
+      retry(slice, FailureClass.GMAIL_PERMANENT, null);
     } catch (EmailSliceExpiredException expiredSlice) {
       if (!leaseLost.get()) finishAtBoundary(slice);
     }
   }
 
   /** Persists a retryable or terminal failure transition with bounded exponential backoff. */
-  private void retry(ClaimedRunSlice slice, FailureClass failure) {
+  private void retry(
+      ClaimedRunSlice slice, FailureClass failure, OffsetDateTime providerRetryAfter) {
     int attempt = Math.min(MAX_RETRY_ATTEMPTS, slice.attemptCount() + 1);
     long delay = Math.min(MAX_RETRY_DELAY_SECONDS, 1L << Math.max(0, attempt - 1));
+    long jitterNanos = random.nextInt(JITTER_MAX_MILLIS) * NANOS_PER_MILLI;
+    OffsetDateTime nextAttemptAt = now().plusSeconds(delay).plusNanos(jitterNanos);
+    if (providerRetryAfter != null) {
+      OffsetDateTime providerScheduled = providerRetryAfter.plusNanos(jitterNanos);
+      if (providerScheduled.isAfter(nextAttemptAt)) {
+        nextAttemptAt =
+            providerScheduled.isAfter(slice.runDeadline())
+                ? slice.runDeadline()
+                : providerScheduled;
+      }
+    }
     boolean terminal = failure == FailureClass.GMAIL_PERMANENT || attempt >= MAX_RETRY_ATTEMPTS;
     log.warn(
         "Mail import run slice failed runId={} connectionId={} leaseGeneration={} attempt={} failureClass={} terminal={}",
@@ -446,11 +499,7 @@ public class MailImportRunProcessor {
         attempt,
         failure,
         terminal);
-    runs.failRetryablyAndReleaseLeaseInNewTransaction(
-        slice,
-        attempt,
-        now().plusSeconds(delay).plusNanos(random.nextInt(JITTER_MAX_MILLIS) * NANOS_PER_MILLI),
-        failure);
+    runs.failRetryablyAndReleaseLeaseInNewTransaction(slice, attempt, nextAttemptAt, failure);
   }
 
   private void finish(ClaimedRunSlice slice, String token, RunStatus status) {

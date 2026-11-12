@@ -12,10 +12,11 @@ import org.springframework.stereotype.Component;
 public class MailImportProperties {
 
   private static final Pattern HOST = Pattern.compile("(?i)^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$");
-  private static final int DEFAULT_FETCH_CONCURRENCY = 8;
+  private static final int DEFAULT_QUOTA_UNITS_PER_MINUTE =
+      5_400; // 90% of Gmail API's 6,000 quota units/minute per-user limit
 
   private boolean enabled;
-  private int fetchConcurrency = DEFAULT_FETCH_CONCURRENCY;
+  private int quotaUnitsPerMinute = DEFAULT_QUOTA_UNITS_PER_MINUTE;
   private String mailboxAddress = "";
   private String oauthClientId = "";
   private String oauthClientSecret = "";
@@ -30,12 +31,18 @@ public class MailImportProperties {
     this.enabled = enabled;
   }
 
-  public int getFetchConcurrency() {
-    return fetchConcurrency;
+  /** Returns the configured Gmail API quota units per minute budget for the central mailbox. */
+  public int getQuotaUnitsPerMinute() {
+    return quotaUnitsPerMinute;
   }
 
-  public void setFetchConcurrency(int fetchConcurrency) {
-    this.fetchConcurrency = fetchConcurrency <= 0 ? DEFAULT_FETCH_CONCURRENCY : fetchConcurrency;
+  /**
+   * Sets the Gmail API quota units per minute budget, falling back to the safe default when
+   * non-positive.
+   */
+  public void setQuotaUnitsPerMinute(int quotaUnitsPerMinute) {
+    this.quotaUnitsPerMinute =
+        quotaUnitsPerMinute <= 0 ? DEFAULT_QUOTA_UNITS_PER_MINUTE : quotaUnitsPerMinute;
   }
 
   public String getMailboxAddress() {
