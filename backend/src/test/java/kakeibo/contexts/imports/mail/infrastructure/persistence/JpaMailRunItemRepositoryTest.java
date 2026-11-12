@@ -548,11 +548,18 @@ class JpaMailRunItemRepositoryTest {
     unsupportedMsg.setExternalMessageId("ext-unsupported");
     unsupportedMsg.setMessageFingerprint("fp-unsupported");
     unsupportedMsg.setOutcome(MessageOutcome.UNSUPPORTED_MESSAGE_TYPE.name());
+    unsupportedMsg.setFailureCode("UNSUPPORTED_MESSAGE_TYPE");
 
     MailImportMessageEntity parseFailedMsg = new MailImportMessageEntity();
     parseFailedMsg.setExternalMessageId("ext-parse-failed");
     parseFailedMsg.setMessageFingerprint("fp-parse-failed");
     parseFailedMsg.setOutcome(MessageOutcome.PARSE_FAILED.name());
+    parseFailedMsg.setFailureCode("PARSE_FAILED");
+
+    MailImportMessageEntity purgedCandidateMsg = new MailImportMessageEntity();
+    purgedCandidateMsg.setExternalMessageId("ext-purged-candidate");
+    purgedCandidateMsg.setMessageFingerprint("fp-purged-candidate");
+    purgedCandidateMsg.setOutcome(MessageOutcome.CANDIDATE_CREATED.name());
 
     when(messages.findActiveByUserIdAndExternalMessageIdIn(any(), any(), any()))
         .thenReturn(
@@ -562,7 +569,8 @@ class JpaMailRunItemRepositoryTest {
                 deferredMsg,
                 discardedMsg,
                 unsupportedMsg,
-                parseFailedMsg));
+                parseFailedMsg,
+                purgedCandidateMsg));
 
     MailImportCandidateEntity confirmedCand = new MailImportCandidateEntity();
     confirmedCand.setSourceMessageFingerprint("fp-confirmed");
@@ -595,7 +603,7 @@ class JpaMailRunItemRepositoryTest {
                 "ext-parse-failed"),
             NOW);
 
-    assertThat(reusable).doesNotContainKey("ext-parse-failed");
+    assertThat(reusable).doesNotContainKeys("ext-parse-failed", "ext-purged-candidate");
     assertThat(reusable.get("ext-confirmed").outcome())
         .isEqualTo(MessageOutcome.DUPLICATE_CONFIRMED);
     assertThat(reusable.get("ext-pending").outcome()).isEqualTo(MessageOutcome.EXISTING_PENDING);
@@ -604,6 +612,7 @@ class JpaMailRunItemRepositoryTest {
         .isEqualTo(MessageOutcome.DISCARDED_RECENTLY);
     assertThat(reusable.get("ext-unsupported").outcome())
         .isEqualTo(MessageOutcome.UNSUPPORTED_MESSAGE_TYPE);
+    assertThat(reusable.get("ext-unsupported").failureCode()).isEqualTo("UNSUPPORTED_MESSAGE_TYPE");
   }
 
   @Test
@@ -618,6 +627,7 @@ class JpaMailRunItemRepositoryTest {
     MailImportMessageEntity parseFailedMessage = new MailImportMessageEntity();
     parseFailedMessage.setId(UUID.randomUUID());
     parseFailedMessage.setOutcome(MessageOutcome.PARSE_FAILED.name());
+    parseFailedMessage.setFailureCode("PARSE_FAILED");
     when(messages.findByUserIdAndMessageFingerprint(USER_ID, "fingerprint-123"))
         .thenReturn(Optional.of(parseFailedMessage));
     when(messages.save(any(MailImportMessageEntity.class)))
@@ -658,6 +668,7 @@ class JpaMailRunItemRepositoryTest {
 
     assertThat(result).isEqualTo(RecordOutcomeResult.CREATED);
     assertThat(parseFailedMessage.getOutcome()).isEqualTo(MessageOutcome.CANDIDATE_CREATED.name());
+    assertThat(parseFailedMessage.getFailureCode()).isNull();
     verify(messages).save(parseFailedMessage);
   }
 

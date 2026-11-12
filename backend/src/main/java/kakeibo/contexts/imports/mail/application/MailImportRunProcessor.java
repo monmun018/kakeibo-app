@@ -273,7 +273,7 @@ public class MailImportRunProcessor {
       List<String> idsToFetch = new ArrayList<>();
       for (String externalId : remainingPageIds) {
         MailRunItemRepository.KnownExternalMessage known = reusableByExternalId.get(externalId);
-        if (known == null) {
+        if (known == null || idsToFetch.size() >= budget) {
           idsToFetch.add(externalId);
           continue;
         }

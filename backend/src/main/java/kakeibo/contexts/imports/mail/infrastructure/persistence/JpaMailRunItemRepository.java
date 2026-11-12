@@ -158,11 +158,18 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
     for (MailImportMessageEntity message : eligibleMessages) {
       CandidateStatus candidateStatus =
           candidateStatusByFingerprint.get(message.getMessageFingerprint());
-      MessageOutcome resolvedOutcome =
-          candidateStatus != null
-              ? mapCandidateStatusToOutcome(candidateStatus)
-              : resolveNonCandidateOutcome(MessageOutcome.valueOf(message.getOutcome()));
-      String failureCode = candidateStatus != null ? null : message.getFailureCode();
+      MessageOutcome storedOutcome = MessageOutcome.valueOf(message.getOutcome());
+      MessageOutcome resolvedOutcome;
+      String failureCode;
+      if (candidateStatus != null) {
+        resolvedOutcome = mapCandidateStatusToOutcome(candidateStatus);
+        failureCode = null;
+      } else if (isImmutableNonCandidateOutcome(storedOutcome)) {
+        resolvedOutcome = storedOutcome;
+        failureCode = message.getFailureCode();
+      } else {
+        continue;
+      }
       reusable.put(
           message.getExternalMessageId(),
           new KnownExternalMessage(
@@ -175,13 +182,18 @@ public class JpaMailRunItemRepository implements MailRunItemRepository {
   }
 
   /**
-   * Maps stored message audit outcomes when no active candidate row is present (either a terminal
-   * non-candidate outcome or a previously confirmed/discarded candidate).
+   * Returns whether a stored message outcome represents a deterministic non-candidate rejection
+   * whose result cannot change across runs.
    */
-  private static MessageOutcome resolveNonCandidateOutcome(MessageOutcome storedOutcome) {
+  private static boolean isImmutableNonCandidateOutcome(MessageOutcome storedOutcome) {
     return switch (storedOutcome) {
-      case CANDIDATE_CREATED -> MessageOutcome.DISCARDED_RECENTLY;
-      default -> storedOutcome;
+      case AUTHENTICITY_FAILED,
+          UNSUPPORTED_PROVIDER,
+          UNSUPPORTED_MESSAGE_TYPE,
+          ROUTING_FAILED,
+          MESSAGE_TOO_LARGE ->
+          true;
+      default -> false;
     };
   }
 
