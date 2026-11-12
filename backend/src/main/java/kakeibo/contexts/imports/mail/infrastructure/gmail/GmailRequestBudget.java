@@ -33,6 +33,17 @@ final class GmailRequestBudget {
   private final Object quotaLock = new Object();
   private Instant nextAvailableAt;
 
+  /** Strategy for awaiting a previously reserved quota slot. */
+  @FunctionalInterface
+  interface QuotaReservation {
+    /**
+     * Awaits arrival of the scheduled quota slot.
+     *
+     * @throws EmailSliceExpiredException if interrupted while waiting for the slot
+     */
+    void awaitSlot();
+  }
+
   /** Strategy for waiting until a reserved quota slot becomes active. */
   @FunctionalInterface
   interface QuotaSleeper {
@@ -72,11 +83,21 @@ final class GmailRequestBudget {
    */
   <T> T call(OffsetDateTime sliceDeadline, int quotaUnits, IoCallable<T> action)
       throws IOException {
-    // Step 1: Bind the slice deadline to the current worker thread and reserve quota units
+    QuotaReservation reservation = reserve(quotaUnits, sliceDeadline);
+    return call(sliceDeadline, reservation, action);
+  }
+
+  /**
+   * Runs an SDK call using a previously acquired {@link QuotaReservation}, awaiting the reserved
+   * quota slot and executing under the thread-confined slice deadline budget.
+   */
+  <T> T call(OffsetDateTime sliceDeadline, QuotaReservation reservation, IoCallable<T> action)
+      throws IOException {
+    // Step 1: Bind the slice deadline to the current worker thread and wait for reserved slot
     deadline.set(sliceDeadline);
     try {
       checkRemaining();
-      acquireQuotaUnits(sliceDeadline, quotaUnits);
+      reservation.awaitSlot();
       checkRemaining();
       return action.call();
     } catch (InterruptedIOException exception) {
@@ -90,14 +111,20 @@ final class GmailRequestBudget {
   }
 
   /**
-   * Reserves {@code quotaUnits} on the smooth token bucket timeline, throwing {@link
+   * Reserves {@code quotaUnits} on the smooth token bucket timeline in FIFO order, throwing {@link
    * EmailSliceExpiredException} immediately without sleeping if the scheduled slot would reach or
    * exceed {@code sliceDeadline}.
+   *
+   * @param quotaUnits the cost in Gmail quota units
+   * @param sliceDeadline the optional slice deadline
+   * @return a {@link QuotaReservation} to await when the executing thread is ready to make the HTTP
+   *     call
    */
-  private void acquireQuotaUnits(OffsetDateTime sliceDeadline, int quotaUnits) {
+  QuotaReservation reserve(int quotaUnits, OffsetDateTime sliceDeadline) {
     if (quotaUnits <= 0 || nanosPerQuotaUnit <= 0) {
-      return;
+      return () -> {};
     }
+    // Step 1: Calculate the next available timeline slot under thread synchronization
     Duration waitDuration;
     synchronized (quotaLock) {
       Instant now = Instant.now(clock);
@@ -109,14 +136,18 @@ final class GmailRequestBudget {
       waitDuration = Duration.between(now, scheduledSlot);
       nextAvailableAt = scheduledSlot.plusNanos(quotaUnits * nanosPerQuotaUnit);
     }
-    if (!waitDuration.isZero() && !waitDuration.isNegative()) {
-      try {
-        sleeper.sleep(waitDuration);
-      } catch (InterruptedException exception) {
-        Thread.currentThread().interrupt();
-        throw new EmailSliceExpiredException();
+
+    // Step 2: Return a reservation handle that blocks the calling thread until its slot arrives
+    return () -> {
+      if (!waitDuration.isZero() && !waitDuration.isNegative()) {
+        try {
+          sleeper.sleep(waitDuration);
+        } catch (InterruptedException exception) {
+          Thread.currentThread().interrupt();
+          throw new EmailSliceExpiredException();
+        }
       }
-    }
+    };
   }
 
   private static void sleepRealTime(Duration duration) throws InterruptedException {

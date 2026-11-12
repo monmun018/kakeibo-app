@@ -1138,6 +1138,72 @@ class MailImportRunProcessorTest {
             slice, 1, googleRetryAfter.plusNanos(250_000_000L), FailureClass.GMAIL_TRANSIENT);
   }
 
+  @Test
+  void partialRawBatchPreservesCompletedOutcomesAndQueuesContinuation() {
+    MailRunRepository runs = mock(MailRunRepository.class);
+    MailRunItemRepository items = mock(MailRunItemRepository.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 0);
+    MutableClock clock = new MutableClock(now.toInstant());
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any(), any()))
+        .thenReturn(new EmailPage(List.of("msg-1", "msg-2", "msg-3"), null));
+    when(items.findReusableExternalMessages(any(), any(), any())).thenReturn(java.util.Map.of());
+    when(inbox.getMetadataBatch(any(), any()))
+        .thenReturn(
+            List.of(metadata("msg-1", now), metadata("msg-2", now), metadata("msg-3", now)));
+    when(inbox.getRawMessageBatch(eq(List.of("msg-1", "msg-2", "msg-3")), any()))
+        .thenReturn(
+            List.of(
+                new ExternalEmail(
+                    "msg-1", now, List.of("alias@example.com"), null, "fp-1", "s", "r", null),
+                new ExternalEmail(
+                    "msg-2", now, List.of("alias@example.com"), null, "fp-2", "s", "r", null)));
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenAnswer(
+            invocation -> {
+              if ("msg-2".equals(invocation.getArgument(1))) {
+                clock.advanceSeconds(60);
+              }
+              return RecordOutcomeResult.CREATED;
+            });
+
+    new MailImportRunProcessor(
+            runs,
+            items,
+            inbox,
+            new MailMessageProcessor(List.of()),
+            new SimpleMeterRegistry(),
+            clock)
+        .process(slice.runId());
+
+    verify(items)
+        .recordOutcomeInNewTransaction(
+            eq(slice),
+            eq("msg-1"),
+            eq("fp-1"),
+            any(),
+            any(),
+            org.mockito.ArgumentMatchers.isNull());
+    verify(items)
+        .recordOutcomeInNewTransaction(
+            eq(slice),
+            eq("msg-2"),
+            eq("fp-2"),
+            any(),
+            any(),
+            org.mockito.ArgumentMatchers.isNull());
+    verify(items, never())
+        .recordOutcomeInNewTransaction(eq(slice), eq("msg-3"), any(), any(), any(), any());
+    verify(runs)
+        .completeAndAppendContinuationInNewTransaction(
+            eq(slice),
+            org.mockito.ArgumentMatchers.isNull(),
+            eq(RunStatus.QUEUED),
+            eq(now.plusSeconds(60)));
+  }
+
   private static ClaimedRunSlice liveSlice(OffsetDateTime now, int attemptCount) {
     return new ClaimedRunSlice(
         UUID.randomUUID(),

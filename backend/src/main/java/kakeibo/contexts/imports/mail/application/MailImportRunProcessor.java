@@ -46,6 +46,9 @@ import org.springframework.stereotype.Service;
 public class MailImportRunProcessor {
   private static final Logger log = LoggerFactory.getLogger(MailImportRunProcessor.class);
   private static final int BATCH_SIZE = 50;
+  private static final int ESTIMATED_QUOTA_UNITS_PER_MESSAGE =
+      80; // 20 units (metadata) + 60 units (raw) per Gmail message
+  private static final long MILLIS_PER_MINUTE = 60_000L;
   private static final long LEASE_DURATION_SECONDS = 75L;
   private static final long LEASE_RENEWAL_THRESHOLD_SECONDS = 45L;
   private static final int MAX_RETRY_ATTEMPTS = 3;
@@ -305,7 +308,8 @@ public class MailImportRunProcessor {
 
       // Step 5: Process remaining unfetched page message IDs in bounded chunks under lease and
       // slice controls
-      for (List<String> ids : chunks(idsToFetch)) {
+      int index = 0;
+      while (index < idsToFetch.size()) {
         if (!renewIfNeeded(slice, leaseLost)) return;
         if (expired(slice) || budget <= 0) {
           log.info(
@@ -316,6 +320,16 @@ public class MailImportRunProcessor {
           finishPartialPage(slice);
           return;
         }
+        int chunkSize = Math.min(maxChunkSize(slice), idsToFetch.size() - index);
+        if (chunkSize <= 0) {
+          log.info(
+              "Run slice stopped due to insufficient remaining quota time runId={}", slice.runId());
+          finishPartialPage(slice);
+          return;
+        }
+        List<String> ids = idsToFetch.subList(index, index + chunkSize);
+        index += ids.size();
+
         long metadataStartMs = System.currentTimeMillis();
         List<ExternalEmailMetadata> metadataBatch =
             inbox.getMetadataBatch(ids, control(slice, leaseLost));
@@ -376,7 +390,13 @@ public class MailImportRunProcessor {
           finish(slice, null, RunStatus.PARTIAL);
           return;
         }
-        if (eligible.isEmpty()) continue;
+        if (eligible.isEmpty()) {
+          if (metadataBatch.size() < ids.size()) {
+            finishPartialPage(slice);
+            return;
+          }
+          continue;
+        }
         if (!renewIfNeeded(slice, leaseLost)) return;
         if (expired(slice)) {
           finishPartialPage(slice);
@@ -452,6 +472,10 @@ public class MailImportRunProcessor {
             nonParsedCount);
         if (budget == 0 || rawEligible.size() < eligible.size()) {
           finish(slice, null, RunStatus.PARTIAL);
+          return;
+        }
+        if (expired(slice)) {
+          finishPartialPage(slice);
           return;
         }
       }
@@ -558,11 +582,26 @@ public class MailImportRunProcessor {
     return mailbox.substring(0, at) + "+" + importId + mailbox.substring(at);
   }
 
-  private static List<List<String>> chunks(List<String> values) {
-    List<List<String>> chunks = new ArrayList<>();
-    for (int i = 0; i < values.size(); i += BATCH_SIZE)
-      chunks.add(values.subList(i, Math.min(values.size(), i + BATCH_SIZE)));
-    return chunks;
+  /**
+   * Calculates the maximum number of messages that can be safely fetched and processed within the
+   * remaining slice deadline based on the configured Gmail API quota budget.
+   *
+   * @param slice the active claimed run slice containing the slice deadline
+   * @return maximum messages that fit in the remaining slice window, capped at {@link #BATCH_SIZE}
+   */
+  private int maxChunkSize(ClaimedRunSlice slice) {
+    long remainingMillis = java.time.Duration.between(now(), slice.sliceDeadline()).toMillis();
+    if (remainingMillis <= 0) {
+      return 0;
+    }
+    int quotaPerMinute = properties.getQuotaUnitsPerMinute();
+    long millisPerMessage =
+        (ESTIMATED_QUOTA_UNITS_PER_MESSAGE * MILLIS_PER_MINUTE) / quotaPerMinute;
+    if (millisPerMessage <= 0) {
+      millisPerMessage = 1;
+    }
+    int budgetByTime = (int) (remainingMillis / millisPerMessage);
+    return Math.min(BATCH_SIZE, budgetByTime);
   }
 
   private static MessageOutcome outcome(ProviderProcessingResult result) {

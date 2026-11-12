@@ -879,7 +879,8 @@ class GmailInboxAdapterTest {
   }
 
   @Test
-  void quotaUnitBudgetThrowsSliceExpiredWhenBatchExceedsRemainingSliceWindow() throws Exception {
+  void quotaUnitBudgetPreservesCompletedBatchResultsWhenLaterItemExceedsRemainingSliceWindow()
+      throws Exception {
     Instant start = Instant.parse("2026-08-01T00:00:00Z");
     Clock clock = Clock.fixed(start, ZoneOffset.UTC);
     // 6,000 units/minute => 20 units (metadata) reserves 200ms per message
@@ -892,12 +893,20 @@ class GmailInboxAdapterTest {
     metadataGet("msg-2", 150, instantMillis(10));
 
     // Deadline 150ms from start: 1st metadata call (slot at 0ms) succeeds and advances next slot to
-    // 200ms; 2nd metadata call sees 200ms >= 150ms deadline and throws EmailSliceExpiredException
+    // 200ms; 2nd metadata call sees 200ms >= 150ms deadline and throws EmailSliceExpiredException.
+    // Rather than discarding msg-1, getMetadataBatch preserves the completed result.
     EmailRequestControl control =
         new EmailRequestControl(
             OffsetDateTime.ofInstant(start.plusMillis(150), ZoneOffset.UTC), () -> true);
 
-    assertThatThrownBy(() -> pacedAdapter.getMetadataBatch(List.of("msg-1", "msg-2"), control))
+    List<ExternalEmailMetadata> completed =
+        pacedAdapter.getMetadataBatch(List.of("msg-1", "msg-2"), control);
+    assertThat(completed).hasSize(1);
+    assertThat(completed.getFirst().externalMessageId()).isEqualTo("msg-1");
+
+    // When a subsequent batch starts with no remaining quota window, it throws
+    // EmailSliceExpiredException
+    assertThatThrownBy(() -> pacedAdapter.getMetadataBatch(List.of("msg-2"), control))
         .isInstanceOf(EmailSliceExpiredException.class);
   }
 
