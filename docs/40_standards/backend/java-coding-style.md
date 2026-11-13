@@ -9,11 +9,13 @@ Mục tiêu của chuẩn này là:
 - Giữ quyền chủ động ngắt dòng cho tác giả để làm nổi bật cấu trúc tham số hoặc luồng điều phối chính, thay vì để formatter tự động ép gãy dòng làm mờ ranh giới logic.
 - Cung cấp mã tiêu chí ổn định (`JAVA-WRAP`, `JAVA-FLOW`, `JAVA-NAMES`, `JAVA-DOCS`) để cả reviewer lẫn runner review tự động trỏ về cùng một chuẩn.
 
-Chuẩn này dành cho mã nguồn Java viết tay trong `main` và `test`. Cho đến khi [#205](https://github.com/monmun018/kakeibo-app/issues/205) được merge, hãy dùng `./gradlew spotlessApply` và `./gradlew spotlessCheck` theo cấu hình `googleJavaFormat` hiện hành. Các ví dụ bố trí dòng bên dưới minh họa style đích. #205 triển khai static checks và quy định lộ trình chuyển đổi các file đang dùng indent 2 dấu cách.
+Chuẩn này áp dụng cho toàn bộ mã nguồn Java viết tay trong `main` và `test`. Static checks trong Gradle (`spotlessCheck`, `checkstyleMain`, `checkstyleTest`) được nối vào `./gradlew check`:
+- `./gradlew spotlessApply` chỉ sắp xếp import, xóa whitespace cuối dòng và đảm bảo newline cuối file (không viết lại thân Java).
+- `./gradlew checkstyleMain checkstyleTest` kiểm tra các quy tắc cơ học. Các file cũ đang dùng indent 2 dấu cách được miễn tạm riêng rule `Indentation` trong `backend/config/checkstyle/suppressions.xml`; khi chuyển một file sang indent 4 dấu cách, xóa entry `<suppress>` tương ứng của file đó khỏi `suppressions.xml`. File Java mới không nằm trong baseline phải đạt indent 4 ngay.
 
 ---
 
-## 2. Tầng 1 — Quy tắc cơ học sau khi triển khai #205
+## 2. Tầng 1 — Quy tắc cơ học (Static Checks)
 
 Mỗi quy tắc cơ học chỉ có một công cụ chịu trách nhiệm trong pipeline Gradle:
 - **Spotless**: Sắp xếp và chuẩn hóa import, xóa whitespace cuối dòng, đảm bảo newline cuối file. Không dùng bước formatter viết lại thân code Java.
