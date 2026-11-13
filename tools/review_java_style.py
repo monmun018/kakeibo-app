@@ -25,7 +25,6 @@ ALLOWED_RULE_IDS = frozenset({"JAVA-WRAP", "JAVA-FLOW", "JAVA-NAMES", "JAVA-DOCS
 GENERATED_PATH_MARKERS = ("/build/", "/target/", "/generated/", "/generated-sources/")
 DEFAULT_TIMEOUT_SECONDS = 30
 DEFAULT_MAX_INPUT_CHARS = 40000
-DEFAULT_MAX_OUTPUT_TOKENS = 1200
 DEFAULT_MAX_FINDINGS = 10
 
 HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -56,7 +55,6 @@ class ProviderRequest:
     model: str
     system_prompt: str
     user_prompt: str
-    max_output_tokens: int
     timeout_seconds: int
 
 
@@ -505,7 +503,6 @@ def run_review(
     model: str,
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
     max_input_chars: int = DEFAULT_MAX_INPUT_CHARS,
-    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
     max_findings: int = DEFAULT_MAX_FINDINGS,
 ) -> dict[str, Any]:
     """Run the Java readability review pipeline and return a JSON-serializable report."""
@@ -545,7 +542,6 @@ def run_review(
         model=model,
         system_prompt=system_prompt,
         user_prompt=user_prompt,
-        max_output_tokens=max_output_tokens,
         timeout_seconds=timeout_seconds,
     )
 
@@ -627,11 +623,6 @@ def main(argv: list[str] | None = None) -> int:
         default=int(os.environ.get("JAVA_REVIEW_MAX_INPUT_CHARS", DEFAULT_MAX_INPUT_CHARS)),
     )
     parser.add_argument(
-        "--max-output-tokens",
-        type=int,
-        default=int(os.environ.get("JAVA_REVIEW_MAX_OUTPUT_TOKENS", DEFAULT_MAX_OUTPUT_TOKENS)),
-    )
-    parser.add_argument(
         "--max-findings",
         type=int,
         default=int(os.environ.get("JAVA_REVIEW_MAX_FINDINGS", DEFAULT_MAX_FINDINGS)),
@@ -654,7 +645,6 @@ def main(argv: list[str] | None = None) -> int:
         model=args.model,
         timeout_seconds=args.timeout_seconds,
         max_input_chars=args.max_input_chars,
-        max_output_tokens=args.max_output_tokens,
         max_findings=args.max_findings,
     )
 

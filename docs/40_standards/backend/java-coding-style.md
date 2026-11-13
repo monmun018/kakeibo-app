@@ -169,9 +169,9 @@ python3 tools/review_java_style.py \
 Để kiểm thử cục bộ không gọi model, dùng `--provider fake --model fake-local` (có thể kèm `--fake-response path/to/payload.json`).
 
 ### 7.2. Cấu hình và Quy trình PR
-- Runner mặc định `--provider codex` (`codex exec -s read-only --ephemeral`) và `--model gpt-5.6-luna` (có thể đổi qua `JAVA_REVIEW_PROVIDER` / `JAVA_REVIEW_MODEL`).
-- Các ngưỡng giới hạn mặc định: `--timeout-seconds` (`JAVA_REVIEW_TIMEOUT_SECONDS=30`), `--max-input-chars` (`JAVA_REVIEW_MAX_INPUT_CHARS=40000`), `--max-output-tokens` (`JAVA_REVIEW_MAX_OUTPUT_TOKENS=1200`), `--max-findings` (`JAVA_REVIEW_MAX_FINDINGS=10`).
-- Trên GitHub Actions, workflow `.github/workflows/backend-java-style-review.yml` chạy ở chế độ advisory độc lập với static checks (`#205`) và tự `skipped` nếu runner không có `codex`; mọi PR có thay đổi Java ghi kết quả review vào mục **Java clean-code review** trong `.github/pull_request_template.md`.
+- Runner mặc định `--provider codex` (`codex exec -s read-only --ephemeral -c model_reasoning_effort="low"`) và `--model gpt-5.6-luna` (có thể đổi qua `JAVA_REVIEW_PROVIDER` / `JAVA_REVIEW_MODEL`).
+- Các giới hạn thực thi thực tế: `--timeout-seconds` (`JAVA_REVIEW_TIMEOUT_SECONDS=30`), `--max-input-chars` (`JAVA_REVIEW_MAX_INPUT_CHARS=40000`), `--max-findings` (`JAVA_REVIEW_MAX_FINDINGS=10`), và `--output-schema` ràng buộc cấu trúc JSON đầu ra (`codex exec` không hỗ trợ cờ giới hạn output token riêng).
+- Luồng review chạy cục bộ trước khi push (pre-push) bằng phiên `codex login --device-auth`; mọi PR có thay đổi Java ghi kết quả review vào mục **Java clean-code review** trong `.github/pull_request_template.md`, còn static checks (`#205`) chạy độc lập trên CI.
 
 ### 7.3. Cách Đọc Báo Cáo JSON
 - `status`:
