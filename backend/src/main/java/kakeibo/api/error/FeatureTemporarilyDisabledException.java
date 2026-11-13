@@ -2,7 +2,7 @@ package kakeibo.api.error;
 
 public class FeatureTemporarilyDisabledException extends RuntimeException {
 
-  public FeatureTemporarilyDisabledException(String message) {
-    super(message);
-  }
+    public FeatureTemporarilyDisabledException(String message) {
+        super(message);
+    }
 }

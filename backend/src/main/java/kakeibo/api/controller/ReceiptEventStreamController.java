@@ -15,39 +15,39 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RequestMapping
 public class ReceiptEventStreamController {
 
-  private final ReceiptEventStreamService streamService;
+    private final ReceiptEventStreamService streamService;
 
-  /** Initializes the stream controller with the event stream orchestrator service. */
-  public ReceiptEventStreamController(ReceiptEventStreamService streamService) {
-    this.streamService = streamService;
-  }
-
-  /**
-   * Subscribes to real-time receipt events with automatic replay from Last-Event-ID header or
-   * lastEventId query parameter.
-   *
-   * @param principal authenticated user
-   * @param lastEventIdHeader optional Last-Event-ID header from SSE client reconnects
-   * @param lastEventIdParam optional lastEventId query parameter for standard EventSource clients
-   * @return SSE emitter stream with keepalive comments and gap backfill
-   */
-  @GetMapping(value = "/receipts/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-  public SseEmitter streamReceiptEvents(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @RequestHeader(name = "Last-Event-ID", required = false) String lastEventIdHeader,
-      @org.springframework.web.bind.annotation.RequestParam(name = "lastEventId", required = false)
-          String lastEventIdParam) {
-    String rawId =
-        (lastEventIdHeader != null && !lastEventIdHeader.isBlank())
-            ? lastEventIdHeader
-            : lastEventIdParam;
-    Long lastEventId = null;
-    if (rawId != null && !rawId.isBlank()) {
-      try {
-        lastEventId = Long.parseLong(rawId.trim());
-      } catch (NumberFormatException ignored) {
-      }
+    /** Initializes the stream controller with the event stream orchestrator service. */
+    public ReceiptEventStreamController(ReceiptEventStreamService streamService) {
+        this.streamService = streamService;
     }
-    return streamService.createSubscription(principal.id().toString(), lastEventId);
-  }
+
+    /**
+     * Subscribes to real-time receipt events with automatic replay from Last-Event-ID header or
+     * lastEventId query parameter.
+     *
+     * @param principal authenticated user
+     * @param lastEventIdHeader optional Last-Event-ID header from SSE client reconnects
+     * @param lastEventIdParam optional lastEventId query parameter for standard EventSource clients
+     * @return SSE emitter stream with keepalive comments and gap backfill
+     */
+    @GetMapping(value = "/receipts/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamReceiptEvents(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestHeader(name = "Last-Event-ID", required = false) String lastEventIdHeader,
+            @org.springframework.web.bind.annotation.RequestParam(name = "lastEventId", required = false)
+                    String lastEventIdParam) {
+        String rawId =
+                (lastEventIdHeader != null && !lastEventIdHeader.isBlank())
+                        ? lastEventIdHeader
+                        : lastEventIdParam;
+        Long lastEventId = null;
+        if (rawId != null && !rawId.isBlank()) {
+            try {
+                lastEventId = Long.parseLong(rawId.trim());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return streamService.createSubscription(principal.id().toString(), lastEventId);
+    }
 }

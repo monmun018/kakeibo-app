@@ -7,17 +7,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class HealthController {
 
-  private final IdentityHealthQueryService identityHealthQueryService;
+    private final IdentityHealthQueryService identityHealthQueryService;
 
-  public HealthController(IdentityHealthQueryService identityHealthQueryService) {
-    this.identityHealthQueryService = identityHealthQueryService;
-  }
+    public HealthController(IdentityHealthQueryService identityHealthQueryService) {
+        this.identityHealthQueryService = identityHealthQueryService;
+    }
 
-  @GetMapping("/health/db")
-  public HealthResponse dbHealth() {
-    long userCount = identityHealthQueryService.countUsers();
-    return new HealthResponse("ok", userCount);
-  }
+    @GetMapping("/health/db")
+    public HealthResponse dbHealth() {
+        long userCount = identityHealthQueryService.countUsers();
+        return new HealthResponse("ok", userCount);
+    }
 
-  public record HealthResponse(String status, long userCount) {}
+    public record HealthResponse(String status, long userCount) {}
 }

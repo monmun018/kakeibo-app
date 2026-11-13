@@ -30,79 +30,79 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/categories")
 public class CategoryController {
 
-  private final CategoryCommandService categoryCommands;
-  private final CategoryQueryService categoryQueries;
+    private final CategoryCommandService categoryCommands;
+    private final CategoryQueryService categoryQueries;
 
-  public CategoryController(
-      CategoryCommandService categoryCommands, CategoryQueryService categoryQueries) {
-    this.categoryCommands = categoryCommands;
-    this.categoryQueries = categoryQueries;
-  }
+    public CategoryController(
+            CategoryCommandService categoryCommands, CategoryQueryService categoryQueries) {
+        this.categoryCommands = categoryCommands;
+        this.categoryQueries = categoryQueries;
+    }
 
-  @PostMapping
-  @MutationAction("categories.create")
-  public ResponseEntity<CategoryResponse> create(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @Valid @RequestBody CreateCategoryRequest request) {
-    return ResponseEntity.ok(
-        toResponse(
-            categoryCommands.create(
-                new CreateCategoryCommand(
-                    principal.id(),
-                    request.name(),
-                    CategoryTypeMapper.toDomain(request.type()),
-                    request.parentId(),
-                    request.sortOrder(),
-                    request.icon(),
-                    request.color()))));
-  }
+    @PostMapping
+    @MutationAction("categories.create")
+    public ResponseEntity<CategoryResponse> create(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody CreateCategoryRequest request) {
+        return ResponseEntity.ok(
+                toResponse(
+                        categoryCommands.create(
+                                new CreateCategoryCommand(
+                                        principal.id(),
+                                        request.name(),
+                                        CategoryTypeMapper.toDomain(request.type()),
+                                        request.parentId(),
+                                        request.sortOrder(),
+                                        request.icon(),
+                                        request.color()))));
+    }
 
-  @GetMapping
-  public ResponseEntity<List<CategoryResponse>> list(
-      @AuthenticationPrincipal UserPrincipal principal) {
-    return ResponseEntity.ok(
-        categoryQueries.listByUser(new ListCategoriesQuery(principal.id())).stream()
-            .map(this::toResponse)
-            .toList());
-  }
+    @GetMapping
+    public ResponseEntity<List<CategoryResponse>> list(
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(
+                categoryQueries.listByUser(new ListCategoriesQuery(principal.id())).stream()
+                        .map(this::toResponse)
+                        .toList());
+    }
 
-  @PatchMapping("/{id}")
-  @MutationAction("categories.update")
-  public ResponseEntity<CategoryResponse> update(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @PathVariable("id") UUID id,
-      @Valid @RequestBody UpdateCategoryRequest request) {
-    return ResponseEntity.ok(
-        toResponse(
-            categoryCommands.update(
-                new UpdateCategoryCommand(
-                    principal.id(),
-                    id,
-                    request.name(),
-                    CategoryTypeMapper.toDomain(request.type()),
-                    request.parentId(),
-                    request.sortOrder(),
-                    request.icon(),
-                    request.color()))));
-  }
+    @PatchMapping("/{id}")
+    @MutationAction("categories.update")
+    public ResponseEntity<CategoryResponse> update(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("id") UUID id,
+            @Valid @RequestBody UpdateCategoryRequest request) {
+        return ResponseEntity.ok(
+                toResponse(
+                        categoryCommands.update(
+                                new UpdateCategoryCommand(
+                                        principal.id(),
+                                        id,
+                                        request.name(),
+                                        CategoryTypeMapper.toDomain(request.type()),
+                                        request.parentId(),
+                                        request.sortOrder(),
+                                        request.icon(),
+                                        request.color()))));
+    }
 
-  @PostMapping("/{id}/delete")
-  @MutationAction("categories.delete")
-  public ResponseEntity<Void> delete(
-      @AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
-    categoryCommands.delete(new DeleteCategoryCommand(principal.id(), id));
-    return ResponseEntity.noContent().build();
-  }
+    @PostMapping("/{id}/delete")
+    @MutationAction("categories.delete")
+    public ResponseEntity<Void> delete(
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
+        categoryCommands.delete(new DeleteCategoryCommand(principal.id(), id));
+        return ResponseEntity.noContent().build();
+    }
 
-  private CategoryResponse toResponse(CategoryResult result) {
-    return new CategoryResponse(
-        result.id(),
-        result.userId(),
-        result.name(),
-        CategoryTypeMapper.toDto(result.type()),
-        result.parentId(),
-        result.sortOrder(),
-        result.icon(),
-        result.color());
-  }
+    private CategoryResponse toResponse(CategoryResult result) {
+        return new CategoryResponse(
+                result.id(),
+                result.userId(),
+                result.name(),
+                CategoryTypeMapper.toDto(result.type()),
+                result.parentId(),
+                result.sortOrder(),
+                result.icon(),
+                result.color());
+    }
 }

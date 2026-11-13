@@ -11,59 +11,59 @@ import kakeibo.contexts.imports.domain.mufg.MufgCsvPreviewItem;
 
 public class MufgImportDtos {
 
-  public record MufgSetupResponse(
-      List<AccountResponse> eligibleAccounts,
-      List<BankImportRuleResponse> availableRules,
-      List<BankImportRuleTemplateResponse> availableTemplates,
-      boolean ready) {}
+    public record MufgSetupResponse(
+            List<AccountResponse> eligibleAccounts,
+            List<BankImportRuleResponse> availableRules,
+            List<BankImportRuleTemplateResponse> availableTemplates,
+            boolean ready) {}
 
-  public record MufgPreviewResponse(
-      String previewId,
-      String previewToken,
-      UUID accountId,
-      String sourceMode,
-      int totalRows,
-      int newRowsCount,
-      int duplicateRowsCount,
-      List<MufgCsvPreviewItem> items,
-      List<String> fileWarnings) {}
+    public record MufgPreviewResponse(
+            String previewId,
+            String previewToken,
+            UUID accountId,
+            String sourceMode,
+            int totalRows,
+            int newRowsCount,
+            int duplicateRowsCount,
+            List<MufgCsvPreviewItem> items,
+            List<String> fileWarnings) {}
 
-  public record MufgCommitRequest(
-      @NotBlank String previewToken,
-      @NotNull UUID accountId,
-      @NotBlank String sourceMode,
-      @NotNull List<MufgCommitItemDto> items,
-      String dedupeStrategy) {
+    public record MufgCommitRequest(
+            @NotBlank String previewToken,
+            @NotNull UUID accountId,
+            @NotBlank String sourceMode,
+            @NotNull List<MufgCommitItemDto> items,
+            String dedupeStrategy) {
 
-    public MufgCommitRequest(
-        String previewToken, UUID accountId, String sourceMode, List<MufgCommitItemDto> items) {
-      this(previewToken, accountId, sourceMode, items, "SKIP");
+        public MufgCommitRequest(
+                String previewToken, UUID accountId, String sourceMode, List<MufgCommitItemDto> items) {
+            this(previewToken, accountId, sourceMode, items, "SKIP");
+        }
     }
-  }
 
-  public record MufgCommitItemDto(
-      String rowId,
-      @NotBlank String sourceRowHash,
-      @NotBlank String type,
-      UUID categoryId,
-      UUID targetAccountId,
-      String notes,
-      MufgCsvPreviewItem.BankFields bankFields) {}
+    public record MufgCommitItemDto(
+            String rowId,
+            @NotBlank String sourceRowHash,
+            @NotBlank String type,
+            UUID categoryId,
+            UUID targetAccountId,
+            String notes,
+            MufgCsvPreviewItem.BankFields bankFields) {}
 
-  public record MufgCommitResponse(
-      int committedCount,
-      int skippedDuplicateCount,
-      boolean sourceRecoveryPending,
-      List<UUID> transactionIds) {
+    public record MufgCommitResponse(
+            int committedCount,
+            int skippedDuplicateCount,
+            boolean sourceRecoveryPending,
+            List<UUID> transactionIds) {
 
-    public MufgCommitResponse(
-        int committedCount, int skippedDuplicateCount, List<UUID> transactionIds) {
-      this(committedCount, skippedDuplicateCount, false, transactionIds);
+        public MufgCommitResponse(
+                int committedCount, int skippedDuplicateCount, List<UUID> transactionIds) {
+            this(committedCount, skippedDuplicateCount, false, transactionIds);
+        }
     }
-  }
 
-  public record MufgResetRequest(
-      @NotNull UUID accountId, @NotNull UUID transactionId, @NotBlank String sourceDocumentRef) {}
+    public record MufgResetRequest(
+            @NotNull UUID accountId, @NotNull UUID transactionId, @NotBlank String sourceDocumentRef) {}
 
-  public record MufgResetResponse(UUID transactionId, String message) {}
+    public record MufgResetResponse(UUID transactionId, String message) {}
 }

@@ -6,29 +6,29 @@ import kakeibo.sharedkernel.domain.Currency;
 /** Converts between API-owned currency DTOs and domain Currency primitives. */
 public final class CurrencyMapper {
 
-  private CurrencyMapper() {}
+    private CurrencyMapper() {}
 
-  /** Converts an API currency DTO to the domain Currency. */
-  public static Currency toDomain(CurrencyDto dto) {
-    if (dto == null) {
-      return null;
+    /** Converts an API currency DTO to the domain Currency. */
+    public static Currency toDomain(CurrencyDto dto) {
+        if (dto == null) {
+            return null;
+        }
+        return switch (dto) {
+            case JPY -> Currency.JPY;
+            case USD -> Currency.USD;
+            case VND -> Currency.VND;
+        };
     }
-    return switch (dto) {
-      case JPY -> Currency.JPY;
-      case USD -> Currency.USD;
-      case VND -> Currency.VND;
-    };
-  }
 
-  /** Converts a domain Currency to the API currency DTO. */
-  public static CurrencyDto toDto(Currency domain) {
-    if (domain == null) {
-      return null;
+    /** Converts a domain Currency to the API currency DTO. */
+    public static CurrencyDto toDto(Currency domain) {
+        if (domain == null) {
+            return null;
+        }
+        return switch (domain) {
+            case JPY -> CurrencyDto.JPY;
+            case USD -> CurrencyDto.USD;
+            case VND -> CurrencyDto.VND;
+        };
     }
-    return switch (domain) {
-      case JPY -> CurrencyDto.JPY;
-      case USD -> CurrencyDto.USD;
-      case VND -> CurrencyDto.VND;
-    };
-  }
 }

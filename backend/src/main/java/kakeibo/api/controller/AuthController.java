@@ -42,137 +42,137 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/auth")
 public class AuthController {
 
-  private static final String REFRESH_COOKIE_NAME = "kakeibo_refresh";
+    private static final String REFRESH_COOKIE_NAME = "kakeibo_refresh";
 
-  private final AuthCommandService authCommandService;
-  private final PasswordResetCommandService passwordResetCommandService;
-  private final long refreshCookieMaxAgeSeconds;
-  private final boolean refreshCookieSecure;
+    private final AuthCommandService authCommandService;
+    private final PasswordResetCommandService passwordResetCommandService;
+    private final long refreshCookieMaxAgeSeconds;
+    private final boolean refreshCookieSecure;
 
-  public AuthController(
-      AuthCommandService authCommandService,
-      PasswordResetCommandService passwordResetCommandService,
-      @Value(
-              "${app.security.refresh-cookie.max-age-seconds:${app.security.jwt.refresh-expiration-seconds}}")
-          long refreshCookieMaxAgeSeconds,
-      @Value("${app.security.refresh-cookie.secure:false}") boolean refreshCookieSecure) {
-    this.authCommandService = authCommandService;
-    this.passwordResetCommandService = passwordResetCommandService;
-    this.refreshCookieMaxAgeSeconds = refreshCookieMaxAgeSeconds;
-    this.refreshCookieSecure = refreshCookieSecure;
-  }
-
-  @PostMapping("/register")
-  @MutationAction("auth.register")
-  public ResponseEntity<AuthResponse> register(
-      @Valid @RequestBody RegisterRequest request, HttpServletRequest servletRequest) {
-    return authResponse(
-        authCommandService.register(
-            new RegisterCommand(
-                request.email(),
-                request.password(),
-                request.name(),
-                request.locale(),
-                servletRequest.getRemoteAddr())));
-  }
-
-  @PostMapping("/login")
-  @MutationAction("auth.login")
-  public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-    return authResponse(
-        authCommandService.login(new LoginCommand(request.email(), request.password())));
-  }
-
-  @PostMapping("/google")
-  @MutationAction("auth.google_login")
-  public ResponseEntity<AuthResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
-    return authResponse(
-        authCommandService.googleLogin(
-            new GoogleLoginCommand(request.idToken(), request.locale())));
-  }
-
-  @PostMapping("/refresh")
-  @MutationAction("auth.refresh")
-  public ResponseEntity<AuthResponse> refresh(
-      @RequestBody(required = false) RefreshRequest request,
-      @CookieValue(name = REFRESH_COOKIE_NAME, required = false) String refreshCookie) {
-    String refreshToken =
-        request != null && request.refreshToken() != null && !request.refreshToken().isBlank()
-            ? request.refreshToken()
-            : refreshCookie;
-    if (refreshToken == null || refreshToken.isBlank()) {
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token is required");
+    public AuthController(
+            AuthCommandService authCommandService,
+            PasswordResetCommandService passwordResetCommandService,
+            @Value(
+                            "${app.security.refresh-cookie.max-age-seconds:${app.security.jwt.refresh-expiration-seconds}}")
+                    long refreshCookieMaxAgeSeconds,
+            @Value("${app.security.refresh-cookie.secure:false}") boolean refreshCookieSecure) {
+        this.authCommandService = authCommandService;
+        this.passwordResetCommandService = passwordResetCommandService;
+        this.refreshCookieMaxAgeSeconds = refreshCookieMaxAgeSeconds;
+        this.refreshCookieSecure = refreshCookieSecure;
     }
-    AuthResult result =
-        authCommandService.refresh(
-            new RefreshCommand(refreshToken, UuidGenerator.nextUuid(), null));
-    return authResponse(result);
-  }
 
-  @PostMapping("/logout")
-  @MutationAction("auth.logout")
-  public ResponseEntity<Void> logout(
-      @CookieValue(name = REFRESH_COOKIE_NAME, required = false) String refreshCookie) {
-    authCommandService.logout(new LogoutCommand(refreshCookie));
-    return ResponseEntity.noContent()
-        .header(HttpHeaders.SET_COOKIE, expireRefreshCookie().toString())
-        .build();
-  }
+    @PostMapping("/register")
+    @MutationAction("auth.register")
+    public ResponseEntity<AuthResponse> register(
+            @Valid @RequestBody RegisterRequest request, HttpServletRequest servletRequest) {
+        return authResponse(
+                authCommandService.register(
+                        new RegisterCommand(
+                                request.email(),
+                                request.password(),
+                                request.name(),
+                                request.locale(),
+                                servletRequest.getRemoteAddr())));
+    }
 
-  @GetMapping("/me")
-  public ResponseEntity<UserPrincipal> me(@AuthenticationPrincipal UserPrincipal principal) {
-    return ResponseEntity.ok(principal);
-  }
+    @PostMapping("/login")
+    @MutationAction("auth.login")
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
+        return authResponse(
+                authCommandService.login(new LoginCommand(request.email(), request.password())));
+    }
 
-  @PostMapping("/forgot-password")
-  @MutationAction("auth.forgot_password")
-  public ResponseEntity<ForgotPasswordResponse> forgotPassword(
-      @Valid @RequestBody ForgotPasswordRequest request) {
-    return ResponseEntity.ok(
-        toResponse(
-            passwordResetCommandService.forgotPassword(
-                new ForgotPasswordCommand(request.email()))));
-  }
+    @PostMapping("/google")
+    @MutationAction("auth.google_login")
+    public ResponseEntity<AuthResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
+        return authResponse(
+                authCommandService.googleLogin(
+                        new GoogleLoginCommand(request.idToken(), request.locale())));
+    }
 
-  @PostMapping("/reset-password")
-  @MutationAction("auth.reset_password")
-  public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-    passwordResetCommandService.resetPassword(
-        new ResetPasswordCommand(request.token(), request.newPassword()));
-    return ResponseEntity.noContent().build();
-  }
+    @PostMapping("/refresh")
+    @MutationAction("auth.refresh")
+    public ResponseEntity<AuthResponse> refresh(
+            @RequestBody(required = false) RefreshRequest request,
+            @CookieValue(name = REFRESH_COOKIE_NAME, required = false) String refreshCookie) {
+        String refreshToken =
+                request != null && request.refreshToken() != null && !request.refreshToken().isBlank()
+                        ? request.refreshToken()
+                        : refreshCookie;
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token is required");
+        }
+        AuthResult result =
+                authCommandService.refresh(
+                        new RefreshCommand(refreshToken, UuidGenerator.nextUuid(), null));
+        return authResponse(result);
+    }
 
-  private ResponseEntity<AuthResponse> authResponse(AuthResult result) {
-    return ResponseEntity.ok()
-        .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()).toString())
-        .body(toResponse(result));
-  }
+    @PostMapping("/logout")
+    @MutationAction("auth.logout")
+    public ResponseEntity<Void> logout(
+            @CookieValue(name = REFRESH_COOKIE_NAME, required = false) String refreshCookie) {
+        authCommandService.logout(new LogoutCommand(refreshCookie));
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, expireRefreshCookie().toString())
+                .build();
+    }
 
-  private AuthResponse toResponse(AuthResult result) {
-    return new AuthResponse(result.accessToken(), result.tokenType());
-  }
+    @GetMapping("/me")
+    public ResponseEntity<UserPrincipal> me(@AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(principal);
+    }
 
-  private ResponseCookie refreshCookie(String refreshToken) {
-    return ResponseCookie.from(REFRESH_COOKIE_NAME, refreshToken)
-        .httpOnly(true)
-        .secure(refreshCookieSecure)
-        .sameSite("Lax")
-        .path("/auth")
-        .maxAge(refreshCookieMaxAgeSeconds)
-        .build();
-  }
+    @PostMapping("/forgot-password")
+    @MutationAction("auth.forgot_password")
+    public ResponseEntity<ForgotPasswordResponse> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request) {
+        return ResponseEntity.ok(
+                toResponse(
+                        passwordResetCommandService.forgotPassword(
+                                new ForgotPasswordCommand(request.email()))));
+    }
 
-  private ResponseCookie expireRefreshCookie() {
-    return ResponseCookie.from(REFRESH_COOKIE_NAME, "")
-        .httpOnly(true)
-        .secure(refreshCookieSecure)
-        .sameSite("Lax")
-        .path("/auth")
-        .maxAge(0)
-        .build();
-  }
+    @PostMapping("/reset-password")
+    @MutationAction("auth.reset_password")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordResetCommandService.resetPassword(
+                new ResetPasswordCommand(request.token(), request.newPassword()));
+        return ResponseEntity.noContent().build();
+    }
 
-  private ForgotPasswordResponse toResponse(ForgotPasswordResult result) {
-    return new ForgotPasswordResponse(result.resetToken());
-  }
+    private ResponseEntity<AuthResponse> authResponse(AuthResult result) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()).toString())
+                .body(toResponse(result));
+    }
+
+    private AuthResponse toResponse(AuthResult result) {
+        return new AuthResponse(result.accessToken(), result.tokenType());
+    }
+
+    private ResponseCookie refreshCookie(String refreshToken) {
+        return ResponseCookie.from(REFRESH_COOKIE_NAME, refreshToken)
+                .httpOnly(true)
+                .secure(refreshCookieSecure)
+                .sameSite("Lax")
+                .path("/auth")
+                .maxAge(refreshCookieMaxAgeSeconds)
+                .build();
+    }
+
+    private ResponseCookie expireRefreshCookie() {
+        return ResponseCookie.from(REFRESH_COOKIE_NAME, "")
+                .httpOnly(true)
+                .secure(refreshCookieSecure)
+                .sameSite("Lax")
+                .path("/auth")
+                .maxAge(0)
+                .build();
+    }
+
+    private ForgotPasswordResponse toResponse(ForgotPasswordResult result) {
+        return new ForgotPasswordResponse(result.resetToken());
+    }
 }

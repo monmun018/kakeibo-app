@@ -41,128 +41,128 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 @RequestMapping("/import/csv")
 public class CsvImportController {
 
-  private final CsvImportCommandService commandService;
-  private final CsvImportQueryService queryService;
+    private final CsvImportCommandService commandService;
+    private final CsvImportQueryService queryService;
 
-  /** Constructs the CSV import REST controller boundary. */
-  public CsvImportController(
-      CsvImportCommandService commandService, CsvImportQueryService queryService) {
-    this.commandService = commandService;
-    this.queryService = queryService;
-  }
-
-  /** Uploads a CSV file, detects format properties, and creates an initial preview session. */
-  @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-  @MutationAction("import.csv.upload")
-  public ResponseEntity<CsvUploadResponse> uploadFile(
-      @AuthenticationPrincipal UserPrincipal principal, @RequestParam("file") MultipartFile file)
-      throws IOException {
-
-    if (file == null || file.isEmpty()) {
-      return ResponseEntity.badRequest().build();
+    /** Constructs the CSV import REST controller boundary. */
+    public CsvImportController(
+            CsvImportCommandService commandService, CsvImportQueryService queryService) {
+        this.commandService = commandService;
+        this.queryService = queryService;
     }
 
-    UploadPreviewResult preview =
-        commandService.uploadAndPreview(
-            principal.id(), file.getOriginalFilename(), file.getBytes());
+    /** Uploads a CSV file, detects format properties, and creates an initial preview session. */
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @MutationAction("import.csv.upload")
+    public ResponseEntity<CsvUploadResponse> uploadFile(
+            @AuthenticationPrincipal UserPrincipal principal, @RequestParam("file") MultipartFile file)
+            throws IOException {
 
-    return ResponseEntity.ok(
-        new CsvUploadResponse(
-            preview.sessionId(),
-            preview.detectedEncoding(),
-            preview.detectedDelimiter(),
-            preview.headers(),
-            CsvColumnMappingDto.fromDomain(preview.suggestedMapping()),
-            preview.previewRows(),
-            preview.estimatedTotalRows()));
-  }
+        if (file == null || file.isEmpty()) {
+            return ResponseEntity.badRequest().build();
+        }
 
-  /** Updates column mapping and strategy settings for a pending import session. */
-  @PatchMapping("/sessions/{sessionId}")
-  @MutationAction("import.csv.mapping")
-  public ResponseEntity<CsvImportSessionResponse> updateMapping(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @PathVariable UUID sessionId,
-      @RequestBody UpdateMappingRequest request) {
+        UploadPreviewResult preview =
+                commandService.uploadAndPreview(
+                        principal.id(), file.getOriginalFilename(), file.getBytes());
 
-    CsvImportSession session =
-        commandService.updateMapping(
-            principal.id(),
-            sessionId,
-            request.mapping() != null ? request.mapping().toDomain() : null,
-            request.toStrategy(),
-            request.targetAccountId(),
-            request.targetCategoryId());
+        return ResponseEntity.ok(
+                new CsvUploadResponse(
+                        preview.sessionId(),
+                        preview.detectedEncoding(),
+                        preview.detectedDelimiter(),
+                        preview.headers(),
+                        CsvColumnMappingDto.fromDomain(preview.suggestedMapping()),
+                        preview.previewRows(),
+                        preview.estimatedTotalRows()));
+    }
 
-    return ResponseEntity.ok(CsvImportSessionResponse.fromDomain(session));
-  }
+    /** Updates column mapping and strategy settings for a pending import session. */
+    @PatchMapping("/sessions/{sessionId}")
+    @MutationAction("import.csv.mapping")
+    public ResponseEntity<CsvImportSessionResponse> updateMapping(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID sessionId,
+            @RequestBody UpdateMappingRequest request) {
 
-  /** Commits all valid transactions into the Ledger and generates an error report if needed. */
-  @PostMapping("/sessions/{sessionId}/commit")
-  @MutationAction("import.csv.commit")
-  public ResponseEntity<CsvCommitResponse> commitImport(
-      @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID sessionId) {
+        CsvImportSession session =
+                commandService.updateMapping(
+                        principal.id(),
+                        sessionId,
+                        request.mapping() != null ? request.mapping().toDomain() : null,
+                        request.toStrategy(),
+                        request.targetAccountId(),
+                        request.targetCategoryId());
 
-    CommitResult result = commandService.commitImport(principal.id(), sessionId);
+        return ResponseEntity.ok(CsvImportSessionResponse.fromDomain(session));
+    }
 
-    return ResponseEntity.ok(
-        new CsvCommitResponse(
-            result.sessionId(),
-            result.importedCount(),
-            result.errorCount(),
-            result.errorReportAvailable()));
-  }
+    /** Commits all valid transactions into the Ledger and generates an error report if needed. */
+    @PostMapping("/sessions/{sessionId}/commit")
+    @MutationAction("import.csv.commit")
+    public ResponseEntity<CsvCommitResponse> commitImport(
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID sessionId) {
 
-  /** Retrieves full session details for reviewing a pending or committed import. */
-  @GetMapping("/sessions/{sessionId}")
-  public ResponseEntity<CsvImportSessionResponse> getSession(
-      @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID sessionId) {
+        CommitResult result = commandService.commitImport(principal.id(), sessionId);
 
-    return queryService
-        .getSession(principal.id(), sessionId)
-        .map(s -> ResponseEntity.ok(CsvImportSessionResponse.fromDomain(s)))
-        .orElseGet(() -> ResponseEntity.notFound().build());
-  }
+        return ResponseEntity.ok(
+                new CsvCommitResponse(
+                        result.sessionId(),
+                        result.importedCount(),
+                        result.errorCount(),
+                        result.errorReportAvailable()));
+    }
 
-  /** Streams the error report CSV containing isolated invalid rows. */
-  @GetMapping(value = "/sessions/{sessionId}/error-report", produces = "text/csv")
-  @ApiResponse(
-      responseCode = "200",
-      content =
-          @Content(mediaType = "text/csv", schema = @Schema(type = "string", format = "binary")))
-  public ResponseEntity<StreamingResponseBody> downloadErrorReport(
-      @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID sessionId)
-      throws IOException {
+    /** Retrieves full session details for reviewing a pending or committed import. */
+    @GetMapping("/sessions/{sessionId}")
+    public ResponseEntity<CsvImportSessionResponse> getSession(
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID sessionId) {
 
-    ErrorReportDownloadResult download =
-        queryService.downloadErrorReport(principal.id(), sessionId);
+        return queryService
+                .getSession(principal.id(), sessionId)
+                .map(s -> ResponseEntity.ok(CsvImportSessionResponse.fromDomain(s)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
 
-    StreamingResponseBody body =
-        outputStream -> {
-          try (InputStream is = download.inputStream()) {
-            is.transferTo(outputStream);
-          }
-        };
+    /** Streams the error report CSV containing isolated invalid rows. */
+    @GetMapping(value = "/sessions/{sessionId}/error-report", produces = "text/csv")
+    @ApiResponse(
+            responseCode = "200",
+            content =
+                    @Content(mediaType = "text/csv", schema = @Schema(type = "string", format = "binary")))
+    public ResponseEntity<StreamingResponseBody> downloadErrorReport(
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID sessionId)
+            throws IOException {
 
-    return ResponseEntity.ok()
-        .header(
-            HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + download.filename() + "\"")
-        .contentType(MediaType.parseMediaType(download.mediaType()))
-        .contentLength(download.fileSizeBytes())
-        .body(body);
-  }
+        ErrorReportDownloadResult download =
+                queryService.downloadErrorReport(principal.id(), sessionId);
 
-  /** Lists past CSV import session records for the authenticated user. */
-  @GetMapping("/history")
-  public ResponseEntity<CsvImportHistoryListResponse> listHistory(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @RequestParam(defaultValue = "15") int limit) {
+        StreamingResponseBody body =
+                outputStream -> {
+                    try (InputStream is = download.inputStream()) {
+                        is.transferTo(outputStream);
+                    }
+                };
 
-    List<CsvImportSessionResponse> history =
-        queryService.listHistory(principal.id(), limit).stream()
-            .map(CsvImportSessionResponse::fromDomain)
-            .toList();
+        return ResponseEntity.ok()
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + download.filename() + "\"")
+                .contentType(MediaType.parseMediaType(download.mediaType()))
+                .contentLength(download.fileSizeBytes())
+                .body(body);
+    }
 
-    return ResponseEntity.ok(new CsvImportHistoryListResponse(history));
-  }
+    /** Lists past CSV import session records for the authenticated user. */
+    @GetMapping("/history")
+    public ResponseEntity<CsvImportHistoryListResponse> listHistory(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "15") int limit) {
+
+        List<CsvImportSessionResponse> history =
+                queryService.listHistory(principal.id(), limit).stream()
+                        .map(CsvImportSessionResponse::fromDomain)
+                        .toList();
+
+        return ResponseEntity.ok(new CsvImportHistoryListResponse(history));
+    }
 }

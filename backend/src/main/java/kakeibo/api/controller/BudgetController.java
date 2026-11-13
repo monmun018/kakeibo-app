@@ -25,44 +25,44 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/budgets")
 public class BudgetController {
 
-  private final BudgetCommandService budgetCommands;
-  private final BudgetQueryService budgetQueries;
+    private final BudgetCommandService budgetCommands;
+    private final BudgetQueryService budgetQueries;
 
-  public BudgetController(BudgetCommandService budgetCommands, BudgetQueryService budgetQueries) {
-    this.budgetCommands = budgetCommands;
-    this.budgetQueries = budgetQueries;
-  }
+    public BudgetController(BudgetCommandService budgetCommands, BudgetQueryService budgetQueries) {
+        this.budgetCommands = budgetCommands;
+        this.budgetQueries = budgetQueries;
+    }
 
-  @PostMapping
-  @MutationAction("budgets.set")
-  public ResponseEntity<Void> setBudget(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @Valid @RequestBody SetBudgetRequest request) {
-    budgetCommands.setBudget(
-        new SetBudgetCommand(
-            principal.id(), request.categoryId(), request.amount(), request.month()));
-    return ResponseEntity.ok().build();
-  }
+    @PostMapping
+    @MutationAction("budgets.set")
+    public ResponseEntity<Void> setBudget(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody SetBudgetRequest request) {
+        budgetCommands.setBudget(
+                new SetBudgetCommand(
+                        principal.id(), request.categoryId(), request.amount(), request.month()));
+        return ResponseEntity.ok().build();
+    }
 
-  @GetMapping
-  public ResponseEntity<List<BudgetResponse>> getBudgets(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @RequestParam(name = "month", required = false) LocalDate month) {
-    LocalDate targetMonth = month != null ? month : LocalDate.now();
-    return ResponseEntity.ok(
-        budgetQueries.getBudgets(new GetBudgetsQuery(principal.id(), targetMonth)).stream()
-            .map(this::toResponse)
-            .toList());
-  }
+    @GetMapping
+    public ResponseEntity<List<BudgetResponse>> getBudgets(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(name = "month", required = false) LocalDate month) {
+        LocalDate targetMonth = month != null ? month : LocalDate.now();
+        return ResponseEntity.ok(
+                budgetQueries.getBudgets(new GetBudgetsQuery(principal.id(), targetMonth)).stream()
+                        .map(this::toResponse)
+                        .toList());
+    }
 
-  private BudgetResponse toResponse(BudgetResult result) {
-    return new BudgetResponse(
-        result.id(),
-        result.categoryId(),
-        result.categoryName(),
-        result.amount(),
-        result.spent(),
-        result.remaining(),
-        result.percentage());
-  }
+    private BudgetResponse toResponse(BudgetResult result) {
+        return new BudgetResponse(
+                result.id(),
+                result.categoryId(),
+                result.categoryName(),
+                result.amount(),
+                result.spent(),
+                result.remaining(),
+                result.percentage());
+    }
 }

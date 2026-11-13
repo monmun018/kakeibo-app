@@ -35,99 +35,99 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/restore")
 public class RestoreController {
 
-  private final RestoreCommandService restoreCommandService;
-  private final RestoreQueryService restoreQueryService;
+    private final RestoreCommandService restoreCommandService;
+    private final RestoreQueryService restoreQueryService;
 
-  /** Constructs the restore REST delivery boundary. */
-  public RestoreController(
-      RestoreCommandService restoreCommandService, RestoreQueryService restoreQueryService) {
-    this.restoreCommandService = restoreCommandService;
-    this.restoreQueryService = restoreQueryService;
-  }
-
-  /**
-   * Uploads and validates a full backup ZIP archive, returning manifest entity counts for preview.
-   */
-  @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-  @MutationAction("restore.upload")
-  public ResponseEntity<RestorePreviewResponse> uploadBackupArchive(
-      @AuthenticationPrincipal UserPrincipal principal, @RequestParam("file") MultipartFile file)
-      throws IOException {
-
-    if (file == null || file.isEmpty()) {
-      throw new IllegalArgumentException("Upload file cannot be empty");
+    /** Constructs the restore REST delivery boundary. */
+    public RestoreController(
+            RestoreCommandService restoreCommandService, RestoreQueryService restoreQueryService) {
+        this.restoreCommandService = restoreCommandService;
+        this.restoreQueryService = restoreQueryService;
     }
 
-    RestorePreviewResult result =
-        restoreCommandService.uploadAndPreview(
-            principal.id(), file.getOriginalFilename(), file.getBytes());
+    /**
+     * Uploads and validates a full backup ZIP archive, returning manifest entity counts for preview.
+     */
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @MutationAction("restore.upload")
+    public ResponseEntity<RestorePreviewResponse> uploadBackupArchive(
+            @AuthenticationPrincipal UserPrincipal principal, @RequestParam("file") MultipartFile file)
+            throws IOException {
 
-    return ResponseEntity.status(HttpStatus.CREATED)
-        .body(
-            new RestorePreviewResponse(
-                result.sessionId(),
-                result.schemaVersion(),
-                result.appVersion(),
-                result.exportedAt(),
-                result.accountCount(),
-                result.categoryCount(),
-                result.transactionCount(),
-                result.budgetCount(),
-                result.checksumSha256()));
-  }
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Upload file cannot be empty");
+        }
 
-  /** Executes database restoration for the validated session using the chosen strategy. */
-  @PostMapping("/sessions/{sessionId}/commit")
-  @MutationAction("restore.commit")
-  public ResponseEntity<RestoreCommitResponse> commitRestore(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @PathVariable UUID sessionId,
-      @Valid @RequestBody CommitRestoreRequest request) {
+        RestorePreviewResult result =
+                restoreCommandService.uploadAndPreview(
+                        principal.id(), file.getOriginalFilename(), file.getBytes());
 
-    RestoreCommitResult result =
-        restoreCommandService.commitRestore(principal.id(), sessionId, request.strategy());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(
+                        new RestorePreviewResponse(
+                                result.sessionId(),
+                                result.schemaVersion(),
+                                result.appVersion(),
+                                result.exportedAt(),
+                                result.accountCount(),
+                                result.categoryCount(),
+                                result.transactionCount(),
+                                result.budgetCount(),
+                                result.checksumSha256()));
+    }
 
-    return ResponseEntity.ok(
-        new RestoreCommitResponse(
-            result.accountsRestored(),
-            result.categoriesRestored(),
-            result.transactionsRestored(),
-            result.budgetsRestored()));
-  }
+    /** Executes database restoration for the validated session using the chosen strategy. */
+    @PostMapping("/sessions/{sessionId}/commit")
+    @MutationAction("restore.commit")
+    public ResponseEntity<RestoreCommitResponse> commitRestore(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID sessionId,
+            @Valid @RequestBody CommitRestoreRequest request) {
 
-  /** Retrieves details and status of a specific restore session. */
-  @GetMapping("/sessions/{sessionId}")
-  public ResponseEntity<RestoreSessionDto> getSession(
-      @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID sessionId) {
+        RestoreCommitResult result =
+                restoreCommandService.commitRestore(principal.id(), sessionId, request.strategy());
 
-    return restoreQueryService
-        .getSession(principal.id(), sessionId)
-        .map(this::toDto)
-        .map(ResponseEntity::ok)
-        .orElseGet(() -> ResponseEntity.notFound().build());
-  }
+        return ResponseEntity.ok(
+                new RestoreCommitResponse(
+                        result.accountsRestored(),
+                        result.categoriesRestored(),
+                        result.transactionsRestored(),
+                        result.budgetsRestored()));
+    }
 
-  /** Lists past restore sessions for the authenticated user. */
-  @GetMapping("/history")
-  public ResponseEntity<List<RestoreSessionDto>> listHistory(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @RequestParam(defaultValue = "10") int limit) {
+    /** Retrieves details and status of a specific restore session. */
+    @GetMapping("/sessions/{sessionId}")
+    public ResponseEntity<RestoreSessionDto> getSession(
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID sessionId) {
 
-    List<RestoreSessionDto> dtos =
-        restoreQueryService.listHistory(principal.id(), limit).stream().map(this::toDto).toList();
+        return restoreQueryService
+                .getSession(principal.id(), sessionId)
+                .map(this::toDto)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
 
-    return ResponseEntity.ok(dtos);
-  }
+    /** Lists past restore sessions for the authenticated user. */
+    @GetMapping("/history")
+    public ResponseEntity<List<RestoreSessionDto>> listHistory(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "10") int limit) {
 
-  private RestoreSessionDto toDto(RestoreSessionSummary s) {
-    return new RestoreSessionDto(
-        s.id(),
-        s.strategy(),
-        s.status(),
-        s.manifestJson(),
-        s.previewJson(),
-        s.errorMessage(),
-        s.createdAt(),
-        s.completedAt());
-  }
+        List<RestoreSessionDto> dtos =
+                restoreQueryService.listHistory(principal.id(), limit).stream().map(this::toDto).toList();
+
+        return ResponseEntity.ok(dtos);
+    }
+
+    private RestoreSessionDto toDto(RestoreSessionSummary s) {
+        return new RestoreSessionDto(
+                s.id(),
+                s.strategy(),
+                s.status(),
+                s.manifestJson(),
+                s.previewJson(),
+                s.errorMessage(),
+                s.createdAt(),
+                s.completedAt());
+    }
 }

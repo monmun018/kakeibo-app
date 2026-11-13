@@ -6,27 +6,27 @@ import kakeibo.sharedkernel.domain.CategoryType;
 /** Converts between API-owned category type DTOs and domain CategoryType primitives. */
 public final class CategoryTypeMapper {
 
-  private CategoryTypeMapper() {}
+    private CategoryTypeMapper() {}
 
-  /** Converts an API category type DTO to the domain CategoryType. */
-  public static CategoryType toDomain(CategoryTypeDto dto) {
-    if (dto == null) {
-      return null;
+    /** Converts an API category type DTO to the domain CategoryType. */
+    public static CategoryType toDomain(CategoryTypeDto dto) {
+        if (dto == null) {
+            return null;
+        }
+        return switch (dto) {
+            case INCOME -> CategoryType.INCOME;
+            case EXPENSE -> CategoryType.EXPENSE;
+        };
     }
-    return switch (dto) {
-      case INCOME -> CategoryType.INCOME;
-      case EXPENSE -> CategoryType.EXPENSE;
-    };
-  }
 
-  /** Converts a domain CategoryType to the API category type DTO. */
-  public static CategoryTypeDto toDto(CategoryType domain) {
-    if (domain == null) {
-      return null;
+    /** Converts a domain CategoryType to the API category type DTO. */
+    public static CategoryTypeDto toDto(CategoryType domain) {
+        if (domain == null) {
+            return null;
+        }
+        return switch (domain) {
+            case INCOME -> CategoryTypeDto.INCOME;
+            case EXPENSE -> CategoryTypeDto.EXPENSE;
+        };
     }
-    return switch (domain) {
-      case INCOME -> CategoryTypeDto.INCOME;
-      case EXPENSE -> CategoryTypeDto.EXPENSE;
-    };
-  }
 }

@@ -13,19 +13,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/account-providers")
 public class AccountProviderController {
 
-  @GetMapping
-  public ResponseEntity<List<AccountProviderCatalogDto>> listProviders() {
-    List<AccountProviderCatalogDto> list =
-        Arrays.stream(AccountProvider.values())
-            .map(
-                p ->
-                    new AccountProviderCatalogDto(
-                        p.code(),
-                        p.key(),
-                        p.label(),
-                        p.allowedTypes().stream().map(t -> t.value()).toList(),
-                        p.allowedCurrencies().stream().map(c -> c.code()).toList()))
-            .toList();
-    return ResponseEntity.ok(list);
-  }
+    @GetMapping
+    public ResponseEntity<List<AccountProviderCatalogDto>> listProviders() {
+        List<AccountProviderCatalogDto> list =
+                Arrays.stream(AccountProvider.values())
+                        .map(
+                                p ->
+                                        new AccountProviderCatalogDto(
+                                                p.code(),
+                                                p.key(),
+                                                p.label(),
+                                                p.allowedTypes().stream().map(t -> t.value()).toList(),
+                                                p.allowedCurrencies().stream().map(c -> c.code()).toList()))
+                        .toList();
+        return ResponseEntity.ok(list);
+    }
 }

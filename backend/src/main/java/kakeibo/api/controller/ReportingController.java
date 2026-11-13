@@ -46,195 +46,195 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/reports")
 public class ReportingController {
 
-  private final MonthlySummaryQueryService monthlySummaryQueryService;
-  private final CalendarQueryService calendarQueryService;
-  private final NetWorthQueryService netWorthQueryService;
-  private final CashflowQueryService cashflowQueryService;
+    private final MonthlySummaryQueryService monthlySummaryQueryService;
+    private final CalendarQueryService calendarQueryService;
+    private final NetWorthQueryService netWorthQueryService;
+    private final CashflowQueryService cashflowQueryService;
 
-  public ReportingController(
-      MonthlySummaryQueryService monthlySummaryQueryService,
-      CalendarQueryService calendarQueryService,
-      NetWorthQueryService netWorthQueryService,
-      CashflowQueryService cashflowQueryService) {
-    this.monthlySummaryQueryService = monthlySummaryQueryService;
-    this.calendarQueryService = calendarQueryService;
-    this.netWorthQueryService = netWorthQueryService;
-    this.cashflowQueryService = cashflowQueryService;
-  }
-
-  @GetMapping("/monthly-summary")
-  public ResponseEntity<MonthlySummaryResponse> monthlySummary(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @RequestParam("month") @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-    return ResponseEntity.ok(
-        toResponse(monthlySummaryQueryService.monthlySummary(principal.id(), month)));
-  }
-
-  @GetMapping("/calendar-month")
-  public ResponseEntity<CalendarMonthResponse> calendarMonth(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @RequestParam("month") @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
-      @RequestParam(name = "accountId", required = false) UUID accountId,
-      @RequestParam(name = "categoryId", required = false) UUID categoryId,
-      @RequestParam(name = "type", required = false) String type) {
-    return ResponseEntity.ok(
-        toResponse(
-            calendarQueryService.calendarMonth(
-                principal.id(), month, accountId, categoryId, normalizeType(type))));
-  }
-
-  @GetMapping("/calendar-day")
-  public ResponseEntity<CalendarDayResponse> calendarDay(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @RequestParam("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-      @RequestParam(name = "accountId", required = false) UUID accountId,
-      @RequestParam(name = "categoryId", required = false) UUID categoryId,
-      @RequestParam(name = "type", required = false) String type) {
-    return ResponseEntity.ok(
-        toResponse(
-            calendarQueryService.calendarDay(
-                principal.id(), date, accountId, categoryId, normalizeType(type))));
-  }
-
-  @GetMapping("/net-worth")
-  public ResponseEntity<NetWorthResponse> netWorth(
-      @AuthenticationPrincipal UserPrincipal principal) {
-    return ResponseEntity.ok(toResponse(netWorthQueryService.netWorth(principal.id())));
-  }
-
-  @GetMapping("/cashflow-range")
-  public ResponseEntity<CashflowRangeResponse> cashflowRange(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @RequestParam("from") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-      @RequestParam("to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-    return ResponseEntity.ok(
-        toResponse(cashflowQueryService.cashflowRange(principal.id(), from, to)));
-  }
-
-  private TransactionType normalizeType(String raw) {
-    if (raw == null || raw.isBlank()) {
-      return null;
+    public ReportingController(
+            MonthlySummaryQueryService monthlySummaryQueryService,
+            CalendarQueryService calendarQueryService,
+            NetWorthQueryService netWorthQueryService,
+            CashflowQueryService cashflowQueryService) {
+        this.monthlySummaryQueryService = monthlySummaryQueryService;
+        this.calendarQueryService = calendarQueryService;
+        this.netWorthQueryService = netWorthQueryService;
+        this.cashflowQueryService = cashflowQueryService;
     }
-    return TransactionTypeMapper.toDomain(TransactionTypeDto.of(raw));
-  }
 
-  private MonthlySummaryResponse toResponse(MonthlySummaryResult result) {
-    return new MonthlySummaryResponse(
-        result.summaries().stream().map(this::toResponse).toList(),
-        result.baseCurrency(),
-        result.totalIncomeInBase(),
-        result.totalExpenseInBase(),
-        result.categoryRankingInBase().stream().map(this::toResponse).toList());
-  }
+    @GetMapping("/monthly-summary")
+    public ResponseEntity<MonthlySummaryResponse> monthlySummary(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam("month") @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
+        return ResponseEntity.ok(
+                toResponse(monthlySummaryQueryService.monthlySummary(principal.id(), month)));
+    }
 
-  private BaseCategorySummary toResponse(BaseCategorySummaryResult result) {
-    return new BaseCategorySummary(
-        result.categoryId(),
-        result.categoryName(),
-        result.color(),
-        result.totalInBase(),
-        result.share());
-  }
+    @GetMapping("/calendar-month")
+    public ResponseEntity<CalendarMonthResponse> calendarMonth(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam("month") @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+            @RequestParam(name = "accountId", required = false) UUID accountId,
+            @RequestParam(name = "categoryId", required = false) UUID categoryId,
+            @RequestParam(name = "type", required = false) String type) {
+        return ResponseEntity.ok(
+                toResponse(
+                        calendarQueryService.calendarMonth(
+                                principal.id(), month, accountId, categoryId, normalizeType(type))));
+    }
 
-  private CurrencySummary toResponse(CurrencySummaryResult result) {
-    return new CurrencySummary(
-        CurrencyMapper.toDto(result.currency()),
-        result.incomeTotal(),
-        result.expenseTotal(),
-        result.balance(),
-        result.byCategory().stream().map(this::toResponse).toList());
-  }
+    @GetMapping("/calendar-day")
+    public ResponseEntity<CalendarDayResponse> calendarDay(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(name = "accountId", required = false) UUID accountId,
+            @RequestParam(name = "categoryId", required = false) UUID categoryId,
+            @RequestParam(name = "type", required = false) String type) {
+        return ResponseEntity.ok(
+                toResponse(
+                        calendarQueryService.calendarDay(
+                                principal.id(), date, accountId, categoryId, normalizeType(type))));
+    }
 
-  private CategorySummary toResponse(CategorySummaryResult result) {
-    return new CategorySummary(
-        result.categoryId(),
-        result.name(),
-        CategoryTypeMapper.toDto(result.type()),
-        result.total());
-  }
+    @GetMapping("/net-worth")
+    public ResponseEntity<NetWorthResponse> netWorth(
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(toResponse(netWorthQueryService.netWorth(principal.id())));
+    }
 
-  private CalendarMonthResponse toResponse(CalendarMonthResult result) {
-    return new CalendarMonthResponse(
-        result.month(),
-        result.days().stream()
-            .map(
-                day ->
-                    new kakeibo.api.contract.reporting.ReportingDtos.CalendarDayAggregate(
-                        day.date(),
-                        day.income(),
-                        day.expense(),
-                        day.net(),
-                        day.transferCount(),
-                        day.incomeCount(),
-                        day.expenseCount(),
-                        day.transactionCount(),
-                        day.topCategories().stream()
-                            .map(
-                                top ->
-                                    new TopCategory(
-                                        top.categoryId(),
-                                        top.categoryName(),
-                                        top.color(),
-                                        top.transactionCount(),
-                                        top.amount()))
-                            .toList()))
-            .toList());
-  }
+    @GetMapping("/cashflow-range")
+    public ResponseEntity<CashflowRangeResponse> cashflowRange(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam("from") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam("to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ResponseEntity.ok(
+                toResponse(cashflowQueryService.cashflowRange(principal.id(), from, to)));
+    }
 
-  private CalendarDayResponse toResponse(CalendarDayResult result) {
-    return new CalendarDayResponse(
-        result.date(),
-        result.income(),
-        result.expense(),
-        result.net(),
-        result.transferCount(),
-        result.items().stream().map(this::toResponse).toList());
-  }
+    private TransactionType normalizeType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return TransactionTypeMapper.toDomain(TransactionTypeDto.of(raw));
+    }
 
-  private CalendarDayTransaction toResponse(CalendarDayTransactionResult result) {
-    return new CalendarDayTransaction(
-        result.transactionId(),
-        TransactionTypeMapper.toRead(result.type()),
-        result.accountId(),
-        result.accountName(),
-        result.toAccountId(),
-        result.toAccountName(),
-        result.categoryId(),
-        result.categoryName(),
-        result.amount(),
-        CurrencyMapper.toDto(result.currency()),
-        result.txnDate(),
-        result.note(),
-        result.postingStatus(),
-        result.originKind(),
-        result.originAccountName(),
-        result.originTransferDirection());
-  }
+    private MonthlySummaryResponse toResponse(MonthlySummaryResult result) {
+        return new MonthlySummaryResponse(
+                result.summaries().stream().map(this::toResponse).toList(),
+                result.baseCurrency(),
+                result.totalIncomeInBase(),
+                result.totalExpenseInBase(),
+                result.categoryRankingInBase().stream().map(this::toResponse).toList());
+    }
 
-  private NetWorthResponse toResponse(NetWorthResult result) {
-    return new NetWorthResponse(
-        result.baseCurrency(),
-        result.total(),
-        result.accounts().stream()
-            .map(
-                account ->
-                    new NetWorthAccount(
-                        account.accountId(),
-                        account.name(),
-                        account.type(),
-                        account.currency(),
-                        account.icon(),
-                        account.color(),
-                        account.balance(),
-                        account.balanceInBase()))
-            .toList());
-  }
+    private BaseCategorySummary toResponse(BaseCategorySummaryResult result) {
+        return new BaseCategorySummary(
+                result.categoryId(),
+                result.categoryName(),
+                result.color(),
+                result.totalInBase(),
+                result.share());
+    }
 
-  private CashflowRangeResponse toResponse(CashflowRangeResult result) {
-    return new CashflowRangeResponse(
-        result.baseCurrency(),
-        result.days().stream()
-            .map(day -> new CashflowDay(day.date(), day.income(), day.expense(), day.net()))
-            .toList());
-  }
+    private CurrencySummary toResponse(CurrencySummaryResult result) {
+        return new CurrencySummary(
+                CurrencyMapper.toDto(result.currency()),
+                result.incomeTotal(),
+                result.expenseTotal(),
+                result.balance(),
+                result.byCategory().stream().map(this::toResponse).toList());
+    }
+
+    private CategorySummary toResponse(CategorySummaryResult result) {
+        return new CategorySummary(
+                result.categoryId(),
+                result.name(),
+                CategoryTypeMapper.toDto(result.type()),
+                result.total());
+    }
+
+    private CalendarMonthResponse toResponse(CalendarMonthResult result) {
+        return new CalendarMonthResponse(
+                result.month(),
+                result.days().stream()
+                        .map(
+                                day ->
+                                        new kakeibo.api.contract.reporting.ReportingDtos.CalendarDayAggregate(
+                                                day.date(),
+                                                day.income(),
+                                                day.expense(),
+                                                day.net(),
+                                                day.transferCount(),
+                                                day.incomeCount(),
+                                                day.expenseCount(),
+                                                day.transactionCount(),
+                                                day.topCategories().stream()
+                                                        .map(
+                                                                top ->
+                                                                        new TopCategory(
+                                                                                top.categoryId(),
+                                                                                top.categoryName(),
+                                                                                top.color(),
+                                                                                top.transactionCount(),
+                                                                                top.amount()))
+                                                        .toList()))
+                        .toList());
+    }
+
+    private CalendarDayResponse toResponse(CalendarDayResult result) {
+        return new CalendarDayResponse(
+                result.date(),
+                result.income(),
+                result.expense(),
+                result.net(),
+                result.transferCount(),
+                result.items().stream().map(this::toResponse).toList());
+    }
+
+    private CalendarDayTransaction toResponse(CalendarDayTransactionResult result) {
+        return new CalendarDayTransaction(
+                result.transactionId(),
+                TransactionTypeMapper.toRead(result.type()),
+                result.accountId(),
+                result.accountName(),
+                result.toAccountId(),
+                result.toAccountName(),
+                result.categoryId(),
+                result.categoryName(),
+                result.amount(),
+                CurrencyMapper.toDto(result.currency()),
+                result.txnDate(),
+                result.note(),
+                result.postingStatus(),
+                result.originKind(),
+                result.originAccountName(),
+                result.originTransferDirection());
+    }
+
+    private NetWorthResponse toResponse(NetWorthResult result) {
+        return new NetWorthResponse(
+                result.baseCurrency(),
+                result.total(),
+                result.accounts().stream()
+                        .map(
+                                account ->
+                                        new NetWorthAccount(
+                                                account.accountId(),
+                                                account.name(),
+                                                account.type(),
+                                                account.currency(),
+                                                account.icon(),
+                                                account.color(),
+                                                account.balance(),
+                                                account.balanceInBase()))
+                        .toList());
+    }
+
+    private CashflowRangeResponse toResponse(CashflowRangeResult result) {
+        return new CashflowRangeResponse(
+                result.baseCurrency(),
+                result.days().stream()
+                        .map(day -> new CashflowDay(day.date(), day.income(), day.expense(), day.net()))
+                        .toList());
+    }
 }
