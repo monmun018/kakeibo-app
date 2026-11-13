@@ -33,88 +33,88 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 @RequestMapping("/export")
 public class ExportController {
 
-  private final CsvExportService csvExportService;
-  private final kakeibo.contexts.dataportability.backup.application.BackupExportService
-      backupExportService;
+    private final CsvExportService csvExportService;
+    private final kakeibo.contexts.dataportability.backup.application.BackupExportService
+            backupExportService;
 
-  /** Constructs the export REST delivery boundary. */
-  public ExportController(
-      CsvExportService csvExportService,
-      kakeibo.contexts.dataportability.backup.application.BackupExportService backupExportService) {
-    this.csvExportService = csvExportService;
-    this.backupExportService = backupExportService;
-  }
+    /** Constructs the export REST delivery boundary. */
+    public ExportController(
+            CsvExportService csvExportService,
+            kakeibo.contexts.dataportability.backup.application.BackupExportService backupExportService) {
+        this.csvExportService = csvExportService;
+        this.backupExportService = backupExportService;
+    }
 
-  /** Initiates an asynchronous transaction export job in the requested format. */
-  @PostMapping("/transactions")
-  @MutationAction("export.transactions")
-  public ResponseEntity<ExportJobResponse> createTransactionExport(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @RequestBody(required = false) CreateTransactionExportRequest request) {
+    /** Initiates an asynchronous transaction export job in the requested format. */
+    @PostMapping("/transactions")
+    @MutationAction("export.transactions")
+    public ResponseEntity<ExportJobResponse> createTransactionExport(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestBody(required = false) CreateTransactionExportRequest request) {
 
-    CreateTransactionExportRequest safeRequest =
-        request != null
-            ? request
-            : new CreateTransactionExportRequest(null, null, null, null, null, null, null);
+        CreateTransactionExportRequest safeRequest =
+                request != null
+                        ? request
+                        : new CreateTransactionExportRequest(null, null, null, null, null, null, null);
 
-    ExportJob job = csvExportService.createExportJob(principal.id(), safeRequest.toFilter());
-    return ResponseEntity.status(HttpStatus.ACCEPTED).body(ExportJobResponse.fromDomain(job));
-  }
+        ExportJob job = csvExportService.createExportJob(principal.id(), safeRequest.toFilter());
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(ExportJobResponse.fromDomain(job));
+    }
 
-  /** Initiates an asynchronous full backup export job. */
-  @PostMapping("/backup")
-  @MutationAction("export.backup")
-  public ResponseEntity<ExportJobResponse> createBackupExport(
-      @AuthenticationPrincipal UserPrincipal principal) {
-    ExportJob job = backupExportService.queueBackup(principal.id());
-    return ResponseEntity.status(HttpStatus.ACCEPTED).body(ExportJobResponse.fromDomain(job));
-  }
+    /** Initiates an asynchronous full backup export job. */
+    @PostMapping("/backup")
+    @MutationAction("export.backup")
+    public ResponseEntity<ExportJobResponse> createBackupExport(
+            @AuthenticationPrincipal UserPrincipal principal) {
+        ExportJob job = backupExportService.queueBackup(principal.id());
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(ExportJobResponse.fromDomain(job));
+    }
 
-  /** Lists the most recent export jobs submitted by the authenticated user. */
-  @GetMapping("/jobs")
-  public ResponseEntity<ExportJobListResponse> listJobs(
-      @AuthenticationPrincipal UserPrincipal principal,
-      @RequestParam(defaultValue = "10") int limit) {
+    /** Lists the most recent export jobs submitted by the authenticated user. */
+    @GetMapping("/jobs")
+    public ResponseEntity<ExportJobListResponse> listJobs(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "10") int limit) {
 
-    List<ExportJobResponse> jobs =
-        csvExportService.listRecentJobs(principal.id(), limit).stream()
-            .map(ExportJobResponse::fromDomain)
-            .toList();
+        List<ExportJobResponse> jobs =
+                csvExportService.listRecentJobs(principal.id(), limit).stream()
+                        .map(ExportJobResponse::fromDomain)
+                        .toList();
 
-    return ResponseEntity.ok(new ExportJobListResponse(jobs));
-  }
+        return ResponseEntity.ok(new ExportJobListResponse(jobs));
+    }
 
-  /** Retrieves the real-time status and diagnostics of a specific export job. */
-  @GetMapping("/jobs/{jobId}")
-  public ResponseEntity<ExportJobResponse> getJob(
-      @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID jobId) {
+    /** Retrieves the real-time status and diagnostics of a specific export job. */
+    @GetMapping("/jobs/{jobId}")
+    public ResponseEntity<ExportJobResponse> getJob(
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID jobId) {
 
-    return csvExportService
-        .getJob(principal.id(), jobId)
-        .map(job -> ResponseEntity.ok(ExportJobResponse.fromDomain(job)))
-        .orElseGet(() -> ResponseEntity.notFound().build());
-  }
+        return csvExportService
+                .getJob(principal.id(), jobId)
+                .map(job -> ResponseEntity.ok(ExportJobResponse.fromDomain(job)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
 
-  /** Streams the generated export artifact file to the client for download. */
-  @GetMapping(value = "/jobs/{jobId}/download", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
-  public ResponseEntity<StreamingResponseBody> downloadJob(
-      @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID jobId)
-      throws IOException {
+    /** Streams the generated export artifact file to the client for download. */
+    @GetMapping(value = "/jobs/{jobId}/download", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    public ResponseEntity<StreamingResponseBody> downloadJob(
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID jobId)
+            throws IOException {
 
-    DownloadResult result = csvExportService.downloadJob(principal.id(), jobId);
+        DownloadResult result = csvExportService.downloadJob(principal.id(), jobId);
 
-    StreamingResponseBody body =
-        outputStream -> {
-          try (InputStream is = result.inputStream()) {
-            is.transferTo(outputStream);
-          }
-        };
+        StreamingResponseBody body =
+                outputStream -> {
+                    try (InputStream is = result.inputStream()) {
+                        is.transferTo(outputStream);
+                    }
+                };
 
-    return ResponseEntity.ok()
-        .header(
-            HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + result.filename() + "\"")
-        .contentType(MediaType.parseMediaType(result.mediaType()))
-        .contentLength(result.fileSizeBytes())
-        .body(body);
-  }
+        return ResponseEntity.ok()
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + result.filename() + "\"")
+                .contentType(MediaType.parseMediaType(result.mediaType()))
+                .contentLength(result.fileSizeBytes())
+                .body(body);
+    }
 }

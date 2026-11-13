@@ -11,56 +11,6 @@
     and verify with ./gradlew checkstyleMain checkstyleTest.
 -->
 <suppressions>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]accounts[\\/]AccountDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]accounts[\\/]AccountTypeDto\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]auth[\\/]AuthDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]auth[\\/]BffAuthDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]auth[\\/]PasswordResetDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]budgets[\\/]BudgetDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]categories[\\/]CategoryDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]categories[\\/]CategoryTypeDto\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]common[\\/]CurrencyDto\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]common[\\/]PageDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]export[\\/]BackupDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]export[\\/]CsvImportDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]export[\\/]ExportDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]imports[\\/]BankImportRuleDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]imports[\\/]MufgImportDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]imports[\\/]TransactionImportDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]mailimport[\\/]MailImportDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]notifications[\\/]NotificationDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]receipt[\\/]ReceiptOcrDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]reporting[\\/]ReportingDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]transactions[\\/]TransactionDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]transactions[\\/]TransactionTypeDto\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]users[\\/]UserDtos\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]AccountController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]AccountProviderController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]AuthController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]BankImportRuleController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]BffAuthController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]BudgetController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]CategoryController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]CsvImportController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]ExportController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]GlobalExceptionHandler\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]HealthController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]MailImportController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]MufgImportController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]NotificationController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]ReceiptController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]ReceiptEventStreamController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]ReportingController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]RestoreController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]TransactionController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]TransactionImportController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]UserController\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]error[\\/]ApiErrorResponse\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]error[\\/]FeatureTemporarilyDisabledException\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]mapper[\\/]AccountTypeMapper\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]mapper[\\/]CategoryTypeMapper\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]mapper[\\/]CurrencyMapper\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]api[\\/]mapper[\\/]TransactionTypeMapper\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]application[\\/]BackupExportService\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]application[\\/]RestoreCommandService\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]application[\\/]RestoreQueryService\.java$"/>
@@ -536,30 +486,6 @@
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]persistence[\\/]MonthlyCategorySnapshotRepository\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]persistence[\\/]MonthlyCurrencySnapshotEntity\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]persistence[\\/]MonthlyCurrencySnapshotRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]ApiEndpointContractTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]ApiJsonSerializationContractTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]contract[\\/]GlobalErrorContractTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]AccountProviderControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]AuthControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]BankImportRuleControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]BffAuthControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]CsvImportControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]ExportControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]MailImportControllerMockMvcTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]MailImportControllerSecurityMockMvcTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]MailImportControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]MufgImportControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]NotificationControllerMockMvcTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]ReceiptControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]ReceiptEventStreamControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]ReceiptStreamExceptionHandlerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]RestoreControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]TransactionControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]controller[\\/]TransactionImportControllerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]mapper[\\/]AccountTypeMapperTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]mapper[\\/]CategoryTypeMapperTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]mapper[\\/]CurrencyMapperTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]api[\\/]mapper[\\/]TransactionTypeMapperTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]application[\\/]BackupExportServiceTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]application[\\/]RestoreCommandServiceTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]BackupAccountDeletionVerifierTest\.java$"/>

@@ -9,21 +9,21 @@ import org.springframework.http.ResponseEntity;
 
 class AccountProviderControllerTest {
 
-  private final AccountProviderController controller = new AccountProviderController();
+    private final AccountProviderController controller = new AccountProviderController();
 
-  @Test
-  void returnsAllKnownProvidersWithAllowedTypesAndCurrencies() {
-    ResponseEntity<List<AccountProviderCatalogDto>> response = controller.listProviders();
-    List<AccountProviderCatalogDto> providers = response.getBody();
+    @Test
+    void returnsAllKnownProvidersWithAllowedTypesAndCurrencies() {
+        ResponseEntity<List<AccountProviderCatalogDto>> response = controller.listProviders();
+        List<AccountProviderCatalogDto> providers = response.getBody();
 
-    assertThat(providers).isNotNull();
-    assertThat(providers).isNotEmpty();
+        assertThat(providers).isNotNull();
+        assertThat(providers).isNotEmpty();
 
-    AccountProviderCatalogDto mufg =
-        providers.stream().filter(p -> p.code() == 101).findFirst().orElseThrow();
-    assertThat(mufg.key()).isEqualTo("mufg");
-    assertThat(mufg.label()).isEqualTo("MUFG");
-    assertThat(mufg.allowedTypes()).containsExactly("bank");
-    assertThat(mufg.allowedCurrencies()).containsExactly("JPY");
-  }
+        AccountProviderCatalogDto mufg =
+                providers.stream().filter(p -> p.code() == 101).findFirst().orElseThrow();
+        assertThat(mufg.key()).isEqualTo("mufg");
+        assertThat(mufg.label()).isEqualTo("MUFG");
+        assertThat(mufg.allowedTypes()).containsExactly("bank");
+        assertThat(mufg.allowedCurrencies()).containsExactly("JPY");
+    }
 }

@@ -8,23 +8,23 @@ import org.junit.jupiter.api.Test;
 
 class TransactionTypeMapperTest {
 
-  @Test
-  void mapsEveryTemporaryApiReadTypeToTheCanonicalCommandType() {
-    assertThat(TransactionTypeMapper.toDomain(TransactionTypeDto.INCOME))
-        .isEqualTo(TransactionType.INCOME);
-    assertThat(TransactionTypeMapper.toDomain(TransactionTypeDto.EXPENSE))
-        .isEqualTo(TransactionType.EXPENSE);
-    assertThat(TransactionTypeMapper.toDomain(TransactionTypeDto.TRANSFER))
-        .isEqualTo(TransactionType.TRANSFER);
-  }
+    @Test
+    void mapsEveryTemporaryApiReadTypeToTheCanonicalCommandType() {
+        assertThat(TransactionTypeMapper.toDomain(TransactionTypeDto.INCOME))
+                .isEqualTo(TransactionType.INCOME);
+        assertThat(TransactionTypeMapper.toDomain(TransactionTypeDto.EXPENSE))
+                .isEqualTo(TransactionType.EXPENSE);
+        assertThat(TransactionTypeMapper.toDomain(TransactionTypeDto.TRANSFER))
+                .isEqualTo(TransactionType.TRANSFER);
+    }
 
-  @Test
-  void mapsEveryCommandTypeRepresentableByTheTemporaryApiReadType() {
-    assertThat(TransactionTypeMapper.toRead(TransactionType.INCOME))
-        .isEqualTo(TransactionTypeDto.INCOME);
-    assertThat(TransactionTypeMapper.toRead(TransactionType.EXPENSE))
-        .isEqualTo(TransactionTypeDto.EXPENSE);
-    assertThat(TransactionTypeMapper.toRead(TransactionType.TRANSFER))
-        .isEqualTo(TransactionTypeDto.TRANSFER);
-  }
+    @Test
+    void mapsEveryCommandTypeRepresentableByTheTemporaryApiReadType() {
+        assertThat(TransactionTypeMapper.toRead(TransactionType.INCOME))
+                .isEqualTo(TransactionTypeDto.INCOME);
+        assertThat(TransactionTypeMapper.toRead(TransactionType.EXPENSE))
+                .isEqualTo(TransactionTypeDto.EXPENSE);
+        assertThat(TransactionTypeMapper.toRead(TransactionType.TRANSFER))
+                .isEqualTo(TransactionTypeDto.TRANSFER);
+    }
 }
