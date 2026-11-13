@@ -19,6 +19,16 @@ Closes #<issue-number>
 | Lint/format | <!-- command --> | <!-- pass/fail/not run --> |
 | Manual verification | <!-- steps, if applicable --> | <!-- result --> |
 
+### Java clean-code review
+
+PRs that change Java source require a clean-code review by an agent before merge. Review the Java diff against the backend coding standards and record the outcome here.
+
+- [ ] Agent review completed for the current Java diff.
+  - Agent and evidence:
+  - Findings and disposition:
+
+For PRs without Java changes, record `N/A`.
+
 ## Migration and configuration impact
 
 - Database/schema migration impact: <!-- None, or describe migration and rollout considerations. -->

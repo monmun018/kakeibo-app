@@ -15,17 +15,16 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
+import tempfile
 import time
 from typing import Any, Protocol
-import urllib.error
-import urllib.request
 
 ALLOWED_RULE_IDS = frozenset({"JAVA-WRAP", "JAVA-FLOW", "JAVA-NAMES", "JAVA-DOCS"})
 GENERATED_PATH_MARKERS = ("/build/", "/target/", "/generated/", "/generated-sources/")
 DEFAULT_TIMEOUT_SECONDS = 30
 DEFAULT_MAX_INPUT_CHARS = 40000
-DEFAULT_MAX_OUTPUT_TOKENS = 1200
 DEFAULT_MAX_FINDINGS = 10
 
 HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -56,7 +55,6 @@ class ProviderRequest:
     model: str
     system_prompt: str
     user_prompt: str
-    max_output_tokens: int
     timeout_seconds: int
 
 
@@ -237,6 +235,12 @@ def parse_java_diff(diff_text: str) -> list[JavaFileDiff]:
 
 def extract_rubric(rules_text: str) -> str:
     """Extract the review criteria rubric and rule IDs from the coding guide."""
+    runner_marker = "## 7. Chạy Runner"
+    if runner_marker in rules_text:
+        rules_text = rules_text[: rules_text.index(runner_marker)]
+    start_marker = "## 3. Quy tắc ngắt dòng"
+    if start_marker in rules_text:
+        return rules_text[rules_text.index(start_marker) :].strip()
     marker = "## 6. Bộ tiêu chí Review"
     if marker in rules_text:
         return rules_text[rules_text.index(marker) :].strip()
@@ -376,145 +380,119 @@ class FakeProviderAdapter:
         return ProviderResponse(raw_text=raw_text, usage=self._usage)
 
 
-class OpenAIProviderAdapter:
-    """Single-shot HTTP adapter for OpenAI Chat Completions compatible APIs."""
-
-    def __init__(self, api_key: str, base_url: str = "https://api.openai.com/v1"):
-        self._api_key = api_key
-        self._base_url = base_url.rstrip("/")
-
-    def review(self, request: ProviderRequest) -> ProviderResponse:
-        if not self._api_key:
-            raise ProviderError("Missing OPENAI_API_KEY or JAVA_REVIEW_API_KEY.")
-
-        body = {
-            "model": request.model,
-            "temperature": 0,
-            "max_completion_tokens": request.max_output_tokens,
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {"role": "system", "content": request.system_prompt},
-                {"role": "user", "content": request.user_prompt},
-            ],
-        }
-        req = urllib.request.Request(
-            f"{self._base_url}/chat/completions",
-            data=json.dumps(body).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._api_key}",
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=request.timeout_seconds) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            raise ProviderError(
-                scrub_secrets(f"OpenAI provider request failed: {exc}", (self._api_key,))
-            ) from exc
-
-        if not isinstance(data, dict):
-            raise ProviderError("OpenAI provider returned non-object JSON payload.")
-        choices = data.get("choices")
-        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-            raise ProviderError("OpenAI provider returned no choices.")
-        message = choices[0].get("message")
-        if not isinstance(message, dict):
-            raise ProviderError("OpenAI provider returned malformed message.")
-        content = message.get("content")
-        if not isinstance(content, str):
-            raise ProviderError("OpenAI provider returned empty message content.")
-
-        raw_usage = data.get("usage")
-        usage = None
-        if isinstance(raw_usage, dict):
-            usage = {
-                k: int(v)
-                for k, v in (
-                    ("inputTokens", raw_usage.get("prompt_tokens")),
-                    ("outputTokens", raw_usage.get("completion_tokens")),
-                    ("totalTokens", raw_usage.get("total_tokens")),
-                )
-                if isinstance(v, int)
-            } or None
-        return ProviderResponse(raw_text=content, usage=usage)
-
-
-class GeminiProviderAdapter:
-    """Single-shot HTTP adapter for Google Gemini generateContent REST API."""
-
-    def __init__(
-        self,
-        api_key: str,
-        base_url: str = "https://generativelanguage.googleapis.com/v1beta",
-    ):
-        self._api_key = api_key
-        self._base_url = base_url.rstrip("/")
-
-    def review(self, request: ProviderRequest) -> ProviderResponse:
-        if not self._api_key:
-            raise ProviderError("Missing GEMINI_API_KEY or JAVA_REVIEW_API_KEY.")
-
-        body = {
-            "systemInstruction": {"parts": [{"text": request.system_prompt}]},
-            "contents": [{"role": "user", "parts": [{"text": request.user_prompt}]}],
-            "generationConfig": {
-                "temperature": 0,
-                "maxOutputTokens": request.max_output_tokens,
-                "responseMimeType": "application/json",
+CODEX_FINDINGS_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["findings"],
+    "properties": {
+        "findings": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["path", "line", "ruleId", "reason", "suggestion"],
+                "properties": {
+                    "path": {"type": "string"},
+                    "line": {"type": "integer"},
+                    "ruleId": {
+                        "type": "string",
+                        "enum": ["JAVA-WRAP", "JAVA-FLOW", "JAVA-NAMES", "JAVA-DOCS"],
+                    },
+                    "reason": {"type": "string"},
+                    "suggestion": {"type": "string"},
+                },
             },
         }
-        url = f"{self._base_url}/models/{request.model}:generateContent"
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(body).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": self._api_key,
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=request.timeout_seconds) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            raise ProviderError(
-                scrub_secrets(f"Gemini provider request failed: {exc}", (self._api_key,))
-            ) from exc
+    },
+}
 
-        if not isinstance(data, dict):
-            raise ProviderError("Gemini provider returned non-object JSON payload.")
-        candidates = data.get("candidates")
-        if not isinstance(candidates, list) or not candidates or not isinstance(candidates[0], dict):
-            raise ProviderError("Gemini provider returned no candidates.")
-        content_obj = candidates[0].get("content")
-        if not isinstance(content_obj, dict):
-            raise ProviderError("Gemini provider returned malformed candidate content.")
-        parts = content_obj.get("parts")
-        if not isinstance(parts, list):
-            raise ProviderError("Gemini provider returned malformed candidate parts.")
-        text = "".join(
-            p.get("text", "")
-            for p in parts
-            if isinstance(p, dict) and isinstance(p.get("text"), str)
-        )
-        if not text:
-            raise ProviderError("Gemini provider returned empty content.")
 
-        raw_usage = data.get("usageMetadata")
-        usage = None
-        if isinstance(raw_usage, dict):
-            usage = {
-                k: int(v)
-                for k, v in (
-                    ("inputTokens", raw_usage.get("promptTokenCount")),
-                    ("outputTokens", raw_usage.get("candidatesTokenCount")),
-                    ("totalTokens", raw_usage.get("totalTokenCount")),
+class CodexCliProviderAdapter:
+    """Single-shot read-only adapter invoking local `codex exec` (device-auth)."""
+
+    def __init__(self, executable: str = "codex"):
+        self._executable = executable
+
+    def review(self, request: ProviderRequest) -> ProviderResponse:
+        prompt = f"{request.system_prompt}\n\n{request.user_prompt}"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            schema_path = tmp_dir / "schema.json"
+            out_path = tmp_dir / "last_message.json"
+            work_dir = tmp_dir / "empty_root"
+            work_dir.mkdir()
+            schema_path.write_text(json.dumps(CODEX_FINDINGS_SCHEMA), encoding="utf-8")
+
+            cmd = [
+                self._executable,
+                "exec",
+                *(
+                    ["-m", request.model]
+                    if request.model and request.model != "codex-default"
+                    else []
+                ),
+                "-c",
+                'model_reasoning_effort="low"',
+                "-s",
+                "read-only",
+                "--ephemeral",
+                "--skip-git-repo-check",
+                "-C",
+                str(work_dir),
+                "--output-schema",
+                str(schema_path),
+                "--json",
+                "-o",
+                str(out_path),
+                "-",
+            ]
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    input=prompt,
+                    capture_output=True,
+                    text=True,
+                    timeout=request.timeout_seconds,
+                    check=False,
                 )
-                if isinstance(v, int)
-            } or None
-        return ProviderResponse(raw_text=text, usage=usage)
+            except FileNotFoundError as exc:
+                raise ProviderError(
+                    f"Codex CLI executable not found: {self._executable}"
+                ) from exc
+            except subprocess.TimeoutExpired as exc:
+                raise ProviderError(
+                    f"Codex CLI timed out after {request.timeout_seconds}s."
+                ) from exc
+
+            if proc.returncode != 0:
+                detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+                tail = detail[-1] if detail else f"exit code {proc.returncode}"
+                raise ProviderError(f"Codex CLI failed ({proc.returncode}): {tail}")
+
+            if not out_path.exists():
+                raise ProviderError("Codex CLI did not produce an output message.")
+            raw_text = out_path.read_text(encoding="utf-8").strip()
+            if not raw_text:
+                raise ProviderError("Codex CLI returned empty output message.")
+
+            usage = None
+            for line in proc.stdout.splitlines():
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(event, dict) and event.get("type") == "turn.completed":
+                    raw_usage = event.get("usage")
+                    if isinstance(raw_usage, dict):
+                        in_tok = raw_usage.get("input_tokens")
+                        out_tok = raw_usage.get("output_tokens")
+                        if isinstance(in_tok, int) and isinstance(out_tok, int):
+                            usage = {
+                                "inputTokens": in_tok,
+                                "outputTokens": out_tok,
+                                "totalTokens": in_tok + out_tok,
+                            }
+            return ProviderResponse(raw_text=raw_text, usage=usage)
 
 
 def run_review(
@@ -525,7 +503,6 @@ def run_review(
     model: str,
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
     max_input_chars: int = DEFAULT_MAX_INPUT_CHARS,
-    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
     max_findings: int = DEFAULT_MAX_FINDINGS,
 ) -> dict[str, Any]:
     """Run the Java readability review pipeline and return a JSON-serializable report."""
@@ -565,7 +542,6 @@ def run_review(
         model=model,
         system_prompt=system_prompt,
         user_prompt=user_prompt,
-        max_output_tokens=max_output_tokens,
         timeout_seconds=timeout_seconds,
     )
 
@@ -611,19 +587,9 @@ def resolve_adapter(
             payload = {"findings": []}
         return FakeProviderAdapter(payload=payload)
 
-    api_key = os.environ.get("JAVA_REVIEW_API_KEY", "").strip()
-    if provider == "openai":
-        key = api_key or os.environ.get("OPENAI_API_KEY", "").strip()
-        base_url = os.environ.get("JAVA_REVIEW_API_BASE_URL", "https://api.openai.com/v1")
-        return OpenAIProviderAdapter(api_key=key, base_url=base_url)
-
-    if provider == "gemini":
-        key = api_key or os.environ.get("GEMINI_API_KEY", "").strip()
-        base_url = os.environ.get(
-            "JAVA_REVIEW_API_BASE_URL",
-            "https://generativelanguage.googleapis.com/v1beta",
-        )
-        return GeminiProviderAdapter(api_key=key, base_url=base_url)
+    if provider == "codex":
+        executable = os.environ.get("JAVA_REVIEW_CODEX_BIN", "codex").strip() or "codex"
+        return CodexCliProviderAdapter(executable=executable)
 
     raise ValueError(f"Unsupported provider: {provider}")
 
@@ -637,14 +603,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", required=True, help="Path to write JSON report.")
     parser.add_argument(
         "--provider",
-        default=os.environ.get("JAVA_REVIEW_PROVIDER", "openai"),
-        choices=("fake", "openai", "gemini"),
+        default=os.environ.get("JAVA_REVIEW_PROVIDER", "codex"),
+        choices=("fake", "codex"),
         help="Model provider adapter to use.",
     )
     parser.add_argument(
         "--model",
-        default=os.environ.get("JAVA_REVIEW_MODEL", "gpt-4o-mini"),
-        help="Configured model identifier.",
+        default=os.environ.get("JAVA_REVIEW_MODEL", "gpt-5.6-luna"),
+        help="Configured model identifier (or 'codex-default' to use ~/.codex/config.toml).",
     )
     parser.add_argument(
         "--timeout-seconds",
@@ -655,11 +621,6 @@ def main(argv: list[str] | None = None) -> int:
         "--max-input-chars",
         type=int,
         default=int(os.environ.get("JAVA_REVIEW_MAX_INPUT_CHARS", DEFAULT_MAX_INPUT_CHARS)),
-    )
-    parser.add_argument(
-        "--max-output-tokens",
-        type=int,
-        default=int(os.environ.get("JAVA_REVIEW_MAX_OUTPUT_TOKENS", DEFAULT_MAX_OUTPUT_TOKENS)),
     )
     parser.add_argument(
         "--max-findings",
@@ -684,7 +645,6 @@ def main(argv: list[str] | None = None) -> int:
         model=args.model,
         timeout_seconds=args.timeout_seconds,
         max_input_chars=args.max_input_chars,
-        max_output_tokens=args.max_output_tokens,
         max_findings=args.max_findings,
     )
 

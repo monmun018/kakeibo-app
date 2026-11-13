@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 import json
 from pathlib import Path
 import subprocess
@@ -344,43 +343,6 @@ index 1111111..2222222 100644
         self.assertEqual(report["findings"], [])
         self.assertIn("1 provider finding(s) were rejected", report["reason"])
 
-    def test_openai_and_gemini_malformed_http_payloads_return_unavailable(self) -> None:
-        diff = """diff --git a/backend/src/main/java/kakeibo/Target.java b/backend/src/main/java/kakeibo/Target.java
-index 1111111..2222222 100644
---- a/backend/src/main/java/kakeibo/Target.java
-+++ b/backend/src/main/java/kakeibo/Target.java
-@@ -1,1 +1,2 @@
- class Target {
-+    int x = 1;
- }
-"""
-
-        class FakeHttpResp:
-            def __init__(self, body: str):
-                self._buf = io.BytesIO(body.encode("utf-8"))
-
-            def read(self) -> bytes:
-                return self._buf.read()
-
-            def __enter__(self) -> "FakeHttpResp":
-                return self
-
-            def __exit__(self, *args: object) -> None:
-                return None
-
-        cases = [
-            (rjs.OpenAIProviderAdapter(api_key="test-key"), "[]"),
-            (rjs.OpenAIProviderAdapter(api_key="test-key"), '{"choices": [{"message": "str"}]}'),
-            (rjs.GeminiProviderAdapter(api_key="test-key"), "[]"),
-            (rjs.GeminiProviderAdapter(api_key="test-key"), '{"candidates": [{"content": "str"}]}'),
-        ]
-        for adapter, body in cases:
-            with patch("urllib.request.urlopen", return_value=FakeHttpResp(body)):
-                report = rjs.run_review(diff, SAMPLE_RULES, adapter, model="test-model")
-            self.assertEqual(report["status"], "unavailable")
-            self.assertEqual(report["findings"], [])
-            self.assertIsNone(report["usage"])
-
     def test_parses_git_quoted_non_ascii_java_paths(self) -> None:
         diff = (
             'diff --git "a/backend/src/main/java/kakeibo/Caf\\303\\251.java" '
@@ -397,6 +359,60 @@ index 1111111..2222222 100644
         self.assertEqual(len(parsed), 1)
         self.assertEqual(parsed[0].path, "backend/src/main/java/kakeibo/Café.java")
         self.assertEqual(parsed[0].changed_lines, frozenset({2}))
+
+    def test_codex_cli_adapter_parses_usage_and_handles_failures(self) -> None:
+        diff = """diff --git a/backend/src/main/java/kakeibo/Target.java b/backend/src/main/java/kakeibo/Target.java
+index 1111111..2222222 100644
+--- a/backend/src/main/java/kakeibo/Target.java
++++ b/backend/src/main/java/kakeibo/Target.java
+@@ -1,1 +1,2 @@
+ class Target {
++    int x = 1;
+ }
+"""
+
+        def fake_success(cmd, **kwargs):
+            out_idx = cmd.index("-o") + 1
+            Path(cmd[out_idx]).write_text('{"findings": []}', encoding="utf-8")
+            stdout = json.dumps(
+                {"type": "turn.completed", "usage": {"input_tokens": 50, "output_tokens": 12}}
+            )
+            return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
+
+        with patch("subprocess.run", side_effect=fake_success):
+            report = rjs.run_review(
+                diff,
+                SAMPLE_RULES,
+                rjs.CodexCliProviderAdapter(),
+                model="gpt-5.4-mini",
+            )
+        self.assertEqual(report["status"], "completed")
+        self.assertEqual(report["findings"], [])
+        self.assertEqual(
+            report["usage"],
+            {"inputTokens": 50, "outputTokens": 12, "totalTokens": 62},
+        )
+
+        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("codex", 1)):
+            timeout_report = rjs.run_review(
+                diff,
+                SAMPLE_RULES,
+                rjs.CodexCliProviderAdapter(),
+                model="gpt-5.4-mini",
+                timeout_seconds=1,
+            )
+        self.assertEqual(timeout_report["status"], "unavailable")
+        self.assertIn("timed out", timeout_report["reason"])
+
+        with patch("subprocess.run", side_effect=FileNotFoundError("codex")):
+            missing_report = rjs.run_review(
+                diff,
+                SAMPLE_RULES,
+                rjs.CodexCliProviderAdapter(),
+                model="gpt-5.4-mini",
+            )
+        self.assertEqual(missing_report["status"], "unavailable")
+        self.assertIn("not found", missing_report["reason"])
 
     def test_scrub_secrets_redacts_api_keys(self) -> None:
         secret = "sk-test-secret-value-12345"
