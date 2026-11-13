@@ -111,7 +111,7 @@ describe("production metrics observability", () => {
   });
 
   it("validates every dashboard and Prometheus config in CI", () => {
-    const workflow = read(".github/workflows/docker-build-check.yml");
+    const workflow = read(".github/workflows/production-infrastructure-check.yml");
     const runbook = read("deploy/observability/README.md");
 
     expect(workflow).toContain("find deploy/observability/grafana/dashboards -name '*.json' -print0");
