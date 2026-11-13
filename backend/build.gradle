@@ -2,7 +2,14 @@ plugins {
     id 'org.springframework.boot' version '4.1.0'
     id 'io.spring.dependency-management' version '1.1.7'
     id 'com.diffplug.spotless' version '8.9.0'
+    id 'checkstyle'
     id 'java'
+}
+
+checkstyle {
+    toolVersion = '14.4.0'
+    configFile = file('config/checkstyle/checkstyle.xml')
+    ignoreFailures = false
 }
 
 group = 'kakeibo'
@@ -96,13 +103,14 @@ tasks.register('liveGmailTest', Test) {
 spotless {
     java {
         target 'src/main/java/**/*.java', 'src/test/java/**/*.java'
-        removeUnusedImports()
-        googleJavaFormat('1.35.0')
+        importOrder('\\#', '')
+        trimTrailingWhitespace()
+        endWithNewline()
     }
 }
 
 tasks.named('check') {
-    dependsOn tasks.named('spotlessCheck')
+    dependsOn tasks.named('spotlessCheck'), tasks.named('checkstyleMain'), tasks.named('checkstyleTest')
 }
 
 def apiContractJavaFiles = fileTree('src/main/java/kakeibo/api/contract') {

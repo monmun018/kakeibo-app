@@ -1,13 +1,26 @@
 package kakeibo.api.controller;
 
-import static kakeibo.api.contract.mailimport.MailImportDtos.*;
-
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.UUID;
+import kakeibo.api.contract.mailimport.MailImportDtos.BulkCandidateOutcomeResponse;
+import kakeibo.api.contract.mailimport.MailImportDtos.BulkCandidateRequest;
+import kakeibo.api.contract.mailimport.MailImportDtos.BulkCandidateResponse;
+import kakeibo.api.contract.mailimport.MailImportDtos.CandidateActionRequest;
+import kakeibo.api.contract.mailimport.MailImportDtos.CandidateActionResponse;
+import kakeibo.api.contract.mailimport.MailImportDtos.CandidatePageResponse;
+import kakeibo.api.contract.mailimport.MailImportDtos.CandidateResponse;
+import kakeibo.api.contract.mailimport.MailImportDtos.CandidateReviewRequest;
+import kakeibo.api.contract.mailimport.MailImportDtos.ConnectionResponse;
+import kakeibo.api.contract.mailimport.MailImportDtos.CreateRunRequest;
+import kakeibo.api.contract.mailimport.MailImportDtos.CreateRunResponse;
+import kakeibo.api.contract.mailimport.MailImportDtos.RunHistoryResponse;
+import kakeibo.api.contract.mailimport.MailImportDtos.RunResponse;
+import kakeibo.api.contract.mailimport.MailImportDtos.UpdateDefaultAccountRequest;
+import kakeibo.api.contract.mailimport.MailImportDtos.VerificationCheckResponse;
 import kakeibo.contexts.imports.mail.application.MailCandidateCommandService;
 import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.MailImportQueryService;

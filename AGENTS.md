@@ -7,13 +7,13 @@
 - `docs/`: Vietnamese canonical docs organized by purpose: `00_overview`, `10_product`, `20_engineering`, `30_operations`, `40_standards`, and `90_archive`.
 
 ## Build, Test, and Development Commands
-- Backend: `cd backend && ./gradlew spotlessApply` to format, `./gradlew spotlessCheck` to verify formatting, `./gradlew build`, `./gradlew test`, and `./gradlew bootRun`.
+- Backend: `cd backend && ./gradlew spotlessApply` to sort imports and normalize trailing whitespace/EOF newlines, `./gradlew spotlessCheck checkstyleMain checkstyleTest` to verify static style rules, `./gradlew check` for full verification, `./gradlew build`, `./gradlew test`, and `./gradlew bootRun`.
 - Frontend: `cd frontend && npm install` once, then `npm run dev`, `npm run build`, `npm run start`, `npm run lint` (TypeScript type-check), `npm test` (Vitest).
 - OCR service: `cd ocr-service && python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && uvicorn app.main:app --host 0.0.0.0 --port 8000`.
 - Run backend and frontend in separate terminals; point UI to API with `NEXT_PUBLIC_API_BASE_URL`. For local OCR integration, set `RECEIPT_OCR_IMAGE_ADAPTER=remote` and ensure `RECEIPT_OCR_IMAGE_ADAPTER_URL` (backend) matches the OCR service endpoint.
 
 ## Coding Style & Naming Conventions
-- Java: follow [docs/40_standards/backend/java-coding-style.md](docs/40_standards/backend/java-coding-style.md) as the canonical standard. Follow the current Spotless formatter for Java layout until [#205](https://github.com/monmun018/kakeibo-app/issues/205) merges. The standard describes the target 4-space indent and flexible wrapping with a soft 120-column guide. Package `kakeibo.*`, prefer constructor injection and Spring stereotypes, and keep bounded-context/layer boundaries clear under `contexts/*` and `platform`/`sharedkernel`.
+- Java: follow [docs/40_standards/backend/java-coding-style.md](docs/40_standards/backend/java-coding-style.md) as the canonical standard. Mechanical rules (4-space indent, no tabs, same-line `{`, one statement per line, explicit non-redundant imports) are enforced by Checkstyle (`checkstyleMain` / `checkstyleTest`), while Spotless handles import ordering, trailing whitespace, and EOF newlines without reformatting Java bodies. Pre-existing 2-space indented files are temporarily exempted for `Indentation` only in `backend/config/checkstyle/suppressions.xml`; remove a file's suppression when converting it to 4-space indentation. Use 120 columns as a soft guide (no hard CI line/method/file length limit; both single-line and vertical argument layouts are valid). Package `kakeibo.*`, prefer constructor injection and Spring stereotypes, and keep bounded-context/layer boundaries clear under `contexts/*` and `platform`/`sharedkernel`.
 - Java Javadoc & Code Comments:
   - Every public class, interface, enum, and record must have Javadoc describing the responsibility, abstraction, or boundary the type owns.
   - Every non-trivial public/protected method and constructor must have Javadoc describing the contract callers need to know.
