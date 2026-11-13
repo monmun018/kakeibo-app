@@ -143,6 +143,36 @@ class GmailRequestBudgetTest {
     assertThat(slept.get()).isFalse();
   }
 
+  @Test
+  void reservationRecomputesRemainingWaitWhenWorkerStartsLate() throws Exception {
+    MutableClock clock = new MutableClock(Instant.EPOCH);
+    List<Duration> recordedSleeps = new ArrayList<>();
+    // 6,000 units/minute = 10ms per unit => 60 units = 600ms
+    GmailRequestBudget budget =
+        new GmailRequestBudget(
+            clock,
+            6_000,
+            duration -> {
+              recordedSleeps.add(duration);
+              clock.advance(duration);
+            });
+    OffsetDateTime deadline =
+        OffsetDateTime.ofInstant(Instant.EPOCH.plusMillis(1_000), ZoneOffset.UTC);
+
+    GmailRequestBudget.QuotaReservation first =
+        budget.reserve(GmailRequestBudget.RAW_QUOTA_UNITS, deadline);
+    GmailRequestBudget.QuotaReservation second =
+        budget.reserve(GmailRequestBudget.RAW_QUOTA_UNITS, deadline);
+
+    // Simulate 500ms elapsed before worker executes the second reservation (slot at 600ms)
+    clock.advance(Duration.ofMillis(500));
+    budget.call(deadline, first, () -> null);
+    budget.call(deadline, second, () -> null);
+
+    assertThat(recordedSleeps).containsExactly(Duration.ofMillis(100));
+    assertThat(clock.instant()).isEqualTo(Instant.EPOCH.plusMillis(600));
+  }
+
   private static HttpRequest request() throws java.io.IOException {
     return new NetHttpTransport()
         .createRequestFactory()

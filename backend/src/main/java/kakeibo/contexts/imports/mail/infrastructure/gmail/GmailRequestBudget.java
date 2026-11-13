@@ -50,16 +50,29 @@ final class GmailRequestBudget {
     void sleep(Duration duration) throws InterruptedException;
   }
 
+  /**
+   * Creates an unthrottled budget that enforces only slice deadlines (disables quota-unit pacing,
+   * intended for tests).
+   */
   GmailRequestBudget(Clock clock) {
     this.clock = Objects.requireNonNull(clock, "clock must not be null");
     this.nanosPerQuotaUnit = 0L;
     this.sleeper = duration -> {};
   }
 
+  /**
+   * Creates a quota-paced budget using real-time thread sleeping; non-positive {@code
+   * quotaUnitsPerMinute} falls back to {@link #DEFAULT_QUOTA_UNITS_PER_MINUTE}.
+   */
   GmailRequestBudget(Clock clock, int quotaUnitsPerMinute) {
     this(clock, quotaUnitsPerMinute, GmailRequestBudget::sleepRealTime);
   }
 
+  /**
+   * Creates a quota-paced budget with a custom {@link QuotaSleeper} for deterministic wait
+   * handling; non-positive {@code quotaUnitsPerMinute} falls back to {@link
+   * #DEFAULT_QUOTA_UNITS_PER_MINUTE}.
+   */
   GmailRequestBudget(Clock clock, int quotaUnitsPerMinute, QuotaSleeper sleeper) {
     this.clock = Objects.requireNonNull(clock, "clock must not be null");
     int effectiveUnitsPerMinute =
@@ -125,23 +138,23 @@ final class GmailRequestBudget {
       return () -> {};
     }
     // Step 1: Calculate the next available timeline slot under thread synchronization
-    Duration waitDuration;
+    final Instant scheduledSlot;
     synchronized (quotaLock) {
       Instant now = Instant.now(clock);
-      Instant scheduledSlot =
+      scheduledSlot =
           nextAvailableAt == null || now.isAfter(nextAvailableAt) ? now : nextAvailableAt;
       if (sliceDeadline != null && !scheduledSlot.isBefore(sliceDeadline.toInstant())) {
         throw new EmailSliceExpiredException();
       }
-      waitDuration = Duration.between(now, scheduledSlot);
       nextAvailableAt = scheduledSlot.plusNanos(quotaUnits * nanosPerQuotaUnit);
     }
 
-    // Step 2: Return a reservation handle that blocks the calling thread until its slot arrives
+    // Step 2: Recompute remaining wait time when the worker starts to avoid oversleeping
     return () -> {
-      if (!waitDuration.isZero() && !waitDuration.isNegative()) {
+      Duration remainingWait = Duration.between(Instant.now(clock), scheduledSlot);
+      if (!remainingWait.isZero() && !remainingWait.isNegative()) {
         try {
-          sleeper.sleep(waitDuration);
+          sleeper.sleep(remainingWait);
         } catch (InterruptedException exception) {
           Thread.currentThread().interrupt();
           throw new EmailSliceExpiredException();
