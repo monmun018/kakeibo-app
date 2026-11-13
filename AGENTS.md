@@ -13,7 +13,7 @@
 - Run backend and frontend in separate terminals; point UI to API with `NEXT_PUBLIC_API_BASE_URL`. For local OCR integration, set `RECEIPT_OCR_IMAGE_ADAPTER=remote` and ensure `RECEIPT_OCR_IMAGE_ADAPTER_URL` (backend) matches the OCR service endpoint.
 
 ## Coding Style & Naming Conventions
-- Java: 4-space indent, package `kakeibo.*`, prefer constructor injection and Spring stereotypes. Keep bounded-context and layer boundaries clear under `contexts/*` and shared cross-cutting concerns under `platform`/`sharedkernel`.
+- Java: follow [docs/40_standards/backend/java-coding-style.md](docs/40_standards/backend/java-coding-style.md) as the canonical standard. Use 4-space indent (no tabs), opening brace `{` on the same line, one statement per line, and explicit non-redundant imports; use 120 columns as a soft guide (no hard CI line/method/file length limit; both single-line and vertical argument layouts are valid). Package `kakeibo.*`, prefer constructor injection and Spring stereotypes, and keep bounded-context/layer boundaries clear under `contexts/*` and `platform`/`sharedkernel`.
 - Java Javadoc & Code Comments:
   - Every public class, interface, enum, and record must have Javadoc describing the responsibility, abstraction, or boundary the type owns.
   - Every non-trivial public/protected method and constructor must have Javadoc describing the contract callers need to know.
@@ -22,7 +22,7 @@
   - Use `@param`, `@return`, and `@throws` only when they provide information the signature/type system does not already express.
   - An override whose contract is unchanged may use `{@inheritDoc}` or omit Javadoc when the supertype contract is complete.
   - Obvious getters/setters/accessors, Lombok-generated members, and record accessors need no separate Javadoc unless they add a contract.
-  - Structured Step-by-Step Flow: For non-trivial business logic, parsing pipelines, multi-step validation, orchestration workflows, or state machines, break the execution path into clearly commented, numbered steps (`// Step 1: ...`, `// Step 2: ...`, etc.) to enhance readability and make complex code intuitive for reviewers and pair agents.
+  - Structured Step-by-Step Flow: Use numbered step comments (`// Step 1: ...`, `// Step 2: ...`) when the execution order is semantically significant (e.g., lock -> deadline check -> I/O -> state commit) or needs a stable anchor for review/documentation; prefer blank lines or well-named helper methods when the sequence is already self-explanatory.
   - Eliminate Magic Numbers & Literals: Avoid unexplained numeric literals, regex capture group indices (such as `group(1)`, `group(2)`), bitwise constants, or status codes. Assign them to descriptively named local variables and provide explicit comments documenting their semantic meaning and format (e.g. `String yearGroup = matcher.group(1); // Group 1: Year (YYYY)`).
 - TypeScript/React: 2-space indent, PascalCase components/types, camelCase state/handlers. Mark client components with `"use client"`. Favor typed helpers and Tailwind utilities.
 - Frontend typography rule: keep desktop sidebar/navigation labels at 14px by default, with 15-16px reserved for touch-first navigation or explicit accessibility modes. Reserve 18px+ text for page titles, prominent values, or intentional hero/header hierarchy.

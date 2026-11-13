@@ -12,17 +12,15 @@
 
 ## Quy tắc backend
 
+- [Chuẩn Java coding style](backend/java-coding-style.md)
 - [Quy tắc đặt tên package và class backend](backend/package-and-class-naming-policy.md)
+- [Checklist thay đổi kiến trúc backend](backend/architecture-change-checklist.md)
 
 ## Quy tắc frontend
 
 - [Ngôn ngữ thiết kế UI/UX](frontend/ui-ux-language-policy.md)
 - [Thông báo và phản hồi](frontend/notification-policy.md)
 - [Bảng dữ liệu](frontend/data-table-policy.md)
-
-## Quy tắc backend
-
-- [Checklist thay đổi kiến trúc backend](backend/architecture-change-checklist.md)
 
 ## Tài liệu kỹ thuật liên quan
 
