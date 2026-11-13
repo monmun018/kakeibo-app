@@ -13,7 +13,7 @@
 - Run backend and frontend in separate terminals; point UI to API with `NEXT_PUBLIC_API_BASE_URL`. For local OCR integration, set `RECEIPT_OCR_IMAGE_ADAPTER=remote` and ensure `RECEIPT_OCR_IMAGE_ADAPTER_URL` (backend) matches the OCR service endpoint.
 
 ## Coding Style & Naming Conventions
-- Java: follow [docs/40_standards/backend/java-coding-style.md](docs/40_standards/backend/java-coding-style.md) as the canonical standard. Use 4-space indent (no tabs), opening brace `{` on the same line, one statement per line, and explicit non-redundant imports; use 120 columns as a soft guide (no hard CI line/method/file length limit; both single-line and vertical argument layouts are valid). Package `kakeibo.*`, prefer constructor injection and Spring stereotypes, and keep bounded-context/layer boundaries clear under `contexts/*` and `platform`/`sharedkernel`.
+- Java: follow [docs/40_standards/backend/java-coding-style.md](docs/40_standards/backend/java-coding-style.md) as the canonical standard. Follow the current Spotless formatter for Java layout until [#205](https://github.com/monmun018/kakeibo-app/issues/205) merges. The standard describes the target 4-space indent and flexible wrapping with a soft 120-column guide. Package `kakeibo.*`, prefer constructor injection and Spring stereotypes, and keep bounded-context/layer boundaries clear under `contexts/*` and `platform`/`sharedkernel`.
 - Java Javadoc & Code Comments:
   - Every public class, interface, enum, and record must have Javadoc describing the responsibility, abstraction, or boundary the type owns.
   - Every non-trivial public/protected method and constructor must have Javadoc describing the contract callers need to know.

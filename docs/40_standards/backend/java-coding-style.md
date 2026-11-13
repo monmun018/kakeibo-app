@@ -9,11 +9,11 @@ Mục tiêu của chuẩn này là:
 - Giữ quyền chủ động ngắt dòng cho tác giả để làm nổi bật cấu trúc tham số hoặc luồng điều phối chính, thay vì để formatter tự động ép gãy dòng làm mờ ranh giới logic.
 - Cung cấp mã tiêu chí ổn định (`JAVA-WRAP`, `JAVA-FLOW`, `JAVA-NAMES`, `JAVA-DOCS`) để cả reviewer lẫn runner review tự động trỏ về cùng một chuẩn.
 
-Áp dụng cho toàn bộ mã nguồn Java viết tay trong `main` và `test`. Mã nguồn cũ đang dùng indent 2 dấu cách từ cấu hình formatter trước đó sẽ được chuyển đổi theo lộ trình rollout của static checks.
+Chuẩn này dành cho mã nguồn Java viết tay trong `main` và `test`. Cho đến khi [#205](https://github.com/monmun018/kakeibo-app/issues/205) được merge, hãy dùng `./gradlew spotlessApply` và `./gradlew spotlessCheck` theo cấu hình `googleJavaFormat` hiện hành. Các ví dụ bố trí dòng bên dưới minh họa style đích. #205 triển khai static checks và quy định lộ trình chuyển đổi các file đang dùng indent 2 dấu cách.
 
 ---
 
-## 2. Tầng 1 — Quy tắc cơ học (Static Checks)
+## 2. Tầng 1 — Quy tắc cơ học sau khi triển khai #205
 
 Mỗi quy tắc cơ học chỉ có một công cụ chịu trách nhiệm trong pipeline Gradle:
 - **Spotless**: Sắp xếp và chuẩn hóa import, xóa whitespace cuối dòng, đảm bảo newline cuối file. Không dùng bước formatter viết lại thân code Java.
@@ -90,8 +90,8 @@ Trong `MailImportRunProcessor.process()`, một lát cắt xử lý trang Gmail 
 - Khi một nhóm thao tác có **đầu vào/đầu ra rõ ràng** và chi tiết thực thi (ví dụ: dựng query + đo thời gian gọi API, hoặc tính tập `remainingPageIds` từ `alreadyProcessed`) bắt đầu che khuất luồng điều phối chính, hãy tách thành helper method có tên mô tả đúng trách nhiệm đó.
 
 ### Vì sao điều kiện dừng/retry hoặc chuyển page token phải hiện rõ ở luồng điều phối
-- Các nhánh quyết định vòng đời run — như `remainingMessageBudget() == 0`, `expired(slice)`, `STALE_FENCE`, `finishAtBoundary(slice)` hay xử lý `page.nextPageToken()` — **phải nằm lộ thiên ở method điều phối (`process`)**.
-- Nếu giấu các điều kiện dừng, retry hoặc chuyển trang vào sâu trong helper, reviewer sẽ khó kiểm chứng tính đúng đắn của lease, deadline và idempotency khi đọc từ trên xuống.
+- Từ luồng điều phối, reviewer cần thấy khi nào worker dừng, retry, xử lý lại trang hiện tại hoặc chuyển trang. Thể hiện các quyết định này qua nhánh xử lý hoặc lời gọi có tên và hợp đồng rõ ràng.
+- Helper có thể giữ chi tiết thực thi. Ví dụ, `finishPartialPage(slice)` cho thấy caller kết thúc một trang còn dở. Helper quyết định có thể xếp lại trang hiện tại hay phải kết thúc run vì đã hết deadline.
 
 ```java
 // Luồng điều phối giữ các điểm dừng (budget/deadline) hiện rõ ở tầng trên,
@@ -141,6 +141,6 @@ Khi góp ý về độ dễ đọc Java, reviewer và runner trỏ về một tr
 | Mã tiêu chí | Trọng tâm | Trường hợp đáng góp ý | Trường hợp chấp nhận được | Ảnh hưởng đến việc đọc / review |
 | :--- | :--- | :--- | :--- | :--- |
 | `JAVA-WRAP` | Bố trí đối số, biểu thức và ngắt dòng | Nhiều tham số cùng kiểu hoặc biểu thức lồng nhau bị nén trên một dòng dài khó dò ranh giới; hoặc một lời gọi 2-3 tham số đơn giản bị bẻ xuống dòng rời rạc làm đứt mạch đọc. | Lời gọi ngắn nằm trên một dòng; constructor nhiều tham số xếp dọc mỗi đối số một dòng; dòng log format hoặc URL Javadoc vượt nhẹ 120 cột để giữ nguyên ngữ nghĩa. | Chọn sai kiểu ngắt dòng khiến reviewer mất thời gian đối chiếu thứ tự tham số hoặc bị phân mảnh tầm nhìn khi lướt luồng chính. |
-| `JAVA-FLOW` | Ranh giới block, tách method và luồng điều phối | Trộn lẫn I/O, lọc dữ liệu và cập nhật trạng thái trong một block đặc không có dòng trống/method tách; hoặc giấu điều kiện dừng, retry, chuyển `pageToken` vào bên trong helper. | Dùng dòng trống ngăn các nhóm thao tác ngắn cùng mức trừu tượng; giữ điều kiện dừng/retry/chuyển trang hiện rõ ở hàm điều phối và tách chi tiết phụ ra helper. | Block trộn trách nhiệm hoặc giấu nhánh dừng khiến reviewer dễ bỏ sót lỗi lease, deadline, retry hoặc side effect ngoài ý muốn. |
+| `JAVA-FLOW` | Ranh giới block, tách method và luồng điều phối | Trộn lẫn I/O, lọc dữ liệu và cập nhật trạng thái trong một block đặc không có dòng trống/method tách; hoặc lời gọi helper khiến reviewer khó xác định khi nào worker dừng, retry hay tiếp tục trang. | Dùng dòng trống ngăn các nhóm thao tác ngắn cùng mức trừu tượng; thể hiện quyết định dừng, retry hoặc tiếp tục ở nơi gọi và đóng gói chi tiết trong helper có tên và hợp đồng rõ ràng. | Block trộn trách nhiệm hoặc giấu nhánh dừng khiến reviewer dễ bỏ sót lỗi lease, deadline, retry hoặc side effect ngoài ý muốn. |
 | `JAVA-NAMES` | Tên biến trung gian, method và literal | Biểu thức điều kiện hoặc tính toán phức tạp lặp lại/nhồi nhét trực tiếp không có biến trung gian; dùng tên chung chung (`data`, `res`, `flag`) hoặc magic number/regex group trần. | Dùng biến trung gian có tên mang nghĩa nghiệp vụ (`remainingPageIds`, `reusableByExternalId`), tên method phản ánh đúng hành động, hằng số có tên rõ ràng. | Tên mơ hồ hoặc biểu thức trần buộc người đọc phải tự suy diễn lại ngữ nghĩa dữ liệu trước khi kiểm tra logic đúng hay sai. |
 | `JAVA-DOCS` | Javadoc contract và comment `Step N` | Thiếu Javadoc ở public boundary hoặc method chứa side effect/transaction/concurrency; Javadoc chỉ lặp lại tên hàm; lạm dụng `Step N` cho code tầm thường hoặc thiếu `Step N` ở chuỗi bước có thứ tự ràng buộc. | Javadoc nêu rõ contract, invariant, side effect; bỏ qua Javadoc ở accessor hiển nhiên; dùng `Step N` đúng chỗ có thứ tự bắt buộc hoặc cần tham chiếu. | Thiếu contract làm reviewer không biết invariant nào phải giữ; comment thừa hoặc sai chỗ gây nhiễu và nhanh chóng lỗi thời so với code. |
