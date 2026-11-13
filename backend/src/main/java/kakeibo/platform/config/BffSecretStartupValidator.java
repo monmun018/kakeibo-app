@@ -15,6 +15,10 @@ public class BffSecretStartupValidator {
     private final String bffSharedSecret;
     private final MailImportProperties mailImportProperties;
 
+    /**
+     * Creates the startup validator with the active environment, BFF shared secret, and mail-import
+     * configuration properties.
+     */
     @Autowired
     public BffSecretStartupValidator(
             Environment environment,
@@ -29,6 +33,10 @@ public class BffSecretStartupValidator {
         this(environment, bffSharedSecret, new MailImportProperties());
     }
 
+    /**
+     * Validates enabled mail-import settings and rejects blank or insecure default BFF secrets
+     * when running under the {@code prod} profile.
+     */
     @PostConstruct
     void validate() {
         mailImportProperties.validateEnabledConfiguration();

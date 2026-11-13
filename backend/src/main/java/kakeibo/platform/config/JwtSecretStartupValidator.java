@@ -15,12 +15,17 @@ public class JwtSecretStartupValidator {
     private final Environment environment;
     private final String jwtSecret;
 
+    /** Creates a validator for the active environment and configured JWT signing secret. */
     public JwtSecretStartupValidator(
             Environment environment, @Value("${app.security.jwt.secret}") String jwtSecret) {
         this.environment = environment;
         this.jwtSecret = jwtSecret;
     }
 
+    /**
+     * Rejects blank or insecure default JWT secrets when running under the {@code prod} profile,
+     * failing application startup.
+     */
     @PostConstruct
     void validate() {
         if (!environment.acceptsProfiles(Profiles.of("prod"))) {

@@ -10,7 +10,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** JPA entity representing a transactional outbox event pending or published to RabbitMQ. */
+/**
+ * JPA entity representing a transactional outbox event across {@code PENDING}, {@code PUBLISHED},
+ * and {@code FAILED} delivery states.
+ */
 @Getter
 @Setter
 @NoArgsConstructor

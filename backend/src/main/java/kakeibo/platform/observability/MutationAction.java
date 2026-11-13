@@ -9,5 +9,6 @@ import java.lang.annotation.Target;
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface MutationAction {
+    /** Logical mutation action name recorded as a stable metric tag value. */
     String value();
 }

@@ -35,6 +35,10 @@ public class JwtService {
         this(secret, accessExpirationSeconds, refreshExpirationSeconds, Clock.systemUTC());
     }
 
+    /**
+     * Initializes the HMAC signing key derived from {@code secret}, token lifetimes, and the
+     * {@link Clock} used for issuance and expiration checks.
+     */
     public JwtService(
             String secret, long accessExpirationSeconds, long refreshExpirationSeconds, Clock clock) {
         byte[] keyBytes = sha256(secret);
@@ -44,10 +48,12 @@ public class JwtService {
         this.clock = clock;
     }
 
+    /** Issues an {@code access} JWT with default {@code USER} role using configured access TTL. */
     public String generateAccessToken(UUID userId, String email) {
         return generateAccessToken(userId, email, "USER");
     }
 
+    /** Issues an {@code access} JWT for the given user and role using configured access TTL. */
     public String generateAccessToken(UUID userId, String email, String role) {
         return createToken(
                 userId,
@@ -60,10 +66,12 @@ public class JwtService {
                 clock.instant().plusSeconds(accessExpirationSeconds));
     }
 
+    /** Issues a {@code refresh} JWT with default {@code USER} role and unique token ID {@code jti}. */
     public String generateRefreshToken(UUID userId, String email, UUID jti) {
         return generateRefreshToken(userId, email, "USER", jti);
     }
 
+    /** Issues a {@code refresh} JWT for the given user, role, and token ID {@code jti}. */
     public String generateRefreshToken(UUID userId, String email, String role, UUID jti) {
         return createToken(
                 userId,
@@ -76,6 +84,7 @@ public class JwtService {
                 clock.instant().plusSeconds(refreshExpirationSeconds));
     }
 
+    /** Issues a {@code refresh} JWT bound to a rotation {@code familyId}, {@code generation}, and explicit expiry. */
     public String generateRefreshToken(
             UUID userId,
             String email,
@@ -87,6 +96,7 @@ public class JwtService {
         return createToken(userId, email, role, "refresh", jti, familyId, generation, expiresAt);
     }
 
+    /** Verifies signature/expiry and enforces {@code typ=access}, throwing {@link IllegalArgumentException} otherwise. */
     public Claims parseAccessClaims(String token) {
         Claims claims = parse(token);
         if (!"access".equals(claims.get("typ", String.class))) {
@@ -95,6 +105,7 @@ public class JwtService {
         return claims;
     }
 
+    /** Verifies signature/expiry and enforces {@code typ=refresh}, throwing {@link IllegalArgumentException} otherwise. */
     public Claims parseRefreshClaims(String token) {
         Claims claims = parse(token);
         if (!"refresh".equals(claims.get("typ", String.class))) {
@@ -103,6 +114,7 @@ public class JwtService {
         return claims;
     }
 
+    /** Issues a short-lived {@code receipt_preview} JWT scoped to {@code userId} and {@code receiptId} with {@code ttl}. */
     public String generateReceiptPreviewToken(UUID userId, UUID receiptId, Duration ttl) {
         Instant now = clock.instant();
         Instant expiry = now.plus(ttl);
@@ -118,6 +130,7 @@ public class JwtService {
                 .compact();
     }
 
+    /** Verifies signature/expiry and enforces {@code typ=receipt_preview}, throwing {@link IllegalArgumentException} otherwise. */
     public Claims parseReceiptPreviewClaims(String token) {
         Claims claims = parse(token);
         if (!"receipt_preview".equals(claims.get("typ", String.class))) {
@@ -126,6 +139,7 @@ public class JwtService {
         return claims;
     }
 
+    /** Verifies HMAC signature and standard time claims against {@code clock}; callers validate {@code typ}. */
     private Claims parse(String token) {
         return Jwts.parserBuilder()
                 .setClock(() -> Date.from(clock.instant()))

@@ -87,7 +87,10 @@ public class MailImportProperties {
 
     /** Rejects partial opt-in configuration before any mailbox adapter can start. */
     public void validateEnabledConfiguration() {
-        if (!enabled) return;
+        if (!enabled) {
+            return;
+        }
+
         if (isBlank(mailboxAddress)
                 || isBlank(oauthClientId)
                 || isBlank(oauthClientSecret)

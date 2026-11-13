@@ -32,10 +32,15 @@ public class MutationMetricsAspect {
 
     private final MeterRegistry meterRegistry;
 
+    /** Creates the aspect and binds mutation counters and duration timers to {@code meterRegistry}. */
     public MutationMetricsAspect(MeterRegistry meterRegistry) {
         this.meterRegistry = meterRegistry;
     }
 
+    /**
+     * Intercepts {@link MutationAction}-annotated methods, propagates the target outcome or
+     * exception, and records mutation count and duration metrics on every completion path.
+     */
     @Around("@annotation(mutationAction)")
     public Object around(ProceedingJoinPoint joinPoint, MutationAction mutationAction)
             throws Throwable {
@@ -64,6 +69,10 @@ public class MutationMetricsAspect {
         }
     }
 
+    /**
+     * Maps domain, validation, and persistence exceptions to stable {@code error_code} metric tag
+     * values, falling back to {@code INTERNAL_ERROR} for unrecognized failures.
+     */
     private String mapErrorCode(Throwable throwable) {
         if (throwable instanceof NotFoundException) {
             return "NOT_FOUND";

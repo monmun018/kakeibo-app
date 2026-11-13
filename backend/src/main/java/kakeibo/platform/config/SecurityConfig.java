@@ -94,6 +94,10 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    /**
+     * Builds the access-denied handler that logs forbidden requests with correlation metadata and
+     * writes a standardized {@code FORBIDDEN} JSON error response.
+     */
     private AccessDeniedHandler accessDeniedHandler() {
         return (request, response, accessDeniedException) -> {
             log.warn(
@@ -108,6 +112,10 @@ public class SecurityConfig {
         };
     }
 
+    /**
+     * Sets the HTTP status and JSON content type on the response and serializes an {@link
+     * ApiErrorResponse} payload to the output stream.
+     */
     private void writeError(
             HttpServletResponse response, HttpStatus status, String code, String message)
             throws IOException {

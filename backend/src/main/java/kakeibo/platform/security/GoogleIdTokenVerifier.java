@@ -25,6 +25,10 @@ public class GoogleIdTokenVerifier {
     private final String clientId;
     private final JwtDecoder jwtDecoder;
 
+    /**
+     * Initializes the JWK-backed {@link JwtDecoder} and attaches Google audience, issuer, subject,
+     * email, and {@code email_verified} validators.
+     */
     @Autowired
     public GoogleIdTokenVerifier(
             @Value("${app.security.google.client-id:}") String clientId,
@@ -40,6 +44,10 @@ public class GoogleIdTokenVerifier {
         this.jwtDecoder = jwtDecoder;
     }
 
+    /**
+     * Verifies a Google ID token and extracts the authenticated identity, throwing {@link
+     * IllegalArgumentException} when Google login is unconfigured or the token is invalid.
+     */
     public GoogleIdentity verify(String idToken) {
         if (clientId.isBlank()) {
             throw new IllegalArgumentException("Google login is not configured");
@@ -93,5 +101,6 @@ public class GoogleIdTokenVerifier {
                         : OAuth2TokenValidatorResult.failure(INVALID_GOOGLE_TOKEN);
     }
 
+    /** Verified Google identity attributes extracted from a validated ID token. */
     public record GoogleIdentity(String subject, String email, String name) {}
 }

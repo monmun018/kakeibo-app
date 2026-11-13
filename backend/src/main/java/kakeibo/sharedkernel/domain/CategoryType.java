@@ -14,6 +14,10 @@ public enum CategoryType {
         this.value = value;
     }
 
+    /**
+     * Parses a case-insensitive category type ({@code income} or {@code expense}), rejecting null,
+     * blank, or unsupported values with {@link IllegalArgumentException}.
+     */
     public static CategoryType of(String raw) {
         if (raw == null || raw.isBlank()) {
             throw new IllegalArgumentException("category type is required");

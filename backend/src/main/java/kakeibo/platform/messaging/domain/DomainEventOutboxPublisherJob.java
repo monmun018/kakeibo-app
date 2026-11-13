@@ -42,6 +42,8 @@ public class DomainEventOutboxPublisherJob {
                     "budget.threshold.");
 
     private static final int BATCH_SIZE_PER_PREFIX = 100;
+    private static final String STATUS_PUBLISHED = "PUBLISHED";
+    private static final String STATUS_FAILED = "FAILED";
 
     private final OutboxEventRepository outboxEventRepository;
     private final RabbitTemplate rabbitTemplate;
@@ -111,21 +113,21 @@ public class DomainEventOutboxPublisherJob {
                                 .getFuture()
                                 .get(properties.getPublishConfirmTimeoutMs(), TimeUnit.MILLISECONDS);
                 if (confirm != null && confirm.ack()) {
-                    event.setStatus("PUBLISHED");
+                    event.setStatus(STATUS_PUBLISHED);
                     event.setPublishedAt(OffsetDateTime.now());
                 } else {
-                    event.setStatus("FAILED");
+                    event.setStatus(STATUS_FAILED);
                     event.setRetryCount(event.getRetryCount() + 1);
                 }
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
-                event.setStatus("FAILED");
+                event.setStatus(STATUS_FAILED);
                 event.setRetryCount(event.getRetryCount() + 1);
                 event.setUpdatedAt(OffsetDateTime.now());
                 outboxEventRepository.save(event);
                 break;
             } catch (Exception ex) {
-                event.setStatus("FAILED");
+                event.setStatus(STATUS_FAILED);
                 event.setRetryCount(event.getRetryCount() + 1);
             }
             event.setUpdatedAt(OffsetDateTime.now());

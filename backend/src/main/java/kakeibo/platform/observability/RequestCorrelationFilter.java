@@ -46,6 +46,7 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
             ManagementFactory.getPlatformMXBean(OperatingSystemMXBean.class);
     private final HttpObservabilityProperties properties;
 
+    /** Creates the filter using the supplied HTTP observability logging settings. */
     public RequestCorrelationFilter(HttpObservabilityProperties properties) {
         this.properties = properties;
     }

@@ -11,6 +11,10 @@ import org.springframework.data.repository.query.Param;
 /** Persistence contract for querying and updating transactional outbox event rows. */
 public interface OutboxEventRepository extends JpaRepository<OutboxEventEntity, UUID> {
 
+    /**
+     * Finds up to {@code limit} {@code PENDING} or {@code FAILED} events below {@code maxRetries}
+     * ordered oldest-first by {@code created_at}.
+     */
     @Query(
             value =
                     """
@@ -24,6 +28,10 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEventEntity, 
     List<OutboxEventEntity> findPublishable(
             @Param("maxRetries") int maxRetries, @Param("limit") int limit);
 
+    /**
+     * Finds up to {@code limit} {@code PENDING} or {@code FAILED} events matching {@code prefix}
+     * below {@code maxRetries}, ordered oldest-first by {@code created_at}.
+     */
     @Query(
             value =
                     """
@@ -40,6 +48,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEventEntity, 
             @Param("maxRetries") int maxRetries,
             @Param("limit") int limit);
 
+    /** Counts {@code PENDING} or {@code FAILED} events below {@code maxRetries}. */
     @Query(
             """
             select count(e) from OutboxEventEntity e
@@ -48,6 +57,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEventEntity, 
             """)
     long countPublishable(@Param("maxRetries") int maxRetries);
 
+    /** Counts {@code PENDING} or {@code FAILED} events matching {@code prefix} below {@code maxRetries}. */
     @Query(
             """
             select count(e) from OutboxEventEntity e
@@ -58,6 +68,10 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEventEntity, 
     long countPublishableByRoutingKeyPrefix(
             @Param("prefix") String prefix, @Param("maxRetries") int maxRetries);
 
+    /**
+     * Returns the earliest {@code created_at} timestamp among {@code PENDING} or {@code FAILED}
+     * events below {@code maxRetries}.
+     */
     @Query(
             value =
                     """
@@ -68,6 +82,10 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEventEntity, 
             nativeQuery = true)
     Optional<OffsetDateTime> findOldestPublishableCreatedAt(@Param("maxRetries") int maxRetries);
 
+    /**
+     * Returns the earliest {@code created_at} timestamp among {@code PENDING} or {@code FAILED}
+     * events matching {@code prefix} below {@code maxRetries}.
+     */
     @Query(
             value =
                     """
