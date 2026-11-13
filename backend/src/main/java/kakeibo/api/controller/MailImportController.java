@@ -345,21 +345,35 @@ public class MailImportController {
         };
     }
 
+    private static final int EXPECTED_CURSOR_FIELD_COUNT = 3;
+
     private CandidateCursor cursor(String raw) {
-        if (raw == null || raw.isBlank()) return null;
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
         try {
             String[] values =
-                    new String(Base64.getUrlDecoder().decode(raw), StandardCharsets.UTF_8).split("\\|", -1);
-            if (values.length != 3) throw new IllegalArgumentException();
+                    new String(Base64.getUrlDecoder().decode(raw), StandardCharsets.UTF_8)
+                            .split("\\|", -1);
+            if (values.length != EXPECTED_CURSOR_FIELD_COUNT) {
+                throw new IllegalArgumentException();
+            }
+            String transactionDateValue = values[0];
+            String createdAtValue = values[1];
+            String candidateIdValue = values[2];
             return new CandidateCursor(
-                    LocalDate.parse(values[0]), OffsetDateTime.parse(values[1]), UUID.fromString(values[2]));
+                    LocalDate.parse(transactionDateValue),
+                    OffsetDateTime.parse(createdAtValue),
+                    UUID.fromString(candidateIdValue));
         } catch (RuntimeException exception) {
             throw new IllegalArgumentException("Invalid candidate cursor");
         }
     }
 
     private String encode(CandidateCursor cursor) {
-        if (cursor == null) return null;
+        if (cursor == null) {
+            return null;
+        }
         return Base64.getUrlEncoder()
                 .withoutPadding()
                 .encodeToString(

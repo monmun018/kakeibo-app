@@ -5,8 +5,10 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
+/** Request and response DTO contracts for category management endpoints. */
 public class CategoryDtos {
 
+    /** Request payload for creating a category with required identity/type and optional parent, sort order, icon, and color. */
     public record CreateCategoryRequest(
             @NotBlank @Size(max = 100) String name,
             @NotNull CategoryTypeDto type,

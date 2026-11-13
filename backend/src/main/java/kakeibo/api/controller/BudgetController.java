@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/** REST boundary for querying and configuring authenticated user monthly category budgets. */
 @RestController
 @RequestMapping("/budgets")
 public class BudgetController {
@@ -28,6 +29,7 @@ public class BudgetController {
     private final BudgetCommandService budgetCommands;
     private final BudgetQueryService budgetQueries;
 
+    /** Creates the budget controller with command and query services. */
     public BudgetController(BudgetCommandService budgetCommands, BudgetQueryService budgetQueries) {
         this.budgetCommands = budgetCommands;
         this.budgetQueries = budgetQueries;

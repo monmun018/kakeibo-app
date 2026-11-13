@@ -26,6 +26,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Authenticated REST boundary for listing, creating, updating, toggling templates, and deleting
+ * MUFG bank import categorization/matching rules.
+ */
 @RestController
 @RequestMapping("/banks/mufg")
 public class BankImportRuleController {
@@ -34,6 +38,7 @@ public class BankImportRuleController {
 
     private final BankImportRuleService ruleService;
 
+    /** Creates the controller backed by {@code ruleService}. */
     public BankImportRuleController(BankImportRuleService ruleService) {
         this.ruleService = ruleService;
     }
@@ -93,19 +98,25 @@ public class BankImportRuleController {
                     request.applicationMode() != null
                             ? RuleApplicationMode.fromValue(request.applicationMode())
                             : current.action().applicationMode();
-            UUID catId =
+            UUID suggestedCategoryId =
                     request.suggestedCategoryId() != null
                             ? request.suggestedCategoryId()
                             : current.action().suggestedCategoryId();
-            UUID targetAccId =
+            UUID suggestedTargetAccountId =
                     request.suggestedTargetAccountId() != null
                             ? request.suggestedTargetAccountId()
                             : current.action().suggestedTargetAccountId();
-            Short targetProv =
+            Short suggestedTargetProviderCode =
                     request.suggestedTargetProviderCode() != null
                             ? request.suggestedTargetProviderCode()
                             : current.action().suggestedTargetProviderCode();
-            action = new RuleAction(kind, catId, targetAccId, targetProv, mode);
+            action =
+                    new RuleAction(
+                            kind,
+                            suggestedCategoryId,
+                            suggestedTargetAccountId,
+                            suggestedTargetProviderCode,
+                            mode);
         }
 
         BankImportRule updated =

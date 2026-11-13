@@ -38,6 +38,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Public authentication REST boundary handling registration, credential/Google login, cookie-based
+ * refresh token rotation, logout, and password-reset flows.
+ */
 @RestController
 @RequestMapping("/auth")
 public class AuthController {
@@ -49,6 +53,7 @@ public class AuthController {
     private final long refreshCookieMaxAgeSeconds;
     private final boolean refreshCookieSecure;
 
+    /** Creates the auth controller with authentication/reset services and refresh cookie settings. */
     public AuthController(
             AuthCommandService authCommandService,
             PasswordResetCommandService passwordResetCommandService,

@@ -8,7 +8,10 @@ public final class TransactionTypeMapper {
 
     private TransactionTypeMapper() {}
 
-    /** Converts an API/read type to the canonical write-side transaction type. */
+    /**
+     * Converts a non-null API/read type to the canonical write-side {@link TransactionType},
+     * throwing {@link IllegalArgumentException} when {@code type} is {@code null}.
+     */
     public static TransactionType toDomain(TransactionTypeDto type) {
         if (type == null) {
             throw new IllegalArgumentException("read transaction type is required");
@@ -20,7 +23,11 @@ public final class TransactionTypeMapper {
         };
     }
 
-    /** Converts a command-supported canonical type to the temporary API/read type. */
+    /**
+     * Converts a non-null command-supported {@link TransactionType} to the temporary API/read DTO,
+     * throwing {@link IllegalArgumentException} for {@code null}, {@code OPENING_BALANCE}, or
+     * {@code ADJUSTMENT}.
+     */
     public static TransactionTypeDto toRead(TransactionType type) {
         if (type == null) {
             throw new IllegalArgumentException("transaction type is required");

@@ -9,10 +9,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** REST boundary exposing the catalog of supported account providers, types, and currencies. */
 @RestController
 @RequestMapping("/account-providers")
 public class AccountProviderController {
 
+    /** Returns the full catalog of supported account providers and their allowed types/currencies. */
     @GetMapping
     public ResponseEntity<List<AccountProviderCatalogDto>> listProviders() {
         List<AccountProviderCatalogDto> list =

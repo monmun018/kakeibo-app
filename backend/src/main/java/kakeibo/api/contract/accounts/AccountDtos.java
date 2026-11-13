@@ -13,8 +13,10 @@ import java.util.List;
 import java.util.UUID;
 import kakeibo.api.contract.common.CurrencyDto;
 
+/** Request and response DTO contracts for account management endpoints. */
 public class AccountDtos {
 
+    /** Request payload for creating a ledger account with optional starting balance and provider code. */
     public record CreateAccountRequest(
             @NotBlank @Size(max = 100) String name,
             @NotNull AccountTypeDto type,
@@ -24,6 +26,7 @@ public class AccountDtos {
             BigDecimal startingBalance,
             Short providerCode) {
 
+        /** Compatibility constructor defaulting {@code providerCode} to {@code null}. */
         public CreateAccountRequest(
                 String name,
                 AccountTypeDto type,
@@ -118,9 +121,11 @@ public class AccountDtos {
         }
     }
 
+    /** Request payload for adjusting an account balance to {@code targetBalance} with an optional note. */
     public record AdjustBalanceRequest(
             @NotNull BigDecimal targetBalance, @Size(max = 500) String note) {}
 
+    /** Account representation returned by account endpoints, including optional provider and archival metadata. */
     public record AccountResponse(
             UUID id,
             UUID userId,
@@ -137,6 +142,7 @@ public class AccountDtos {
             Short providerCode,
             OffsetDateTime archivedAt) {
 
+        /** Compatibility constructor defaulting {@code archivedAt} to {@code null}. */
         public AccountResponse(
                 UUID id,
                 UUID userId,
@@ -168,6 +174,7 @@ public class AccountDtos {
                     null);
         }
 
+        /** Legacy compatibility constructor defaulting {@code providerCode} and {@code archivedAt} to {@code null}. */
         public AccountResponse(
                 UUID id,
                 UUID userId,

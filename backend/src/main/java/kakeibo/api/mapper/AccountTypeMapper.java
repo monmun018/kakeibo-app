@@ -8,7 +8,7 @@ public final class AccountTypeMapper {
 
     private AccountTypeMapper() {}
 
-    /** Converts an API account type DTO to the domain AccountType. */
+    /** Converts an API account type DTO to the domain {@link AccountType}, preserving {@code null}. */
     public static AccountType toDomain(AccountTypeDto dto) {
         if (dto == null) {
             return null;
@@ -21,7 +21,7 @@ public final class AccountTypeMapper {
         };
     }
 
-    /** Converts a domain AccountType to the API account type DTO. */
+    /** Converts a domain {@link AccountType} to the API account type DTO, preserving {@code null}. */
     public static AccountTypeDto toDto(AccountType domain) {
         if (domain == null) {
             return null;

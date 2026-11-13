@@ -29,6 +29,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Internal BFF authentication REST boundary protected by the {@code X-BFF-Secret} shared secret
+ * header.
+ */
 @RestController
 @RequestMapping("/internal/bff/auth")
 public class BffAuthController {
@@ -36,6 +40,7 @@ public class BffAuthController {
     private final AuthCommandService authCommandService;
     private final String bffSharedSecret;
 
+    /** Creates the BFF auth controller validating requests against {@code bffSharedSecret}. */
     public BffAuthController(
             AuthCommandService authCommandService,
             @Value("${app.security.bff.shared-secret}") String bffSharedSecret) {

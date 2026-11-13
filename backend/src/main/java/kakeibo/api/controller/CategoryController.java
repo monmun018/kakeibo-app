@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** REST boundary for managing user-owned income and expense categories. */
 @RestController
 @RequestMapping("/categories")
 public class CategoryController {
@@ -33,6 +34,7 @@ public class CategoryController {
     private final CategoryCommandService categoryCommands;
     private final CategoryQueryService categoryQueries;
 
+    /** Creates the category controller with command and query services. */
     public CategoryController(
             CategoryCommandService categoryCommands, CategoryQueryService categoryQueries) {
         this.categoryCommands = categoryCommands;

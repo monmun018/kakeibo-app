@@ -38,12 +38,17 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+/**
+ * Authenticated REST boundary for MUFG statement import setup, preview, commit, and reset
+ * operations.
+ */
 @RestController
 @RequestMapping("/banks/mufg")
 public class MufgImportController {
 
     private final MufgImportService importService;
 
+    /** Creates the controller backed by {@code importService}. */
     public MufgImportController(MufgImportService importService) {
         this.importService = importService;
     }

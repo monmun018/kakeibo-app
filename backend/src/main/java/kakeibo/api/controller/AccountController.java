@@ -38,6 +38,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Authenticated REST boundary for creating, updating, archiving, adjusting balances, and deleting
+ * user-owned ledger accounts.
+ */
 @RestController
 @RequestMapping("/accounts")
 public class AccountController {
@@ -45,6 +49,7 @@ public class AccountController {
     private final AccountCommandService accountCommands;
     private final AccountQueryService accountQueries;
 
+    /** Creates the account controller backed by account command and query services. */
     public AccountController(
             AccountCommandService accountCommands, AccountQueryService accountQueries) {
         this.accountCommands = accountCommands;

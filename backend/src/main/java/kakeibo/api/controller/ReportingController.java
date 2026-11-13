@@ -42,6 +42,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/** REST boundary exposing authenticated user financial reporting projections. */
 @RestController
 @RequestMapping("/reports")
 public class ReportingController {
@@ -51,6 +52,7 @@ public class ReportingController {
     private final NetWorthQueryService netWorthQueryService;
     private final CashflowQueryService cashflowQueryService;
 
+    /** Creates the reporting controller backed by monthly, calendar, net-worth, and cashflow query services. */
     public ReportingController(
             MonthlySummaryQueryService monthlySummaryQueryService,
             CalendarQueryService calendarQueryService,
@@ -62,6 +64,7 @@ public class ReportingController {
         this.cashflowQueryService = cashflowQueryService;
     }
 
+    /** Returns the authenticated user's monthly income/expense/budget summary for {@code month} ({@code yyyy-MM}). */
     @GetMapping("/monthly-summary")
     public ResponseEntity<MonthlySummaryResponse> monthlySummary(
             @AuthenticationPrincipal UserPrincipal principal,
@@ -70,6 +73,7 @@ public class ReportingController {
                 toResponse(monthlySummaryQueryService.monthlySummary(principal.id(), month)));
     }
 
+    /** Returns the calendar-month transaction projection for {@code month} with optional account, category, and type filters. */
     @GetMapping("/calendar-month")
     public ResponseEntity<CalendarMonthResponse> calendarMonth(
             @AuthenticationPrincipal UserPrincipal principal,
@@ -83,6 +87,7 @@ public class ReportingController {
                                 principal.id(), month, accountId, categoryId, normalizeType(type))));
     }
 
+    /** Returns the single-day transaction projection for {@code date} with optional account, category, and type filters. */
     @GetMapping("/calendar-day")
     public ResponseEntity<CalendarDayResponse> calendarDay(
             @AuthenticationPrincipal UserPrincipal principal,
@@ -96,12 +101,14 @@ public class ReportingController {
                                 principal.id(), date, accountId, categoryId, normalizeType(type))));
     }
 
+    /** Returns the authenticated user's current net-worth projection across accounts. */
     @GetMapping("/net-worth")
     public ResponseEntity<NetWorthResponse> netWorth(
             @AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.ok(toResponse(netWorthQueryService.netWorth(principal.id())));
     }
 
+    /** Returns the authenticated user's cashflow projection over the inclusive {@code [from, to]} date range. */
     @GetMapping("/cashflow-range")
     public ResponseEntity<CashflowRangeResponse> cashflowRange(
             @AuthenticationPrincipal UserPrincipal principal,

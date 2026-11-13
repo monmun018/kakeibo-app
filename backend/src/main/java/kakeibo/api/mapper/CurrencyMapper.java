@@ -8,7 +8,7 @@ public final class CurrencyMapper {
 
     private CurrencyMapper() {}
 
-    /** Converts an API currency DTO to the domain Currency. */
+    /** Converts an API currency DTO to the domain {@link Currency}, preserving {@code null}. */
     public static Currency toDomain(CurrencyDto dto) {
         if (dto == null) {
             return null;
@@ -20,7 +20,7 @@ public final class CurrencyMapper {
         };
     }
 
-    /** Converts a domain Currency to the API currency DTO. */
+    /** Converts a domain {@link Currency} to the API currency DTO, preserving {@code null}. */
     public static CurrencyDto toDto(Currency domain) {
         if (domain == null) {
             return null;
