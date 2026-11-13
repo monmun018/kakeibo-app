@@ -146,3 +146,37 @@ Khi góp ý về độ dễ đọc Java, reviewer và runner trỏ về một tr
 | `JAVA-FLOW` | Ranh giới block, tách method và luồng điều phối | Trộn lẫn I/O, lọc dữ liệu và cập nhật trạng thái trong một block đặc không có dòng trống/method tách; hoặc lời gọi helper khiến reviewer khó xác định khi nào worker dừng, retry hay tiếp tục trang. | Dùng dòng trống ngăn các nhóm thao tác ngắn cùng mức trừu tượng; thể hiện quyết định dừng, retry hoặc tiếp tục ở nơi gọi và đóng gói chi tiết trong helper có tên và hợp đồng rõ ràng. | Block trộn trách nhiệm hoặc giấu nhánh dừng khiến reviewer dễ bỏ sót lỗi lease, deadline, retry hoặc side effect ngoài ý muốn. |
 | `JAVA-NAMES` | Tên biến trung gian, method và literal | Biểu thức điều kiện hoặc tính toán phức tạp lặp lại/nhồi nhét trực tiếp không có biến trung gian; dùng tên chung chung (`data`, `res`, `flag`) hoặc magic number/regex group trần. | Dùng biến trung gian có tên mang nghĩa nghiệp vụ (`remainingPageIds`, `reusableByExternalId`), tên method phản ánh đúng hành động, hằng số có tên rõ ràng. | Tên mơ hồ hoặc biểu thức trần buộc người đọc phải tự suy diễn lại ngữ nghĩa dữ liệu trước khi kiểm tra logic đúng hay sai. |
 | `JAVA-DOCS` | Javadoc contract và comment `Step N` | Thiếu Javadoc ở public boundary hoặc method chứa side effect/transaction/concurrency; Javadoc chỉ lặp lại tên hàm; lạm dụng `Step N` cho code tầm thường hoặc thiếu `Step N` ở chuỗi bước có thứ tự ràng buộc. | Javadoc nêu rõ contract, invariant, side effect; bỏ qua Javadoc ở accessor hiển nhiên; dùng `Step N` đúng chỗ có thứ tự bắt buộc hoặc cần tham chiếu. | Thiếu contract làm reviewer không biết invariant nào phải giữ; comment thừa hoặc sai chỗ gây nhiễu và nhanh chóng lỗi thời so với code. |
+
+---
+
+## 7. Chạy Runner Review Độ Dễ Đọc Java (`tools/review_java_style.py`)
+
+Runner đọc một unified diff và tài liệu chuẩn này để xuất báo cáo JSON mang tính **advisory** (không sửa repo, không chạy tool và không làm fail static checks khi model lỗi hoặc hết ngân sách).
+
+### 7.1. Chạy thử với Fake Provider
+Từ thư mục gốc repo:
+
+```bash
+git diff origin/master...HEAD -- backend/ > /tmp/java-review.diff
+python3 tools/review_java_style.py \
+  --diff /tmp/java-review.diff \
+  --rules docs/40_standards/backend/java-coding-style.md \
+  --output /tmp/java-review-report.json \
+  --provider fake \
+  --model fake-local
+```
+
+Có thể truyền `--fake-response path/to/payload.json` để kiểm tra runner với payload mẫu cố định.
+
+### 7.2. Cấu hình Model Thật
+- Chọn `--provider openai` hoặc `--provider gemini` (hoặc biến môi trường `JAVA_REVIEW_PROVIDER`) và `--model` (`JAVA_REVIEW_MODEL`).
+- Truyền API key qua biến môi trường `JAVA_REVIEW_API_KEY` (hoặc `OPENAI_API_KEY` / `GEMINI_API_KEY`); không đặt secret vào file config, log hay báo cáo.
+- Các ngưỡng giới hạn mặc định có thể cấu hình qua flag hoặc env: `--timeout-seconds` (`JAVA_REVIEW_TIMEOUT_SECONDS=30`), `--max-input-chars` (`JAVA_REVIEW_MAX_INPUT_CHARS=40000`), `--max-output-tokens` (`JAVA_REVIEW_MAX_OUTPUT_TOKENS=1200`), `--max-findings` (`JAVA_REVIEW_MAX_FINDINGS=10`).
+
+### 7.3. Cách Đọc Báo Cáo JSON
+- `status`:
+  - `completed`: review thành công (`findings: []` nếu code đã rõ).
+  - `skipped`: không có hunk Java hợp lệ (ví dụ chỉ sửa tài liệu/file xóa/file generated) hoặc input vượt `max_input_chars`.
+  - `unavailable`: timeout, lỗi provider hoặc output sai schema; `findings` là `[]` và không suy đoán `usage`.
+- `usage`: dữ liệu token từ provider hoặc `null` nếu provider không trả về.
+- `findings`: danh sách `{ path, line, ruleId, reason, suggestion }` đã được lọc theo `ruleId` hợp lệ và đúng dòng thay đổi phía `head`.
