@@ -322,6 +322,20 @@ public class GmailInboxAdapter implements EmailInboxPort {
         control);
   }
 
+  /**
+   * Fetches metadata for one message using an existing, pre-allocated quota reservation.
+   *
+   * <p>Callers must own and supply a valid {@link GmailRequestBudget.QuotaReservation} obtained in
+   * FIFO batch order to avoid redundant quota acquisition. The executing thread awaits its
+   * scheduled quota slot via {@code reservation.awaitSlot()}, failing fast with {@link
+   * EmailSliceExpiredException} if interrupted or if the slice deadline expires before the network
+   * request completes.
+   *
+   * @param id external Gmail message identifier
+   * @param reservation pre-allocated quota reservation handle pacing this request
+   * @param control slice deadline and authority control
+   * @return inspected metadata containing header authentication and recipient values
+   */
   private ExternalEmailMetadata fetchMetadata(
       String id, GmailRequestBudget.QuotaReservation reservation, EmailRequestControl control) {
     return timed(
@@ -372,6 +386,22 @@ public class GmailInboxAdapter implements EmailInboxPort {
         control);
   }
 
+  /**
+   * Downloads raw RFC 822 payload using an existing, pre-allocated quota reservation, enforces size
+   * limits, and decodes sanitized text content.
+   *
+   * <p>The caller must supply a pre-allocated {@link GmailRequestBudget.QuotaReservation} to
+   * maintain deterministic FIFO token pacing across concurrent worker threads without double
+   * reserving. Awaits the assigned slot and executes under thread-confined slice deadline bounds;
+   * throws {@link EmailSliceExpiredException} if the slice deadline expires while awaiting the slot
+   * or executing the request.
+   *
+   * @param id external Gmail message identifier
+   * @param inspected pre-filtered metadata for recipient and authentication evidence
+   * @param reservation pre-allocated quota reservation handle pacing this request
+   * @param control slice deadline and authority control
+   * @return decoded external email or oversized rejection result
+   */
   private ExternalEmailFetchResult fetchRawMessage(
       String id,
       ExternalEmailMetadata inspected,
