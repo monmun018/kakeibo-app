@@ -1034,6 +1034,176 @@ class MailImportRunProcessorTest {
     verify(inbox, never()).getRawMessageBatch(any(), any());
   }
 
+  @Test
+  void crossRunPreFilterRecordsReusableMessagesWithoutFetchingGmailMetadataOrRaw() {
+    MailRunRepository runs = mock(MailRunRepository.class);
+    MailRunItemRepository items = mock(MailRunItemRepository.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 0);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any(), any()))
+        .thenReturn(new EmailPage(List.of("known-unsupported", "known-confirmed", "new-id"), null));
+    when(items.findReusableExternalMessages(
+            eq(slice.userId()),
+            eq(List.of("known-unsupported", "known-confirmed", "new-id")),
+            eq(now)))
+        .thenReturn(
+            java.util.Map.of(
+                "known-unsupported",
+                new MailRunItemRepository.KnownExternalMessage(
+                    "known-unsupported",
+                    "fp-unsupported",
+                    kakeibo.contexts.imports.mail.application.port.MessageOutcome
+                        .UNSUPPORTED_MESSAGE_TYPE,
+                    "UNSUPPORTED_MESSAGE_TYPE"),
+                "known-confirmed",
+                new MailRunItemRepository.KnownExternalMessage(
+                    "known-confirmed",
+                    "fp-confirmed",
+                    kakeibo.contexts.imports.mail.application.port.MessageOutcome
+                        .DUPLICATE_CONFIRMED,
+                    null)));
+    when(inbox.getMetadataBatch(eq(List.of("new-id")), any()))
+        .thenReturn(List.of(metadata("new-id", now)));
+    when(inbox.getRawMessageBatch(eq(List.of("new-id")), any()))
+        .thenReturn(
+            List.of(
+                new ExternalEmail(
+                    "new-id",
+                    now,
+                    List.of("alias@example.com"),
+                    null,
+                    "fp-new",
+                    "subject",
+                    "raw",
+                    null)));
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenReturn(RecordOutcomeResult.CREATED);
+
+    new MailImportRunProcessor(
+            runs,
+            items,
+            inbox,
+            new MailMessageProcessor(List.of()),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+        .process(slice.runId());
+
+    verify(items)
+        .recordOutcomeInNewTransaction(
+            slice,
+            "known-unsupported",
+            "fp-unsupported",
+            kakeibo.contexts.imports.mail.application.port.MessageOutcome.UNSUPPORTED_MESSAGE_TYPE,
+            "UNSUPPORTED_MESSAGE_TYPE",
+            null);
+    verify(items)
+        .recordOutcomeInNewTransaction(
+            slice,
+            "known-confirmed",
+            "fp-confirmed",
+            kakeibo.contexts.imports.mail.application.port.MessageOutcome.DUPLICATE_CONFIRMED,
+            null,
+            null);
+    verify(inbox).getMetadataBatch(eq(List.of("new-id")), any());
+    verify(inbox).getRawMessageBatch(eq(List.of("new-id")), any());
+  }
+
+  @Test
+  void transientFailureWithExplicitRetryAfterSchedulesNextAttemptAtGoogleTimestampPlusJitter() {
+    MailRunRepository runs = mock(MailRunRepository.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 0);
+    OffsetDateTime googleRetryAfter = now.plusSeconds(42);
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any(), any()))
+        .thenThrow(new EmailInboxUnavailableException(new RuntimeException(), googleRetryAfter));
+    Random random = mock(Random.class);
+    when(random.nextInt(1000)).thenReturn(250);
+
+    new MailImportRunProcessor(
+            runs,
+            mock(MailRunItemRepository.class),
+            inbox,
+            new MailMessageProcessor(List.of()),
+            new SimpleMeterRegistry(),
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+            random)
+        .process(slice.runId());
+
+    verify(runs)
+        .failRetryablyAndReleaseLeaseInNewTransaction(
+            slice, 1, googleRetryAfter.plusNanos(250_000_000L), FailureClass.GMAIL_TRANSIENT);
+  }
+
+  @Test
+  void partialRawBatchPreservesCompletedOutcomesAndQueuesContinuation() {
+    MailRunRepository runs = mock(MailRunRepository.class);
+    MailRunItemRepository items = mock(MailRunItemRepository.class);
+    EmailInboxPort inbox = mock(EmailInboxPort.class);
+    OffsetDateTime now = OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC);
+    ClaimedRunSlice slice = liveSlice(now, 0);
+    MutableClock clock = new MutableClock(now.toInstant());
+    when(runs.claimSlice(any(), any(), any(), any())).thenReturn(Optional.of(slice));
+    when(inbox.search(any(), any()))
+        .thenReturn(new EmailPage(List.of("msg-1", "msg-2", "msg-3"), null));
+    when(items.findReusableExternalMessages(any(), any(), any())).thenReturn(java.util.Map.of());
+    when(inbox.getMetadataBatch(any(), any()))
+        .thenReturn(
+            List.of(metadata("msg-1", now), metadata("msg-2", now), metadata("msg-3", now)));
+    when(inbox.getRawMessageBatch(eq(List.of("msg-1", "msg-2", "msg-3")), any()))
+        .thenReturn(
+            List.of(
+                new ExternalEmail(
+                    "msg-1", now, List.of("alias@example.com"), null, "fp-1", "s", "r", null),
+                new ExternalEmail(
+                    "msg-2", now, List.of("alias@example.com"), null, "fp-2", "s", "r", null)));
+    when(items.recordOutcomeInNewTransaction(any(), any(), any(), any(), any(), any()))
+        .thenAnswer(
+            invocation -> {
+              if ("msg-2".equals(invocation.getArgument(1))) {
+                clock.advanceSeconds(60);
+              }
+              return RecordOutcomeResult.CREATED;
+            });
+
+    new MailImportRunProcessor(
+            runs,
+            items,
+            inbox,
+            new MailMessageProcessor(List.of()),
+            new SimpleMeterRegistry(),
+            clock)
+        .process(slice.runId());
+
+    verify(items)
+        .recordOutcomeInNewTransaction(
+            eq(slice),
+            eq("msg-1"),
+            eq("fp-1"),
+            any(),
+            any(),
+            org.mockito.ArgumentMatchers.isNull());
+    verify(items)
+        .recordOutcomeInNewTransaction(
+            eq(slice),
+            eq("msg-2"),
+            eq("fp-2"),
+            any(),
+            any(),
+            org.mockito.ArgumentMatchers.isNull());
+    verify(items, never())
+        .recordOutcomeInNewTransaction(eq(slice), eq("msg-3"), any(), any(), any(), any());
+    verify(runs)
+        .completeAndAppendContinuationInNewTransaction(
+            eq(slice),
+            org.mockito.ArgumentMatchers.isNull(),
+            eq(RunStatus.QUEUED),
+            eq(now.plusSeconds(60)));
+  }
+
   private static ClaimedRunSlice liveSlice(OffsetDateTime now, int attemptCount) {
     return new ClaimedRunSlice(
         UUID.randomUUID(),

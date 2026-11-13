@@ -15,6 +15,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -28,8 +31,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPermanentException;
@@ -45,7 +46,6 @@ import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.application.port.MailImportMessageLimits;
 import kakeibo.contexts.imports.mail.application.port.OversizedExternalEmail;
-import kakeibo.platform.config.MailImportProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,59 +72,30 @@ public class GmailInboxAdapter implements EmailInboxPort {
       Pattern.compile(
           "(?:^|;)\\s*dmarc=(pass|fail)\\b(?:(?!;).)*?\\bheader\\.from=@?([^\\s;]+)",
           Pattern.CASE_INSENSITIVE);
-  private static final int DEFAULT_FETCH_CONCURRENCY = 8;
+  private static final Pattern RETRY_AFTER_TIMESTAMP =
+      Pattern.compile(
+          "\\bretry\\s+after\\s+(\\d{4}-\\d{2}-\\d{2}T[0-9:.+-]+Z?)\\b", Pattern.CASE_INSENSITIVE);
   private final Gmail gmail;
   private final GmailMimeDecoder decoder;
   private final MeterRegistry meters;
   private final GmailRequestBudget requestBudget;
-  private final Semaphore fetchPermits;
   private final Clock clock;
   private final Map<String, ExternalEmailMetadata> metadataById = new ConcurrentHashMap<>();
   private final Map<String, EmailSearchRequest> searchById = new ConcurrentHashMap<>();
 
   /** Creates an adapter around the preconfigured, readonly Gmail client. */
   public GmailInboxAdapter(Gmail gmail, GmailMimeDecoder decoder, MeterRegistry meters) {
-    this(
-        gmail,
-        decoder,
-        meters,
-        new GmailRequestBudget(Clock.systemUTC()),
-        new Semaphore(DEFAULT_FETCH_CONCURRENCY),
-        Clock.systemUTC());
+    this(gmail, decoder, meters, new GmailRequestBudget(Clock.systemUTC()), Clock.systemUTC());
   }
 
   /** Creates an adapter sharing the request budget installed on the Gmail HTTP client. */
-  public GmailInboxAdapter(
-      Gmail gmail,
-      GmailMimeDecoder decoder,
-      MeterRegistry meters,
-      GmailRequestBudget requestBudget) {
-    this(
-        gmail,
-        decoder,
-        meters,
-        requestBudget,
-        new Semaphore(DEFAULT_FETCH_CONCURRENCY),
-        Clock.systemUTC());
-  }
-
-  /**
-   * Creates an adapter configuring request budget and bounded virtual thread concurrency permits.
-   */
   @Autowired
   public GmailInboxAdapter(
       Gmail gmail,
       GmailMimeDecoder decoder,
       MeterRegistry meters,
-      GmailRequestBudget requestBudget,
-      MailImportProperties properties) {
-    this(
-        gmail,
-        decoder,
-        meters,
-        requestBudget,
-        new Semaphore(resolveFetchConcurrency(properties)),
-        Clock.systemUTC());
+      GmailRequestBudget requestBudget) {
+    this(gmail, decoder, meters, requestBudget, Clock.systemUTC());
   }
 
   /** Package-private constructor for full dependency injection and test determinism. */
@@ -133,21 +104,12 @@ public class GmailInboxAdapter implements EmailInboxPort {
       GmailMimeDecoder decoder,
       MeterRegistry meters,
       GmailRequestBudget requestBudget,
-      Semaphore fetchPermits,
       Clock clock) {
     this.gmail = gmail;
     this.decoder = decoder;
     this.meters = meters;
     this.requestBudget = requestBudget;
-    this.fetchPermits = fetchPermits;
     this.clock = clock;
-  }
-
-  static int resolveFetchConcurrency(MailImportProperties properties) {
-    if (properties == null || properties.getFetchConcurrency() <= 0) {
-      return DEFAULT_FETCH_CONCURRENCY;
-    }
-    return properties.getFetchConcurrency();
   }
 
   /** {@inheritDoc} */
@@ -174,7 +136,9 @@ public class GmailInboxAdapter implements EmailInboxPort {
           var list =
               gmail.users().messages().list("me").setQ(query).setMaxResults((long) MAX_LIST_SIZE);
           if (request.pageToken() != null) list.setPageToken(request.pageToken());
-          var response = requestBudget.call(control.deadline(), list::execute);
+          var response =
+              requestBudget.call(
+                  control.deadline(), GmailRequestBudget.LIST_QUOTA_UNITS, list::execute);
           List<String> ids =
               response.getMessages() == null
                   ? List.of()
@@ -200,39 +164,61 @@ public class GmailInboxAdapter implements EmailInboxPort {
       List<String> externalMessageIds, EmailRequestControl control) {
     log.debug("Executing getMetadataBatch for {} external message IDs", externalMessageIds.size());
     List<ExternalEmailMetadata> result = new ArrayList<>();
-    for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
-      if (batch.isEmpty()) continue;
-      if (batch.size() == 1) {
-        String id = batch.getFirst();
-        requireAuthority(control);
-        ExternalEmailMetadata metadata = fetchMetadata(id, control);
-        metadataById.put(id, metadata);
-        result.add(metadata);
-        continue;
-      }
-      // Step 1: Check authority and dispatch concurrent metadata requests across virtual threads
-      try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-        List<Future<ExternalEmailMetadata>> futures = new ArrayList<>();
-        for (String id : batch) {
+    try {
+      for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
+        if (batch.isEmpty()) continue;
+        if (batch.size() == 1) {
+          String id = batch.getFirst();
           requireAuthority(control);
-          futures.add(
-              executor.submit(
-                  () -> {
-                    acquireFetchPermit(control);
-                    try {
-                      ExternalEmailMetadata metadata = fetchMetadata(id, control);
+          ExternalEmailMetadata metadata = fetchMetadata(id, control);
+          metadataById.put(id, metadata);
+          result.add(metadata);
+          continue;
+        }
+        // Step 1: Pre-allocate quota reservation slots in deterministic batch order, stopping
+        // dispatch if remaining slice window cannot accommodate later items
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+          List<Future<ExternalEmailMetadata>> futures = new ArrayList<>();
+          boolean sliceExpired = false;
+          for (String id : batch) {
+            requireAuthority(control);
+            GmailRequestBudget.QuotaReservation reservation;
+            try {
+              reservation =
+                  requestBudget.reserve(
+                      GmailRequestBudget.METADATA_QUOTA_UNITS, control.deadline());
+            } catch (EmailSliceExpiredException expired) {
+              log.debug(
+                  "Slice deadline reached reserving quota for metadata message id={}; stopping batch dispatch",
+                  id);
+              sliceExpired = true;
+              break;
+            }
+            futures.add(
+                executor.submit(
+                    () -> {
+                      ExternalEmailMetadata metadata = fetchMetadata(id, reservation, control);
                       metadataById.put(id, metadata);
                       return metadata;
-                    } finally {
-                      fetchPermits.release();
-                    }
-                  }));
-        }
-        // Step 2: Await completion and collect results in deterministic batch order
-        for (Future<ExternalEmailMetadata> future : futures) {
-          result.add(unwrapFuture(future));
+                    }));
+          }
+          // Step 2: Await completion and collect results in deterministic batch order
+          for (Future<ExternalEmailMetadata> future : futures) {
+            result.add(unwrapFuture(future));
+          }
+          if (sliceExpired) {
+            break;
+          }
         }
       }
+    } catch (EmailSliceExpiredException expired) {
+      if (result.isEmpty()) throw expired;
+      log.debug(
+          "Slice deadline reached during metadata batch; returning {} completed results",
+          result.size());
+    }
+    if (result.isEmpty() && !externalMessageIds.isEmpty()) {
+      throw new EmailSliceExpiredException();
     }
     return List.copyOf(result);
   }
@@ -250,44 +236,63 @@ public class GmailInboxAdapter implements EmailInboxPort {
     log.debug(
         "Executing getRawMessageBatch for {} external message IDs", externalMessageIds.size());
     List<ExternalEmailFetchResult> result = new ArrayList<>();
-    for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
-      List<String> eligibleIds = new ArrayList<>();
-      for (String id : batch) {
-        ExternalEmailMetadata inspected = metadataById.get(id);
-        if (inspected == null
-            || inspected.rawSizeBytes() >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES
-            || !eligible(id, inspected)) continue;
-        eligibleIds.add(id);
-      }
-      if (eligibleIds.isEmpty()) continue;
-      if (eligibleIds.size() == 1) {
-        String id = eligibleIds.getFirst();
-        requireAuthority(control);
-        result.add(fetchRawMessage(id, metadataById.get(id), control));
-        continue;
-      }
-      // Step 1: Dispatch concurrent raw message download tasks across virtual threads
-      try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-        List<Future<ExternalEmailFetchResult>> futures = new ArrayList<>();
-        for (String id : eligibleIds) {
-          requireAuthority(control);
+    boolean sliceExpiredOverall = false;
+    try {
+      for (List<String> batch : batches(externalMessageIds, MAX_RAW_BATCH_SIZE)) {
+        List<String> eligibleIds = new ArrayList<>();
+        for (String id : batch) {
           ExternalEmailMetadata inspected = metadataById.get(id);
-          futures.add(
-              executor.submit(
-                  () -> {
-                    acquireFetchPermit(control);
-                    try {
-                      return fetchRawMessage(id, inspected, control);
-                    } finally {
-                      fetchPermits.release();
-                    }
-                  }));
+          if (inspected == null
+              || inspected.rawSizeBytes() >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES
+              || !eligible(id, inspected)) continue;
+          eligibleIds.add(id);
         }
-        // Step 2: Await completion and collect results in deterministic order
-        for (Future<ExternalEmailFetchResult> future : futures) {
-          result.add(unwrapFuture(future));
+        if (eligibleIds.isEmpty()) continue;
+        if (eligibleIds.size() == 1) {
+          String id = eligibleIds.getFirst();
+          requireAuthority(control);
+          result.add(fetchRawMessage(id, metadataById.get(id), control));
+          continue;
+        }
+        // Step 1: Pre-allocate quota reservation slots in deterministic order for eligible messages
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+          List<Future<ExternalEmailFetchResult>> futures = new ArrayList<>();
+          boolean sliceExpired = false;
+          for (String id : eligibleIds) {
+            requireAuthority(control);
+            GmailRequestBudget.QuotaReservation reservation;
+            try {
+              reservation =
+                  requestBudget.reserve(GmailRequestBudget.RAW_QUOTA_UNITS, control.deadline());
+            } catch (EmailSliceExpiredException expired) {
+              log.debug(
+                  "Slice deadline reached reserving quota for raw message id={}; stopping batch dispatch",
+                  id);
+              sliceExpired = true;
+              sliceExpiredOverall = true;
+              break;
+            }
+            ExternalEmailMetadata inspected = metadataById.get(id);
+            futures.add(
+                executor.submit(() -> fetchRawMessage(id, inspected, reservation, control)));
+          }
+          // Step 2: Await completion and collect results in deterministic order
+          for (Future<ExternalEmailFetchResult> future : futures) {
+            result.add(unwrapFuture(future));
+          }
+          if (sliceExpired) {
+            break;
+          }
         }
       }
+    } catch (EmailSliceExpiredException expired) {
+      if (result.isEmpty()) throw expired;
+      log.debug(
+          "Slice deadline reached during raw message batch; returning {} completed results",
+          result.size());
+    }
+    if (sliceExpiredOverall && result.isEmpty()) {
+      throw new EmailSliceExpiredException();
     }
     return List.copyOf(result);
   }
@@ -302,6 +307,40 @@ public class GmailInboxAdapter implements EmailInboxPort {
   private ExternalEmailMetadata fetchMetadata(String id, EmailRequestControl control) {
     return timed(
         "metadata",
+        GmailRequestBudget.METADATA_QUOTA_UNITS,
+        () -> {
+          Message message =
+              gmail
+                  .users()
+                  .messages()
+                  .get("me", id)
+                  .setFormat("metadata")
+                  .setMetadataHeaders(List.of("Delivered-To", "Authentication-Results", "From"))
+                  .execute();
+          return metadata(message);
+        },
+        control);
+  }
+
+  /**
+   * Fetches metadata for one message using an existing, pre-allocated quota reservation.
+   *
+   * <p>Callers must own and supply a valid {@link GmailRequestBudget.QuotaReservation} obtained in
+   * FIFO batch order to avoid redundant quota acquisition. The executing thread awaits its
+   * scheduled quota slot via {@code reservation.awaitSlot()}, failing fast with {@link
+   * EmailSliceExpiredException} if interrupted or if the slice deadline expires before the network
+   * request completes.
+   *
+   * @param id external Gmail message identifier
+   * @param reservation pre-allocated quota reservation handle pacing this request
+   * @param control slice deadline and authority control
+   * @return inspected metadata containing header authentication and recipient values
+   */
+  private ExternalEmailMetadata fetchMetadata(
+      String id, GmailRequestBudget.QuotaReservation reservation, EmailRequestControl control) {
+    return timed(
+        "metadata",
+        reservation,
         () -> {
           Message message =
               gmail
@@ -328,6 +367,49 @@ public class GmailInboxAdapter implements EmailInboxPort {
       String id, ExternalEmailMetadata inspected, EmailRequestControl control) {
     return timed(
         "raw",
+        GmailRequestBudget.RAW_QUOTA_UNITS,
+        () -> {
+          Message message = gmail.users().messages().get("me", id).setFormat("raw").execute();
+          if (estimatedRawBytes(message.getRaw()) >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES)
+            return new OversizedExternalEmail(id);
+          GmailMimeDecoder.DecodedMail text = decoder.decode(message);
+          return new ExternalEmail(
+              id,
+              internalDate(message),
+              inspected.normalizedDeliveryRecipients(),
+              inspected.authenticationEvidence(),
+              fingerprint(message.getRaw()),
+              text.subject(),
+              text.plainText(),
+              text.sanitizedHtmlText());
+        },
+        control);
+  }
+
+  /**
+   * Downloads raw RFC 822 payload using an existing, pre-allocated quota reservation, enforces size
+   * limits, and decodes sanitized text content.
+   *
+   * <p>The caller must supply a pre-allocated {@link GmailRequestBudget.QuotaReservation} to
+   * maintain deterministic FIFO token pacing across concurrent worker threads without double
+   * reserving. Awaits the assigned slot and executes under thread-confined slice deadline bounds;
+   * throws {@link EmailSliceExpiredException} if the slice deadline expires while awaiting the slot
+   * or executing the request.
+   *
+   * @param id external Gmail message identifier
+   * @param inspected pre-filtered metadata for recipient and authentication evidence
+   * @param reservation pre-allocated quota reservation handle pacing this request
+   * @param control slice deadline and authority control
+   * @return decoded external email or oversized rejection result
+   */
+  private ExternalEmailFetchResult fetchRawMessage(
+      String id,
+      ExternalEmailMetadata inspected,
+      GmailRequestBudget.QuotaReservation reservation,
+      EmailRequestControl control) {
+    return timed(
+        "raw",
+        reservation,
         () -> {
           Message message = gmail.users().messages().get("me", id).setFormat("raw").execute();
           if (estimatedRawBytes(message.getRaw()) >= MailImportMessageLimits.MAX_RAW_SIZE_BYTES)
@@ -542,6 +624,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
     } catch (IOException exception) {
       long durationMs = System.currentTimeMillis() - startMs;
       request(operation, "failure");
+      OffsetDateTime retryAfter = null;
       if (exception instanceof GoogleJsonResponseException response) {
         boolean transientError = isTransient(response);
         log.warn(
@@ -552,6 +635,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
             transientError,
             exception.getClass().getSimpleName());
         if (!transientError) throw new EmailInboxPermanentException(exception);
+        retryAfter = extractRetryAfter(response);
       } else {
         log.warn(
             "Gmail API transport failure operation={} durationMs={} exception={}",
@@ -559,7 +643,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
             durationMs,
             exception.getClass().getSimpleName());
       }
-      throw new EmailInboxUnavailableException(exception);
+      throw new EmailInboxUnavailableException(exception, retryAfter);
     } finally {
       sample.stop(
           Timer.builder("kakeibo_mail_import_gmail_duration_seconds")
@@ -569,12 +653,84 @@ public class GmailInboxAdapter implements EmailInboxPort {
   }
 
   /**
+   * Extracts a provider-advised retry timestamp from either the HTTP {@code Retry-After} header
+   * (delta-seconds or RFC-1123 HTTP-date) or Google's {@code Retry after <ISO-8601>} error message.
+   */
+  private OffsetDateTime extractRetryAfter(GoogleJsonResponseException response) {
+    // Step 1: Inspect HTTP Retry-After header if present
+    if (response.getHeaders() != null && response.getHeaders().getRetryAfter() != null) {
+      String headerValue = response.getHeaders().getRetryAfter().trim();
+      OffsetDateTime parsedHeader = parseRetryAfterHeader(headerValue);
+      if (parsedHeader != null) {
+        return parsedHeader;
+      }
+    }
+
+    // Step 2: Inspect Google JSON error message for "Retry after <ISO-8601 timestamp>"
+    String errorMessage =
+        response.getDetails() != null && response.getDetails().getMessage() != null
+            ? response.getDetails().getMessage()
+            : response.getMessage();
+    if (errorMessage != null) {
+      Matcher matcher = RETRY_AFTER_TIMESTAMP.matcher(errorMessage);
+      if (matcher.find()) {
+        final int isoTimestampGroupIndex = 1; // Group 1: ISO-8601 retry timestamp
+        String isoTimestamp = matcher.group(isoTimestampGroupIndex);
+        try {
+          return OffsetDateTime.parse(isoTimestamp).withOffsetSameInstant(ZoneOffset.UTC);
+        } catch (DateTimeParseException ignored) {
+          // Ignore malformed timestamp and fall back to standard exponential backoff
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Parses the provider's HTTP {@code Retry-After} header into an absolute UTC timestamp.
+   *
+   * <p>Google HTTP responses may provide a {@code Retry-After} header expressed either as decimal
+   * delta-seconds (RFC 9110 § 10.2.3) or as an HTTP-date (RFC 1123). This method maps relative
+   * delta-seconds to an absolute timestamp relative to the adapter's reference {@link Clock},
+   * normalizes RFC 1123 date strings to {@link ZoneOffset#UTC}, and returns {@code null} if the
+   * header is empty, non-positive, or unparseable so callers can distinguish an unusable provider
+   * hint from a scheduled retry.
+   *
+   * @param headerValue raw header value from {@link HttpHeaders#getRetryAfter()}
+   * @return normalized UTC retry timestamp, or {@code null} if absent, non-positive, or invalid
+   */
+  private OffsetDateTime parseRetryAfterHeader(String headerValue) {
+    if (headerValue.isEmpty()) {
+      return null;
+    }
+    try {
+      long delaySeconds = Long.parseLong(headerValue);
+      if (delaySeconds > 0) {
+        return OffsetDateTime.now(clock).plusSeconds(delaySeconds);
+      }
+      return null;
+    } catch (NumberFormatException notDeltaSeconds) {
+      try {
+        return ZonedDateTime.parse(headerValue, DateTimeFormatter.RFC_1123_DATE_TIME)
+            .toOffsetDateTime()
+            .withOffsetSameInstant(ZoneOffset.UTC);
+      } catch (DateTimeParseException ignored) {
+        return null;
+      }
+    }
+  }
+
+  /**
    * Preserves terminal handling for ordinary client errors while allowing Gmail's explicit quota
    * signals to use the application's bounded retry policy.
    */
   private boolean isTransient(GoogleJsonResponseException response) {
-    if (response.getStatusCode() >= 500 || response.getStatusCode() == 429) return true;
-    return response.getStatusCode() >= 400
+    final int serverErrorStatusThreshold = 500; // HTTP 5xx server error status threshold
+    final int tooManyRequestsStatusCode = 429; // HTTP 429 Too Many Requests
+    final int clientErrorStatusThreshold = 400; // HTTP 4xx client error status threshold
+    if (response.getStatusCode() >= serverErrorStatusThreshold
+        || response.getStatusCode() == tooManyRequestsStatusCode) return true;
+    return response.getStatusCode() >= clientErrorStatusThreshold
         && response.getDetails() != null
         && response.getDetails().getErrors() != null
         && response.getDetails().getErrors().stream()
@@ -582,31 +738,27 @@ public class GmailInboxAdapter implements EmailInboxPort {
             .anyMatch(TRANSIENT_CLIENT_ERROR_REASONS::contains);
   }
 
-  /** Times a request whose low-level HTTP initialization uses the supplied slice deadline. */
-  private <T> T timed(String operation, IoSupplier<T> supplier, EmailRequestControl control) {
-    return timed(operation, () -> requestBudget.call(control.deadline(), supplier::get));
+  /**
+   * Times a request whose low-level HTTP initialization and quota-unit token bucket reservation use
+   * the supplied slice deadline.
+   */
+  private <T> T timed(
+      String operation, int quotaUnits, IoSupplier<T> supplier, EmailRequestControl control) {
+    return timed(
+        operation, () -> requestBudget.call(control.deadline(), quotaUnits, supplier::get));
   }
 
   /**
-   * Acquires a concurrency permit bounded by the remaining slice deadline, failing fast if the
-   * deadline expires while waiting for available capacity.
+   * Times a request whose low-level HTTP initialization uses the supplied slice deadline and awaits
+   * a previously reserved quota slot.
    */
-  private void acquireFetchPermit(EmailRequestControl control) {
-    long remainingMillis =
-        java.time.Duration.between(OffsetDateTime.now(clock), control.deadline()).toMillis();
-    if (remainingMillis <= 0) {
-      throw new EmailSliceExpiredException();
-    }
-    boolean acquired;
-    try {
-      acquired = fetchPermits.tryAcquire(remainingMillis, TimeUnit.MILLISECONDS);
-    } catch (InterruptedException exception) {
-      Thread.currentThread().interrupt();
-      throw new EmailSliceExpiredException();
-    }
-    if (!acquired) {
-      throw new EmailSliceExpiredException();
-    }
+  private <T> T timed(
+      String operation,
+      GmailRequestBudget.QuotaReservation reservation,
+      IoSupplier<T> supplier,
+      EmailRequestControl control) {
+    return timed(
+        operation, () -> requestBudget.call(control.deadline(), reservation, supplier::get));
   }
 
   private void requireAuthority(EmailRequestControl control) {
@@ -614,8 +766,7 @@ public class GmailInboxAdapter implements EmailInboxPort {
   }
 
   private EmailRequestControl unboundedControl() {
-    return new EmailRequestControl(
-        OffsetDateTime.now(Clock.systemUTC()).plusSeconds(30), () -> true);
+    return new EmailRequestControl(OffsetDateTime.now(clock).plusSeconds(30), () -> true);
   }
 
   private boolean eligible(String id, ExternalEmailMetadata metadata) {

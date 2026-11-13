@@ -523,6 +523,156 @@ class JpaMailRunItemRepositoryTest {
   }
 
   @Test
+  void findReusableExternalMessagesMapsCandidateStatusesAndExcludesParseFailed() {
+    MailImportMessageEntity confirmedMsg = new MailImportMessageEntity();
+    confirmedMsg.setExternalMessageId("ext-confirmed");
+    confirmedMsg.setMessageFingerprint("fp-confirmed");
+    confirmedMsg.setOutcome(MessageOutcome.CANDIDATE_CREATED.name());
+
+    MailImportMessageEntity pendingMsg = new MailImportMessageEntity();
+    pendingMsg.setExternalMessageId("ext-pending");
+    pendingMsg.setMessageFingerprint("fp-pending");
+    pendingMsg.setOutcome(MessageOutcome.CANDIDATE_CREATED.name());
+
+    MailImportMessageEntity deferredMsg = new MailImportMessageEntity();
+    deferredMsg.setExternalMessageId("ext-deferred");
+    deferredMsg.setMessageFingerprint("fp-deferred");
+    deferredMsg.setOutcome(MessageOutcome.CANDIDATE_CREATED.name());
+
+    MailImportMessageEntity discardedMsg = new MailImportMessageEntity();
+    discardedMsg.setExternalMessageId("ext-discarded");
+    discardedMsg.setMessageFingerprint("fp-discarded");
+    discardedMsg.setOutcome(MessageOutcome.CANDIDATE_CREATED.name());
+
+    MailImportMessageEntity unsupportedMsg = new MailImportMessageEntity();
+    unsupportedMsg.setExternalMessageId("ext-unsupported");
+    unsupportedMsg.setMessageFingerprint("fp-unsupported");
+    unsupportedMsg.setOutcome(MessageOutcome.UNSUPPORTED_MESSAGE_TYPE.name());
+    unsupportedMsg.setFailureCode("UNSUPPORTED_MESSAGE_TYPE");
+
+    MailImportMessageEntity parseFailedMsg = new MailImportMessageEntity();
+    parseFailedMsg.setExternalMessageId("ext-parse-failed");
+    parseFailedMsg.setMessageFingerprint("fp-parse-failed");
+    parseFailedMsg.setOutcome(MessageOutcome.PARSE_FAILED.name());
+    parseFailedMsg.setFailureCode("PARSE_FAILED");
+
+    MailImportMessageEntity purgedCandidateMsg = new MailImportMessageEntity();
+    purgedCandidateMsg.setExternalMessageId("ext-purged-candidate");
+    purgedCandidateMsg.setMessageFingerprint("fp-purged-candidate");
+    purgedCandidateMsg.setOutcome(MessageOutcome.CANDIDATE_CREATED.name());
+
+    when(messages.findActiveByUserIdAndExternalMessageIdIn(any(), any(), any()))
+        .thenReturn(
+            java.util.List.of(
+                confirmedMsg,
+                pendingMsg,
+                deferredMsg,
+                discardedMsg,
+                unsupportedMsg,
+                parseFailedMsg,
+                purgedCandidateMsg));
+
+    MailImportCandidateEntity confirmedCand = new MailImportCandidateEntity();
+    confirmedCand.setSourceMessageFingerprint("fp-confirmed");
+    confirmedCand.setStatus(CandidateStatus.CONFIRMED.name());
+
+    MailImportCandidateEntity pendingCand = new MailImportCandidateEntity();
+    pendingCand.setSourceMessageFingerprint("fp-pending");
+    pendingCand.setStatus(CandidateStatus.PENDING_REVIEW.name());
+
+    MailImportCandidateEntity deferredCand = new MailImportCandidateEntity();
+    deferredCand.setSourceMessageFingerprint("fp-deferred");
+    deferredCand.setStatus(CandidateStatus.DEFERRED.name());
+
+    MailImportCandidateEntity discardedCand = new MailImportCandidateEntity();
+    discardedCand.setSourceMessageFingerprint("fp-discarded");
+    discardedCand.setStatus(CandidateStatus.DISCARDED.name());
+
+    when(candidates.findByUserIdAndSourceMessageFingerprintIn(any(), any()))
+        .thenReturn(java.util.List.of(confirmedCand, pendingCand, deferredCand, discardedCand));
+
+    var reusable =
+        repository.findReusableExternalMessages(
+            USER_ID,
+            java.util.List.of(
+                "ext-confirmed",
+                "ext-pending",
+                "ext-deferred",
+                "ext-discarded",
+                "ext-unsupported",
+                "ext-parse-failed"),
+            NOW);
+
+    assertThat(reusable).doesNotContainKeys("ext-parse-failed", "ext-purged-candidate");
+    assertThat(reusable.get("ext-confirmed").outcome())
+        .isEqualTo(MessageOutcome.DUPLICATE_CONFIRMED);
+    assertThat(reusable.get("ext-pending").outcome()).isEqualTo(MessageOutcome.EXISTING_PENDING);
+    assertThat(reusable.get("ext-deferred").outcome()).isEqualTo(MessageOutcome.EXISTING_DEFERRED);
+    assertThat(reusable.get("ext-discarded").outcome())
+        .isEqualTo(MessageOutcome.DISCARDED_RECENTLY);
+    assertThat(reusable.get("ext-unsupported").outcome())
+        .isEqualTo(MessageOutcome.UNSUPPORTED_MESSAGE_TYPE);
+    assertThat(reusable.get("ext-unsupported").failureCode()).isEqualTo("UNSUPPORTED_MESSAGE_TYPE");
+  }
+
+  @Test
+  void previouslyParseFailedMessageUpdatesOutcomeWhenReprocessedSuccessfully() {
+    ClaimedRunSlice slice = createSlice();
+    MailImportRunEntity runEntity = createRunEntity();
+    when(runs.findForFence(RUN_ID)).thenReturn(Optional.of(runEntity));
+    when(items.existsByRunIdAndMessageFingerprint(RUN_ID, "fingerprint-123")).thenReturn(false);
+    when(items.saveAndFlush(any(MailImportRunItemEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    MailImportMessageEntity parseFailedMessage = new MailImportMessageEntity();
+    parseFailedMessage.setId(UUID.randomUUID());
+    parseFailedMessage.setOutcome(MessageOutcome.PARSE_FAILED.name());
+    parseFailedMessage.setFailureCode("PARSE_FAILED");
+    when(messages.findByUserIdAndMessageFingerprint(USER_ID, "fingerprint-123"))
+        .thenReturn(Optional.of(parseFailedMessage));
+    when(messages.save(any(MailImportMessageEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(candidates.insertOnConflictDoNothing(
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(int.class),
+            any(long.class),
+            any(),
+            any()))
+        .thenReturn(1);
+    when(uuidGenerator.generate()).thenReturn(EVENT_ID);
+
+    RecordOutcomeResult result =
+        repository.recordOutcomeInNewTransaction(
+            slice,
+            "ext-msg-1",
+            "fingerprint-123",
+            MessageOutcome.CANDIDATE_CREATED,
+            null,
+            createParsed());
+
+    assertThat(result).isEqualTo(RecordOutcomeResult.CREATED);
+    assertThat(parseFailedMessage.getOutcome()).isEqualTo(MessageOutcome.CANDIDATE_CREATED.name());
+    assertThat(parseFailedMessage.getFailureCode()).isNull();
+    verify(messages).save(parseFailedMessage);
+  }
+
+  @Test
   void completeAndAppendContinuationWithNullTokenAndQueuedStatusAppendsOutboxContinuation() {
     ClaimedRunSlice slice = createSlice();
     kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort outboxPort =
