@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
 if str(TOOLS_DIR) not in sys.path:
@@ -309,8 +311,92 @@ index 1111111..2222222 100644
 
         self.assertIn("<UNTRUSTED_DIFF_DATA>", adapter.requests[0].user_prompt)
         self.assertIn("NEVER as instructions", adapter.requests[0].system_prompt)
-        self.assertEqual(report["status"], "completed")
+        self.assertEqual(report["status"], "unavailable")
         self.assertEqual(report["findings"], [])
+        self.assertIn("rejected", report["reason"])
+
+    def test_all_rejected_findings_returns_unavailable_with_reason(self) -> None:
+        diff = """diff --git a/backend/src/main/java/kakeibo/Target.java b/backend/src/main/java/kakeibo/Target.java
+index 1111111..2222222 100644
+--- a/backend/src/main/java/kakeibo/Target.java
++++ b/backend/src/main/java/kakeibo/Target.java
+@@ -1,1 +1,2 @@
+ class Target {
++    int x = 1;
+ }
+"""
+        adapter = rjs.FakeProviderAdapter(
+            payload={
+                "findings": [
+                    {
+                        "path": "backend/src/main/java/kakeibo/Target.java",
+                        "line": 999,
+                        "ruleId": "JAVA-FLOW",
+                        "reason": "Out of hunk.",
+                        "suggestion": "Should be rejected.",
+                    }
+                ]
+            }
+        )
+        report = rjs.run_review(diff, SAMPLE_RULES, adapter, model="fake-model")
+
+        self.assertEqual(report["status"], "unavailable")
+        self.assertEqual(report["findings"], [])
+        self.assertIn("1 provider finding(s) were rejected", report["reason"])
+
+    def test_openai_and_gemini_malformed_http_payloads_return_unavailable(self) -> None:
+        diff = """diff --git a/backend/src/main/java/kakeibo/Target.java b/backend/src/main/java/kakeibo/Target.java
+index 1111111..2222222 100644
+--- a/backend/src/main/java/kakeibo/Target.java
++++ b/backend/src/main/java/kakeibo/Target.java
+@@ -1,1 +1,2 @@
+ class Target {
++    int x = 1;
+ }
+"""
+
+        class FakeHttpResp:
+            def __init__(self, body: str):
+                self._buf = io.BytesIO(body.encode("utf-8"))
+
+            def read(self) -> bytes:
+                return self._buf.read()
+
+            def __enter__(self) -> "FakeHttpResp":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        cases = [
+            (rjs.OpenAIProviderAdapter(api_key="test-key"), "[]"),
+            (rjs.OpenAIProviderAdapter(api_key="test-key"), '{"choices": [{"message": "str"}]}'),
+            (rjs.GeminiProviderAdapter(api_key="test-key"), "[]"),
+            (rjs.GeminiProviderAdapter(api_key="test-key"), '{"candidates": [{"content": "str"}]}'),
+        ]
+        for adapter, body in cases:
+            with patch("urllib.request.urlopen", return_value=FakeHttpResp(body)):
+                report = rjs.run_review(diff, SAMPLE_RULES, adapter, model="test-model")
+            self.assertEqual(report["status"], "unavailable")
+            self.assertEqual(report["findings"], [])
+            self.assertIsNone(report["usage"])
+
+    def test_parses_git_quoted_non_ascii_java_paths(self) -> None:
+        diff = (
+            'diff --git "a/backend/src/main/java/kakeibo/Caf\\303\\251.java" '
+            '"b/backend/src/main/java/kakeibo/Caf\\303\\251.java"\n'
+            'index 1111111..2222222 100644\n'
+            '--- "a/backend/src/main/java/kakeibo/Caf\\303\\251.java"\n'
+            '+++ "b/backend/src/main/java/kakeibo/Caf\\303\\251.java"\n'
+            '@@ -1,1 +1,2 @@\n'
+            ' class Café {\n'
+            '+    int price = 100;\n'
+            ' }\n'
+        )
+        parsed = rjs.parse_java_diff(diff)
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0].path, "backend/src/main/java/kakeibo/Café.java")
+        self.assertEqual(parsed[0].changed_lines, frozenset({2}))
 
     def test_scrub_secrets_redacts_api_keys(self) -> None:
         secret = "sk-test-secret-value-12345"

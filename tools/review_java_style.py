@@ -90,6 +90,44 @@ def scrub_secrets(text: str, secrets: tuple[str, ...]) -> str:
     return cleaned
 
 
+def unquote_git_path(raw_path: str) -> str:
+    """Decode Git C-style quoted paths (octal UTF-8 escapes) when present."""
+    if len(raw_path) >= 2 and raw_path.startswith('"') and raw_path.endswith('"'):
+        inner = raw_path[1:-1]
+        raw_bytes = bytearray()
+        idx = 0
+        escape_map = {
+            "a": 7,
+            "b": 8,
+            "t": 9,
+            "n": 10,
+            "v": 11,
+            "f": 12,
+            "r": 13,
+            '"': ord('"'),
+            "\\": ord("\\"),
+        }
+        while idx < len(inner):
+            ch = inner[idx]
+            if ch == "\\" and idx + 1 < len(inner):
+                nxt = inner[idx + 1]
+                if (
+                    idx + 3 < len(inner)
+                    and all(c in "01234567" for c in inner[idx + 1 : idx + 4])
+                ):
+                    raw_bytes.append(int(inner[idx + 1 : idx + 4], 8))
+                    idx += 4
+                    continue
+                if nxt in escape_map:
+                    raw_bytes.append(escape_map[nxt])
+                    idx += 2
+                    continue
+            raw_bytes.extend(ch.encode("utf-8"))
+            idx += 1
+        return raw_bytes.decode("utf-8", errors="replace")
+    return raw_path
+
+
 def is_generated_java_path(path: str) -> bool:
     """Return True if path belongs to generated or build output directories."""
     normalized = "/" + path.lstrip("/")
@@ -128,7 +166,7 @@ def parse_java_diff(diff_text: str) -> list[JavaFileDiff]:
             elif cur.startswith("Binary files ") or cur == "GIT binary patch":
                 is_binary = True
             elif cur.startswith("--- "):
-                old_path = cur[4:].strip()
+                old_path = unquote_git_path(cur[4:].strip())
                 if old_path.startswith("a/"):
                     old_path = old_path[2:]
             elif cur.startswith("+++ "):
@@ -137,7 +175,8 @@ def parse_java_diff(diff_text: str) -> list[JavaFileDiff]:
                     is_deleted = True
                     new_path = None
                 else:
-                    new_path = raw_new[2:] if raw_new.startswith("b/") else raw_new
+                    unquoted = unquote_git_path(raw_new)
+                    new_path = unquoted[2:] if unquoted.startswith("b/") else unquoted
             elif cur.startswith("@@ "):
                 match = HUNK_HEADER_RE.match(cur)
                 if match:
@@ -242,8 +281,12 @@ def parse_and_validate_findings(
     raw_text: str,
     java_files: list[JavaFileDiff],
     max_findings: int,
-) -> list[dict[str, Any]]:
-    """Validate provider JSON schema, rule whitelist, hunk line bounds, and dedup."""
+) -> tuple[list[dict[str, Any]], int]:
+    """Validate provider JSON schema, rule whitelist, hunk line bounds, and dedup.
+
+    Returns ``(validated_findings, rejected_count)``. Raises ``ValueError`` if
+    the provider emitted findings but every single one was rejected.
+    """
     cleaned = raw_text.strip()
     if cleaned.startswith("```"):
         cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
@@ -260,6 +303,7 @@ def parse_and_validate_findings(
     changed_by_path = {jf.path: jf.changed_lines for jf in java_files}
     seen: set[tuple[str, int, str]] = set()
     validated: list[dict[str, Any]] = []
+    rejected_count = 0
 
     for item in payload["findings"]:
         if not isinstance(item, dict):
@@ -283,8 +327,10 @@ def parse_and_validate_findings(
             raise ValueError("Finding is missing required typed fields.")
 
         if rule_id not in ALLOWED_RULE_IDS:
+            rejected_count += 1
             continue
         if path not in changed_by_path or line not in changed_by_path[path]:
+            rejected_count += 1
             continue
 
         dedup_key = (path, line, rule_id)
@@ -304,7 +350,12 @@ def parse_and_validate_findings(
         if len(validated) >= max_findings:
             break
 
-    return validated
+    if payload["findings"] and not validated:
+        raise ValueError(
+            f"All {rejected_count} provider finding(s) were rejected as invalid or out-of-scope."
+        )
+
+    return validated, rejected_count
 
 
 class FakeProviderAdapter:
@@ -363,10 +414,15 @@ class OpenAIProviderAdapter:
                 scrub_secrets(f"OpenAI provider request failed: {exc}", (self._api_key,))
             ) from exc
 
-        choices = data.get("choices") or []
-        if not choices or not isinstance(choices[0], dict):
+        if not isinstance(data, dict):
+            raise ProviderError("OpenAI provider returned non-object JSON payload.")
+        choices = data.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
             raise ProviderError("OpenAI provider returned no choices.")
-        content = (choices[0].get("message") or {}).get("content")
+        message = choices[0].get("message")
+        if not isinstance(message, dict):
+            raise ProviderError("OpenAI provider returned malformed message.")
+        content = message.get("content")
         if not isinstance(content, str):
             raise ProviderError("OpenAI provider returned empty message content.")
 
@@ -427,11 +483,22 @@ class GeminiProviderAdapter:
                 scrub_secrets(f"Gemini provider request failed: {exc}", (self._api_key,))
             ) from exc
 
-        candidates = data.get("candidates") or []
-        if not candidates or not isinstance(candidates[0], dict):
+        if not isinstance(data, dict):
+            raise ProviderError("Gemini provider returned non-object JSON payload.")
+        candidates = data.get("candidates")
+        if not isinstance(candidates, list) or not candidates or not isinstance(candidates[0], dict):
             raise ProviderError("Gemini provider returned no candidates.")
-        parts = ((candidates[0].get("content") or {}).get("parts")) or []
-        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+        content_obj = candidates[0].get("content")
+        if not isinstance(content_obj, dict):
+            raise ProviderError("Gemini provider returned malformed candidate content.")
+        parts = content_obj.get("parts")
+        if not isinstance(parts, list):
+            raise ProviderError("Gemini provider returned malformed candidate parts.")
+        text = "".join(
+            p.get("text", "")
+            for p in parts
+            if isinstance(p, dict) and isinstance(p.get("text"), str)
+        )
         if not text:
             raise ProviderError("Gemini provider returned empty content.")
 
@@ -504,7 +571,7 @@ def run_review(
 
     try:
         response = adapter.review(request)
-        findings = parse_and_validate_findings(
+        findings, rejected_count = parse_and_validate_findings(
             response.raw_text, java_files, max_findings=max_findings
         )
     except (ProviderError, TimeoutError, ValueError) as exc:
@@ -517,9 +584,14 @@ def run_review(
             "findings": [],
         }
 
+    reason = (
+        f"{rejected_count} out-of-scope or invalid finding(s) were filtered out."
+        if rejected_count > 0
+        else None
+    )
     return {
         "status": "completed",
-        "reason": None,
+        "reason": reason,
         "model": model,
         "elapsedMs": elapsed_ms(),
         "usage": response.usage,
