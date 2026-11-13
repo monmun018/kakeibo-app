@@ -26,38 +26,38 @@ import org.junit.jupiter.api.Test;
 
 class GeneratedEntityUuidV7Test {
 
-  @Test
-  void configuresHibernateGeneratedIdsAsUuidV7() {
-    List.of(
-            AccountEntity.class,
-            AuthSecurityEventEntity.class,
-            BankImportRuleEntity.class,
-            BudgetEntity.class,
-            CategoryEntity.class,
-            MonthlyCategorySnapshotEntity.class,
-            MonthlyCurrencySnapshotEntity.class,
-            PasswordResetTokenEntity.class,
-            ReceiptConfirmRequestEntity.class,
-            ReceiptDraftCorrectionEntity.class,
-            ReceiptProcessingJobEntity.class,
-            ReceiptSessionEntity.class,
-            RefreshTokenEntity.class,
-            TransactionCommandEntity.class,
-            TransactionImportSessionEntity.class,
-            TransactionSourceMetadataEntity.class,
-            UserEntity.class)
-        .forEach(this::assertUuidV7Id);
-  }
-
-  private void assertUuidV7Id(Class<?> entityType) {
-    try {
-      Field id = entityType.getDeclaredField("id");
-      UuidGenerator generator = id.getAnnotation(UuidGenerator.class);
-      assertThat(generator).as("%s id generator", entityType.getSimpleName()).isNotNull();
-      assertThat(generator.style()).isEqualTo(UuidGenerator.Style.VERSION_7);
-    } catch (NoSuchFieldException exception) {
-      throw new AssertionError(
-          "Entity must declare an id field: " + entityType.getName(), exception);
+    @Test
+    void configuresHibernateGeneratedIdsAsUuidV7() {
+        List.of(
+                        AccountEntity.class,
+                        AuthSecurityEventEntity.class,
+                        BankImportRuleEntity.class,
+                        BudgetEntity.class,
+                        CategoryEntity.class,
+                        MonthlyCategorySnapshotEntity.class,
+                        MonthlyCurrencySnapshotEntity.class,
+                        PasswordResetTokenEntity.class,
+                        ReceiptConfirmRequestEntity.class,
+                        ReceiptDraftCorrectionEntity.class,
+                        ReceiptProcessingJobEntity.class,
+                        ReceiptSessionEntity.class,
+                        RefreshTokenEntity.class,
+                        TransactionCommandEntity.class,
+                        TransactionImportSessionEntity.class,
+                        TransactionSourceMetadataEntity.class,
+                        UserEntity.class)
+                .forEach(this::assertUuidV7Id);
     }
-  }
+
+    private void assertUuidV7Id(Class<?> entityType) {
+        try {
+            Field id = entityType.getDeclaredField("id");
+            UuidGenerator generator = id.getAnnotation(UuidGenerator.class);
+            assertThat(generator).as("%s id generator", entityType.getSimpleName()).isNotNull();
+            assertThat(generator.style()).isEqualTo(UuidGenerator.Style.VERSION_7);
+        } catch (NoSuchFieldException exception) {
+            throw new AssertionError(
+                    "Entity must declare an id field: " + entityType.getName(), exception);
+        }
+    }
 }

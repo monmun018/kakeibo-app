@@ -189,6 +189,89 @@ index 1111111..2222222 100644
         self.assertIn("max_input_chars", report["reason"])
         self.assertEqual(len(adapter.requests), 0)
 
+    def test_splits_multiple_files_into_batches_when_total_exceeds_max_input_chars(self) -> None:
+        diff = """diff --git a/backend/src/main/java/kakeibo/First.java b/backend/src/main/java/kakeibo/First.java
+index 1111111..2222222 100644
+--- a/backend/src/main/java/kakeibo/First.java
++++ b/backend/src/main/java/kakeibo/First.java
+@@ -1,1 +1,2 @@
+ class First {
++    String alpha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+ }
+diff --git a/backend/src/main/java/kakeibo/Second.java b/backend/src/main/java/kakeibo/Second.java
+index 1111111..2222222 100644
+--- a/backend/src/main/java/kakeibo/Second.java
++++ b/backend/src/main/java/kakeibo/Second.java
+@@ -1,1 +1,2 @@
+ class Second {
++    String beta = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+ }
+"""
+        single_size = rjs._prompt_size(
+            rjs.extract_rubric(SAMPLE_RULES),
+            [rjs.parse_java_diff(diff)[0]],
+        )
+        total_size = rjs._prompt_size(
+            rjs.extract_rubric(SAMPLE_RULES),
+            rjs.parse_java_diff(diff),
+        )
+        self.assertLess(single_size, total_size)
+
+        adapter = rjs.FakeProviderAdapter(payload={"findings": []})
+        report = rjs.run_review(
+            diff,
+            SAMPLE_RULES,
+            adapter,
+            model="fake-model",
+            max_input_chars=single_size + 5,
+        )
+
+        self.assertEqual(report["status"], "completed")
+        self.assertEqual(report["batches"], 2)
+        self.assertEqual(len(adapter.requests), 2)
+        for req in adapter.requests:
+            self.assertLessEqual(
+                len(req.system_prompt) + len(req.user_prompt),
+                single_size + 5,
+            )
+
+    def test_splits_single_file_by_hunk_when_file_exceeds_max_input_chars(self) -> None:
+        diff = """diff --git a/backend/src/main/java/kakeibo/MultiHunk.java b/backend/src/main/java/kakeibo/MultiHunk.java
+index 1111111..2222222 100644
+--- a/backend/src/main/java/kakeibo/MultiHunk.java
++++ b/backend/src/main/java/kakeibo/MultiHunk.java
+@@ -1,1 +1,2 @@
+ class MultiHunk {
++    String first = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+@@ -20,1 +21,2 @@
+     void second() {
++        String second = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+     }
+"""
+        parsed = rjs.parse_java_diff(diff)[0]
+        first_hunk_file = rjs.JavaFileDiff(
+            path=parsed.path,
+            hunks=(parsed.hunks[0],),
+            changed_lines=parsed.hunks[0].changed_head_lines,
+        )
+        single_hunk_size = rjs._prompt_size(
+            rjs.extract_rubric(SAMPLE_RULES),
+            [first_hunk_file],
+        )
+
+        adapter = rjs.FakeProviderAdapter(payload={"findings": []})
+        report = rjs.run_review(
+            diff,
+            SAMPLE_RULES,
+            adapter,
+            model="fake-model",
+            max_input_chars=single_hunk_size + 5,
+        )
+
+        self.assertEqual(report["status"], "completed")
+        self.assertEqual(report["batches"], 2)
+        self.assertEqual(len(adapter.requests), 2)
+
     def test_filters_out_of_scope_lines_unknown_rules_duplicates_and_caps_findings(self) -> None:
         diff = """diff --git a/backend/src/main/java/kakeibo/Target.java b/backend/src/main/java/kakeibo/Target.java
 index 1111111..2222222 100644
@@ -470,6 +553,35 @@ index 1111111..2222222 100644
             self.assertEqual(report["model"], "fake-local")
             self.assertEqual(report["findings"], [])
             self.assertNotIn("super-secret-token-999", json.dumps(report))
+
+    def test_run_files_review_passes_paths_and_working_dir_one_batch_per_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / "backend/src/main/java/kakeibo/One.java"
+            second = root / "backend/src/main/java/kakeibo/Two.java"
+            first.parent.mkdir(parents=True)
+            first.write_text("public class One {\n    void a() {}\n}\n", encoding="utf-8")
+            second.write_text("public class Two {\n    void b() {}\n}\n", encoding="utf-8")
+
+            adapter = rjs.FakeProviderAdapter(payload={"findings": []})
+            report = rjs.run_files_review(
+                [
+                    "backend/src/main/java/kakeibo/One.java",
+                    "backend/src/main/java/kakeibo/Two.java",
+                ],
+                SAMPLE_RULES,
+                adapter,
+                repo_root=root,
+                model="fake-model",
+                batch_size=1,
+            )
+
+            self.assertEqual(report["status"], "completed")
+            self.assertEqual(report["batches"], 2)
+            self.assertEqual(len(adapter.requests), 2)
+            self.assertEqual(adapter.requests[0].working_dir, str(root.resolve()))
+            self.assertIn("backend/src/main/java/kakeibo/One.java", adapter.requests[0].user_prompt)
+            self.assertIn("backend/src/main/java/kakeibo/Two.java", adapter.requests[1].user_prompt)
 
 
 if __name__ == "__main__":
