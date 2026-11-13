@@ -153,8 +153,8 @@ Khi góp ý về độ dễ đọc Java, reviewer và runner trỏ về một tr
 
 Runner đọc một unified diff và tài liệu chuẩn này để xuất báo cáo JSON mang tính **advisory** (không sửa repo, không chạy tool và không làm fail static checks khi model lỗi hoặc hết ngân sách).
 
-### 7.1. Chạy thử với Fake Provider
-Từ thư mục gốc repo:
+### 7.1. Chạy trước khi push (Codex `device-auth`) và Fake Provider
+Từ thư mục gốc repo (máy đã `codex login --device-auth`):
 
 ```bash
 git diff origin/master...HEAD -- backend/ > /tmp/java-review.diff
@@ -162,16 +162,16 @@ python3 tools/review_java_style.py \
   --diff /tmp/java-review.diff \
   --rules docs/40_standards/backend/java-coding-style.md \
   --output /tmp/java-review-report.json \
-  --provider fake \
-  --model fake-local
+  --provider codex \
+  --model gpt-5.6-luna
 ```
 
-Có thể truyền `--fake-response path/to/payload.json` để kiểm tra runner với payload mẫu cố định.
+Để kiểm thử cục bộ không gọi model, dùng `--provider fake --model fake-local` (có thể kèm `--fake-response path/to/payload.json`).
 
-### 7.2. Cấu hình Model Thật
-- Chọn `--provider openai` hoặc `--provider gemini` (hoặc biến môi trường `JAVA_REVIEW_PROVIDER`) và `--model` (`JAVA_REVIEW_MODEL`).
-- Truyền API key qua biến môi trường `JAVA_REVIEW_API_KEY` (hoặc `OPENAI_API_KEY` / `GEMINI_API_KEY`); không đặt secret vào file config, log hay báo cáo.
-- Các ngưỡng giới hạn mặc định có thể cấu hình qua flag hoặc env: `--timeout-seconds` (`JAVA_REVIEW_TIMEOUT_SECONDS=30`), `--max-input-chars` (`JAVA_REVIEW_MAX_INPUT_CHARS=40000`), `--max-output-tokens` (`JAVA_REVIEW_MAX_OUTPUT_TOKENS=1200`), `--max-findings` (`JAVA_REVIEW_MAX_FINDINGS=10`).
+### 7.2. Cấu hình và Quy trình PR
+- Runner mặc định `--provider codex` (`codex exec -s read-only --ephemeral`) và `--model gpt-5.6-luna` (có thể đổi qua `JAVA_REVIEW_PROVIDER` / `JAVA_REVIEW_MODEL`).
+- Các ngưỡng giới hạn mặc định: `--timeout-seconds` (`JAVA_REVIEW_TIMEOUT_SECONDS=30`), `--max-input-chars` (`JAVA_REVIEW_MAX_INPUT_CHARS=40000`), `--max-output-tokens` (`JAVA_REVIEW_MAX_OUTPUT_TOKENS=1200`), `--max-findings` (`JAVA_REVIEW_MAX_FINDINGS=10`).
+- Trên GitHub Actions, workflow `.github/workflows/backend-java-style-review.yml` chạy ở chế độ advisory độc lập với static checks (`#205`) và tự `skipped` nếu runner không có `codex`; mọi PR có thay đổi Java ghi kết quả review vào mục **Java clean-code review** trong `.github/pull_request_template.md`.
 
 ### 7.3. Cách Đọc Báo Cáo JSON
 - `status`:
