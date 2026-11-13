@@ -17,20 +17,20 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 @EnableAsync
 public class AppConfig {
 
-  /** Supplies the UTC time source used by constructor-injected application services. */
-  @Bean
-  public Clock clock() {
-    return Clock.systemUTC();
-  }
+    /** Supplies the UTC time source used by constructor-injected application services. */
+    @Bean
+    public Clock clock() {
+        return Clock.systemUTC();
+    }
 
-  @Bean(name = "receiptOcrExecutor")
-  public Executor receiptOcrExecutor() {
-    ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-    executor.setThreadNamePrefix("receipt-ocr-");
-    executor.setCorePoolSize(2);
-    executor.setMaxPoolSize(4);
-    executor.setQueueCapacity(100);
-    executor.initialize();
-    return executor;
-  }
+    @Bean(name = "receiptOcrExecutor")
+    public Executor receiptOcrExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setThreadNamePrefix("receipt-ocr-");
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(100);
+        executor.initialize();
+        return executor;
+    }
 }

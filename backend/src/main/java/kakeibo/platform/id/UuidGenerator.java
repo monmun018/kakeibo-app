@@ -11,13 +11,13 @@ import org.springframework.stereotype.Component;
 @Component
 public final class UuidGenerator {
 
-  /** Generates a time-ordered RFC 9562 UUIDv7 value. */
-  public static UUID nextUuid() {
-    return UuidVersion7Strategy.INSTANCE.generateUuid(null);
-  }
+    /** Generates a time-ordered RFC 9562 UUIDv7 value. */
+    public static UUID nextUuid() {
+        return UuidVersion7Strategy.INSTANCE.generateUuid(null);
+    }
 
-  /** Returns a time-ordered UUIDv7 suitable for an application-owned identity. */
-  public UUID generate() {
-    return nextUuid();
-  }
+    /** Returns a time-ordered UUIDv7 suitable for an application-owned identity. */
+    public UUID generate() {
+        return nextUuid();
+    }
 }

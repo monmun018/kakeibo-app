@@ -10,22 +10,22 @@ import org.springframework.data.repository.query.Param;
 
 public interface OutboxEventRepository extends JpaRepository<OutboxEventEntity, UUID> {
 
-  @Query(
-      value =
-          """
+    @Query(
+            value =
+                    """
             select * from outbox_events
             where (status = 'PENDING' or status = 'FAILED')
               and retry_count < :maxRetries
             order by created_at asc
             limit :limit
             """,
-      nativeQuery = true)
-  List<OutboxEventEntity> findPublishable(
-      @Param("maxRetries") int maxRetries, @Param("limit") int limit);
+            nativeQuery = true)
+    List<OutboxEventEntity> findPublishable(
+            @Param("maxRetries") int maxRetries, @Param("limit") int limit);
 
-  @Query(
-      value =
-          """
+    @Query(
+            value =
+                    """
             select * from outbox_events
             where (status = 'PENDING' or status = 'FAILED')
               and retry_count < :maxRetries
@@ -33,49 +33,49 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEventEntity, 
             order by created_at asc
             limit :limit
             """,
-      nativeQuery = true)
-  List<OutboxEventEntity> findPublishableByRoutingKeyPrefix(
-      @Param("prefix") String prefix,
-      @Param("maxRetries") int maxRetries,
-      @Param("limit") int limit);
+            nativeQuery = true)
+    List<OutboxEventEntity> findPublishableByRoutingKeyPrefix(
+            @Param("prefix") String prefix,
+            @Param("maxRetries") int maxRetries,
+            @Param("limit") int limit);
 
-  @Query(
-      """
+    @Query(
+            """
             select count(e) from OutboxEventEntity e
             where (e.status = 'PENDING' or e.status = 'FAILED')
               and e.retryCount < :maxRetries
             """)
-  long countPublishable(@Param("maxRetries") int maxRetries);
+    long countPublishable(@Param("maxRetries") int maxRetries);
 
-  @Query(
-      """
+    @Query(
+            """
             select count(e) from OutboxEventEntity e
             where (e.status = 'PENDING' or e.status = 'FAILED')
               and e.retryCount < :maxRetries
               and e.routingKey like concat(:prefix, '%')
             """)
-  long countPublishableByRoutingKeyPrefix(
-      @Param("prefix") String prefix, @Param("maxRetries") int maxRetries);
+    long countPublishableByRoutingKeyPrefix(
+            @Param("prefix") String prefix, @Param("maxRetries") int maxRetries);
 
-  @Query(
-      value =
-          """
+    @Query(
+            value =
+                    """
             select min(created_at) from outbox_events
             where (status = 'PENDING' or status = 'FAILED')
               and retry_count < :maxRetries
             """,
-      nativeQuery = true)
-  Optional<OffsetDateTime> findOldestPublishableCreatedAt(@Param("maxRetries") int maxRetries);
+            nativeQuery = true)
+    Optional<OffsetDateTime> findOldestPublishableCreatedAt(@Param("maxRetries") int maxRetries);
 
-  @Query(
-      value =
-          """
+    @Query(
+            value =
+                    """
             select min(created_at) from outbox_events
             where (status = 'PENDING' or status = 'FAILED')
               and retry_count < :maxRetries
               and routing_key like concat(:prefix, '%')
             """,
-      nativeQuery = true)
-  Optional<OffsetDateTime> findOldestPublishableCreatedAtByRoutingKeyPrefix(
-      @Param("prefix") String prefix, @Param("maxRetries") int maxRetries);
+            nativeQuery = true)
+    Optional<OffsetDateTime> findOldestPublishableCreatedAtByRoutingKeyPrefix(
+            @Param("prefix") String prefix, @Param("maxRetries") int maxRetries);
 }

@@ -26,51 +26,51 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @SpringBootTest(
-    classes = PrometheusActuatorIntegrationTest.TestApplication.class,
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+        classes = PrometheusActuatorIntegrationTest.TestApplication.class,
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMetrics
 @AutoConfigureTestRestTemplate
 class PrometheusActuatorIntegrationTest {
 
-  @Autowired private TestRestTemplate restTemplate;
+    @Autowired private TestRestTemplate restTemplate;
 
-  @Test
-  void exposesPrometheusHistogramWithoutOpeningProtectedRoutes() {
-    ResponseEntity<String> probe = restTemplate.getForEntity("/health/probe", String.class);
-    assertThat(probe.getStatusCode()).isEqualTo(HttpStatus.OK);
+    @Test
+    void exposesPrometheusHistogramWithoutOpeningProtectedRoutes() {
+        ResponseEntity<String> probe = restTemplate.getForEntity("/health/probe", String.class);
+        assertThat(probe.getStatusCode()).isEqualTo(HttpStatus.OK);
 
-    ResponseEntity<String> protectedResponse =
-        restTemplate.getForEntity("/protected", String.class);
-    assertThat(protectedResponse.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        ResponseEntity<String> protectedResponse =
+                restTemplate.getForEntity("/protected", String.class);
+        assertThat(protectedResponse.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 
-    ResponseEntity<String> metrics =
-        restTemplate.getForEntity("/actuator/prometheus", String.class);
-    assertThat(metrics.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(metrics.getBody()).contains("http_server_requests_seconds_bucket");
-  }
-
-  @SpringBootConfiguration
-  @EnableAutoConfiguration(
-      exclude = {
-        DataSourceAutoConfiguration.class,
-        HibernateJpaAutoConfiguration.class,
-        FlywayAutoConfiguration.class,
-        RabbitAutoConfiguration.class
-      })
-  @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
-  static class TestApplication {
-
-    @Bean
-    JwtService jwtService() {
-      return Mockito.mock(JwtService.class);
+        ResponseEntity<String> metrics =
+                restTemplate.getForEntity("/actuator/prometheus", String.class);
+        assertThat(metrics.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(metrics.getBody()).contains("http_server_requests_seconds_bucket");
     }
 
-    @RestController
-    static class ProbeController {
-      @GetMapping("/health/probe")
-      String healthProbe() {
-        return "ok";
-      }
+    @SpringBootConfiguration
+    @EnableAutoConfiguration(
+            exclude = {
+                DataSourceAutoConfiguration.class,
+                HibernateJpaAutoConfiguration.class,
+                FlywayAutoConfiguration.class,
+                RabbitAutoConfiguration.class
+            })
+    @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
+    static class TestApplication {
+
+        @Bean
+        JwtService jwtService() {
+            return Mockito.mock(JwtService.class);
+        }
+
+        @RestController
+        static class ProbeController {
+            @GetMapping("/health/probe")
+            String healthProbe() {
+                return "ok";
+            }
+        }
     }
-  }
 }

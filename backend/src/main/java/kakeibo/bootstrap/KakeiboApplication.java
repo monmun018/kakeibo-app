@@ -6,7 +6,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication(scanBasePackages = "kakeibo")
 public class KakeiboApplication {
 
-  public static void main(String[] args) {
-    SpringApplication.run(KakeiboApplication.class, args);
-  }
+    public static void main(String[] args) {
+        SpringApplication.run(KakeiboApplication.class, args);
+    }
 }

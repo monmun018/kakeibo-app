@@ -16,31 +16,31 @@ import com.tngtech.archunit.lang.ArchRule;
 @AnalyzeClasses(packages = "kakeibo", importOptions = ImportOption.DoNotIncludeTests.class)
 class NamingConventionTest {
 
-  @ArchTest
-  static final ArchRule no_production_classes_with_canonical_in_name =
-      noClasses().should().haveSimpleNameContaining("Canonical");
+    @ArchTest
+    static final ArchRule no_production_classes_with_canonical_in_name =
+            noClasses().should().haveSimpleNameContaining("Canonical");
 
-  @ArchTest
-  static final ArchRule no_production_classes_ending_with_application_service =
-      noClasses().should().haveSimpleNameEndingWith("ApplicationService");
+    @ArchTest
+    static final ArchRule no_production_classes_ending_with_application_service =
+            noClasses().should().haveSimpleNameEndingWith("ApplicationService");
 
-  @ArchTest
-  static final ArchRule no_production_classes_ending_with_utils =
-      noClasses().should().haveSimpleNameEndingWith("Utils");
+    @ArchTest
+    static final ArchRule no_production_classes_ending_with_utils =
+            noClasses().should().haveSimpleNameEndingWith("Utils");
 
-  @ArchTest
-  static final ArchRule no_production_classes_ending_with_helper =
-      noClasses().should().haveSimpleNameEndingWith("Helper");
+    @ArchTest
+    static final ArchRule no_production_classes_ending_with_helper =
+            noClasses().should().haveSimpleNameEndingWith("Helper");
 
-  @ArchTest
-  static final ArchRule no_production_classes_ending_with_common =
-      noClasses().should().haveSimpleNameEndingWith("Common");
+    @ArchTest
+    static final ArchRule no_production_classes_ending_with_common =
+            noClasses().should().haveSimpleNameEndingWith("Common");
 
-  @ArchTest
-  static final ArchRule no_refresh_token_store_port =
-      noClasses().should().haveSimpleName("RefreshTokenStorePort");
+    @ArchTest
+    static final ArchRule no_refresh_token_store_port =
+            noClasses().should().haveSimpleName("RefreshTokenStorePort");
 
-  @ArchTest
-  static final ArchRule no_password_reset_token_store_port =
-      noClasses().should().haveSimpleName("PasswordResetTokenStorePort");
+    @ArchTest
+    static final ArchRule no_password_reset_token_store_port =
+            noClasses().should().haveSimpleName("PasswordResetTokenStorePort");
 }

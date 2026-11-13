@@ -40,101 +40,101 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
  * responses while strictly requiring authentication on initial requests.
  */
 @SpringBootTest(
-    classes = SecurityAsyncDispatchMockMvcTest.TestApplication.class,
-    webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+        classes = SecurityAsyncDispatchMockMvcTest.TestApplication.class,
+        webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @AutoConfigureMockMvc
 class SecurityAsyncDispatchMockMvcTest {
 
-  private static final UUID USER_ID = UUID.fromString("00000000-0000-7000-8000-000000000001");
-  private static final String USER_EMAIL = "user@example.test";
+    private static final UUID USER_ID = UUID.fromString("00000000-0000-7000-8000-000000000001");
+    private static final String USER_EMAIL = "user@example.test";
 
-  @Autowired private MockMvc mockMvc;
-  @Autowired private JwtService jwtService;
+    @Autowired private MockMvc mockMvc;
+    @Autowired private JwtService jwtService;
 
-  @Test
-  @DisplayName("Authenticated request to streaming endpoint succeeds across async dispatch")
-  void authenticatedStreamingRequestSucceedsAcrossAsyncDispatch() throws Exception {
-    String token = jwtService.generateAccessToken(USER_ID, USER_EMAIL);
+    @Test
+    @DisplayName("Authenticated request to streaming endpoint succeeds across async dispatch")
+    void authenticatedStreamingRequestSucceedsAcrossAsyncDispatch() throws Exception {
+        String token = jwtService.generateAccessToken(USER_ID, USER_EMAIL);
 
-    MvcResult mvcResult =
+        MvcResult mvcResult =
+                mockMvc
+                        .perform(
+                                get("/test/stream")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .accept(MediaType.TEXT_PLAIN))
+                        .andExpect(request().asyncStarted())
+                        .andReturn();
+
         mockMvc
-            .perform(
-                get("/test/stream")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                    .accept(MediaType.TEXT_PLAIN))
-            .andExpect(request().asyncStarted())
-            .andReturn();
-
-    mockMvc
-        .perform(asyncDispatch(mvcResult))
-        .andExpect(status().isOk())
-        .andExpect(content().string("streaming-chunk-data"));
-  }
-
-  @Test
-  @DisplayName(
-      "Unauthenticated request to streaming endpoint is rejected with 401 on initial request")
-  void unauthenticatedStreamingRequestIsRejectedImmediately() throws Exception {
-    mockMvc.perform(get("/test/stream")).andExpect(status().isUnauthorized());
-  }
-
-  @Test
-  @DisplayName("Streaming request with invalid JWT is rejected with 401 on initial request")
-  void invalidTokenStreamingRequestIsRejectedImmediately() throws Exception {
-    mockMvc
-        .perform(get("/test/stream").header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token"))
-        .andExpect(status().isUnauthorized());
-  }
-
-  @SpringBootConfiguration
-  @EnableAutoConfiguration(
-      exclude = {
-        DataSourceAutoConfiguration.class,
-        HibernateJpaAutoConfiguration.class,
-        FlywayAutoConfiguration.class,
-        RabbitAutoConfiguration.class
-      })
-  @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
-  static class TestApplication {
-
-    @Bean
-    JwtService jwtService() {
-      final int accessTokenExpSeconds = 3600; // 1 hour token expiration
-      final int refreshTokenExpSeconds = 604800; // 7 days token expiration
-      return new JwtService(
-          "security-async-test-secret-at-least-32-chars",
-          accessTokenExpSeconds,
-          refreshTokenExpSeconds);
+                .perform(asyncDispatch(mvcResult))
+                .andExpect(status().isOk())
+                .andExpect(content().string("streaming-chunk-data"));
     }
 
-    @Bean
-    TestStreamingController testStreamingController() {
-      return new TestStreamingController();
+    @Test
+    @DisplayName(
+            "Unauthenticated request to streaming endpoint is rejected with 401 on initial request")
+    void unauthenticatedStreamingRequestIsRejectedImmediately() throws Exception {
+        mockMvc.perform(get("/test/stream")).andExpect(status().isUnauthorized());
     }
-  }
 
-  /**
-   * Test controller providing a secured streaming response endpoint to exercise Spring Security
-   * async dispatch.
-   */
-  @RestController
-  static class TestStreamingController {
+    @Test
+    @DisplayName("Streaming request with invalid JWT is rejected with 401 on initial request")
+    void invalidTokenStreamingRequestIsRejectedImmediately() throws Exception {
+        mockMvc
+                .perform(get("/test/stream").header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @SpringBootConfiguration
+    @EnableAutoConfiguration(
+            exclude = {
+                DataSourceAutoConfiguration.class,
+                HibernateJpaAutoConfiguration.class,
+                FlywayAutoConfiguration.class,
+                RabbitAutoConfiguration.class
+            })
+    @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
+    static class TestApplication {
+
+        @Bean
+        JwtService jwtService() {
+            final int accessTokenExpSeconds = 3600; // 1 hour token expiration
+            final int refreshTokenExpSeconds = 604800; // 7 days token expiration
+            return new JwtService(
+                    "security-async-test-secret-at-least-32-chars",
+                    accessTokenExpSeconds,
+                    refreshTokenExpSeconds);
+        }
+
+        @Bean
+        TestStreamingController testStreamingController() {
+            return new TestStreamingController();
+        }
+    }
 
     /**
-     * Streams test chunk data for authenticated users, validating the resolved security principal.
+     * Test controller providing a secured streaming response endpoint to exercise Spring Security
+     * async dispatch.
      */
-    @GetMapping("/test/stream")
-    public ResponseEntity<StreamingResponseBody> stream(
-        @AuthenticationPrincipal UserPrincipal principal) {
-      assertThat(principal).isNotNull();
-      assertThat(principal.id()).isEqualTo(USER_ID);
+    @RestController
+    static class TestStreamingController {
 
-      StreamingResponseBody body =
-          outputStream -> {
-            outputStream.write("streaming-chunk-data".getBytes(StandardCharsets.UTF_8));
-          };
+        /**
+         * Streams test chunk data for authenticated users, validating the resolved security principal.
+         */
+        @GetMapping("/test/stream")
+        public ResponseEntity<StreamingResponseBody> stream(
+                @AuthenticationPrincipal UserPrincipal principal) {
+            assertThat(principal).isNotNull();
+            assertThat(principal.id()).isEqualTo(USER_ID);
 
-      return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).body(body);
+            StreamingResponseBody body =
+                    outputStream -> {
+                        outputStream.write("streaming-chunk-data".getBytes(StandardCharsets.UTF_8));
+                    };
+
+            return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).body(body);
+        }
     }
-  }
 }

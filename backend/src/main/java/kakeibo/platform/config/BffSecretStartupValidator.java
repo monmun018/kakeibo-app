@@ -9,37 +9,37 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class BffSecretStartupValidator {
-  private static final String INSECURE_DEFAULT_SECRET = "change-me-dev-bff-secret";
-  private final Environment environment;
-  private final String bffSharedSecret;
-  private final MailImportProperties mailImportProperties;
+    private static final String INSECURE_DEFAULT_SECRET = "change-me-dev-bff-secret";
+    private final Environment environment;
+    private final String bffSharedSecret;
+    private final MailImportProperties mailImportProperties;
 
-  @Autowired
-  public BffSecretStartupValidator(
-      Environment environment,
-      @Value("${app.security.bff.shared-secret}") String bffSharedSecret,
-      MailImportProperties mailImportProperties) {
-    this.environment = environment;
-    this.bffSharedSecret = bffSharedSecret;
-    this.mailImportProperties = mailImportProperties;
-  }
-
-  BffSecretStartupValidator(Environment environment, String bffSharedSecret) {
-    this(environment, bffSharedSecret, new MailImportProperties());
-  }
-
-  @PostConstruct
-  void validate() {
-    mailImportProperties.validateEnabledConfiguration();
-    if (!environment.acceptsProfiles(Profiles.of("prod"))) {
-      return;
+    @Autowired
+    public BffSecretStartupValidator(
+            Environment environment,
+            @Value("${app.security.bff.shared-secret}") String bffSharedSecret,
+            MailImportProperties mailImportProperties) {
+        this.environment = environment;
+        this.bffSharedSecret = bffSharedSecret;
+        this.mailImportProperties = mailImportProperties;
     }
-    if (bffSharedSecret == null
-        || bffSharedSecret.isBlank()
-        || INSECURE_DEFAULT_SECRET.equals(bffSharedSecret)) {
-      throw new IllegalStateException(
-          "BFF shared secret is not configured securely for prod profile. "
-              + "Set BFF_SHARED_SECRET to a strong value.");
+
+    BffSecretStartupValidator(Environment environment, String bffSharedSecret) {
+        this(environment, bffSharedSecret, new MailImportProperties());
     }
-  }
+
+    @PostConstruct
+    void validate() {
+        mailImportProperties.validateEnabledConfiguration();
+        if (!environment.acceptsProfiles(Profiles.of("prod"))) {
+            return;
+        }
+        if (bffSharedSecret == null
+                || bffSharedSecret.isBlank()
+                || INSECURE_DEFAULT_SECRET.equals(bffSharedSecret)) {
+            throw new IllegalStateException(
+                    "BFF shared secret is not configured securely for prod profile. "
+                            + "Set BFF_SHARED_SECRET to a strong value.");
+        }
+    }
 }
