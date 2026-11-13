@@ -16,6 +16,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/** Servlet filter authenticating bearer JWT access tokens and populating Spring Security and MDC context. */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 

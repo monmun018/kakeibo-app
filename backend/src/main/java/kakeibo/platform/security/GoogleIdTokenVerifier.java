@@ -14,6 +14,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.stereotype.Component;
 
+/** Verifies Google OIDC ID tokens against Google's JWK set, audience, issuer, and verified email claims. */
 @Component
 public class GoogleIdTokenVerifier {
 

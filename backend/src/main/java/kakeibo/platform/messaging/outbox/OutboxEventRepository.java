@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Persistence contract for querying and updating transactional outbox event rows. */
 public interface OutboxEventRepository extends JpaRepository<OutboxEventEntity, UUID> {
 
     @Query(

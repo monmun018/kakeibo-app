@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+/** Configuration properties controlling HTTP completion logging and slow-request thresholds. */
 @Component
 @ConfigurationProperties(prefix = "app.observability.http")
 public class HttpObservabilityProperties {

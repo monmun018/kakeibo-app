@@ -3,6 +3,7 @@ package kakeibo.sharedkernel.domain;
 import java.util.Arrays;
 import java.util.Locale;
 
+/** Canonical direction of a ledger category ({@code INCOME} or {@code EXPENSE}). */
 public enum CategoryType {
     INCOME("income"),
     EXPENSE("expense");

@@ -6,6 +6,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
+/** Fail-fast startup validator ensuring production JWT signing secrets are configured and non-default. */
 @Component
 public class JwtSecretStartupValidator {
 

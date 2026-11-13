@@ -7,6 +7,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
+/** Fail-fast startup validator ensuring production BFF and mail-import secrets are not defaults. */
 @Component
 public class BffSecretStartupValidator {
     private static final String INSECURE_DEFAULT_SECRET = "change-me-dev-bff-secret";

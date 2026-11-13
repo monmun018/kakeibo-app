@@ -2,6 +2,7 @@ package kakeibo.sharedkernel.domain;
 
 import java.util.Locale;
 
+/** Supported ISO-4217 currency codes for ledger accounts, budgets, and transactions. */
 public enum Currency {
     JPY,
     USD,

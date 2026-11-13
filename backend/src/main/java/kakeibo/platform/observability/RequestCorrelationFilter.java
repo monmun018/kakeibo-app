@@ -16,6 +16,10 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/**
+ * Assigns per-request correlation identifiers to MDC and response headers and logs slow or failed
+ * HTTP requests with optional runtime resource snapshots.
+ */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RequestCorrelationFilter extends OncePerRequestFilter {

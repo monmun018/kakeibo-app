@@ -22,6 +22,7 @@ import org.aspectj.lang.annotation.Aspect;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
+/** Aspect recording Micrometer counters and timers for methods annotated with {@link MutationAction}. */
 @Aspect
 @Component
 public class MutationMetricsAspect {
