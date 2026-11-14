@@ -14,4 +14,17 @@ public interface ReceiptCommandRepository {
 
     /** Persists a command idempotency record and returns the saved state. */
     ReceiptCommand save(ReceiptCommand command);
+
+    /**
+     * Atomically inserts a {@code STARTED} idempotency record, returning {@code false} if a record
+     * already exists for the {@code (ownerId, idempotencyKey)} pair.
+     */
+    boolean tryInsertStarted(
+            UUID ownerId, String idempotencyKey, String commandType, String requestHash);
+
+    /**
+     * Marks an existing idempotency record as {@code SUCCEEDED} and persists its serialized JSON
+     * response snapshot.
+     */
+    void markSucceeded(UUID ownerId, String idempotencyKey, String storedResponseJson);
 }

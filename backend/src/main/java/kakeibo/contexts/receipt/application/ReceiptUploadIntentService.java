@@ -19,7 +19,6 @@ import kakeibo.contexts.receipt.domain.ReceiptState;
 import kakeibo.contexts.receipt.domain.ReceiptUploadIntent;
 import kakeibo.contexts.receipt.domain.ReceiptUploadIntentStatus;
 import kakeibo.platform.id.UuidGenerator;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,7 +45,6 @@ public class ReceiptUploadIntentService {
     private final ReceiptRunRepository runRepo;
     private final ReceiptObjectStoragePort storagePort;
     private final ReceiptEventOutboxPort outboxPort;
-    private final JdbcTemplate jdbcTemplate;
 
     public ReceiptUploadIntentService(
             ReceiptRepository receiptRepo,
@@ -54,15 +52,13 @@ public class ReceiptUploadIntentService {
             ReceiptAssetRepository assetRepo,
             ReceiptRunRepository runRepo,
             ReceiptObjectStoragePort storagePort,
-            ReceiptEventOutboxPort outboxPort,
-            JdbcTemplate jdbcTemplate) {
+            ReceiptEventOutboxPort outboxPort) {
         this.receiptRepo = receiptRepo;
         this.intentRepo = intentRepo;
         this.assetRepo = assetRepo;
         this.runRepo = runRepo;
         this.storagePort = storagePort;
         this.outboxPort = outboxPort;
-        this.jdbcTemplate = jdbcTemplate;
     }
 
     /**
@@ -84,7 +80,6 @@ public class ReceiptUploadIntentService {
         }
 
         UUID ownerUuid = resolveOwnerUuid(ownerId);
-        ensureUserExists(ownerUuid);
 
         // Step 2: Create root receipt aggregate
         UUID receiptId = UuidGenerator.nextUuid();
@@ -288,16 +283,5 @@ public class ReceiptUploadIntentService {
         } catch (IllegalArgumentException e) {
             return UUID.nameUUIDFromBytes(ownerId.getBytes(StandardCharsets.UTF_8));
         }
-    }
-
-    private void ensureUserExists(UUID ownerUuid) {
-        jdbcTemplate.update(
-                """
-                        INSERT INTO users (id, email, password_hash, role, base_currency)
-                        VALUES (?, ?, 'pass', 'USER', 'VND')
-                        ON CONFLICT (id) DO NOTHING
-                        """,
-                ownerUuid,
-                "user-" + ownerUuid + "@auto.kakeibo");
     }
 }

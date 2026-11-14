@@ -16,7 +16,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -31,6 +30,8 @@ import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory.IdentityUserView;
+import kakeibo.contexts.ledger.transaction.application.ImportedTransactionTargetResolver;
+import kakeibo.contexts.ledger.transaction.application.ImportedTransactionTargetResolver.ImportedTransactionTarget;
 import kakeibo.contexts.ledger.transaction.application.RecordCategorizedImportedTransactionCommand;
 import kakeibo.contexts.ledger.transaction.application.RecordCategorizedImportedTransactionCommand.SourceDetails;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
@@ -55,36 +56,36 @@ import kakeibo.contexts.receipt.application.port.ReceiptProcessingPolicy;
 import kakeibo.contexts.receipt.domain.Receipt;
 import kakeibo.contexts.receipt.domain.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.ReceiptAssetRepository;
+import kakeibo.contexts.receipt.domain.ReceiptCommand;
+import kakeibo.contexts.receipt.domain.ReceiptCommandStatus;
 import kakeibo.contexts.receipt.domain.ReceiptConfirmCommand;
 import kakeibo.contexts.receipt.domain.ReceiptConfirmRequest;
 import kakeibo.contexts.receipt.domain.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.ReceiptDraftCorrectionRepository;
+import kakeibo.contexts.receipt.domain.ReceiptDraftItemRepository;
 import kakeibo.contexts.receipt.domain.ReceiptDraftRepository;
+import kakeibo.contexts.receipt.domain.ReceiptDraftRevisionRepository;
+import kakeibo.contexts.receipt.domain.ReceiptPostingRepository;
 import kakeibo.contexts.receipt.domain.ReceiptProcessingJob;
 import kakeibo.contexts.receipt.domain.ReceiptRepository;
+import kakeibo.contexts.receipt.domain.ReceiptRepository.LockedReceiptDraft;
 import kakeibo.contexts.receipt.domain.ReceiptRun;
 import kakeibo.contexts.receipt.domain.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.ReceiptSession;
 import kakeibo.contexts.receipt.domain.ReceiptSessionRepository;
 import kakeibo.contexts.receipt.domain.ReceiptState;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftItemJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftRevisionJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEvidenceJpaRepository;
-import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import kakeibo.sharedkernel.application.NotFoundException;
+import kakeibo.sharedkernel.domain.CategoryType;
+import kakeibo.sharedkernel.domain.Currency;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.core.type.TypeReference;
 
 @ExtendWith(MockitoExtension.class)
@@ -101,7 +102,7 @@ class ReceiptCommandServiceTest {
     @Mock private ReceiptConfirmationRepository receiptConfirmations;
     @Mock private IdentityUserDirectory identityUsers;
     @Mock private TransactionCommands transactionCommands;
-    @Mock private MonthlySnapshotCommandService monthlyReports;
+    @Mock private ImportedTransactionTargetResolver targetResolver;
     @Mock private ReceiptObjectStoragePort objectStorage;
     @Mock private ReceiptProcessingPolicy configuration;
     @Mock private ReceiptEventOutboxPort eventOutbox;
@@ -109,61 +110,26 @@ class ReceiptCommandServiceTest {
     @Mock private ReceiptResultMapper resultMapper;
     @Mock private ReceiptAuditTrail auditTrail;
     @Mock private ReceiptJsonCodec jsonCodec;
-    @Mock private JdbcTemplate jdbcTemplate;
+    @Mock private ReceiptCommandRepository commandRepo;
+    @Mock private ReceiptPostingRepository postingRepo;
     @Mock private ReceiptUserEventCursorService cursorService;
-
-    @Mock
-    private ReceiptEventJpaRepository
-            receiptEventRepo;
-
+    @Mock private ReceiptEventRepository receiptEventRepo;
     @Mock private ReceiptRepository receiptRepo;
-
-    @Mock
-    private ReceiptDraftJpaRepository
-            redesignedDraftRepo;
-
-    @Mock
-    private ReceiptDraftItemJpaRepository
-            draftItemRepo;
-
-    @Mock
-    private ReceiptDraftRevisionJpaRepository
-            draftRevisionRepo;
-
-    @Mock
-    private ReceiptEvidenceJpaRepository
-            evidenceRepo;
-
+    @Mock private ReceiptDraftItemRepository draftItemRepo;
+    @Mock private ReceiptDraftRevisionRepository draftRevisionRepo;
     @Mock private ReceiptAssetRepository assetRepo;
-
     @Mock private ReceiptRunLeaseManager leaseManager;
-
-    @Mock private EntityManager entityManager;
 
     @InjectMocks private ReceiptCommandService commands;
 
     @BeforeEach
     void setUpMocks() {
         Mockito.lenient()
-                .when(
-                        jdbcTemplate.queryForList(
-                                ArgumentMatchers.contains("receipt_commands"),
-                                any(UUID.class),
-                                any(String.class)))
-                .thenReturn(List.of());
+                .when(commandRepo.findByOwnerIdAndIdempotencyKey(any(UUID.class), any(String.class)))
+                .thenReturn(Optional.empty());
         Mockito.lenient()
-                .when(
-                        jdbcTemplate.update(
-                                ArgumentMatchers.contains("receipt_commands"), any(), any(), any()))
-                .thenReturn(1);
-        Mockito.lenient()
-                .when(
-                        jdbcTemplate.update(
-                                ArgumentMatchers.contains("UPDATE receipt_commands"),
-                                any(),
-                                any(),
-                                any()))
-                .thenReturn(1);
+                .when(commandRepo.tryInsertStarted(any(), any(), any(), any()))
+                .thenReturn(true);
     }
 
     @Test
@@ -429,23 +395,10 @@ class ReceiptCommandServiceTest {
     @Test
     void patchDraftRejectsWhenReceiptIsPosted() {
         UUID draftId = UUID.randomUUID();
-        when(jdbcTemplate.queryForList(
-                        ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+        when(receiptRepo.lockReceiptWithDraft(RECEIPT_ID))
                 .thenReturn(
-                        List.of(
-                                Map.of(
-                                        "id",
-                                        RECEIPT_ID,
-                                        "owner_id",
-                                        USER_ID,
-                                        "state",
-                                        "POSTED",
-                                        "version",
-                                        1L,
-                                        "draft_id",
-                                        draftId,
-                                        "draft_version",
-                                        1L)));
+                        Optional.of(
+                                new LockedReceiptDraft(RECEIPT_ID, USER_ID, "POSTED", 1L, draftId, 1L)));
 
         UpdateDraftPatchCommand patch =
                 new UpdateDraftPatchCommand(
@@ -467,23 +420,10 @@ class ReceiptCommandServiceTest {
     @Test
     void patchDraftRejectsWhenReceiptIsCancelled() {
         UUID draftId = UUID.randomUUID();
-        when(jdbcTemplate.queryForList(
-                        ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+        when(receiptRepo.lockReceiptWithDraft(RECEIPT_ID))
                 .thenReturn(
-                        List.of(
-                                Map.of(
-                                        "id",
-                                        RECEIPT_ID,
-                                        "owner_id",
-                                        USER_ID,
-                                        "state",
-                                        "CANCELLED",
-                                        "version",
-                                        1L,
-                                        "draft_id",
-                                        draftId,
-                                        "draft_version",
-                                        1L)));
+                        Optional.of(
+                                new LockedReceiptDraft(RECEIPT_ID, USER_ID, "CANCELLED", 1L, draftId, 1L)));
 
         UpdateDraftPatchCommand patch =
                 new UpdateDraftPatchCommand(
@@ -537,21 +477,16 @@ class ReceiptCommandServiceTest {
         snapshotMap.put("totalAmount", "1343.00");
         snapshotMap.put("transactionDate", "2026-09-11");
 
-        when(jdbcTemplate.queryForList(
-                        ArgumentMatchers.contains("receipt_commands"),
-                        eq(USER_ID),
-                        eq("idem-key-replay-1")))
-                .thenReturn(
-                        List.of(
-                                Map.of(
-                                        "status",
-                                        "SUCCEEDED",
-                                        "command_type",
-                                        "PATCH_DRAFT",
-                                        "request_hash",
-                                        requestHash,
-                                        "stored_response",
-                                        "{\"json\":\"stored\"}")));
+        ReceiptCommand storedCmd = new ReceiptCommand();
+        storedCmd.setOwnerId(USER_ID);
+        storedCmd.setIdempotencyKey("idem-key-replay-1");
+        storedCmd.setCommandType("PATCH_DRAFT");
+        storedCmd.setRequestHash(requestHash);
+        storedCmd.setStatus(ReceiptCommandStatus.SUCCEEDED);
+        storedCmd.setStoredResponse("{\"json\":\"stored\"}");
+
+        when(commandRepo.findByOwnerIdAndIdempotencyKey(USER_ID, "idem-key-replay-1"))
+                .thenReturn(Optional.of(storedCmd));
 
         when(jsonCodec.read(
                         eq("{\"json\":\"stored\"}"),
@@ -564,7 +499,7 @@ class ReceiptCommandServiceTest {
         assertThat(result.getVersion()).isEqualTo(2L);
         assertThat(result.getMerchantName()).isEqualTo("Lawson Old Snapshot");
         assertThat(result.getTotalAmount()).isEqualTo(new BigDecimal("1343.00"));
-        verify(redesignedDraftRepo, never()).findByReceiptId(any());
+        verify(receiptDrafts, never()).findByReceiptId(any());
     }
 
     @Test
@@ -573,29 +508,13 @@ class ReceiptCommandServiceTest {
         UUID categoryId = UUID.randomUUID();
         UUID draftId = UUID.randomUUID();
 
-        when(jdbcTemplate.queryForList(
-                        ArgumentMatchers.contains("receipt_commands"),
-                        eq(USER_ID),
-                        eq("idem-key-currency-null")))
-                .thenReturn(List.of());
+        when(commandRepo.findByOwnerIdAndIdempotencyKey(USER_ID, "idem-key-currency-null"))
+                .thenReturn(Optional.empty());
 
-        when(jdbcTemplate.queryForList(
-                        ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+        when(receiptRepo.lockReceiptWithDraft(RECEIPT_ID))
                 .thenReturn(
-                        List.of(
-                                Map.of(
-                                        "id",
-                                        RECEIPT_ID,
-                                        "owner_id",
-                                        USER_ID,
-                                        "state",
-                                        "REVIEW_READY",
-                                        "version",
-                                        1L,
-                                        "draft_id",
-                                        draftId,
-                                        "draft_version",
-                                        1L)));
+                        Optional.of(
+                                new LockedReceiptDraft(RECEIPT_ID, USER_ID, "REVIEW_READY", 1L, draftId, 1L)));
 
         ReceiptConfirmCommand command =
                 new ReceiptConfirmCommand(
@@ -621,37 +540,20 @@ class ReceiptCommandServiceTest {
         UUID draftId = UUID.randomUUID();
 
         // Fast-path idempotency check returns empty
-        when(jdbcTemplate.queryForList(
-                        ArgumentMatchers.contains("receipt_commands"),
-                        eq(USER_ID),
-                        eq("idem-key-3")))
-                .thenReturn(List.of());
+        when(commandRepo.findByOwnerIdAndIdempotencyKey(USER_ID, "idem-key-3"))
+                .thenReturn(Optional.empty());
 
         // Row lock returns REVIEW_READY receipt and draft
-        when(jdbcTemplate.queryForList(
-                        ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+        when(receiptRepo.lockReceiptWithDraft(RECEIPT_ID))
                 .thenReturn(
-                        List.of(
-                                Map.of(
-                                        "id",
-                                        RECEIPT_ID,
-                                        "owner_id",
-                                        USER_ID,
-                                        "state",
-                                        "REVIEW_READY",
-                                        "version",
-                                        1L,
-                                        "draft_id",
-                                        draftId,
-                                        "draft_version",
-                                        1L)));
+                        Optional.of(
+                                new LockedReceiptDraft(RECEIPT_ID, USER_ID, "REVIEW_READY", 1L, draftId, 1L)));
 
-        // Account check returns currency "USD"
-        when(jdbcTemplate.queryForList(
-                        ArgumentMatchers.contains("SELECT currency FROM accounts"),
-                        eq(accountId),
-                        eq(USER_ID)))
-                .thenReturn(List.of(Map.of("currency", "USD")));
+        // Target resolver returns account with currency USD
+        when(targetResolver.resolve(USER_ID, accountId, categoryId))
+                .thenReturn(
+                        new ImportedTransactionTarget(
+                                accountId, Currency.USD, categoryId, CategoryType.EXPENSE));
 
         ReceiptConfirmCommand command =
                 new ReceiptConfirmCommand(

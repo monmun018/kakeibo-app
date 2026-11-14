@@ -1,6 +1,8 @@
 package kakeibo.contexts.receipt.infrastructure.persistence;
 
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -8,9 +10,11 @@ import java.util.UUID;
 import kakeibo.contexts.receipt.domain.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.ReceiptDraftRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+/** JPA and JDBC implementation of {@link ReceiptDraftRepository}. */
 @Repository
 @Transactional
 @RequiredArgsConstructor
@@ -18,6 +22,7 @@ public class JpaReceiptDraftRepository implements ReceiptDraftRepository {
 
     private final ReceiptDraftJpaRepository jpaRepository;
     private final EntityManager entityManager;
+    private final JdbcTemplate jdbcTemplate;
 
     @Override
     public Optional<ReceiptDraft> findById(UUID id) {
@@ -76,5 +81,40 @@ public class JpaReceiptDraftRepository implements ReceiptDraftRepository {
     @Override
     public List<ReceiptDraft> findWithRawPayloadsBefore(OffsetDateTime cutoff) {
         return List.of();
+    }
+
+    @Override
+    public void markConfirmedByReceiptId(
+            UUID receiptId,
+            String merchantName,
+            LocalDate transactionDate,
+            String currency,
+            BigDecimal totalAmount,
+            UUID accountId,
+            UUID categoryId,
+            String note) {
+        jdbcTemplate.update(
+                """
+                UPDATE receipt_drafts
+                SET status = 'CONFIRMED',
+                    version = version + 1,
+                    merchant_name = ?,
+                    transaction_date = ?,
+                    currency = ?,
+                    total_amount = ?,
+                    account_id = ?,
+                    category_id = ?,
+                    note = ?,
+                    updated_at = NOW()
+                WHERE receipt_id = ?
+                """,
+                merchantName,
+                transactionDate,
+                currency,
+                totalAmount,
+                accountId,
+                categoryId,
+                note,
+                receiptId);
     }
 }

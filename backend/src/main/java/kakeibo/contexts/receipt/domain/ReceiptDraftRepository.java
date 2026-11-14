@@ -29,4 +29,18 @@ public interface ReceiptDraftRepository {
 
     /** Finds drafts whose retained raw payloads are older than the cutoff. */
     List<ReceiptDraft> findWithRawPayloadsBefore(OffsetDateTime cutoff);
+
+    /**
+     * Marks the draft belonging to the given receipt as {@code CONFIRMED}, increments its version,
+     * and records the confirmed snapshot fields.
+     */
+    void markConfirmedByReceiptId(
+            UUID receiptId,
+            String merchantName,
+            java.time.LocalDate transactionDate,
+            String currency,
+            java.math.BigDecimal totalAmount,
+            UUID accountId,
+            UUID categoryId,
+            String note);
 }

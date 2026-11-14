@@ -11,9 +11,11 @@ import kakeibo.contexts.receipt.domain.Receipt;
 import kakeibo.contexts.receipt.domain.ReceiptRepository;
 import kakeibo.contexts.receipt.domain.ReceiptState;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+/** JPA and JDBC implementation of {@link ReceiptRepository}. */
 @Repository
 @Transactional
 @RequiredArgsConstructor
@@ -21,6 +23,7 @@ public class JpaReceiptRepository implements ReceiptRepository {
 
     private final ReceiptJpaRepository jpaRepository;
     private final EntityManager entityManager;
+    private final JdbcTemplate jdbcTemplate;
 
     @Override
     public Optional<Receipt> findById(UUID id) {
@@ -101,5 +104,38 @@ public class JpaReceiptRepository implements ReceiptRepository {
     @Override
     public void flush() {
         jpaRepository.flush();
+    }
+
+    @Override
+    public Optional<LockedReceiptDraft> lockReceiptWithDraft(UUID receiptId) {
+        String lockSql =
+                """
+                SELECT r.id, r.owner_id, r.state, r.version,
+                       d.id AS draft_id, d.version AS draft_version
+                FROM receipts r
+                JOIN receipt_drafts d ON r.id = d.receipt_id
+                WHERE r.id = ?
+                FOR UPDATE OF r, d
+                """;
+        List<Map<String, Object>> lockedRows = jdbcTemplate.queryForList(lockSql, receiptId);
+        if (lockedRows.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<String, Object> row = lockedRows.get(0);
+        return Optional.of(
+                new LockedReceiptDraft(
+                        (UUID) row.get("id"),
+                        (UUID) row.get("owner_id"),
+                        (String) row.get("state"),
+                        ((Number) row.get("version")).longValue(),
+                        (UUID) row.get("draft_id"),
+                        ((Number) row.get("draft_version")).longValue()));
+    }
+
+    @Override
+    public void markPosted(UUID receiptId) {
+        jdbcTemplate.update(
+                "UPDATE receipts SET state = 'POSTED', version = version + 1, updated_at = NOW() WHERE id = ?",
+                receiptId);
     }
 }

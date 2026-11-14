@@ -1,19 +1,17 @@
 package kakeibo.contexts.receipt.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.ReceiptExtractionResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.WarningResult;
+import kakeibo.contexts.receipt.application.ReceiptRunRepository.LockedReceiptActiveRun;
 import kakeibo.contexts.receipt.domain.Receipt;
 import kakeibo.contexts.receipt.domain.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.ReceiptDraftItemRepository;
@@ -28,7 +26,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -47,33 +44,26 @@ class ReceiptWarningPersistenceTest {
         receipt.setState(ReceiptState.PROCESSING);
         ReceiptRun run = new ReceiptRun();
         run.setId(runId);
-        JdbcTemplate jdbc = mock(JdbcTemplate.class);
         ReceiptRepository receipts = mock(ReceiptRepository.class);
         ReceiptRunRepository runs = mock(ReceiptRunRepository.class);
         ReceiptDraftRepository drafts = mock(ReceiptDraftRepository.class);
-        when(jdbc.queryForList(anyString(), eq(receiptId)))
+        when(runs.lockReceiptWithActiveRun(receiptId))
                 .thenReturn(
-                        List.of(
-                                Map.of(
-                                        "receipt_state",
-                                        "PROCESSING",
-                                        "run_state",
-                                        "RUNNING",
-                                        "lease_token",
-                                        "current-lease",
-                                        "lease_expires_at",
-                                        OffsetDateTime.now().plusHours(1),
-                                        "active_run_id",
-                                        runId,
-                                        "owner_id",
+                        Optional.of(
+                                new LockedReceiptActiveRun(
+                                        receiptId,
                                         UUID.randomUUID(),
-                                        "receipt_version",
-                                        1L)));
+                                        "PROCESSING",
+                                        runId,
+                                        1L,
+                                        runId,
+                                        "RUNNING",
+                                        "current-lease",
+                                        OffsetDateTime.now().plusHours(1))));
         when(receipts.findById(receiptId)).thenReturn(Optional.of(receipt));
         when(runs.findById(runId)).thenReturn(Optional.of(run));
         ReceiptOrchestrationWorker worker =
                 new ReceiptOrchestrationWorker(
-                        jdbc,
                         receipts,
                         runs,
                         mock(ReceiptExtractionRepository.class),

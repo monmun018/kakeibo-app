@@ -2,7 +2,6 @@ package kakeibo.contexts.receipt.application;
 
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,10 +9,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReceiptUserEventCursorService {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ReceiptEventRepository eventRepo;
 
-    public ReceiptUserEventCursorService(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public ReceiptUserEventCursorService(ReceiptEventRepository eventRepo) {
+        this.eventRepo = eventRepo;
     }
 
     /**
@@ -24,27 +23,7 @@ public class ReceiptUserEventCursorService {
      */
     @Transactional
     public long allocateNextSequence(UUID ownerId) {
-        // Step 1: Ensure user record exists to satisfy foreign key invariant
-        jdbcTemplate.update(
-                """
-                        INSERT INTO users (id, email, password_hash, role, base_currency)
-                        VALUES (?, ?, 'placeholder', 'USER', 'VND')
-                        ON CONFLICT (id) DO NOTHING
-                        """,
-                ownerId,
-                "user-" + ownerId + "@auto.kakeibo");
-
-        // Step 2: Atomic sequence increment using ON CONFLICT DO UPDATE
-        String sql =
-                """
-                        INSERT INTO receipt_event_cursors (owner_id, last_sequence, updated_at)
-                        VALUES (?, 1, NOW())
-                        ON CONFLICT (owner_id)
-                        DO UPDATE SET last_sequence = receipt_event_cursors.last_sequence + 1, updated_at = NOW()
-                        RETURNING last_sequence;
-                        """;
-        Long nextSeq = jdbcTemplate.queryForObject(sql, Long.class, ownerId);
-        return nextSeq != null ? nextSeq : 1L;
+        return eventRepo.allocateNextSequence(ownerId);
     }
 
     /**

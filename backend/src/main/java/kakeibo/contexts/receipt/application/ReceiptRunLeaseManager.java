@@ -11,7 +11,6 @@ import kakeibo.contexts.receipt.domain.ReceiptRunStage;
 import kakeibo.contexts.receipt.domain.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.ReceiptState;
 import kakeibo.platform.id.UuidGenerator;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,15 +22,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReceiptRunLeaseManager {
 
-    private static final int LEASE_DURATION_SECONDS = 90;
-
-    private final JdbcTemplate jdbcTemplate;
     private final ReceiptRepository receiptRepo;
     private final ReceiptRunRepository runRepo;
 
-    public ReceiptRunLeaseManager(
-            JdbcTemplate jdbcTemplate, ReceiptRepository receiptRepo, ReceiptRunRepository runRepo) {
-        this.jdbcTemplate = jdbcTemplate;
+    public ReceiptRunLeaseManager(ReceiptRepository receiptRepo, ReceiptRunRepository runRepo) {
         this.receiptRepo = receiptRepo;
         this.runRepo = runRepo;
     }
@@ -47,45 +41,7 @@ public class ReceiptRunLeaseManager {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean tryClaimRun(UUID receiptId, UUID expectedRunId, String leaseToken) {
-        // Step 1: Execute atomic conditional update claiming the active run
-        if (expectedRunId != null) {
-            String sql =
-                    """
-                    UPDATE receipt_runs
-                    SET lease_token = ?,
-                            lease_expires_at = NOW() + INTERVAL '90 seconds',
-                            last_heartbeat_at = NOW(),
-                            state = 'RUNNING'
-                    WHERE id = (
-                            SELECT active_run_id
-                            FROM receipts
-                            WHERE id = ? AND state = 'PROCESSING'
-                    )
-                    AND id = ?
-                    AND state IN ('QUEUED', 'RUNNING')
-                    AND (lease_expires_at IS NULL OR lease_expires_at < NOW())
-                    """;
-            int updatedRows = jdbcTemplate.update(sql, leaseToken, receiptId, expectedRunId);
-            return updatedRows > 0;
-        }
-
-        String sql =
-                """
-                UPDATE receipt_runs
-                SET lease_token = ?,
-                        lease_expires_at = NOW() + INTERVAL '90 seconds',
-                        last_heartbeat_at = NOW(),
-                        state = 'RUNNING'
-                WHERE id = (
-                        SELECT active_run_id
-                        FROM receipts
-                        WHERE id = ? AND state = 'PROCESSING'
-                )
-                AND state IN ('QUEUED', 'RUNNING')
-                AND (lease_expires_at IS NULL OR lease_expires_at < NOW())
-                """;
-        int updatedRows = jdbcTemplate.update(sql, leaseToken, receiptId);
-        return updatedRows > 0;
+        return runRepo.tryClaimActiveRun(receiptId, expectedRunId, leaseToken);
     }
 
     /**
@@ -127,20 +83,7 @@ public class ReceiptRunLeaseManager {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean heartbeat(UUID receiptId, String leaseToken) {
-        // Step 1: Verify and renew lease atomically
-        String sql =
-                """
-                UPDATE receipt_runs
-                SET last_heartbeat_at = NOW(),
-                        lease_expires_at = NOW() + INTERVAL '90 seconds'
-                WHERE receipt_id = ?
-                    AND lease_token = ?
-                    AND state = 'RUNNING'
-                    AND lease_expires_at > NOW()
-                    AND id = (SELECT active_run_id FROM receipts WHERE id = ? AND state = 'PROCESSING')
-                """;
-        int updatedRows = jdbcTemplate.update(sql, receiptId, leaseToken, receiptId);
-        return updatedRows > 0;
+        return runRepo.extendActiveRunLease(receiptId, leaseToken);
     }
 
     /**
@@ -157,21 +100,7 @@ public class ReceiptRunLeaseManager {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean updateRunStage(
             UUID receiptId, UUID runId, String leaseToken, ReceiptRunStage stage) {
-        String sql =
-                """
-                UPDATE receipt_runs
-                SET stage = ?,
-                        updated_at = NOW()
-                WHERE id = ?
-                    AND receipt_id = ?
-                    AND lease_token = ?
-                    AND state = 'RUNNING'
-                    AND lease_expires_at > NOW()
-                    AND id = (SELECT active_run_id FROM receipts WHERE id = ? AND state = 'PROCESSING')
-                """;
-        int updatedRows =
-                jdbcTemplate.update(sql, stage.name(), runId, receiptId, leaseToken, receiptId);
-        return updatedRows > 0;
+        return runRepo.updateActiveRunStage(receiptId, runId, leaseToken, stage);
     }
 
     /**

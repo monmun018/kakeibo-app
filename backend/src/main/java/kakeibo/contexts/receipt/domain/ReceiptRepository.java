@@ -38,4 +38,22 @@ public interface ReceiptRepository {
     Receipt save(Receipt receipt);
 
     void flush();
+
+    /**
+     * Acquires a pessimistic row lock across a receipt and its associated review draft in uniform
+     * table order ({@code receipts -> receipt_drafts}).
+     */
+    Optional<LockedReceiptDraft> lockReceiptWithDraft(UUID receiptId);
+
+    /** Transitions the specified receipt to {@code POSTED} state and increments its version. */
+    void markPosted(UUID receiptId);
+
+    /** Locked snapshot of a receipt and its review draft acquired via {@code FOR UPDATE}. */
+    record LockedReceiptDraft(
+            UUID receiptId,
+            UUID ownerId,
+            String state,
+            long version,
+            UUID draftId,
+            long draftVersion) {}
 }
