@@ -12,6 +12,7 @@ import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
@@ -22,8 +23,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * Validates that Flyway migration V43 establishes the redesigned 14-table schema for receipt
  * processing, OCR evidence tracking, autosave draft revisions, and outbox events.
  */
-@SpringBootTest(classes = ReceiptSchemaMigrationTest.TestConfig.class)
 @Testcontainers(disabledWithoutDocker = true)
+@SpringBootTest(classes = ReceiptSchemaMigrationTest.TestConfig.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ReceiptSchemaMigrationTest {
 
     @Container

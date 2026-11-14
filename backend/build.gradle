@@ -84,6 +84,7 @@ dependencies {
 }
 
 tasks.named('test') {
+    maxHeapSize = '2g'
     useJUnitPlatform { excludeTags 'live-gmail' }
 }
 

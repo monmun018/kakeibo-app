@@ -18,19 +18,21 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(
         classes = KakeiboApplication.class,
         properties = {
             "app.bank-imports.mongo.reconciliation-delay-ms=36000000",
             "receipt.outbox.enabled=false"
         })
-@Testcontainers(disabledWithoutDocker = true)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ReceiptEndToEndIntegrationTest {
 
     @Container
