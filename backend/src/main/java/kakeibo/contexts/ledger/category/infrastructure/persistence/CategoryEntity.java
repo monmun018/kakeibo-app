@@ -9,10 +9,10 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import kakeibo.platform.id.GeneratedUuidV7;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.UuidGenerator;
 
 /** JPA entity persisting user-owned income/expense categories and optional parent-category links. */
 @Getter
@@ -22,9 +22,7 @@ import org.hibernate.annotations.UuidGenerator;
 @Table(name = "categories")
 public class CategoryEntity {
 
-    @Id
-    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-    private UUID id;
+    @Id @GeneratedUuidV7 private UUID id;
 
     @Column(name = "user_id", nullable = false)
     private UUID userId;

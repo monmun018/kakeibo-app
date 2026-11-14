@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.Map;
 import kakeibo.api.error.ApiErrorResponse;
 import kakeibo.api.error.FeatureTemporarilyDisabledException;
+import kakeibo.contexts.dataportability.backup.application.RestoreInvalidArchiveException;
+import kakeibo.contexts.dataportability.backup.application.RestoreTargetConflictException;
 import kakeibo.contexts.identity.auth.application.AuthEmailAlreadyRegisteredException;
 import kakeibo.contexts.identity.auth.application.AuthGoogleFailedException;
 import kakeibo.contexts.identity.auth.application.AuthInvalidCredentialsException;
@@ -364,6 +366,22 @@ public class GlobalExceptionHandler {
                 cause != null ? cause.getClass().getSimpleName() : ex.getClass().getSimpleName(),
                 message);
         return ResponseEntity.badRequest().body(ApiErrorResponse.of("BAD_REQUEST", message));
+    }
+
+    @ExceptionHandler(RestoreInvalidArchiveException.class)
+    public ResponseEntity<ApiErrorResponse> handleRestoreInvalidArchive(
+            RestoreInvalidArchiveException ex, HttpServletRequest request) {
+        logWarn(request, HttpStatus.BAD_REQUEST, ex.errorCode(), ex);
+        return ResponseEntity.badRequest()
+                .body(ApiErrorResponse.of(ex.errorCode(), ex.getMessage(), ex.details()));
+    }
+
+    @ExceptionHandler(RestoreTargetConflictException.class)
+    public ResponseEntity<ApiErrorResponse> handleRestoreTargetConflict(
+            RestoreTargetConflictException ex, HttpServletRequest request) {
+        logWarn(request, HttpStatus.CONFLICT, ex.errorCode(), ex);
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiErrorResponse.of(ex.errorCode(), ex.getMessage(), ex.details()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

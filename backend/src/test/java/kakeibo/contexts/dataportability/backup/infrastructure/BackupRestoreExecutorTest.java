@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.dataportability.backup.application.BackupRestoreReportRebuildEvent;
 import kakeibo.contexts.dataportability.backup.application.RestoreCommandService.RestoreCommitResult;
+import kakeibo.contexts.dataportability.backup.application.RestoreTargetConflictException;
 import kakeibo.contexts.dataportability.backup.domain.BackupManifest;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.ParsedBackupArchive;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.AccountSnapshot;
@@ -1065,5 +1066,86 @@ class BackupRestoreExecutorTest {
         executor.executeMergeRestore(userId, archive);
 
         verify(applicationEvents, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName(
+            "Should throw RESTORE_TRANSFER_ACCOUNT_CONFLICT when both transfer endpoints map to the same account during MERGE")
+    void shouldRejectSameTargetTransferAfterMergeAccountMapping() {
+        UUID userId = UUID.randomUUID();
+        UUID archiveFromId = UUID.randomUUID();
+        UUID archiveToId = UUID.randomUUID();
+        UUID sharedExistingAccountId = UUID.randomUUID();
+
+        AccountEntity existingWallet = new AccountEntity();
+        existingWallet.setId(sharedExistingAccountId);
+        existingWallet.setUserId(userId);
+        existingWallet.setName("Shared Wallet");
+        existingWallet.setCurrency("JPY");
+        existingWallet.setType("cash");
+
+        AccountSnapshot fromSnapshot =
+                new AccountSnapshot(
+                        archiveFromId,
+                        "Shared Wallet",
+                        "cash",
+                        "JPY",
+                        null,
+                        null,
+                        BigDecimal.ZERO,
+                        null,
+                        BigDecimal.ZERO,
+                        null,
+                        null);
+        // Same name + currency matches existingWallet on MERGE
+        AccountSnapshot toSnapshot =
+                new AccountSnapshot(
+                        archiveToId,
+                        "shared wallet",
+                        "cash",
+                        "JPY",
+                        null,
+                        null,
+                        BigDecimal.ZERO,
+                        null,
+                        BigDecimal.ZERO,
+                        null,
+                        null);
+
+        TransactionSnapshot transfer =
+                new TransactionSnapshot(
+                        UUID.randomUUID(),
+                        "transfer",
+                        BigDecimal.valueOf(5000),
+                        "JPY",
+                        LocalDate.of(2026, 8, 12),
+                        archiveFromId,
+                        archiveToId,
+                        null,
+                        null,
+                        "Collapsed transfer",
+                        "posted",
+                        null,
+                        null);
+
+        ParsedBackupArchive archive =
+                new ParsedBackupArchive(
+                        new BackupManifest("2.0", "2026.09", OffsetDateTime.now(), userId, 2, 0, 1, 0, "sha"),
+                        List.of(fromSnapshot, toSnapshot),
+                        List.of(),
+                        List.of(transfer),
+                        List.of());
+
+        when(accountRepo.findByUserId(userId)).thenReturn(List.of(existingWallet));
+        when(transactionRepo.existsDuplicate(any(), any(), any(), any(), any())).thenReturn(false);
+
+        assertThatThrownBy(() -> executor.executeMergeRestore(userId, archive))
+                .isInstanceOf(RestoreTargetConflictException.class)
+                .satisfies(
+                        ex ->
+                                assertThat(((RestoreTargetConflictException) ex).errorCode())
+                                        .isEqualTo(
+                                                RestoreTargetConflictException
+                                                        .CODE_TRANSFER_ACCOUNT_CONFLICT));
     }
 }

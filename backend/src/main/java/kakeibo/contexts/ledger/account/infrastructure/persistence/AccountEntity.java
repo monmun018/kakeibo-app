@@ -10,10 +10,10 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
+import kakeibo.platform.id.GeneratedUuidV7;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.UuidGenerator;
 
 /** JPA representation of an account row in the accounts table. */
 @Getter
@@ -26,9 +26,7 @@ public class AccountEntity {
     @Column(name = "row_version", nullable = false)
     private long rowVersion;
 
-    @Id
-    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-    private UUID id;
+    @Id @GeneratedUuidV7 private UUID id;
 
     @Column(name = "user_id", nullable = false)
     private UUID userId;

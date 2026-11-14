@@ -211,6 +211,8 @@ public interface TransactionJpaRepository extends JpaRepository<TransactionEntit
     long deleteAllByUserIdAndAccountId(
             @Param("userId") UUID userId, @Param("accountId") UUID accountId);
 
-    /** Removes all transactions belonging to a user. */
-    long deleteByUserId(UUID userId);
+    /** Removes all transactions belonging to a user via bulk SQL delete. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from TransactionEntity t where t.userId = :userId")
+    long deleteByUserId(@Param("userId") UUID userId);
 }

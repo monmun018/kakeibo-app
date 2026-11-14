@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.UUID;
 import kakeibo.contexts.identity.auth.infrastructure.persistence.AuthSecurityEventEntity;
 import kakeibo.contexts.identity.auth.infrastructure.persistence.RefreshTokenEntity;
 import kakeibo.contexts.identity.passwordreset.infrastructure.persistence.PasswordResetTokenEntity;
@@ -53,11 +54,29 @@ class GeneratedEntityUuidV7Test {
         try {
             Field id = entityType.getDeclaredField("id");
             UuidGenerator generator = id.getAnnotation(UuidGenerator.class);
-            assertThat(generator).as("%s id generator", entityType.getSimpleName()).isNotNull();
-            assertThat(generator.style()).isEqualTo(UuidGenerator.Style.VERSION_7);
+            GeneratedUuidV7 assignedOrV7 = id.getAnnotation(GeneratedUuidV7.class);
+            assertThat(generator != null || assignedOrV7 != null)
+                    .as("%s id generator", entityType.getSimpleName())
+                    .isTrue();
+            if (generator != null) {
+                assertThat(generator.style()).isEqualTo(UuidGenerator.Style.VERSION_7);
+            }
         } catch (NoSuchFieldException exception) {
             throw new AssertionError(
                     "Entity must declare an id field: " + entityType.getName(), exception);
         }
+    }
+
+    @Test
+    void assignedOrUuidV7GeneratorGeneratesVersion7AndPreservesAssignedId() {
+        AssignedOrUuidV7Generator generator = new AssignedOrUuidV7Generator();
+        assertThat(generator.allowAssignedIdentifiers()).isTrue();
+
+        UUID generated = (UUID) generator.generate(null, new Object(), null, null);
+        assertThat(generated).isNotNull();
+        assertThat(generated.version()).isEqualTo(7);
+
+        UUID preset = UUID.randomUUID();
+        assertThat(generator.generate(null, new Object(), preset, null)).isEqualTo(preset);
     }
 }
