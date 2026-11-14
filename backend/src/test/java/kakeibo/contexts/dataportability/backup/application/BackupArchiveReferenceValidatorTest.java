@@ -285,7 +285,18 @@ class BackupArchiveReferenceValidatorTest {
 
     private AccountSnapshot account(UUID id, String name, OffsetDateTime archivedAt) {
         return new AccountSnapshot(
-                id, name, "cash", "JPY", null, null, BigDecimal.ZERO, null, BigDecimal.ZERO, null, null, null,
+                id,
+                name,
+                "cash",
+                "JPY",
+                null,
+                null,
+                BigDecimal.ZERO,
+                null,
+                BigDecimal.ZERO,
+                null,
+                null,
+                null,
                 archivedAt);
     }
 

@@ -29,6 +29,7 @@ import kakeibo.contexts.dataportability.backup.domain.RestoreStrategy;
 import kakeibo.contexts.dataportability.backup.infrastructure.BackupRestoreExecutor;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.ParsedBackupArchive;
+import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.AccountSnapshot;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.TransactionSnapshot;
 import kakeibo.contexts.dataportability.shared.infrastructure.ExportFileStorage;
 import kakeibo.contexts.imports.application.port.BankSourceRegistry;
@@ -314,8 +315,7 @@ class RestoreCommandServiceTest {
                 new ParsedBackupArchive(
                         new BackupManifest("2.0", "2026.09", OffsetDateTime.now(), userId, 1, 0, 0, 0, "sha"),
                         List.of(
-                                new kakeibo.contexts.dataportability.backup.infrastructure
-                                        .JsonBackupWriter.AccountSnapshot(
+                                new AccountSnapshot(
                                         accountId,
                                         "Wallet",
                                         "cash",

@@ -791,39 +791,16 @@ class BackupRestorePostgresIntegrationTest {
         UUID accOld = UUID.randomUUID();
         tx.executeWithoutResult(status -> saveAccount(accOld, userA, "Initial", "JPY", null));
 
-        // 1. Force a post-purge failure inside a CLEAN_RESTORE transaction -> verify full rollback
-        // (old account stays intact, reporting snapshots untouched, Mongo cleanup NOT invoked)
+        // 1. Explicitly mark the transaction rollback-only after CLEAN_RESTORE execution and event
+        // publication -> verify ledger, reporting snapshots, and Mongo cleanup remain untouched.
         when(sourceRegistry.findSourceDocumentVersionsByUserId(userA))
                 .thenReturn(Map.of("should-not-purge", "1|COMMITTED"));
-        UUID collidingOwner = createUser();
-        UUID collidingCatId = UUID.randomUUID();
-        tx.executeWithoutResult(
-                status -> saveCategory(collidingCatId, collidingOwner, "Other", "expense", null));
-
-        // Inject a failure during CLEAN_RESTORE by calling executor inside a TransactionTemplate
-        // that marks rollbackOnly AFTER executeCleanRestore publishes events
+        UUID rolledBackAcc = UUID.randomUUID();
         ParsedBackupArchive rollbackArchive =
                 new ParsedBackupArchive(
                         new BackupManifest(
                                 "2.0", "2026.09", OffsetDateTime.now(), userA, 1, 0, 1, 0, "sha"),
-                        List.of(accountSnapshot(UUID.randomUUID(), "Rolled Back", null)),
-                        List.of(),
-                        List.of(
-                                expenseSnapshot(
-                                        UUID.randomUUID(),
-                                        accOld,
-                                        null,
-                                        LocalDate.of(2026, 8, 15),
-                                        BigDecimal.valueOf(999),
-                                        null,
-                                        null)),
-                        List.of());
-        // Make transaction valid by pointing to archive's own new account
-        UUID rolledBackAcc = rollbackArchive.accounts().getFirst().id();
-        ParsedBackupArchive consistentRollbackArchive =
-                new ParsedBackupArchive(
-                        rollbackArchive.manifest(),
-                        rollbackArchive.accounts(),
+                        List.of(accountSnapshot(rolledBackAcc, "Rolled Back", null)),
                         List.of(),
                         List.of(
                                 expenseSnapshot(
@@ -838,7 +815,7 @@ class BackupRestorePostgresIntegrationTest {
 
         tx.executeWithoutResult(
                 status -> {
-                    restoreExecutor.executeCleanRestore(userA, consistentRollbackArchive);
+                    restoreExecutor.executeCleanRestore(userA, rollbackArchive);
                     status.setRollbackOnly();
                 });
 
@@ -853,8 +830,7 @@ class BackupRestorePostgresIntegrationTest {
                 .isZero();
         verify(sourceRegistry, never()).purgeSourceDocumentVersions(eq(userA), any());
 
-        // 2. Concurrent commit serialization: keep Mongo cleanup in CLEANUP_PENDING by making
-        // purgeSourceDocumentVersions throw once OR testing two concurrent commits with session locking
+        // 2. Concurrent commit serialization via user row lock (SELECT ... FOR NO KEY UPDATE)
         byte[] zip1 =
                 buildZipBytes(
                         userA,
@@ -875,18 +851,12 @@ class BackupRestorePostgresIntegrationTest {
         RestorePreviewResult s1 = restoreCommands.uploadAndPreview(userA, "c1.zip", zip1);
         RestorePreviewResult s2 = restoreCommands.uploadAndPreview(userA, "c2.zip", zip2);
 
-        // Hold userA lock via TransactionTemplate on thread 1 to guarantee both commits overlap while
-        // trying to lock userA, proving second thread waits on SELECT ... FOR UPDATE before reading
-        // CLEANUP_PENDING state
+        // Hold userA's row lock while submitting two concurrent commits for s1, then release the
+        // lock so one commits and the second serializes behind it and observes COMMITTED state.
         CountDownLatch lockAcquired = new CountDownLatch(1);
         CountDownLatch releaseLock = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(3);
         try {
-            // Make post-commit cleanup fail so session stays CLEANUP_PENDING for thread 2 when thread 1
-            // commits while both waited behind the lock? Wait: cleanup runs AFTER commit! Instead, we
-            // test committing the SAME session twice concurrently under user lock: one commits, second
-            // sees non-VALIDATED status -> IllegalStateException! AND we separately verify two sessions
-            // serialize when CLEANUP_PENDING is persisted.
             Future<?> holder =
                     pool.submit(
                             () ->
@@ -931,7 +901,7 @@ class BackupRestorePostgresIntegrationTest {
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("COMMITTED");
 
-            // Also verify s2 clean restore waits properly behind lock and succeeds once clean
+            // Execute s2 clean restore sequentially once the prior session has committed cleanly
             RestoreCommitResult r2 =
                     restoreCommands.commitRestore(
                             userA, s2.sessionId(), RestoreStrategy.CLEAN_RESTORE);

@@ -79,11 +79,15 @@ public class JpaRestoreSessionRepository implements RestoreSessionRepository {
         return jpaRepository.existsCleanupPendingByUserId(userId);
     }
 
+    /**
+     * Acquires a transaction-scoped non-key update lock on the user row so concurrent restore
+     * commits serialize without blocking foreign-key {@code KEY SHARE} checks from ledger writes.
+     */
     @Override
     public void lockUserForRestore(UUID userId) {
         if (entityManager != null) {
             entityManager
-                    .createNativeQuery("SELECT id FROM users WHERE id = :userId FOR UPDATE")
+                    .createNativeQuery("SELECT id FROM users WHERE id = :userId FOR NO KEY UPDATE")
                     .setParameter("userId", userId)
                     .getResultList();
         }
